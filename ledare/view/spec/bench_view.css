@@ -1,0 +1,1259 @@
+/* The bench and spec views' styles (ledare/view/spec), in sections that
+ * follow the script's modules (js/). The view is a shadow host (html.rs,
+ * `fragment`): these rules, after the views' shared chrome
+ * (`view_common::html::CHROME_CSS`), apply in its shadow root alone, and no
+ * rule of the host page's applies in it. Its root is the shadow root's
+ * `.shell`; the host carries the view's height, where `--height` gives one.
+ * Colours are the host's theme variables (`--foreground`,
+ * `--muted-foreground`, `--border`, `--card`, `--secondary`, `--primary`,
+ * `--ring`, `--destructive`, `--chart-1`, `--popover`, ... as the layout
+ * viewer reads them), which cross the shadow boundary, else derived from the
+ * text's colour, so that the view takes the host's light or dark scheme.
+ */
+
+/* The theme: the host's colour variables, else the text's colour mixed,
+ * and the root, its type. Its height is the shared chrome's (`.shell`, all
+ * of the host's); it zooms nothing of its own, so a touch pinches the page.
+ */
+.shell {
+  --bv-fg: var(--foreground, currentColor);
+  --bv-ink: var(--bv-fg);
+  --bv-ink-2: var(
+    --muted-foreground,
+    color-mix(in srgb, var(--bv-fg) 62%, transparent)
+  );
+  --bv-paper: var(--background, transparent);
+  --bv-line: color-mix(in srgb, var(--bv-fg) 10%, transparent);
+  --bv-bd: var(--lv-border-subtle);
+  --bv-card: var(--lv-card);
+  --bv-soft: var(--secondary, color-mix(in srgb, var(--bv-fg) 9%, transparent));
+  --bv-acc: var(--primary, #2563eb);
+  --bv-acc-fg: var(--primary-foreground, #fff);
+  --bv-hl: #f59e0b;
+  --bv-solid: var(--background, Canvas);
+  --bv-bad: var(--destructive, #d03b3b);
+  --bv-hue: var(--chart-1, var(--bv-acc));
+  --bv-mark: var(--ring, var(--bv-acc));
+  --bv-mark-soft: color-mix(in srgb, var(--bv-mark) 50%, transparent);
+  --bv-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  box-sizing: border-box;
+  container-type: inline-size;
+  font: 13px/19px var(--font-sans, system-ui, sans-serif);
+  color: inherit;
+  direction: ltr;
+  text-align: left;
+  touch-action: auto;
+}
+
+/* What every part of the view shares: links, code, headings, notes,
+ * definition lists and grids.
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--bv-acc) 55%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+a:hover {
+  text-decoration-color: var(--bv-acc);
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--ring, var(--bv-acc));
+  outline-offset: 1px;
+}
+code:not(.chip):not(.layout-embed code):not(.layout-slot code):not(
+    .schematic-view code
+  ),
+a.code {
+  font: 12px/17px var(--bv-mono);
+  background: var(--code-background, var(--bv-soft));
+  padding: 0 4px;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+.dim {
+  opacity: 0.65;
+}
+.k {
+  opacity: 0.65;
+}
+p {
+  margin: 5px 0;
+}
+.doc {
+  opacity: 0.92;
+}
+.note {
+  opacity: 0.68;
+  font-size: 12px;
+}
+.val {
+  font-weight: 600;
+  white-space: nowrap;
+}
+dl.kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 4px 0;
+}
+dl.kv > dt {
+  opacity: 0.65;
+  font-size: 12px;
+  padding-top: 1px;
+}
+dl.kv > dd {
+  margin: 0;
+  min-width: 0;
+}
+ul.names {
+  margin: 3px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+}
+table.grid {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 6px 0;
+  font-size: 12.5px;
+}
+table.grid th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 11px;
+  opacity: 0.7;
+  border-bottom: 1px solid var(--bv-bd);
+  padding: 3px 8px 3px 0;
+}
+table.grid td {
+  border-bottom: 1px solid var(--bv-line);
+  padding: 4px 8px 4px 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+table.grid td:first-child {
+  overflow-wrap: normal;
+}
+
+/* A measurement's account, a panel (view_common's `.card`), and the views
+ * that the page holds (embedded.mjs).
+ */
+.mcard {
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+.readers {
+  font-size: 12.5px;
+  margin-top: 6px;
+}
+table.roles tr.hl td {
+  background: color-mix(in srgb, var(--bv-hl) 18%, transparent);
+}
+.slot > .schematic-view {
+  margin: 8px 0;
+  --sv-note: var(--bv-hl);
+  --sv-select: var(--bv-acc);
+}
+.layout-slot {
+  margin: 6px 0;
+}
+
+/* The results pane.
+ */
+.ok {
+  opacity: 0.75;
+}
+.bad {
+  color: var(--bv-bad);
+  font-weight: 650;
+}
+.results {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0 2px 16px;
+  outline: none;
+  font-size: 12.5px;
+  line-height: 17px;
+}
+/* A view of its natural height (no `--height`): its results as tall as what
+ * they hold, no scroller, which would take a host page's first wheel
+ * gesture before the page did, for a pixel of rounding.
+ */
+:host([data-natural="1"]) .results {
+  overflow: visible;
+}
+.results .dim {
+  opacity: 1;
+  color: var(--bv-ink-2);
+}
+
+/* The top row, apart from what the layout's and the schematic's views'
+ * chrome gives it (html.rs, `chrome_bar`); the small switches.
+ */
+.rtop > .meta > .rfail {
+  color: var(--bv-bad);
+  font-weight: 600;
+  white-space: nowrap;
+}
+p.files {
+  margin: 4px 0 6px;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.rseg {
+  display: inline-flex;
+  border: 1px solid var(--bv-bd);
+  border-radius: var(--radius, 6px);
+  overflow: hidden;
+}
+.rseg > button {
+  font: inherit;
+  color: var(--bv-ink-2);
+  background: none;
+  border: 0;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+.rseg > button + button {
+  border-left: 1px solid var(--bv-bd);
+}
+.rseg > button[aria-pressed="true"] {
+  color: var(--bv-fg);
+  background: color-mix(in srgb, var(--primary, #2563eb) 18%, transparent);
+  font-weight: 600;
+}
+
+/* The legend, the check's errors and what the results rest on. The
+ * legend is the layout view's legend row (view_common's `.legend`), its
+ * swatches the view's own, above the table's frame, the frame the other
+ * views' (`.frame`), its column headings inside it; what the results rest
+ * on is a panel as the other views' information panels are (`.inspector`),
+ * its title and count its heading's (`.head > .title`, `.count`).
+ */
+.rlegend {
+  margin: 0 0 6px;
+}
+.rlegend i {
+  display: inline-block;
+}
+.tframe {
+  overflow: visible;
+  padding: 0 2px;
+}
+.rlegend .lg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bv-hue);
+}
+.rlegend .lg-typ {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bv-hue);
+  outline: 1.5px solid var(--bv-fg);
+}
+.rlegend .lg-o {
+  width: 16px;
+  height: 2px;
+  background: var(--bv-ink-2);
+}
+.rlegend .lg-z {
+  width: 14px;
+  height: 10px;
+  border-left: 1.5px solid var(--bv-bad);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--bv-bad) 34%, transparent) 0 2px,
+    color-mix(in srgb, var(--bv-bad) 9%, transparent) 2px 5px
+  );
+}
+.rerr {
+  border: 1px solid var(--bv-bad);
+  border-radius: var(--radius, 6px);
+  padding: 4px 10px;
+  margin: 6px 0;
+}
+.rerr ul,
+.rnotes ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.rnotes {
+  margin: 8px 0 0;
+}
+.rnotes > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.rnotes > summary::-webkit-details-marker {
+  display: none;
+}
+.rnotes:not([open]) > summary {
+  margin-bottom: 0;
+}
+.rnotes > summary svg {
+  display: block;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+  transition: transform 180ms ease-out;
+}
+.rnotes[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+/* The table: its headings, its rows and its tests' heading rows (table.mjs).
+ */
+table.lines {
+  border-collapse: collapse;
+  width: 100%;
+}
+.lines > thead > tr > th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--bv-ink-2);
+  padding: 4px;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.lines > thead > tr > th.chev + th,
+.lines > thead > tr > th.chev + th[style*="none"] + th {
+  padding-left: 0;
+}
+.lines > tbody > tr > td {
+  padding: 3px 4px;
+  border-top: 1px solid var(--bv-bd);
+  white-space: nowrap;
+}
+.lines > thead > tr > th.n,
+.lines > tbody > tr > td.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lines > tbody > tr > td.test {
+  color: var(--bv-ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.lines > tbody > tr > td.line {
+  font: 11.5px var(--bv-mono);
+}
+.lines td.line .of {
+  color: var(--bv-ink-2);
+  font-family: var(--font-sans, system-ui, sans-serif);
+}
+.lines > tbody > tr.group > td {
+  color: var(--bv-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 17px;
+  padding: 8px 4px 4px 0;
+  border-top: 1px solid var(--bv-bd);
+  vertical-align: bottom;
+}
+.lines > tbody > tr.row.first > td,
+.static .lines tr.group + tr.row td {
+  border-top: 0;
+}
+.lines tr.group .more {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lines tr.group .more > .box {
+  box-sizing: border-box;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-right: 11px;
+  border: 1px solid var(--bv-bd);
+  border-radius: 3px;
+  background: var(--bv-soft);
+  color: var(--bv-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.static .lines > tbody > tr.group > td {
+  padding-left: 4px;
+}
+.lines tr.group .more svg {
+  display: block;
+  flex: none;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.lines > thead > tr > th.chev {
+  padding: 0;
+  width: 24px;
+}
+.lines > tbody > tr > td.chev {
+  width: 7px;
+  padding: 3px 7px 3px 10px;
+  color: var(--bv-ink-2);
+  vertical-align: middle;
+}
+/* The row's disclosure, the chevron's box and nothing more, its focus
+ * the keyboard's (component.mjs, `key`).
+ */
+.lines td.chev > button.disc {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+.lines td.chev > button.disc:focus-visible {
+  outline: 2px solid var(--ring, var(--bv-acc));
+  outline-offset: 2px;
+}
+.lines td.chev svg {
+  display: block;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+  transition: transform 180ms ease-out;
+}
+.lines tr.row.open td.chev svg {
+  transform: rotate(90deg);
+}
+.lines > tbody > tr.row > td.chev + td.line,
+.lines > tbody > tr.row > td.chev + td.test[style*="none"] + td.line {
+  padding-left: 0;
+}
+.lines > tbody > tr.facts > td,
+.lines > tbody > tr.drow > td {
+  padding: 0;
+  border-top: 0;
+  white-space: normal;
+}
+.lines > tbody > tr.facts > td {
+  color: var(--bv-ink-2);
+}
+
+/* A test's facts and a line's detail in their rows, and their animation
+ * (detail.mjs).
+ */
+.fwrap,
+.dwrap {
+  overflow: clip;
+  width: 0;
+  min-width: 100%;
+}
+.fwrap.shut,
+.dwrap.shut {
+  height: 0;
+  visibility: hidden;
+}
+.fpad {
+  padding: 2px 4px 6px 24px;
+}
+.dpad {
+  padding: 0 0 8px;
+}
+/* The open detail stands in the table's frame without a box of its own
+ * (a rounded border inside the frame's reads as a box in a box), the blue
+ * rule at its left tying it to its row. */
+.dbox {
+  box-shadow: inset 3px 0 0 var(--bv-mark-soft);
+  padding: 8px 10px;
+}
+.tfacts {
+  font-size: 12px;
+  line-height: 17px;
+  max-width: 720px;
+}
+.tfacts p {
+  margin: 0 0 4px;
+}
+.tfacts ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.tfacts code:not(.chip) {
+  font: 12px/17px var(--bv-mono);
+}
+
+/* A detail's claim on one line and what it says behind "more" (fit.mjs).
+ */
+.dclaim {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.dclaim > code.claim {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.moreb {
+  flex: none;
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--bv-ink-2);
+  font: 12px/17px var(--font-sans, system-ui, sans-serif);
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.moreb svg {
+  display: block;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+  transition: transform 180ms ease-out;
+}
+.moreb[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.dmore {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--bv-ink-2);
+}
+.dmore h5 {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bv-fg);
+}
+.dmore p {
+  margin: 0 0 4px;
+}
+.dmore dl.kv {
+  margin: 2px 0 0;
+}
+.dmore code:not(.chip):not(.schematic-view code) {
+  font: 12px/17px var(--bv-mono);
+  color: var(--bv-fg);
+}
+.fdoc {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--bv-ink-2);
+}
+.rnotes h5 {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The table's rows: open, focused, pointed at (table.mjs).
+ */
+.lines > thead > tr > th.wide {
+  width: 100%;
+}
+.lines > tbody > tr > td.judged {
+  font-weight: 600;
+}
+.lines > tbody > tr.row {
+  cursor: pointer;
+}
+.lines > tbody > tr.row:hover > td {
+  background: color-mix(in srgb, var(--bv-soft) 55%, transparent);
+}
+.lines > tbody > tr.row.open > td {
+  background: var(--bv-card);
+}
+.lines > tbody > tr.row.open > td.chev {
+  box-shadow: inset 3px 0 0 var(--bv-mark-soft);
+}
+.lines > tbody > tr.row.focus > td {
+  background: var(--bv-soft);
+}
+.lines > tbody > tr.row.focus > td.chev {
+  box-shadow: inset 3px 0 0 var(--bv-mark);
+}
+.lines > tbody > tr > td.stripcell {
+  width: 100%;
+  min-width: 150px;
+}
+
+/* The strips (strip.mjs).
+ */
+.strip {
+  position: relative;
+  height: 22px;
+}
+.strip .zone {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--bv-bad) 34%, transparent) 0 2px,
+    color-mix(in srgb, var(--bv-bad) 9%, transparent) 2px 5px
+  );
+}
+.strip .lim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--bv-bad);
+}
+.strip .rng {
+  position: absolute;
+  height: 2px;
+  border-radius: 1px;
+}
+.strip .rng.o {
+  top: 5px;
+  background: var(--bv-ink-2);
+}
+.strip .rng.c {
+  top: 14px;
+  background: color-mix(in srgb, var(--bv-hue) 45%, transparent);
+}
+.strip .otyp {
+  position: absolute;
+  width: 1.5px;
+  height: 8px;
+  margin-left: -0.75px;
+  top: 2px;
+  background: var(--bv-ink-2);
+}
+.strip .dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  top: 11px;
+  background: var(--bv-hue);
+  opacity: 0.7;
+  cursor: pointer;
+}
+.strip .dot:hover {
+  opacity: 1;
+  transform: scale(1.35);
+}
+.strip .dot.typ1 {
+  opacity: 1;
+  outline: 1.5px solid var(--bv-fg);
+}
+.strip .dot.w {
+  opacity: 1;
+}
+.strip .dot.out {
+  background: var(--bv-bad);
+  opacity: 1;
+}
+.strip .dot.pick {
+  opacity: 1;
+  outline: 2px solid var(--bv-fg);
+  outline-offset: 2px;
+  z-index: 2;
+}
+.strip .odot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  top: 3px;
+  border: 1px solid var(--bv-ink-2);
+}
+.strip .est {
+  position: absolute;
+  top: 15px;
+  height: 0;
+  border-top: 1.5px dashed var(--bv-hue);
+}
+.strip.holds .dot {
+  top: 7px;
+}
+
+/* The detail: its tab row, its readout and its two columns (panes.mjs).
+ */
+.rdetail {
+  margin: 0;
+}
+.dhold {
+  display: none;
+}
+.dbox > .frozen {
+  pointer-events: none;
+}
+.rdetail p {
+  margin: 0 0 4px;
+}
+.dbody {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-top: 6px;
+  flex-wrap: nowrap;
+}
+.dleft {
+  flex: 0 0 auto;
+  width: 226px;
+  min-width: 0;
+}
+.dtabs {
+  margin: 6px 0 0;
+  flex-wrap: wrap;
+}
+.dtabs > .tabs {
+  flex: none;
+}
+.readout {
+  flex: 1 1 150px;
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.readout > .rc {
+  color: var(--bv-ink-2);
+}
+
+/* The conditions: their caption row, grid and list (conditions.mjs).
+ */
+.ccap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 3px;
+}
+.ccap > .unit {
+  margin-left: auto;
+  padding: 0 4px;
+  color: var(--bv-ink-2);
+  font-size: 11.5px;
+}
+.ccap .rseg {
+  flex-wrap: wrap;
+}
+.ccap .rseg > button {
+  padding: 2px 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ccap .rseg > button.w::after {
+  content: " \25C2";
+  color: var(--bv-ink-2);
+}
+.dright {
+  flex: 1 1 0;
+  min-width: 0;
+}
+table.cgrid {
+  border-collapse: collapse;
+  width: auto;
+}
+.cgrid caption {
+  text-align: left;
+  color: var(--bv-ink-2);
+  padding: 0 4px 3px;
+}
+.cgrid td,
+.cgrid th {
+  padding: 3px 7px;
+  font-size: 12px;
+  border-top: 1px solid var(--bv-bd);
+  white-space: nowrap;
+}
+.cgrid th {
+  font-weight: 400;
+  color: var(--bv-ink-2);
+  text-align: left;
+}
+.cgrid thead th {
+  border-top: 0;
+}
+.cgrid th.n,
+.cgrid td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cgrid td {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.cgrid td:hover {
+  background: var(--bv-soft);
+}
+.cgrid td.w {
+  font-weight: 700;
+}
+.cgrid td.w::after {
+  content: " \25C2";
+  color: var(--bv-ink-2);
+  font-weight: 400;
+}
+.cgrid td.pick {
+  box-shadow: inset 0 0 0 1.5px var(--bv-mark);
+  background: var(--bv-soft);
+}
+.cgrid td.out {
+  color: var(--bv-bad);
+  font-weight: 700;
+}
+.cgrid td.nk {
+  opacity: 0.55;
+}
+.cgrid th.c {
+  font-family: var(--bv-mono);
+}
+.cgrid.list td.nm {
+  text-align: left;
+}
+.cgrid.stat td {
+  cursor: default;
+}
+.cgrid.stat td:hover {
+  background: none;
+}
+.clistbox {
+  max-height: 320px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.cgrid.list {
+  width: 100%;
+}
+.cgrid.list td.nm {
+  max-width: 0;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tab rows, captions and a figure's legend row (plot.mjs, `legendRow`).
+ */
+.rtabs {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+.cap {
+  color: var(--bv-ink-2);
+  margin-top: 3px;
+  font-size: 11.5px;
+}
+.clegend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--bv-ink-2);
+}
+.clegend > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clegend > span:first-child {
+  flex-shrink: 0;
+}
+details.howread {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--bv-ink-2);
+}
+details.howread > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+details.howread > summary::-webkit-details-marker {
+  display: none;
+}
+details.howread > summary > .clegend {
+  flex: 1 1 auto;
+  margin: 0;
+}
+details.howread > summary > .hr {
+  flex: none;
+  margin-left: auto;
+}
+details.howread > summary > .hr::before {
+  content: "\25B8\00A0";
+}
+details.howread[open] > summary > .hr::before {
+  content: "\25BE\00A0";
+}
+details.howread > .cap {
+  margin-top: 2px;
+}
+.clegend i {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--bv-hue);
+}
+.clegend i.d {
+  border-top: 1.5px dashed var(--bv-ink-2);
+}
+.clegend i.f {
+  border-top: 1px solid var(--bv-ink-2);
+  opacity: 0.45;
+}
+
+/* The Schematic tab: its device table and its drawing (tab_schematic.mjs).
+ */
+details.about {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--bv-ink-2);
+}
+details.about > summary {
+  cursor: pointer;
+  width: max-content;
+}
+details.about > p {
+  margin: 4px 0 0;
+}
+.opwrap {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.opdevs {
+  flex: 0 0 auto;
+  width: 206px;
+  min-width: 0;
+}
+.opright {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.opnow {
+  display: flex;
+  gap: 4px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.opnow > .cap {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.opslot {
+  min-width: 0;
+}
+table.devs {
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+table.devs th,
+table.devs td {
+  padding: 1px 4px;
+  text-align: left;
+  white-space: nowrap;
+  font-weight: 400;
+}
+table.devs tr:first-child th {
+  color: var(--bv-ink-2);
+  font-size: 11px;
+}
+table.devs tr > th:first-child {
+  font-weight: 600;
+}
+table.devs .n {
+  text-align: right;
+}
+table.devs tr[data-dev] {
+  cursor: pointer;
+}
+table.devs tr[data-dev]:hover {
+  background: var(--bv-soft);
+}
+table.devs tr.pick {
+  background: color-mix(in srgb, var(--bv-acc) 18%, transparent);
+}
+table.devs td.past {
+  color: var(--warning, #b45309);
+  font-weight: 600;
+}
+table.devs td.near {
+  color: var(--warning, #b45309);
+}
+table.devs .share {
+  display: inline-block;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--bv-hue);
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+/* Plots (plot.mjs) and the Curve tab (tab_curve.mjs).
+ */
+svg.plot {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+}
+.plot text {
+  font: 10.5px var(--font-sans, system-ui, sans-serif);
+  fill: var(--bv-ink-2);
+}
+.plot text.lab {
+  fill: var(--bv-fg);
+}
+.plot text.badt {
+  fill: var(--bv-bad);
+}
+.plot .gridl {
+  stroke: var(--bv-bd);
+  stroke-width: 1;
+}
+.plot .cor {
+  fill: none;
+  stroke: var(--bv-ink-2);
+  stroke-width: 1.2;
+  opacity: 0.65;
+}
+.plot .main {
+  fill: none;
+  stroke: var(--bv-hue);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.plot .lim {
+  stroke: var(--bv-bad);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+}
+.plot .ref {
+  stroke: var(--bv-ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.plot .refh {
+  stroke: var(--bv-hue);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+.plot .pt {
+  fill: var(--bv-ink-2);
+  stroke: var(--bv-solid);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+.plot .pt.on {
+  fill: var(--bv-hue);
+}
+.plot .pt.pick {
+  stroke: var(--bv-fg);
+  stroke-width: 2;
+}
+.plot .pt.out {
+  fill: var(--bv-bad);
+}
+.plot .barx {
+  fill: var(--bv-hue);
+}
+.plot .fam {
+  fill: none;
+  stroke: var(--bv-ink-2);
+  stroke-width: 1;
+  opacity: 0.32;
+}
+.plot .oth {
+  fill: none;
+  stroke: var(--bv-ink-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.plot .ch {
+  stroke: var(--bv-ink-2);
+  stroke-width: 1;
+  display: none;
+  pointer-events: none;
+}
+.plot .chd {
+  fill: var(--bv-fg);
+  stroke: var(--bv-solid);
+  stroke-width: 2;
+  display: none;
+  pointer-events: none;
+}
+.curves h4 {
+  margin: 2px 0 1px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.curves .ptitle {
+  color: var(--bv-ink-2);
+  font-size: 11.5px;
+  margin: 2px 0 0 2px;
+}
+.plot .mk {
+  fill: var(--bv-hue);
+  stroke: var(--bv-solid);
+  stroke-width: 2;
+}
+.plot .lim.sib {
+  stroke-width: 0.8;
+  opacity: 0.6;
+}
+.plot .zonef {
+  fill: color-mix(in srgb, var(--bv-bad) 8%, transparent);
+  stroke: none;
+}
+.plot .hatch {
+  stroke: color-mix(in srgb, var(--bv-bad) 34%, transparent);
+  stroke-width: 0.8;
+}
+.plot text.halo {
+  paint-order: stroke;
+  stroke: var(--bv-solid);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.curves > .rtabs {
+  margin: 0 0 6px;
+}
+.curves .vecs {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--bv-ink-2);
+  margin: 2px 0 4px;
+}
+.curves select {
+  font: inherit;
+  color: var(--bv-fg);
+  background: var(--bv-solid);
+  border: 1px solid var(--bv-bd);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+/* How it is measured (tab_how.mjs).
+ */
+.hows h4 {
+  margin: 0 0 3px;
+  font-size: 12.5px;
+}
+.howpair {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.howpair + .howpair {
+  margin-top: 10px;
+}
+.howleft {
+  flex: 0 0 auto;
+  width: 262px;
+  min-width: 0;
+}
+.howright {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.howleft .mcard {
+  margin: 0;
+  padding: 6px 8px;
+}
+.mcard > .doc > p {
+  margin: 0 0 4px;
+}
+details.mabout {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--bv-ink-2);
+}
+details.mabout > summary {
+  cursor: pointer;
+  width: max-content;
+}
+.howright .fdoc {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+}
+details.fdoc > summary {
+  cursor: pointer;
+  width: max-content;
+}
+details.fdoc > p {
+  margin: 2px 0 0;
+}
+
+/* The hover text.
+ */
+.tip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9;
+  display: none;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  background: var(--popover, var(--bv-solid));
+  color: var(--popover-foreground, var(--bv-fg));
+  border: 1px solid var(--bv-bd);
+  white-space: nowrap;
+}
+
+/* Below a page of 600 px, the detail's columns stacked.
+ */
+@container (max-width:584px) {
+  .dbody,
+  .opwrap,
+  .howpair {
+    flex-wrap: wrap;
+  }
+  .dleft,
+  .opdevs,
+  .howleft {
+    width: 100%;
+  }
+  .dright,
+  .opright,
+  .howright {
+    flex-basis: 100%;
+  }
+}

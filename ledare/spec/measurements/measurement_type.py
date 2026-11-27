@@ -12,7 +12,9 @@ message whose types are `ledare.Net`, `ledare.Source` and `ledare.Probe`
 
 `ledare_measurement` (measurement.bzl) builds a type into a program of its
 own, which program.py serves: it plans an instance's simulations at a
-condition, and extracts its result from their results, protos in and out.
+condition, and extracts its result from their results, protos in and out;
+and of a type that shows (`Shows`), draws the figure of a result that it
+extracted, for a spec view.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from ledare.schematic.schematic import Block
 from ledare.sim.simulator import Analysis, Result, SimulationError, probed
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import roles_pb2
+from ledare.spec.measurements.figure_pb2 import Figure
 
 P = TypeVar("P", bound=Message)
 R = TypeVar("R", bound=Message, covariant=True)
@@ -270,6 +273,23 @@ class MeasurementType(Protocol[P, R]):
     def plan(self, parameters: P, fixture: Fixture, condition: Condition) -> Plan: ...
 
     def extract(self, parameters: P, fixture: Fixture, results: Results) -> R: ...
+
+
+@runtime_checkable
+class Shows(Protocol):
+    """A type that shows the figure that it judges of a call's result:
+    `show` is given what `extract` was, and the result that it gave, and
+    builds the figure (figure.py) of what `extract` reads, of its own
+    parameters' and result's types, with the points
+    that the result's fields are, where each lies on an axis, and how it
+    is read, in a sentence. It shares its computation with `extract`, so
+    that what it shows is what was judged. No check calls it; a spec view
+    does (decisions/specs.md, "A measurement type shows the figure that it
+    judges, ...")."""
+
+    def show(
+        self, parameters: Message, fixture: Fixture, results: Results, result: Message
+    ) -> Figure: ...
 
 
 @runtime_checkable

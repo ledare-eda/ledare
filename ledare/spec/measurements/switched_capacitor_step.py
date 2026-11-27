@@ -16,6 +16,8 @@ transient's time steps a thousandth.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import numpy.typing as npt
 
@@ -23,6 +25,7 @@ from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Tran
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
     Fixture,
@@ -58,16 +61,17 @@ def _phases(settling_s: float) -> tuple[float, float]:
     return rise, rise + _PHASE * settling_s
 
 
-def _slew_rate(
+def _slew(
     time: npt.NDArray[np.float64],
     output: npt.NDArray[np.float64],
     start: float,
     end: float,
-) -> float:
+) -> tuple[float, tuple[float, float], tuple[float, float], float, float]:
     """The slew rate of `output` in a step from `start` to the level `end`:
     its fastest slope over a tenth of the step, between 10 and 90 % of the
-    way, as a positive rate whichever way it goes. Raises ValueError where
-    it doesn't cross a level."""
+    way, as a positive rate whichever way it goes; the start and the end of
+    that tenth, each a time and a level; and the step's first level and
+    span. Raises ValueError where it doesn't cross a level."""
     first = output[np.searchsorted(time, start)]
     span = end - first
     direction = "rising" if span > 0 else "falling"
@@ -75,7 +79,26 @@ def _slew_rate(
     t, y = time[after], output[after]
     levels = np.linspace(_SLEW_FROM, _SLEW_TO, _SLEW_TENTHS + 1)
     times = [analysis.crossing(t, y, first + f * span, direction) for f in levels]
-    return abs(span) * float(np.max(np.diff(levels) / np.diff(times)))
+    slopes = np.diff(levels) / np.diff(times)
+    i = int(np.argmax(slopes))
+    return (
+        abs(span) * float(np.max(slopes)),
+        (times[i], float(first + levels[i] * span)),
+        (times[i + 1], float(first + levels[i + 1] * span)),
+        float(first),
+        float(span),
+    )
+
+
+def _slew_rate(
+    time: npt.NDArray[np.float64],
+    output: npt.NDArray[np.float64],
+    start: float,
+    end: float,
+) -> float:
+    """The slew rate of `output` in a step from `start` to the level `end`
+    (`_slew`). Raises ValueError where it doesn't cross a level."""
+    return _slew(time, output, start, end)[0]
 
 
 class SwitchedCapacitorStep:
@@ -152,6 +175,93 @@ class SwitchedCapacitorStep:
                 continue
             getattr(found, field).CopyFrom(Quantity(value=rate, unit="V/s"))
         return found
+
+    def show(
+        self,
+        parameters: SwitchedCapacitorStepParameters,
+        fixture: Fixture,
+        results: Results,
+        result: SwitchedCapacitorStepResult,
+    ) -> shown.Figure:
+        """The output against the time since each step, up and then down, as
+        `extract` reads it: the level that it ends at and the tolerance's
+        band about it, a marker where it settles, its settling time on the
+        time axis, and the tenth of the step that its slew rate is read
+        over, the slope through it drawn from 10 to 90 % of the way, its
+        rate the marker's value."""
+        rise, fall = _phases(value_in(parameters.settling_time, "s"))
+        tolerance = value_in(parameters.tolerance, "V")
+        (transient,) = results.sessions[0]
+        time = transient.x
+        output = np.real(transient.v(fixture.net(parameters.output)))
+        before = time <= fall
+        steps = (
+            (rise, time[before], output[before], value_in(result.high, "V"), "rising"),
+            (fall, time, output, float(output[-1]), "falling"),
+        )
+        x = shown.axis("time since the step", "s")
+        panels: list[shown.Panel] = []
+        fields: list[shown.FieldPlace] = [
+            shown.place("low", 0, "y"),
+            shown.place("high", 0, "y"),
+        ]
+        for k, (start, t, y, level, word) in enumerate(steps):
+            inside = t >= start
+            curves = [shown.curve("output", t[inside] - start, y[inside])]
+            markers: list[shown.Marker] = []
+            settling = f"settling_{word}"
+            settled = (
+                value_in(getattr(result, settling), "s")
+                if result.HasField(settling)
+                else math.inf
+            )
+            if np.isfinite(settled):
+                at = analysis.value_at(t, y, start + settled)
+                markers.append(shown.marker(settled, at, "settled", settling))
+                fields.append(shown.place(settling, k, "x"))
+            slew = f"slew_{word}"
+            if result.HasField(slew):
+                _, (t0, y0), (t1, y1), first, span = _slew(t, y, start, level)
+                slope = (y1 - y0) / (t1 - t0)
+                ends = [first + _SLEW_FROM * span, first + _SLEW_TO * span]
+                curves.append(
+                    shown.curve(
+                        "slope",
+                        [t0 - start + (end - y0) / slope for end in ends],
+                        ends,
+                    )
+                )
+                markers.append(
+                    shown.marker(
+                        (t0 + t1) / 2 - start,
+                        (y0 + y1) / 2,
+                        "slew rate",
+                        slew,
+                        value=getattr(result, slew),
+                    )
+                )
+            panels.append(
+                shown.panel(
+                    x,
+                    shown.axis(f"output, step {'up' if k == 0 else 'down'}", "V"),
+                    curves,
+                    markers=markers,
+                    references=[
+                        shown.reference("y", level, "where it ends"),
+                        shown.reference("y", level + tolerance, "tolerance"),
+                        shown.reference("y", level - tolerance, ""),
+                    ],
+                )
+            )
+        return shown.figure(
+            panels,
+            "Each settling time runs from its step until the output stays within "
+            "the tolerance of where it ends; each slew rate is the output's "
+            "fastest slope over a tenth of its step, between 10 and 90 % of the "
+            "way, drawn through that tenth.",
+            fields,
+            shared_x=True,
+        )
 
 
 if __name__ == "__main__":

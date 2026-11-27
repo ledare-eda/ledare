@@ -28,6 +28,10 @@ message Description {
   uint32 max_stages = 6;
   // Its roles, in its parameters' fields' order.
   repeated RoleField roles = 7;
+  // Whether it shows the figure of a call's result (`show`), which a spec
+  // view asks of it; unset of a type without one, whose description is
+  // then as it was before types showed.
+  bool shows = 8;
 }
 
 // A field of a type's parameters that is a role (roles.proto).

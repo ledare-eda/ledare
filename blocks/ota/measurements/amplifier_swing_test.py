@@ -1,6 +1,7 @@
 """AmplifierSwing (amplifier_swing.py) by itself: its plan, a DC sweep of the
 swept source about its value in the fixture, the common mode; and its
-extraction, on a transfer curve of its own whose swing is known exactly.
+extraction, on a transfer curve of its own whose swing is known exactly;
+and its figure of that curve, whose markers are its result's figures.
 
 The curve's input steps are 1/1024 V, and its outputs are sums of such
 steps times powers of two, so that every value, and the gradient that the
@@ -28,6 +29,7 @@ from ledare.schematic.schematic import Netlist, ground
 from ledare.sim import rawfile
 from ledare.sim.simulator import Dc, Result
 from ledare.spec.conditions import nominal
+from ledare.spec.measurements import figure
 from ledare.spec.measurements.measurement_type import Fixture, Results
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
@@ -101,6 +103,48 @@ class AmplifierSwingTest(unittest.TestCase):
         self.assertEqual(value_in(found.low, "V"), _MIDDLE - 0.5)
         # Its rails, which it reaches with too little gain, are beyond it.
         self.assertEqual((output.max(), output.min()), (_MIDDLE + 0.75, _MIDDLE - 0.75))
+
+    def test_it_shows_the_gain_against_the_output_and_its_half_peak(self) -> None:
+        output = _saturating()
+        results = _swept(output)
+        found = AmplifierSwing().extract(_parameters(), _fixture(), results)
+        shown = AmplifierSwing().show(_parameters(), _fixture(), results, found)
+        figure.check(shown, found, "AmplifierSwing")
+        (panel,) = shown.panels
+        self.assertEqual((panel.x.unit, panel.y.unit), ("V", "V/V"))
+        (curve,) = panel.curves
+        self.assertEqual(list(curve.x), output.tolist())
+        self.assertEqual(max(curve.y), 32.0)
+        (half,) = panel.references
+        self.assertEqual((half.value, half.label), (16.0, "half the peak gain"))
+
+        # Each end's marker on its retained sample, at that sample's gain,
+        # never on the half-peak line, which its sample stands above.
+        def gain_at(value: float) -> float:
+            return curve.y[list(curve.x).index(value)]
+
+        low, high = value_in(found.low, "V"), value_in(found.high, "V")
+        self.assertEqual(
+            [(m.x, m.y, m.field) for m in panel.markers],
+            [(low, gain_at(low), "low"), (high, gain_at(high), "high")],
+        )
+        for marker in panel.markers:
+            self.assertGreaterEqual(marker.y, 16.0)
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [("low", 0, figure.Side.X), ("high", 0, figure.Side.X)],
+        )
+        # Every singular quantity of its result is placed: no gap.
+        descriptor = found.DESCRIPTOR
+        assert descriptor is not None
+        quantities = {
+            f.name
+            for f in descriptor.fields
+            if f.message_type is not None
+            and f.message_type.full_name == "ledare.Quantity"
+            and not f.is_repeated
+        }
+        self.assertEqual(quantities - {f.field for f in shown.fields}, set())
 
     def test_a_curve_that_never_leaves_its_band_swings_to_the_sweep_s_ends(
         self,

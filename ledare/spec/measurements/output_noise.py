@@ -6,7 +6,9 @@ by treating each positive frequency interval as a power law (a straight line in
 log(density) against log(frequency), which is exact for white noise and 1/f
 noise) and each interval with a zero endpoint as linear in density, and
 evaluates the densities at each requested `spot` frequency on those same
-segments.
+segments. It shows the output's density and its rms summed over the band
+up to each frequency (`summed_rms`), of the same segments, which ends at
+its output_noise (`OutputNoise.show`).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import numpy.typing as npt
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Noise
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
     Fixture,
@@ -148,14 +151,15 @@ def _clamped_in_grid(freq: float, low: float, high: float, what: str) -> float:
     return freq
 
 
-def integrate_rms(
+def _band_segments(
     frequency: npt.NDArray[np.float64],
     density: npt.NDArray[np.float64],
     start_hz: float,
     stop_hz: float,
-) -> float:
-    """RMS noise in V integrated over [start_hz, stop_hz] under piecewise
-    power-law segments (or linear density where a segment endpoint is zero)."""
+) -> tuple[float, float, list[tuple[float, float, float, float, float, float]]]:
+    """The band [start_hz, stop_hz] clamped to the grid, and its segments:
+    each grid interval that it covers, (f0, f1, s0, s1) and the part of it
+    in the band, (a, b)."""
     _check_spectrum(frequency, density)
     low = float(frequency[0])
     high = float(frequency[-1])
@@ -174,12 +178,42 @@ def integrate_rms(
     i1 = max(
         1, min(int(np.searchsorted(frequency, stop, side="left")), len(frequency) - 1)
     )
-    terms: list[float] = []
+    segments = []
     for k in range(i0, i1):
         f0, f1 = float(frequency[k]), float(frequency[k + 1])
         s0, s1 = float(density[k]), float(density[k + 1])
-        terms.append(_segment_rms(f0, f1, s0, s1, max(start, f0), min(stop, f1)))
-    return math.hypot(*terms)
+        segments.append((f0, f1, s0, s1, max(start, f0), min(stop, f1)))
+    return start, stop, segments
+
+
+def integrate_rms(
+    frequency: npt.NDArray[np.float64],
+    density: npt.NDArray[np.float64],
+    start_hz: float,
+    stop_hz: float,
+) -> float:
+    """RMS noise in V integrated over [start_hz, stop_hz] under piecewise
+    power-law segments (or linear density where a segment endpoint is zero)."""
+    _, _, segments = _band_segments(frequency, density, start_hz, stop_hz)
+    return math.hypot(*(_segment_rms(*segment) for segment in segments))
+
+
+def summed_rms(
+    frequency: npt.NDArray[np.float64],
+    density: npt.NDArray[np.float64],
+    start_hz: float,
+    stop_hz: float,
+) -> tuple[list[float], list[float]]:
+    """The band's start, and each segment's end in it, and the rms noise
+    integrated from its start up to each, of the segments that
+    `integrate_rms` sums: its last is integrate_rms's, to its rounding."""
+    start, _, segments = _band_segments(frequency, density, start_hz, stop_hz)
+    ends = [start]
+    totals = [0.0]
+    for segment in segments:
+        ends.append(segment[5])
+        totals.append(math.hypot(totals[-1], _segment_rms(*segment)))
+    return ends, totals
 
 
 def spot_density(
@@ -301,6 +335,60 @@ class OutputNoise:
                 Quantity(value=spot_density(frequency, inoise, freq), unit="V/Hz^(1/2)")
                 for freq in spots
             ],
+        )
+
+    def show(
+        self,
+        parameters: OutputNoiseParameters,
+        fixture: Fixture,
+        results: Results,
+        result: OutputNoiseResult,
+    ) -> shown.Figure:
+        """The output's noise density against frequency, with its spot
+        densities, and its rms summed over the band up to each frequency,
+        which ends at the result's output_noise."""
+        (noise,) = results.sessions[0]
+        frequency = noise.x
+        onoise = noise.onoise
+        ends, totals = summed_rms(
+            frequency,
+            onoise,
+            value_in(parameters.start, "Hz"),
+            value_in(parameters.stop, "Hz"),
+        )
+        spots = [value_in(spot, "Hz") for spot in parameters.spot]
+        x = shown.axis("frequency", "Hz", log=True)
+        return shown.figure(
+            [
+                shown.panel(
+                    x,
+                    shown.axis("output noise density", "V/Hz^(1/2)", log=True),
+                    [shown.curve("density", frequency, onoise)],
+                    markers=[
+                        shown.marker(freq, density.value, "spot")
+                        for freq, density in zip(
+                            spots, result.output_density, strict=True
+                        )
+                    ],
+                ),
+                shown.panel(
+                    x,
+                    shown.axis("output noise summed up to each frequency", "V"),
+                    [shown.curve("summed", ends, totals)],
+                    markers=[
+                        shown.marker(
+                            ends[-1],
+                            result.output_noise.value,
+                            "output_noise",
+                            "output_noise",
+                        )
+                    ],
+                ),
+            ],
+            "output_noise is the output's noise density summed as rms over the band, "
+            "from its start to its stop.",
+            [shown.place("output_noise", 1, "y")],
+            shared_x=True,
         )
 
 

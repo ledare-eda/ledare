@@ -8,6 +8,8 @@
 //! once Alpine is there, at once or on `alpine:init`, so that Alpine
 //! initializes it once, whichever starts first.
 
+use std::collections::BTreeMap;
+
 use maud::{Markup, PreEscaped, html};
 use serde::Serialize;
 
@@ -168,6 +170,191 @@ pub fn fragment(
         &json(model),
         &script,
     )
+}
+
+/// Where a host's annotation stands in the drawing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Anchor {
+    /// A net, where the drawing shows it ([`crate::model::anchors`]).
+    Net(String),
+    /// A part, at the middle of its box's top.
+    Part(String),
+    /// A part's pin, at its end.
+    Pin {
+        /// The part.
+        part: String,
+        /// Its pin.
+        pin: String,
+    },
+    /// A point of the drawing, in its user units.
+    Point([f64; 2]),
+}
+
+/// A host's annotation of the drawing: `text` in a tag at its anchor, in
+/// the drawing's coordinates, so that it pans and zooms with it, of the
+/// classes `class`, which the host's style may colour; and where `mark` is
+/// set, the net or the part that it stands at marked (`is-note`). A view's
+/// script draws them, and a host may give others at any time
+/// (`js/notes.mjs`, `annotate`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Annotation {
+    /// Where it stands.
+    pub at: Anchor,
+    /// What it says.
+    pub text: String,
+    /// Its classes, as a `class` attribute writes them.
+    pub class: String,
+    /// Whether the net or the part at it is marked.
+    pub mark: bool,
+}
+
+/// How tall a view of a scene alone is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Height {
+    /// A height in CSS pixels.
+    Pixels(u32),
+    /// The drawing's own proportion at the host's width, at most `most`
+    /// CSS pixels and at least `least`.
+    Drawing {
+        /// The least height.
+        least: u32,
+        /// The most height.
+        most: u32,
+    },
+}
+
+/// What a view of a scene alone ([`scene_fragment`]) is written with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneOptions {
+    /// Its height.
+    pub height: Height,
+    /// Whether it has zoom buttons and "Fit", over the drawing's corner.
+    pub zoom_buttons: bool,
+    /// Its annotations, which its script draws once it mounts.
+    pub annotations: Vec<Annotation>,
+    /// The names by which the page's other views know some of the
+    /// drawing's nets and parts, each `net:<name>` or `part:<name>`: a
+    /// bench's fixture's nets that the block under test's ports are on, by
+    /// the ports' names. Where any is given, the view tells the page what is
+    /// selected by its first name there, or tells nothing selected where it
+    /// has none, and follows another view's selection by them.
+    pub outside: Vec<(String, Vec<String>)>,
+    /// The probe group of the views whose selection it tells and follows,
+    /// `data-probe-group` ([`view_common::html::probe_group`]); none where
+    /// empty.
+    pub probe_group: String,
+    /// Whether the fragment holds the script; a host that holds several
+    /// views holds it once ([`shared`]).
+    pub script: bool,
+}
+
+impl Default for SceneOptions {
+    fn default() -> Self {
+        SceneOptions {
+            height: Height::Pixels(DEFAULT_HEIGHT),
+            zoom_buttons: true,
+            annotations: Vec::new(),
+            outside: Vec::new(),
+            probe_group: String::new(),
+            script: true,
+        }
+    }
+}
+
+/// The fragment of a scene alone, of `model` ([`crate::model::scene_model`]),
+/// as a bench's fixture is: its drawing, `svg`, the renderer's for a page
+/// ([`schematic_svg::render_embedded`]), which shows `view_box`, to pan and
+/// zoom, point at and select in, and its host's annotations; no bar, and no
+/// panel, as it has no intents and its host says what its parts and nets
+/// are to it.
+#[must_use]
+pub fn scene_fragment(
+    model: &Model,
+    svg: &str,
+    view_box: [f64; 4],
+    id: &str,
+    options: &SceneOptions,
+) -> String {
+    let script = format!("{}\n", SCRIPT.trim_end());
+    // The drawing's proportion at the host's width, within its heights, or
+    // a height of its own.
+    let (host, frame) = match options.height {
+        Height::Pixels(height) => (
+            format!("display:block;height:{height}px"),
+            "height:100%".to_owned(),
+        ),
+        Height::Drawing { least, most } => {
+            let [_, _, w, h] = view_box;
+            (
+                "display:block".to_owned(),
+                format!(
+                    "aspect-ratio:{} / {};min-height:{least}px;max-height:{most}px",
+                    number(w.max(1.0)),
+                    number(h.max(1.0))
+                ),
+            )
+        }
+    };
+    let [x, y, w, h] = view_box;
+    let notes_box = format!("{x} {y} {w} {h}");
+    let shadow_body = html! {
+        div.body.alone {
+            div.frame style=[(!frame.is_empty()).then_some(&frame)] {
+                div.scroller {
+                    div.content {
+                        (PreEscaped(svg))
+                        (marks(model, view_box, id))
+                        svg.notes xmlns="http://www.w3.org/2000/svg" viewBox=(notes_box) aria-hidden="true" {}
+                    }
+                }
+                @if options.zoom_buttons {
+                    div.float { (view_common::html::zoom_controls()) }
+                }
+            }
+        }
+    };
+    view_common::html::shadow_fragment_hosted(
+        id,
+        "schematic-view",
+        &options.probe_group,
+        &host,
+        CSS,
+        shadow_body,
+        &json_with(model, &options.outside, &options.annotations),
+        options.script.then_some(script.as_str()),
+    )
+}
+
+/// Views written without their script ([`SceneOptions::script`]), which
+/// their host holds once, in an element of the class `schematic-views`:
+/// the views in a template, of which the script, after it, places copies
+/// where the host asks (`js/main.mjs`, `place`), each with an id of its
+/// own, so that one view may stand in several places of the page. Each
+/// view's Shadow Root's template is held as `data-shadowrootmode`, which no
+/// parser attaches inside the host's template and a copy then would lose;
+/// `place` attaches it to the copy.
+#[must_use]
+pub fn shared(views: &[String]) -> String {
+    let script = SCRIPT.trim_end();
+    html! {
+        div.schematic-views hidden {
+            template {
+                @for view in views {
+                    (PreEscaped(view.replacen(
+                        "<template shadowrootmode=\"open\">",
+                        "<template data-shadowrootmode=\"open\">",
+                        1,
+                    )))
+                }
+            }
+            script {
+                (PreEscaped("(function(__ledareHost,__ledareHostId){"))
+                (PreEscaped(script))
+                (PreEscaped("\n})(null,null);"))
+            }
+        }
+    }
+    .into_string()
 }
 
 /// A whole page, titled `title`, that holds `fragment` and Alpine after it.
@@ -472,6 +659,31 @@ struct ScriptModel<'a> {
     parts: Vec<&'a str>,
     nets: Vec<&'a str>,
     intents: Vec<ScriptIntent<'a>>,
+    /// Where the drawing shows each net, part and pin, `net:<name>`,
+    /// `part:<name>` and `pin:<part>.<pin>`, at which a host's annotation
+    /// stands.
+    anchors: BTreeMap<&'a str, [f64; 2]>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    outside: BTreeMap<&'a str, &'a [String]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    notes: Vec<ScriptNote<'a>>,
+}
+
+/// An annotation as the script reads it: `net`, `part`, `part` and `pin`,
+/// or `point`, and its text, class and whether it marks what it stands at.
+#[derive(Serialize)]
+struct ScriptNote<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    net: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pin: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    point: Option<[f64; 2]>,
+    text: &'a str,
+    class: &'a str,
+    mark: bool,
 }
 
 #[derive(Serialize)]
@@ -485,7 +697,46 @@ struct ScriptIntent<'a> {
 /// [`view_common::json::to_script_json`].
 #[must_use]
 pub fn json(model: &Model) -> String {
+    json_with(model, &[], &[])
+}
+
+/// [`json`], and of a scene's view the names by which the page's other
+/// views know its nets and parts, `outside`, and its annotations, `notes`,
+/// where it has any.
+fn json_with(model: &Model, outside: &[(String, Vec<String>)], notes: &[Annotation]) -> String {
+    let rounded = |v: f64| (v * 1000.0).round() / 1000.0;
     let payload = ScriptModel {
+        anchors: model
+            .anchors
+            .iter()
+            .map(|(key, [x, y])| (key.as_str(), [rounded(*x), rounded(*y)]))
+            .collect(),
+        outside: outside
+            .iter()
+            .map(|(key, names)| (key.as_str(), names.as_slice()))
+            .collect(),
+        notes: notes
+            .iter()
+            .map(|note| {
+                let (net, part, pin, point) = match &note.at {
+                    Anchor::Net(net) => (Some(net.as_str()), None, None, None),
+                    Anchor::Part(part) => (None, Some(part.as_str()), None, None),
+                    Anchor::Pin { part, pin } => {
+                        (None, Some(part.as_str()), Some(pin.as_str()), None)
+                    }
+                    Anchor::Point(at) => (None, None, None, Some(*at)),
+                };
+                ScriptNote {
+                    net,
+                    part,
+                    pin,
+                    point,
+                    text: &note.text,
+                    class: &note.class,
+                    mark: note.mark,
+                }
+            })
+            .collect(),
         parts: model.parts.iter().map(|part| part.name.as_str()).collect(),
         nets: model.nets.iter().map(|net| net.name.as_str()).collect(),
         intents: model

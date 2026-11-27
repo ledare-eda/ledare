@@ -1,0 +1,505 @@
+// The lines of the chosen check as the page shows them (`rows`): each
+// line's cells, limit, mode, values and words, the tightness rule's order,
+// the report's order of a line's conditions, and a condition's names.
+// `worstAmong` and `reportOrder` are exported for their tests.
+
+import { NONE, STAGES, data, lineOf, stages } from "./context.mjs";
+import { el } from "./dom.mjs";
+import { article, capital, num, withUnit } from "./format.mjs";
+import { R, unwatched } from "./state.mjs";
+
+export const other = () =>
+  stages.length > 1 ? (R.stage === "x" ? "s" : "x") : null;
+// A condition's name, in the words of the summary (`short_condition`).
+export const conditionName = (test, i) =>
+  (((data.tests[test] || {}).c || [])[i] || ["condition " + i])[0];
+
+// Each condition's name in the words that it alone has among its
+// test's: those that every one of them shares left out.
+const distinct = new Map();
+export function shortName(test, i) {
+  if (!distinct.has(test)) {
+    const conditions = (data.tests[test] || {}).c || [];
+    const parts = conditions.map((c) => c[0].split(", "));
+    const shared = (parts[0] || []).filter((p) =>
+      parts.every((q) => q.indexOf(p) >= 0),
+    );
+    distinct.set(
+      test,
+      parts.map((p, k) => {
+        const left = p.filter((q) => shared.indexOf(q) < 0);
+        return left.length ? left.join(", ") : conditions[k][0];
+      }),
+    );
+  }
+  return distinct.get(test)[i] || conditionName(test, i);
+}
+
+export const measured = (cell) => cell && "v" in cell;
+
+// What a line's condition `i` is beside its value: how many times its test
+// states it (the page's data's count, its conditions' eighth), a condition
+// of one identity being one cell; and of several evaluations under the
+// line's label there, which the report holds where they differ, their
+// count, and in `full` each of them.
+export function repeatsOf(row, i, full) {
+  const condition = ((data.tests[row.test] || {}).c || [])[i] || [];
+  const stated = condition[7] || 1;
+  const alike = condition[8] || "";
+  const cell = row.c && row.c.cells ? row.c.cells[i] : null;
+  // Its evaluations (`es`); `ev` is `every(...)`'s sentence, a string.
+  const ev = (cell && cell.es) || [];
+  const said = [];
+  if (stated > 1)
+    said.push(
+      "Stated " +
+        stated +
+        " times in this test's conditions" +
+        (full ? "; one condition, one cell." : "."),
+    );
+  if (alike) said.push(alike + ".");
+  // Of a line of different quantities (`mx`), which the report gives no
+  // worst: each evaluation with its own limit and verdict, and of several
+  // in one cell, the shown one only one of them.
+  const mixed = row.c && row.c.line && row.c.line.mx;
+  if (mixed && ev.length === 1)
+    said.push((full ? "This condition's evaluation: " : "") + ev[0] + ".");
+  else if (mixed && ev.length > 1)
+    said.push(
+      full
+        ? "One of " +
+            ev.length +
+            " evaluations of different quantities at this condition: " +
+            ev.join("; ") +
+            "."
+        : ev.length + " evaluations of different quantities.",
+    );
+  else if (ev.length > 1)
+    said.push(
+      ev.length +
+        " evaluations under this label at this condition" +
+        (full
+          ? ": " +
+            ev.join("; ") +
+            ". The cell shows the worst by the report's order."
+          : "."),
+    );
+  return said.join(" ");
+}
+
+// A cell's place in the report's order of nearest failing, which the
+// page's data carries (`or`, 1 the worst; results.rs, `worst_first`), so
+// that the page never ranks its conditions by a rule of its own.
+const placeOf = (cell) => (measured(cell) && cell.or > 0 ? cell.or : Infinity);
+
+// The worst of the measured cells of `cells` at `indices` by the report's
+// order, or -1.
+export function worstAmong(cells, indices) {
+  let worst = -1;
+  for (const i of indices)
+    if (
+      placeOf(cells[i]) < Infinity &&
+      (worst < 0 || placeOf(cells[i]) < placeOf(cells[worst]))
+    )
+      worst = i;
+  return worst;
+}
+
+// The indices of `cells`, the unmeasured first, then by the report's
+// order, worst first.
+export function reportOrder(cells) {
+  return cells
+    .map((_, i) => i)
+    .sort((a, b) => {
+      const ma = measured(cells[a]);
+      const mb = measured(cells[b]);
+      if (ma !== mb) return ma ? 1 : -1;
+      return placeOf(cells[a]) - placeOf(cells[b]) || a - b;
+    });
+}
+
+// A check's line as the pane reads it: its worst cell, the report's or
+// the first in its order, and the error that it shows where a measurement
+// failed or it is of no one expectation.
+function stageOf(line) {
+  if (!line) return null;
+  const cells = line.c;
+  let worst = line.w >= 0 && measured(cells[line.w]) ? line.w : -1;
+  if (worst < 0)
+    worst = worstAmong(
+      cells,
+      cells.map((_, i) => i),
+    );
+  const failed = cells.find((c) => !measured(c) && c.e && c.e !== NONE);
+  const missing = cells.find((c) => !measured(c));
+  // A line of no expectation of the spec, or of several, says so first
+  // (results.rs, `owner`), as its claim and account would be a guess.
+  const error = line.uo
+    ? line.uo
+    : failed
+      ? failed.e
+      : line.k && missing
+        ? missing.e || NONE
+        : null;
+  const status = error
+    ? "error"
+    : !line.k
+      ? "unchecked"
+      : line.p
+        ? "pass"
+        : "fail";
+  // A line of different quantities: why it has no worst (results.rs,
+  // `Line.mixed`).
+  return {
+    line,
+    cells,
+    worst,
+    error,
+    status,
+    unit: line.u,
+    mixed: line.mx || "",
+  };
+}
+
+// Whether every measured cell of `stages` has one limit.
+function oneLimit(views) {
+  let first = null;
+  for (const view of views) {
+    if (!view) continue;
+    for (const c of view.cells) {
+      if (!measured(c)) continue;
+      if (!first) {
+        first = c;
+        continue;
+      }
+      const same = (a, b) =>
+        (a === null && b === null) ||
+        (a !== null &&
+          b !== null &&
+          Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b)));
+      if (!same(c.lo, first.lo) || !same(c.hi, first.hi)) return null;
+    }
+  }
+  return first ? { lo: first.lo, hi: first.hi } : { lo: null, hi: null };
+}
+
+// The pane's rows: each line of the checks, in the spec's order, with
+// what it is drawn on: its values, its margins where its limit differs
+// between conditions, or whether it holds, of a functional check.
+export function model() {
+  if (!stages.length) return benchRows();
+  const shown = data.results[R.stage];
+  const others = other() ? data.results[other()] : null;
+  const keys = [];
+  for (const lines of [shown, others]) {
+    if (!lines) continue;
+    for (const l of lines.lines) {
+      const key = l.t + "/" + l.l;
+      if (keys.indexOf(key) < 0) keys.push(key);
+    }
+  }
+  return keys.map((key) => {
+    const c = stageOf(lineOf(R.stage, key));
+    const o = other() ? stageOf(lineOf(other(), key)) : null;
+    const line = (c || o).line;
+    const test = data.tests[line.t] || { c: [], e: {}, m: {}, nom: -1 };
+    // A line of a member of `each({...})` judges its member alone: its
+    // measures, its value and its claim (results_html.rs, `sp`).
+    const whole = line.e && test.e ? test.e[line.e] : null;
+    const spec = whole && line.sp ? { ...whole, ...line.sp } : whole;
+    const limit = oneLimit([c, o]);
+    const mode =
+      spec && spec.k === "is_true" ? "holds" : limit ? "value" : "margin";
+    return {
+      key,
+      test: line.t,
+      label: line.l,
+      spec,
+      conditions: test.c || [],
+      nominal: test.nom,
+      measures: test.m || {},
+      mode,
+      lo: limit ? limit.lo : null,
+      hi: limit ? limit.hi : null,
+      c,
+      o,
+    };
+  });
+}
+
+// The rows of a view without results: each expectation's line in the
+// spec's order, a member of `each({...})` its own, of nothing measured.
+function benchRows() {
+  const rows = [];
+  for (const [name, test] of Object.entries(data.tests)) {
+    for (const [label, spec] of Object.entries(test.e || {})) {
+      const members = spec.mb && spec.mb.length ? spec.mb : null;
+      const lines = members
+        ? members.map(([l, v, m, claim]) => [l, { ...spec, m, v, claim }])
+        : [[label, spec]];
+      for (const [l, own] of lines)
+        rows.push({
+          key: name + "/" + l,
+          test: name,
+          label: l,
+          spec: own,
+          conditions: test.c || [],
+          nominal: test.nom,
+          measures: test.m || {},
+          mode: "value",
+          lo: null,
+          hi: null,
+          c: null,
+          o: null,
+        });
+    }
+  }
+  return rows;
+}
+
+// The rows in the spec's order, or the tightest first, as the view's
+// rule ranks them (results.rs, `tightest_first`), which the summary's
+// "Tightest" reads too; a line that this check doesn't hold last.
+export const rankOf = (row) => (row.c ? row.c.line.rk : Infinity);
+export function ordered(rows) {
+  if (R.sort === "spec") return rows;
+  return rows
+    .map((row, i) => [rankOf(row), i, row])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    .map((x) => x[2]);
+}
+
+// A cell's margin as a fraction, where the page writes one beside other
+// lines': its relative margin, "+3.3%", or of a margin in dB the ratio
+// that it stands for, "≈ +6.7%"; else null.
+const fraction = (cell) =>
+  decibels(cell) ||
+  (cell.rm !== null && cell.rm !== undefined ? cell.rt : null);
+// A dB margin's tightness as the page writes it beside relative margins,
+// as results.rs's `decibel_percent` does: "≈ +6.7%"; else null.
+export const decibels = (cell) =>
+  cell.td
+    ? "≈ " + (cell.tg >= 0 ? "+" : "") + (cell.tg * 100).toFixed(1) + "%"
+    : null;
+
+export const pickOf = (row, state = R) =>
+  row.c && row.c.cells.length > 1
+    ? state.cond !== null && state.cond < row.c.cells.length
+      ? state.cond
+      : Math.max(row.c.worst, 0)
+    : 0;
+
+// Where a cell stands on its row's scale.
+export const place = (row, cell) => (row.mode === "margin" ? cell.mg : cell.v);
+
+export function limitOf(cell, unit) {
+  const shown = (v) => withUnit(num(v), unit);
+  if (cell.lo !== null && cell.hi !== null)
+    return num(cell.lo) + " to " + shown(cell.hi);
+  if (cell.lo !== null) return "≥ " + shown(cell.lo);
+  if (cell.hi !== null) return "≤ " + shown(cell.hi);
+  return "";
+}
+
+// The limit in the table: its bounds, or where they differ between
+// conditions which side they are on.
+export function limitText(row) {
+  if (!row.c && !row.o) return row.spec ? row.spec.lim || "" : "";
+  if (row.mode === "holds") return "holds true";
+  const view = row.c || row.o;
+  if (row.mode === "margin") {
+    // The range of the limit across the conditions; of a two-sided one,
+    // where it is symmetric about 0, of its magnitude.
+    const cells = view.cells.filter(measured);
+    if (!cells.length) return "";
+    const span = (values) =>
+      num(Math.min(...values)) +
+      " to " +
+      withUnit(num(Math.max(...values)), view.unit);
+    const first = cells[0];
+    if (first.lo !== null && first.hi !== null)
+      return cells.every((c) => Math.abs(c.lo + c.hi) <= 1e-9 * Math.abs(c.hi))
+        ? "±" + span(cells.map((c) => c.hi))
+        : "by condition";
+    return first.lo !== null
+      ? "≥ " + span(cells.map((c) => c.lo))
+      : "≤ " + span(cells.map((c) => c.hi));
+  }
+  return view.line.lim;
+}
+
+export const valueText = (row, cell, unit) =>
+  row.mode === "holds" ? (cell.ok ? "true" : "false") : withUnit(cell.t, unit);
+
+// What measures a row's line: each measure's measurement, its type and
+// fixture, and its population.
+export function measuredBy(row) {
+  const names = row.spec ? row.spec.m : [];
+  const parts = [];
+  for (const name of names) {
+    const measure = row.measures[name];
+    if (!measure) continue;
+    const [instance, population, samples] = measure;
+    const m = data.measurements[instance] || {};
+    parts.push(
+      instance +
+        (m.type ? ", " + article(m.type) + m.type : "") +
+        (m.fixture ? " on fixture " + m.fixture : "") +
+        (population === "monte_carlo"
+          ? ", over " + samples + " Monte Carlo samples"
+          : population === "gradients"
+            ? ", over the 16 cases of gradients across the die"
+            : ""),
+    );
+  }
+  if (parts.length) return "Measured by " + parts.join("; ") + ".";
+  if (row.spec && row.spec.rl)
+    return "Read of the layout that the block's layout action draws, with no simulation.";
+  return "";
+}
+
+// The instances that measure a row's line.
+export function instances(row) {
+  const found = [];
+  for (const name of row.spec ? row.spec.m : []) {
+    const measure = row.measures[name];
+    if (measure && found.indexOf(measure[0]) < 0) found.push(measure[0]);
+  }
+  return found;
+}
+
+// The sentence of the chosen condition: its value and margin, the worst,
+// and the other check's value there.
+export function sentence(row, pick) {
+  const view = row.c;
+  const n = view.cells.length;
+  const cell = view.cells[pick];
+  const where = conditionName(row.test, pick) + ", " + STAGES[R.stage] + ": ";
+  if (!measured(cell))
+    return el(
+      "p",
+      {},
+      where,
+      el("span", { class: "bad" }, "✕ " + (cell.e || NONE)),
+    );
+  const worst = view.cells[view.worst];
+  const parts = [where, el("b", {}, valueText(row, cell, view.unit))];
+  if (row.mode !== "holds") {
+    parts.push(", margin ");
+    parts.push(
+      cell.ok ? cell.mt : el("span", { class: "bad" }, "✕ " + cell.mt),
+    );
+    if (fraction(cell)) parts.push(" (" + fraction(cell) + ")");
+  }
+  if (n === 1) parts.push(", its only condition.");
+  else if (pick === view.worst)
+    parts.push(", the worst of its " + n + " conditions.");
+  else if (measured(worst))
+    parts.push(
+      ". The worst is " +
+        valueText(row, worst, view.unit) +
+        " at " +
+        conditionName(row.test, view.worst) +
+        ".",
+    );
+  else parts.push(".");
+  const theirs = row.o && row.o.cells[pick];
+  if (measured(theirs))
+    parts.push(
+      " ",
+      el(
+        "span",
+        { class: "dim" },
+        capital(STAGES[other()]) +
+          ": " +
+          valueText(row, theirs, row.o.unit) +
+          ".",
+      ),
+    );
+  return el("p", {}, parts);
+}
+
+export const NO_READOUT = {
+  shown: false,
+  cond: "",
+  short: "",
+  frac: "",
+  value: "",
+  margin: "",
+  bad: false,
+  other: "",
+};
+// The chosen condition in short, as the tab row's end reads it: the
+// condition, its value, its margin and the other check's value there.
+export function readoutOf(row, pick) {
+  const view = row.c;
+  const cell = view.cells[pick];
+  // A line of no condition that the report holds: a sentence that says
+  // so, as there is no value to read.
+  if (!cell)
+    return {
+      shown: true,
+      cond: "",
+      short: "",
+      frac: "",
+      value: "No condition of this line was measured " + STAGES[R.stage] + ".",
+      margin: "",
+      bad: false,
+      other: "",
+    };
+  const cond = conditionName(row.test, pick);
+  if (!measured(cell))
+    return {
+      shown: true,
+      cond,
+      short: shortName(row.test, pick),
+      frac: "",
+      value: "✕ " + (cell.e || NONE),
+      margin: "",
+      bad: true,
+      other: "",
+    };
+  const theirs = row.o && row.o.cells[pick];
+  return {
+    shown: true,
+    cond,
+    short: shortName(row.test, pick),
+    value: valueText(row, cell, view.unit),
+    margin: row.mode === "holds" ? "" : (cell.ok ? "" : "✕ ") + cell.mt,
+    frac: row.mode === "holds" ? "" : fraction(cell) || "",
+    bad: !cell.ok,
+    other: measured(theirs)
+      ? STAGES[other()] + " " + valueText(row, theirs, row.o.unit)
+      : "",
+  };
+}
+
+// What the chosen value is beside a figure: a bound of a sampled
+// estimate, one of several values, of a limit that differs between
+// conditions.
+export function remarks(row, pick) {
+  const cell = row.c.cells[pick];
+  const said = [];
+  if (row.mode === "margin" && measured(cell))
+    said.push(
+      "The limit differs between conditions; here it is " +
+        limitOf(cell, row.c.unit) +
+        ". The strip and the plot show the margin, the headroom to the bound that applies, positive inside it, with the bound at 0.",
+    );
+  if (measured(cell) && cell.sa) said.push("The value is " + cell.sa + ".");
+  if (measured(cell) && cell.ev) said.push("The value is " + cell.ev + ".");
+  if (row.spec && row.spec.h)
+    said.push("The limit holds the PDK's guideline " + row.spec.h + ".");
+  return said.length ? el("p", { class: "dim" }, said.join(" ")) : null;
+}
+
+// The rows of the chosen check, the same objects while the check is.
+const rowsOf = new Map();
+export function rows() {
+  const key = R.stage;
+  if (!rowsOf.has(key)) rowsOf.set(key, unwatched(model().map(unwatched)));
+  return rowsOf.get(key);
+}
+
+// The chosen row, of the chosen check.
+export const chosenRow = () => rows().find((r) => r.key === R.sel) || null;

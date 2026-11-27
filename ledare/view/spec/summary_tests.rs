@@ -1,0 +1,181 @@
+//! The summary: each limit, each measurement and a check's lines.
+
+use spec_report_rust_proto::ledare::spec_report::Netlist;
+
+use crate::summary;
+use crate::testing::*;
+
+#[test]
+fn the_summary_states_each_limit_and_each_measurement() {
+    let text = summary::render(&made());
+    for line in [
+        "Bench view: amp on test (test.bench, test.spec)",
+        "    gain: gain.gain at least r().min_gain = 30 dB",
+        "  gain: probe on follower",
+        "    roles: output -> net out; source -> source VIN",
+        "    read by no test of this spec",
+        "    CL capacitor: value r().load = 1 pF",
+        "no_activity: biased at DC",
+    ] {
+        assert!(text.contains(line), "{line:?} not in\n{text}");
+    }
+}
+
+#[test]
+fn a_checks_measurements_are_laid_out_by_their_tests_conditions() {
+    let view = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+    );
+    let results = view.schematic.as_option().expect("results");
+    assert_eq!(results.netlist, "schematic");
+    let gain = results
+        .lines
+        .iter()
+        .find(|l| l.test == "response" && l.label == "gain")
+        .expect("response/gain");
+    assert_eq!(gain.limit, "≥ 30 dB");
+    assert_eq!(gain.unit, "dB");
+    // The test's conditions: tt and ss at -40 and 125 degC, in that order.
+    let texts: Vec<&str> = gain.cells.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(texts, ["34", "31", "33", ""]);
+    assert_eq!(gain.worst, 1);
+    assert_eq!(gain.cells[1].margin_text, "+1 dB");
+    // A margin in dB ranks by the ratio that it stands for, less 1: of a
+    // gain, an amplitude's, 20 log10.
+    assert!(gain.cells[1].ranked && gain.cells[1].from_decibels);
+    assert!((gain.cells[1].tightness - (10f64.powf(1.0 / 20.0) - 1.0)).abs() < 1e-12);
+    // The fourth condition's error stands in its cell.
+    assert!(!gain.cells[3].measured);
+    assert_eq!(gain.cells[3].error, "the solver didn't converge");
+    assert_eq!(results.errors.len(), 1);
+    // Every measured cell is its measurement.
+    let report = &check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]).reports[0];
+    for measurement in &report.measurements {
+        let cell = gain
+            .cells
+            .iter()
+            .find(|c| c.measured && c.value == measurement.value)
+            .expect("a cell of each measurement");
+        assert_eq!(cell.passed, measurement.passed);
+        assert_eq!(cell.margin, measurement.margin);
+    }
+    let text = summary::render(&view);
+    assert!(text.contains(
+        "Results before layout, schematic (amp_0): 1 of 1 expectations pass; 4 not checked"
+    ));
+    // Its test erred at its fourth condition, which measured nothing: no
+    // pass, and where.
+    assert!(text.contains(
+        "response/gain: limit ≥ 30 dB; worst 31 dB at tt, 125 °C; margin +1 dB; ERROR at ss, 125 °C, vdd 1.8 V: the solver didn't converge"
+    ));
+    assert!(text.contains("      gain [dB]: 34 31 33 -"));
+}
+
+// A line's limit and verdict in the summary's words.
+mod words {
+    use crate::proto;
+    use crate::summary::line_words;
+
+    fn cell(limit: &str, measured: bool) -> proto::Cell {
+        proto::Cell {
+            measured,
+            limit: limit.into(),
+            ..Default::default()
+        }
+    }
+
+    fn line(limit: &str, cells: Vec<proto::Cell>, passed: bool) -> proto::Line {
+        proto::Line {
+            limit: limit.into(),
+            cells,
+            passed,
+            checked: true,
+            failures: u8::from(!passed).into(),
+            evaluations: 3,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn one_limit_is_the_lines_and_one_by_condition_is_the_worst_cells() {
+        let one = line(
+            "≥ 40 dB",
+            vec![cell("≥ 40 dB", true), cell("≥ 40 dB", true)],
+            true,
+        );
+        assert_eq!(
+            line_words(&one, &[]),
+            ("limit ≥ 40 dB".to_string(), "pass".to_string())
+        );
+        let varies = line(
+            "≥ 41 dB",
+            vec![cell("≥ 40 dB", true), cell("≥ 41 dB", true)],
+            true,
+        );
+        assert_eq!(
+            line_words(&varies, &[]).0,
+            "limit by condition, ≥ 41 dB at the worst"
+        );
+        let none = line("", vec![cell("", true)], true);
+        assert_eq!(line_words(&none, &[]).0, "limit unavailable");
+    }
+
+    #[test]
+    fn a_partly_measured_line_is_told_from_a_passing_one() {
+        let partly = line(
+            "≥ 40 dB",
+            vec![
+                cell("≥ 40 dB", true),
+                cell("", false),
+                cell("≥ 40 dB", true),
+            ],
+            true,
+        );
+        assert_eq!(
+            line_words(&partly, &[]).1,
+            "partly measured, 2 of 3 conditions; those pass"
+        );
+        let failing = line(
+            "≥ 40 dB",
+            vec![cell("≥ 40 dB", true), cell("", false)],
+            false,
+        );
+        assert_eq!(
+            line_words(&failing, &[]).1,
+            "partly measured, 1 of 2 conditions; FAIL at 1 of 3"
+        );
+        let unchecked = proto::Line {
+            checked: false,
+            ..line("", vec![cell("", false)], false)
+        };
+        assert_eq!(line_words(&unchecked, &[]).1, "not checked");
+    }
+
+    #[test]
+    fn a_line_whose_test_erred_is_no_pass_and_says_where() {
+        let whole = line(
+            "≥ 40 dB",
+            vec![cell("≥ 40 dB", true), cell("≥ 40 dB", true)],
+            true,
+        );
+        let error = proto::Problem {
+            test: "test_response".into(),
+            condition: "ss, 125 °C".into(),
+            message: "the solver didn't converge".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            line_words(&whole, &[&error]).1,
+            "ERROR at ss, 125 °C: the solver didn't converge"
+        );
+        let two = proto::Problem {
+            condition: "ff, -40 °C".into(),
+            ..error.clone()
+        };
+        assert_eq!(
+            line_words(&whole, &[&error, &two]).1,
+            "ERROR at ss, 125 °C: the solver didn't converge; and 1 more error"
+        );
+    }
+}

@@ -1,0 +1,743 @@
+//! Tests of the operating point's join to the schematic, on a session's
+//! real outputs, the OTA's noise fixture before layout
+//! (ledare/sim/testdata/ota_noise_0_*), and on hand-made ones of both
+//! stages.
+
+use std::collections::BTreeMap;
+
+use spec_runner::protocol;
+
+use super::*;
+
+// The session's outputs of ledare/sim's testdata, by their paths from the
+// test's build (BUILD.bazel), as the crate's sources are copied with its
+// bundled script.
+const SHOW: &[u8] = include_bytes!(env!("OP_POINT_SHOW"));
+const OP: &[u8] = include_bytes!(env!("OP_POINT_OP"));
+const NOISE: &[u8] = include_bytes!(env!("OP_POINT_NOISE"));
+
+/// The join of SKY130's cards, every device's and instance's `x<part>`
+/// (its MOSFETs, resistors and diodes being subcircuits), of no net list.
+fn sky130(parts: &[&str]) -> Join {
+    let cards: Vec<(String, &str)> = parts.iter().map(|p| (format!("x{p}"), *p)).collect();
+    Join::schematic(cards.iter().map(|(c, p)| (c.as_str(), *p)), [])
+}
+
+/// A plot of the raw format of one point, its real vectors `values`.
+fn raw(plot: &str, values: &[(&str, f64)]) -> Vec<u8> {
+    let mut out = format!(
+        "Title: * a test\nPlotname: {plot}\nFlags: real\nNo. Variables: {}\nNo. Points: 1\nVariables:\n",
+        values.len()
+    );
+    for (i, (name, _)) in values.iter().enumerate() {
+        out.push_str(&format!("\t{i}\t{name}\tvoltage\n"));
+    }
+    out.push_str("Binary:\n");
+    let mut bytes = out.into_bytes();
+    for (_, value) in values {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes
+}
+
+fn outputs(files: &[(&str, Vec<u8>)]) -> BTreeMap<String, Vec<u8>> {
+    files
+        .iter()
+        .map(|(name, bytes)| (name.to_string(), bytes.clone()))
+        .collect()
+}
+
+/// A listing block of MOSFETs, each `(name, id, vds, vdsat)`.
+fn mosfets(devices: &[(&str, f64, f64, f64)]) -> String {
+    let row = |name: &str, values: Vec<String>| format!("{name} {}\n", values.join(" "));
+    let names: Vec<String> = devices.iter().map(|d| d.0.to_string()).collect();
+    let mut out = String::from(" BSIM4v5: Berkeley Short Channel IGFET Model-4\n");
+    out.push_str(&row("device", names.clone()));
+    out.push_str(&row(
+        "model",
+        names.iter().map(|_| "nfet.1".to_string()).collect(),
+    ));
+    out.push_str(&row(
+        "id",
+        devices.iter().map(|d| d.1.to_string()).collect(),
+    ));
+    out.push_str(&row(
+        "vgs",
+        devices.iter().map(|_| "0.7".to_string()).collect(),
+    ));
+    out.push_str(&row(
+        "vds",
+        devices.iter().map(|d| d.2.to_string()).collect(),
+    ));
+    out.push_str(&row(
+        "vdsat",
+        devices.iter().map(|d| d.3.to_string()).collect(),
+    ));
+    out.push_str(&row(
+        "vth",
+        devices.iter().map(|_| "0.5".to_string()).collect(),
+    ));
+    out.push_str(&row(
+        "gm",
+        devices.iter().map(|_| "1e-4".to_string()).collect(),
+    ));
+    out.push_str(&row(
+        "gds",
+        devices.iter().map(|_| "1e-6".to_string()).collect(),
+    ));
+    out.push('\n');
+    out
+}
+
+#[test]
+fn before_layout_a_card_is_its_schematic_device() {
+    let join = sky130(&["M6", "R1", "X1"]);
+    let dut = "xdut";
+    assert_eq!(
+        join.part_of("m.xdut.xm6.msky130_fd_pr__nfet_01v8", dut),
+        Some(Ok(("M6", true)))
+    );
+    assert_eq!(
+        join.part_of("b.xdut.xr1.brend", dut),
+        Some(Ok(("R1", true)))
+    );
+    // A PDK resistor's card is `xr1`, never `r1` as well.
+    assert_eq!(join.part_of("r.xdut.r1", dut), Some(Err(())));
+    // A device inside a child block's instance counts toward the instance.
+    assert_eq!(
+        join.part_of("m.xdut.xx1.xmp.m0", dut),
+        Some(Ok(("X1", false)))
+    );
+    // The testbench's own and those of no schematic device.
+    assert_eq!(join.part_of("vvdd", dut), None);
+    assert_eq!(join.part_of("b.xr2.brend", dut), None);
+    assert_eq!(join.part_of("m.xdut.xm9.m0", dut), Some(Err(())));
+}
+
+#[test]
+fn after_layout_a_card_is_the_device_that_its_places_or_units_name() {
+    let fixture = protocol::Fixture {
+        annotated: vec![protocol::Annotated {
+            module: "ota_extracted".into(),
+            places: buffa::MessageField::some(protocol::Places {
+                places: vec![
+                    protocol::Place {
+                        device: "M6".into(),
+                        instance: "X7".into(),
+                        ..Default::default()
+                    },
+                    protocol::Place {
+                        device: "M6".into(),
+                        instance: "X0".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            units: buffa::MessageField::some(protocol::Units {
+                units: vec![protocol::Unit {
+                    instance: "X12".into(),
+                    device: "RZ".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let join = Join::extracted(&fixture);
+    assert_eq!(join.part_of("m.xdut.x7.m0", "xdut"), Some(Ok(("M6", true))));
+    assert_eq!(join.part_of("m.xdut.x0.m0", "xdut"), Some(Ok(("M6", true))));
+    assert_eq!(
+        join.part_of("b.xdut.x12.brend", "xdut"),
+        Some(Ok(("RZ", true)))
+    );
+    assert_eq!(join.part_of("m.xdut.x3.m0", "xdut"), Some(Err(())));
+}
+
+#[test]
+fn a_real_snapshot_joins_each_mosfet_and_the_noise_sums_to_the_total() {
+    let files = outputs(&[
+        ("0_op.raw", OP.to_vec()),
+        ("0_devices.show", SHOW.to_vec()),
+        ("0_0_noise.raw", NOISE.to_vec()),
+        ("0_0.raw", b"the analysis's own".to_vec()),
+    ]);
+    let join = sky130(&["M1", "M2", "M3", "M4", "M5", "M6"]);
+    let snap = snapshot(&files, 0, "xdut", &join).unwrap();
+    assert_eq!(snap.error, "");
+    let parts: Vec<&str> = snap.devices.iter().map(|d| d.part.as_str()).collect();
+    assert_eq!(parts, ["M1", "M2", "M3", "M4", "M5", "M6"]);
+    assert!(snap.devices.iter().all(|d| d.mosfet && d.pieces == 1));
+    assert!(snap.unjoined.is_empty());
+    // The testbench's nets and the DUT's inner ones, its sources' currents.
+    for net in ["out", "vdd", "xdut.tail", "xdut.x"] {
+        assert!(snap.nets.iter().any(|n| n == net), "{net}");
+    }
+    let vdd = snap.sources.iter().position(|s| s == "vvdd").unwrap();
+    assert!(snap.amps[vdd] < 0.0);
+    // The tail's current, M5's, is the pair's.
+    let id = |part: &str| snap.devices.iter().find(|d| d.part == part).unwrap().id;
+    // Within what the gates leak.
+    assert!(
+        (id("M5") - id("M1") - id("M2")).abs() < 1e-4 * id("M5"),
+        "{}",
+        id("M5")
+    );
+    let noise = snap.noise.as_option().unwrap();
+    let summed: f64 = noise.devices.iter().map(|d| d.power).sum();
+    assert!((summed / noise.output - 1.0).abs() < 1e-6, "{summed}");
+    assert!(noise.rest.abs() < 1e-6 * noise.output);
+    // The largest share first.
+    assert!(noise.devices.windows(2).all(|w| w[0].power >= w[1].power));
+}
+
+#[test]
+fn a_devices_fingers_sum_their_currents_and_show_the_least_margin() {
+    let listing = mosfets(&[
+        ("m.xdut.x0.m0", 1e-5, 0.30, 0.10),
+        ("m.xdut.x7.m0", 2e-5, 0.25, 0.12),
+        ("m.xdut.x9.m0", 4e-5, 0.4, 0.1),
+    ]);
+    let files = outputs(&[
+        ("0_op.raw", raw("Operating Point", &[("v(out)", 0.9)])),
+        ("0_devices.show", listing.into_bytes()),
+    ]);
+    let fixture = protocol::Fixture {
+        annotated: vec![protocol::Annotated {
+            places: buffa::MessageField::some(protocol::Places {
+                places: ["X0", "X7"]
+                    .iter()
+                    .map(|card| protocol::Place {
+                        device: "M6".into(),
+                        instance: card.to_string(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let snap = snapshot(&files, 0, "xdut", &Join::extracted(&fixture)).unwrap();
+    let [m6] = snap.devices.as_slice() else {
+        panic!("{:?}", snap.devices)
+    };
+    assert_eq!((m6.part.as_str(), m6.pieces), ("M6", 2));
+    assert!((m6.id - 3e-5).abs() < 1e-12);
+    assert!((m6.gm - 2e-4).abs() < 1e-12);
+    // Of the finger of least margin, 0.25 - 0.12.
+    assert_eq!((m6.vds, m6.vdsat), (0.25, 0.12));
+    assert!((m6.vds_spread - 0.05).abs() < 1e-12);
+    // A card that no device is known of is said.
+    assert_eq!(snap.unjoined, ["m.xdut.x9.m0"]);
+}
+
+#[test]
+fn a_resistors_current_is_its_one_cards_and_unknown_of_several() {
+    let listing = " B: Behavioral voltage source\n device b.xdut.xr1.brend b.xdut.xr1.brhrpoly_0p35 b.xdut.xr2.brend\n i 1e-6 1e-6 2e-6\n v 0.1 0.2 0.3\n\n";
+    let files = outputs(&[
+        ("0_op.raw", raw("Operating Point", &[("v(out)", 0.9)])),
+        ("0_devices.show", listing.as_bytes().to_vec()),
+    ]);
+    let before = snapshot(&files, 0, "xdut", &sky130(&["R1"])).unwrap();
+    assert_eq!(before.devices[0].id, 1e-6);
+    assert!(!before.devices[0].no_current && !before.devices[0].mosfet);
+    let fixture = protocol::Fixture {
+        annotated: vec![protocol::Annotated {
+            units: buffa::MessageField::some(protocol::Units {
+                units: ["XR1", "XR2"]
+                    .iter()
+                    .map(|card| protocol::Unit {
+                        instance: card.to_string(),
+                        device: "R1".into(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let after = snapshot(&files, 0, "xdut", &Join::extracted(&fixture)).unwrap();
+    assert!(after.devices[0].no_current);
+}
+
+#[test]
+fn a_failed_solve_and_a_session_of_no_capture_are_told_apart() {
+    let failed = outputs(&[
+        (
+            "0_op.raw",
+            raw("Operating Point", &[(op_point::NO_OPERATING_POINT, 1.0)]),
+        ),
+        ("0_devices.show", b"no operating point\n".to_vec()),
+    ]);
+    let snap = snapshot(&failed, 0, "xdut", &Join::default()).unwrap();
+    assert_eq!(snap.error, "no operating point");
+    assert!(snap.nets.is_empty());
+    let none = outputs(&[("0_0.raw", b"an analysis".to_vec())]);
+    assert_eq!(snapshot(&none, 0, "xdut", &Join::default()), None);
+    // Another seed's.
+    assert_eq!(snapshot(&failed, 1, "xdut", &Join::default()), None);
+}
+
+#[test]
+fn the_pages_data_writes_each_snapshot_once_and_each_calls_index() {
+    let files = outputs(&[
+        ("0_op.raw", OP.to_vec()),
+        ("0_devices.show", SHOW.to_vec()),
+        ("0_0_noise.raw", NOISE.to_vec()),
+    ]);
+    let join = sky130(&["M1", "M2", "M3", "M4", "M5", "M6"]);
+    let points = proto::OperatingPoints {
+        snapshots: vec![
+            snapshot(&files, 0, "xdut", &join).unwrap(),
+            proto::Snapshot {
+                error: "no operating point".into(),
+                ..Default::default()
+            },
+        ],
+        calls: vec![proto::CallSnapshot {
+            test: "noise".into(),
+            condition: 2,
+            measure: "n".into(),
+            snapshot: 0,
+            noise: 0,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut out = String::new();
+    json(&points, &mut out);
+    // The names once, each snapshot's values in their order.
+    assert!(out.starts_with(",\"op\":{\"k\":[\"ibias\","), "{out}");
+    assert!(out.contains("\"xdut.tail\""), "{out}");
+    assert!(
+        out.contains("\"p\":[\"M1\",\"M2\",\"M3\",\"M4\",\"M5\",\"M6\"]"),
+        "{out}"
+    );
+    assert!(out.contains("\"d\":[[1,1,"), "{out}");
+    // The noise's devices by their index in "p", M1 the largest.
+    assert!(out.contains("\"z\":["), "{out}");
+    assert!(out.contains(",[[0,"), "{out}");
+    assert!(out.contains("{\"e\":\"no operating point\"}"), "{out}");
+    assert!(
+        out.ends_with("\"c\":{\"noise/2/n\":[0,0,\"\",\"\"]},\"note\":\"\"}"),
+        "{out}"
+    );
+    // Five significant digits.
+    assert_eq!(short(1.234_567_8), "1.2346");
+    assert_eq!(short(-2.705_123e-5), "-2.7051e-5");
+    assert_eq!(short(0.5), "0.5");
+    assert_eq!(short(1e-6), "1e-6");
+    assert_eq!(short(f64::NAN), "null");
+}
+
+#[test]
+fn a_finger_listed_turned_round_counts_as_it_conducts() {
+    assert_eq!(as_conducting(0.5, -0.2), (0.7, 0.2));
+    assert_eq!(as_conducting(0.5, 0.2), (0.5, 0.2));
+    // Of a device whose every other finger is listed turned round, the
+    // margins and the spread are of the fingers as they conduct.
+    let listing = mosfets(&[
+        ("m.xdut.xm1.m0", 1e-5, 0.3, 0.1),
+        ("m.xdut.xm1.m1", 1e-5, -0.3, 0.1),
+    ]);
+    let files = outputs(&[
+        ("0_op.raw", raw("Operating Point", &[("v(out)", 0.9)])),
+        ("0_devices.show", listing.into_bytes()),
+    ]);
+    let snap = snapshot(&files, 0, "xdut", &sky130(&["M1"])).unwrap();
+    let m1 = &snap.devices[0];
+    assert_eq!((m1.pieces, m1.vds), (2, 0.3));
+    assert!(m1.vds_spread.abs() < 1e-12);
+}
+
+/// A view of one test, `t`, whose line `t/l` measures `m`, at two
+/// conditions, its worst the second; and its check's results, the call at
+/// that condition kept `snapshots[0]`, its noise `noise`.
+fn summarized(snapshots: Vec<proto::Snapshot>, noise: i32) -> Option<String> {
+    let view = proto::BenchView {
+        tests: vec![proto::Test {
+            name: "t".into(),
+            conditions: buffa::MessageField::some(proto::Conditions {
+                conditions: vec![at("tt", 27.0), at("ss", 125.0)],
+                ..Default::default()
+            }),
+            expectations: vec![proto::Expectation {
+                label: "l".into(),
+                measures: vec!["m".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let line = proto::Line {
+        test: "t".into(),
+        label: "l".into(),
+        expectation: "l".into(),
+        worst: 1,
+        cells: vec![
+            proto::Cell {
+                condition: 0,
+                ..Default::default()
+            },
+            proto::Cell {
+                condition: 1,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let results = proto::Results {
+        operating_points: buffa::MessageField::some(proto::OperatingPoints {
+            snapshots,
+            calls: vec![proto::CallSnapshot {
+                test: "t".into(),
+                condition: 1,
+                measure: "m".into(),
+                snapshot: 0,
+                noise,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    summary_line(&view, &results, &line)
+}
+
+/// A test's condition at `corner` and `temperature`, of the nominal supply.
+fn at(corner: &str, temperature: f64) -> proto::Condition {
+    proto::Condition {
+        corner: corner.into(),
+        temperature_c: temperature,
+        supply_scale: 1.0,
+        ..Default::default()
+    }
+}
+
+fn mosfet(part: &str, vds: f64, vdsat: f64) -> proto::DevicePoint {
+    proto::DevicePoint {
+        part: part.into(),
+        mosfet: true,
+        vds,
+        vdsat,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_summary_names_the_mosfets_closest_to_leaving_saturation_in_words() {
+    // Least margin first, three of four, past saturation in words and in
+    // saturation signed; a resistor isn't named.
+    let snap = proto::Snapshot {
+        devices: vec![
+            mosfet("M1", 0.5, 0.2),
+            mosfet("M2", 0.1, 0.15),
+            proto::DevicePoint {
+                part: "R1".into(),
+                ..Default::default()
+            },
+            mosfet("M3", 0.3, 0.29),
+            mosfet("M4", 0.9, 0.1),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        summarized(vec![snap], -1).as_deref(),
+        Some(
+            "at ss, 125 °C, of the call of m: closest to leaving saturation M2 50 mV past saturation, M3 +10 mV, M1 +300 mV"
+        )
+    );
+}
+
+#[test]
+fn the_summary_names_the_largest_noise_shares_where_the_call_kept_them() {
+    let snap = proto::Snapshot {
+        devices: vec![mosfet("M1", 0.5, 0.2)],
+        noise: buffa::MessageField::some(proto::NoiseShares {
+            output: 4.0,
+            devices: vec![
+                proto::NoiseShare {
+                    part: "M5".into(),
+                    power: 2.0,
+                    ..Default::default()
+                },
+                proto::NoiseShare {
+                    part: "M1".into(),
+                    power: 1.0,
+                    ..Default::default()
+                },
+                proto::NoiseShare {
+                    part: "M2".into(),
+                    power: 0.5,
+                    ..Default::default()
+                },
+                proto::NoiseShare {
+                    part: "M3".into(),
+                    power: 0.25,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        summarized(vec![snap], 0).as_deref(),
+        Some("at ss, 125 °C, of the call of m: largest noise shares M5 50.0%, M1 25.0%, M2 12.5%")
+    );
+}
+
+#[test]
+fn the_summary_says_a_failed_solve_and_nothing_where_no_mosfet_or_point_is() {
+    let failed = proto::Snapshot {
+        error: "no operating point".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        summarized(vec![failed], -1).as_deref(),
+        Some("at ss, 125 °C, of the call of m: no operating point")
+    );
+    let passive = proto::Snapshot {
+        devices: vec![proto::DevicePoint {
+            part: "R1".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(summarized(vec![passive], -1), None);
+    // A call whose snapshot the check doesn't hold.
+    assert_eq!(summarized(vec![], -1), None);
+}
+
+#[test]
+fn a_snapshots_size_counts_its_numbers_and_its_noise_shares() {
+    let snap = proto::Snapshot {
+        nets: vec!["out".into(), "xdut.tail".into()],
+        sources: vec!["vvdd".into()],
+        devices: vec![mosfet("M1", 0.5, 0.2)],
+        ..Default::default()
+    };
+    // 3 values and 9 of a device, 9 bytes each, and the snapshot's own 24.
+    assert_eq!(size(&snap), 12 * 9 + 24);
+    let noisy = proto::Snapshot {
+        noise: buffa::MessageField::some(proto::NoiseShares {
+            devices: vec![proto::NoiseShare::default(); 2],
+            ..Default::default()
+        }),
+        ..snap
+    };
+    assert_eq!(size(&noisy), 12 * 9 + 30 + 2 * 30 + 24);
+}
+
+#[test]
+fn the_summary_prefers_a_measures_solved_snapshot_and_names_its_call() {
+    // Two measures at the worst condition: the first's solve failed.
+    let view = proto::BenchView {
+        tests: vec![proto::Test {
+            name: "t".into(),
+            conditions: buffa::MessageField::some(proto::Conditions {
+                conditions: vec![at("ss", -40.0)],
+                ..Default::default()
+            }),
+            expectations: vec![proto::Expectation {
+                label: "l".into(),
+                measures: vec!["offset".into(), "nominal_offset".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let line = proto::Line {
+        test: "t".into(),
+        label: "l".into(),
+        expectation: "l".into(),
+        worst: 0,
+        cells: vec![proto::Cell::default()],
+        ..Default::default()
+    };
+    let call = |measure: &str, snapshot: i32| proto::CallSnapshot {
+        test: "t".into(),
+        condition: 0,
+        measure: measure.into(),
+        snapshot,
+        noise: -1,
+        ..Default::default()
+    };
+    let results = proto::Results {
+        operating_points: buffa::MessageField::some(proto::OperatingPoints {
+            snapshots: vec![
+                proto::Snapshot {
+                    error: "no operating point".into(),
+                    ..Default::default()
+                },
+                proto::Snapshot {
+                    devices: vec![mosfet("M1", 0.5, 0.2)],
+                    ..Default::default()
+                },
+            ],
+            calls: vec![call("offset", 0), call("nominal_offset", 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    // It names the call's own condition, in full as its record holds it,
+    // and that the line has another call there.
+    let mut results = results;
+    let points = results.operating_points.as_option_mut().expect("points");
+    points.calls[1].ran = "tt, 27 °C".into();
+    assert_eq!(
+        summary_line(&view, &results, &line).as_deref(),
+        Some(
+            "at tt, 27 °C, of the call of nominal_offset, one of 2 calls: closest to leaving saturation M1 +300 mV"
+        )
+    );
+}
+
+/// The first round's requests of `calls`, each by its id at its condition,
+/// as the runner's plan writes them (plan.rs, `call`).
+fn first_round(calls: Vec<(&str, protocol::Condition)>) -> protocol::Requests {
+    protocol::Requests {
+        requests: calls
+            .into_iter()
+            .map(|(id, condition)| protocol::Request {
+                id: id.into(),
+                call: Some(protocol::request::Call::Plan(Box::new(protocol::Plan {
+                    condition: buffa::MessageField::some(condition),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+fn quantity(value: f64, unit: &str) -> quantity_rust_proto::ledare::Quantity {
+    quantity_rust_proto::ledare::Quantity {
+        value: Some(value),
+        unit: Some(unit.into()),
+        ..Default::default()
+    }
+}
+
+/// A condition as a call's request records it (the runner's
+/// `Condition::proto`).
+fn recorded(corner: &str, passive: &str, temperature: f64, supply: f64) -> protocol::Condition {
+    protocol::Condition {
+        corner: corner.into(),
+        passive_corner: passive.into(),
+        temperature: buffa::MessageField::some(quantity(temperature, "degC")),
+        supply_scale: buffa::MessageField::some(quantity(supply, "1")),
+        supply_class: "core".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
+    // A measurement that sets its temperature alone, 125 °C, of a test at
+    // ss with fast passives and 1.1x supply: its request holds the whole
+    // condition that it ran at; the typical passive corner goes unsaid, as
+    // in a condition's name. A call that no request records has none.
+    let mut own = recorded("ss", "ff", 125.0, 1.1);
+    own.swept
+        .push(measurement_rust_proto::ledare::NamedQuantity {
+            name: "iin".into(),
+            quantity: buffa::MessageField::some(quantity(5e-6, "A")),
+            ..Default::default()
+        });
+    let pool = Pool {
+        plan: buffa::Message::encode_to_vec(&Preparation::default()),
+        results: Vec::new(),
+        requests: vec![
+            first_round(vec![
+                ("t/1/m/0", own),
+                ("t/1/m/1", recorded("ff", "tt", 27.0, 1.0)),
+            ]),
+            first_round(vec![("t/2/n/0", recorded("ff", "tt", -40.0, 1.0))]),
+        ],
+    };
+    let call = |condition: u32, measure: &str| Call {
+        test: "t".into(),
+        condition,
+        measure: measure.into(),
+        index: condition,
+    };
+    let points = read(
+        &pool,
+        &[call(1, "m"), call(2, "n"), call(0, "m")],
+        &BTreeSet::new(),
+        usize::MAX,
+        &Devices::Schematic {
+            cards: Vec::new(),
+            nets: Vec::new(),
+        },
+        &|_| None,
+    );
+    let ran = |condition: u32| {
+        points
+            .calls
+            .iter()
+            .find(|c| c.condition == condition)
+            .map(|c| c.ran.clone())
+    };
+    assert_eq!(
+        ran(1).as_deref(),
+        Some("ss, passives ff, 125 °C, 1.1x supply, iin 5 uA")
+    );
+    assert_eq!(ran(2).as_deref(), Some("ff, -40 °C"));
+    assert_eq!(ran(0).as_deref(), Some(""));
+    // The page writes it as a condition's name: a true minus sign, µ.
+    let mut out = String::new();
+    json(&points, &mut out);
+    assert!(
+        out.contains(
+            "\"t/2/n\":[-1,-1,\"the pool's plan has no such call\",\"ff, \u{2212}40 °C\"]"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_native_devices_card_is_the_netlisters_and_joins_its_device() {
+    // A GF180MCU primitive diode, `D1`, is the netlister's `dD1`; a SKY130
+    // one, a subcircuit, `xD1`; the join takes the card that it is given.
+    let join = Join::schematic([("dd1", "D1"), ("xm1", "M1"), ("r1", "R1")], ["out"]);
+    assert_eq!(join.part_of("d.xdut.dd1", "xdut"), Some(Ok(("D1", true))));
+    assert_eq!(
+        join.part_of("m.xdut.xm1.msky130_fd_pr__nfet_01v8", "xdut"),
+        Some(Ok(("M1", true)))
+    );
+    // Not a guess of another form of the name.
+    assert_eq!(join.part_of("d.xdut.d1", "xdut"), Some(Err(())));
+    assert_eq!(join.part_of("d.xdut.xd1", "xdut"), Some(Err(())));
+}
+
+#[test]
+fn a_dotted_net_of_the_block_is_kept_and_a_childs_net_is_not() {
+    let plot = raw(
+        "Operating Point",
+        &[
+            ("v(out)", 0.9),
+            ("v(xdut.m1.d)", 0.4),
+            ("v(xdut.tail)", 0.3),
+            ("v(xdut.xc.n)", 0.2),
+        ],
+    );
+    let listing = " B: Behavioral voltage source\n device b.xdut.xr1.brend\n i 1e-6\n v 0.1\n\n";
+    let files = outputs(&[
+        ("0_op.raw", plot),
+        ("0_devices.show", listing.as_bytes().to_vec()),
+    ]);
+    let join = Join::schematic([("xm1", "M1")], ["M1.d", "tail", "OUT"]);
+    let found = snapshot(&files, 0, "xdut", &join).expect("a snapshot");
+    assert_eq!(found.nets, ["out", "xdut.m1.d", "xdut.tail"]);
+}

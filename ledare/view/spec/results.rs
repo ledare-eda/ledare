@@ -1,0 +1,1811 @@
+//! A spec check's results as the view shows them (bench_view.proto,
+//! `Results`): its reports' shards merged as the check's test merges them
+//! (the reading crate's `merges`), each expectation's measurements laid out
+//! by its test's conditions as the runner resolves them, what the check found
+//! wrong, what its results rest on in the words of the spec test and the
+//! tables (`words`), and what each call's measurement returned, decoded from
+//! the pool's extractions (`extracted.binpb`) by the types' descriptors, as
+//! the runner's `figures` decodes them.
+//!
+//! A call is named `<test>/<index>/<measure>/<sample>`, its index its
+//! condition's among its test's in the runner's order, which the view's
+//! conditions keep (decisions/specs.md, "The runner plans a spec check as
+//! calls on its types' programs, ...").
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+
+use buffa::DecodeOptions;
+use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
+use buffa_descriptor::{DescriptorPool, FieldKind, SingularKind};
+use measurement_rust_proto::ledare::{Condition as Recorded, Limit, Measurement, limit};
+use quantity::evaluator::{Value, check, evaluate};
+use spec_fixtures::protocol;
+use spec_fixtures::protocol::response::Outcome;
+use spec_fixtures::scope::{Crossing, crossing, read};
+use spec_format::model::{Expectation, Test, measure};
+use spec_report_rust_proto::ledare::SpecReport;
+use spec_report_rust_proto::ledare::spec_report::Netlist;
+
+use crate::fill::{Filler, Of, significant};
+use crate::proto;
+
+/// What a check gives the view: its reports' shards, binary `SpecReport`s,
+/// its pool's extractions, a binary `Responses`, and where its pool's
+/// results are, of which the view draws its calls' curves (`curves`).
+pub struct Check {
+    pub reports: Vec<SpecReport>,
+    pub extracted: Vec<u8>,
+    pub pool: Option<crate::curves::Pool>,
+    /// The types' answers to the view's show calls, binary `Responses`, a
+    /// file a type that shows.
+    pub figures: Vec<Vec<u8>>,
+    /// Of a check after layout, the block under test as its pool's
+    /// simulations placed it: its fixture, whose places and units name the
+    /// schematic device of each of the extraction's cards
+    /// (`op::Join::extracted`), and its layout's coupling, which
+    /// `layout().coupling[...]` reads across (`collection_keys`).
+    pub block_under_test: Option<spec_fixtures::BlockUnderTest>,
+}
+
+/// The most points of a curve that the view keeps.
+const MOST_POINTS: usize = 64;
+/// The most rows of a repeated message that the view keeps.
+const MOST_ROWS: usize = 40;
+/// The most fields of a call's result that the view keeps.
+const MOST_FIELDS: usize = 60;
+
+/// A condition's identity, as a report records it and as the view resolves
+/// it: every field that the runner's `resolve` sets of a test's condition
+/// and that reaches its simulations and its evaluation, its corner, its
+/// passive corner, its temperature, its supply (as the report records it,
+/// in V) and each axis of the block's own by its name, value and unit; and
+/// its sample, 0 of every test's condition. Each number by its shortest
+/// text that reads back as it, so that two that differ at all, 1 A and
+/// 1.00000000001 A, are two.
+fn identity(
+    corner: &str,
+    passive: &str,
+    temperature: f64,
+    vdd: f64,
+    swept: &[(String, f64, String)],
+    sample: i32,
+) -> String {
+    let mut key = format!(
+        "{corner}|{}|{temperature:?}|{vdd:?}|s{sample}",
+        if passive == "tt" { "" } else { passive },
+    );
+    for (name, value, unit) in swept {
+        key.push_str(&format!("|{name}={value:?}{unit}"));
+    }
+    key
+}
+
+/// The identity of `condition`, a recorded one (`identity`).
+pub(crate) fn recorded_identity(condition: &Recorded) -> Option<String> {
+    let temperature = quantity::value_in(&condition.temperature, "degC").ok()?;
+    let vdd = quantity::value_in(&condition.vdd, "V").ok()?;
+    let swept: Vec<(String, f64, String)> = condition
+        .swept
+        .iter()
+        .map(|named| {
+            let found = &*named.quantity;
+            (
+                named.name.clone(),
+                found.value.unwrap_or(0.0),
+                found.unit.clone().unwrap_or_default(),
+            )
+        })
+        .collect();
+    Some(identity(
+        &condition.corner,
+        &condition.passive_corner,
+        temperature,
+        vdd,
+        &swept,
+        condition.sample,
+    ))
+}
+
+/// The identity of `condition`, a test's (`identity`), by which the page
+/// holds one condition of each and a report's measurements join it.
+pub(crate) fn condition_identity(condition: &proto::Condition) -> String {
+    let swept: Vec<(String, f64, String)> = condition
+        .swept
+        .iter()
+        .map(|named| {
+            let found = named.value.as_option();
+            (
+                named.name.clone(),
+                found.map_or(0.0, |f| f.value),
+                found.map(|f| f.unit.clone()).unwrap_or_default(),
+            )
+        })
+        .collect();
+    identity(
+        &condition.corner,
+        &condition.passive_corner,
+        condition.temperature_c,
+        condition.vdd,
+        &swept,
+        0,
+    )
+}
+
+/// The index in the runner's order of `conditions`' condition `i`, the
+/// page's, by which its calls are named: its first (`Condition.indices`).
+pub(crate) fn runner_index(conditions: &[proto::Condition], i: usize) -> u32 {
+    conditions
+        .get(i)
+        .and_then(|c| c.indices.first().copied())
+        .unwrap_or_else(|| u32::try_from(i).unwrap_or(u32::MAX))
+}
+
+/// Whether the report's test `found` is the spec's `test`: a report names
+/// each test as the Python check did, `test_` before its name.
+fn same_test(found: &str, test: &str) -> bool {
+    found == test || found.strip_prefix("test_") == Some(test)
+}
+
+/// The expectation of `test` that `found` names (`owner`): of a member of
+/// `each({...})`, the expectation of that member alone, its value and
+/// measures the member's; else the expectation itself; none of a line of
+/// none, or of several.
+pub(crate) fn expectation_of<'t>(
+    test: &'t proto::Test,
+    found: &Owner,
+) -> Option<std::borrow::Cow<'t, proto::Expectation>> {
+    let Owner::Of(index, key) = found else {
+        return None;
+    };
+    let expectation = test.expectations.get(*index)?;
+    match key
+        .as_ref()
+        .and_then(|key| expectation.members.iter().find(|m| &m.key == key))
+    {
+        Some(member) => Some(std::borrow::Cow::Owned(proto::Expectation {
+            value: member.value.clone(),
+            measures: member.measures.clone(),
+            members: Vec::new(),
+            ..expectation.clone()
+        })),
+        None => Some(std::borrow::Cow::Borrowed(expectation)),
+    }
+}
+
+/// The expectation of `test` that `line` is of, as the reader found it
+/// (`expectation_of` of its `expectation` and `key`, `owner`'s).
+pub(crate) fn line_expectation<'t>(
+    test: &'t proto::Test,
+    line: &proto::Line,
+) -> Option<std::borrow::Cow<'t, proto::Expectation>> {
+    if line.expectation.is_empty() {
+        return None;
+    }
+    let index = test
+        .expectations
+        .iter()
+        .position(|e| e.label == line.expectation)?;
+    let key = (!line.key.is_empty()).then(|| line.key.clone());
+    expectation_of(test, &Owner::Of(index, key))
+}
+
+/// Which expectation of a test a report's line is of (`owner`): its index
+/// among the test's, and of `each(...)` its key; or why it is of none.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Owner {
+    Of(usize, Option<String>),
+    Unowned(String),
+}
+
+/// Which expectation of `test` the report's line `label` is of: the one
+/// whose label it is exactly, a literal label's or a declared member's of
+/// `each({...})` (its label with the member's key in place of `{}`), or of
+/// `each(...)` across a collection, whose keys no file declares, the
+/// pattern that gives it with a key of the collection as the pool's
+/// results have it (`keys`, of each expectation by its index; none where
+/// no result gives them), and that key; never a declared expectation's
+/// pattern by its prefix and suffix. Of several, a literal and a pattern
+/// among them, or of none, a sentence that says so rather than a guess.
+pub(crate) fn owner(
+    test: &proto::Test,
+    keys: &dyn Fn(usize) -> Option<Vec<String>>,
+    label: &str,
+) -> Owner {
+    let mut found: Vec<(usize, Option<String>)> = Vec::new();
+    for (i, expectation) in test.expectations.iter().enumerate() {
+        if !expectation.label.contains("{}") && expectation.label == label {
+            found.push((i, None));
+        }
+        for member in expectation.members.iter().filter(|m| m.label == label) {
+            found.push((i, Some(member.key.clone())));
+        }
+    }
+    // Why a pattern that gives the label is none of its owners.
+    let mut refused: Vec<String> = Vec::new();
+    for (i, expectation) in test.expectations.iter().enumerate() {
+        if !expectation.members.is_empty() {
+            continue;
+        }
+        let Some((before, after)) = expectation.label.split_once("{}") else {
+            continue;
+        };
+        // Any key, the empty one too, as the runner labels a member of a
+        // map's empty key (several.rs, `Expectations::new`).
+        let Some(key) = label
+            .strip_prefix(before)
+            .and_then(|rest| rest.strip_suffix(after))
+        else {
+            continue;
+        };
+        let pattern = &expectation.label;
+        match keys(i) {
+            Some(all) if all.iter().any(|k| k == key) => found.push((i, Some(key.to_string()))),
+            Some(all) => refused.push(format!(
+                "{pattern} gives it with the key {key}, which the collection that it reads doesn't have ({})",
+                all.join(", ")
+            )),
+            None => refused.push(format!(
+                "{pattern} gives it with the key {key}, but no extracted result gives the keys of the collection that it reads"
+            )),
+        }
+    }
+    match found.as_slice() {
+        [(index, key)] => Owner::Of(*index, key.clone()),
+        [] if refused.is_empty() => Owner::Unowned(format!(
+            "the report's line {label} is of no expectation of the spec"
+        )),
+        [] => Owner::Unowned(format!(
+            "the report's line {label} is of no expectation of the spec: {}",
+            refused.join("; ")
+        )),
+        _ => {
+            let names: Vec<&str> = found
+                .iter()
+                .map(|(i, _)| test.expectations[*i].label.as_str())
+                .collect();
+            Owner::Unowned(format!(
+                "the report's line {label} is of several of the spec's expectations: {}",
+                names.join(", ")
+            ))
+        }
+    }
+}
+
+/// A unit with the prefix in which a line's values are written: that of its
+/// largest value, as a table writes it (`quantity::with_prefix`), where its
+/// measurements are quantities; else its own.
+fn line_unit(measurements: &[&Measurement]) -> String {
+    let Some(first) = measurements.first() else {
+        return String::new();
+    };
+    if !first.quantity {
+        return first.unit.clone();
+    }
+    let largest = measurements
+        .iter()
+        .map(|m| m.value.abs())
+        .filter(|v| v.is_finite())
+        .fold(0.0, f64::max);
+    if largest == 0.0 {
+        return first.unit.clone();
+    }
+    quantity::with_prefix(largest, &first.unit).1
+}
+
+fn converted(value: f64, from: &str, to: &str) -> f64 {
+    if from == to {
+        return value;
+    }
+    quantity::convert(value, from, to).unwrap_or(value)
+}
+
+/// `value`, of `from`, in `to` where it converts, else in `from`, its own,
+/// and the unit that it is in: never a number under a unit that it wasn't
+/// converted to.
+fn in_unit<'u>(value: f64, from: &'u str, to: &'u str) -> (f64, &'u str) {
+    if from == to {
+        return (value, to);
+    }
+    match quantity::convert(value, from, to) {
+        Ok(found) => (found, to),
+        Err(_) => (value, from),
+    }
+}
+
+/// A cell of a line of different quantities (`Line.mixed`): its value and
+/// limit in its own unit, written with it, and no place on a strip or in
+/// the ranking.
+fn own_cell(measurement: &Measurement, index: u32, ratio: &str) -> proto::Cell {
+    let mut cell = cell_of(measurement, index, &measurement.unit, ratio);
+    cell.text = with_unit(cell.text.clone(), &measurement.unit);
+    cell.low = None;
+    cell.high = None;
+    cell.ranked = false;
+    cell
+}
+
+/// Why a line of measurements and no summary has no worst: its evaluations
+/// are of different quantities, their units named.
+fn mixed_words(measurements: &[&Measurement]) -> String {
+    let mut units: Vec<String> = Vec::new();
+    for m in measurements {
+        let shown = if m.unit.is_empty() || m.unit == "1" {
+            "a number".to_string()
+        } else {
+            crate::display::unit(&m.unit)
+        };
+        if !units.contains(&shown) {
+            units.push(shown);
+        }
+    }
+    let named = match units.as_slice() {
+        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => units.join(""),
+    };
+    format!(
+        "The report gives this line no worst: its evaluations are of different quantities, in {named}, which its test's error says; each is written in its own unit."
+    )
+}
+
+/// One evaluation of a line, as a list of several writes it: its value,
+/// its limit and whether it passes, in `unit` where its own converts to
+/// it, else in its own, so that two of one rounded value are told apart.
+pub(crate) fn evaluation_text(measurement: &Measurement, unit: &str) -> String {
+    let (value, shown) = in_unit(measurement.value, &measurement.unit, unit);
+    let limit = measurement
+        .limit
+        .as_option()
+        .map(|limit| limit_text(limit, &measurement.unit, unit))
+        .unwrap_or_default();
+    let verdict = if measurement.passed {
+        "passes"
+    } else {
+        "fails"
+    };
+    let mut text = crate::display::text(&with_unit(significant(value), shown));
+    if !limit.is_empty() {
+        text.push_str(&format!(" against {}", crate::display::text(&limit)));
+    }
+    format!("{text}, {verdict}")
+}
+
+fn with_unit(number: String, unit: &str) -> String {
+    match unit {
+        "" | "1" => number,
+        "degC" => format!("{number} °C"),
+        unit => format!("{number} {unit}"),
+    }
+}
+
+/// A limit in short, in `unit`: "≥ 40 dB", "≤ 33 uA", "24 uA to 36 uA".
+pub(crate) fn limit_text(limit: &Limit, from: &str, unit: &str) -> String {
+    let shown = |bound: f64| {
+        let (value, shown) = in_unit(bound, from, unit);
+        with_unit(significant(value), shown)
+    };
+    match &limit.kind {
+        Some(limit::Kind::AtLeast(bound)) => format!("≥ {}", shown(*bound)),
+        Some(limit::Kind::AtMost(bound)) => format!("≤ {}", shown(*bound)),
+        Some(limit::Kind::Between(range)) => {
+            format!("{} to {}", shown(range.low), shown(range.high))
+        }
+        None => String::new(),
+    }
+}
+
+/// How near failing a measurement is, on one scale across the lines, and
+/// whether it is of a margin in decibels: the report's relative margin;
+/// where the report records none and the margin is a difference of levels,
+/// in dB, the ratio that the margin stands for less 1, as the quantities'
+/// library converts a level of the ratio `ratio` (20 log10 of an
+/// amplitude's, as V/V, 10 log10 of a power's, as W/W); else none, and the
+/// line ranks after those that have one.
+pub(crate) fn tightness(measurement: &Measurement, ratio: &str) -> Option<(f64, bool)> {
+    if !measurement.no_relative_margin {
+        let relative = measurement.relative_margin;
+        return relative.is_finite().then_some((relative, false));
+    }
+    if difference_unit(&measurement.unit) != "dB" {
+        return None;
+    }
+    let found = quantity::convert(measurement.margin, "dB", ratio).ok()? - 1.0;
+    found.is_finite().then_some((found, true))
+}
+
+/// The ratio whose level a line's values in `unit` are, of which a margin
+/// in dB is the level: of a level against a stated reference, its power's
+/// or its amplitude's, W/W or V/V; of dB, `dimension`, its field's where
+/// the line judges one bare, else V/V, an amplitude's.
+pub(crate) fn ratio_of(unit: &str, dimension: Option<&str>) -> String {
+    if unit != "dB" {
+        for (reference, ratio) in [("W", "W/W"), ("V", "V/V")] {
+            if quantity::convert(1.0, unit, reference).is_ok() {
+                return ratio.to_string();
+            }
+        }
+    }
+    match dimension {
+        Some(dimension) if quantity::convert(0.0, "dB", dimension).is_ok() => dimension.to_string(),
+        _ => "V/V".to_string(),
+    }
+}
+
+/// Which of the report's figures of a line of a Monte Carlo statistic
+/// stand on its samples' axis, by the line's value, `converted`: of a bare
+/// `mean(x)`, all of them, "mean"; of `abs(mean(x))`, its estimate as the
+/// mean and its bound and limit either side of 0, "abs"; of `sigma(x)` and
+/// of `k * sigma(x)`, `k` a positive number, each either side of the
+/// samples' mean, as their spread is k times a deviation of x, "spread";
+/// of any other expression, none, "", as its figures are of no figure of a
+/// sample (a 3 mV limit of `mean(x) - q("5 mV")` stands at 8 mV of x).
+pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
+    use quantity::evaluator::{Binary, Expr, Node};
+    let [read] = converted.statistics.as_slice() else {
+        return "";
+    };
+    let is_it = |e: &Expr<quantity_from_python::Location>| matches!(&e.node, Node::Name(path) if path.len() == 1 && path[0] == read.marker);
+    let number = |e: &Expr<quantity_from_python::Location>| matches!(e.node, Node::Number(k) if k > 0.0 && k.is_finite());
+    let name = read.statistic.name;
+    match &converted.tree.node {
+        _ if is_it(&converted.tree) => match name {
+            "mean" => "mean",
+            "sigma" => "spread",
+            _ => "",
+        },
+        Node::Call(function, args)
+            if function == "abs"
+                && name == "mean"
+                && matches!(args.as_slice(), [one] if is_it(one)) =>
+        {
+            "abs"
+        }
+        Node::Binary(Binary::Multiply, a, b)
+            if name == "sigma" && ((number(a) && is_it(b)) || (is_it(a) && number(b))) =>
+        {
+            "spread"
+        }
+        _ => "",
+    }
+}
+
+/// The path of the element of a collection, crossed at `crossing` by
+/// `path`, that the line `label` of an expectation labelled `pattern` reads:
+/// the key whose label, `pattern` with the key in its `{}`, is `label`
+/// exactly, never by a part of it; refused where no key, or more than
+/// one, gives the label, or the pattern names no key.
+pub(crate) fn member_path(
+    crossing: &Crossing,
+    path: &[String],
+    pattern: &str,
+    label: &str,
+) -> Result<Vec<String>, String> {
+    if !pattern.contains("{}") {
+        return Err(format!(
+            "the label {pattern:?} names no key of the collection"
+        ));
+    }
+    let found: Vec<&String> = crossing
+        .keys
+        .iter()
+        .filter(|(key, _)| pattern.replace("{}", key) == label)
+        .map(|(_, part)| part)
+        .collect();
+    match found.as_slice() {
+        [part] => Ok(crossing.element(path, part)),
+        [] => Err(format!(
+            "no key of the collection gives the line's label {label:?}"
+        )),
+        _ => Err(format!(
+            "several keys of the collection give the line's label {label:?}"
+        )),
+    }
+}
+
+/// The indices of `measurements`, a line's at its conditions, worst first
+/// by the report's own rule (expectations::order: by relative margin where
+/// every one has one, else by margin; a figure that isn't a number first, a
+/// failure before a pass at one figure, ties in their order), so that the
+/// page's worst of any of its conditions is the one that the report would
+/// pick.
+pub(crate) fn worst_first<M: std::borrow::Borrow<Measurement>>(measurements: &[M]) -> Vec<usize> {
+    let by_margin = expectations::order::by_margin(measurements);
+    let worse = |a: usize, b: usize| {
+        let pair = [measurements[b].borrow(), measurements[a].borrow()];
+        expectations::order::least(&pair, by_margin) == Some(1)
+    };
+    let mut order: Vec<usize> = (0..measurements.len()).collect();
+    order.sort_by(|&a, &b| {
+        if worse(a, b) {
+            std::cmp::Ordering::Less
+        } else if worse(b, a) {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    });
+    order
+}
+
+/// The rank of each line of `results` among them, tightest first, as the
+/// page's "Tightest first", its header and the summary's "Tightest" read
+/// it: a line that a measurement failed at, by its error; one that failed
+/// with no tightness; those with one, by it, a failure's being below 0;
+/// those that pass with none; the unchecked; each group in the spec's
+/// order. Each line's group too: 0 to 4 in that order.
+pub fn tightest_first(results: &proto::Results) -> Vec<(usize, u8)> {
+    const NONE: &str = "no measurement at this condition";
+    let mut keyed: Vec<(u8, f64, usize)> = results
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| {
+            let failed = line
+                .cells
+                .iter()
+                .any(|c| !c.measured && !c.error.is_empty() && c.error != NONE);
+            let missing = line.cells.iter().any(|c| !c.measured);
+            let worst = usize::try_from(line.worst)
+                .ok()
+                .and_then(|w| line.cells.get(w))
+                .filter(|c| c.measured);
+            let (group, value) = if !line.checked {
+                (4, 0.0)
+            } else if failed || missing {
+                (0, 0.0)
+            } else if let Some(cell) = worst.filter(|c| c.ranked) {
+                (2, cell.tightness)
+            } else if !line.passed {
+                (1, 0.0)
+            } else {
+                (3, 0.0)
+            };
+            (group, value, i)
+        })
+        .collect();
+    keyed.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut ranks = vec![(0, 0); keyed.len()];
+    for (rank, (group, _, i)) in keyed.into_iter().enumerate() {
+        ranks[i] = (rank, group);
+    }
+    ranks
+}
+
+/// The tightest line of `results`, which the page's header and the
+/// summary name: the first by `tightest_first` of those whose worst cell
+/// has a tightness, a failure's first.
+pub fn tightest(results: &proto::Results) -> Option<&proto::Line> {
+    let ranks = tightest_first(results);
+    results
+        .lines
+        .iter()
+        .zip(&ranks)
+        .filter(|(line, (_, group))| *group == 2 && line.worst >= 0)
+        .min_by_key(|(_, (rank, _))| *rank)
+        .map(|(line, _)| line)
+}
+
+/// A dB margin's tightness as the page and the summary write it beside
+/// relative margins: "≈ +6.7%".
+pub fn decibel_percent(tightness: f64) -> String {
+    format!("≈ {:+.1}%", tightness * 100.0)
+}
+
+fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> proto::Cell {
+    let value = converted(measurement.value, &measurement.unit, unit);
+    let limit = measurement
+        .limit
+        .as_option()
+        .map(|limit| limit_text(limit, &measurement.unit, unit))
+        .unwrap_or_default();
+    let ranked = tightness(measurement, ratio);
+    let margin_text = if measurement.no_relative_margin {
+        let unit = quantity::difference_unit(&measurement.unit).unwrap_or_default();
+        let shown = significant(measurement.margin);
+        let signed = if measurement.margin >= 0.0 {
+            format!("+{shown}")
+        } else {
+            shown
+        };
+        with_unit(signed, &unit)
+    } else {
+        format!("{:+.1}%", measurement.relative_margin * 100.0)
+    };
+    let (low, high) = match measurement.limit.as_option().and_then(|l| l.kind.as_ref()) {
+        Some(limit::Kind::AtLeast(bound)) => {
+            (Some(converted(*bound, &measurement.unit, unit)), None)
+        }
+        Some(limit::Kind::AtMost(bound)) => {
+            (None, Some(converted(*bound, &measurement.unit, unit)))
+        }
+        Some(limit::Kind::Between(range)) => (
+            Some(converted(range.low, &measurement.unit, unit)),
+            Some(converted(range.high, &measurement.unit, unit)),
+        ),
+        None => (None, None),
+    };
+    let sampled = measurement
+        .sampled
+        .as_option()
+        .map(|sampled| {
+            let (estimate, shown) = in_unit(sampled.estimate, &measurement.unit, unit);
+            format!(
+                "the {:.0}% confidence bound of an estimate of {} from {} samples",
+                sampled.confidence * 100.0,
+                with_unit(significant(estimate), shown),
+                sampled.samples
+            )
+        })
+        .unwrap_or_default();
+    let estimate = measurement
+        .sampled
+        .as_option()
+        .map(|sampled| converted(sampled.estimate, &measurement.unit, unit));
+    let every = measurement
+        .every
+        .as_option()
+        .map(|every| {
+            format!(
+                "the one nearest failing of {}, at [{}]",
+                every.count, every.key
+            )
+        })
+        .unwrap_or_default();
+    proto::Cell {
+        condition: index,
+        measured: true,
+        value,
+        text: significant(value),
+        limit,
+        margin: measurement.margin,
+        relative_margin: measurement.relative_margin,
+        margin_text,
+        passed: measurement.passed,
+        tightness: ranked.map_or(0.0, |(t, _)| t),
+        ranked: ranked.is_some(),
+        from_decibels: ranked.is_some_and(|(_, db)| db),
+        sampled,
+        every,
+        low,
+        high,
+        unit_margin: difference(measurement.margin, &measurement.unit, unit),
+        estimate,
+        samples: measurement.sampled.as_option().map_or(0, |s| s.samples),
+        confidence: measurement
+            .sampled
+            .as_option()
+            .map_or(0.0, |s| s.confidence),
+        ..Default::default()
+    }
+}
+
+/// A difference of values of `from`, as a margin is, in `to`: of a level
+/// or a temperature, as it is; of a linear unit, scaled by its prefix.
+pub(crate) fn difference(value: f64, from: &str, to: &str) -> f64 {
+    if from == to {
+        return value;
+    }
+    match (
+        quantity::convert(value, from, to),
+        quantity::convert(0.0, from, to),
+    ) {
+        (Ok(shown), Ok(zero)) => shown - zero,
+        _ => value,
+    }
+}
+
+/// The unit of a difference of values of `unit`: its own, "dB" of a level,
+/// "K" of degC.
+pub(crate) fn difference_unit(unit: &str) -> String {
+    match unit {
+        "" | "1" => unit.to_string(),
+        unit => quantity::difference_unit(unit).unwrap_or_else(|_| unit.to_string()),
+    }
+}
+
+impl Filler<'_> {
+    /// The results of `check` on `view`'s tests, or why they can't be read.
+    pub(crate) fn results(
+        &self,
+        view: &proto::BenchView,
+        check: &Check,
+    ) -> Result<proto::Results, Vec<String>> {
+        let one = |why: String| vec![why];
+        // The block under test whose layout's figures the spec reads: the
+        // pool's after layout, else the view's own.
+        let block = check
+            .block_under_test
+            .as_ref()
+            .unwrap_or(&self.loaded.block);
+        let merged = reading::merges::merge(&check.reports).map_err(|e| one(e.to_string()))?;
+        let [report] = merged.as_slice() else {
+            return Err(one(format!(
+                "the reports are of {} checks, where a view shows one",
+                merged.len()
+            )));
+        };
+        let netlist = match report.netlist.as_known() {
+            Some(Netlist::EXTRACTED) => "extracted",
+            _ => "schematic",
+        };
+        let responses: protocol::Responses = DecodeOptions::new()
+            .with_element_memory_limit(usize::MAX)
+            .decode_from_slice(&check.extracted)
+            .map_err(|e| one(format!("the pool's extractions don't decode: {e}")))?;
+        let outcomes: HashMap<&str, &Option<Outcome>> = responses
+            .responses
+            .iter()
+            .map(|response| (response.id.as_str(), &response.outcome))
+            .collect();
+
+        let mut lines = Vec::new();
+        let mut returned = Vec::new();
+        let mut samples = Vec::new();
+        // The report's measurements that join none of their test's
+        // conditions, which fail the view's action.
+        let mut unjoined: Vec<String> = Vec::new();
+        // The tests' conditions stated more than once.
+        for (test, spec_test) in view.tests.iter().zip(&self.loaded.spec.tests) {
+            let conditions = test
+                .conditions
+                .as_option()
+                .map(|c| c.conditions.as_slice())
+                .unwrap_or_default();
+            // The test's conditions, one of each identity, by it; and the
+            // one that a recorded condition is.
+            let index: HashMap<String, u32> = conditions
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (condition_identity(c), u32::try_from(i).unwrap_or(u32::MAX)))
+                .collect();
+            let at = |condition: &Recorded| -> Option<u32> {
+                recorded_identity(condition).and_then(|key| index.get(&key).copied())
+            };
+            // The test's errors, by the conditions at which each stands.
+            let mut errors: HashMap<u32, String> = HashMap::new();
+            for error in report
+                .errors
+                .iter()
+                .filter(|e| same_test(&e.test, &test.name))
+            {
+                if let Some(i) = error.condition.as_option().and_then(at) {
+                    errors.entry(i).or_insert_with(|| error.message.clone());
+                }
+            }
+            // Each condition's refused calls, of the measures that aren't a
+            // population's.
+            let mut refused: HashMap<u32, String> = HashMap::new();
+            for i in 0..conditions.len() {
+                let runner = runner_index(conditions, i);
+                for measure in &test.measures {
+                    let id = format!("{}/{runner}/{}/0", test.name, measure.name);
+                    if let Some(Some(Outcome::Error(why))) = outcomes.get(id.as_str()) {
+                        refused
+                            .entry(u32::try_from(i).unwrap_or(u32::MAX))
+                            .or_insert_with(|| format!("{}: {}", measure.name, first_line(why)));
+                    }
+                }
+            }
+            // The keys of each collection that an expectation of
+            // `each(...)` reads across, whose keys no file declares, as the
+            // pool's results have them.
+            let collections: HashMap<usize, Vec<String>> = test
+                .expectations
+                .iter()
+                .zip(&spec_test.expectations)
+                .enumerate()
+                .filter(|(_, (e, _))| e.members.is_empty() && e.label.contains("{}"))
+                .filter_map(|(i, (_, e))| {
+                    self.collection_keys(test, e, &outcomes, block)
+                        .map(|k| (i, k))
+                })
+                .collect();
+            let keys = |i: usize| collections.get(&i).cloned();
+            // Each label that the report holds of the test, in the spec's
+            // order of its expectations.
+            // Each with the expectation that it is of (`owner`), the spec's
+            // model's, by its index among the test's, and its key.
+            let mut labels: Vec<(&str, Option<&Expectation>, Owner)> = Vec::new();
+            let of_test = || {
+                report
+                    .expectations
+                    .iter()
+                    .filter(|s| same_test(&s.test, &test.name))
+            };
+            for (i, expectation) in spec_test.expectations.iter().enumerate() {
+                for summary in of_test() {
+                    let found = owner(test, &keys, &summary.label);
+                    if matches!(found, Owner::Of(j, _) if j == i)
+                        && !labels.iter().any(|(l, ..)| *l == summary.label)
+                    {
+                        labels.push((&summary.label, Some(expectation), found));
+                    }
+                }
+                if !labels
+                    .iter()
+                    .any(|(_, e, _)| e.is_some_and(|e| std::ptr::eq(e, expectation)))
+                    && !of_test().any(|s| s.label == expectation.label)
+                {
+                    // A label that the report holds no measurement of; one
+                    // that it holds but that is of several expectations is
+                    // the report's line of none, below.
+                    labels.push((&expectation.label, Some(expectation), Owner::Of(i, None)));
+                }
+            }
+            // The report's lines of no expectation of the spec, or of
+            // several: shown as such, never guessed.
+            for summary in of_test() {
+                let found = owner(test, &keys, &summary.label);
+                if matches!(found, Owner::Unowned(_))
+                    && !labels.iter().any(|(l, ..)| *l == summary.label)
+                {
+                    labels.push((&summary.label, None, found));
+                }
+            }
+            // The report's lines that it keeps the measurements of but gives
+            // no summary, as of a label of different units: lines still.
+            for measurement in report
+                .measurements
+                .iter()
+                .filter(|m| same_test(&m.test, &test.name))
+            {
+                if labels.iter().any(|(l, ..)| *l == measurement.label) {
+                    continue;
+                }
+                let found = owner(test, &keys, &measurement.label);
+                let expectation = match &found {
+                    Owner::Of(i, _) => spec_test.expectations.get(*i),
+                    Owner::Unowned(_) => None,
+                };
+                labels.push((&measurement.label, expectation, found));
+            }
+            for (label, expectation, found) in &labels {
+                let measurements: Vec<&Measurement> = report
+                    .measurements
+                    .iter()
+                    .filter(|m| same_test(&m.test, &test.name) && m.label == *label)
+                    .collect();
+                let summary = report
+                    .expectations
+                    .iter()
+                    .find(|s| same_test(&s.test, &test.name) && s.label == *label);
+                // A line of measurements and no summary: of different
+                // quantities, each in its own unit, no worst, no rank.
+                let mixed = summary.is_none() && !measurements.is_empty();
+                let unit = if mixed {
+                    String::new()
+                } else {
+                    line_unit(&measurements)
+                };
+                let ratio = ratio_of(
+                    &unit,
+                    self.judged_dimension(test, found, conditions, &outcomes)
+                        .as_deref(),
+                );
+                let mut cells: Vec<proto::Cell> = (0..conditions.len())
+                    .map(|i| {
+                        let i = u32::try_from(i).unwrap_or(u32::MAX);
+                        proto::Cell {
+                            condition: i,
+                            error: errors
+                                .get(&i)
+                                .or_else(|| refused.get(&i))
+                                .cloned()
+                                .unwrap_or_else(|| "no measurement at this condition".to_string()),
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
+                // The line's measurements by the condition that each is of,
+                // in any order, from any shard; of one condition, each that
+                // differs from the others once, as repeats of one condition
+                // are equal in every field.
+                let mut by_condition: Vec<Vec<&Measurement>> = vec![Vec::new(); conditions.len()];
+                for measurement in &measurements {
+                    match measurement.condition.as_option().and_then(at) {
+                        Some(i) => {
+                            let of = &mut by_condition[i as usize];
+                            if !of.iter().any(|m| **m == **measurement) {
+                                of.push(measurement);
+                            }
+                        }
+                        // A measurement of no condition of the test's: a page
+                        // that left it out would be wrong, unseen.
+                        None => unjoined.push(format!(
+                            "test {}, line {label}: the report's measurement at {} is of none of the test's conditions",
+                            test.name,
+                            measurement
+                                .condition
+                                .as_option()
+                                .and_then(recorded_identity)
+                                .unwrap_or_else(|| "no condition".to_string())
+                        )),
+                    }
+                }
+                // Each condition's cell: of several evaluations, the one
+                // that the report's own order ranks worst, and all of them
+                // listed, that one first.
+                let mut placed: Vec<(usize, &Measurement)> = Vec::new();
+                for (i, of) in by_condition.iter().enumerate() {
+                    let ranked = worst_first(of);
+                    let Some(&first) = ranked.first() else {
+                        continue;
+                    };
+                    let condition = u32::try_from(i).unwrap_or(u32::MAX);
+                    let mut cell = if mixed {
+                        own_cell(of[first], condition, &ratio)
+                    } else {
+                        cell_of(of[first], condition, &unit, &ratio)
+                    };
+                    // Of several, each; of a line of different quantities,
+                    // its one too, with its own limit and verdict.
+                    if of.len() > 1 || mixed {
+                        cell.evaluations = ranked
+                            .iter()
+                            .map(|at| evaluation_text(of[*at], &unit))
+                            .collect();
+                    }
+                    cells[i] = cell;
+                    placed.push((i, of[first]));
+                }
+                // Each measured cell's place in the report's own order; of a
+                // line of different quantities, none.
+                let ordered: Vec<&Measurement> = placed.iter().map(|(_, m)| *m).collect();
+                if !mixed {
+                    for (rank, at) in worst_first(&ordered).into_iter().enumerate() {
+                        cells[placed[at].0].rank = u32::try_from(rank + 1).unwrap_or(u32::MAX);
+                    }
+                }
+                // The report's worst: the cell of its condition.
+                let worst = summary
+                    .and_then(|s| s.worst.as_option())
+                    .and_then(|w| w.condition.as_option().and_then(at))
+                    .map_or(-1, |i| i32::try_from(i).unwrap_or(-1));
+                let limit = summary
+                    .and_then(|s| s.worst.as_option())
+                    .and_then(|w| w.limit.as_option().map(|l| limit_text(l, &w.unit, &unit)))
+                    .unwrap_or_default();
+                let differences = difference_unit(&unit);
+                let failing = measurements.iter().filter(|m| !m.passed).count();
+                lines.push(proto::Line {
+                    test: test.name.clone(),
+                    label: (*label).to_string(),
+                    limit,
+                    passed: if mixed {
+                        failing == 0
+                    } else {
+                        summary.is_some_and(|s| s.passed)
+                    },
+                    evaluations: if mixed {
+                        i32::try_from(measurements.len()).unwrap_or(i32::MAX)
+                    } else {
+                        summary.map_or(0, |s| s.evaluations)
+                    },
+                    failures: if mixed {
+                        i32::try_from(failing).unwrap_or(i32::MAX)
+                    } else {
+                        summary.map_or(0, |s| s.failures)
+                    },
+                    worst,
+                    cells,
+                    unit,
+                    by_margin: measurements.iter().any(|m| m.no_relative_margin),
+                    checked: summary.is_some() || mixed,
+                    mixed: if mixed {
+                        mixed_words(&measurements)
+                    } else {
+                        String::new()
+                    },
+                    difference_unit: differences,
+                    expectation: match found {
+                        Owner::Of(i, _) => test
+                            .expectations
+                            .get(*i)
+                            .map(|e| e.label.clone())
+                            .unwrap_or_default(),
+                        Owner::Unowned(_) => String::new(),
+                    },
+                    key: match found {
+                        Owner::Of(_, key) => key.clone().unwrap_or_default(),
+                        Owner::Unowned(_) => String::new(),
+                    },
+                    unowned: match found {
+                        Owner::Unowned(why) => why.clone(),
+                        Owner::Of(..) => String::new(),
+                    },
+                    ..Default::default()
+                });
+                let found =
+                    expectation.and_then(|e| self.samples(test, spec_test, e, label, &outcomes));
+                if let Some(found) = found {
+                    // Each sample's figure in the line's unit, where it
+                    // converts, as the statistic's bound is written.
+                    let shown = lines
+                        .last()
+                        .map(|line: &proto::Line| line.unit.clone())
+                        .unwrap_or_default();
+                    samples.extend(found.into_iter().map(|mut found| {
+                        if !shown.is_empty()
+                            && found.unit != shown
+                            && quantity::convert(1.0, &found.unit, &shown).is_ok()
+                        {
+                            let to = |v: f64| converted(v, &found.unit, &shown);
+                            found.values = found.values.iter().map(|v| to(*v)).collect();
+                            found.mean = to(found.mean);
+                            found.sigma = to(found.sigma) - to(0.0);
+                            found.unit = shown.clone();
+                        }
+                        found
+                    }));
+                }
+            }
+            for i in 0..conditions.len() {
+                let runner = runner_index(conditions, i);
+                for measure in test.measures.iter().filter(|m| m.population.is_empty()) {
+                    let id = format!("{}/{runner}/{}/0", test.name, measure.name);
+                    returned.push(self.returned(
+                        &test.name,
+                        u32::try_from(i).unwrap_or(u32::MAX),
+                        &measure.name,
+                        outcomes.get(id.as_str()).copied(),
+                    ));
+                }
+            }
+        }
+        let errors = report
+            .errors
+            .iter()
+            .map(|error| proto::Problem {
+                test: error.test.clone(),
+                condition: error
+                    .condition
+                    .as_option()
+                    .and_then(|c| reading::words::describe_condition(c).ok())
+                    .unwrap_or_default(),
+                message: error.message.clone(),
+                ..Default::default()
+            })
+            .collect();
+        let mut notes = Vec::new();
+        if let Ok(Some(cap)) = reading::words::describe_supply_cap(report) {
+            notes.push(cap);
+        }
+        notes.extend(reading::words::describe_chosen(
+            report,
+            &HashMap::new(),
+            &HashSet::new(),
+        ));
+        notes.extend(reading::words::describe_stressed(
+            report,
+            &HashMap::new(),
+            &HashSet::new(),
+            true,
+        ));
+        notes.extend(report.resting.iter().cloned());
+        if !unjoined.is_empty() {
+            return Err(unjoined);
+        }
+        Ok(proto::Results {
+            netlist: netlist.to_string(),
+            module: report.module.clone(),
+            lines,
+            errors,
+            notes,
+            returned,
+            samples,
+            figures: on_page(figures(&check.figures)?, view),
+            ..Default::default()
+        })
+    }
+
+    /// What the call `outcome` returned, field by field.
+    fn returned(
+        &self,
+        test: &str,
+        condition: u32,
+        measure: &str,
+        outcome: Option<&Option<Outcome>>,
+    ) -> proto::Returned {
+        let mut found = proto::Returned {
+            test: test.to_string(),
+            condition,
+            measure: measure.to_string(),
+            ..Default::default()
+        };
+        match self.decoded(outcome) {
+            Ok(message) => {
+                let mut fields = Vec::new();
+                flatten(&self.loaded.pool, &message, measure, &mut fields);
+                fields.truncate(MOST_FIELDS);
+                found.fields = fields;
+            }
+            Err(why) => found.error = why,
+        }
+        found
+    }
+
+    /// The dimension of the field that the line of `test` that `found` is
+    /// of judges bare, `measure.field`, as its type's result declares it, of
+    /// the result that one of the test's calls gave; none of another
+    /// expectation.
+    fn judged_dimension(
+        &self,
+        test: &proto::Test,
+        found: &Owner,
+        conditions: &[proto::Condition],
+        outcomes: &HashMap<&str, &Option<Outcome>>,
+    ) -> Option<String> {
+        let expectation = expectation_of(test, found)?;
+        let (measure, field) = crate::results_html::bare_field(&expectation)?;
+        let type_name = (0..conditions.len()).find_map(|i| {
+            let runner = runner_index(conditions, i);
+            match outcomes.get(format!("{}/{runner}/{measure}/0", test.name).as_str()) {
+                Some(Some(Outcome::Result(packed))) => Some(packed.type_name.clone()),
+                _ => None,
+            }
+        })?;
+        let message = self.loaded.pool.message_by_name(&type_name)?;
+        let found = message.field_by_name(field)?;
+        match spec_format::field_type(&self.loaded.pool, found) {
+            spec_format::FieldType::Quantity(dimension) => dimension,
+            _ => None,
+        }
+    }
+
+    fn decoded(&self, outcome: Option<&Option<Outcome>>) -> Result<DynamicMessage, String> {
+        match outcome {
+            Some(Some(Outcome::Result(packed))) => {
+                let mut message =
+                    DynamicMessage::new_by_name(self.loaded.pool.clone(), &packed.type_name)
+                        .ok_or_else(|| {
+                            format!("no type's descriptors hold {}", packed.type_name)
+                        })?;
+                message
+                    .merge(&packed.payload)
+                    .map_err(|e| format!("its result doesn't decode: {e}"))?;
+                Ok(message)
+            }
+            Some(Some(Outcome::Error(why))) => Err(first_line(why)),
+            Some(_) => Err("its extraction gave no result".to_string()),
+            None => Err("the pool extracted no result of it".to_string()),
+        }
+    }
+
+    /// The keys of the collection that `expectation` reads across, as the
+    /// runner's evaluation reads them (evaluation.rs, `crossing_figures`),
+    /// every kind that it reads: its value with the spec's formulas in
+    /// place; of a measure's result, its collection as the pool's results
+    /// of the test's calls have it (`scope::crossing`), every call's in the
+    /// order of their ids; of the layout's coupling, `layout().coupling[...]`,
+    /// the aggressors into the net that `block`, the pool's block under
+    /// test, carries (`Scope::layout_crossing`). None where it reads across
+    /// none that they have.
+    fn collection_keys(
+        &self,
+        test: &proto::Test,
+        expectation: &Expectation,
+        outcomes: &HashMap<&str, &Option<Outcome>>,
+        block: &spec_fixtures::BlockUnderTest,
+    ) -> Option<Vec<String>> {
+        let mut converted = spec_format::tree(expectation.value.as_option()?, true).ok()?;
+        let formulas =
+            spec_format::Values::new(&self.loaded.spec_formulas, self.file(crate::fill::Of::Spec));
+        formulas.in_place(&mut converted.tree);
+        for read in &mut converted.statistics {
+            formulas.in_place(&mut read.argument);
+        }
+        let mut keys: Vec<String> = Vec::new();
+        let mut crossed = false;
+        let mut add = |found: spec_fixtures::scope::Crossing| {
+            crossed = true;
+            for (key, _) in found.keys {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        };
+        for (path, _) in converted.names() {
+            let Some((root, rest)) = path.split_first() else {
+                continue;
+            };
+            if root == spec_format::LAYOUT {
+                let condition = spec_fixtures::conditions::Condition::default();
+                let none = BTreeMap::new();
+                let scope = spec_fixtures::scope::Scope {
+                    messages: &self.loaded.messages,
+                    condition: &condition,
+                    vdd: condition.vdd(self.pdk).unwrap_or(0.0),
+                    local: &none,
+                    formulas: &formulas,
+                    block: Some(block),
+                };
+                if let Ok(Some(found)) = scope.layout_crossing(rest) {
+                    add(found);
+                }
+                continue;
+            }
+            if !test.measures.iter().any(|m| &m.name == root) {
+                continue;
+            }
+            // Each case's, its condition's calls of the measure, a
+            // population's every sample's in the runner's order, read as the
+            // runner reads them (evaluation.rs, `crossing_figures`): a call
+            // whose result is missing or errored, or that doesn't decode,
+            // refuses the case; one whose path reads no collection ends the
+            // reading, what came before it kept; keys that differ from the
+            // first's refuse the case. A refused case gives no keys.
+            let Some(measure) = test.measures.iter().find(|m| &m.name == root) else {
+                continue;
+            };
+            let conditions = test
+                .conditions
+                .as_option()
+                .map(|c| c.conditions.as_slice())
+                .unwrap_or_default();
+            for condition in conditions {
+                for &index in &condition.indices {
+                    let count = match measure.population.as_str() {
+                        "monte_carlo" => measure.samples as usize,
+                        "gradients" => match self.condition_of(test, index as usize) {
+                            Ok(found) => spec_fixtures::conditions::gradients(&found).len(),
+                            Err(_) => continue,
+                        },
+                        _ => 1,
+                    };
+                    let mut found: Option<spec_fixtures::scope::Crossing> = None;
+                    let mut refused = false;
+                    for sample in 0..count {
+                        let id = format!("{}/{index}/{root}/{sample}", test.name);
+                        let read = self
+                            .decoded(outcomes.get(id.as_str()).copied())
+                            .and_then(|message| crossing(&self.loaded.pool, &message, root, rest));
+                        match (&found, read) {
+                            (_, Err(_)) => {
+                                refused = true;
+                                break;
+                            }
+                            (_, Ok(None)) => break,
+                            (None, Ok(Some(of))) => found = Some(of),
+                            (Some(first), Ok(Some(of))) if first.keys != of.keys => {
+                                refused = true;
+                                break;
+                            }
+                            (Some(_), Ok(Some(_))) => {}
+                        }
+                    }
+                    if !refused && let Some(found) = found {
+                        add(found);
+                    }
+                }
+            }
+        }
+        crossed.then_some(keys)
+    }
+
+    /// The samples' figures of a statistic's line, at each of its test's
+    /// conditions: the statistic's argument read of each Monte Carlo
+    /// sample's result, as the runner reads it there.
+    fn samples(
+        &self,
+        test: &proto::Test,
+        spec_test: &Test,
+        expectation: &Expectation,
+        label: &str,
+        outcomes: &HashMap<&str, &Option<Outcome>>,
+    ) -> Option<Vec<proto::Samples>> {
+        let value = expectation.value.as_option()?;
+        let converted = spec_format::tree(value, true).ok()?;
+        let statistic = converted.statistics.first()?;
+        let axis = sample_axis(&converted);
+        // A member's line of `each(...)` across a collection, labelled by its
+        // key in `{}`: the element that its label names.
+        let member = expectation
+            .label
+            .contains("{}")
+            .then_some((expectation.label.as_str(), label));
+        let population = spec_test.measures.iter().find(|m| {
+            matches!(m.population, Some(measure::Population::MonteCarlo(_)))
+                && spec_format::names(&statistic.argument)
+                    .iter()
+                    .any(|(path, _)| path.first() == Some(&m.name))
+        })?;
+        let Some(measure::Population::MonteCarlo(mc)) = &population.population else {
+            return None;
+        };
+        let conditions = test.conditions.as_option()?;
+        let mut found = Vec::new();
+        for i in 0..conditions.conditions.len() {
+            let runner = runner_index(&conditions.conditions, i);
+            let mut values = Vec::new();
+            let mut unit = String::new();
+            let mut error = String::new();
+            for sample in 0..mc.samples {
+                let id = format!("{}/{runner}/{}/{sample}", test.name, population.name);
+                let figure = self
+                    .decoded(outcomes.get(id.as_str()).copied())
+                    .and_then(|message| {
+                        self.sample_figure(
+                            &statistic.argument,
+                            &population.name,
+                            &message,
+                            runner as usize,
+                            test,
+                            member,
+                        )
+                    });
+                match figure {
+                    Ok(value) => {
+                        if unit.is_empty() {
+                            unit = value.unit.clone();
+                        }
+                        values.push(converted_value(&value, &unit));
+                    }
+                    Err(why) => {
+                        error = format!("sample {sample}: {why}");
+                        break;
+                    }
+                }
+            }
+            let count = values.len() as f64;
+            let mean = values.iter().sum::<f64>() / count.max(1.0);
+            let sigma = if values.len() > 1 {
+                (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (count - 1.0)).sqrt()
+            } else {
+                0.0
+            };
+            found.push(proto::Samples {
+                test: test.name.clone(),
+                label: label.to_string(),
+                condition: u32::try_from(i).unwrap_or(u32::MAX),
+                statistic: crate::fill::written(value),
+                values: if error.is_empty() { values } else { Vec::new() },
+                mean,
+                sigma,
+                unit,
+                error,
+                axis: axis.to_string(),
+                ..Default::default()
+            });
+        }
+        Some(found)
+    }
+
+    /// The value of `argument`, a statistic's, of one sample's result
+    /// `message` of the measure `measure`, its other names read at the
+    /// test's condition `index`.
+    fn sample_figure(
+        &self,
+        argument: &quantity::evaluator::Expr<quantity_from_python::Location>,
+        measure: &str,
+        message: &DynamicMessage,
+        index: usize,
+        test: &proto::Test,
+        member: Option<(&str, &str)>,
+    ) -> Result<Value, String> {
+        let mut values: BTreeMap<String, Value> = BTreeMap::new();
+        for (path, _) in spec_format::names(argument) {
+            let value = match path.split_first() {
+                Some((root, rest)) if root == measure => {
+                    let pool = &self.loaded.pool;
+                    // Of a collection, the element of the line's own key,
+                    // which the runner's crossing names.
+                    let element = match (member, crossing(pool, message, measure, rest)?) {
+                        (Some((pattern, label)), Some(crossed)) => {
+                            member_path(&crossed, rest, pattern, label)?
+                        }
+                        _ => rest.to_vec(),
+                    };
+                    read(pool, message, measure, &element)?.0
+                }
+                _ => {
+                    let condition = self.condition_of(test, index)?;
+                    self.name_at(path, Of::Spec, &condition)?
+                }
+            };
+            values.insert(path.join("."), value);
+        }
+        let units: BTreeMap<String, String> = values
+            .iter()
+            .map(|(name, value)| (name.clone(), value.unit.clone()))
+            .collect();
+        let checked = check(argument, &units).map_err(|errors| {
+            errors
+                .iter()
+                .map(|e| e.message.clone())
+                .collect::<Vec<_>>()
+                .join("; ")
+        })?;
+        evaluate(&checked, &values).map_err(|e| e.message)
+    }
+
+    /// The runner's condition of `test`'s condition `index`, in the
+    /// runner's order (`runner_index`).
+    fn condition_of(
+        &self,
+        test: &proto::Test,
+        index: usize,
+    ) -> Result<spec_fixtures::conditions::Condition, String> {
+        let spec_test = self
+            .loaded
+            .spec
+            .tests
+            .iter()
+            .find(|t| t.name == test.name)
+            .ok_or("no such test")?;
+        let expanded = self.loaded.spec_formulas.expanded(
+            &spec_test.conditions,
+            &spec_test.added,
+            &self.loaded.spec_file,
+        )?;
+        let resolved = spec_fixtures::conditions::resolve(&expanded, self.pdk)?;
+        resolved
+            .get(index)
+            .cloned()
+            .ok_or_else(|| format!("no condition {index}"))
+    }
+}
+
+/// Each call's figure of the types' answers to the show calls, `answered`,
+/// by its test, condition and measure, of a call that isn't a sample's.
+fn figures(answered: &[Vec<u8>]) -> Result<Vec<proto::CallFigure>, Vec<String>> {
+    let mut found = Vec::new();
+    for bytes in answered {
+        let responses: protocol::Responses = DecodeOptions::new()
+            .with_element_memory_limit(usize::MAX)
+            .decode_from_slice(bytes)
+            .map_err(|e| vec![format!("the types' figures don't decode: {e}")])?;
+        for response in responses.responses {
+            let parts: Vec<&str> = response.id.split('/').collect();
+            let [test, condition, measure, "0"] = parts.as_slice() else {
+                continue;
+            };
+            let Ok(condition) = condition.parse::<u32>() else {
+                continue;
+            };
+            let mut figure = proto::CallFigure {
+                test: (*test).to_string(),
+                condition,
+                measure: (*measure).to_string(),
+                ..Default::default()
+            };
+            match response.outcome {
+                Some(Outcome::Figure(shown)) => figure.figure = buffa::MessageField::some(*shown),
+                Some(Outcome::Error(why)) => figure.error = first_line(&why),
+                _ => figure.error = "its type gave no figure".to_string(),
+            }
+            found.push(figure);
+        }
+    }
+    found.sort_by(|a, b| {
+        (&a.test, a.condition, &a.measure).cmp(&(&b.test, b.condition, &b.measure))
+    });
+    Ok(found)
+}
+
+/// `figures`, each of its call's condition in the runner's order, of the
+/// page's condition that it is (`Condition.indices`), one of each; a call
+/// of a condition that the test states more than once is one call.
+fn on_page(figures: Vec<proto::CallFigure>, view: &proto::BenchView) -> Vec<proto::CallFigure> {
+    let mut found: Vec<proto::CallFigure> = Vec::new();
+    for mut figure in figures {
+        let Some(at) = crate::summary::conditions_of(view, &figure.test)
+            .iter()
+            .position(|c| c.indices.contains(&figure.condition))
+        else {
+            continue;
+        };
+        figure.condition = u32::try_from(at).unwrap_or(u32::MAX);
+        if !found.iter().any(|f| {
+            (&f.test, f.condition, &f.measure) == (&figure.test, figure.condition, &figure.measure)
+        }) {
+            found.push(figure);
+        }
+    }
+    found.sort_by(|a, b| {
+        (&a.test, a.condition, &a.measure).cmp(&(&b.test, b.condition, &b.measure))
+    });
+    found
+}
+
+fn converted_value(value: &Value, unit: &str) -> f64 {
+    converted(value.value, &value.unit, unit)
+}
+
+fn first_line(text: &str) -> String {
+    let trimmed = text.trim();
+    // A type's error ends with what it raised, after its traceback.
+    let last = trimmed
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or(trimmed);
+    last.trim().chars().take(300).collect()
+}
+
+const QUANTITY: &str = "ledare.Quantity";
+
+/// A quantity's value and unit, where `message` is one.
+fn quantity_of(message: &DynamicMessage) -> Option<(f64, String)> {
+    if message.message_descriptor().full_name() != QUANTITY {
+        return None;
+    }
+    let descriptor = message.message_descriptor();
+    let value = descriptor
+        .field_by_name("value")
+        .and_then(|f| message.field_by_number(f.number()));
+    let unit = descriptor
+        .field_by_name("unit")
+        .and_then(|f| message.field_by_number(f.number()));
+    let value = match value {
+        Some(Field::F64(v)) => *v,
+        _ => 0.0,
+    };
+    let unit = match unit {
+        Some(Field::String(u)) => u.clone(),
+        _ => String::new(),
+    };
+    Some((value, unit))
+}
+
+fn figure_text(value: f64, unit: &str) -> String {
+    let (shown, prefixed) = quantity::with_prefix(value, unit);
+    with_unit(significant(shown), &prefixed)
+}
+
+/// A scalar's text, and its number where it is one.
+fn scalar_text(pool: &DescriptorPool, kind: SingularKind, value: &Field) -> (String, Option<f64>) {
+    match value {
+        Field::Bool(b) => (if *b { "true" } else { "false" }.to_string(), None),
+        Field::I32(v) => (v.to_string(), Some(f64::from(*v))),
+        Field::I64(v) => (v.to_string(), Some(*v as f64)),
+        Field::U32(v) => (v.to_string(), Some(f64::from(*v))),
+        Field::U64(v) => (v.to_string(), Some(*v as f64)),
+        Field::F32(v) => (significant(f64::from(*v)), Some(f64::from(*v))),
+        Field::F64(v) => (significant(*v), Some(*v)),
+        Field::String(s) => (s.chars().take(120).collect(), None),
+        Field::Bytes(b) => (format!("{} bytes", b.len()), None),
+        Field::EnumNumber(n) => {
+            let name = match kind {
+                SingularKind::Enum(index) => pool
+                    .enumeration(index)
+                    .value(*n)
+                    .map(|v| v.name().to_string()),
+                _ => None,
+            };
+            (name.unwrap_or_else(|| n.to_string()), None)
+        }
+        Field::Message(message) => match quantity_of(message) {
+            Some((v, unit)) => (figure_text(v, &unit), Some(v)),
+            None => (String::new(), None),
+        },
+        Field::List(_) | Field::Map(_) => (String::new(), None),
+    }
+}
+
+/// The number and unit of an element of a repeated field, where it is a
+/// number or a quantity.
+fn numeric(value: &Field) -> Option<(f64, String)> {
+    match value {
+        Field::I32(v) => Some((f64::from(*v), String::new())),
+        Field::I64(v) => Some((*v as f64, String::new())),
+        Field::U32(v) => Some((f64::from(*v), String::new())),
+        Field::U64(v) => Some((*v as f64, String::new())),
+        Field::F32(v) => Some((f64::from(*v), String::new())),
+        Field::F64(v) => Some((*v, String::new())),
+        Field::Message(message) => quantity_of(message),
+        _ => None,
+    }
+}
+
+/// The names of a curve's abscissa, which another repeated field of its
+/// message is drawn against where one is set.
+const ABSCISSAE: &[&str] = &[
+    "time",
+    "times",
+    "frequency",
+    "frequencies",
+    "input",
+    "inputs",
+    "x",
+];
+
+/// Every field that `message` sets, under `prefix`, as the view shows it:
+/// a figure, a curve, or a table of a repeated message.
+fn flatten(
+    pool: &Arc<DescriptorPool>,
+    message: &DynamicMessage,
+    prefix: &str,
+    out: &mut Vec<proto::Field>,
+) {
+    let descriptor = message.message_descriptor();
+    // The message's repeated numbers, by name, a curve's points.
+    let mut numbers: BTreeMap<String, (Vec<f64>, String)> = BTreeMap::new();
+    for field in descriptor.fields() {
+        if let (FieldKind::List(_), Some(Field::List(elements))) =
+            (field.kind(), message.field_by_number(field.number()))
+        {
+            let values: Vec<(f64, String)> = elements.iter().filter_map(numeric).collect();
+            if !values.is_empty() && values.len() == elements.len() {
+                let unit = values[0].1.clone();
+                numbers.insert(
+                    field.name().to_string(),
+                    (values.into_iter().map(|(v, _)| v).collect(), unit),
+                );
+            }
+        }
+    }
+    let abscissa = ABSCISSAE.iter().find_map(|name| {
+        numbers
+            .get(*name)
+            .map(|found| ((*name).to_string(), found.clone()))
+    });
+    for field in descriptor.fields() {
+        let Some(set) = message.field_by_number(field.number()) else {
+            continue;
+        };
+        let path = format!("{prefix}.{}", field.name());
+        match (field.kind(), set) {
+            (FieldKind::Singular(SingularKind::Message(_)), Field::Message(inner))
+                if quantity_of(inner).is_none() =>
+            {
+                flatten(pool, inner, &path, out);
+            }
+            (FieldKind::Singular(kind), value) => {
+                let (text, _) = scalar_text(pool, kind, value);
+                out.push(proto::Field {
+                    path,
+                    text,
+                    ..Default::default()
+                });
+            }
+            (FieldKind::List(kind), Field::List(elements)) => {
+                if let Some((values, unit)) = numbers.get(field.name()) {
+                    if values.len() <= 6 {
+                        let texts: Vec<String> = elements
+                            .iter()
+                            .map(|e| scalar_text(pool, kind, e).0)
+                            .collect();
+                        out.push(proto::Field {
+                            path,
+                            text: texts.join(", "),
+                            ..Default::default()
+                        });
+                        continue;
+                    }
+                    if abscissa
+                        .as_ref()
+                        .is_some_and(|(name, _)| name == field.name())
+                    {
+                        continue;
+                    }
+                    let (x, xs, x_unit) = match &abscissa {
+                        Some((name, (xs, unit))) if xs.len() == values.len() => {
+                            (name.clone(), xs.clone(), unit.clone())
+                        }
+                        _ => (
+                            String::new(),
+                            (0..values.len()).map(|i| i as f64).collect(),
+                            String::new(),
+                        ),
+                    };
+                    let (xs, ys) = thinned(&xs, values);
+                    out.push(proto::Field {
+                        path,
+                        text: format!("{} points", values.len()),
+                        x,
+                        xs,
+                        ys,
+                        x_unit,
+                        y_unit: unit.clone(),
+                        ..Default::default()
+                    });
+                    continue;
+                }
+                match kind {
+                    SingularKind::Message(index) => {
+                        let element = pool.message(index);
+                        let columns: Vec<String> = element
+                            .fields()
+                            .iter()
+                            .filter(|f| matches!(f.kind(), FieldKind::Singular(_)))
+                            .map(|f| f.name().to_string())
+                            .collect();
+                        let rows = elements
+                            .iter()
+                            .take(MOST_ROWS)
+                            .filter_map(|e| match e {
+                                Field::Message(m) => Some(m),
+                                _ => None,
+                            })
+                            .map(|m| proto::Row {
+                                cells: element
+                                    .fields()
+                                    .iter()
+                                    .filter(|f| matches!(f.kind(), FieldKind::Singular(_)))
+                                    .map(|f| match (f.kind(), m.field_by_number(f.number())) {
+                                        (FieldKind::Singular(kind), Some(v)) => {
+                                            scalar_text(pool, kind, v).0
+                                        }
+                                        _ => String::new(),
+                                    })
+                                    .collect(),
+                                ..Default::default()
+                            })
+                            .collect();
+                        out.push(proto::Field {
+                            path,
+                            text: format!("{} elements", elements.len()),
+                            columns,
+                            rows,
+                            ..Default::default()
+                        });
+                    }
+                    _ => {
+                        let texts: Vec<String> = elements
+                            .iter()
+                            .take(12)
+                            .map(|e| scalar_text(pool, kind, e).0)
+                            .collect();
+                        out.push(proto::Field {
+                            path,
+                            text: texts.join(", "),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            (FieldKind::Map { value, .. }, Field::Map(map)) => {
+                let mut entries: Vec<(String, &Field)> = map
+                    .iter()
+                    .map(|(key, v)| {
+                        let key = match key {
+                            MapKey::String(k) => k.clone(),
+                            MapKey::Bool(b) => b.to_string(),
+                            MapKey::I32(n) => n.to_string(),
+                            MapKey::I64(n) => n.to_string(),
+                            MapKey::U32(n) => n.to_string(),
+                            MapKey::U64(n) => n.to_string(),
+                        };
+                        (key, v)
+                    })
+                    .collect();
+                entries.sort_by(|a, b| a.0.cmp(&b.0));
+                for (key, v) in entries {
+                    let keyed = format!("{path}[{key:?}]");
+                    match v {
+                        Field::Message(inner) if quantity_of(inner).is_none() => {
+                            flatten(pool, inner, &keyed, out);
+                        }
+                        v => out.push(proto::Field {
+                            path: keyed,
+                            text: scalar_text(pool, value, v).0,
+                            ..Default::default()
+                        }),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// At most `MOST_POINTS` of a curve's points, evenly through it, its ends
+/// kept.
+fn thinned(xs: &[f64], ys: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    let n = xs.len().min(ys.len());
+    if n <= MOST_POINTS {
+        return (xs[..n].to_vec(), ys[..n].to_vec());
+    }
+    let mut kept_x = Vec::with_capacity(MOST_POINTS);
+    let mut kept_y = Vec::with_capacity(MOST_POINTS);
+    for k in 0..MOST_POINTS {
+        let i = k * (n - 1) / (MOST_POINTS - 1);
+        kept_x.push(xs[i]);
+        kept_y.push(ys[i]);
+    }
+    (kept_x, kept_y)
+}
+
+#[cfg(test)]
+#[path = "results_tests.rs"]
+mod tests;

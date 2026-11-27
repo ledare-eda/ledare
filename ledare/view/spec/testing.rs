@@ -1,0 +1,488 @@
+//! The bench view's tests' fixtures, on a block and a measurement type of
+//! their own (bench_view_test.proto), drawn on a circuit of four ports:
+//! the bench, the spec and the checks that each file's tests make views of.
+
+use crate::fill::{Inputs, view};
+use crate::proto::BenchView;
+use crate::summary;
+use buffa::{Message, MessageField};
+use buffa_descriptor::DescriptorPool;
+use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
+use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
+use pdk_rust_proto::ledare::{DeviceClass, Pdk};
+use quantity_rust_proto::ledare::Quantity;
+use spec_fixtures::load::Text;
+use spec_format::{FileDescriptorSet, MeasurementType, TypeRole, fixture_scene, read_bench};
+pub(crate) use spec_report_rust_proto::ledare::spec_report::Netlist;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+pub(crate) const PARAMETERS: &str = "ledare.bench_view_test.TestParameters";
+
+pub(crate) const REQUIREMENTS: &str = "ledare.bench_view_test.TestRequirements";
+
+pub(crate) const BENCH: &str = r#"
+half_supply = condition().vdd / 2
+
+follower = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(half_supply, ac = q("1 V"), at = (6, 14)),
+        "CL": capacitor(r().load, at = (28, 14)),
+    },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("out", ["DUT.out", "CL.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = "The block as a follower.",
+)
+
+open = fixture(
+    parameters = [level := parameter("V")],
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(level, at = (6, 14)),
+    },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+    ],
+    labels = [
+        label("out", at = "DUT.out"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {
+        "gain": probe(
+            follower,
+            output = "out",
+            source = "VIN",
+            start = q("1 kHz"),
+            doc = "The gain at the output.",
+        ),
+        "open_gain": probe(
+            testbench(open, level = half_supply),
+            output = "out",
+            source = "VIN",
+            start = q("1 kHz"),
+            at = pvt(corner = "ss", temperature = 27, supply = 1.0),
+        ),
+        "unread": probe(follower, output = "out", source = "VIN", start = q("10 Hz")),
+    },
+)
+"#;
+
+pub(crate) const SPEC: &str = r#"
+pvt = corners("tt", "ss") * temperatures(-40, 125)
+reference = q("1 V")
+target_level = r().high_per_supply * reference
+
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "response": test(
+            conditions = pvt,
+            measures = [gain := bench().gain],
+            expect = [
+                at_least(gain.gain, r().min_gain, label = "gain", doc = "In dB."),
+                at_least(gain.high, r().high_per_supply * condition().vdd, label = "high"),
+            ],
+            doc = "The response.",
+        ),
+        "nominal": test(
+            measures = [open := bench().open_gain],
+            expect = [within(open.high, target_level, q("0.01 V"), label = "level")],
+        ),
+        "mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 5)],
+            expect = [at_most(3 * sigma(gains.gain), q("0.1 V/V"), label = "spread")],
+        ),
+        "area": test(expect = [at_most(layout().area, q("1e-9 m^2"), label = "area")]),
+    },
+)
+"#;
+
+pub(crate) fn q(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn descriptors() -> FileDescriptorSet {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("BENCH_VIEW_TEST_DESCRIPTORS").expect("the descriptors' path");
+    let found = runfiles.rlocation(&path).expect("the descriptors");
+    FileDescriptorSet::decode_from_slice(&std::fs::read(found).expect("the descriptors"))
+        .expect("the tests' descriptors")
+}
+
+pub(crate) fn message(
+    pool: &Arc<DescriptorPool>,
+    full_name: &str,
+    fields: Vec<(&str, Field)>,
+) -> Vec<u8> {
+    let mut found = DynamicMessage::new_by_name(pool.clone(), full_name).expect("the message");
+    let descriptor = pool.message(found.message_index());
+    for (name, value) in fields {
+        let field = descriptor.field_by_name(name).expect("the field");
+        found.try_set(field, value).expect("the value");
+    }
+    found.encode_to_vec()
+}
+
+pub(crate) fn quantity(pool: &Arc<DescriptorPool>, value: f64, unit: &str) -> Field {
+    let mut found = DynamicMessage::new_by_name(pool.clone(), "ledare.Quantity").expect("Quantity");
+    let descriptor = pool.message(found.message_index());
+    found
+        .try_set(
+            descriptor.field_by_name("value").expect("value"),
+            Field::F64(value),
+        )
+        .expect("value");
+    found
+        .try_set(
+            descriptor.field_by_name("unit").expect("unit"),
+            Field::String(unit.to_string()),
+        )
+        .expect("unit");
+    Field::Message(found)
+}
+
+pub(crate) fn circuit() -> Package {
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    Package {
+        top: "amp".to_string(),
+        modules: vec![Module {
+            name: "amp".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+                port("out", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            body: Some(module::Body::Netlist(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+pub(crate) fn probe(descriptors: &FileDescriptorSet) -> MeasurementType {
+    let role = |field: &str, reference: &str| TypeRole {
+        field: field.to_string(),
+        reference: reference.to_string(),
+        repeated: false,
+    };
+    MeasurementType {
+        name: "probe".to_string(),
+        parameters: "ledare.bench_view_test.ProbeParameters".to_string(),
+        result: "ledare.bench_view_test.ProbeResult".to_string(),
+        descriptors: descriptors.clone(),
+        roles: vec![
+            role("output", "ledare.Net"),
+            role("source", "ledare.Source"),
+        ],
+        search: false,
+        max_stages: 1,
+    }
+}
+
+/// A PDK whose core devices' nominal supply is 1.8 V.
+pub(crate) fn pdk() -> Pdk {
+    Pdk {
+        name: "test".to_string(),
+        device_classes: vec![DeviceClass {
+            name: "core".to_string(),
+            nominal_supply: MessageField::some(q(1.8, "V")),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+pub(crate) fn made() -> BenchView {
+    made_with(None, None)
+}
+
+pub(crate) fn made_with(
+    schematic: Option<crate::results::Check>,
+    extracted: Option<crate::results::Check>,
+) -> BenchView {
+    made_of(SPEC, schematic, extracted)
+        .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")))
+}
+
+/// The view of the tests' bench and the spec `spec`, of its checks, or
+/// every reason that it can't be made.
+pub(crate) fn made_of(
+    spec: &'static str,
+    schematic: Option<crate::results::Check>,
+    extracted: Option<crate::results::Check>,
+) -> Result<BenchView, Vec<String>> {
+    let descriptors = descriptors();
+    let pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
+    let parameters = message(
+        &pool,
+        PARAMETERS,
+        vec![("bias_current", quantity(&pool, 20.0, "uA"))],
+    );
+    let requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![
+            ("load", quantity(&pool, 1e-12, "F")),
+            ("min_gain", quantity(&pool, 30.0, "dB")),
+            ("high_per_supply", Field::F64(0.9)),
+        ],
+    );
+    let package = circuit();
+    let bench = read_bench(BENCH).expect("the bench reads");
+    let scenes: BTreeMap<_, _> = bench
+        .fixtures
+        .iter()
+        .map(|fixture| {
+            let resolved = fixture_scene(fixture, "test.bench", &package, None)
+                .unwrap_or_else(|errors| panic!("{} draws: {errors:?}", fixture.name));
+            (fixture.name.clone(), resolved.scene)
+        })
+        .collect();
+    view(Inputs {
+        block: "amp",
+        pdk_name: "test",
+        bench: Text {
+            path: "test.bench",
+            text: BENCH,
+        },
+        spec: Text {
+            path: "test.spec",
+            text: spec,
+        },
+        types: vec![probe(&descriptors)],
+        descriptors,
+        parameters_type: PARAMETERS,
+        requirements_type: REQUIREMENTS,
+        circuit: package,
+        parameters,
+        requirements,
+        pdk: pdk(),
+        scenes,
+        schematic,
+        extracted,
+        probe_group: "//amp:amp@test",
+        block_scene: None,
+    })
+}
+
+pub(crate) fn shown(evaluated: Option<&crate::proto::Evaluated>) -> String {
+    summary::value_text(evaluated)
+}
+
+/// A measurement of `test`'s `label` at a corner and a temperature, at the
+/// nominal 1.8 V, against `at_least` in dB, as a check's report records it.
+pub(crate) fn measured(
+    test: &str,
+    label: &str,
+    corner: &str,
+    temperature: f64,
+    value: f64,
+    at_least: f64,
+) -> measurement_rust_proto::ledare::Measurement {
+    use measurement_rust_proto::ledare::{Condition, Limit, Measurement, limit};
+    let margin = value - at_least;
+    Measurement {
+        test: format!("test_{test}"),
+        label: label.to_string(),
+        condition: MessageField::some(Condition {
+            corner: corner.to_string(),
+            temperature: MessageField::some(q(temperature, "degC")),
+            vdd: MessageField::some(q(1.8, "V")),
+            ..Default::default()
+        }),
+        value,
+        unit: "dB".to_string(),
+        limit: MessageField::some(Limit {
+            kind: Some(limit::Kind::AtLeast(at_least)),
+            ..Default::default()
+        }),
+        passed: margin >= 0.0,
+        margin,
+        no_relative_margin: true,
+        quantity: true,
+        ..Default::default()
+    }
+}
+
+/// A check's report of `response/gain` at the test's four conditions but
+/// the last, of which it records an error, with its pool's extractions,
+/// none.
+pub(crate) fn check(netlist: Netlist, module: &str, values: [f64; 3]) -> crate::results::Check {
+    use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport, TestError};
+    let measurements = vec![
+        measured("response", "gain", "tt", -40.0, values[0], 30.0),
+        measured("response", "gain", "tt", 125.0, values[1], 30.0),
+        measured("response", "gain", "ss", -40.0, values[2], 30.0),
+    ];
+    let worst = measurements
+        .iter()
+        .min_by(|a, b| a.margin.total_cmp(&b.margin))
+        .cloned()
+        .expect("a worst");
+    let report = SpecReport {
+        block: "//test:amp".to_string(),
+        pdk: "test".to_string(),
+        module: module.to_string(),
+        netlist: buffa::EnumValue::from(netlist),
+        expectations: vec![ExpectationSummary {
+            test: "test_response".to_string(),
+            label: "gain".to_string(),
+            passed: measurements.iter().all(|m| m.passed),
+            evaluations: 3,
+            failures: i32::try_from(measurements.iter().filter(|m| !m.passed).count()).unwrap_or(0),
+            worst: MessageField::some(worst),
+            ..Default::default()
+        }],
+        errors: vec![TestError {
+            test: "test_response".to_string(),
+            condition: MessageField::some(measurement_rust_proto::ledare::Condition {
+                corner: "ss".to_string(),
+                temperature: MessageField::some(q(125.0, "degC")),
+                vdd: MessageField::some(q(1.8, "V")),
+                ..Default::default()
+            }),
+            message: "the solver didn't converge".to_string(),
+            ..Default::default()
+        }],
+        measurements,
+        ..Default::default()
+    };
+    crate::results::Check {
+        reports: vec![report],
+        extracted: spec_fixtures::protocol::Responses::default().encode_to_vec(),
+        pool: None,
+        figures: Vec::new(),
+        block_under_test: None,
+    }
+}
+
+/// A check's report of `response/high`, in V, at the test's first three
+/// conditions, each against its own bound where `limits` gives three.
+pub(crate) fn high_check(
+    netlist: Netlist,
+    values: [f64; 3],
+    limits: [f64; 3],
+) -> crate::results::Check {
+    use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
+    let measurements: Vec<_> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0)]
+        .into_iter()
+        .zip(values.into_iter().zip(limits))
+        .map(|((corner, temperature), (value, limit))| {
+            let mut found = measured("response", "high", corner, temperature, value, limit);
+            found.unit = "V".to_string();
+            found.no_relative_margin = false;
+            found.relative_margin = found.margin / limit;
+            found
+        })
+        .collect();
+    let worst = measurements
+        .iter()
+        .min_by(|a, b| a.relative_margin.total_cmp(&b.relative_margin))
+        .cloned()
+        .expect("a worst");
+    crate::results::Check {
+        reports: vec![SpecReport {
+            block: "//test:amp".to_string(),
+            pdk: "test".to_string(),
+            module: "amp_0".to_string(),
+            netlist: buffa::EnumValue::from(netlist),
+            expectations: vec![ExpectationSummary {
+                test: "test_response".to_string(),
+                label: "high".to_string(),
+                passed: measurements.iter().all(|m| m.passed),
+                evaluations: 3,
+                worst: MessageField::some(worst),
+                ..Default::default()
+            }],
+            measurements,
+            ..Default::default()
+        }],
+        extracted: spec_fixtures::protocol::Responses::default().encode_to_vec(),
+        pool: None,
+        figures: Vec::new(),
+        block_under_test: None,
+    }
+}
+
+/// A call's extracted result of the tests' measurement type, `ProbeResult`:
+/// its gain, in V/V, its high, in V, and each code's linearity.
+pub(crate) fn probe_result(
+    gain: f64,
+    high: f64,
+    linearity: &[f64],
+) -> spec_fixtures::protocol::response::Outcome {
+    let descriptors = descriptors();
+    let pool = Arc::new(DescriptorPool::new(descriptors).expect("a pool"));
+    let mut fields = vec![
+        ("gain", quantity(&pool, gain, "V/V")),
+        ("high", quantity(&pool, high, "V")),
+    ];
+    if !linearity.is_empty() {
+        fields.push((
+            "linearity",
+            Field::List(linearity.iter().map(|v| quantity(&pool, *v, "1")).collect()),
+        ));
+    }
+    spec_fixtures::protocol::response::Outcome::Result(Box::new(spec_fixtures::protocol::Packed {
+        type_name: "ledare.bench_view_test.ProbeResult".to_string(),
+        payload: message(&pool, "ledare.bench_view_test.ProbeResult", fields),
+        ..Default::default()
+    }))
+}
+
+/// A pool's extractions of `outcomes`, each a call's by its id
+/// (`<test>/<condition>/<measure>/<sample>`), as `Check.extracted` holds
+/// them.
+pub(crate) fn extracted(
+    outcomes: Vec<(&str, spec_fixtures::protocol::response::Outcome)>,
+) -> Vec<u8> {
+    spec_fixtures::protocol::Responses {
+        responses: outcomes
+            .into_iter()
+            .map(|(id, outcome)| spec_fixtures::protocol::Response {
+                id: id.to_string(),
+                outcome: Some(outcome),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}

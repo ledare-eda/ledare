@@ -47,6 +47,9 @@ pub struct Model {
     /// The intents by kind: each kind in the order in which it first comes
     /// in the file, the intents that the variant lacks last.
     pub groups: Vec<Group>,
+    /// Where the drawing shows each net, part and pin, at which a host's
+    /// annotation stands ([`anchors`]).
+    pub anchors: Vec<(String, [f64; 2])>,
 }
 
 /// A part of the drawing.
@@ -233,7 +236,97 @@ pub fn model(
         nets,
         intents,
         groups,
+        anchors: anchors(scene),
     })
+}
+
+/// The view's model of `scene` alone, a picture of no file and of no
+/// declarations, as a bench's fixture is: its parts, its nets and its
+/// anchors, and no intents.
+#[must_use]
+pub fn scene_model(scene: &Scene) -> Model {
+    Model {
+        file_name: String::new(),
+        doc: scene.doc.trim().to_owned(),
+        parts: scene
+            .parts
+            .iter()
+            .map(|part| self::part(scene, part))
+            .collect(),
+        nets: nets(scene),
+        intents: Vec::new(),
+        groups: Vec::new(),
+        anchors: anchors(scene),
+    }
+}
+
+/// Where the drawing shows each net, `net:<name>`, each part,
+/// `part:<name>`, and each pin, `pin:<part>.<pin>`, in its user units: a
+/// net at its first signal label, else at the middle of its first wire's
+/// first segment, else at a pin on it, else at a supply or ground label; a
+/// part at the middle of its box's top; a pin at its end.
+#[must_use]
+pub fn anchors(scene: &Scene) -> Vec<(String, [f64; 2])> {
+    let mut found: Vec<(String, [f64; 2])> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut add = |key: String, x: f64, y: f64| {
+        if seen.insert(key.clone()) {
+            found.push((key, [x * PITCH, y * PITCH]));
+        }
+    };
+    for label in &scene.labels {
+        if label.kind.as_known() == Some(LabelKind::NET)
+            && let Some(at) = label.at.as_option()
+        {
+            add(
+                format!("net:{}", label.net),
+                f64::from(at.x),
+                f64::from(at.y),
+            );
+        }
+    }
+    for wire in &scene.wires {
+        if let [first, second, ..] = wire.points.as_slice() {
+            add(
+                format!("net:{}", wire.net),
+                f64::from(first.x + second.x) / 2.0,
+                f64::from(first.y + second.y) / 2.0,
+            );
+        }
+    }
+    for part in &scene.parts {
+        for pin in &part.pins {
+            if let Some(at) = pin.at.as_option() {
+                if !pin.net.is_empty() {
+                    add(format!("net:{}", pin.net), f64::from(at.x), f64::from(at.y));
+                }
+                add(
+                    format!("pin:{}.{}", part.name, pin.name),
+                    f64::from(at.x),
+                    f64::from(at.y),
+                );
+            }
+        }
+    }
+    for label in &scene.labels {
+        if let Some(at) = label.at.as_option() {
+            add(
+                format!("net:{}", label.net),
+                f64::from(at.x),
+                f64::from(at.y),
+            );
+        }
+    }
+    for part in &scene.parts {
+        if let Some(bounds) = part.r#box.as_option() {
+            add(
+                format!("part:{}", part.name),
+                f64::from(bounds.min_x + bounds.max_x) / 2.0,
+                f64::from(bounds.min_y),
+            );
+        }
+    }
+    found
 }
 
 /// The line and the column, from 1 and in characters, of the byte `offset`

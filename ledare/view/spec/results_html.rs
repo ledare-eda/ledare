@@ -1,0 +1,882 @@
+//! A spec view's results in the page: the pane that the script draws them
+//! in (its header, the table of the spec's lines, each on its own scale,
+//! and the chosen line's detail), and what the script reads to draw them,
+//! as JSON of the page's own (each test's conditions and expectations, each
+//! check's lines and their cells, each statistic's samples, the check's
+//! errors and notes), which no file format of Ledare's is.
+//!
+//! The figures of the check after layout are written in the unit of the
+//! one before it, where they convert, so that the two stand on one scale;
+//! each text is the figure's in that unit, as the view writes a figure
+//! (`fill::significant`), for the reader (`display`): its units' µ, powers
+//! and degrees, and a true minus sign.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use crate::display;
+use crate::fill::significant;
+use crate::proto::{self, BenchView};
+use crate::results::difference;
+use crate::summary::{claim_shown, short_condition};
+
+/// The keys of the checks in the page's data: `s`, before layout, and `x`,
+/// after it.
+const CHECKS: [&str; 2] = ["s", "x"];
+
+/// A figure's text for the reader: "−5 mV", "80.63°", "277.2 µm²".
+fn figure(value: f64, unit: &str) -> String {
+    display::figure(&significant(value), unit)
+}
+
+/// A margin's text: signed, in the unit of a difference.
+fn signed(value: f64, unit: &str) -> String {
+    let shown = significant(value);
+    let shown = if value >= 0.0 && !shown.starts_with('-') {
+        format!("+{shown}")
+    } else {
+        shown
+    };
+    display::figure(&shown, unit)
+}
+
+/// A limit in short, of its bounds in `unit`: "≥ 40 dB", "≤ 33 µA",
+/// "24 to 36 µA", its unit once.
+fn limit_words(low: Option<f64>, high: Option<f64>, unit: &str) -> String {
+    let shown = |bound: f64| figure(bound, unit);
+    match (low, high) {
+        (Some(low), Some(high)) => {
+            format!("{} to {}", display::number(&significant(low)), shown(high))
+        }
+        (Some(low), None) => format!("≥ {}", shown(low)),
+        (None, Some(high)) => format!("≤ {}", shown(high)),
+        (None, None) => String::new(),
+    }
+}
+
+/// `value` of `from` in `to`, where they convert.
+fn converted(value: f64, from: &str, to: &str) -> Option<f64> {
+    if from == to {
+        return Some(value);
+    }
+    quantity::convert(value, from, to).ok()
+}
+
+/// The unit in which the page writes `line`: its own, or where it is after
+/// layout that of `before`, its line before layout, where its figures
+/// convert to it.
+fn shown_unit<'a>(line: &'a proto::Line, before: Option<&'a proto::Line>) -> &'a str {
+    match before {
+        Some(before)
+            if before.unit != line.unit && converted(1.0, &line.unit, &before.unit).is_some() =>
+        {
+            &before.unit
+        }
+        _ => &line.unit,
+    }
+}
+
+/// The spec's expectation of a report's line, as the reader found it
+/// (results.rs, `owner`): its own, or of `each(...)`, the one whose member
+/// it is; none of a line of none, or of several.
+fn spec_label(line: &proto::Line) -> Option<&str> {
+    (!line.expectation.is_empty()).then_some(line.expectation.as_str())
+}
+
+/// The index of the nominal condition among `conditions`: the typical
+/// corners, 27 °C and the nominal supply, of no axis of the block's own, as
+/// the runner's default condition; none where no condition, or more than
+/// one, is.
+pub(crate) fn nominal(conditions: &[proto::Condition]) -> i64 {
+    let nominal = spec_fixtures::conditions::Condition::default();
+    let found: Vec<usize> = conditions
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| {
+            c.corner == nominal.corner
+                && (c.passive_corner.is_empty() || c.passive_corner == nominal.passive_corner)
+                && c.temperature_c == nominal.temperature_c
+                && c.supply_scale == nominal.supply_scale
+                && c.swept.is_empty()
+        })
+        .map(|(i, _)| i)
+        .collect();
+    match found.as_slice() {
+        [one] => i64::try_from(*one).unwrap_or(-1),
+        _ => -1,
+    }
+}
+
+/// What the script reads of the results: per test, its conditions, its
+/// nominal one and its expectations; per check, its lines, its samples,
+/// errors and notes, its calls' curves and its types' figures; where
+/// `lean`, no saved curves of a call whose type gave its figure.
+pub fn json(view: &BenchView, out: &mut String, lean: bool) {
+    let _ = write!(
+        out,
+        ",\"block\":{},\"pdk\":{},\"tests\":{{",
+        js(&view.block),
+        js(&view.pdk)
+    );
+    for (i, test) in view.tests.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let conditions = test
+            .conditions
+            .as_option()
+            .map(|c| c.conditions.as_slice())
+            .unwrap_or_default();
+        let _ = write!(out, "{}:{{\"c\":[", js(&test.name));
+        for (j, c) in conditions.iter().enumerate() {
+            if j > 0 {
+                out.push(',');
+            }
+            let swept: Vec<String> = c
+                .swept
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{}={}",
+                        s.name,
+                        s.value.as_option().map(|v| v.text.as_str()).unwrap_or("")
+                    )
+                })
+                .collect();
+            // How many times the test states it (`Condition.indices`), and
+            // what differs between its conditions that the report records
+            // alike (`Condition.alike`).
+            let _ = write!(
+                out,
+                "[{},{},{},{},{},{},{},{},{}]",
+                js(&display::text(&short_condition(c))),
+                js(&c.corner),
+                js(&c.passive_corner),
+                num(c.temperature_c),
+                num(c.supply_scale),
+                num(c.vdd),
+                js(&swept.join(", ")),
+                c.indices.len().max(1),
+                js(&c.alike)
+            );
+        }
+        let _ = write!(out, "],\"nom\":{},\"e\":{{", nominal(conditions));
+        for (k, e) in test.expectations.iter().enumerate() {
+            if k > 0 {
+                out.push(',');
+            }
+            let measures: Vec<String> = e.measures.iter().map(|m| js(m)).collect();
+            // Of `each({...})`, each member's line, as a page without
+            // results lists them: its label, value, measures and claim.
+            let members: Vec<String> = e
+                .members
+                .iter()
+                .map(|member| {
+                    let own = proto::Expectation {
+                        value: member.value.clone(),
+                        measures: member.measures.clone(),
+                        members: Vec::new(),
+                        ..e.clone()
+                    };
+                    let measures: Vec<String> = member.measures.iter().map(|m| js(m)).collect();
+                    format!(
+                        "[{},{},[{}],{}]",
+                        js(&member.label),
+                        js(&member.value),
+                        measures.join(","),
+                        js(&claim_shown(&own))
+                    )
+                })
+                .collect();
+            let _ = write!(
+                out,
+                "{}:{{\"m\":[{}],\"v\":{},\"k\":{},\"claim\":{},\"h\":{},\"rl\":{},\"lim\":{},\"mb\":[{}]}}",
+                js(&e.label),
+                measures.join(","),
+                js(&e.value),
+                js(&e.kind),
+                js(&claim_shown(e)),
+                js(&e.holds),
+                u8::from(e.reads_layout),
+                js(&expected_limit(e)),
+                members.join(",")
+            );
+        }
+        let measures: Vec<String> = test
+            .measures
+            .iter()
+            .map(|m| {
+                format!(
+                    "{}:[{},{},{}]",
+                    js(&m.name),
+                    js(&m.instance),
+                    js(&m.population),
+                    m.samples
+                )
+            })
+            .collect();
+        // The test's own facts, which its heading row shows: its doc, its
+        // conditions in words, and each measure as written, with its type,
+        // fixture and population.
+        let facts: Vec<String> = test
+            .measures
+            .iter()
+            .map(|m| {
+                let measurement = view.measurements.iter().find(|x| x.name == m.instance);
+                format!(
+                    "[{},{},{},{}]",
+                    js(&m.written),
+                    js(measurement.map_or("", |x| x.r#type.as_str())),
+                    js(measurement
+                        .and_then(|x| x.fixture.as_option())
+                        .map_or("", |f| f.fixture.as_str())),
+                    js(&crate::html::population_words(m))
+                )
+            })
+            .collect();
+        let written = test.conditions.as_option();
+        let _ = write!(
+            out,
+            "}},\"m\":{{{}}},\"d\":{},\"cw\":{},\"cs\":{},\"ms\":[{}]}}",
+            measures.join(","),
+            js(&test.doc),
+            js(written.map_or("", |c| c.written.as_str())),
+            js(&written.map_or(String::new(), |c| display::text(&c.summary))),
+            facts.join(",")
+        );
+    }
+    out.push_str("},\"results\":{");
+    let before = view.schematic.as_option();
+    let mut first = true;
+    for (key, results) in CHECKS.into_iter().zip([before, view.extracted.as_option()]) {
+        let Some(results) = results else { continue };
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        // The line before layout of each line, where this is after it.
+        let earlier = |line: &proto::Line| {
+            (key == "x").then_some(before).flatten().and_then(|b| {
+                b.lines
+                    .iter()
+                    .find(|l| l.test == line.test && l.label == line.label)
+            })
+        };
+        let _ = write!(out, "{}:{{\"lines\":[", js(key));
+        let mut units: HashMap<(&str, &str), (&str, &str)> = HashMap::new();
+        let places = places(results);
+        let ranks = crate::results::tightest_first(results);
+        for (i, line) in results.lines.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let unit = shown_unit(line, earlier(line));
+            units.insert((&line.test, &line.label), (&line.unit, unit));
+            line_json(view, line, unit, &places, ranks[i], out);
+        }
+        out.push_str("],\"smp\":{");
+        for (i, s) in results.samples.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let unit = units
+                .get(&(s.test.as_str(), s.label.as_str()))
+                .filter(|(from, _)| *from == s.unit)
+                .map_or(s.unit.as_str(), |(_, to)| to);
+            let to = |v: f64| converted(v, &s.unit, unit).unwrap_or(v);
+            let values: Vec<String> = s.values.iter().map(|v| num(to(*v))).collect();
+            let mean = to(s.mean);
+            let sigma = difference(s.sigma, &s.unit, unit);
+            let _ = write!(
+                out,
+                "{}:{{\"s\":{},\"v\":[{}],\"m\":{},\"sd\":{},\"mt\":{},\"sdt\":{},\"u\":{},\"e\":{},\"ax\":{}}}",
+                js(&format!("{}/{}@{}", s.test, s.label, s.condition)),
+                js(&s.statistic),
+                values.join(","),
+                num(mean),
+                num(sigma),
+                js(&figure(mean, unit)),
+                js(&figure(sigma, unit)),
+                js(&display::unit(unit)),
+                js(&s.error),
+                js(&s.axis)
+            );
+        }
+        out.push_str("},\"err\":[");
+        for (i, e) in results.errors.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "[{},{},{}]",
+                js(e.test.strip_prefix("test_").unwrap_or(&e.test)),
+                js(&display::text(&e.condition)),
+                js(&e.message)
+            );
+        }
+        let notes: Vec<String> = results
+            .notes
+            .iter()
+            .map(|n| js(&display::text(n)))
+            .collect();
+        let _ = write!(out, "],\"notes\":[{}]", notes.join(","));
+        // The calls whose type gave a figure, whose saved curves a lean page
+        // leaves out.
+        let covered: std::collections::HashSet<String> = results
+            .figures
+            .iter()
+            .filter(|f| f.figure.as_option().is_some())
+            .map(|f| format!("{}/{}/{}", f.test, f.condition, f.measure))
+            .collect();
+        let none = std::collections::HashSet::new();
+        if let Some(curves) = results.curves.as_option() {
+            curves_json(curves, if lean { &covered } else { &none }, out);
+        }
+        crate::figures::json(&results.figures, out);
+        if let Some(points) = results.operating_points.as_option() {
+            crate::op::json(points, out);
+        }
+        out.push('}');
+    }
+    out.push('}');
+}
+
+/// A check's curves (`curves`): `"cv":{"axes":[...],"calls":{...},"note":...}`,
+/// each axis and each series's numbers base64 of their bytes, a series
+/// `["f",<float32>]`, `["q",<low>,<high>,<uint16>]` or `["c",<value>]`,
+/// each call's analyses by `<test>/<index>/<measure>`.
+fn curves_json(
+    curves: &proto::Curves,
+    left_out: &std::collections::HashSet<String>,
+    out: &mut String,
+) {
+    let calls: Vec<&proto::CallCurves> = curves
+        .calls
+        .iter()
+        .filter(|c| !left_out.contains(&format!("{}/{}/{}", c.test, c.condition, c.measure)))
+        .collect();
+    // The axes that the calls kept read, renumbered.
+    let mut axis_of: std::collections::BTreeMap<u32, usize> = Default::default();
+    for call in &calls {
+        for analysis in &call.analyses {
+            let next = axis_of.len();
+            axis_of.entry(analysis.axis).or_insert(next);
+        }
+    }
+    let mut kept: Vec<(usize, u32)> = axis_of.iter().map(|(old, new)| (*new, *old)).collect();
+    kept.sort();
+    let axes: Vec<String> = kept
+        .iter()
+        .map(|(_, old)| js(&base64(&curves.axes[*old as usize])))
+        .collect();
+    let _ = write!(out, ",\"cv\":{{\"axes\":[{}],\"calls\":{{", axes.join(","));
+    for (i, call) in calls.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(
+            out,
+            "{}:{{\"e\":{},\"a\":[",
+            js(&format!(
+                "{}/{}/{}",
+                call.test, call.condition, call.measure
+            )),
+            js(&call.error)
+        );
+        for (j, analysis) in call.analyses.iter().enumerate() {
+            if j > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"k\":{},\"t\":{},\"xn\":{},\"xu\":{},\"x\":{},\"s\":[",
+                js(&analysis.kind),
+                js(&analysis.title),
+                js(&analysis.x_name),
+                js(&display::unit(&analysis.x_unit)),
+                axis_of[&analysis.axis]
+            );
+            for (k, series) in analysis.series.iter().enumerate() {
+                if k > 0 {
+                    out.push(',');
+                }
+                let values = match &series.values {
+                    Some(proto::series::Values::F32(bytes)) => {
+                        format!("\"f\",{}", js(&base64(bytes)))
+                    }
+                    Some(proto::series::Values::Q16(q)) => format!(
+                        "\"q\",{},{},{}",
+                        num(q.low),
+                        num(q.high),
+                        js(&base64(&q.values))
+                    ),
+                    Some(proto::series::Values::Constant(c)) => format!("\"c\",{}", num(*c)),
+                    None => "\"c\",null".to_string(),
+                };
+                let _ = write!(
+                    out,
+                    "[{},{},{},{}]",
+                    js(&series.vector),
+                    js(&display::unit(&series.unit)),
+                    js(&series.part),
+                    values
+                );
+            }
+            out.push_str("]}");
+        }
+        out.push_str("]}");
+    }
+    let _ = write!(out, "}},\"note\":{}}}", js(&curves.note));
+}
+
+/// `bytes` in base64, its standard alphabet and padding.
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            if i <= chunk.len() {
+                out.push(char::from(ALPHABET[((n >> shift) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// The places of the figures' fields (`places`): by test, condition,
+/// measure and field, the unit of the axis that the field lies on.
+pub(crate) type Places = HashMap<(String, u32, String, String), Vec<Placed>>;
+
+/// A field's place on a call's figure: its panel, its axis, "x" or "y",
+/// and the unit of that axis.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Placed {
+    pub(crate) panel: u32,
+    pub(crate) side: &'static str,
+    pub(crate) unit: String,
+}
+
+/// Where each field of each call's figure of `results` lies, by its test,
+/// its condition, its measure and its name: each panel and axis that it is
+/// placed on and that axis's unit, which one call's figure may write in s
+/// and another's in ns, and one panel in V and another in mV.
+pub(crate) fn places(results: &proto::Results) -> Places {
+    let mut found = HashMap::new();
+    for call in &results.figures {
+        let Some(figure) = call.figure.as_option() else {
+            continue;
+        };
+        for place in &figure.fields {
+            let Some(panel) = figure.panels.get(place.panel as usize) else {
+                continue;
+            };
+            let axis = match place.axis.as_known() {
+                Some(crate::figures::Side::X) => panel.x.as_option().map(|a| ("x", a)),
+                Some(crate::figures::Side::Y) => panel.y.as_option().map(|a| ("y", a)),
+                _ => None,
+            };
+            if let Some((side, axis)) = axis {
+                found
+                    .entry((
+                        call.test.clone(),
+                        call.condition,
+                        call.measure.clone(),
+                        place.field.clone(),
+                    ))
+                    .or_insert_with(Vec::new)
+                    .push(Placed {
+                        panel: place.panel,
+                        side,
+                        unit: axis.unit.clone(),
+                    });
+            }
+        }
+    }
+    found
+}
+
+/// A cell's bounds on one place of its call's figure: the panel, the axis,
+/// and the low and high bounds in that axis's unit.
+pub(crate) type Bounds = (u32, &'static str, Option<f64>, Option<f64>);
+
+/// The bounds of each of `line`'s cells on each place of `measure.field`
+/// on its own call's figure (`places`), each in that place's axis's unit,
+/// from the line's unit by way of `unit`, the page's: none of a cell whose
+/// call placed no field; a place whose axis isn't of the limit's dimension
+/// none; none at all where no call placed it.
+pub(crate) fn field_limits(
+    line: &proto::Line,
+    unit: &str,
+    places: &Places,
+    measure: &str,
+    field: &str,
+) -> Option<Vec<Vec<Bounds>>> {
+    let placed = |c: &proto::Cell| {
+        places.get(&(
+            line.test.clone(),
+            c.condition,
+            measure.to_string(),
+            field.to_string(),
+        ))
+    };
+    if !line.cells.iter().any(|c| placed(c).is_some()) {
+        return None;
+    }
+    let bound = |b: Option<f64>, axis: &str| {
+        let shown = converted(b?, &line.unit, unit).unwrap_or(b?);
+        converted(shown, unit, axis)
+    };
+    Some(
+        line.cells
+            .iter()
+            .map(|c| {
+                placed(c)
+                    .into_iter()
+                    .flatten()
+                    .map(|p| {
+                        (
+                            p.panel,
+                            p.side,
+                            bound(c.low, &p.unit),
+                            bound(c.high, &p.unit),
+                        )
+                    })
+                    .collect()
+            })
+            .collect(),
+    )
+}
+
+/// The measure and field that an expectation judges bare, `loop.phase_margin`:
+/// its value a measure's field and nothing else.
+pub(crate) fn bare_field(expectation: &proto::Expectation) -> Option<(&str, &str)> {
+    let (measure, field) = expectation.value.split_once('.')?;
+    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    (word(measure) && word(field) && expectation.measures.iter().any(|m| m == measure))
+        .then_some((measure, field))
+}
+
+/// A line of a check, its figures in `unit`, its rank tightest first and
+/// its group (`results::tightest_first`), each cell's tightness where it
+/// has one and whether it is of a margin in dB; the field that its
+/// expectation judges bare, where it does, `bf`; and where a figure places
+/// that field on an axis, its limit at each condition in that axis's unit.
+fn line_json(
+    view: &BenchView,
+    line: &proto::Line,
+    unit: &str,
+    places: &Places,
+    (rank, group): (usize, u8),
+    out: &mut String,
+) {
+    let value = |v: f64| converted(v, &line.unit, unit).unwrap_or(v);
+    let margin = |m: f64| difference(m, &line.unit, unit);
+    let differences = if unit == line.unit {
+        line.difference_unit.clone()
+    } else {
+        crate::results::difference_unit(unit)
+    };
+    // The limit in short where every measured cell has the same, else none.
+    let measured: Vec<&proto::Cell> = line.cells.iter().filter(|c| c.measured).collect();
+    let same = measured.windows(2).all(|pair| {
+        let equal = |a: Option<f64>, b: Option<f64>| match (a, b) {
+            (Some(a), Some(b)) => (a - b).abs() <= 1e-9 * a.abs().max(b.abs()),
+            (None, None) => true,
+            _ => false,
+        };
+        equal(pair[0].low, pair[1].low) && equal(pair[0].high, pair[1].high)
+    });
+    let limit = match measured.first() {
+        Some(cell) if same => limit_words(cell.low.map(value), cell.high.map(value), unit),
+        Some(_) => String::new(),
+        None => display::text(&line.limit),
+    };
+    let _ = write!(
+        out,
+        "{{\"t\":{},\"l\":{},\"e\":{},\"u\":{},\"du\":{},\"lim\":{},\"w\":{},\"p\":{},\"k\":{},\"bm\":{},\"f\":{},\"n\":{},\"rk\":{rank},\"rg\":{group},{}\"c\":[",
+        js(&line.test),
+        js(&line.label),
+        spec_label(line).map_or("null".to_string(), js),
+        js(&display::unit(unit)),
+        js(&display::unit(&differences)),
+        js(&limit),
+        line.worst,
+        u8::from(line.passed),
+        u8::from(line.checked),
+        u8::from(line.by_margin),
+        line.failures,
+        line.evaluations,
+        // Why it is of no expectation of the spec, or of several; and why
+        // it has no worst, of different quantities.
+        if line.unowned.is_empty() {
+            String::new()
+        } else {
+            format!("\"uo\":{},", js(&line.unowned))
+        } + &if line.mixed.is_empty() {
+            String::new()
+        } else {
+            format!("\"mx\":{},", js(&line.mixed))
+        }
+    );
+    for (j, c) in line.cells.iter().enumerate() {
+        if j > 0 {
+            out.push(',');
+        }
+        if !c.measured {
+            let _ = write!(out, "{{\"e\":{}}}", js(&c.error));
+            continue;
+        }
+        let shown = value(c.value);
+        let unit_margin = margin(c.unit_margin);
+        // Of a line of different quantities, each cell's figure in its own
+        // unit, as written (results.rs, `own_cell`).
+        let text = if line.mixed.is_empty() {
+            display::number(&significant(shown))
+        } else {
+            display::text(&c.text)
+        };
+        let _ = write!(
+            out,
+            "{{\"v\":{},\"t\":{},\"lo\":{},\"hi\":{},\"mg\":{},\"mt\":{},\"rm\":{}{},\"ok\":{},\"or\":{}",
+            close(shown),
+            js(&text),
+            c.low.map(value).map_or("null".to_string(), close),
+            c.high.map(value).map_or("null".to_string(), close),
+            close(unit_margin),
+            js(&signed(unit_margin, &differences)),
+            if line.by_margin {
+                "null".to_string()
+            } else {
+                close(c.relative_margin)
+            },
+            // Its relative margin's text; none where it has none, its margin
+            // in its unit, `mt`, saying it.
+            if line.by_margin {
+                String::new()
+            } else {
+                format!(",\"rt\":{}", js(&display::text(&c.margin_text)))
+            },
+            u8::from(c.passed),
+            c.rank
+        );
+        // The several evaluations under its label at its condition, where
+        // the report holds several that differ (results.rs).
+        if !c.evaluations.is_empty() {
+            let each: Vec<String> = c.evaluations.iter().map(|e| js(e)).collect();
+            // `es`, as `ev` is the sentence of `every(...)`'s cell.
+            let _ = write!(out, ",\"es\":[{}]", each.join(","));
+        }
+        if let Some(estimate) = c.estimate {
+            let estimate = value(estimate);
+            let _ = write!(
+                out,
+                ",\"est\":{},\"estt\":{},\"ns\":{},\"conf\":{},\"sa\":{}",
+                num(estimate),
+                js(&figure(estimate, unit)),
+                c.samples,
+                num(c.confidence),
+                js(&display::text(&c.sampled))
+            );
+        }
+        if !c.every.is_empty() {
+            let _ = write!(out, ",\"ev\":{}", js(&c.every));
+        }
+        if c.ranked {
+            let _ = write!(out, ",\"tg\":{}", close(c.tightness));
+            if c.from_decibels {
+                out.push_str(",\"td\":1");
+            }
+        }
+        out.push('}');
+    }
+    out.push(']');
+    let line_expectation = view
+        .tests
+        .iter()
+        .find(|t| t.name == line.test)
+        .and_then(|t| crate::results::line_expectation(t, line));
+    let expectation = line_expectation.as_deref();
+    // Of a member of `each({...})`, what it judges of its own: its value,
+    // its measures and its claim, in place of its expectation's.
+    if let Some(std::borrow::Cow::Owned(member)) = &line_expectation {
+        let measures: Vec<String> = member.measures.iter().map(|m| js(m)).collect();
+        let _ = write!(
+            out,
+            ",\"sp\":{{\"m\":[{}],\"v\":{},\"claim\":{}}}",
+            measures.join(","),
+            js(&member.value),
+            js(&claim_shown(member))
+        );
+    }
+    if let Some((measure, field)) = expectation.and_then(bare_field) {
+        let _ = write!(out, ",\"bf\":[{},{}]", js(measure), js(field));
+    }
+    if let Some((measure, field)) = expectation.and_then(bare_field)
+        && let Some(cells) = field_limits(line, unit, places, measure, field)
+    {
+        // Each cell's places, `[panel, "x" or "y", low, high]`.
+        let bound = |b: Option<f64>| b.map_or("null".to_string(), num);
+        let written: Vec<String> = cells
+            .iter()
+            .map(|placed| {
+                let each: Vec<String> = placed
+                    .iter()
+                    .map(|(panel, side, low, high)| {
+                        format!("[{panel},{},{},{}]", js(side), bound(*low), bound(*high))
+                    })
+                    .collect();
+                format!("[{}]", each.join(","))
+            })
+            .collect();
+        let _ = write!(
+            out,
+            ",\"fl\":{{\"m\":{},\"f\":{},\"at\":[{}]}}",
+            js(measure),
+            js(field),
+            written.join(",")
+        );
+    }
+    out.push('}');
+}
+
+/// A cell's number as the page keeps it: six significant digits, which
+/// its strips, grids and plots draw finer than a pixel and the page writes
+/// as four, and a page of many conditions holds tens of thousands of; null
+/// of what isn't finite.
+fn close(value: f64) -> String {
+    if !value.is_finite() {
+        return "null".to_string();
+    }
+    let rounded: f64 = format!("{value:.5e}").parse().unwrap_or(value);
+    format!("{rounded}")
+}
+
+/// A number as JSON writes it: the shortest text that reads back as it,
+/// null of what isn't finite.
+fn num(value: f64) -> String {
+    if value.is_finite() {
+        format!("{value}")
+    } else {
+        "null".to_string()
+    }
+}
+
+fn js(text: &str) -> String {
+    crate::html::json_string(text)
+}
+
+/// An expectation's limit in short, as a page without results lists it
+/// beside its line: "≥ 40 dB", "24 µA to 36 µA", "30 µA ± 20%", "holds
+/// true"; each bound the value that it evaluates to, of one that varies
+/// with the condition its range, else as written.
+pub(crate) fn expected_limit(e: &proto::Expectation) -> String {
+    let bound = |role: &str| -> Option<(String, Option<f64>)> {
+        let limit = e.limits.iter().find(|l| l.role == role)?;
+        Some(
+            match limit.evaluated.as_option().and_then(|v| v.value.as_ref()) {
+                Some(proto::evaluated::Value::Fixed(fixed)) => (
+                    display::text(&fixed.text),
+                    fixed.text.trim().parse::<f64>().ok(),
+                ),
+                Some(proto::evaluated::Value::Range(range)) => (
+                    format!(
+                        "{} to {}",
+                        range
+                            .low
+                            .as_option()
+                            .map(|f| display::text(&f.text))
+                            .unwrap_or_default(),
+                        range
+                            .high
+                            .as_option()
+                            .map(|f| display::text(&f.text))
+                            .unwrap_or_default()
+                    ),
+                    None,
+                ),
+                _ => (limit.written.clone(), None),
+            },
+        )
+    };
+    let text = |role: &str| bound(role).map(|b| b.0).unwrap_or_default();
+    match e.kind.as_str() {
+        "at_least" => format!("≥ {}", text("limit")),
+        "at_most" => format!("≤ {}", text("limit")),
+        "between" => format!("{} to {}", text("low"), text("high")),
+        "within" => format!("{} ± {}", text("target"), text("tolerance")),
+        "within_relative" => match bound("fraction") {
+            Some((_, Some(fraction))) => format!(
+                "{} ± {}%",
+                text("target"),
+                crate::fill::significant(fraction * 100.0)
+            ),
+            Some((written, None)) => format!("{} ± {written}×", text("target")),
+            None => text("target"),
+        },
+        "is_true" => "holds true".to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The keys of the results, which a selector may name: `results`, each line,
+/// `result:<test>/<label>`, and each of its cells,
+/// `result:<test>/<label>@<index>`.
+pub fn keys(view: &BenchView) -> Vec<String> {
+    let mut keys = Vec::new();
+    let checks: Vec<&proto::Results> = [view.extracted.as_option(), view.schematic.as_option()]
+        .into_iter()
+        .flatten()
+        .collect();
+    keys.push("results".to_string());
+    if checks.is_empty() {
+        // Without results, each expectation's line, a member of each({...})
+        // its own, at each of its test's conditions.
+        for test in &view.tests {
+            let conditions = test
+                .conditions
+                .as_option()
+                .map_or(0, |c| c.conditions.len());
+            for e in &test.expectations {
+                let labels: Vec<&str> = if e.members.is_empty() {
+                    vec![e.label.as_str()]
+                } else {
+                    e.members.iter().map(|m| m.label.as_str()).collect()
+                };
+                for label in labels {
+                    let key = format!("result:{}/{label}", test.name);
+                    keys.push(key.clone());
+                    for i in 0..conditions {
+                        keys.push(format!("{key}@{i}"));
+                    }
+                }
+            }
+        }
+        return keys;
+    }
+    for results in checks {
+        for line in &results.lines {
+            let key = format!("result:{}/{}", line.test, line.label);
+            if keys.contains(&key) {
+                continue;
+            }
+            keys.push(key.clone());
+            for i in 0..line.cells.len() {
+                keys.push(format!("{key}@{i}"));
+            }
+        }
+    }
+    keys
+}
+
+#[cfg(test)]
+#[path = "results_html_tests.rs"]
+mod tests;

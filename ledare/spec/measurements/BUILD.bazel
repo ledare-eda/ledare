@@ -22,11 +22,24 @@ py_proto_library(
     deps = [":roles_proto"],
 )
 
+# What a type shows of a call's result, its figure, which a spec view
+# draws.
+proto_library(
+    name = "figure_proto",
+    srcs = ["figure.proto"],
+)
+
+py_proto_library(
+    name = "figure_py_pb2",
+    deps = [":figure_proto"],
+)
+
 # What a type's program reads and writes.
 proto_library(
     name = "protocol_proto",
     srcs = ["protocol.proto"],
     deps = [
+        ":figure_proto",
         "//ledare/circuit:circuit_proto",
         "//ledare/pdk:pdk_proto",
         "//ledare/quantity:quantity_proto",
@@ -60,12 +73,14 @@ py_proto_library(
 py_library(
     name = "measurements",
     srcs = [
+        "figure.py",
         "measurement_type.py",
         "program.py",
         "protocol.py",
     ],
     deps = [
         ":description_py_pb2",
+        ":figure_py_pb2",
         ":protocol_py_pb2",
         ":roles_py_pb2",
         "//ledare:descriptor_set",
@@ -84,6 +99,7 @@ py_library(
         "//ledare/spec:measurement_py_pb2",
         "//ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
+        "@pypi//numpy",
     ],
 )
 
@@ -714,6 +730,7 @@ py_test(
         ":amplifier_offset_py_pb2",
         ":differential_low_pass_response_py_pb2",
         ":energy_per_cycle_py_pb2",
+        ":figure_py_pb2",
         ":gain_py_pb2",
         ":harness_library",
         ":loop_gain_py_pb2",

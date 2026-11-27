@@ -209,6 +209,131 @@ fn the_json_names_what_the_script_marks() {
     assert!(json.starts_with(r#"{"parts":["M1","M2"],"nets":["a","vss","x","y"],"intents":["#));
     assert!(json.contains(r#"{"parts":[],"nets":[],"present":false}"#));
     assert!(!json.contains('<'));
+    // Where it shows each net, part and pin, which a block's view has too,
+    // and no outside names nor notes, which a scene's view's host gives.
+    assert!(json.contains(r#","anchors":{"#));
+    assert!(json.contains(r#""pin:M1.d":[0,0]"#), "{json}");
+    assert!(!json.contains("\"outside\":") && !json.contains("\"notes\":"));
+}
+
+fn scene_view(id: &str, options: &super::SceneOptions) -> String {
+    super::scene_fragment(
+        &model::scene_model(&scene()),
+        "<svg class=\"schematic\" viewBox=\"0 0 600 300\"></svg>",
+        [0.0, 0.0, 600.0, 300.0],
+        id,
+        options,
+    )
+}
+
+#[test]
+fn a_scene_view_has_no_bar_nor_panel_and_holds_its_hosts_annotations() {
+    use super::{Anchor, Annotation, Height, SceneOptions};
+    let note = |at: Anchor, text: &str, class: &str, mark: bool| Annotation {
+        at,
+        text: text.into(),
+        class: class.into(),
+        mark,
+    };
+    let html = scene_view(
+        "scene-1",
+        &SceneOptions {
+            height: Height::Drawing {
+                least: 160,
+                most: 420,
+            },
+            annotations: vec![
+                note(Anchor::Net("x".into()), "in", "role", true),
+                note(
+                    Anchor::Pin {
+                        part: "M1".into(),
+                        pin: "d".into(),
+                    },
+                    "drain",
+                    "",
+                    false,
+                ),
+                note(Anchor::Point([1.5, 2.0]), "<here>", "", false),
+                note(Anchor::Part("M2".into()), "source", "role", true),
+            ],
+            outside: vec![("net:a".into(), vec!["net:in".into(), "net:x".into()])],
+            probe_group: "pair@sky130A".into(),
+            ..SceneOptions::default()
+        },
+    );
+    // A host of no fixed height, in its probe group, its drawing's
+    // proportion within its heights on its frame.
+    assert!(html.starts_with(
+        r#"<div id="scene-1" class="ledare-view schematic-view" tabindex="-1" style="display:block" data-probe-group="pair@sky130A"><template shadowrootmode="open">"#
+    ));
+    assert!(html.contains(
+        r#"<div class="frame" style="aspect-ratio:600 / 300;min-height:160px;max-height:420px">"#
+    ));
+    // No bar and no panel; the zoom's buttons over the drawing's corner.
+    let markup = html.split("<script").next().unwrap();
+    assert!(!markup.contains("class=\"bar\"") && !markup.contains("template class=\"panes\""));
+    assert!(markup.contains(r#"<div class="body alone">"#));
+    assert!(
+        markup.contains(r#"<div class="float"><div class="seg zoom"><button class="zoom-out""#)
+    );
+    assert!(markup.contains(
+        r#"<svg class="notes" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" aria-hidden="true"></svg>"#
+    ));
+    assert!(
+        html.contains(r#""outside":{"net:a":["net:in","net:x"]}"#),
+        "{html}"
+    );
+    assert!(
+        html.contains(concat!(
+            r#""notes":[{"net":"x","text":"in","class":"role","mark":true},"#,
+            r#"{"part":"M1","pin":"d","text":"drain","class":"","mark":false},"#,
+            r#"{"point":[1.5,2],"text":"\u003chere>","class":"","mark":false},"#,
+            r#"{"part":"M2","text":"source","class":"role","mark":true}]"#
+        )),
+        "{html}"
+    );
+    assert_eq!(html.matches("<script>").count(), 1);
+    // A height of its own, no buttons, and no script, which its host holds.
+    let bare = scene_view(
+        "scene-2",
+        &SceneOptions {
+            height: Height::Pixels(300),
+            zoom_buttons: false,
+            script: false,
+            ..SceneOptions::default()
+        },
+    );
+    assert!(bare.contains(r#"style="display:block;height:300px""#));
+    assert!(bare.contains(r#"<div class="frame" style="height:100%">"#));
+    assert!(!bare.contains("aspect-ratio") && !bare.contains("seg zoom"));
+    assert_eq!(bare.matches("<script").count(), 1, "its JSON alone");
+    assert!(!bare.contains("data-probe-group"));
+}
+
+#[test]
+fn a_host_holds_the_script_once_after_its_views() {
+    let options = super::SceneOptions {
+        script: false,
+        ..super::SceneOptions::default()
+    };
+    let views = super::shared(&[
+        scene_view("scene-a", &options),
+        scene_view("scene-b", &options),
+    ]);
+    assert!(
+        views.starts_with(r#"<div class="schematic-views" hidden><template><div id="scene-a""#)
+    );
+    assert_eq!(views.matches("<script>").count(), 1);
+    let template_end = views.rfind("</template>").unwrap();
+    assert!(views.rfind("<script>").unwrap() > template_end);
+    // Each view's Shadow Root held inert, which `place` attaches to a copy.
+    assert_eq!(
+        views
+            .matches(r#"<template data-shadowrootmode="open">"#)
+            .count(),
+        2
+    );
+    assert!(!views.contains(r#"<template shadowrootmode"#));
 }
 
 #[test]

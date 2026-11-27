@@ -45,10 +45,11 @@ pub fn valid_id(id: &str) -> bool {
     view_common::html::valid_id(id)
 }
 
-/// A whole page, titled `title`, that holds `fragment`.
+/// A whole page, titled `title`, that holds `fragment` and Alpine after
+/// it, the views' shared frame.
 #[must_use]
 pub fn page(title: &str, fragment: &str) -> String {
-    view_common::html::page(title, fragment)
+    view_common::html::page_with_alpine(title, fragment)
 }
 
 #[cfg(test)]
@@ -62,7 +63,14 @@ mod tests {
         let rendered = page("square.gds", "<div id=\"v\"></div>");
         assert!(rendered.starts_with("<!DOCTYPE html><html lang=\"en\">"));
         assert!(rendered.contains("<title>square.gds</title>"));
-        assert!(rendered.contains("<body><div id=\"v\"></div></body></html>"));
+        // The fragment, then Alpine once, the views' shared frame's.
+        assert!(rendered.contains("<body><div id=\"v\"></div><script>"));
+        assert_eq!(
+            rendered
+                .matches("Alpine has already been initialized")
+                .count(),
+            1
+        );
         // The title is escaped as HTML text.
         let escaped = page("a < b & \"c\"", "");
         assert!(

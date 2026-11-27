@@ -1785,3 +1785,33 @@ wires on a ground of the page's colour (the frame's ground is the host's, which
 may be translucent, so no colour paints the wire out); a set of copies for each
 intent (two shown at once drew a wire twice where their boxes overlap, and a
 schematic of fifteen intents with boxes held each wire fifteen times).
+
+**A view of a scene alone, as of a bench's fixture, is the schematic view
+without its bar and panel (`render_scene`, `html::scene_fragment`): it marks,
+tells and follows what is pointed at and selected in plain script, draws its
+host's annotations, each at a net, a part, a pin or a point, in the drawing's
+coordinates, and tells the page's other views a net by the names that its host
+gives (`outside`); a host of several holds the script once and places copies.**
+A fixture has parts and nets but no `.schi` file, declarations or intents, and
+its page, a spec view, says what each element is to a measurement, so it has no
+inspector. Without a panel the view needs no Alpine, so a page that holds none
+needs none; a spec view's page holds Alpine for its own interaction, as the
+owner decided (specs.md, "The page's interaction is an Alpine component ...").
+The marking, telling and following are one code with the panel's (`painter`,
+`tell`, `followed`), so a block's view behaves as before. An annotation is the
+host's general hook, a measurement's roles now and operating points later; its
+anchors are the scene's (`model::anchors`), which every view's data holds, and a
+host may give annotations at any time (`annotate`); each tag stands beside its
+anchor clear of the drawing's own texts and of the other tags, as the browser
+measures them. A fixture stands in several places of a page at once, so the host
+places copies, each under an id of its own, its Shadow Root attached from its
+template (`place`), and holds the script once (`html::shared`), not once a view.
+A host whose nets are known elsewhere by other names, a fixture's that the block
+under test's ports are on by the ports', gives them; the view tells the page the
+first of them, or nothing where it has none, and its own name as `local`, by
+which its host knows what it selected. *Rejected:* the spec view's own picture
+code (a second drawing, its own tags and no zoom); an Alpine panel without
+intents (Alpine on a page that holds none); one live view moved between places
+(a fixture twice in one section); the script in each fixture's view (some 25 KB
+a view); annotations drawn by the host over the drawing (they would not pan and
+zoom with it).

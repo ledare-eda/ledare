@@ -59,7 +59,7 @@ fn fragment_encapsulates_css_in_declarative_shadow_dom() {
     // Mode segmented buttons and sidebar tabs must not let `:hover` override
     // `.active` while the cursor stays over the newly clicked button.
     assert!(css.contains(".bar > .seg > button:hover:not(:disabled):not(.active)"));
-    assert!(css.contains(".sidebar > .tabs > button:hover:not(.active)"));
+    assert!(css.contains(".tabs > button:hover:not(.active)"));
 }
 
 #[test]

@@ -158,10 +158,13 @@ class PurityTest(unittest.TestCase):
         self.assertIn("global state", problems[0])
 
     def test_a_measurement_type_calls_its_entry_point_last(self) -> None:
-        """A type's module imports its interface and its schemas, and calls
-        `program.serve` in its `if __name__ == "__main__":` alone."""
+        """A type's module imports its interface, the figure that it shows,
+        and its schemas, and calls `program.serve` in its
+        `if __name__ == "__main__":` alone."""
         source = (
             "from ledare.spec.measurements import program\n"
+            "from ledare.spec.measurements import figure\n"
+            "from ledare.spec.measurements.figure import Figure\n"
             "from ledare.spec.measurements.measurement_type import Fixture\n"
             "from ledare.spec.measurements.roles_pb2 import Net\n"
             "from ledare.spec.measurements.amplifier_offset_pb2 import X\n"

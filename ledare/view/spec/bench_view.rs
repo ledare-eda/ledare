@@ -1,0 +1,387 @@
+//! Writes a block's bench view: the page or fragment, its plain-text
+//! summary, and its content as a binary `ledare.spec.view.BenchView`.
+//!
+//! ```text
+//! bench_view --bench=<file.bench> --spec=<file.spec>
+//!     --descriptors=<FileDescriptorSet> --parameters-type=<full name>
+//!     --requirements-type=<full name> [--type=<name>=<description>]...
+//!     --circuit=<schematic_circuit.binpb> --parameters=<binpb>
+//!     --requirements=<binpb> --pdk-descriptor=<binpb> [--scenes-dir=<dir>]
+//!     --block=<name> --pdk=<name> [--bench-name=<path>] [--spec-name=<path>]
+//!     [--output=<page.html>] [--summary=<summary.txt>] [--data=<view.binpb>]
+//!     [--report=<check>=<report.binpb>]... [--calls=<check>=<extracted.binpb>]
+//!     [--plan=<check>=<plan.binpb>] [--results=<check>=<directory>]...
+//!     [--first=<check>=<requests.binpb>]...
+//!     [--figures=<check>=<responses.binpb>]...
+//!     [--fragment] [--id=<id>] [--height=<px>] [--focus=<selector>]
+//!     [--size-target=<bytes>] [--layout=<layout_view_fragment.html>]
+//!     [--probe-group=<block's label>@<pdk>] [--block-scene=<scene.binpb>]
+//!     [--block-under-test=<check>=<block_under_test.binpb>]
+//! ```
+//!
+//! `<block>_<pdk>_bench_view` (ledare/ledare.bzl) runs it on a block's files,
+//! and the spec views with each check, `schematic` and `postlayout`: its
+//! reports, its pool's extractions, its pool's last plan and results'
+//! directories, of which it draws the calls' curves, its first round's
+//! requests, each type's, by which it names the condition that each call
+//! ran at, and the figures that
+//! the types that show gave of its calls, and after layout its pool's block
+//! under test, whose places name each extracted card's schematic device; of
+//! a block with a layout, the layout viewer's fragment of it; and of a block
+//! of a drawn schematic, its scene, on which a line shows its calls'
+//! operating points.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::ExitCode;
+
+use bench_view::html::{self, Options};
+use bench_view::{USAGE, fill, results, select, summary};
+use buffa::Message;
+use circuit_rust_proto::ledare::Package;
+use pdk_rust_proto::ledare::Pdk;
+use schematic_geometry::scene_proto::Scene;
+use spec_fixtures::BlockUnderTest;
+use spec_fixtures::load::Text;
+use spec_format::{FileDescriptorSet, MeasurementType};
+
+const VALUED: &[&str] = &[
+    "--bench",
+    "--spec",
+    "--descriptors",
+    "--parameters-type",
+    "--requirements-type",
+    "--type",
+    "--circuit",
+    "--parameters",
+    "--requirements",
+    "--pdk-descriptor",
+    "--scenes-dir",
+    "--block",
+    "--pdk",
+    "--bench-name",
+    "--spec-name",
+    "--output",
+    "--summary",
+    "--data",
+    "--id",
+    "--height",
+    "--focus",
+    "--report",
+    "--calls",
+    "--plan",
+    "--results",
+    "--first",
+    "--figures",
+    "--size-target",
+    "--layout",
+    "--probe-group",
+    "--block-scene",
+    "--block-under-test",
+];
+
+mod fill_check {
+    /// A check's files as its flags give them, before they are checked.
+    #[derive(Default)]
+    pub struct Pending {
+        pub reports: Vec<spec_report_rust_proto::ledare::SpecReport>,
+        pub extracted: Option<Vec<u8>>,
+        pub plan: Option<Vec<u8>>,
+        pub results: Vec<std::path::PathBuf>,
+        pub first: Vec<spec_fixtures::protocol::Requests>,
+        pub figures: Vec<Vec<u8>>,
+        pub block_under_test: Option<Vec<u8>>,
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("bench_view: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn read(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| format!("{path}: {error}"))
+}
+
+fn text(path: &str) -> Result<String, String> {
+    String::from_utf8(read(path)?).map_err(|error| format!("{path}: {error}"))
+}
+
+fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = Path::new(path).parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|error| format!("{path}: {error}"))?;
+    }
+    std::fs::write(path, bytes).map_err(|error| format!("{path}: {error}"))
+}
+
+fn run() -> Result<(), String> {
+    let mut given: Vec<(String, String)> = Vec::new();
+    let mut fragment = false;
+    for argument in std::env::args().skip(1) {
+        if argument == "--fragment" {
+            fragment = true;
+            continue;
+        }
+        match argument.split_once('=') {
+            Some((flag, value)) if VALUED.contains(&flag) => {
+                given.push((flag.to_string(), value.to_string()));
+            }
+            _ => return Err(format!("{argument}: unknown argument\n{USAGE}")),
+        }
+    }
+    let all = |flag: &str| -> Vec<&str> {
+        given
+            .iter()
+            .filter(|(name, _)| name == flag)
+            .map(|(_, value)| value.as_str())
+            .collect()
+    };
+    let optional = |flag: &str| -> Result<Option<&str>, String> {
+        match all(flag).as_slice() {
+            [] => Ok(None),
+            [one] => Ok(Some(one)),
+            _ => Err(format!("{flag} is given twice")),
+        }
+    };
+    let one = |flag: &str| -> Result<&str, String> {
+        optional(flag)?.ok_or_else(|| format!("{flag} is required\n{USAGE}"))
+    };
+
+    let output = optional("--output")?;
+    let summary_path = optional("--summary")?;
+    let data_path = optional("--data")?;
+    if output.is_none() && summary_path.is_none() && data_path.is_none() {
+        return Err(format!("missing --output, --summary or --data\n{USAGE}"));
+    }
+    let mut options = Options::default();
+    if let Some(id) = optional("--id")? {
+        if !html::valid_id(id) {
+            return Err(format!(
+                "--id={id}: an id is a letter, then letters, digits, - and _"
+            ));
+        }
+        options.id = Some(id.to_string());
+    }
+    if let Some(height) = optional("--height")? {
+        options.height = Some(
+            height
+                .parse()
+                .ok()
+                .filter(|&h: &u32| h > 0)
+                .ok_or_else(|| format!("--height={height}: a height is a positive integer"))?,
+        );
+    }
+
+    if let Some(target) = optional("--size-target")? {
+        options.size_target = Some(
+            target
+                .parse()
+                .ok()
+                .filter(|&t: &usize| t > 0)
+                .ok_or_else(|| format!("--size-target={target}: a size is a positive integer"))?,
+        );
+    }
+
+    if let Some(layout) = optional("--layout")? {
+        options.layout = Some(text(layout)?);
+    }
+
+    let bench_path = one("--bench")?;
+    let spec_path = one("--spec")?;
+    let bench_text = text(bench_path)?;
+    let spec_text = text(spec_path)?;
+    let bench_name = optional("--bench-name")?.unwrap_or(bench_path);
+    let spec_name = optional("--spec-name")?.unwrap_or(spec_path);
+    let descriptors_path = one("--descriptors")?;
+    let descriptors = FileDescriptorSet::decode_from_slice(&read(descriptors_path)?)
+        .map_err(|error| format!("{descriptors_path}: {error}"))?;
+    let mut types = Vec::new();
+    for value in all("--type") {
+        let (name, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--type={value} isn't --type=<name>=<description>"))?;
+        types.push(MeasurementType::from_description(name, &read(path)?)?);
+    }
+    let circuit_path = one("--circuit")?;
+    let circuit = Package::decode_from_slice(&read(circuit_path)?)
+        .map_err(|error| format!("{circuit_path}: {error}"))?;
+    let pdk_path = one("--pdk-descriptor")?;
+    let pdk =
+        Pdk::decode_from_slice(&read(pdk_path)?).map_err(|error| format!("{pdk_path}: {error}"))?;
+    let mut scenes = BTreeMap::new();
+    if let Some(dir) = optional("--scenes-dir")? {
+        let entries = std::fs::read_dir(dir).map_err(|error| format!("{dir}: {error}"))?;
+        for entry in entries {
+            let path = entry.map_err(|error| format!("{dir}: {error}"))?.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if let Some(fixture) = name.strip_suffix(".scene.binpb") {
+                let shown = path.display().to_string();
+                let scene = Scene::decode_from_slice(&read(&shown)?)
+                    .map_err(|error| format!("{shown}: {error}"))?;
+                scenes.insert(fixture.to_string(), scene);
+            }
+        }
+    }
+
+    let block_scene = match optional("--block-scene")? {
+        Some(path) => Some(
+            Scene::decode_from_slice(&read(path)?).map_err(|error| format!("{path}: {error}"))?,
+        ),
+        None => None,
+    };
+
+    // Each check's report shards and its pool's extractions, by the check:
+    // `schematic`, before layout, and `postlayout`, after it.
+    let mut checks: BTreeMap<String, fill_check::Pending> = BTreeMap::new();
+    for value in all("--report") {
+        let (check, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--report={value} isn't --report=<check>=<report.binpb>"))?;
+        let report = reports::decoded(&read(path)?).map_err(|error| format!("{path}: {error}"))?;
+        checks
+            .entry(check.to_string())
+            .or_default()
+            .reports
+            .push(report);
+    }
+    for value in all("--calls") {
+        let (check, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--calls={value} isn't --calls=<check>=<extracted.binpb>"))?;
+        checks.entry(check.to_string()).or_default().extracted = Some(read(path)?);
+    }
+    for value in all("--plan") {
+        let (check, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--plan={value} isn't --plan=<check>=<plan.binpb>"))?;
+        checks.entry(check.to_string()).or_default().plan = Some(read(path)?);
+    }
+    for value in all("--results") {
+        let (check, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--results={value} isn't --results=<check>=<directory>"))?;
+        checks
+            .entry(check.to_string())
+            .or_default()
+            .results
+            .push(path.into());
+    }
+    for value in all("--first") {
+        let (check, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--first={value} isn't --first=<check>=<requests.binpb>"))?;
+        let requests = spec_fixtures::protocol::Requests::decode_from_slice(&read(path)?)
+            .map_err(|error| format!("{path}: {error}"))?;
+        checks
+            .entry(check.to_string())
+            .or_default()
+            .first
+            .push(requests);
+    }
+    for value in all("--figures") {
+        let (check, path) = value.split_once('=').ok_or_else(|| {
+            format!("--figures={value} isn't --figures=<check>=<responses.binpb>")
+        })?;
+        checks
+            .entry(check.to_string())
+            .or_default()
+            .figures
+            .push(read(path)?);
+    }
+    for value in all("--block-under-test") {
+        let (check, path) = value.split_once('=').ok_or_else(|| {
+            format!("--block-under-test={value} isn't --block-under-test=<check>=<binpb>")
+        })?;
+        checks
+            .entry(check.to_string())
+            .or_default()
+            .block_under_test = Some(read(path)?);
+    }
+    let mut taken = |name: &str| -> Result<Option<results::Check>, String> {
+        match checks.remove(name) {
+            None => Ok(None),
+            Some(pending) => Ok(Some(results::Check {
+                reports: pending.reports,
+                extracted: pending
+                    .extracted
+                    .ok_or_else(|| format!("{name}'s check has a --report but no --calls"))?,
+                // The pool's curves, where its plan and results are given.
+                pool: pending.plan.map(|plan| bench_view::curves::Pool {
+                    plan,
+                    results: pending.results,
+                    requests: pending.first,
+                }),
+                figures: pending.figures,
+                block_under_test: match pending.block_under_test {
+                    Some(bytes) => Some(
+                        BlockUnderTest::decode_from_slice(&bytes)
+                            .map_err(|error| format!("{name}'s block under test: {error}"))?,
+                    ),
+                    None => None,
+                },
+            })),
+        }
+    };
+    let schematic = taken("schematic")?;
+    let extracted = taken("postlayout")?;
+    if let Some(name) = checks.keys().next() {
+        return Err(format!(
+            "{name} is no check: a view shows schematic and postlayout"
+        ));
+    }
+
+    let view = fill::view(fill::Inputs {
+        block: one("--block")?,
+        pdk_name: one("--pdk")?,
+        bench: Text {
+            path: bench_name,
+            text: &bench_text,
+        },
+        spec: Text {
+            path: spec_name,
+            text: &spec_text,
+        },
+        descriptors,
+        parameters_type: one("--parameters-type")?,
+        requirements_type: one("--requirements-type")?,
+        types,
+        circuit,
+        parameters: read(one("--parameters")?)?,
+        requirements: read(one("--requirements")?)?,
+        pdk,
+        scenes,
+        schematic,
+        extracted,
+        probe_group: optional("--probe-group")?.unwrap_or(""),
+        block_scene,
+    })
+    .map_err(|errors| errors.join("\n"))?;
+
+    let focus = match optional("--focus")? {
+        Some(selector) => select::resolve(&view, selector)?,
+        None => "results".to_string(),
+    };
+    options.focus = Some(focus.clone());
+    if let Some(path) = output {
+        write(
+            path,
+            html::render(&view, &options, fragment, &focus).as_bytes(),
+        )?;
+    }
+    if let Some(path) = summary_path {
+        write(path, summary::render(&view).as_bytes())?;
+    }
+    if let Some(path) = data_path {
+        write(path, &view.encode_to_vec())?;
+    }
+    Ok(())
+}

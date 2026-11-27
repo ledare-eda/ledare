@@ -1,0 +1,683 @@
+// What a block's bench view shows (docs/decisions/specs.md, "A block's
+// bench and spec are shown by `<block>_<pdk>_bench_view`, ..."): the spec's
+// tests, each expectation's limit with its value where the files fix it, the
+// conditions that each test resolves to, the bench's measurements with their
+// roles' bindings and parameters, and its fixtures with their elements'
+// values and pictures. One part of bench_view fills it from the bench, the
+// spec, the block's circuit, its built parameters and requirements, the PDK's
+// descriptor and the types' descriptions, as a spec check reads them; another
+// renders it as HTML and as a plain-text summary. The spec views add a
+// check's results, before layout and after it (`Results`), from the check's
+// reports and its pool's extractions; the bench view has none.
+//
+// Names are kept in the order in which their files write them, as repeated
+// messages with a name rather than maps.
+
+syntax = "proto3";
+
+package ledare.spec.view;
+
+import "ledare/spec/measurements/figure.proto";
+
+message BenchView {
+  // The block or variant, "ota_fast", and the PDK, "sky130A".
+  string block = 1;
+  string pdk = 2;
+  // The files as a reader names them, "blocks/ota/ota.bench".
+  string bench_file = 3;
+  string spec_file = 4;
+  repeated Test tests = 5;
+  // The spec's hooks: its DC states and its activities, and the reasons
+  // that it gives for what it declares none of.
+  repeated Hook dc_states = 6;
+  repeated Hook activities = 7;
+  repeated Reason reasons = 8;
+  repeated Fixture fixtures = 9;
+  repeated Measurement measurements = 10;
+  // The nominal supply of the PDK's core devices, of which a condition's
+  // supply is a scale.
+  Figure nominal_supply = 11;
+  reserved 12;
+  // The results of the spec check before layout, and of the one after it,
+  // where the view shows them.
+  Results schematic = 13;
+  Results extracted = 14;
+  // The block's own schematic, the schematic view of its drawn scene alone
+  // (`schematic_view::render_scene`), without its script, under the id
+  // "BENCH-VIEW-BLOCK", on which a line's detail shows a call's operating
+  // point; empty where the block has no drawn schematic or the view no
+  // operating point.
+  string block_picture = 15;
+  // The parts of the block's own schematic, where it has a picture: each
+  // its kind, `nmos` or `instance` of a child block, its size as drawn,
+  // and its pins' nets.
+  repeated BlockPart block_parts = 16;
+  // The probe group of the block's views (`--probe-group`), which the
+  // fixtures' and the block's views of the page share, and whose
+  // `ledare:select` alone the view follows.
+  string probe_group = 17;
+}
+
+message BlockPart {
+  string name = 1;
+  string kind = 2;
+  string size = 3;
+  // Each pin by its name, `port`, and its net.
+  repeated PortNet pins = 4;
+}
+
+// A spec check's results: each expectation's measurements by its test's
+// conditions, what the check found wrong instead of a result, what its
+// results rest on, and what each call's measurement returned.
+message Results {
+  // "schematic" or "extracted"; the module checked.
+  string netlist = 1;
+  string module = 2;
+  // In the spec's order: its tests', and each test's expectations'.
+  repeated Line lines = 3;
+  repeated Problem errors = 4;
+  // What the results rest on, in the words of the spec test and the tables
+  // (the reading crate's `words`): the supply cap, Ledare's estimates.
+  repeated string notes = 5;
+  repeated Returned returned = 6;
+  repeated Samples samples = 7;
+  // What the simulations of the calls that the view shows saved, as curves.
+  Curves curves = 8;
+  // The figure that each call's type shows of its result, of a type that
+  // shows (measurement_type.py, `show`).
+  repeated CallFigure figures = 9;
+  // The operating point that each call's simulation kept (op.rs), on the
+  // block's schematic and the fixture.
+  OperatingPoints operating_points = 10;
+}
+
+// The operating points of a check's calls (op.rs; docs/simulations.md, "What
+// every simulation keeps of its operating point"): each distinct one once,
+// of seed 0, and of each call, which of them is its.
+message OperatingPoints {
+  repeated Snapshot snapshots = 1;
+  repeated CallSnapshot calls = 2;
+  // Why some calls have none, where all of them would pass the view's
+  // budget and only the conditions that keep their curves keep theirs.
+  string note = 3;
+}
+
+// A call's operating point: of its simulation's first session that kept
+// one, and the noise totals of its first noise analysis, where it has one.
+message CallSnapshot {
+  string test = 1;
+  uint32 condition = 2;
+  string measure = 3;
+  // An index into `snapshots`, and of the snapshot whose noise totals are
+  // the call's, where another session of the call's kept them; -1 where
+  // there is none.
+  int32 snapshot = 4;
+  int32 noise = 5;
+  // Why the call has none.
+  string error = 6;
+  // The condition that it ran at, in full, as its own record holds it (its
+  // request of the runner's first round, `Plan.condition`): its
+  // measurement's own corner, temperature or supply where it sets one,
+  // else its test's; written as a condition's name is (summary.rs,
+  // `short_condition`). Empty where the pool recorded no request of it.
+  string ran = 7;
+}
+
+// One operating point, joined to the block's schematic: its nets' voltages
+// by ngspice's names in lower case without `v()`, of the testbench's nets,
+// `out`, and of the nets inside the block under test, `xdut.tail`; each
+// voltage source's current into its positive terminal by its card,
+// `vvdd`; each schematic device's quantities; and the noise totals.
+message Snapshot {
+  // "no operating point" where the capture's solve failed; else why its
+  // outputs don't read. Nothing else is set then.
+  string error = 1;
+  repeated string nets = 2;
+  repeated double volts = 3;
+  repeated string sources = 4;
+  repeated double amps = 5;
+  repeated DevicePoint devices = 6;
+  // The listed devices inside the block under test that no schematic
+  // device is found of, by ngspice's names.
+  repeated string unjoined = 7;
+  NoiseShares noise = 8;
+}
+
+// A schematic device's operating point, of the pieces that ngspice lists of
+// it, one before layout and each finger after it: its current and its
+// transconductances summed, its voltages those of its piece of least
+// saturation margin (`vds` less `vdsat`), and how far its pieces' `vds`
+// spread. Of a MOSFET; of another device its current alone, where it is
+// one piece.
+message DevicePoint {
+  string part = 1;
+  bool mosfet = 2;
+  uint32 pieces = 3;
+  double id = 4;
+  double vgs = 5;
+  double vds = 6;
+  double vdsat = 7;
+  double vth = 8;
+  double gm = 9;
+  double gds = 10;
+  double vds_spread = 11;
+  // Where its current is unknown: of a device of several pieces, which may
+  // be in series or in parallel.
+  bool no_current = 12;
+}
+
+// A noise analysis's totals over its whole band, as powers, V²: its output
+// noise's, and each schematic device's share, with its MOSFETs' channels'
+// thermal and flicker parts; and of the total what no device's is, the
+// extraction's wiring and the devices that join none.
+message NoiseShares {
+  double output = 1;
+  double input_rms = 2;
+  repeated NoiseShare devices = 3;
+  double rest = 4;
+}
+
+message NoiseShare {
+  string part = 1;
+  double power = 2;
+  double thermal = 3;
+  double flicker = 4;
+}
+
+// A call's figure, or why its type gave none.
+message CallFigure {
+  string test = 1;
+  uint32 condition = 2;
+  string measure = 3;
+  ledare.measurements.Figure figure = 4;
+  string error = 5;
+}
+
+// The curves of a check's calls (curves.rs): of each call that isn't a
+// sample's, by its test, condition and measure, the plot of each analysis of
+// its last stage that swept something, its vectors kept at most about 300
+// points, numbers in binary. They know nothing of the measurement's type: no
+// limit and no reading of the line's value.
+message Curves {
+  // The abscissae that the analyses share, each float32 little-endian.
+  repeated bytes axes = 1;
+  repeated CallCurves calls = 2;
+  // Why some calls have no curves, where the check's curves would pass the
+  // view's budget and only some conditions of each line keep theirs
+  // (`budgeted`; curves.rs, `calls`), and their figures with them.
+  string note = 3;
+  bool budgeted = 4;
+}
+
+message CallCurves {
+  string test = 1;
+  uint32 condition = 2;
+  string measure = 3;
+  repeated AnalysisCurve analyses = 4;
+  // Why its plots can't be read.
+  string error = 5;
+}
+
+// The plot of one analysis.
+message AnalysisCurve {
+  // "ac", "dc", "tran" or "noise".
+  string kind = 1;
+  // In words, "AC analysis", "DC sweep of VVIN".
+  string title = 2;
+  // What it swept, "frequency", "VVIN", "time", and its unit.
+  string x_name = 3;
+  string x_unit = 4;
+  // Its abscissa, an index into `Curves.axes`.
+  uint32 axis = 5;
+  repeated Series series = 6;
+}
+
+// A vector of a plot, or one view of it.
+message Series {
+  // As ngspice names it, "v(out)", "onoise_spectrum".
+  string vector = 1;
+  string unit = 2;
+  // "" its values; of an AC vector "db" and "phase" (degrees, unwrapped);
+  // of a noise density "sum", the rms of the density summed from the
+  // sweep's start up to each frequency.
+  string part = 3;
+  oneof values {
+    // float32 little-endian.
+    bytes f32 = 4;
+    Quantized q16 = 5;
+    // The same at every point.
+    double constant = 6;
+  }
+}
+
+// Values as uint16 little-endian, 0 at `low` and 65535 at `high`.
+message Quantized {
+  double low = 1;
+  double high = 2;
+  bytes values = 3;
+}
+
+// An expectation's measurements, a cell for each of its test's conditions.
+message Line {
+  string test = 1;
+  string label = 2;
+  // The limit in short, "≥ 40 dB", at the worst cell; empty where it varies
+  // from cell to cell beyond its unit.
+  string limit = 3;
+  bool passed = 4;
+  int32 evaluations = 5;
+  int32 failures = 6;
+  // The cell of the report's worst measurement, an index into `cells`; -1
+  // where it has none.
+  int32 worst = 7;
+  repeated Cell cells = 8;
+  // The unit with the prefix in which the cells' values are written.
+  string unit = 9;
+  // Whether its measurements record no relative margin, so that they rank
+  // by margin.
+  bool by_margin = 10;
+  // Whether the report holds it: a spec's expectation of a test that the
+  // check left out (`unsimulated`), or of a label that it recorded none of,
+  // isn't, and is neither passed nor failed.
+  bool checked = 11;
+  // The unit of a difference of its values, in which `Cell.unit_margin` is:
+  // the unit's own, or "dB" of a level and "K" of degC.
+  string difference_unit = 12;
+  // The spec's expectation that it is of, by its label, and of `each(...)`
+  // its key (results.rs, `owner`); or why it is of none, or of several,
+  // which the page says rather than guess.
+  string expectation = 13;
+  string key = 14;
+  string unowned = 15;
+  // Of a line whose measurements the report keeps but gives no summary,
+  // as of a label recorded in units that don't convert to one another
+  // (summaries.rs, `refuse_mixed_units`), why it has no worst: its
+  // evaluations are of different quantities, which it names. Its cells
+  // write each value in its own unit and take no part in the ranking, and
+  // it fails where any evaluation fails. Empty of every other line.
+  string mixed = 16;
+}
+
+// A measurement at one of its test's conditions, or why there is none.
+message Cell {
+  // The condition's index among its test's (`Conditions.conditions`).
+  uint32 condition = 1;
+  bool measured = 2;
+  // The value in the line's unit, as written there, and with its unit.
+  double value = 3;
+  string text = 4;
+  string limit = 5;
+  double margin = 6;
+  double relative_margin = 7;
+  // "+12.5%", or "+3.2 dB" where the measurement records no relative margin.
+  string margin_text = 8;
+  bool passed = 9;
+  // How near failing it is, on one scale across the table, where it has a
+  // measure of it (`ranked`): the report's relative margin, or of a margin
+  // in dB, which the report gives none of, the ratio that it stands for
+  // less 1 (`from_decibels`; results.rs, `tightness`).
+  double tightness = 10;
+  // Of a statistic of Monte Carlo samples: the estimate, the samples and
+  // the confidence of the bound that `value` is.
+  string sampled = 11;
+  // Its place in the report's order of nearest failing, 1 the worst
+  // (results.rs, `worst_first`; ledare/spec/order.rs); 0 where it isn't
+  // measured. What the page orders and picks its worst cells by.
+  uint32 rank = 22;
+  // Of `every(...)`: which value `value` is, and of how many.
+  string every = 12;
+  // Why the cell has no measurement: the test's error at the condition, or
+  // the call's refusal.
+  string error = 13;
+  // The limit's bounds in the line's unit, where it has them.
+  optional double low = 14;
+  optional double high = 15;
+  // The margin in the line's `difference_unit`, of the line's prefix.
+  double unit_margin = 16;
+  // Of a statistic of Monte Carlo samples: its estimate in the line's unit,
+  // of which `value` is the bound, the samples it is of, and the bound's
+  // one-sided confidence.
+  optional double estimate = 17;
+  int32 samples = 18;
+  double confidence = 19;
+  bool ranked = 20;
+  bool from_decibels = 21;
+  // Of a condition at which the report holds several measurements of the
+  // line that differ, as a literal label and an `each` member of one label
+  // give, each of them, the worst by the report's own order first (the
+  // cell's own), "31.5 dB, margin +1.5 dB"; empty where it holds one, or
+  // several that are equal in every field, as repeats of one condition are.
+  repeated string evaluations = 23;
+}
+
+message Problem {
+  string test = 1;
+  string condition = 2;
+  string message = 3;
+}
+
+// What a call's measurement returned: its result message's fields, each a
+// figure, a curve or a table of a repeated message, or why it has none.
+message Returned {
+  string test = 1;
+  uint32 condition = 2;
+  string measure = 3;
+  string error = 4;
+  repeated Field fields = 5;
+}
+
+message Field {
+  // Its path in the result, "loop.phase_margin", "cycles".
+  string path = 1;
+  // A figure or a short text.
+  string text = 2;
+  // A curve: its points, at most 64, against `x` or their index, and the
+  // units of both.
+  string x = 3;
+  repeated double xs = 4;
+  repeated double ys = 5;
+  string x_unit = 6;
+  string y_unit = 7;
+  // A repeated message: its columns and a row of texts for each element.
+  repeated string columns = 8;
+  repeated Row rows = 9;
+}
+
+message Row {
+  repeated string cells = 1;
+}
+
+// The samples of a statistic's line at a condition: each sample's figure,
+// the value that the statistic reads of it, in the line's unit.
+message Samples {
+  string test = 1;
+  string label = 2;
+  uint32 condition = 3;
+  // The statistic, "3 * sigma(offsets.offset)".
+  string statistic = 4;
+  repeated double values = 5;
+  double mean = 6;
+  double sigma = 7;
+  string unit = 8;
+  // Why it has none.
+  string error = 9;
+  // Which of the report's figures of the line stand on the samples' axis
+  // (results.rs, `sample_axis`): "mean", "abs", "spread", or none.
+  string axis = 10;
+}
+
+// A figure as the view shows it: its value in its unit as the expression
+// gave it, and its text with an engineering prefix, "1 pF".
+message Figure {
+  double value = 1;
+  string unit = 2;
+  string text = 3;
+}
+
+message Test {
+  string name = 1;
+  string doc = 2;
+  Conditions conditions = 3;
+  repeated Measure measures = 4;
+  repeated Expectation expectations = 5;
+}
+
+// A test's conditions: as written, and as the runner resolves them, in the
+// order in which a check runs them.
+message Conditions {
+  // "pvt", or "corners() * temperatures(-40, 27, 125)"; empty for the
+  // nominal condition.
+  string written = 1;
+  // "15 conditions: corners tt, ff, ss, fs, sf × −40, 27, 125 °C".
+  string summary = 2;
+  repeated Condition conditions = 3;
+}
+
+message Condition {
+  string corner = 1;
+  // Empty where it is the typical one.
+  string passive_corner = 2;
+  double temperature_c = 3;
+  double supply_scale = 4;
+  // The supply in V.
+  double vdd = 5;
+  // Its axes of the block's own, "iin=5e-06 A".
+  repeated Swept swept = 6;
+  // Its indices in the runner's order of the test's conditions (`resolve`):
+  // one, or of a condition that the test states more than once, as
+  // overlapping products do, each, the first of which names its calls
+  // (`<test>/<index>/<measure>/<sample>`). The page holds one condition of
+  // each identity (results.rs, `condition_identity`), as two conditions
+  // equal in every field that reaches a simulation and an evaluation are
+  // one: their calls are the same requests, their results the same values.
+  repeated uint32 indices = 7;
+  // Of several of the test's distinct conditions, distinct by any field
+  // that `resolve` sets, that the report records alike, as two supply
+  // scales of one voltage are, what differs between them: "2 conditions of
+  // this test that the report records alike: supply scale 0.56 and
+  // 0.5600000000000002". Empty where they are one in every field.
+  string alike = 8;
+}
+
+message Swept {
+  string name = 1;
+  Figure value = 2;
+}
+
+// A measure of a test: its name there, the bench's instance that it reads,
+// and the population around it, if any.
+message Measure {
+  string name = 1;
+  string instance = 2;
+  // "", "monte_carlo" or "gradients".
+  string population = 3;
+  // Of Monte Carlo, its samples.
+  uint32 samples = 4;
+  // "offsets := monte_carlo(bench().offset, samples = 50)".
+  string written = 5;
+}
+
+message Expectation {
+  string label = 1;
+  string doc = 2;
+  // "at_least", "at_most", "between", "within", "within_relative",
+  // "is_true", as the file's word.
+  string kind = 3;
+  // The value as written, `dc_gain.dc_gain`, with `each(...)`, `every(...)`
+  // or `sum(...)` around it where it is several figures.
+  string value = 4;
+  // The limit's bounds, in the word's order: one of at_least and at_most,
+  // two of the others, none of is_true.
+  repeated Limit limits = 5;
+  // The PDK's guideline that the limit holds, by its name, or empty.
+  string holds = 6;
+  // The test's measures that the value reads, by their names there.
+  repeated string measures = 7;
+  // Whether the value reads the layout, `layout().area`.
+  bool reads_layout = 8;
+  // Of `each({...})` written as a dict, each of its entries, a line of its
+  // own: its key, its line's label, the label's `{}` its key, as the runner
+  // labels it, its value as written, `low.dc_gain`, and the measures that it
+  // reads.
+  repeated EachMember members = 9;
+}
+
+message EachMember {
+  string key = 1;
+  string label = 2;
+  string value = 3;
+  repeated string measures = 4;
+}
+
+// A bound of an expectation's limit.
+message Limit {
+  // "limit", "low", "high", "target", "tolerance" or "fraction".
+  string role = 1;
+  // As written, `r().min_dc_gain`; `each(point.weights)` where each key has
+  // its own.
+  string written = 2;
+  Evaluated evaluated = 3;
+}
+
+// What an expression evaluates to over the conditions at which it is read,
+// and the names that it reads.
+message Evaluated {
+  oneof value {
+    // The same at every condition.
+    Figure fixed = 1;
+    // Different at different conditions.
+    Range range = 2;
+    // Why the view gives none: what it reads that the view doesn't build,
+    // as the layout, or what reads it, as each use of a fixture.
+    string unavailable = 3;
+  }
+  repeated Name names = 4;
+  // Whether it reads the condition, `condition().vdd` or a formula that
+  // does, and the conditions at which it was evaluated: a test's, or one,
+  // the nominal, where it reads none.
+  bool reads_condition = 5;
+  uint32 conditions = 6;
+}
+
+message Range {
+  Figure low = 1;
+  Figure high = 2;
+  // The conditions over which it was evaluated.
+  uint32 conditions = 3;
+}
+
+// A name that an expression reads, `r().min_dc_gain`, and its value where
+// the view gives one.
+message Name {
+  string path = 1;
+  Figure value = 2;
+  // Whether it depends on the condition, as `condition().vdd`, or a formula
+  // that reads it.
+  bool varies = 3;
+  // Of a formula, its expression as written.
+  string formula = 4;
+  // Of a formula, the names that it reads, each the same way, down to
+  // requirements, parameters and the condition; none where a formula reads
+  // itself through them.
+  repeated Name names = 5;
+}
+
+// A DC state or an activity of the spec.
+message Hook {
+  string name = 1;
+  string doc = 2;
+  FixtureUse fixture = 3;
+  // A DC state's: whether it is the typical one.
+  bool typical = 4;
+  // The input ports that it holds above their mirror images.
+  repeated string steered = 5;
+  // An activity's transient: stop, step, max_step and period, each a
+  // named value.
+  repeated Valued times = 6;
+}
+
+message Reason {
+  // "no_dc_state", "no_activity" or "no_steering".
+  string name = 1;
+  string why = 2;
+}
+
+// A fixture as a measurement or a hook uses it: its name, and a value of
+// each of its own parameters, `testbench(open_loop, common_mode = ...)`.
+message FixtureUse {
+  string fixture = 1;
+  repeated Valued parameters = 2;
+  // As written: "follower", or "testbench(open_loop, common_mode =
+  // half_supply)".
+  string written = 3;
+}
+
+// A named expression and what it evaluates to.
+message Valued {
+  string name = 1;
+  string written = 2;
+  Evaluated evaluated = 3;
+}
+
+message Fixture {
+  string name = 1;
+  string doc = 2;
+  // Its own parameters, each its name and dimension.
+  repeated FixtureParameter parameters = 3;
+  string ground = 4;
+  repeated Element elements = 5;
+  // Its picture, the schematic view of its scene alone
+  // (`schematic_view::render_scene`), without its script, under the id
+  // "BENCH-VIEW-FIXTURE", which a page writes with an id of its own; empty
+  // where it has no picture.
+  string picture = 6;
+  reserved 7;
+  reserved "anchors";
+  // The measurements on it, and the hooks, by name.
+  repeated string measurements = 8;
+  repeated string hooks = 9;
+  // The block under test's ports and the nets of the fixture that they are
+  // on: a port's net in the fixture is the block's net of that name.
+  repeated PortNet dut_nets = 10;
+  // The block under test's element's name, `DUT`, whose instance names
+  // the nets inside it (`xdut.tail`).
+  string dut = 11;
+}
+
+message PortNet {
+  string port = 1;
+  string net = 2;
+}
+
+message FixtureParameter {
+  string name = 1;
+  string dimension = 2;
+}
+
+message Element {
+  string name = 1;
+  // The file's word: "dut", "vsource", "isource", "resistor", "capacitor",
+  // "inductor", "driver".
+  string kind = 2;
+  // Its values: a source's "dc", "ac", "ac_phase" and "transient", a
+  // passive's "value", a driver's "gate".
+  repeated Valued values = 3;
+  string doc = 4;
+  // Its pins and the nets of the fixture that they are on, by which the
+  // page reads a source's voltage from an operating point.
+  repeated PortNet pins = 5;
+}
+
+message Measurement {
+  string name = 1;
+  // The type's name, as the bench calls it: "open_loop_response".
+  string type = 2;
+  string doc = 3;
+  FixtureUse fixture = 4;
+  repeated Role roles = 5;
+  // Its other parameters, in the file's order.
+  repeated Valued arguments = 6;
+  // Its own condition, `pvt(corner = "tt", ...)`, or empty; and in the
+  // reader's words, "tt, 27 °C, 1x supply", as a condition's name is.
+  string at = 7;
+  string at_words = 9;
+  // The tests and expectations that read it.
+  repeated Reader readers = 8;
+}
+
+// A role of a measurement and what it binds of its fixture.
+message Role {
+  string field = 1;
+  // "net", "source" or "probe".
+  string binds = 2;
+  repeated string names = 3;
+}
+
+message Reader {
+  string test = 1;
+  // The measure's name in the test, and its population, as Measure's.
+  string measure = 2;
+  string population = 3;
+  // The labels of the test's expectations that read the measure.
+  repeated string expectations = 4;
+}

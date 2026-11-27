@@ -6,24 +6,72 @@
 // the script mounts from its <template> once the host page's Alpine is there:
 // at once where `window.Alpine` is, else on `alpine:init`, so that Alpine
 // initializes it once, whether it starts before or after this script runs.
+// A view without a panel, as of a scene alone, marks, tells and follows what
+// is pointed at and selected in plain script (select.mjs, `plain`).
+//
+// A host that holds several views may hold the script once, after them, in
+// an element `.schematic-views` that holds them in a template (html.rs,
+// `shared`): the script then gives that element
+// `ledareSchematicViews.place(id, copyId, into)`, which puts a copy of the
+// view `id`, as `copyId`, in `into` and mounts it. Every mounted view's root
+// has `_schematicView`, whose `annotate(notes)` draws a host's annotations
+// over its drawing (notes.mjs).
 
 import { mountAlpineTemplate } from "../../common/js/alpine.mjs";
 import { clearListeners } from "../../common/js/listeners.mjs";
 import { attachShadow, findMountHost } from "../../common/js/shadow.mjs";
+import { annotator } from "./notes.mjs";
 import { component } from "./panel.mjs";
+import { indexDrawing, plain } from "./select.mjs";
 import { zoomer } from "./zoom.mjs";
 
 /* global __ledareHost, __ledareHostId */
 const explicitHost = typeof __ledareHost !== "undefined" ? __ledareHost : null;
 const hostId = typeof __ledareHostId === "string" ? __ledareHostId : null;
-const host = findMountHost(
-  document,
-  "schematic-view",
-  "_schematicView",
-  explicitHost,
-  hostId,
-);
-if (host) mount(host);
+const current = document.currentScript;
+const shared =
+  !explicitHost &&
+  current &&
+  current.parentElement &&
+  current.parentElement.classList.contains("schematic-views")
+    ? current.parentElement
+    : null;
+if (shared) {
+  shared.ledareSchematicViews = {
+    place: (id, copyId, into) => place(shared, id, copyId, into),
+  };
+} else {
+  const host = findMountHost(
+    document,
+    "schematic-view",
+    "_schematicView",
+    explicitHost,
+    hostId,
+  );
+  if (host) mount(host);
+}
+
+// A copy of the view `id` of `container`'s template, as `copyId`, its
+// Shadow Root's template made one again (html.rs, `shared`), at the end of
+// `into`, mounted; its view, or null where `container` has no view `id` or
+// `copyId` is no id.
+function place(container, id, copyId, into) {
+  const valid = /^[A-Za-z][\w-]*$/;
+  if (!valid.test(id) || !valid.test(copyId)) return null;
+  const template = container.querySelector(":scope > template");
+  const source = template && template.content.querySelector("#" + id);
+  if (!source) return null;
+  const copy = into.ownerDocument.importNode(source, true);
+  copy.id = copyId;
+  const inner = copy.querySelector(":scope > template[data-shadowrootmode]");
+  if (inner) {
+    inner.setAttribute("shadowrootmode", inner.dataset.shadowrootmode);
+    inner.removeAttribute("data-shadowrootmode");
+  }
+  into.appendChild(copy);
+  mount(copy);
+  return copy._schematicView || null;
+}
 
 function mount(root) {
   const doc = root.ownerDocument;
@@ -43,6 +91,7 @@ function mount(root) {
     svg,
     scroller,
     data: JSON.parse(dataNode.textContent),
+    index: indexDrawing(svg),
     zoom: null,
     panel: null,
     // What the panel answers, once it is mounted.
@@ -51,6 +100,19 @@ function mount(root) {
     destroyed: false,
   };
   view.zoom = zoomer(view);
+  view.annotate = annotator(view);
+  view.annotate(view.data.notes || []);
+  if (!sr.querySelector(".body > template.panes")) {
+    plain(view);
+    view.destroy = () => {
+      if (view.destroyed) return;
+      view.destroyed = true;
+      clearListeners(view.cleanups);
+      view.zoom.destroy();
+    };
+    root._schematicView = view;
+    return;
+  }
   const alpine = mountAlpineTemplate({
     root,
     sr,

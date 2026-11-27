@@ -224,6 +224,89 @@ of one stage that plans a `Step`, a search that plans simulations, and a search
 that plans a stage past its `max_stages`, which its plan's counts as the first,
 are refused.
 
+## Showing what it judges
+
+A type may give `show`, which draws the figure that it judges of one call's
+result, for the spec views (`<block>_<pdk>_spec_view`): what its `extract`
+reads, the points that its result's fields are, where each lies on an axis, and
+in one sentence how. No check calls it: the view's own actions do, of a type
+whose description says that it shows (`Description.shows`, which `describe` sets
+of a type with `show`). A type without it keeps the view's curves of what its
+simulations saved.
+
+```python
+def show(
+    self, parameters: P, fixture: Fixture, results: Results, result: R
+) -> Figure: ...
+```
+
+It is given what `extract` was, and the result that `extract` gave, and shares
+its computation with `extract`, so that what it shows is what was judged. The
+OTA's AmplifierSwing reads its curve once, in a function that both call:
+
+```python
+def _curve(parameters, fixture, results):
+    (result,) = results.sessions[0]
+    difference = result.x - _common_mode(parameters, fixture)
+    output = np.real(result.v(fixture.net(parameters.output)))
+    return difference, output, np.gradient(output, difference)
+
+
+def show(self, parameters, fixture, results, result):
+    _, output, gain = _curve(parameters, fixture, results)
+    half = float(gain.max()) / 2
+    return shown.figure(
+        [
+            shown.panel(
+                shown.axis("output", "V"),
+                shown.axis("open-loop gain", "V/V"),
+                [shown.curve("gain", output, gain)],
+                markers=[
+                    shown.marker(result.low.value, half, "low", "low"),
+                    shown.marker(result.high.value, half, "high", "high"),
+                ],
+                references=[shown.reference("y", half, "half the peak gain")],
+            )
+        ],
+        "The output range is where the open-loop gain stays at least half its "
+        "peak; low and high are its ends.",
+        [shown.place("low", 0, "x"), shown.place("high", 0, "x")],
+    )
+```
+
+`shown` is `ledare.spec.measurements.figure` (figure.py, its message
+figure.proto): a figure's panels, top to bottom, `shared_x` where they share the
+last one's x axis; each panel's axes, each a label, a unit of the quantities'
+library and whether it is logarithmic; its curves, in its axes' units; its
+markers, each a point with a short label and, where it shows one, the result's
+field, whose value the view writes in its own number format; and its reference
+lines. `place(field, panel, side)` says that a field of the result is a value of
+that panel's axis: where a spec's expectation judges that field bare, as
+`curve.low at most ...`, the view draws the expectation's limit on the axis.
+Arrange the axes so that a field lies on one, as LoopGain draws its phase above
+−180°, so that its phase margin is a value of its y axis. The program holds the
+figure to the result (`figure.check`): each field that it places or a marker
+shows is a set quantity of the result whose unit converts to its axis's.
+
+Place every singular quantity of the result on an axis where it is a position
+there, so that a spec line that judges it shows its limit: OpenLoopResponse and
+LoopGain share one figure (gain.py, `_bode`), its DC gain at the lowest
+frequency, its unity-gain frequency where the gain crosses 0 dB on the x axis,
+and its phase margin on an axis of the phase above −180°. A field that is no
+position on the figure's axes, as a slew rate on a figure of the output against
+time, is a marker's value instead, `marker(x, y, label, field, value=...)`,
+which the view writes in its own number format and draws no limit of, as
+SwitchedCapacitorStep marks the slope that its rate is read over.
+
+Test it beside `extract`, on the same inputs: the markers and the fields' places
+agree with what `extract` returns, as
+`blocks/ota/measurements/amplifier_swing_test.py` and the library's tests
+(`library_test.py`, `program_test.py`) hold them; and list the result's singular
+quantities that the figure places on no axis, so that a gap is deliberate, as
+`library_test.py`'s
+`test_each_figure_places_its_result_s_quantities_or_lists_why_not` does of the
+library's types.
+
 ## Declaring it
 
 A block's own type goes in its `measurements/` directory: its module, its proto

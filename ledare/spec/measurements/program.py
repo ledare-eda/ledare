@@ -17,7 +17,9 @@ its fixture doesn't have, whose call the type raises in, or whose advance
 would plan a stage past the type's `max_stages`, is answered with its
 error, and the others as they would be alone, as nothing that a type does
 to the fixture that it is given, or keeps of it, reaches a request
-(`respond`). With `--describe=<path>`, it writes its type's
+(`respond`). A show, which a spec view's actions alone call, of a type
+that has `show`, is answered with its figure, which `figure.check` holds to
+the result (`Shows`). With `--describe=<path>`, it writes its type's
 description (`describe`) instead, which `ledare_measurement` makes at
 build time. The responses are
 deterministic: an error's traceback names files by their paths in the
@@ -45,7 +47,7 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.spec.conditions import Condition
-from ledare.spec.measurements import description_pb2, protocol_pb2
+from ledare.spec.measurements import description_pb2, figure, protocol_pb2
 from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
@@ -302,6 +304,21 @@ def _respond(
                     results_of(extract.results, extract.state),
                 )
                 response.result.CopyFrom(pack(_checked(measurement_type, result)))
+            case "show":
+                shows = getattr(measurement_type, "show", None)
+                if not callable(shows):
+                    raise ProtocolError(f"{name} shows no figure")
+                show = request.show
+                result = unpack(show.result, measurement_type.result)
+                shown = shows(
+                    parameters, fixture, results_of(show.results, show.state), result
+                )
+                if not isinstance(shown, figure.Figure):
+                    raise ProtocolError(
+                        f"{name} showed a {type(shown).__name__}, not a Figure"
+                    )
+                figure.check(shown, result, name)
+                response.figure.CopyFrom(shown)
             case _:
                 raise ProtocolError("a request that names no call")
     except Exception as error:
@@ -316,7 +333,9 @@ def describe(
 ) -> description_pb2.Description:
     """What a bench's checker and the runner read of `measurement_type`
     before anything simulates: its messages' full names and their files,
-    whether it searches and in how many stages at most, and its roles."""
+    whether it searches and in how many stages at most, and its roles; and
+    whether it shows a figure, which a spec view reads, set only where it
+    does, so that a type without `show` describes itself as before."""
     parameters = measurement_type.parameters.DESCRIPTOR
     result = measurement_type.result.DESCRIPTOR
     assert parameters is not None and result is not None
@@ -327,6 +346,8 @@ def describe(
         search=isinstance(measurement_type, Search),
         max_stages=_max_stages(measurement_type),
     )
+    if callable(getattr(measurement_type, "show", None)):
+        found.shows = True
     add_files(found.files, parameters, result)
     for field, (role, repeated) in roles(measurement_type.parameters).items():
         found.roles.add(field=field, type=role.value, repeated=repeated)

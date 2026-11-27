@@ -1,0 +1,385 @@
+//! The fragment and the page: a shadow host, its style, its height, Alpine.
+
+use crate::html;
+use crate::testing::*;
+
+#[test]
+fn a_fragment_names_nothing_globally() {
+    let view = made();
+    let options = html::Options::default();
+    let one = html::render(&view, &options, true, "overview");
+    let other = html::render(
+        &view,
+        &html::Options {
+            height: Some(500),
+            ..html::Options::default()
+        },
+        true,
+        "overview",
+    );
+    let id = |page: &str| {
+        let start = page.find("id=\"").expect("an id") + 4;
+        page[start..start + page[start..].find('"').expect("its end")].to_string()
+    };
+    assert_ne!(id(&one), id(&other));
+    assert!(id(&one).starts_with("bench-view-amp-test-"));
+    // The root's id, and its fixtures' views' under it.
+    let root_id = id(&one);
+    for at in one.match_indices(" id=\"").map(|(at, _)| at + 5) {
+        let given = &one[at..at + one[at..].find('"').expect("its end")];
+        assert!(
+            given == root_id || given.starts_with(&format!("{root_id}-fixture-")),
+            "{given}"
+        );
+    }
+    assert_eq!(one.matches(&format!(" id=\"{root_id}-fixture-")).count(), 2);
+    // A shadow host, as the layout's and the schematic's views are: its
+    // style, the shared chrome's then its own, and its markup in its open
+    // shadow root, the same style in every view, naming no id; its data,
+    // its fixtures' views and its script in its light DOM.
+    let host = |page: &str, style: &str| {
+        format!(
+            "<div id=\"{}\" class=\"ledare-view bench-view\" style=\"{style}\"",
+            id(page)
+        )
+    };
+    let shadow = "<template shadowrootmode=\"open\"><style>";
+    let style_of = |page: &str| {
+        let start = page.find(shadow).expect("a shadow root's style") + shadow.len();
+        page[start..start + page[start..].find("</style>").expect("its end")].to_string()
+    };
+    let style = style_of(&one);
+    assert_eq!(style, style_of(&other));
+    assert!(style.starts_with(view_common::html::CHROME_CSS));
+    assert!(!style.contains("#ROOT") && !style.contains(&format!("#{root_id}")));
+    assert_eq!(one.matches(shadow).count(), 1);
+    let order = [
+        shadow,
+        "<div class=\"shell\"><div class=\"static\">",
+        "</div></template><div class=\"schematic-views\"",
+        "<script type=\"application/json\">",
+        "<script>(function(__ledareHost,__ledareHostId){",
+    ]
+    .map(|part| one.find(part).unwrap_or_else(|| panic!("no {part}")));
+    assert!(order.is_sorted(), "{order:?}");
+    assert!(one.ends_with(&format!(
+        "\n}})(this&&this.nodeType===1?this:null,\"{root_id}\");</script></div>"
+    )));
+    assert!(!one.contains("<html") && !one.contains("<body"));
+    // Its natural height, where none is given; else that height, the
+    // host's.
+    assert!(one.starts_with(&host(&one, "display:block")));
+    assert!(other.starts_with(&host(&other, "display:block;height:500px")));
+    let page = html::render(&view, &options, false, "overview");
+    assert!(page.starts_with("<!DOCTYPE html>"));
+    assert!(page.contains("data-page=\"1\""));
+}
+
+#[test]
+fn a_layouts_view_waits_hidden_in_the_page_and_counts_for_no_size() {
+    let view = made();
+    let layout = format!(
+        "<div id=\"lv\" class=\"layout-view\">{}</div>",
+        "x".repeat(4000)
+    );
+    let page = |layout: Option<String>, size_target: Option<usize>| {
+        html::render(
+            &view,
+            &html::Options {
+                layout,
+                size_target,
+                ..html::Options::default()
+            },
+            true,
+            "overview",
+        )
+    };
+    let without = page(None, None);
+    let with = page(Some(layout.clone()), Some(without.len() + 100));
+    assert!(!without.contains("<div class=\"layout-embed\""));
+    // The page's own `code` rule reaches no view that it holds.
+    assert!(
+        without.contains("code:not(.chip):not(.layout-embed code):not(.layout-slot code):not(")
+    );
+    assert!(with.contains(&format!(
+        "<div class=\"layout-embed\" hidden>{layout}</div>"
+    )));
+    // Before the page's data and script, after the fixtures' views.
+    let at = with
+        .find("<div class=\"layout-embed\"")
+        .expect("the layout");
+    assert!(at > with.find("schematic-views").expect("the fixtures' views"));
+    assert!(
+        at < with
+            .rfind("<script type=\"application/json\">{")
+            .expect("the data")
+    );
+    // Past the target with the layout, within it without: not lean.
+    assert_eq!(
+        with.len(),
+        without.len() + layout.len() + "<div class=\"layout-embed\" hidden></div>".len()
+    );
+}
+
+#[test]
+fn the_view_is_one_view_whose_data_holds_what_its_sections_showed() {
+    let view = made();
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    // No sections, no lists and no bar: the results pane alone.
+    assert!(!page.contains("data-key="), "a section");
+    assert!(!page.contains("class=\"bar\""));
+    assert!(!page.contains("data-panel"));
+    assert!(page.contains("class=\"results\""));
+    // Each measurement's account, which "How it is measured" shows.
+    assert!(
+        page.contains("<template class=\"cards\"><div class=\"mcard card\" data-card=\"gain\">")
+    );
+    // Where each line's limit comes from, which its detail shows.
+    assert!(page.contains("<template class=\"limits\"><dl class=\"kv\" data-limit=\""));
+    // The files and the nominal supply, under the header, the server's
+    // and the component's.
+    let files = crate::live::files_line(&view);
+    assert!(files.ends_with("nominal supply 1.8 V"), "{files}");
+    assert!(page.contains(&format!("<p class=\"files\">{files}</p>")));
+    assert!(page.contains(&format!("\"fl\":\"{files}\"")));
+    assert!(page.contains("\"hk\":["));
+    // A test's facts, a fixture's description and elements, the limits of
+    // a view without results, and what sign-off assumes.
+    for found in [
+        "\"cw\":",
+        "\"cs\":",
+        "\"ms\":[[",
+        "\"el\":[[",
+        "\"lim\":\"≥ 30 dB\"",
+        "\"as\":[",
+        "\"un\":[",
+    ] {
+        assert!(page.contains(found), "no {found}");
+    }
+}
+
+#[test]
+fn a_page_at_its_natural_height_scrolls_nothing_of_its_own() {
+    let view = crate::proto::BenchView::default();
+    let natural = crate::html::fragment(&view, "v", None, "overview", true, false, None);
+    // The host's attribute, which the rule reads.
+    assert!(natural.contains(" data-natural=\"1\""));
+    assert!(natural.contains(":host([data-natural=\"1\"]) .results { overflow: visible; }"));
+    let fixed = crate::html::fragment(&view, "v", Some(600), "overview", true, false, None);
+    assert!(!fixed.contains(" data-natural="));
+}
+
+#[test]
+fn a_page_holds_alpine_once_after_its_fragment_and_a_fragment_none() {
+    let view = crate::proto::BenchView {
+        block: "amp".into(),
+        pdk: "test".into(),
+        ..Default::default()
+    };
+    let options = crate::html::Options::default();
+    let marker = "Alpine has already been initialized";
+    let page = crate::html::render(&view, &options, false, "overview");
+    assert_eq!(page.matches(marker).count(), 1);
+    assert!(page.find("class=\"ledare-view bench-view\"").unwrap() < page.find(marker).unwrap());
+    let fragment = crate::html::render(&view, &options, true, "overview");
+    assert_eq!(fragment.matches(marker).count(), 0);
+}
+
+#[test]
+fn a_tests_plus_shows_always_in_one_look_and_a_line_opens_in_its_row() {
+    let view = made();
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    // The view's own rules (bench_view.css) as its shadow root holds them,
+    // their whitespace dropped.
+    let file: String = html::style().split_whitespace().collect();
+    let style = file.as_str();
+    // The "+": no rule hides it, none changes it on hover or by state.
+    let more: Vec<&str> = style.split('}').filter(|r| r.contains(".more")).collect();
+    assert!(!more.is_empty());
+    for rule in &more {
+        assert!(!rule.contains("opacity"), "{rule}");
+        assert!(!rule.contains(":hover"), "{rule}");
+    }
+    // Headings that look as headings: a test's of the column headings' size,
+    // both bold; the column headings muted, the test's in the text's colour.
+    let rule = |selector: &str| {
+        let at = style.find(&format!("}}{selector}{{")).expect(selector) + 1;
+        &style[at..at + style[at..].find('}').expect("its end")]
+    };
+    let group = rule(".lines>tbody>tr.group>td");
+    let head = rule(".lines>thead>tr>th");
+    assert!(
+        group.contains("font-size:12.5px") && group.contains("font-weight:600"),
+        "{group}"
+    );
+    assert!(group.contains("color:var(--bv-fg)"), "{group}");
+    assert!(
+        head.contains("font-weight:600") && head.contains("color:var(--bv-ink-2)"),
+        "{head}"
+    );
+    // One button the heading's width, its name its label.
+    assert!(page.contains("<button class=\"more\" type=\"button\""));
+    assert!(!page.contains("aria-label=\"Show the test"));
+    // A line's row, its detail's row beneath it, and the detail apart
+    // until a line opens.
+    for found in [
+        "class=\"chev\"",
+        "class=\"drow\"",
+        "class=\"dwrap\"",
+        "class=\"dhold\" hidden",
+    ] {
+        assert!(page.contains(found), "no {found}");
+    }
+    // The animating wrappers clip and never scroll; the table's own rules
+    // reach no table of a detail.
+    assert!(style.contains(".fwrap,.dwrap{overflow:clip;"));
+    let spaced = html::STYLE.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(!spaced.contains(".lines td {") && !spaced.contains(".lines th {"));
+    assert!(spaced.contains(".lines > tbody > tr > td {"));
+}
+
+#[test]
+fn the_top_rows_pill_and_switches_are_the_other_views_own() {
+    let view = made();
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    let style =
+        &page[page.find("<style>").expect("a style")..page.find("</style>").expect("its end")];
+    // Each rule of the layout's and the schematic's views' toolbar, of the
+    // view's rows: the pill, the switches and the chosen one's look, of the
+    // top row and of the tab row.
+    let chrome = view_common::html::CHROME_CSS;
+    let declarations = |selector: &str| {
+        let at = chrome.find(&format!("{selector} {{")).expect(selector);
+        let body = &chrome[at + selector.len() + 2..];
+        body[..body.find('}').expect("its end")]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    for (theirs, ours) in [
+        (".bar > .meta > .badge", ".rtop > .meta > .badge"),
+        (
+            ".bar > .seg > button.active",
+            ".rtop > .seg > button.active",
+        ),
+        (".bar > .seg", ".rtop > .seg"),
+    ] {
+        let rule = format!("{ours} {{ {} }}", declarations(theirs));
+        assert!(style.contains(&rule), "no {rule}");
+    }
+    assert!(declarations(".bar > .seg > button.active").contains("var(--primary, #2563eb)"));
+    // The pill as the others write it, and no heading of the block's own.
+    assert!(page.contains("<span class=\"badge\">amp · test</span>"));
+    assert!(!page.contains("class=\"rhead\""));
+}
+
+/// The rules of `css`, each `(selector, declarations)`, its comments and
+/// whitespace dropped.
+fn rules(css: &str) -> Vec<(String, String)> {
+    let mut kept = String::new();
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        kept.push_str(&rest[..start]);
+        rest = rest[start..]
+            .find("*/")
+            .map_or("", |end| &rest[start + end + 2..]);
+    }
+    kept.push_str(rest);
+    kept.split('}')
+        .filter_map(|rule| rule.split_once('{'))
+        .map(|(selector, body)| {
+            let one = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+            (one(selector), one(body))
+        })
+        .collect()
+}
+
+#[test]
+fn the_frame_panels_secondary_tabs_and_chips_are_the_other_views_rules() {
+    // The view's markup puts the table in the other views' frame, a
+    // measurement's account on their panel surface, what the results rest on
+    // in their information panel, a detail's tabs in their secondary tabs' strip,
+    // identifiers in their chips, and the legend in their legend row.
+    let page = html::render(&made(), &html::Options::default(), true, "results");
+    for class in [
+        "class=\"frame tframe\"",
+        "class=\"mcard card\"",
+        "class=\"rnotes inspector\"",
+        "class=\"head\"",
+        "class=\"title\"",
+        "class=\"count\"",
+        "class=\"tabs pills\"",
+        "class=\"chip\"",
+        "class=\"legend rlegend\"",
+    ] {
+        assert!(page.contains(class), "no {class}");
+    }
+    // An open detail has no box of its own within the table's frame.
+    assert!(page.contains("class=\"dbox\""));
+    // Each of those looks is a rule of the shared chrome, which the shadow
+    // root holds whole before the view's own rules.
+    let chrome = rules(view_common::html::CHROME_CSS);
+    let has = |selector: &str| {
+        chrome
+            .iter()
+            .any(|(s, _)| s.split(", ").any(|one| one == selector))
+    };
+    for selector in [
+        ".frame",
+        ".card",
+        ".inspector",
+        ".head > .count",
+        ".tabs > button",
+        ".tabs > button.active",
+        ".tabs.pills > button",
+        ".tabs.pills",
+        ".chip",
+        "div.legend",
+        "div.legend > span",
+    ] {
+        assert!(has(selector), "the chrome has no rule of {selector}");
+    }
+    assert!(html::shadow_style().starts_with(view_common::html::CHROME_CSS));
+    // The view's own rules give none of those looks a value of their own:
+    // no rule of a shared class's look, and none of the frame's, the
+    // panels', the strip's or the legend's border, radius, surface or type.
+    for (selector, body) in rules(html::STYLE) {
+        for shared in [
+            ".chip",
+            ".card",
+            ".tabs > button",
+            ".frame",
+            ".legend",
+            ".inspector",
+        ] {
+            let mentions = selector.replace(":not(.chip)", "");
+            assert!(!mentions.contains(shared), "{selector} restyles {shared}");
+        }
+        let own = [
+            ".tframe",
+            ".dbox",
+            ".mcard",
+            ".dtabs > .tabs",
+            ".rnotes",
+            ".rlegend",
+        ];
+        if own
+            .iter()
+            .any(|o| selector.split(", ").any(|one| one == *o))
+        {
+            for property in [
+                "border:",
+                "border-radius",
+                "background",
+                "font",
+                "color:",
+                "opacity",
+            ] {
+                assert!(
+                    !body.contains(property),
+                    "{selector} sets its own {property}"
+                );
+            }
+        }
+    }
+}

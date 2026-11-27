@@ -1,0 +1,95 @@
+// What the detail says of its line, and filling its tab's pane.
+
+import { STAGES, stages, win } from "./context.mjs";
+import { samplesOf } from "./data.mjs";
+import { fillIn } from "./dom.mjs";
+import { fillSlots, letGo } from "./embedded.mjs";
+import {
+  NO_READOUT,
+  chosenRow,
+  pickOf,
+  readoutOf,
+  remarks,
+  repeatsOf,
+  sentence,
+} from "./model.mjs";
+import { R, memo } from "./state.mjs";
+import { across } from "./tab_across.mjs";
+import { curveTab } from "./tab_curve.mjs";
+import { how } from "./tab_how.mjs";
+import { samples } from "./tab_samples.mjs";
+import { tabShown } from "./tabs.mjs";
+import { wholeSoon } from "./whole_pixels.mjs";
+
+// What the detail says of the chosen line: a note where it has no
+// values, else its condition's sentence and the remarks beside it.
+export function saidOf() {
+  return memo("said", [R.sel, R.cond, R.stage].join("|"), () => {
+    const row = chosenRow();
+    const none = {
+      note: "",
+      readout: NO_READOUT,
+      full: "",
+      remarks: "",
+      repeats: "",
+    };
+    if (!row || !stages.length) return none;
+    const view = row.c;
+    if (!view) return { ...none, note: "Not checked " + STAGES[R.stage] + "." };
+    if (view.status === "unchecked")
+      return {
+        ...none,
+        note:
+          "The report holds no measurement of this line " +
+          STAGES[R.stage] +
+          ".",
+      };
+    const pick = pickOf(row);
+    // A line of no condition: its readout's sentence alone.
+    if (!view.cells.length) {
+      const readout = readoutOf(row, pick);
+      return { ...none, readout, full: readout.value };
+    }
+    const said = remarks(row, pick);
+    return {
+      note: "",
+      readout: readoutOf(row, pick),
+      full: sentence(row, pick).textContent,
+      remarks: said ? said.textContent : "",
+      repeats: [view.mixed, repeatsOf(row, pick, true)]
+        .filter(Boolean)
+        .join(" "),
+    };
+  });
+}
+// A tab's pane, made of the chosen line where the tab is shown; its old
+// views let go.
+export function fillPane(target, name) {
+  const shown = tabShown() === name;
+  const row = chosenRow();
+  letGo(target);
+  if (!shown || !row) {
+    fillIn(target);
+    return;
+  }
+  const pick = pickOf(row);
+  if (name === "curve") fillIn(target, curveTab(row, pick));
+  else if (name === "across") fillIn(target, across(row, pick));
+  else if (name === "samples")
+    fillIn(target, samples(row, pick, samplesOf(row, pick)));
+  else if (name === "how") {
+    fillIn(target, how(row, stages.length ? pick : undefined));
+    // Its fixture views placed once the pane is shown, as their notes
+    // are placed by measuring: after the microtask in which Alpine shows
+    // it (`x-show`), yet in the same task, before the views' own fitting
+    // runs, as Alpine's `$nextTick`, a timer's, would race it.
+    const made = target.firstChild;
+    const place = () => {
+      if (target.firstChild !== made) return;
+      fillSlots(target);
+      wholeSoon();
+    };
+    if (R.$nextTick) win.queueMicrotask(() => win.queueMicrotask(place));
+    else place();
+  }
+}

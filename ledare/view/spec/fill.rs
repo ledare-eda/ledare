@@ -1,0 +1,1791 @@
+//! The view's content filled from what a spec check reads: the bench and the
+//! spec read and checked by the runner's loading (`spec_fixtures::load`)
+//! against the block's circuit from its schematic, its built parameters and
+//! requirements on the PDK and the types' descriptions; each test's
+//! conditions resolved as the runner resolves them; and each expression that
+//! the files fix evaluated as the runner evaluates it, in its scope.
+//!
+//! The block under test is the circuit from the block's schematic alone, as
+//! `<block>_<pdk>_schematic_circuit` writes it, in place of what a check's
+//! `dut` program writes, which reads the layout's cell: its ports, children
+//! and MOSFETs are what the checker and `schematic()` read of it. So the view
+//! gives nothing that reads the layout (`layout().area`) or the gradients
+//! that every spec assumes (`process()`), which only that program carries.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use buffa::MessageField;
+use circuit_rust_proto::ledare::Package;
+use pdk_rust_proto::ledare::Pdk;
+use quantity::evaluator::Value;
+use schematic_geometry::scene_proto::Scene;
+use spec_fixtures::conditions::{Condition, resolve};
+use spec_fixtures::load::{Block, Loaded, Text, loaded};
+use spec_fixtures::scope::{Scope, evaluated};
+use spec_fixtures::{BlockUnderTest, protocol};
+use spec_format::model::{
+    self as format, Axis, ConditionOverride, Expression, FixtureUse, Formula, argument, axis,
+    element, expectation, formula, measure, source,
+};
+use spec_format::{
+    CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PROCESS, Values, canonical_expression,
+    shown,
+};
+
+use crate::fixture_view;
+use crate::proto;
+
+/// What the view is made of: the files and what a check reads beside them.
+pub struct Inputs<'a> {
+    pub block: &'a str,
+    pub pdk_name: &'a str,
+    pub bench: Text<'a>,
+    pub spec: Text<'a>,
+    pub descriptors: FileDescriptorSet,
+    pub parameters_type: &'a str,
+    pub requirements_type: &'a str,
+    pub types: Vec<MeasurementType>,
+    /// The block's circuit from its schematic alone.
+    pub circuit: Package,
+    /// Its parameters and requirements on the PDK, binary messages of the
+    /// block's types.
+    pub parameters: Vec<u8>,
+    pub requirements: Vec<u8>,
+    pub pdk: Pdk,
+    /// Each fixture's checked picture, by its name, as `bench_scenes`
+    /// writes it.
+    pub scenes: BTreeMap<String, Scene>,
+    /// The spec checks whose results the view shows, before layout and
+    /// after it, where it shows them.
+    pub schematic: Option<crate::results::Check>,
+    pub extracted: Option<crate::results::Check>,
+    /// The probe group of the block's views, `<block's label>@<pdk>`, in
+    /// which the fixtures' views tell and follow the page's selection.
+    pub probe_group: &'a str,
+    /// The block's own drawn scene, of a block of a `.schi` schematic, on
+    /// which a line's detail shows a call's operating point.
+    pub block_scene: Option<Scene>,
+}
+
+/// The view of `inputs`, or every reason that its files don't check.
+pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
+    // The schematic's own devices and instances, whose operating points a
+    // check before layout joins by their cards (`op::Join::schematic`), and
+    // its nets.
+    let (cards, nets) = top_elements(&inputs.circuit, &inputs.pdk);
+    let block = BlockUnderTest {
+        pdk: MessageField::some(inputs.pdk.clone()),
+        dut: MessageField::some(protocol::Fixture {
+            testbench: MessageField::some(inputs.circuit.clone()),
+            ..Default::default()
+        }),
+        parameters: inputs.parameters,
+        requirements: inputs.requirements,
+        schematic: MessageField::some(inputs.circuit),
+        ..Default::default()
+    };
+    let loaded = loaded(
+        inputs.bench,
+        inputs.spec,
+        Block {
+            block,
+            descriptors: inputs.descriptors,
+            parameters_type: inputs.parameters_type.to_string(),
+            requirements_type: inputs.requirements_type.to_string(),
+            types: inputs.types,
+        },
+    )?;
+    let filler = Filler {
+        loaded: &loaded,
+        pdk: &inputs.pdk,
+        probe_group: inputs.probe_group,
+    };
+    let mut view = filler.view(inputs.block, inputs.pdk_name, &inputs.scenes)?;
+    view.probe_group = inputs.probe_group.to_string();
+    if let Some(check) = &inputs.schematic {
+        view.schematic = MessageField::some(filler.results(&view, check)?);
+    }
+    if let Some(check) = &inputs.extracted {
+        view.extracted = MessageField::some(filler.results(&view, check)?);
+    }
+    // Each check's curves, once both checks' lines are known, of which the
+    // conditions that keep theirs past the budget are (`curves::calls`).
+    let before: Vec<proto::Line> = view
+        .schematic
+        .as_option()
+        .map(|r| r.lines.clone())
+        .unwrap_or_default();
+    let after: Vec<proto::Line> = view
+        .extracted
+        .as_option()
+        .map(|r| r.lines.clone())
+        .unwrap_or_default();
+    // The DUT's element of each call's fixture, by its test and measure.
+    let mut duts: BTreeMap<(String, String), String> = BTreeMap::new();
+    for test in &view.tests {
+        for measure in &test.measures {
+            let fixture = view
+                .measurements
+                .iter()
+                .find(|m| m.name == measure.instance)
+                .and_then(|m| m.fixture.as_option());
+            if let Some(found) =
+                fixture.and_then(|f| view.fixtures.iter().find(|x| x.name == f.fixture))
+            {
+                duts.insert((test.name.clone(), measure.name.clone()), found.dut.clone());
+            }
+        }
+    }
+    let dut_of = |call: &crate::curves::Call| -> Option<String> {
+        duts.get(&(call.test.clone(), call.measure.clone()))
+            .cloned()
+    };
+    for (check, own, theirs) in [
+        (&inputs.schematic, &before, &after),
+        (&inputs.extracted, &after, &before),
+    ] {
+        let Some(pool) = check.as_ref().and_then(|c| c.pool.as_ref()) else {
+            continue;
+        };
+        let (calls, first) = crate::curves::calls(&view, own, theirs);
+        let results = if std::ptr::eq(own, &before) {
+            view.schematic.as_option_mut()
+        } else {
+            view.extracted.as_option_mut()
+        };
+        // The types' figures take their share of the budget: past it, the
+        // curves and the figures of the kept conditions alone.
+        let figures = results.as_ref().map_or(0, |r| {
+            let mut written = String::new();
+            crate::figures::json(&r.figures, &mut written);
+            written.len()
+        });
+        // The operating points take theirs, at most a quarter of what is
+        // left, before the curves.
+        let devices = match check
+            .as_ref()
+            .and_then(|c| c.block_under_test.as_ref())
+            .and_then(|b| b.dut.as_option())
+        {
+            Some(dut) => crate::op::Devices::Extracted(dut),
+            None => crate::op::Devices::Schematic {
+                cards: cards.clone(),
+                nets: nets.clone(),
+            },
+        };
+        let op_budget = crate::curves::BUDGET.saturating_sub(figures) / 4;
+        let points = crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of);
+        let op_bytes: usize = points.snapshots.iter().map(crate::op::size).sum();
+        let curves = crate::curves::read(
+            pool,
+            &calls,
+            &first,
+            crate::curves::BUDGET.saturating_sub(figures + op_bytes),
+        );
+        if let Some(results) = results {
+            results.operating_points = MessageField::some(points);
+            // Past the budget, the types' figures of the same conditions.
+            if curves.budgeted {
+                results.figures.retain(|f| {
+                    first.iter().any(|c| {
+                        (&c.test, c.condition, &c.measure) == (&f.test, f.condition, &f.measure)
+                    })
+                });
+            }
+            results.curves = MessageField::some(curves);
+        }
+    }
+    // The block's own schematic, where a check kept operating points.
+    let kept = [view.schematic.as_option(), view.extracted.as_option()]
+        .into_iter()
+        .flatten()
+        .any(|r| {
+            r.operating_points
+                .as_option()
+                .is_some_and(|p| !p.snapshots.is_empty())
+        });
+    if let (Some(scene), true) = (&inputs.block_scene, kept) {
+        view.block_picture = fixture_view::block_view(scene, inputs.probe_group)
+            .map_err(|why| vec![format!("the block's schematic: {why}")])?;
+        view.block_parts = scene
+            .parts
+            .iter()
+            .map(|part| proto::BlockPart {
+                name: part.name.clone(),
+                kind: part.kind.clone(),
+                size: part.size_text.clone(),
+                pins: part
+                    .pins
+                    .iter()
+                    .map(|pin| proto::PortNet {
+                        port: pin.name.clone(),
+                        net: pin.net.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect();
+    }
+    Ok(view)
+}
+
+/// The cards of the instances and devices of `circuit`'s top module, each
+/// `(card, part)` (`card`), and its nets.
+fn top_elements(circuit: &Package, pdk: &Pdk) -> (Vec<(String, String)>, Vec<String>) {
+    let Some(netlist) = circuit
+        .modules
+        .iter()
+        .find(|m| m.name == circuit.top)
+        .and_then(|module| match &module.body {
+            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => Some(netlist),
+            _ => None,
+        })
+    else {
+        return (Vec::new(), Vec::new());
+    };
+    let cards = netlist
+        .instances
+        .iter()
+        .map(|i| (format!("X{}", i.name), i.name.clone()))
+        .chain(
+            netlist
+                .devices
+                .iter()
+                .filter_map(|d| card(d, pdk).map(|c| (c, d.name.clone()))),
+        )
+        .collect();
+    (cards, netlist.nets.clone())
+}
+
+/// A device's card as the netlister writes it (ledare/sim/spice_writer.py,
+/// `spice_name`, which names its branch currents and parameters in the
+/// results too): its kind's letter before its name (devices.py's
+/// `spice_prefix`), "X" of a MOSFET where the PDK simulates MOSFETs as
+/// subcircuits and of a PDK diode whose cell is one; "M", "D" else; "X" of
+/// a PDK resistor and capacitor; "R", "C", "L", "V", "I", "E", "G" of the
+/// ideal elements. None of a device of no kind, or of a diode of a cell
+/// that the PDK has none of, which the netlister refuses.
+pub fn card(device: &circuit_rust_proto::ledare::Device, pdk: &Pdk) -> Option<String> {
+    use circuit_rust_proto::ledare::device::Kind;
+    use pdk_rust_proto::ledare::simulation::MosfetForm;
+    let letter = match device.kind.as_ref()? {
+        Kind::Mosfet(_) => {
+            let subcircuit = pdk
+                .simulation
+                .as_option()
+                .is_some_and(|s| s.mosfet_form.as_known() == Some(MosfetForm::SUBCIRCUIT));
+            if subcircuit { "X" } else { "M" }
+        }
+        Kind::PdkDiode(diode) => {
+            let spice = pdk.diode_classes.iter().find(|c| c.cell == diode.cell)?;
+            if spice.spice.as_option().is_some_and(|s| s.subcircuit) {
+                "X"
+            } else {
+                "D"
+            }
+        }
+        Kind::PdkResistor(_) | Kind::PdkCapacitor(_) => "X",
+        Kind::IdealResistor(_) => "R",
+        Kind::IdealCapacitor(_) => "C",
+        Kind::IdealInductor(_) => "L",
+        Kind::VoltageSource(_) => "V",
+        Kind::CurrentSource(_) => "I",
+        Kind::Vcvs(_) => "E",
+        Kind::Vccs(_) => "G",
+    };
+    Some(format!("{letter}{}", device.name))
+}
+
+pub(crate) struct Filler<'a> {
+    pub(crate) loaded: &'a Loaded,
+    pub(crate) pdk: &'a Pdk,
+    pub(crate) probe_group: &'a str,
+}
+
+/// Which file an expression is of, whose formulas it reads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Of {
+    Bench,
+    Spec,
+}
+
+impl Filler<'_> {
+    fn view(
+        &self,
+        block: &str,
+        pdk_name: &str,
+        scenes: &BTreeMap<String, Scene>,
+    ) -> Result<proto::BenchView, Vec<String>> {
+        let loaded = self.loaded;
+        let one = |why: String| vec![why];
+        let nominal = Condition::default();
+        let nominal_supply = nominal.vdd(self.pdk).map_err(one)?;
+        let mut tests = Vec::new();
+        for test in &loaded.spec.tests {
+            tests.push(self.test(test).map_err(one)?);
+        }
+        let mut measurements: Vec<proto::Measurement> = loaded
+            .bench
+            .measurements
+            .iter()
+            .map(|instance| self.measurement(instance))
+            .collect();
+        for measurement in &mut measurements {
+            measurement.readers = readers(&tests, &measurement.name);
+        }
+        let dc_states = loaded
+            .spec
+            .dc_states
+            .iter()
+            .map(|state| proto::Hook {
+                name: state.name.clone(),
+                doc: state.doc.clone(),
+                fixture: MessageField::some(self.fixture_use(&state.fixture, Of::Spec)),
+                typical: state.typical,
+                steered: state
+                    .steered
+                    .as_option()
+                    .map(|port| vec![port.name.clone()])
+                    .unwrap_or_default(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        let activities = loaded
+            .spec
+            .activities
+            .iter()
+            .map(|activity| {
+                let mut times = Vec::new();
+                for (name, expression) in [
+                    ("stop", activity.stop.as_option()),
+                    ("step", activity.step.as_option()),
+                    ("max_step", activity.max_step.as_option()),
+                    ("period", activity.period.as_option()),
+                ] {
+                    if let Some(expression) = expression {
+                        times.push(self.valued(name, expression, Of::Spec, &[]));
+                    }
+                }
+                proto::Hook {
+                    name: activity.name.clone(),
+                    doc: activity.doc.clone(),
+                    fixture: MessageField::some(self.fixture_use(&activity.fixture, Of::Spec)),
+                    steered: activity.steered.iter().map(|p| p.name.clone()).collect(),
+                    times,
+                    ..Default::default()
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut reasons = Vec::new();
+        for (name, reason) in [
+            ("no_dc_state", loaded.spec.no_dc_state.as_option()),
+            ("no_activity", loaded.spec.no_activity.as_option()),
+            ("no_steering", loaded.spec.no_steering.as_option()),
+        ] {
+            if let Some(reason) = reason.filter(|reason| !reason.why.is_empty()) {
+                reasons.push(proto::Reason {
+                    name: name.to_string(),
+                    why: reason.why.clone(),
+                    ..Default::default()
+                });
+            }
+        }
+        let mut fixtures = Vec::new();
+        for fixture in &loaded.bench.fixtures {
+            let mut filled = self.fixture(fixture, scenes.get(&fixture.name))?;
+            filled.measurements = loaded
+                .bench
+                .measurements
+                .iter()
+                .filter(|instance| instance.fixture.fixture.name == fixture.name)
+                .map(|instance| instance.name.clone())
+                .collect();
+            filled.hooks = dc_states
+                .iter()
+                .chain(&activities)
+                .filter(|hook| {
+                    hook.fixture
+                        .as_option()
+                        .is_some_and(|used| used.fixture == fixture.name)
+                })
+                .map(|hook| hook.name.clone())
+                .collect();
+            fixtures.push(filled);
+        }
+        Ok(proto::BenchView {
+            block: block.to_string(),
+            pdk: pdk_name.to_string(),
+            bench_file: loaded.bench_file.clone(),
+            spec_file: loaded.spec_file.clone(),
+            tests,
+            dc_states,
+            activities,
+            reasons,
+            fixtures,
+            measurements,
+            nominal_supply: MessageField::some(figure(&Value::new(nominal_supply, "V"))),
+            ..Default::default()
+        })
+    }
+
+    fn formulas(&self, of: Of) -> &[Formula] {
+        match of {
+            Of::Bench => &self.loaded.bench.formulas,
+            Of::Spec => &self.loaded.spec.formulas,
+        }
+    }
+
+    pub(crate) fn file(&self, of: Of) -> &str {
+        match of {
+            Of::Bench => &self.loaded.bench_file,
+            Of::Spec => &self.loaded.spec_file,
+        }
+    }
+
+    fn test(&self, test: &format::Test) -> Result<proto::Test, String> {
+        let loaded = self.loaded;
+        let expanded =
+            loaded
+                .spec_formulas
+                .expanded(&test.conditions, &test.added, &loaded.spec_file)?;
+        let all = resolve(&expanded, self.pdk)?;
+        let (conditions, resolved) = self.conditions(test, &all)?;
+        let measures: Vec<proto::Measure> = test
+            .measures
+            .iter()
+            .map(|found| {
+                let (population, samples) = match &found.population {
+                    Some(measure::Population::MonteCarlo(mc)) => ("monte_carlo", mc.samples),
+                    Some(measure::Population::Gradients(_)) => ("gradients", 0),
+                    None => ("", 0),
+                };
+                let read = format!("bench().{}", found.instance.name);
+                let written = match population {
+                    "monte_carlo" => {
+                        format!("{} := monte_carlo({read}, samples = {samples})", found.name)
+                    }
+                    "gradients" => format!("{} := gradients({read})", found.name),
+                    _ => format!("{} := {read}", found.name),
+                };
+                proto::Measure {
+                    name: found.name.clone(),
+                    instance: found.instance.name.clone(),
+                    population: population.to_string(),
+                    samples,
+                    written,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let measure_names: Vec<&str> = measures.iter().map(|m| m.name.as_str()).collect();
+        let expectations = test
+            .expectations
+            .iter()
+            .map(|found| self.expectation(found, &resolved, &measure_names))
+            .collect();
+        Ok(proto::Test {
+            name: test.name.clone(),
+            doc: test.doc.clone(),
+            conditions: MessageField::some(conditions),
+            measures,
+            expectations,
+            ..Default::default()
+        })
+    }
+
+    /// `test`'s conditions as the page holds them: of `resolved`, the
+    /// runner's, one of each identity (results.rs, `condition_identity`),
+    /// each with its indices in the runner's order; and those of the
+    /// runner's that they are, in their order.
+    fn conditions(
+        &self,
+        test: &format::Test,
+        resolved: &[Condition],
+    ) -> Result<(proto::Conditions, Vec<Condition>), String> {
+        let mut written = test
+            .conditions
+            .iter()
+            .map(axis_text)
+            .collect::<Vec<_>>()
+            .join(" * ");
+        for added in &test.added {
+            let product = added
+                .axes
+                .iter()
+                .map(axis_text)
+                .collect::<Vec<_>>()
+                .join(" * ");
+            written = format!("{written} + {product}");
+        }
+        let mut conditions: Vec<proto::Condition> = Vec::new();
+        // Of each, the runner's conditions that it is, each once.
+        let mut members: Vec<Vec<&Condition>> = Vec::new();
+        let mut distinct: Vec<Condition> = Vec::new();
+        for (index, condition) in resolved.iter().enumerate() {
+            let index = u32::try_from(index).unwrap_or(u32::MAX);
+            let made = proto::Condition {
+                corner: condition.corner.clone(),
+                passive_corner: if condition.passive_corner
+                    == spec_fixtures::conditions::TYPICAL_PASSIVE_CORNER
+                {
+                    String::new()
+                } else {
+                    condition.passive_corner.clone()
+                },
+                temperature_c: condition.temperature_c,
+                supply_scale: condition.supply_scale,
+                vdd: condition.vdd(self.pdk)?,
+                swept: condition
+                    .values
+                    .iter()
+                    .map(|(name, value, unit)| proto::Swept {
+                        name: name.clone(),
+                        value: MessageField::some(figure(&Value::new(*value, unit))),
+                        ..Default::default()
+                    })
+                    .collect(),
+                indices: vec![index],
+                ..Default::default()
+            };
+            let identity = crate::results::condition_identity(&made);
+            match conditions
+                .iter()
+                .position(|c| crate::results::condition_identity(c) == identity)
+            {
+                Some(at) => {
+                    conditions[at].indices.push(index);
+                    if !members[at].contains(&condition) {
+                        members[at].push(condition);
+                    }
+                }
+                None => {
+                    conditions.push(made);
+                    members.push(vec![condition]);
+                }
+            }
+            if !distinct.contains(condition) {
+                distinct.push(condition.clone());
+            }
+        }
+        for (made, of) in conditions.iter_mut().zip(&members) {
+            made.alike = alike(of);
+        }
+        Ok((
+            proto::Conditions {
+                written,
+                summary: summary(&conditions),
+                conditions,
+                ..Default::default()
+            },
+            distinct,
+        ))
+    }
+
+    fn expectation(
+        &self,
+        found: &format::Expectation,
+        resolved: &[Condition],
+        measures: &[&str],
+    ) -> proto::Expectation {
+        let (kind, bounds): (&str, Vec<(&str, &Expression)>) = match &found.limit {
+            Some(expectation::Limit::AtLeast(limit)) => ("at_least", vec![("limit", limit)]),
+            Some(expectation::Limit::AtMost(limit)) => ("at_most", vec![("limit", limit)]),
+            Some(expectation::Limit::Between(range)) => (
+                "between",
+                [
+                    ("low", range.low.as_option()),
+                    ("high", range.high.as_option()),
+                ]
+                .into_iter()
+                .filter_map(|(role, bound)| bound.map(|bound| (role, bound)))
+                .collect(),
+            ),
+            Some(expectation::Limit::Within(tolerance)) => (
+                "within",
+                [
+                    ("target", tolerance.target.as_option()),
+                    ("tolerance", tolerance.tolerance.as_option()),
+                ]
+                .into_iter()
+                .filter_map(|(role, bound)| bound.map(|bound| (role, bound)))
+                .collect(),
+            ),
+            Some(expectation::Limit::WithinRelative(tolerance)) => (
+                "within_relative",
+                [
+                    ("target", tolerance.target.as_option()),
+                    ("fraction", tolerance.tolerance.as_option()),
+                ]
+                .into_iter()
+                .filter_map(|(role, bound)| bound.map(|bound| (role, bound)))
+                .collect(),
+            ),
+            Some(expectation::Limit::IsTrue(_)) => ("is_true", Vec::new()),
+            None => ("", Vec::new()),
+        };
+        let inner = if found.entries.is_empty() {
+            found.value.as_option().map(written).unwrap_or_default()
+        } else {
+            let entries: Vec<String> = found
+                .entries
+                .iter()
+                .map(|entry| {
+                    format!(
+                        "{:?}: {}",
+                        entry.name,
+                        entry.value.as_option().map(written).unwrap_or_default()
+                    )
+                })
+                .collect();
+            format!("{{{}}}", entries.join(", "))
+        };
+        let value = if found.each {
+            format!("each({inner})")
+        } else if found.every {
+            format!("every({inner})")
+        } else if found.sum {
+            format!("sum({inner})")
+        } else {
+            inner
+        };
+        let mut read_texts: Vec<&Expression> = found.value.as_option().into_iter().collect();
+        read_texts.extend(found.entries.iter().filter_map(|e| e.value.as_option()));
+        let mut read: BTreeSet<&str> = BTreeSet::new();
+        let mut reads_layout = false;
+        for expression in read_texts {
+            for path in paths(expression) {
+                if let Some(root) = path.first() {
+                    if root == LAYOUT {
+                        reads_layout = true;
+                    }
+                    if let Some(name) = measures.iter().find(|name| **name == root.as_str()) {
+                        read.insert(name);
+                    }
+                }
+            }
+        }
+        let limits = bounds
+            .into_iter()
+            .map(|(role, bound)| {
+                let text = if bound.each {
+                    format!("each({})", written(bound))
+                } else {
+                    written(bound)
+                };
+                let evaluated = if bound.each {
+                    proto::Evaluated {
+                        value: Some(proto::evaluated::Value::Unavailable(
+                            "each key's own, read across the measured collection".to_string(),
+                        )),
+                        ..Default::default()
+                    }
+                } else {
+                    self.evaluated(bound, Of::Spec, resolved, &[])
+                };
+                proto::Limit {
+                    role: role.to_string(),
+                    written: text,
+                    evaluated: MessageField::some(evaluated),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        proto::Expectation {
+            label: found.label.clone(),
+            doc: found.doc.clone(),
+            kind: kind.to_string(),
+            value,
+            limits,
+            holds: found
+                .holds
+                .as_option()
+                .map(|holds| holds.name.clone())
+                .unwrap_or_default(),
+            measures: measures
+                .iter()
+                .filter(|name| read.contains(**name))
+                .map(|name| (*name).to_string())
+                .collect(),
+            reads_layout,
+            members: if found.each {
+                found
+                    .entries
+                    .iter()
+                    .map(|entry| {
+                        let value = entry.value.as_option();
+                        proto::EachMember {
+                            key: entry.name.clone(),
+                            // As the runner labels a key's measurement
+                            // (ledare/spec/several.rs, `Expectations::new`).
+                            label: found.label.replacen("{}", &entry.name, 1),
+                            value: value.map(written).unwrap_or_default(),
+                            measures: value
+                                .map(|v| {
+                                    paths(v)
+                                        .iter()
+                                        .filter_map(|path| path.first())
+                                        .filter(|root| measures.contains(&root.as_str()))
+                                        .map(String::clone)
+                                        .collect::<BTreeSet<String>>()
+                                        .into_iter()
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                            ..Default::default()
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        }
+    }
+
+    /// A name that an expression of the file `of` reads, `path`, whose
+    /// formula's text is `formula` where it is one: its value at the nominal
+    /// condition where it has one, whether it varies with the condition, and
+    /// of a formula the names that it reads in turn; `within` the formulas
+    /// that lead to it, of which none is read again below itself.
+    fn name(
+        &self,
+        path: &[String],
+        formula: Option<&str>,
+        of: Of,
+        local: &[String],
+        within: &mut Vec<String>,
+    ) -> proto::Name {
+        let root = path.first().map(String::as_str).unwrap_or_default();
+        let mut name = proto::Name {
+            path: shown(path),
+            formula: formula.unwrap_or_default().to_string(),
+            ..Default::default()
+        };
+        let skipped = local.iter().any(|l| l == root)
+            || root == LAYOUT
+            || root == PROCESS
+            || root == CONDITION
+            || is_statistic(root);
+        if !skipped {
+            let name_reads = match formula {
+                Some(_) => Reads::of_formula(root, self.formulas(of)),
+                None => Reads::default(),
+            };
+            name.varies = name_reads.condition;
+            if !name.varies
+                && !name_reads.unavailable()
+                && let Ok(value) = self.name_at(path, of, &Condition::default())
+            {
+                name.value = MessageField::some(figure(&value));
+            }
+        }
+        if root == CONDITION {
+            name.varies = true;
+        }
+        let read = self.formulas(of).iter().find(|f| f.name == root);
+        if let (Some(_), Some(read)) = (formula, read)
+            && !within.iter().any(|w| w == root)
+        {
+            within.push(root.to_string());
+            for (inner, inner_formula) in
+                direct_names(&formula_expressions(read), self.formulas(of))
+            {
+                name.names
+                    .push(self.name(&inner, inner_formula.as_deref(), of, local, within));
+            }
+            within.pop();
+        }
+        name
+    }
+
+    /// What `expression`, of the file `of`, evaluates to at each of
+    /// `conditions`, the nominal one where none is given, and the names that
+    /// it reads; `local` names a fixture's own parameters, which each use of
+    /// it gives.
+    fn evaluated(
+        &self,
+        expression: &Expression,
+        of: Of,
+        conditions: &[Condition],
+        local: &[String],
+    ) -> proto::Evaluated {
+        let reads = Reads::of(expression, self.formulas(of));
+        let nominal = [Condition::default()];
+        let conditions_given = conditions;
+        let conditions = if conditions.is_empty() || !reads.condition {
+            &nominal[..]
+        } else {
+            conditions
+        };
+        let names = reads
+            .names
+            .iter()
+            .map(|(path, formula)| self.name(path, formula.as_deref(), of, local, &mut Vec::new()))
+            .collect();
+        let unavailable = if let Some(why) = reads.why_unavailable() {
+            Some(why)
+        } else if let Some(parameter) = local.iter().find(|l| reads.roots.contains(l.as_str())) {
+            Some(format!("given by each use of the fixture, as {parameter}"))
+        } else if reads.condition && conditions_given.is_empty() {
+            Some(match self.at(expression, of, &nominal[0]) {
+                Ok(value) => format!(
+                    "varies with the condition: {} at the nominal one",
+                    figure(&value).text
+                ),
+                Err(_) => "varies with the condition".to_string(),
+            })
+        } else {
+            None
+        };
+        let value = match unavailable {
+            Some(why) => proto::evaluated::Value::Unavailable(why),
+            None => {
+                let mut values = Vec::new();
+                let mut failed = None;
+                for condition in conditions {
+                    match self.at(expression, of, condition) {
+                        Ok(value) => values.push(value),
+                        Err(why) => {
+                            failed = Some(why);
+                            break;
+                        }
+                    }
+                }
+                match failed {
+                    Some(why) => proto::evaluated::Value::Unavailable(why),
+                    None => ranged(&values),
+                }
+            }
+        };
+        proto::Evaluated {
+            value: Some(value),
+            names,
+            reads_condition: reads.condition,
+            conditions: u32::try_from(conditions.len()).unwrap_or(u32::MAX),
+            ..Default::default()
+        }
+    }
+
+    fn scope_at<'s>(
+        &'s self,
+        of: Of,
+        condition: &'s Condition,
+        vdd: f64,
+        values: &'s Values<'s>,
+        local: &'s BTreeMap<String, Value>,
+    ) -> Scope<'s> {
+        Scope {
+            messages: &self.loaded.messages,
+            condition,
+            vdd,
+            local,
+            formulas: values,
+            block: match of {
+                Of::Spec => Some(&self.loaded.block),
+                Of::Bench => None,
+            },
+        }
+    }
+
+    fn at(&self, expression: &Expression, of: Of, condition: &Condition) -> Result<Value, String> {
+        let vdd = condition.vdd(self.pdk)?;
+        let formulas = match of {
+            Of::Bench => &self.loaded.bench_formulas,
+            Of::Spec => &self.loaded.spec_formulas,
+        };
+        let values = Values::new(formulas, self.file(of));
+        let none = BTreeMap::new();
+        let scope = self.scope_at(of, condition, vdd, &values, &none);
+        evaluated(expression, &scope, self.file(of))
+    }
+
+    pub(crate) fn name_at(
+        &self,
+        path: &[String],
+        of: Of,
+        condition: &Condition,
+    ) -> Result<Value, String> {
+        let vdd = condition.vdd(self.pdk)?;
+        let formulas = match of {
+            Of::Bench => &self.loaded.bench_formulas,
+            Of::Spec => &self.loaded.spec_formulas,
+        };
+        let values = Values::new(formulas, self.file(of));
+        let none = BTreeMap::new();
+        let scope = self.scope_at(of, condition, vdd, &values, &none);
+        scope.value(path)
+    }
+
+    fn valued(
+        &self,
+        name: &str,
+        expression: &Expression,
+        of: Of,
+        local: &[String],
+    ) -> proto::Valued {
+        proto::Valued {
+            name: name.to_string(),
+            written: written(expression),
+            evaluated: MessageField::some(self.evaluated(expression, of, &[], local)),
+            ..Default::default()
+        }
+    }
+
+    fn fixture_use(&self, used: &FixtureUse, of: Of) -> proto::FixtureUse {
+        let parameters: Vec<proto::Valued> = used
+            .parameters
+            .iter()
+            .filter_map(|binding| {
+                binding
+                    .value
+                    .as_option()
+                    .map(|value| self.valued(&binding.name, value, of, &[]))
+            })
+            .collect();
+        let name = &used.fixture.name;
+        let written = if parameters.is_empty() {
+            name.clone()
+        } else {
+            let given: Vec<String> = parameters
+                .iter()
+                .map(|p| format!("{} = {}", p.name, p.written))
+                .collect();
+            format!("testbench({name}, {})", given.join(", "))
+        };
+        proto::FixtureUse {
+            fixture: name.clone(),
+            parameters,
+            written,
+            ..Default::default()
+        }
+    }
+
+    fn measurement(&self, instance: &format::Instance) -> proto::Measurement {
+        let loaded = self.loaded;
+        let type_name = &instance.r#type.name;
+        let described = loaded.types.iter().find(|t| &t.name == type_name);
+        let mut roles = Vec::new();
+        let mut arguments = Vec::new();
+        for given in &instance.arguments {
+            let role = described.and_then(|t| t.roles.iter().find(|r| r.field == given.name));
+            if let Some(role) = role {
+                let binds = match spec_format::role(&role.reference).map(|r| r.binds) {
+                    Some(spec_format::Binds::Net) => "net",
+                    Some(spec_format::Binds::Element(_)) => "source",
+                    Some(spec_format::Binds::Probe) => "probe",
+                    None => "net",
+                };
+                let names = match &given.value {
+                    Some(argument::Value::Reference(one)) => vec![one.name.clone()],
+                    Some(argument::Value::References(many)) => {
+                        many.names.iter().map(|n| n.name.clone()).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                roles.push(proto::Role {
+                    field: given.name.clone(),
+                    binds: binds.to_string(),
+                    names,
+                    ..Default::default()
+                });
+                continue;
+            }
+            let valued = match &given.value {
+                Some(argument::Value::Expression(expression)) => {
+                    self.valued(&given.name, expression, Of::Bench, &[])
+                }
+                Some(argument::Value::Expressions(list)) => {
+                    let each: Vec<proto::Valued> = list
+                        .values
+                        .iter()
+                        .map(|expression| self.valued(&given.name, expression, Of::Bench, &[]))
+                        .collect();
+                    list_valued(&given.name, &each)
+                }
+                Some(argument::Value::Reference(text)) => proto::Valued {
+                    name: given.name.clone(),
+                    written: format!("{:?}", text.name),
+                    ..Default::default()
+                },
+                Some(argument::Value::References(many)) => proto::Valued {
+                    name: given.name.clone(),
+                    written: format!(
+                        "[{}]",
+                        many.names
+                            .iter()
+                            .map(|n| format!("{:?}", n.name))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                    ..Default::default()
+                },
+                Some(argument::Value::Flag(flag)) => proto::Valued {
+                    name: given.name.clone(),
+                    written: if flag.value { "True" } else { "False" }.to_string(),
+                    ..Default::default()
+                },
+                None => continue,
+            };
+            arguments.push(valued);
+        }
+        proto::Measurement {
+            name: instance.name.clone(),
+            r#type: type_name.clone(),
+            doc: instance.doc.clone(),
+            fixture: MessageField::some(self.fixture_use(&instance.fixture, Of::Bench)),
+            roles,
+            arguments,
+            at: instance.at.as_option().map(at_text).unwrap_or_default(),
+            at_words: instance.at.as_option().map(at_words).unwrap_or_default(),
+            ..Default::default()
+        }
+    }
+
+    fn fixture(
+        &self,
+        fixture: &format::Fixture,
+        scene: Option<&Scene>,
+    ) -> Result<proto::Fixture, Vec<String>> {
+        let local: Vec<String> = fixture.parameters.iter().map(|p| p.name.clone()).collect();
+        let elements = fixture
+            .elements
+            .iter()
+            .map(|found| {
+                let mut values = Vec::new();
+                let kind = match &found.kind {
+                    Some(element::Kind::Dut(dut)) => {
+                        if !dut.child.is_empty() {
+                            values.push(proto::Valued {
+                                name: "child".to_string(),
+                                written: format!("{:?}", dut.child),
+                                ..Default::default()
+                            });
+                        }
+                        "dut"
+                    }
+                    Some(element::Kind::VoltageSource(src)) => {
+                        values.extend(self.source_values(src, &local));
+                        "vsource"
+                    }
+                    Some(element::Kind::CurrentSource(src)) => {
+                        values.extend(self.source_values(src, &local));
+                        "isource"
+                    }
+                    Some(element::Kind::Resistor(passive)) => {
+                        values.extend(self.passive_value(passive, &local));
+                        "resistor"
+                    }
+                    Some(element::Kind::Capacitor(passive)) => {
+                        values.extend(self.passive_value(passive, &local));
+                        "capacitor"
+                    }
+                    Some(element::Kind::Inductor(passive)) => {
+                        values.extend(self.passive_value(passive, &local));
+                        "inductor"
+                    }
+                    Some(element::Kind::Driver(driver)) => {
+                        let gate = driver
+                            .gate
+                            .as_option()
+                            .map(|gate| {
+                                if gate.child.is_empty() {
+                                    "dut()".to_string()
+                                } else {
+                                    format!("dut({:?})", gate.child)
+                                }
+                            })
+                            .unwrap_or_else(|| "dut()".to_string());
+                        values.push(proto::Valued {
+                            name: "gate".to_string(),
+                            written: gate,
+                            ..Default::default()
+                        });
+                        "driver"
+                    }
+                    None => "",
+                };
+                // Its pins' nets, of its part of the fixture's scene.
+                let pins = scene
+                    .and_then(|scene| scene.parts.iter().find(|p| p.name == found.name))
+                    .map(|part| {
+                        part.pins
+                            .iter()
+                            .map(|pin| proto::PortNet {
+                                port: pin.name.clone(),
+                                net: pin.net.clone(),
+                                ..Default::default()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                proto::Element {
+                    name: found.name.clone(),
+                    kind: kind.to_string(),
+                    values,
+                    doc: found.doc.clone(),
+                    pins,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let dut = fixture
+            .elements
+            .iter()
+            .find(|e| matches!(e.kind, Some(element::Kind::Dut(_))))
+            .map(|e| e.name.clone())
+            .unwrap_or_default();
+        let dut_nets = scene
+            .map(|scene| fixture_view::dut_nets(scene, &dut))
+            .unwrap_or_default();
+        let picture = match scene {
+            Some(scene) => {
+                fixture_view::view(scene, &dut_nets, self.probe_group).map_err(|why| {
+                    vec![format!(
+                        "{}: the picture of {}: {why}",
+                        self.loaded.bench_file, fixture.name
+                    )]
+                })?
+            }
+            None => String::new(),
+        };
+        Ok(proto::Fixture {
+            name: fixture.name.clone(),
+            doc: fixture.doc.clone(),
+            parameters: fixture
+                .parameters
+                .iter()
+                .map(|p| proto::FixtureParameter {
+                    name: p.name.clone(),
+                    dimension: p.dimension.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            ground: fixture.ground.name.clone(),
+            elements,
+            picture,
+            dut_nets,
+            dut,
+            ..Default::default()
+        })
+    }
+
+    fn source_values(&self, src: &format::Source, local: &[String]) -> Vec<proto::Valued> {
+        let mut values = Vec::new();
+        if let Some(dc) = src.dc.as_option() {
+            values.push(self.valued("dc", dc, Of::Bench, local));
+        }
+        if let Some(ac) = src.ac.as_option() {
+            values.push(self.valued("ac", ac, Of::Bench, local));
+        }
+        if let Some(phase) = src.ac_phase.as_option() {
+            values.push(self.valued("ac_phase", phase, Of::Bench, local));
+        }
+        match &src.transient {
+            Some(source::Transient::Pulse(pulse)) => {
+                let parts: Vec<String> = [
+                    pulse.initial.as_option(),
+                    pulse.pulsed.as_option(),
+                    pulse.delay.as_option(),
+                    pulse.rise.as_option(),
+                    pulse.fall.as_option(),
+                    pulse.width.as_option(),
+                    pulse.period.as_option(),
+                ]
+                .into_iter()
+                .zip([
+                    "",
+                    "",
+                    "delay = ",
+                    "rise = ",
+                    "fall = ",
+                    "width = ",
+                    "period = ",
+                ])
+                .filter_map(|(expression, keyword)| {
+                    expression.map(|expression| format!("{keyword}{}", written(expression)))
+                })
+                .collect();
+                values.push(proto::Valued {
+                    name: "transient".to_string(),
+                    written: format!("pulse({})", parts.join(", ")),
+                    ..Default::default()
+                });
+            }
+            Some(source::Transient::Pwl(pwl)) => {
+                let points: Vec<String> = pwl
+                    .points
+                    .iter()
+                    .map(|point| {
+                        format!(
+                            "({}, {})",
+                            point.time.as_option().map(written).unwrap_or_default(),
+                            point.value.as_option().map(written).unwrap_or_default()
+                        )
+                    })
+                    .collect();
+                values.push(proto::Valued {
+                    name: "transient".to_string(),
+                    written: format!("pwl([{}])", points.join(", ")),
+                    ..Default::default()
+                });
+            }
+            None => {}
+        }
+        values
+    }
+
+    fn passive_value(&self, passive: &format::Passive, local: &[String]) -> Vec<proto::Valued> {
+        passive
+            .value
+            .as_option()
+            .map(|value| self.valued("value", value, Of::Bench, local))
+            .into_iter()
+            .collect()
+    }
+}
+
+/// The names that an expression reads, through the formulas that it names:
+/// whether any reads the condition, the roots that they read, and each name
+/// that the expression itself reads, with its formula's text where it is one.
+#[derive(Default)]
+struct Reads {
+    condition: bool,
+    roots: BTreeSet<String>,
+    names: Vec<(Vec<String>, Option<String>)>,
+}
+
+impl Reads {
+    fn of(expression: &Expression, formulas: &[Formula]) -> Reads {
+        let mut reads = Reads {
+            names: direct_names(&[expression], formulas),
+            ..Default::default()
+        };
+        let mut seen = BTreeSet::new();
+        for (path, _) in reads.names.clone() {
+            reads.visit(&path, formulas, &mut seen);
+        }
+        reads
+    }
+
+    fn of_formula(name: &str, formulas: &[Formula]) -> Reads {
+        let mut reads = Reads::default();
+        let mut seen = BTreeSet::new();
+        reads.visit(&[name.to_string()], formulas, &mut seen);
+        reads
+    }
+
+    fn visit(&mut self, path: &[String], formulas: &[Formula], seen: &mut BTreeSet<String>) {
+        let Some(root) = path.first() else {
+            return;
+        };
+        self.roots.insert(root.clone());
+        if root == CONDITION {
+            self.condition = true;
+            return;
+        }
+        if path.len() != 1 && !(path.len() == 2 && spec_format::key_of(&path[1]).is_some()) {
+            return;
+        }
+        let Some(formula) = formulas.iter().find(|f| &f.name == root) else {
+            return;
+        };
+        if !seen.insert(root.clone()) {
+            return;
+        }
+        for expression in formula_expressions(formula) {
+            for (_, inner) in located_paths(expression) {
+                self.visit(&inner, formulas, seen);
+            }
+        }
+    }
+
+    fn unavailable(&self) -> bool {
+        self.why_unavailable().is_some()
+    }
+
+    fn why_unavailable(&self) -> Option<String> {
+        if self.roots.contains(LAYOUT) {
+            return Some("reads the layout, which this view doesn't draw".to_string());
+        }
+        if self.roots.contains(PROCESS) {
+            return Some(
+                "reads the gradients that every spec assumes, which only a check's block carries"
+                    .to_string(),
+            );
+        }
+        None
+    }
+}
+
+/// The expressions of `formula`: its own, or a table's key and cases, or a
+/// keyed formula's entries.
+fn formula_expressions(formula: &Formula) -> Vec<&Expression> {
+    match &formula.value {
+        Some(formula::Value::Expression(expression)) => vec![expression],
+        Some(formula::Value::Table(table)) => {
+            let mut all: Vec<&Expression> = table.key.as_option().into_iter().collect();
+            all.extend(table.cases.iter().filter_map(|c| c.value.as_option()));
+            all
+        }
+        Some(formula::Value::Keyed(keyed)) => keyed
+            .entries
+            .iter()
+            .filter_map(|e| e.value.as_option())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The names that `expressions` read themselves, each once, in the order of
+/// the text, with its formula's text where it is one of `formulas`.
+fn direct_names(
+    expressions: &[&Expression],
+    formulas: &[Formula],
+) -> Vec<(Vec<String>, Option<String>)> {
+    let mut names: Vec<(Vec<String>, Option<String>)> = Vec::new();
+    for expression in expressions {
+        let mut direct: Vec<(usize, Vec<String>)> = Vec::new();
+        for (start, path) in located_paths(expression) {
+            if !direct.iter().any(|(_, p)| p == &path) {
+                direct.push((start, path));
+            }
+        }
+        direct.sort_by_key(|(start, _)| *start);
+        for (_, path) in direct {
+            if names.iter().any(|(p, _)| p == &path) {
+                continue;
+            }
+            let formula = formulas
+                .iter()
+                .find(|f| path.len() == 1 && f.name == path[0]);
+            names.push((path, formula.map(formula_text)));
+        }
+    }
+    names
+}
+
+/// Whether `root`, a name's first part, is a statistic's call, which the
+/// tree names by its text.
+fn is_statistic(root: &str) -> bool {
+    root.contains('(') && !spec_format::WORDS.contains(&root)
+}
+
+/// The paths that `expression` reads, each with where it starts in the
+/// text; none where it doesn't convert.
+fn located_paths(expression: &Expression) -> Vec<(usize, Vec<String>)> {
+    let Ok(converted) = spec_format::tree(expression, true) else {
+        return Vec::new();
+    };
+    converted
+        .names()
+        .into_iter()
+        .map(|(path, at)| (at.start as usize, path.to_vec()))
+        .collect()
+}
+
+fn paths(expression: &Expression) -> Vec<Vec<String>> {
+    located_paths(expression)
+        .into_iter()
+        .map(|(_, path)| path)
+        .collect()
+}
+
+/// `expression` as the format prints it, or as its file writes it where it
+/// doesn't print.
+pub fn written(expression: &Expression) -> String {
+    let printed = canonical_expression(expression);
+    if printed.is_empty() {
+        expression.text.clone()
+    } else {
+        printed
+    }
+}
+
+fn formula_text(formula: &Formula) -> String {
+    match &formula.value {
+        Some(formula::Value::Expression(expression)) => written(expression),
+        Some(formula::Value::Conditions(_)) => "conditions".to_string(),
+        Some(formula::Value::Table(table)) => {
+            let cases: Vec<String> = table
+                .cases
+                .iter()
+                .map(|case| {
+                    format!(
+                        "{}: {}",
+                        number(case.key),
+                        case.value.as_option().map(written).unwrap_or_default()
+                    )
+                })
+                .collect();
+            format!(
+                "{{{}}}[{}]",
+                cases.join(", "),
+                table.key.as_option().map(written).unwrap_or_default()
+            )
+        }
+        Some(formula::Value::Keyed(keyed)) => {
+            let entries: Vec<String> = keyed
+                .entries
+                .iter()
+                .map(|entry| {
+                    format!(
+                        "{:?}: {}",
+                        entry.name,
+                        entry.value.as_option().map(written).unwrap_or_default()
+                    )
+                })
+                .collect();
+            format!("{{{}}}", entries.join(", "))
+        }
+        None => String::new(),
+    }
+}
+
+fn list_valued(name: &str, each: &[proto::Valued]) -> proto::Valued {
+    let written = format!(
+        "[{}]",
+        each.iter()
+            .map(|v| v.written.clone())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let texts: Vec<String> = each
+        .iter()
+        .map(
+            |v| match v.evaluated.as_option().and_then(|e| e.value.as_ref()) {
+                Some(proto::evaluated::Value::Fixed(fixed)) => fixed.text.clone(),
+                _ => "?".to_string(),
+            },
+        )
+        .collect();
+    let all_fixed = texts.iter().all(|t| t != "?");
+    let value = if all_fixed {
+        proto::evaluated::Value::Fixed(Box::new(proto::Figure {
+            text: format!("[{}]", texts.join(", ")),
+            ..Default::default()
+        }))
+    } else {
+        proto::evaluated::Value::Unavailable("varies with the condition".to_string())
+    };
+    let mut names: Vec<proto::Name> = Vec::new();
+    for v in each {
+        for name in v
+            .evaluated
+            .as_option()
+            .map(|e| e.names.as_slice())
+            .unwrap_or_default()
+        {
+            if !names.iter().any(|n| n.path == name.path) {
+                names.push(name.clone());
+            }
+        }
+    }
+    proto::Valued {
+        name: name.to_string(),
+        written,
+        evaluated: MessageField::some(proto::Evaluated {
+            value: Some(value),
+            names,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// The tests' measures that read the instance `name`, and the
+/// expectations that read each.
+fn readers(tests: &[proto::Test], name: &str) -> Vec<proto::Reader> {
+    let mut found = Vec::new();
+    for test in tests {
+        for measure in test.measures.iter().filter(|m| m.instance == name) {
+            found.push(proto::Reader {
+                test: test.name.clone(),
+                measure: measure.name.clone(),
+                population: measure.population.clone(),
+                expectations: test
+                    .expectations
+                    .iter()
+                    .filter(|e| e.measures.contains(&measure.name))
+                    .map(|e| e.label.clone())
+                    .collect(),
+                ..Default::default()
+            });
+        }
+    }
+    found
+}
+
+/// One figure where `values` agree, else their range.
+fn ranged(values: &[Value]) -> proto::evaluated::Value {
+    let Some(first) = values.first() else {
+        return proto::evaluated::Value::Unavailable("no condition".to_string());
+    };
+    let same_unit = values.iter().all(|v| v.unit == first.unit);
+    if values.iter().all(|v| v == first) || !same_unit {
+        return proto::evaluated::Value::Fixed(Box::new(figure(first)));
+    }
+    let low = values
+        .iter()
+        .min_by(|a, b| a.value.total_cmp(&b.value))
+        .unwrap_or(first);
+    let high = values
+        .iter()
+        .max_by(|a, b| a.value.total_cmp(&b.value))
+        .unwrap_or(first);
+    proto::evaluated::Value::Range(Box::new(proto::Range {
+        low: MessageField::some(figure(low)),
+        high: MessageField::some(figure(high)),
+        conditions: u32::try_from(values.len()).unwrap_or(u32::MAX),
+        ..Default::default()
+    }))
+}
+
+/// `value` as the view shows it, with the engineering prefix that a table
+/// writes, to four significant digits.
+pub fn figure(value: &Value) -> proto::Figure {
+    let (shown, unit) = quantity::with_prefix(value.value, &value.unit);
+    let number = significant(shown);
+    let text = if unit == "1" || unit.is_empty() {
+        number
+    } else if unit == "degC" {
+        format!("{number} °C")
+    } else {
+        format!("{number} {unit}")
+    };
+    proto::Figure {
+        value: value.value,
+        unit: value.unit.clone(),
+        text,
+        ..Default::default()
+    }
+}
+
+/// `value` to four significant digits, without trailing zeros.
+pub fn significant(value: f64) -> String {
+    if value == 0.0 || !value.is_finite() {
+        return number(value);
+    }
+    let magnitude = value.abs().log10().floor() as i32;
+    if !(-4..=6).contains(&magnitude) {
+        let text = format!("{value:.3e}");
+        let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+        let mantissa = trim_zeros(mantissa);
+        return format!("{mantissa}e{exponent}");
+    }
+    let decimals = usize::try_from((3 - magnitude).max(0)).unwrap_or(0);
+    trim_zeros(&format!("{value:.decimals$}"))
+}
+
+fn trim_zeros(text: &str) -> String {
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        text.to_string()
+    }
+}
+
+/// A number as Python writes an integer or a short float.
+fn number(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{value:.0}")
+    } else {
+        format!("{value}")
+    }
+}
+
+/// An axis of conditions as the format writes it.
+fn axis_text(found: &Axis) -> String {
+    let names = |names: &[format::Reference]| {
+        names
+            .iter()
+            .map(|n| format!("{:?}", n.name))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let numbers = |values: &[f64]| {
+        values
+            .iter()
+            .map(|v| number(*v))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match &found.kind {
+        Some(axis::Kind::Corners(n)) => format!("corners({})", names(&n.names)),
+        Some(axis::Kind::PassiveCorners(n)) => format!("passive_corners({})", names(&n.names)),
+        Some(axis::Kind::Temperatures(t)) => format!("temperatures({})", numbers(&t.values)),
+        Some(axis::Kind::Supplies(s)) => {
+            let shown: Vec<String> = s.values.iter().map(|v| format!("{v:?}")).collect();
+            format!("supplies({})", shown.join(", "))
+        }
+        Some(axis::Kind::Formula(name)) => name.name.clone(),
+        Some(axis::Kind::Sweep(sweep)) => {
+            let values: Vec<String> = sweep.values.iter().map(written).collect();
+            format!("sweep({:?}, {})", sweep.name.name, values.join(", "))
+        }
+        None => String::new(),
+    }
+}
+
+/// Of `members`, distinct conditions that a report records alike, what
+/// differs between them, each field that does with its values: "2
+/// conditions of this test that the report records alike: supply scale
+/// 0.56 and 0.5600000000000002"; empty of one.
+fn alike(members: &[&Condition]) -> String {
+    if members.len() < 2 {
+        return String::new();
+    }
+    let listed = |values: Vec<String>| match values.as_slice() {
+        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => values.join(""),
+    };
+    let mut fields: Vec<(String, Vec<String>)> = Vec::new();
+    let mut add = |field: &str, value: String| match fields.iter_mut().find(|(f, _)| f == field) {
+        Some((_, values)) => {
+            if !values.contains(&value) {
+                values.push(value);
+            }
+        }
+        None => fields.push((field.to_string(), vec![value])),
+    };
+    for member in members {
+        add("corner", member.corner.clone());
+        add("passive corner", member.passive_corner.clone());
+        add("temperature", format!("{} °C", member.temperature_c));
+        add("supply scale", format!("{}", member.supply_scale));
+        for (name, value, unit) in &member.values {
+            add(name, format!("{value} {unit}"));
+        }
+    }
+    let differing: Vec<String> = fields
+        .into_iter()
+        .filter(|(_, values)| values.len() > 1)
+        .map(|(field, values)| format!("{field} {}", listed(values)))
+        .collect();
+    format!(
+        "{} conditions of this test that the report records alike: {}",
+        members.len(),
+        differing.join("; ")
+    )
+}
+
+/// An instance's own condition as the format writes it.
+fn at_text(at: &ConditionOverride) -> String {
+    let mut parts = Vec::new();
+    if let Some(corner) = at.corner.as_option() {
+        parts.push(format!("corner = {:?}", corner.name));
+    }
+    if let Some(temperature) = at.temperature {
+        parts.push(format!("temperature = {}", number(temperature)));
+    }
+    if let Some(supply) = at.supply {
+        parts.push(format!("supply = {supply:?}"));
+    }
+    format!("pvt({})", parts.join(", "))
+}
+
+/// A measurement's own condition in the reader's words, as a condition's
+/// name is written: "tt, 27 °C, 1x supply", of what it fixes.
+pub fn at_words(at: &ConditionOverride) -> String {
+    let mut parts = Vec::new();
+    if let Some(corner) = at.corner.as_option() {
+        parts.push(corner.name.clone());
+    }
+    if let Some(temperature) = at.temperature {
+        parts.push(crate::display::number(&format!(
+            "{} °C",
+            number(temperature)
+        )));
+    }
+    if let Some(supply) = at.supply {
+        parts.push(format!("{}x supply", number(supply)));
+    }
+    parts.join(", ")
+}
+
+/// A compact account of `conditions`: their count, and each field's values
+/// as a product where they are one.
+pub fn summary(conditions: &[proto::Condition]) -> String {
+    if conditions.is_empty() {
+        return String::new();
+    }
+    if conditions.len() == 1 {
+        let only = &conditions[0];
+        if only.corner == "tt"
+            && only.passive_corner.is_empty()
+            && only.temperature_c == 27.0
+            && only.supply_scale == 1.0
+            && only.swept.is_empty()
+        {
+            return "the nominal condition: tt, 27 °C, nominal supply".to_string();
+        }
+    }
+    let mut axes: Vec<(String, Vec<String>)> = Vec::new();
+    let mut add = |axis: &str, value: String| match axes.iter_mut().find(|(a, _)| a == axis) {
+        Some((_, values)) => {
+            if !values.contains(&value) {
+                values.push(value);
+            }
+        }
+        None => axes.push((axis.to_string(), vec![value])),
+    };
+    for condition in conditions {
+        add("corners", condition.corner.clone());
+        add(
+            "passive corners",
+            if condition.passive_corner.is_empty() {
+                "tt".to_string()
+            } else {
+                condition.passive_corner.clone()
+            },
+        );
+        add(
+            "temperatures",
+            format!("{} °C", number(condition.temperature_c)),
+        );
+        add(
+            "supplies",
+            format!("{}×", significant(condition.supply_scale)),
+        );
+        for swept in &condition.swept {
+            add(
+                &swept.name,
+                swept
+                    .value
+                    .as_option()
+                    .map(|v| v.text.clone())
+                    .unwrap_or_default(),
+            );
+        }
+    }
+    let product: usize = axes.iter().map(|(_, values)| values.len()).product();
+    let count = conditions.len();
+    let noun = if count == 1 {
+        "condition"
+    } else {
+        "conditions"
+    };
+    let shown: Vec<String> = axes
+        .iter()
+        .filter(|(axis, values)| {
+            !(values.len() == 1
+                && ((axis == "passive corners" && values[0] == "tt")
+                    || (axis == "supplies" && values[0] == "1×")))
+        })
+        .map(|(axis, values)| match axis.as_str() {
+            "temperatures" => values.join(", "),
+            "supplies" => format!("supply {}", values.join(", ")),
+            "corners" => values.join(", "),
+            other => format!("{other} {}", values.join(", ")),
+        })
+        .collect();
+    if product == count {
+        format!("{count} {noun}: {}", shown.join(" × "))
+    } else {
+        format!("{count} {noun}, a sum of products: {}", shown.join("; "))
+    }
+}
+
+#[cfg(test)]
+#[path = "fill_tests.rs"]
+mod tests;

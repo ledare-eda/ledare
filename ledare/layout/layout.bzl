@@ -1625,12 +1625,38 @@ def _layout_view_impl(ctx):
         mnemonic = mnemonic,
         progress_message = progress,
     )
-    providers = [
-        DefaultInfo(files = depset([html]), data_runfiles = ctx.runfiles(files = [html])),
-    ]
+
+    # The view alone, for a page that holds it (a spec view's "Layout"
+    # tab), in the `fragment` output group: an action of its own, which
+    # runs only where a build asks for it, and leaves the page's alone.
+    fragment = ctx.actions.declare_file(ctx.label.name + "_fragment.html")
+    ctx.actions.run(
+        executable = ctx.attr._layout_view[DefaultInfo].files_to_run,
+        arguments = [
+            arg
+            for arg in args
+            if not arg.startswith("--output=") and not arg.startswith("--summary=")
+        ] + [
+            "--fragment",
+            "--height=%d" % _FRAGMENT_HEIGHT,
+            "--output=" + fragment.path,
+        ],
+        inputs = inputs,
+        outputs = [fragment],
+        mnemonic = mnemonic + "Fragment",
+        progress_message = progress + " as a fragment",
+    )
+    groups = {"fragment": depset([fragment])}
     if summary != None:
-        providers.append(OutputGroupInfo(summary = depset([summary])))
-    return providers
+        groups["summary"] = depset([summary])
+    return [
+        DefaultInfo(files = depset([html]), data_runfiles = ctx.runfiles(files = [html])),
+        OutputGroupInfo(**groups),
+    ]
+
+# The height of a layout view's fragment, in CSS pixels, as a spec view's
+# "Layout" tab holds it.
+_FRAGMENT_HEIGHT = 480
 
 # Interactive layout view (`name_<pdk>_view` and `name_<pdk>_gds_view`,
 # docs/proposals/routing_view.md): one self-contained HTML page drawn on
@@ -1639,7 +1665,9 @@ def _layout_view_impl(ctx):
 # modes together with statements, devices, nets, and lowering choices (plus an
 # optional plain-text summary in the `summary` output group). With
 # `mask_only = True` (or on a block without routing IR), renders the Mask-only
-# GDS view with KLayout `.lyp` groups, Devices, and Nets. Tagged "manual" by
+# GDS view with KLayout `.lyp` groups, Devices, and Nets. Its `fragment`
+# output group holds the view alone, for a page that holds it, which a
+# block's spec views take of its `name_<pdk>_gds_view`. Tagged "manual" by
 # `_layout_targets`.
 layout_view = rule(
     implementation = _layout_view_impl,

@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load(":tool_files.bzl", "tool_files")
 
@@ -184,6 +185,92 @@ py_library(
     name = "rawfile",
     srcs = ["rawfile.py"],
     deps = ["@pypi//numpy"],
+)
+
+# ngspice's raw plots read in Rust, as rawfile.py reads them, for the tools
+# that show what a simulation saved (the spec views' curves). Never the
+# kernel's (//ledare/sim/solver): editing it reruns no solver action
+# (decisions/netlists_and_simulation.md, "ngspice's raw plots are read for
+# the tools by the crate `raw_plot` of ledare/sim, ...").
+rust_library(
+    name = "raw_plot",
+    srcs = ["raw_plot.rs"],
+    crate_name = "raw_plot",
+)
+
+rust_test(
+    name = "raw_plot_unit_test",
+    size = "small",
+    crate = ":raw_plot",
+)
+
+# The reader on malformed and edge inputs, through its public API: a crate
+# of its own, so that raw_plot.rs, which raw_plot_test runs ngspice to
+# check, stays as it is.
+rust_test(
+    name = "raw_plot_edge_test",
+    size = "small",
+    srcs = ["raw_plot_tests.rs"],
+    deps = [":raw_plot"],
+)
+
+# The operating point that every simulation keeps, read for the tools that
+# show it (the spec views' Schematic tab): its plot, its device listing and a
+# noise analysis's totals (op_point.rs; docs/simulations.md, "What every
+# simulation keeps of its operating point"). Never the kernel's.
+rust_library(
+    name = "op_point",
+    srcs = [
+        "op_point.rs",
+        "op_point_tests.rs",
+    ],
+    crate_name = "op_point",
+    deps = [":raw_plot"],
+)
+
+# A session's real outputs of the operating point, of the OTA's noise
+# fixture before layout, which the readers' tests and the spec view's join
+# read.
+filegroup(
+    name = "op_point_testdata",
+    testonly = True,
+    srcs = [
+        "testdata/ota_noise_0_0_noise.raw",
+        "testdata/ota_noise_0_devices.show",
+        "testdata/ota_noise_0_op.raw",
+    ],
+)
+
+# The readers on a session's real outputs, the OTA's noise fixture before
+# layout (testdata/ota_noise_0_*), and on hand-made ones.
+rust_test(
+    name = "op_point_test",
+    size = "small",
+    compile_data = [":op_point_testdata"],
+    crate = ":op_point",
+)
+
+# Prints a raw file's values, for raw_plot_test.
+rust_binary(
+    name = "raw_plot_dump",
+    testonly = True,
+    srcs = ["raw_plot_dump.rs"],
+    deps = [":raw_plot"],
+)
+
+# raw_plot and rawfile.py read ngspice's own plots alike, value for value.
+py_test(
+    name = "raw_plot_test",
+    size = "small",
+    srcs = ["raw_plot_test.py"],
+    data = [
+        ":raw_plot_dump",
+        "//tools/ngspice",
+    ],
+    deps = [
+        ":rawfile",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # Solver sessions' results that a sweep's variants share. Not the

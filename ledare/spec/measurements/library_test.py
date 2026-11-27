@@ -43,7 +43,8 @@ from __future__ import annotations
 
 import math
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
+from pathlib import Path
 
 import numpy as np
 from google.protobuf.message import Message
@@ -68,6 +69,7 @@ from ledare.spec.measurements.energy_per_cycle_pb2 import (
     EnergyPerCycleParameters,
     EnergyPerCycleResult,
 )
+from ledare.spec.measurements.figure_pb2 import Figure, Side
 from ledare.spec.measurements.gain_pb2 import GainFigures
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.loop_gain_pb2 import LoopGainParameters
@@ -296,14 +298,17 @@ def _refused(kind: str, parameters: Message, testbench: Block) -> str:
     return response.error
 
 
-def _answered(
+def _simulated(
     kind: str, instances: Mapping[str, Message], testbench: Block
-) -> dict[str, protocol_pb2.Response]:
-    """Each instance of type `kind`, by its id, on `testbench`: its
-    program planning their simulations in one run, the solver simulating
-    them and its program extracting their results in another, each run's
-    requests on the PDK, as the runner gives them; a plan that fails is its
-    response, which no extraction follows."""
+) -> tuple[
+    Path,
+    protocol_pb2.Fixture,
+    dict[str, protocol_pb2.Response],
+    dict[str, list[protocol_pb2.SimulationResult]],
+]:
+    """Each instance of type `kind`, by its id, on `testbench`, planned by
+    its program in one run and simulated by the solver: the program, the
+    fixture, each plan's response, and each planned one's results."""
     (condition,) = nominal.resolve(_PDK)
     fixture = fixture_proto(testbench)
     path = program(f"_main/ledare/spec/measurements/{kind}_program")
@@ -323,13 +328,9 @@ def _answered(
             ],
         ),
     ).responses
-    answered = {response.id: response for response in planned}
     ngspice, environment = _ngspice()
-    extractions = []
-    for response in planned:
-        if response.WhichOneof("outcome") != "planned":
-            continue
-        results: Sequence[protocol_pb2.SimulationResult] = [
+    results = {
+        response.id: [
             simulation_result(
                 simulation.session,
                 kernel.execute(
@@ -342,14 +343,30 @@ def _answered(
             )
             for simulation in response.planned.simulations
         ]
-        extractions.append(
-            protocol_pb2.Request(
-                id=response.id,
-                parameters=pack(instances[response.id]),
-                fixture="fixture",
-                extract=protocol_pb2.Extract(results=results),
-            )
+        for response in planned
+        if response.WhichOneof("outcome") == "planned"
+    }
+    return path, fixture, {response.id: response for response in planned}, results
+
+
+def _answered(
+    kind: str, instances: Mapping[str, Message], testbench: Block
+) -> dict[str, protocol_pb2.Response]:
+    """Each instance of type `kind`, by its id, on `testbench`: its
+    program planning their simulations in one run, the solver simulating
+    them and its program extracting their results in another, each run's
+    requests on the PDK, as the runner gives them; a plan that fails is its
+    response, which no extraction follows."""
+    path, fixture, answered, results = _simulated(kind, instances, testbench)
+    extractions = [
+        protocol_pb2.Request(
+            id=id,
+            parameters=pack(instances[id]),
+            fixture="fixture",
+            extract=protocol_pb2.Extract(results=found),
         )
+        for id, found in results.items()
+    ]
     if extractions:
         extracted = run(
             path,
@@ -363,6 +380,39 @@ def _answered(
     return answered
 
 
+def _shown(
+    kind: str, parameters: Message, testbench: Block
+) -> tuple[protocol_pb2.Packed, Figure]:
+    """An instance's result and the figure that its type shows of it: its
+    program planning, the solver simulating, its program extracting, and
+    showing what it extracted, as a spec view's actions call it."""
+    path, fixture, _, results = _simulated(kind, {"instance": parameters}, testbench)
+    found = results["instance"]
+
+    def answer(call: str, **given: Message) -> protocol_pb2.Response:
+        request = protocol_pb2.Request(
+            id="instance", parameters=pack(parameters), fixture="fixture"
+        )
+        if call == "extract":
+            request.extract.results.extend(found)
+        else:
+            request.show.results.extend(found)
+            request.show.result.CopyFrom(given["result"])
+        (response,) = run(
+            path,
+            protocol_pb2.Requests(
+                pdk=_PDK.descriptor, fixtures={"fixture": fixture}, requests=[request]
+            ),
+        ).responses
+        return response
+
+    extracted = answer("extract")
+    assert extracted.WhichOneof("outcome") == "result", extracted
+    shown = answer("show", result=extracted.result)
+    assert shown.WhichOneof("outcome") == "figure", shown
+    return extracted.result, shown.figure
+
+
 def _measured(kind: str, parameters: Message, testbench: Block) -> protocol_pb2.Packed:
     """The result of an instance of type `kind`, its program planning its
     simulations, the solver simulating them and its program extracting
@@ -370,6 +420,46 @@ def _measured(kind: str, parameters: Message, testbench: Block) -> protocol_pb2.
     extracted = _answered(kind, {"instance": parameters}, testbench)["instance"]
     assert extracted.WhichOneof("outcome") == "result", extracted
     return extracted.result
+
+
+def _step(settling_s: float) -> SwitchedCapacitorStepParameters:
+    return SwitchedCapacitorStepParameters(
+        source=Source(name="VSTEP"),
+        output=Net(name="out"),
+        swing=Quantity(value=_SWING, unit="V"),
+        settling_time=Quantity(value=settling_s, unit="s"),
+        tolerance=Quantity(value=_TOLERANCE, unit="V"),
+    )
+
+
+def _noise() -> OutputNoiseParameters:
+    return OutputNoiseParameters(
+        output=Net(name="out"),
+        source=Source(name="VIN"),
+        start=Quantity(value=1.0, unit="Hz"),
+        stop=Quantity(value=500.0, unit="Hz"),
+        per_decade=10,
+        spot=[Quantity(value=450.0, unit="Hz")],
+    )
+
+
+def _unplaced(
+    packed: protocol_pb2.Packed, result: type[Message], figure: Figure
+) -> list[str]:
+    """The singular quantities of a result, `packed` of the message
+    `result`, that `figure` places on no axis, by name."""
+    found = unpack(packed, result)
+    placed = {f.field for f in figure.fields}
+    descriptor = found.DESCRIPTOR
+    assert descriptor is not None
+    return sorted(
+        field.name
+        for field in descriptor.fields
+        if field.message_type is not None
+        and field.message_type.full_name == "ledare.Quantity"
+        and not field.is_repeated
+        and field.name not in placed
+    )
 
 
 def _response(*, stop_hz: float = 10e9) -> OpenLoopResponseParameters:
@@ -484,6 +574,84 @@ class LibraryTest(unittest.TestCase):
             )
         )
 
+    def test_open_loop_response_shows_where_it_reads_each_figure(self) -> None:
+        """The open-loop gain's markers are its result's three figures, each
+        placed on its axis: its DC gain at the lowest frequency, where it
+        crosses 0 dB, and its phase there above -180 degrees, as the loop
+        gain's figure places them (gain.py, `_bode`)."""
+        packed, shown = _shown(
+            "open_loop_response", _response(), _amplifier(closed=False)
+        )
+        found = unpack(packed, GainFigures)
+        self.assertTrue(shown.shared_x)
+        self.assertEqual(
+            [(p.y.label, p.y.unit, p.x.log) for p in shown.panels],
+            [("open-loop gain", "dB", True), ("phase above −180°", "deg", True)],
+        )
+        dc, unity = shown.panels[0].markers
+        (margin,) = shown.panels[1].markers
+        self.assertEqual(dc.field, "dc_gain")
+        self.assertEqual(dc.x, shown.panels[0].curves[0].x[0])
+        self.assertAlmostEqual(
+            dc.y, 20 * math.log10(value_in(found.dc_gain, "V/V")), places=9
+        )
+        crossing = value_in(found.unity_gain_frequency, "Hz")
+        self.assertEqual(
+            (unity.x, unity.y, unity.field), (crossing, 0.0, "unity_gain_frequency")
+        )
+        self.assertEqual(
+            (margin.x, margin.y, margin.field),
+            (crossing, value_in(found.phase_margin, "deg"), "phase_margin"),
+        )
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [
+                ("dc_gain", 0, Side.Y),
+                ("unity_gain_frequency", 0, Side.X),
+                ("phase_margin", 1, Side.Y),
+            ],
+        )
+        self.assertEqual(
+            [(r.axis, r.value, r.label) for r in shown.panels[0].references],
+            [(Side.Y, 0.0, "0 dB")],
+        )
+        self.assertIn("lowest frequency", shown.caption)
+        self.assertIn("crosses 0 dB", shown.caption)
+
+    def test_loop_gain_shows_its_crossing_and_its_phase_margin(self) -> None:
+        """The loop gain's markers are its result's figures: where it
+        crosses 0 dB, and its phase there above -180 degrees, on curves
+        that pass through them."""
+        packed, shown = _shown("loop_gain", _loop_gain(), _amplifier(closed=True))
+        found = unpack(packed, GainFigures)
+        crossing = value_in(found.unity_gain_frequency, "Hz")
+        margin = value_in(found.phase_margin, "deg")
+        dc, top = shown.panels[0].markers
+        (bottom,) = shown.panels[1].markers
+        self.assertEqual(dc.field, "dc_gain")
+        self.assertEqual(
+            (top.x, top.y, top.field), (crossing, 0.0, "unity_gain_frequency")
+        )
+        self.assertEqual(
+            (bottom.x, bottom.y, bottom.field), (crossing, margin, "phase_margin")
+        )
+        self.assertEqual(
+            [(r.axis, r.value, r.label) for r in shown.panels[0].references],
+            [(Side.Y, 0.0, "0 dB")],
+        )
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [
+                ("dc_gain", 0, Side.Y),
+                ("unity_gain_frequency", 0, Side.X),
+                ("phase_margin", 1, Side.Y),
+            ],
+        )
+        for panel, value in ((shown.panels[0], 0.0), (shown.panels[1], margin)):
+            curve = panel.curves[0]
+            at = float(np.interp(math.log10(crossing), np.log10(curve.x), curve.y))
+            self.assertAlmostEqual(at, value, places=6)
+
     def test_energy_per_cycle(self) -> None:
         """The pulse's charge while it is high, CP's, and over its whole
         cycle, none, as it takes CP's charge back to ground; the supply's
@@ -545,16 +713,7 @@ class LibraryTest(unittest.TestCase):
         (above), and its levels; the plate driven as parts.py's `vsource`
         makes a piecewise linear source; and a settling time that isn't
         positive the call's error."""
-
-        def step(settling_s: float) -> SwitchedCapacitorStepParameters:
-            return SwitchedCapacitorStepParameters(
-                source=Source(name="VSTEP"),
-                output=Net(name="out"),
-                swing=Quantity(value=_SWING, unit="V"),
-                settling_time=Quantity(value=settling_s, unit="s"),
-                tolerance=Quantity(value=_TOLERANCE, unit="V"),
-            )
-
+        step = _step
         answered = _answered(
             "switched_capacitor_step",
             {"step": step(_SETTLING_S), "none": step(0.0)},
@@ -594,6 +753,106 @@ class LibraryTest(unittest.TestCase):
                 ],
             ).template.voltage_source.value,
         )
+
+    def test_switched_capacitor_step_shows_each_step_where_it_settles_and_slews(
+        self,
+    ) -> None:
+        """Each step's output against the time since it, the level where it
+        ends and the tolerance's band about it, a marker at its settling
+        time, placed on the time axis, and the slope through the tenth that
+        its slew rate is read over, the rate the marker's value, placed on
+        no axis."""
+        packed, shown = _shown(
+            "switched_capacitor_step", _step(_SETTLING_S), _stepped()
+        )
+        found = unpack(packed, SwitchedCapacitorStepResult)
+        self.assertTrue(shown.shared_x)
+        up, down = shown.panels
+        for panel, word, level in (
+            (up, "rising", value_in(found.high, "V")),
+            (down, "falling", -_SWING),
+        ):
+            self.assertEqual((panel.x.unit, panel.y.unit), ("s", "V"))
+            output, slope = panel.curves
+            self.assertEqual((output.name, slope.name), ("output", "slope"))
+            self.assertEqual(output.x[0], 0.0)
+            ends, upper, lower = (r.value for r in panel.references)
+            self.assertAlmostEqual(ends, level, places=3)
+            self.assertAlmostEqual(upper - ends, _TOLERANCE, places=12)
+            self.assertAlmostEqual(ends - lower, _TOLERANCE, places=12)
+            settled, slew = panel.markers
+            self.assertEqual(settled.field, f"settling_{word}")
+            self.assertEqual(settled.x, value_in(getattr(found, settled.field), "s"))
+            self.assertAlmostEqual(
+                settled.y, float(np.interp(settled.x, output.x, output.y)), places=9
+            )
+            self.assertEqual(slew.field, f"slew_{word}")
+            self.assertFalse(settled.HasField("value"))
+            self.assertEqual(
+                (slew.value, slew.unit),
+                (value_in(getattr(found, slew.field), "V/s"), "V/s"),
+            )
+            # The slope runs from 10 to 90 % of the step at the slew rate,
+            # through the marker.
+            rate = abs((slope.y[1] - slope.y[0]) / (slope.x[1] - slope.x[0]))
+            self.assertAlmostEqual(rate / slew.value, 1.0, places=9)
+            self.assertAlmostEqual(abs(slope.y[1] - slope.y[0]) / _SWING, 0.8, places=2)
+            between = (slew.x - slope.x[0]) / (slope.x[1] - slope.x[0])
+            self.assertAlmostEqual(
+                slope.y[0] + between * (slope.y[1] - slope.y[0]), slew.y, places=9
+            )
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [
+                ("low", 0, Side.Y),
+                ("high", 0, Side.Y),
+                ("settling_rising", 0, Side.X),
+                ("settling_falling", 1, Side.X),
+            ],
+        )
+        self.assertIn("slew rate", shown.caption)
+
+    def test_each_figure_places_its_result_s_quantities_or_lists_why_not(
+        self,
+    ) -> None:
+        """The singular quantities of each type's result that its figure
+        places on no axis, so that a gap is a list here, not an accident: a
+        rate that is no position on a figure against time, which a marker
+        gives instead, and an input-referred noise, of which the figure
+        shows the output's. The OTA's own type is its package's
+        (blocks/ota/measurements/amplifier_swing_test.py)."""
+        cases: list[tuple[str, Message, Block, type[Message], list[str]]] = [
+            (
+                "open_loop_response",
+                _response(),
+                _amplifier(closed=False),
+                GainFigures,
+                [],
+            ),
+            ("loop_gain", _loop_gain(), _amplifier(closed=True), GainFigures, []),
+            (
+                "output_noise",
+                _noise(),
+                _low_pass(),
+                OutputNoiseResult,
+                ["input_noise"],
+            ),
+            (
+                "switched_capacitor_step",
+                _step(_SETTLING_S),
+                _stepped(),
+                SwitchedCapacitorStepResult,
+                ["slew_falling", "slew_rising"],
+            ),
+        ]
+        for kind, parameters, testbench, result, gaps in cases:
+            packed, shown = _shown(kind, parameters, testbench)
+            self.assertEqual(_unplaced(packed, result, shown), gaps, kind)
+            # A field that no axis has is a marker's value, where it has one.
+            valued = {
+                m.field for p in shown.panels for m in p.markers if m.HasField("value")
+            }
+            self.assertTrue(valued <= set(gaps), kind)
 
     def test_a_gain_that_never_falls_to_1(self) -> None:
         """Up to 1 MHz the gain stays above 1: its unity-gain frequency and
@@ -846,6 +1105,30 @@ class LibraryTest(unittest.TestCase):
             self.assertAlmostEqual(
                 value_in(out_q, "V/Hz^(1/2)") / thermal, 1.0, delta=1e-3
             )
+
+    def test_output_noise_shows_its_density_and_its_sum(self) -> None:
+        """The summed panel ends at the result's output_noise, which its
+        marker shows, and the spot densities are the result's."""
+        packed, shown = _shown("output_noise", _noise(), _low_pass())
+        found = unpack(packed, OutputNoiseResult)
+        density, summed = shown.panels
+        self.assertTrue(density.y.log and density.x.log)
+        self.assertEqual(density.y.unit, "V/Hz^(1/2)")
+        (spot,) = density.markers
+        self.assertEqual(
+            (spot.x, spot.y), (450.0, value_in(found.output_density[0], "V/Hz^(1/2)"))
+        )
+        (total,) = summed.markers
+        self.assertEqual(
+            (total.y, total.field), (value_in(found.output_noise, "V"), "output_noise")
+        )
+        curve = summed.curves[0]
+        self.assertEqual((curve.x[0], curve.y[0], curve.x[-1]), (1.0, 0.0, 500.0))
+        self.assertAlmostEqual(curve.y[-1] / total.y, 1.0, places=12)
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [("output_noise", 1, Side.Y)],
+        )
 
     def test_output_noise_power_law_integration_is_exact(self) -> None:
         """Piecewise power-law integration and spot lookup are exact for pure

@@ -5,7 +5,7 @@ use declarations_rust_proto::ledare::procedural::{
     self as procedural, Declarations, DeclaredIntent, Place, Span, declared_intent,
 };
 
-use super::{ABSENT_GROUP, NetRole, line_and_column, model};
+use super::{ABSENT_GROUP, NetRole, line_and_column, model, scene_model};
 use crate::testing::{TEXT, declarations, scene};
 
 #[test]
@@ -240,5 +240,37 @@ fn a_mark_takes_in_its_parts_text_room_on_every_side_and_a_passives() {
         marked("resistor", grid_box(8, 8, 10, 12), grid_box(10, 9, 14, 11)),
         [160.0, 160.0, 280.0, 240.0],
         "a passive's room"
+    );
+}
+
+#[test]
+fn a_scene_alone_has_its_parts_nets_and_anchors_and_no_intents() {
+    let alone = scene_model(&scene());
+    let parts: Vec<&str> = alone.parts.iter().map(|part| part.name.as_str()).collect();
+    let nets: Vec<&str> = alone.nets.iter().map(|net| net.name.as_str()).collect();
+    assert_eq!(parts, ["M1", "M2"]);
+    assert_eq!(nets, ["a", "vss", "x", "y"]);
+    assert!(alone.intents.is_empty() && alone.groups.is_empty());
+    assert!(alone.file_name.is_empty());
+    let at = |key: &str| {
+        let found: Vec<[f64; 2]> = alone
+            .anchors
+            .iter()
+            .filter(|(k, _)| k == key)
+            .map(|(_, at)| *at)
+            .collect();
+        assert_eq!(found.len(), 1, "{key} once");
+        found[0]
+    };
+    // A part at the middle of its box's top, a pin and a net at a pin.
+    let pitch = schematic_svg::GRID_PITCH;
+    assert_eq!(at("part:M1"), [9.5 * pitch, 8.0 * pitch]);
+    assert_eq!(at("pin:M2.g"), [0.0, 0.0]);
+    assert_eq!(at("net:x"), [0.0, 0.0]);
+    assert_eq!(
+        alone.anchors,
+        model(&scene(), &declarations(), TEXT, "pair.schi")
+            .unwrap()
+            .anchors
     );
 }

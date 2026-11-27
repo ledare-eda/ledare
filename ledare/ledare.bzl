@@ -13,7 +13,7 @@ load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "SCHEMATIC_KINDS", "generated_module", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions", "shared_module_problems")
 load("//ledare/signoff/table:parity.bzl", "signoff_table_parity_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
+load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load(":block_attributes.bzl", "children_problem", "processes_of")
@@ -1051,6 +1051,357 @@ _bench_render = rule(
         ),
     },
 )
+
+def _bench_view_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    data = info.spec_data
+    if not data:
+        fail("%s: %s has no spec of data, so it has no bench view" % (ctx.label, info.block))
+    circ = ctx.attr.circuit[_SchematicCircuitInfo]
+    scenes = ctx.attr.scenes[_BenchScenesInfo]
+
+    # Its requirements in binary, the merged ones that its spec checks read
+    # (`name_<pdk>_requirements.txtpb`), written by binary_proto's compiler
+    # (//tools/proto:binary_proto.py), as `binary_proto` runs it, with the
+    # block's code for the message's module, which a variant's macro can't
+    # name when BUILD files load: its module is the generated one of the
+    # file of its package's last part, as every block's is
+    # (`blocks.ota.OtaRequirements` of blocks/ota/ota.proto,
+    # `blocks.ota.ota_pb2`), which the compiler fails to import otherwise.
+    package, _, message = data.requirements_type.rpartition(".")
+    module = _FRAMEWORK_MESSAGES.get(
+        data.requirements_type,
+        "%s.%s_pb2" % (package, package.rpartition(".")[2]),
+    )
+    requirements_text = ctx.file.requirements
+    requirements = ctx.actions.declare_file(ctx.label.name + "_requirements.binpb")
+    ctx.actions.run(
+        executable = ctx.executable.requirements_compiler,
+        arguments = [
+            "--message=%s.%s" % (module, message),
+            "--source=" + requirements_text.short_path,
+            requirements_text.path,
+            requirements.path,
+        ],
+        inputs = [requirements_text],
+        outputs = [requirements],
+        mnemonic = "BinaryProto",
+        progress_message = "Compiling %{input}",
+    )
+    out = ctx.outputs
+    block = ctx.label.name.removesuffix(ctx.attr.suffix).removesuffix("_" + pdk)
+    checked = _view_checks(ctx)
+    args = [
+        "--bench=" + data.bench.path,
+        "--spec=" + data.spec.path,
+        "--bench-name=" + data.bench.short_path,
+        "--spec-name=" + data.spec.short_path,
+        "--descriptors=" + data.descriptors.path,
+        "--parameters-type=" + data.parameters_type,
+        "--requirements-type=" + data.requirements_type,
+    ] + ["--type=%s=%s" % (found.name, found.description.path) for found in data.types] + [
+        "--circuit=" + circ.circuit.path,
+        "--parameters=" + ctx.file.parameters_binary.path,
+        "--requirements=" + requirements.path,
+        "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+        "--scenes-dir=" + scenes.scenes_dir.path,
+        "--block=" + block,
+        "--pdk=" + pdk,
+        # The block's views' probe group, as its schematic view's, in which
+        # the fixtures' views tell and follow the page's selection.
+        "--probe-group=%s@%s" % (info.block, pdk),
+        "--output=" + out.html.path,
+        "--summary=" + out.summary.path,
+        "--data=" + out.data.path,
+    ] + checked.args
+
+    # The block's own drawn scene, of a `.schi` block, on which a spec
+    # view's line shows its calls' operating points.
+    scene = []
+    if circ.scene and checked.args:
+        scene = [circ.scene]
+        args.append("--block-scene=" + circ.scene.path)
+
+    # The layout's view alone, the `fragment` of its `name_<pdk>_gds_view`,
+    # which a line that reads the layout shows under its "Layout" tab.
+    layout = []
+    if getattr(ctx.attr, "layout_view", None):
+        layout = ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()
+        args += ["--layout=" + found.path for found in layout]
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._bench_view[DefaultInfo].files_to_run,
+        args = args,
+        inputs = [
+            data.bench,
+            data.spec,
+            data.descriptors,
+            circ.circuit,
+            ctx.file.parameters_binary,
+            requirements,
+            ctx.file.pdk_descriptor,
+            scenes.scenes_dir,
+        ] + [found.description for found in data.types] + checked.inputs + layout + scene,
+        outputs = [out.html, out.summary, out.data],
+        mnemonic = "LedareBenchView",
+        progress_message = "Writing the view of the bench and spec of %{label}",
+    )
+    return [
+        DefaultInfo(files = depset([out.html]), data_runfiles = ctx.runfiles(files = [out.html])),
+        OutputGroupInfo(summary = depset([out.summary]), data = depset([out.data])),
+    ]
+
+# The modules of the framework's own messages that a block's requirements
+# may be, which the blocks' naming of their files doesn't give.
+_FRAMEWORK_MESSAGES = {
+    "ledare.NoRequirements": "ledare.parameters_pb2",
+}
+
+def _view_checks(ctx):
+    """The flags and inputs of the spec checks whose results a view shows.
+
+    Each check's reports, its shards' textprotos, compiled to binary by
+    binary_proto's compiler of `ledare.SpecReport` (`_report_compiler`), as
+    `binary_proto` runs it, its pool's extractions, `RunnerPoolInfo`'s
+    `extracted`, after layout its `block_under_test`, and its pool's last
+    plan and results, `SimulationsInfo`'s:
+    `schematic`'s, before layout, and `postlayout`'s, after it, where the
+    rule names them.
+    """
+    args = []
+    inputs = []
+    for check in ("schematic", "postlayout"):
+        report = getattr(ctx.attr, check + "_report", None)
+        pool = getattr(ctx.attr, check + "_simulations", None)
+        if not report:
+            continue
+        for index, text in enumerate(report[DefaultInfo].files.to_list()):
+            binary = ctx.actions.declare_file("%s_%s_report_%d.binpb" % (ctx.label.name, check, index))
+            ctx.actions.run(
+                executable = ctx.executable._report_compiler,
+                arguments = [
+                    "--message=ledare.spec.spec_report_pb2.SpecReport",
+                    "--source=" + text.short_path,
+                    text.path,
+                    binary.path,
+                ],
+                inputs = [text],
+                outputs = [binary],
+                mnemonic = "BinaryProto",
+                progress_message = "Compiling %{input}",
+            )
+            args.append("--report=%s=%s" % (check, binary.path))
+            inputs.append(binary)
+        extracted = pool[RunnerPoolInfo].extracted
+        args.append("--calls=%s=%s" % (check, extracted.path))
+        inputs.append(extracted)
+
+        # After layout, the block under test as the pool placed it, whose
+        # places name each extracted card's schematic device, which the
+        # view joins its operating points by.
+        if check == "postlayout":
+            dut = pool[RunnerPoolInfo].block_under_test
+            args.append("--block-under-test=%s=%s" % (check, dut.path))
+            inputs.append(dut)
+
+        # The pool's last plan and its stages' results with the PDK's
+        # models, of which the view draws its calls' curves; the view's own
+        # inputs alone, which no check's action reads.
+        simulations = pool[SimulationsInfo]
+        args.append("--plan=%s=%s" % (check, simulations.manifest.path))
+        inputs.append(simulations.manifest)
+
+        # Its first round's requests, each type's, which record the
+        # condition that each call ran at, its measurement's own where it
+        # sets one, which the view names its operating points by.
+        for requests in pool[RunnerPoolInfo].first.values():
+            args.append("--first=%s=%s" % (check, requests.path))
+            inputs.append(requests)
+        for results in simulations.results:
+            args.append("--results=%s=%s" % (check, results.path))
+            inputs.append(results)
+        for figures in _view_figures(ctx, check, pool):
+            args.append("--figures=%s=%s" % (check, figures.path))
+            inputs.append(figures)
+    return struct(args = args, inputs = inputs)
+
+def _view_figures(ctx, check, pool):
+    """The figures that the types that show give of a check's calls.
+
+    The view's own actions, which no check runs: figure_requests writes
+    each type's show calls from the pool's last plan, its first round's
+    calls, its results and its extractions, as the runner's `extract`
+    reads them, an empty file of a type that doesn't show; and each type's
+    program answers its own, which the answering tool doesn't start of an
+    empty file (decisions/specs.md, "A measurement type shows the figure
+    that it judges, ...").
+
+    Returns:
+      The Files of the types' responses.
+    """
+    data = ctx.attr.block[LedareBlockInfo].spec_data
+    runner = pool[RunnerPoolInfo]
+    simulations = pool[SimulationsInfo]
+    prefix = "%s_%s_figures/" % (ctx.label.name, check)
+    requests = {
+        found.name: ctx.actions.declare_file(prefix + found.name + "_requests.binpb")
+        for found in data.types
+    }
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._figure_requests[DefaultInfo].files_to_run,
+        args = [
+            "--plan=" + simulations.manifest.path,
+            "--block=" + runner.block_under_test.path,
+            "--extracted=" + runner.extracted.path,
+        ] + ["--first=%s=%s" % (name, file.path) for name, file in runner.first.items()] + [
+            "--results=" + found.path
+            for found in simulations.results
+        ] + [
+            "--mismatch-results=" + found.path
+            for found in simulations.mismatch_results
+        ] + [
+            "--type=%s=%s" % (found.name, found.description.path)
+            for found in data.types
+        ] + ["--requests=%s=%s" % (name, file.path) for name, file in requests.items()],
+        inputs = [simulations.manifest, runner.block_under_test, runner.extracted] +
+                 runner.first.values() + simulations.results + simulations.mismatch_results +
+                 [found.description for found in data.types],
+        outputs = requests.values(),
+        mnemonic = "LedareFigureRequests",
+        progress_message = "Writing the show calls of %{label}",
+    )
+    answered = []
+    for found in data.types:
+        responses = ctx.actions.declare_file(prefix + found.name + "_responses.binpb")
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._answer[DefaultInfo].files_to_run,
+            args = [
+                found.program.executable.path,
+                "--requests=" + requests[found.name].path,
+                "--responses=" + responses.path,
+            ],
+            inputs = [requests[found.name]],
+            outputs = [responses],
+            tools = [found.program],
+            mnemonic = "LedareMeasurementShow",
+            progress_message = "Showing %s for %%{label}" % found.name,
+        )
+        answered.append(responses)
+    return answered
+
+# A block's bench and spec as a page (`name_<pdk>_bench_view`, manual;
+# ledare/view/spec): `<name>_<pdk>_bench_view.html`, and in its output groups
+# its plain-text summary (`summary`) and its content in binary (`data`). Of
+# what a spec check reads, its bench, spec, descriptors and types'
+# descriptions, beside the block's circuit from its schematic, its parameters
+# in binary and its requirements, compiled to binary by binary_proto's
+# compiler, the PDK's descriptor and the fixtures' checked pictures: no
+# layout, no simulation and no check (decisions/specs.md, "A
+# block's bench and spec are shown by `<block>_<pdk>_bench_view`, ...").
+_VIEW_ATTRS = {
+    "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    "circuit": attr.label(mandatory = True, providers = [_SchematicCircuitInfo]),
+    "data": attr.output(mandatory = True),
+    "html": attr.output(mandatory = True),
+    "parameters_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+    "pdk": attr.string(mandatory = True),
+    "pdk_descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+    # The block's built requirements on the process, which its spec checks
+    # read, `name_<pdk>_requirements`, and binary_proto's compiler with the
+    # block's code, `name_requirements_compiler`.
+    "requirements": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
+    "requirements_compiler": attr.label(mandatory = True, executable = True, cfg = "exec"),
+    "scenes": attr.label(mandatory = True, providers = [_BenchScenesInfo]),
+    # What the target's name ends with after the process, which the view's
+    # block is named without.
+    "suffix": attr.string(mandatory = True),
+    "summary": attr.output(mandatory = True),
+    "_bench_view": attr.label(
+        default = "//ledare/view/spec:bench_view",
+        executable = True,
+        cfg = "exec",
+    ),
+}
+
+_bench_view = rule(
+    implementation = _bench_view_impl,
+    attrs = _VIEW_ATTRS,
+)
+
+# A block's spec check's results as a page (`name_<pdk>_spec_view`, the
+# check after layout beside the one before it, and
+# `name_<pdk>_prelayout_spec_view`, the check before layout alone; of a block
+# without a layout `name_<pdk>_spec_view` is an alias of its
+# `name_<pdk>_prelayout_spec_view`, the same page built once, so that every
+# block with a spec has both names; manual and testonly, as the checks'
+# reports are): the bench view's content
+# with each check's results, of its reports (`name_<pdk>_report`,
+# `name_<pdk>_postlayout_report`) and its pool's extractions
+# (`RunnerPoolInfo`), and nothing else of the check.
+_spec_view = rule(
+    implementation = _bench_view_impl,
+    attrs = _VIEW_ATTRS | {
+        # The layout's view of a block with a layout, its
+        # `name_<pdk>_gds_view`, whose fragment the page holds.
+        "layout_view": attr.label(),
+        "postlayout_report": attr.label(),
+        "postlayout_simulations": attr.label(providers = [RunnerPoolInfo, SimulationsInfo]),
+        "schematic_report": attr.label(mandatory = True),
+        "schematic_simulations": attr.label(mandatory = True, providers = [RunnerPoolInfo, SimulationsInfo]),
+        # The answering tool, which runs a type's program on a file of its
+        # calls, and the writer of a check's show calls.
+        "_answer": attr.label(
+            default = "//ledare/spec/runner:answer",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_figure_requests": attr.label(
+            default = "//ledare/view/spec:figure_requests",
+            executable = True,
+            cfg = "exec",
+        ),
+        # binary_proto's compiler of a spec check's report.
+        "_report_compiler": attr.label(
+            default = "//ledare/view/spec:report_compiler",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _view_attributes(name, block, pdk, kind):
+    """The attributes of a spec view of `name` on `pdk` beside its checks'.
+
+    Args:
+      name: The block's or variant's name.
+      block: Its `name` (`name_library`).
+      pdk: The process.
+      kind: "prelayout_spec_view" or "spec_view", what the target's and its
+        files' names end with.
+
+    Returns:
+      A dict of the rule's attributes, its tags and visibility too.
+    """
+    prefix = name + "_" + pdk
+    return dict(
+        block = block,
+        circuit = ":" + prefix + "_schematic_circuit",
+        data = prefix + "_" + kind + ".binpb",
+        html = prefix + "_" + kind + ".html",
+        parameters_binary = ":" + prefix + "_parameters_binary",
+        pdk = pdk,
+        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        requirements = ":" + prefix + "_requirements",
+        requirements_compiler = ":" + name + "_requirements_compiler",
+        scenes = ":" + prefix + "_bench_scenes",
+        summary = prefix + "_" + kind + "_summary.txt",
+        tags = ["manual"],
+        testonly = True,
+    )
 
 def _bench_scenes_test_impl(ctx):
     dirs = [target[_BenchScenesInfo].scenes_dir for target in ctx.attr.scenes]
@@ -6507,8 +6858,35 @@ def _block_checks(
                 tags = ["manual"],
                 visibility = visibility,
             )
+            _bench_view(
+                name = name + "_" + pdk + "_bench_view",
+                block = block,
+                circuit = ":" + name + "_" + pdk + "_schematic_circuit",
+                data = name + "_" + pdk + "_bench_view.binpb",
+                html = name + "_" + pdk + "_bench_view.html",
+                parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
+                pdk = pdk,
+                pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+                requirements = ":" + name + "_" + pdk + "_requirements",
+                requirements_compiler = ":" + name + "_requirements_compiler",
+                scenes = ":" + name + "_" + pdk + "_bench_scenes",
+                suffix = "_bench_view",
+                summary = name + "_" + pdk + "_bench_view_summary.txt",
+                tags = ["manual"],
+                visibility = visibility,
+            )
 
     if spec:
+        # binary_proto's compiler of the block's requirements, for its bench
+        # views, with the block's code, which carries their message's module.
+        py_binary(
+            name = name + "_requirements_compiler",
+            srcs = ["//tools/proto:binary_proto.py"],
+            main = "//tools/proto:binary_proto.py",
+            tags = ["manual"],
+            visibility = ["//visibility:private"],
+            deps = [schematic, "//ledare:parameters_py_pb2", "//tools/python:protobuf"],
+        )
         _bench_scenes_test(
             name = name + "_bench_scenes_test",
             size = "small",
@@ -6578,6 +6956,25 @@ def _block_checks(
                 process_libraries = process_libraries,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
+
+            # Its results before layout as a page, beside its bench and spec;
+            # of a block without a layout, its `_spec_view` too, which has no
+            # results after layout to show beside them.
+            _spec_view(
+                name = name + "_" + pdk + "_prelayout_spec_view",
+                schematic_report = ":%s_%s_report" % (name, pdk),
+                schematic_simulations = ":%s_%s_simulations" % (name, pdk),
+                suffix = "_prelayout_spec_view",
+                layout_view = ":%s_%s_gds_view" % (name, pdk) if layout else None,
+                **_view_attributes(name, block, pdk, "prelayout_spec_view")
+            )
+            if not layout:
+                native.alias(
+                    name = name + "_" + pdk + "_spec_view",
+                    actual = ":%s_%s_prelayout_spec_view" % (name, pdk),
+                    tags = ["manual"],
+                    testonly = True,
+                )
             programs.append(":%s_%s_block_under_test" % (name, pdk))
             planners.append(":%s_%s_block_under_test" % (name, pdk))
         if not layout:
@@ -6651,6 +7048,19 @@ def _block_checks(
                 process_libraries = process_libraries,
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
+
+            # Its results after layout beside those before it, as a page: the
+            # spec view that a block with a layout is read by.
+            _spec_view(
+                name = name + "_" + pdk + "_spec_view",
+                postlayout_report = ":%s_%s_postlayout_report" % (name, pdk),
+                postlayout_simulations = ":%s_%s_postlayout_simulations" % (name, pdk),
+                schematic_report = ":%s_%s_report" % (name, pdk),
+                schematic_simulations = ":%s_%s_simulations" % (name, pdk),
+                suffix = "_spec_view",
+                layout_view = ":%s_%s_gds_view" % (name, pdk),
+                **_view_attributes(name, block, pdk, "spec_view")
+            )
             programs.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
             planners.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
 

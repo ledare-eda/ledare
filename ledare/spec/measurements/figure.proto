@@ -1,0 +1,93 @@
+// What a measurement type shows of one call (measurement_type.py, `show`):
+// the figure that it judges, as it reads its result from its simulations'
+// results, which the spec views draw (ledare/view/spec,
+// decisions/specs.md, "A measurement type shows the figure that it judges,
+// ..."). It is the type's to state: its curves, where it reads each field
+// of its result, and in a sentence how; the view adds what the spec asks,
+// a line's limit on a field that the figure places on an axis.
+//
+// Values are in their axis's unit, a unit of the quantities' library
+// (ledare/quantity), "Hz", "dB", "deg", "V/Hz^(1/2)": a figure's numbers
+// are many, so its axis states their unit once, as a result's repeated
+// figures are doubles (proposals/done/measurements.md).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+message Figure {
+  // Its panels, top to bottom.
+  repeated Panel panels = 1;
+  // Whether its panels share the last panel's x axis, which alone is
+  // labelled.
+  bool shared_x = 2;
+  // How the result is read from it, one sentence in plain words:
+  // "unity_gain_frequency is where the loop gain crosses 0 dB."
+  string caption = 3;
+  // Where fields of the result lie, by which the view draws a line's limit
+  // on a field that it judges bare.
+  repeated FieldPlace fields = 4;
+}
+
+message Axis {
+  // What it measures, "frequency", "loop gain".
+  string label = 1;
+  // A unit of the quantities' library, "Hz", "dB", "V".
+  string unit = 2;
+  bool log = 3;
+}
+
+message Panel {
+  Axis x = 1;
+  Axis y = 2;
+  repeated Curve curves = 3;
+  repeated Marker markers = 4;
+  repeated Reference references = 5;
+}
+
+// A named curve, its points in its panel's axes' units.
+message Curve {
+  string name = 1;
+  repeated double x = 2;
+  repeated double y = 3;
+}
+
+// A point of the figure with a short label, "unity gain".
+message Marker {
+  double x = 1;
+  double y = 2;
+  string label = 3;
+  // The result's field whose value it shows, "unity_gain_frequency", which
+  // the view writes in its own number format; empty where it shows none.
+  string field = 4;
+  // That field's value, in `unit`, where it is no position on the panel's
+  // axes, as a slew rate on a figure of an output against time; the view
+  // writes it in its own number format, and draws no limit of it.
+  optional double value = 5;
+  string unit = 6;
+}
+
+// A value of an axis drawn across its panel, "0 dB", "half the peak gain".
+message Reference {
+  Side axis = 1;
+  double value = 2;
+  string label = 3;
+}
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  // A value of the x axis, a vertical line.
+  X = 1;
+  // A value of the y axis, a horizontal line.
+  Y = 2;
+}
+
+// A field of the result as a position on an axis: its value, converted to
+// the axis's unit, is a value of that axis of that panel.
+message FieldPlace {
+  // Its name in the result, "high".
+  string field = 1;
+  // Its panel's index.
+  uint32 panel = 2;
+  Side axis = 3;
+}
