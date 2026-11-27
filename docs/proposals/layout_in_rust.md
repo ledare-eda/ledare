@@ -775,17 +775,18 @@ These depend on no other step, start at once, and run beside Part A.
    child block of one rectangle, as the normal command run whole alone, the
    snapshots among its flags too: an instance placed twice, unowned or not
    placed; a paired subcell among other cells; the flatten's instance named
-   twice; a subcell placing a child of nothing drawn; and the Drawing's placed
-   subcell, which refuses after the cells are written. Four decisions hold for
-   it: it draws into the cells file's message, buffa's `Geometry`
-   (layout_library.md, "The drawing program draws into the cells file's message,
-   ...", 6b-1's); its records are buffa's, as protobuf writes them
-   deterministically, and a child's cells are written back as read, but for one
-   where the library's merge changes a shape's source (step 2's `cell_records`);
-   the cells drawn elsewhere are read and written on `gds/`, as gdstk held them
-   (step 2's, done); and it writes the drawn circuit as data, a `.binpb`, whose
-   SPICE an action of its own writes by ledare/sim's `spice_writer.subcircuits`,
-   so that one writer of SPICE remains, which 6d records here and in step 7.
+   twice; a subcell placing a child of nothing drawn; and, through a callee's
+   cells that place a subcell's cell, the Drawing's placed subcell, which
+   refuses after the cells are written. Four decisions hold for it: it draws
+   into the cells file's message, buffa's `Geometry` (layout_library.md, "The
+   drawing program draws into the cells file's message, ...", 6b-1's); its
+   records are buffa's, as protobuf writes them deterministically, and a child's
+   cells are written back as read, but for one where the library's merge changes
+   a shape's source (step 2's `cell_records`); the cells drawn elsewhere are
+   read and written on `gds/`, as gdstk held them (step 2's, done); and it
+   writes the drawn circuit as data, a `.binpb`, whose SPICE an action of its
+   own writes by ledare/sim's `spice_writer.subcircuits`, so that one writer of
+   SPICE remains, which 6d records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over
@@ -802,10 +803,14 @@ These depend on no other step, start at once, and run beside Part A.
    which the layout rule writes, and each subcell's, which its level's template
    writes beside its drawing (`_written_line`), each word that names an input
    read where the test's runfiles hold it; all 217 agree, over `//blocks/...`,
-   `//ledare/...` and `//framework_tests/...`. 7b, the build's action, after the
-   follow-up of a child's top flagged a subcell's (below), in an MR of its own;
-   7c-1, `child_cells.Drawer`, the sweep and the tools; 7c-2, the tests that
-   draw in their process.
+   `//ledare/...` and `//framework_tests/...`. Then, done, a child's cells that
+   hold a subcell's cell refused where both programs read them, as the Python's
+   flatten took a child's flagged top for a subcell of the layout's own, and the
+   two handed the lowering different requests (!1353's review;
+   layout_library.md, "A placed block's cell is the one that its own layout
+   drew, ..."). 7b, the build's action, in an MR of its own; 7c-1,
+   `child_cells.Drawer`, the sweep and the tools; 7c-2, the tests that draw in
+   their process.
 
 8. **Delete** the Python drivers (diagram.py's drawing, stick_layout.py,
    script_layout.py, lowered.py), the conversions that only they called, and the
@@ -1413,11 +1418,6 @@ What the port found that its gates leave as they are, as each step's outputs are
 base's: a change of what a block draws, or a worst case that base shares. Each
 is an MR of its own, at the point that it names.
 
-- **A child's top cell flagged a subcell's,** before step 7's swap: the drawing
-  program and the Python then hand the lowering different requests (a net `y`
-  against `mid`), as base did (!1353's review). Only a corrupted child's cells
-  file holds it, as no build writes a child's top a subcell's; the swap's MR
-  settles which refusal both give, with the case as a test.
 - **The end pads' room read as G13 reads it,** after step 8, when one program
   draws, so that the layouts that it moves move once. Neither the via rooms nor
   G13's end pads are a step of this port, both being Rust already. The room that

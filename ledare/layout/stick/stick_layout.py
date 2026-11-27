@@ -190,7 +190,11 @@ def children_of(arguments: Sequence[str]) -> ChildCells:
     "<target>|<path>", the child's target and the binary Library that its
     own layout action drew: each given by its module alone
     (`ChildCell.of_library`), from "<target>'s layout", as a row of cells
-    finds it. A ValueError for an argument of no target or no path."""
+    finds it. A ValueError for an argument of no target or no path, and for
+    cells that hold a subcell's cell: a child's own layout flattens its
+    subcells, so that no child's cells hold one, and the layout would take
+    the cell for a subcell of its own (layout.py's `_flattened`), naming its
+    nets as its placer's."""
     found: list[ChildCell] = []
     for argument in arguments:
         target, bar, path = argument.partition("|")
@@ -199,12 +203,19 @@ def children_of(arguments: Sequence[str]) -> ChildCells:
                 f"--child-cells={argument}: give a child's target and its cells, "
                 "<target>|<path>"
             )
-        found.append(
-            ChildCell.of_library(
-                cell_pb2.Library.FromString(Path(path).read_bytes()),
-                f"{target}'s layout",
+        library = cell_pb2.Library.FromString(Path(path).read_bytes())
+        held = [
+            c.name
+            for c in library.cells
+            if c.HasField("geometry") and c.geometry.subcell
+        ]
+        if held:
+            raise ValueError(
+                f"--child-cells={argument}: its cells hold a subcell's cell, "
+                f"{', '.join(held)}, which a child's own layout flattens: give the cells "
+                "that the child's layout drew"
             )
-        )
+        found.append(ChildCell.of_library(library, f"{target}'s layout"))
     return ChildCells(found)
 
 

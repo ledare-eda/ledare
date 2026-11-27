@@ -1908,72 +1908,74 @@ and by the rows' placement alike (rows/messages.rs, `cells_of`): two different
 Libraries of one are refused when a row places it, naming both sources in the
 layout, as a layout holds one cell of a name ("A module has one layout within a
 hierarchy."), and a Library of a module that no row places, once or twice, is
-never read. So the request that the layout sends, of the Libraries of the
-modules that its rows place, and `place_rows`', of every child's, place the rows
-byte for byte alike, as the draw step's check of the two needs; no block's
-layout is a Python parent since the last was ported to a diagram
-(proposals/done/stick_hierarchy.md, step 9). A parent's layout code imports no
-child's layout module. The build gives a parent's layout action the cells that
-its children's own layout actions drew (`--child-cells`,
-ledare/layout/generate.py), and a diagram's parent's rows' step and drawing
-(routing.md, "A block's stick diagram is drawn by a chain of build actions,
-..."): a block's `name_<pdk>_gds`, which is what its package gives others of its
-layout and fails to build for a block that no other may use, returns its cells
-too (`LedareCellsInfo`); its `name_cells`, which every block has, gathers them
-on each of its processes, none without a layout; and the parent's `name` depends
-on its children's `name_cells`, so that its LedareBlockInfo gives them, by the
-child's field (`children`, `cells`), to its layout action and its variants', its
-profiler and its picture's explain. A dependency between targets builds nothing:
-only an action that reads the cells builds the child's layout. In a parent's own
-checks, every cell of another block's code is one that a block's own tests
-check, of a module at a child's parameters, whose `name_<pdk>_gds` those tests
-check: the children test holds the schematic's modules to the children's
-parameters (schematics.md, "A parent names its children's targets, ..."), and
-the matching test fails for a cell placed that no block's own test checks
-(verification.md, "A cell placed that another block's code made ..."). Only
-tools and tests need cells that no target draws: a sweep of the parent varies a
-child's fields, and a test draws a block at other sizes (`buffer_layout_test`).
-They are no block code, so they draw the children first, in their process, with
-the children's own layout generators, and give the parent their cells as data,
-as the build does (`child_cells.drawn`): a sweep and a golden test that draws a
-layout in its process (`layout_golden_test`) are given the layouts of the
-children that the block's target declares, by their fields, and theirs in turn
-(`--child-layout`), and draw each block that a layout places with its child's
-target's layout, at the parameters that the schematic gave it: a child drawn
-from its stick diagram by the framework's steps, run in the tool's process, as
-its own actions run them (routing.md, "A tool that draws a diagram block at
-parameters that no target declares runs the same steps in its process, ...").
-Which layout draws a child is its target's, so they don't take any layout of a
-block that the parent depends on: two such layouts lay out one schematic
-generator where a block has a variant with another layout, as the low-offset OTA
-is the OTA's; where two children's targets do, the child whose field holds the
-block's parameters draws it. A parent's matching action reads the cells that
-blocks' own tests check as data too: those that its children's layout actions
-drew, at any depth, which its layout action placed, from the children in its
-LedareBlockInfo (`_tested_cells`; verification.md, "A cell placed that another
-block's code made ..."), never drawing a child again. So a child's lowering
-solves once, in its own action, however many ancestors place it; drawn in each
-ancestor's matching action, as it was at first, a diagram child's solve ran once
-more for each. On 2026-11-18, it cut the DAC comparator's layout action from 3.9
-s to 0.6 s on gf180mcuD, and 1.4 s to 0.3 s on sky130A, as the action no longer
-drew the StrongARM's cell, its lowering's solves included, nor the arrays'; and
-its cells, GDS, Drawing and netlists stayed byte for byte the same. *Rejected:*
-the parent's process drawing each child with the child's layout generator, as it
-did (every layout action of a parent drew its children again, their routing's
-solves included, and a grandparent its children's children too, once per
-ancestor; and a child drawn by a chain of build actions, as a stick diagram is,
-or a parent whose layout runs sandboxed with nothing but Ledare, has no
-generator to call); reading the child's GDS (its shapes have no nets, which
-every shape of Ledare's cells has); depending on the children's
-`name_<pdk>_layout` targets (private to their packages, and a block that no
-other may use would give its layout all the same); depending on the children's
-`name_<pdk>_gds` targets directly (a child without a layout, or without one of
-the parent's processes, has none, and Bazel's "no such target" came before the
-parameters' reason, so every block has a `name_cells` that gathers them, empty
-without a layout); carrying a block's cells in its own LedareBlockInfo (its
-`name` would depend on its own layout, which depends on its `name`); for a row
-of cells, finding a cell by the generator and the parameters, as
-`ChildCells.cell` does (a diagram parent's blocks have none); refusing two
+never looked up nor held to another: the drawing decodes every Library given
+where it reads it, and checks it there for a subcell's cell alone (below), the
+lookup and the check of two waiting for a row to place the module. So the
+request that the layout sends, of the Libraries of the modules that its rows
+place, and `place_rows`', of every child's, place the rows byte for byte alike,
+as the draw step's check of the two needs; no block's layout is a Python parent
+since the last was ported to a diagram (proposals/done/stick_hierarchy.md, step
+9). A parent's layout code imports no child's layout module. The build gives a
+parent's layout action the cells that its children's own layout actions drew
+(`--child-cells`, ledare/layout/generate.py), and a diagram's parent's rows'
+step and drawing (routing.md, "A block's stick diagram is drawn by a chain of
+build actions, ..."): a block's `name_<pdk>_gds`, which is what its package
+gives others of its layout and fails to build for a block that no other may use,
+returns its cells too (`LedareCellsInfo`); its `name_cells`, which every block
+has, gathers them on each of its processes, none without a layout; and the
+parent's `name` depends on its children's `name_cells`, so that its
+LedareBlockInfo gives them, by the child's field (`children`, `cells`), to its
+layout action and its variants', its profiler and its picture's explain. A
+dependency between targets builds nothing: only an action that reads the cells
+builds the child's layout. In a parent's own checks, every cell of another
+block's code is one that a block's own tests check, of a module at a child's
+parameters, whose `name_<pdk>_gds` those tests check: the children test holds
+the schematic's modules to the children's parameters (schematics.md, "A parent
+names its children's targets, ..."), and the matching test fails for a cell
+placed that no block's own test checks (verification.md, "A cell placed that
+another block's code made ..."). Only tools and tests need cells that no target
+draws: a sweep of the parent varies a child's fields, and a test draws a block
+at other sizes (`buffer_layout_test`). They are no block code, so they draw the
+children first, in their process, with the children's own layout generators, and
+give the parent their cells as data, as the build does (`child_cells.drawn`): a
+sweep and a golden test that draws a layout in its process
+(`layout_golden_test`) are given the layouts of the children that the block's
+target declares, by their fields, and theirs in turn (`--child-layout`), and
+draw each block that a layout places with its child's target's layout, at the
+parameters that the schematic gave it: a child drawn from its stick diagram by
+the framework's steps, run in the tool's process, as its own actions run them
+(routing.md, "A tool that draws a diagram block at parameters that no target
+declares runs the same steps in its process, ..."). Which layout draws a child
+is its target's, so they don't take any layout of a block that the parent
+depends on: two such layouts lay out one schematic generator where a block has a
+variant with another layout, as the low-offset OTA is the OTA's; where two
+children's targets do, the child whose field holds the block's parameters draws
+it. A parent's matching action reads the cells that blocks' own tests check as
+data too: those that its children's layout actions drew, at any depth, which its
+layout action placed, from the children in its LedareBlockInfo (`_tested_cells`;
+verification.md, "A cell placed that another block's code made ..."), never
+drawing a child again. So a child's lowering solves once, in its own action,
+however many ancestors place it; drawn in each ancestor's matching action, as it
+was at first, a diagram child's solve ran once more for each. On 2026-11-18, it
+cut the DAC comparator's layout action from 3.9 s to 0.6 s on gf180mcuD, and 1.4
+s to 0.3 s on sky130A, as the action no longer drew the StrongARM's cell, its
+lowering's solves included, nor the arrays'; and its cells, GDS, Drawing and
+netlists stayed byte for byte the same. *Rejected:* the parent's process drawing
+each child with the child's layout generator, as it did (every layout action of
+a parent drew its children again, their routing's solves included, and a
+grandparent its children's children too, once per ancestor; and a child drawn by
+a chain of build actions, as a stick diagram is, or a parent whose layout runs
+sandboxed with nothing but Ledare, has no generator to call); reading the
+child's GDS (its shapes have no nets, which every shape of Ledare's cells has);
+depending on the children's `name_<pdk>_layout` targets (private to their
+packages, and a block that no other may use would give its layout all the same);
+depending on the children's `name_<pdk>_gds` targets directly (a child without a
+layout, or without one of the parent's processes, has none, and Bazel's "no such
+target" came before the parameters' reason, so every block has a `name_cells`
+that gathers them, empty without a layout); carrying a block's cells in its own
+LedareBlockInfo (its `name` would depend on its own layout, which depends on its
+`name`); for a row of cells, finding a cell by the generator and the parameters,
+as `ChildCells.cell` does (a diagram parent's blocks have none); refusing two
 Libraries of one module when they are given, rather than when a row of cells
 looks one up (a parent's children given at two sets of parameters that make one
 module, as buffer_layout_test gives a second stage at the first's widths with a
@@ -1981,6 +1983,13 @@ well tap, would be refused before its layout ran, where `finish`'s check of the
 hierarchy refuses the cells that it placed, as that test pins; and `place_rows`,
 given every child's, would refuse what the layout, given those that its rows
 place, places).
+
+A child's Library that holds a subcell's cell is refused where it is read
+(`children_of`, stick_layout.py's and the drawing program's alike): a child's
+own layout flattens its subcells, so that only a corrupted file holds one, and
+the layout would take the cell for a subcell of its own (layout.py's
+`_flattened`), naming its nets as its placer's. *Rejected:* refusing only a
+flagged top (a flagged cell within would be left to the rows and the drawing).
 
 **A layout generator caches a cell by its parameters and the `Pdk` object that
 drew it, not the PDK's name, so that a copy of a descriptor is a PDK of its

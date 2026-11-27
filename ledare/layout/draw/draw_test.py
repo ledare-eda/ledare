@@ -1402,6 +1402,25 @@ class DrawTest(unittest.TestCase):
         child.write_bytes(library.SerializeToString())
         child_arg = f"//test:unit|{child}"
         given: list[str] = []
+        # Of the Drawing's case, the child's cells that place a subcell's cell
+        # are no child's, which the reading refuses, but a callee's, `inner`,
+        # whose own drawing would have flattened it: the subcell's own
+        # drawing calls it, and places what it placed.
+        callees: list[str] = []
+        if kind == "drawing":
+            inner_part = self.work / "inner.part"
+            inner_part.write_bytes(
+                part_pb2.Part(name="inner", instances=["X1"]).SerializeToString()
+            )
+            inner = cell_pb2.Library(top="top/inner", pdk="sky130A")
+            inner.cells.extend(library.cells)
+            inner_top = inner.cells.add(name=inner.top).geometry
+            inner_top.subcell = True
+            inner_top.placements.add(name="X1", cell="unit")
+            inner_cells = self.work / "inner.cells"
+            inner_cells.write_bytes(inner.SerializeToString())
+            callees.append(f"--callee={inner_part}|{inner_cells}")
+            given += callees
         subcells = {
             "flatten": ("held", "other"),
             "paired": ("held",),
@@ -1432,8 +1451,9 @@ class DrawTest(unittest.TestCase):
             ]
         current = None
         if kind in ("unowned", "unplaced", "drawing"):
-            owned = {"unplaced": ["X1", "X2"], "drawing": ["X1"]}.get(kind, [])
-            current = part_pb2.Part(name="active", instances=owned)
+            owned = {"unplaced": ["X1", "X2"]}.get(kind, [])
+            called = ["inner"] if kind == "drawing" else []
+            current = part_pb2.Part(name="active", instances=owned, subcells=called)
             part_path = self.work / "active.part"
             part_path.write_bytes(current.SerializeToString())
             given.append(f"--part={part_path}")
@@ -1443,7 +1463,7 @@ class DrawTest(unittest.TestCase):
             "unowned": ["X1"],
             "unplaced": ["X2"],
             "flatten": ["held other"],
-            "drawing": ["X1"],
+            "drawing": ["inner"],
             "empty child": ["held"],
         }[kind]
         declared = native.declarations(
@@ -1459,17 +1479,18 @@ class DrawTest(unittest.TestCase):
                 f"--drawn={self.work / 'out_drawn.binpb'}",
                 f"--lowered-rows={self.work / 'out_lowered_rows.binpb'}",
             ]
-        argv = self.line(
-            *given, f"--child-cells={child_arg}", *snapshots, block=current is None
-        )
+        children_given = [] if kind == "drawing" else [f"--child-cells={child_arg}"]
+        argv = self.line(*given, *children_given, *snapshots, block=current is None)
         if kind not in ("paired", "empty child"):
             # The rows as the build's own step places them, which the two
             # place again and hold to.
-            children = stick_layout.children_of([child_arg])
+            children = stick_layout.children_of(
+                [] if kind == "drawing" else [child_arg]
+            )
             placed_subcells = (
                 diagram.subcells(self.work / "parts", self.work / "subcell_cells")
                 if subcells
-                else ()
+                else diagram.callees([c.removeprefix("--callee=") for c in callees])
             )
             parameters = diagram.parameters_of(
                 self.work / "descriptors.binpb",
@@ -3466,6 +3487,59 @@ class LoweringTest(unittest.TestCase):
         expected, found = self.changed(argv, wide, at=-1)
         self.assertEqual(draw_compare.differences(expected, found), [])
         self.assertEqual(expected.status, 0, expected)
+
+    def test_a_childs_cells_that_hold_a_subcells_cell_are_refused_alike(self) -> None:
+        # The DAC, half's cells holding a cell flagged a subcell's, which no
+        # child's layout writes, as a child's own layout flattens its
+        # subcells: its top, or a cell `leaf` that its unflagged top places
+        # (Sol's review of !1368). Each refused alike as the children's
+        # cells are read, and as the normal command run whole, writing no
+        # file. Before, the two handed the lowering different requests, the
+        # Python taking the cell for a subcell of the layout's own and
+        # naming its nets as its placer's, `top` for `topp` (!1353's review;
+        # the proposal's follow-ups).
+        argv, _ = self.dac_line()
+        cells = self.work / "half.cells"
+        original = cells.read_bytes()
+        for kind, flagged in (("top", "half"), ("placed", "leaf")):
+            with self.subTest(kind):
+                library = cell_pb2.Library.FromString(original)
+                top = next(c for c in library.cells if c.name == library.top)
+                if kind == "top":
+                    top.geometry.subcell = True
+                else:
+                    leaf = library.cells.add(name="leaf").geometry
+                    leaf.shapes.add().CopyFrom(top.geometry.shapes[0])
+                    leaf.subcell = True
+                    top.geometry.placements.add(name="Xleaf", cell="leaf")
+                cells.write_bytes(library.SerializeToString())
+                expected = draw_compare.python(argv)
+                found = draw_compare.rust(_runfile("DRAW"), argv, self.work)
+                self.assertEqual(draw_compare.differences(expected, found), [])
+                self.assertEqual(expected.status, 1, expected)
+                self.assertIn(
+                    b"its cells hold a subcell's cell, "
+                    + flagged.encode()
+                    + b", which a child's own layout flattens",
+                    expected.stderr,
+                )
+                runs: dict[bytes, draw_compare.Ran] = {}
+                into = Path(tempfile.mkdtemp(dir=self.work))
+                expected, python = draw_compare.python_written(
+                    argv, runs, into / "python"
+                )
+                found, rust = draw_compare.rust_written(
+                    _runfile("DRAW"), argv, self.work, runs, into / "program"
+                )
+                self.assertEqual(
+                    draw_compare.written_differences(
+                        expected, found, python, rust, argv
+                    ),
+                    [],
+                )
+                self.assertEqual(expected.status, 1, expected)
+                self.assertEqual([f for f in python if python[f] is not None], [])
+                self.assertEqual([f for f in rust if rust[f] is not None], [])
 
     def test_a_pass_through_of_no_contact_is_refused_alike(self) -> None:
         # The DAC's pass-through of a contact that no row has: refused after
