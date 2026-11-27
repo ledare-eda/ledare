@@ -3290,6 +3290,8 @@ _CHECK_ROWS = [
             "//ledare/signoff/symmetry:operating_point",
             "//ledare/signoff/symmetry:read",
             "//ledare/signoff/symmetry:symmetry_program",
+            "//ledare/signoff/symmetry:symmetry_readings",
+            "//ledare/signoff/symmetry:symmetry_report_py_pb2",
             "//ledare/spec:preparation",
             "//ledare/pdk:" + pdk,
             "//ledare/pdk:" + pdk + "_signoff",

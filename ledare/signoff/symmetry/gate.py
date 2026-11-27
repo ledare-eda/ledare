@@ -1,16 +1,19 @@
-"""The symmetry check's gate (proposals/layout_in_rust.md, step 16h): holds
-`signoff_symmetry`'s comparison of the pairs and of the matched groups
-(gate.rs, run as a process) to mirror.py's `compare`, `symmetric` and
-`compare_groups`, at the readings' calibration, on every block's readings
-and circuit: every name, count, unit and order the same, each figure that
-is exact the same bits (a capacitance, the calibration's figures, a
-group's limit), each solved figure (a resistance, a drop, a share) within
-the tolerance of the largest of its unit (16h-2's, 1e-7), and the same
-mismatches and shortfalls; and states each comparison's least margin, the
-one nearest its limit as a fraction of the limit, of every comparison and
-of those of solved figures, and every one within the tolerance of its
-limit, the sum of its solved figures' tolerances, which a solver's
-rounding could decide (Decided 8).
+"""The symmetry groups' gate (proposals/layout_in_rust.md, steps 16h and
+16j): holds `signoff_symmetry`'s comparison of the matched groups (gate.rs,
+run as a process), the check's, to mirror.py's `compare_groups`, the
+symmetry planner's (Decided 16), and the crate's `symmetric` to
+mirror.py's, which the readings' program asks before the report's does, at
+the readings' calibration, on every block's readings and circuit: every
+name, count, unit and order the same, each figure that is exact the same
+bits (the calibration's figures, a coupling's capacitances, a group's
+limit), each solved figure (a drop, a share) within the tolerance of the
+largest of its unit (16h-2's, 1e-7), and the same shortfalls; and states
+the member comparisons' least margin, the one nearest its limit as a
+fraction of the limit, of every comparison and of those of solved figures,
+and every one within the tolerance of its limit, the sum of its solved
+figures' tolerances, which a solver's rounding could decide (Decided 8).
+Its half of the pairs went with mirror.py's `compare` (16j), whose tests run
+the check's program; 16j's groups' MR replaces the rest with a test.
 A tool run by hand, whose comparison of the lines gate_test.py tests; its
 invocation, from the repository's root:
 
@@ -34,7 +37,6 @@ import re
 import struct
 import subprocess
 import sys
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,14 +47,9 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import eda
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.symmetry import mirror, symmetry_readings
-from ledare.signoff.symmetry.symmetry_readings_pb2 import SymmetryReadings
 
 # A solved value's tolerance, of the largest of its unit (16h-2's).
 TOLERANCE = 1e-7
-
-# The pairs' units whose figures are solved, a network's resistances; a
-# capacitance is exact (parasitics.py's sums).
-SOLVED_PAIRS = {"ohm"}
 
 # The member comparisons' units, as gate.rs writes them (hex), whose values
 # are solved, a drop's potentials and a passive's share of its voltage;
@@ -104,11 +101,6 @@ class Tally:
     alike: int = 0
     differ: list[str] = field(default_factory=list)
     symmetric: int = 0
-    comparisons: int = 0
-    mismatched: int = 0
-    python: float = 0.0
-    rust: float = 0.0
-    pairs: Margin = field(default_factory=Margin)
     groups: Margin = field(default_factory=Margin)
     group_count: int = 0
     member_comparisons: int = 0
@@ -168,48 +160,20 @@ def raised(error: BaseException) -> str:
     return f"{kind.__module__}.{kind.__qualname__}"
 
 
-def python_lines(block: Block, cells: dict[str, str]) -> tuple[list[str], float]:
-    """mirror.py's answers, as gate.rs writes its own, and their time."""
-    readings = SymmetryReadings.FromString(block.readings.read_bytes())
+def figure(value: float) -> str:
+    return "~" + bits(value)
+
+
+def python_lines(block: Block, cells: dict[str, str]) -> list[str]:
+    """mirror.py's `symmetric`, and its `compare_groups` at the readings'
+    calibration, as the report reads it, in gate.rs's lines."""
+    readings = symmetry_readings.SymmetryReadings.read(block.readings)
     package = circuit_pb2.Package.FromString(block.circuit.read_bytes())
-    spice = symmetry_readings.SymmetryReadings(readings).spice
     lines: list[str] = []
     try:
         lines.append(f"SYMMETRIC {str(mirror.symmetric(package)).lower()}")
     except Exception as error:  # noqa: BLE001 - every error is an answer
         lines.append(f"SYMMETRIC ERR {raised(error)} {hexed(str(error))}")
-    start = time.perf_counter()
-    try:
-        found = mirror.compare(spice, package, cells)
-    except Exception as error:  # noqa: BLE001 - every error is an answer
-        lines.append(f"ERR {raised(error)} {hexed(str(error))}")
-        return lines, time.perf_counter() - start
-    spent = time.perf_counter() - start
-    lines.append(f"COUNT {found.compared}")
-    lines.append("UNMIRRORED " + " ".join(hexed(n) for n in found.unmirrored))
-    for c in found.comparisons:
-        lines.append(
-            f"C {hexed(c.quantity)} {hexed(c.mirror)} {c.unit} "
-            f"{bits(c.value)} {bits(c.mirror_value)} {bits(c.limit)}"
-        )
-    for m in found.mismatches:
-        lines.append(
-            f"M {hexed(m.quantity)} {hexed(m.mirror)} {m.unit} "
-            f"{bits(m.value)} {bits(m.mirror_value)}"
-        )
-    return lines, spent
-
-
-def figure(value: float) -> str:
-    return "~" + bits(value)
-
-
-def python_groups(block: Block, cells: dict[str, str]) -> list[str]:
-    """mirror.py's `compare_groups`, at the readings' calibration, as the
-    report reads it, in gate.rs's lines."""
-    readings = symmetry_readings.SymmetryReadings.read(block.readings)
-    package = circuit_pb2.Package.FromString(block.circuit.read_bytes())
-    lines: list[str] = []
     try:
         found = mirror.compare_groups(
             readings.spice,
@@ -220,7 +184,7 @@ def python_groups(block: Block, cells: dict[str, str]) -> list[str]:
             units=readings.units,
         )
     except Exception as error:  # noqa: BLE001 - every error is an answer
-        return [f"ERR {raised(error)} {hexed(str(error))}"]
+        return [*lines, f"ERR {raised(error)} {hexed(str(error))}"]
     for group in found:
         lines.append(
             f"G {hexed(group.group)} {hexed(group.level)} {hexed(group.not_checked)}"
@@ -317,15 +281,11 @@ def group_margins(name: str, expected: Sequence[str], tally: Tally) -> None:
     tally.group_count += sum(line.startswith("G ") for line in expected)
 
 
-def rust_lines(
-    program: str, block: Block, cells: dict[str, str], mode: str = "compare"
-) -> tuple[list[str], float]:
-    """gate.rs's answers, and their time, its process's start among it."""
-    start = time.perf_counter()
+def rust_lines(program: str, block: Block, cells: dict[str, str]) -> list[str]:
+    """gate.rs's answers."""
     done = subprocess.run(
         [
             program,
-            mode,
             str(block.readings),
             str(block.circuit),
             *(f"{k}={v}" for k, v in cells.items()),
@@ -334,71 +294,16 @@ def rust_lines(
         text=True,
         check=True,
     )
-    return done.stdout.splitlines(), time.perf_counter() - start
-
-
-def largest(lines: Sequence[str]) -> dict[str, float]:
-    """The largest magnitude of each unit's values among `lines`'
-    comparisons and mismatches."""
-    found: dict[str, float] = {}
-    for line in lines:
-        words = line.split(" ")
-        if words[0] in ("C", "M"):
-            for word in words[4:6]:
-                found[words[3]] = max(found.get(words[3], 0.0), abs(unbits(word)))
-    return found
+    return done.stdout.splitlines()
 
 
 def alike(expected: Sequence[str], got: Sequence[str], tally: Tally) -> str:
     """Why `got`, Rust's lines, aren't `expected`, Python's; "" where they
-    are alike: the same lines but each value within the tolerance of the
-    largest of its unit."""
-    if len(expected) != len(got):
-        return f"{len(expected)} lines, Rust {len(got)}"
-    scale = largest(expected)
-    for a, b in zip(expected, got, strict=True):
-        if a == b:
-            continue
-        wa, wb = a.split(" "), b.split(" ")
-        if wa[0] not in ("C", "M") or wa[:4] != wb[:4] or len(wa) != len(wb):
-            return f"Python {a[:200]}; Rust {b[:200]}"
-        for x, y in zip(wa[4:], wb[4:], strict=True):
-            if x == y:
-                continue
-            p, r = unbits(x), unbits(y)
-            if wa[3] not in SOLVED_PAIRS:
-                return f"an exact figure differs, Python {p!r}, Rust {r!r}: {a[:120]}"
-            unit = scale.get(wa[3], 0.0)
-            if not within(p, r, TOLERANCE * unit):
-                return f"{wa[3]}: Python {p!r}, Rust {r!r}, the largest {unit!r}"
-            if unit and not math.isnan(p):
-                tally.worst[wa[3]] = max(tally.worst.get(wa[3], 0.0), abs(p - r) / unit)
-    return ""
-
-
-def margins(name: str, expected: Sequence[str], tally: Tally) -> None:
-    """The least margin of `expected`'s comparisons of the pairs, and those
-    within the tolerance of their limits: of a resistance, its two values'
-    and its limit's, which is the relative tolerance of the larger."""
-    scale = largest(expected)
-    for line in expected:
-        words = line.split(" ")
-        if words[0] != "C":
-            continue
-        value, other, limit = (unbits(w) for w in words[4:7])
-        quantity = (
-            f"{name}: {unhexed(words[1])} ({words[3]}), "
-            f"{abs(value - other)!r} against {limit!r}"
-        )
-        solved = words[3] in SOLVED_PAIRS
-        _, relative = mirror.RESISTANCE_TOLERANCE
-        tally.pairs.add(
-            quantity,
-            abs(abs(value - other) - limit),
-            limit,
-            solved,
-            (2 + relative) * TOLERANCE * scale.get(words[3], 0.0) if solved else 0.0,
-        )
+    are alike: the same `SYMMETRIC` line, then the groups' lines alike
+    (`groups_alike`)."""
+    if expected[:1] != got[:1]:
+        return f"Python {expected[:1]}; Rust {got[:1]}"
+    return groups_alike(expected[1:], got[1:], tally)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -418,27 +323,18 @@ def main(argv: Sequence[str]) -> int:
     found = blocks(args.actions, args.execroot)
     for block in found:
         cells = eda.extracted_cells(pdk_lib.load(block.pdk))
-        expected, python = python_lines(block, cells)
-        got, rust = rust_lines(program, block, cells)
-        tally.python += python
-        tally.rust += rust
+        expected = python_lines(block, cells)
+        got = rust_lines(program, block, cells)
         tally.symmetric += "SYMMETRIC true" in expected
-        tally.comparisons += sum(line.startswith("C ") for line in expected)
-        tally.mismatched += any(line.startswith("M ") for line in expected)
-        margins(block.readings.name, expected, tally)
+        group_margins(block.readings.name, expected[1:], tally)
         why = alike(expected, got, tally)
-        grouped = python_groups(block, cells)
-        group_margins(block.readings.name, grouped, tally)
-        rust_grouped, _ = rust_lines(program, block, cells, "groups")
-        why = why or groups_alike(grouped, rust_grouped, tally)
         if why:
             tally.differ.append(f"{block.readings.name}: {why}")
         else:
             tally.alike += 1
     print(
         f"{len(found)} readings: {tally.alike} alike, {len(tally.differ)} differ; "
-        f"{tally.symmetric} symmetric, {tally.comparisons} comparisons, "
-        f"{tally.mismatched} with mismatches"
+        f"{tally.symmetric} symmetric"
     )
     for why in tally.differ:
         print("  differ:", why)
@@ -447,21 +343,15 @@ def main(argv: Sequence[str]) -> int:
         f"comparisons, {tally.shortfalls} shortfalls"
     )
     print(f"worst, of the largest of a unit: {tally.worst}")
-    for label, margin in (("pairs", tally.pairs), ("groups", tally.groups)):
-        print(
-            f"{label}' least margin: {margin.least:.3g} of its limit, {margin.nearest}"
-        )
-        print(
-            f"{label}' least margin of solved figures: {margin.solved:.3g} of its "
-            f"limit, {margin.nearest_solved}"
-        )
-        print(
-            f"{label} within the tolerance of their limits: {len(margin.near)}",
-            margin.near[:20],
-        )
+    margin = tally.groups
+    print(f"groups' least margin: {margin.least:.3g} of its limit, {margin.nearest}")
     print(
-        f"compare: Python {tally.python:.2f} s, Rust {tally.rust:.2f} s "
-        "(its processes' starts among it)"
+        f"groups' least margin of solved figures: {margin.solved:.3g} of its "
+        f"limit, {margin.nearest_solved}"
+    )
+    print(
+        f"groups within the tolerance of their limits: {len(margin.near)}",
+        margin.near[:20],
     )
     return 1 if tally.differ else 0
 

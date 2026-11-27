@@ -1,21 +1,16 @@
-//! The Rust side of the symmetry check's gate (gate.py): `signoff_symmetry`'s
+//! The Rust side of the symmetry groups' gate (gate.py): `signoff_symmetry`'s
 //! answers for one block's readings and circuit, a line each, every string
 //! hex and every figure by its bits, for gate.py to hold to mirror.py's.
 //!
-//!     gate_rust compare <readings> <circuit> [<extracted cell>=<cell> ...]
-//!     gate_rust groups <readings> <circuit> [<extracted cell>=<cell> ...]
+//!     gate_rust <readings> <circuit> [<extracted cell>=<cell> ...]
 //!
-//! Prints `SYMMETRIC <true|false>` or `SYMMETRIC ERR <class> <words>`; then
-//! `COUNT <n>`, `UNMIRRORED <net>...`, a `C <quantity> <mirror> <unit>
-//! <value> <mirror value> <limit>` line per comparison and an `M <quantity>
-//! <mirror> <unit> <value> <mirror value>` line per mismatch, in their
-//! order, or `ERR <class> <words>`. Of `groups`, at the readings'
-//! calibration: a `G <group> <level> <why not checked>` line per group, an
-//! `R <rule> <why not checked> <covered> ~<finger current> ~<unit sigma>
-//! ~<unit spread> <resting> <passive>` line per rule, and an `MC <net>
-//! <member> <other> <unit> ~<value> ~<other value> ~<limit>` line per member
-//! comparison, in their order, or `ERR <class> <words>`; a `~` marks a
-//! figure's bits.
+//! Prints `SYMMETRIC <true|false>` or `SYMMETRIC ERR <class> <words>`; then,
+//! at the readings' calibration, a `G <group> <level> <why not checked>`
+//! line per group, an `R <rule> <why not checked> <covered> ~<finger
+//! current> ~<unit sigma> ~<unit spread> <resting> <passive>` line per rule,
+//! and an `MC <net> <member> <other> <unit> ~<value> ~<other value>
+//! ~<limit>` line per member comparison, in their order, or `ERR <class>
+//! <words>`; a `~` marks a figure's bits.
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -43,63 +38,23 @@ fn decoded<M: Message + Default>(path: &str) -> Result<M, String> {
         .map_err(|error| format!("{path}: {error}"))
 }
 
-/// The lines of `compare` and `symmetric` for the readings at `readings`
-/// and the circuit at `circuit`, `cells` the PDK's extracted cells.
-fn compared(readings: &str, circuit: &str, cells: &[String]) -> Result<Vec<String>, String> {
-    let readings: SymmetryReadings = decoded(readings)?;
-    let package: Package = decoded(circuit)?;
-    let cells = cells_of(cells)?;
-    let netlist = readings.netlist.as_option().cloned().unwrap_or_default();
-    let read = cards::cards(&netlist);
-    let mut lines = Vec::new();
-    lines.push(match compare::symmetric(&package) {
-        Ok(symmetric) => format!("SYMMETRIC {symmetric}"),
-        Err(e) => format!("SYMMETRIC ERR {} {}", e.class, hex(&e.words)),
-    });
-    match compare::compare(&read, &package, &cells) {
-        Ok(found) => {
-            lines.push(format!("COUNT {}", found.compared));
-            let unmirrored: Vec<String> = found.unmirrored.iter().map(|n| hex(n)).collect();
-            lines.push(format!("UNMIRRORED {}", unmirrored.join(" ")));
-            for c in &found.comparisons {
-                lines.push(format!(
-                    "C {} {} {} {:016x} {:016x} {:016x}",
-                    hex(&c.quantity),
-                    hex(&c.mirror),
-                    c.unit,
-                    c.value.to_bits(),
-                    c.mirror_value.to_bits(),
-                    c.limit.to_bits()
-                ));
-            }
-            for m in &found.mismatches {
-                lines.push(format!(
-                    "M {} {} {} {:016x} {:016x}",
-                    hex(&m.quantity),
-                    hex(&m.mirror),
-                    m.unit,
-                    m.value.to_bits(),
-                    m.mirror_value.to_bits()
-                ));
-            }
-        }
-        Err(e) => lines.push(format!("ERR {} {}", e.class, hex(&e.words))),
-    }
-    Ok(lines)
-}
-
-/// The lines of `compare_groups` for the readings at `readings` and the
-/// circuit at `circuit`, at the readings' calibration.
-fn grouped(readings: &str, circuit: &str, cells: &[String]) -> Result<Vec<String>, String> {
+/// The lines of `symmetric` and `compare_groups` for the readings at
+/// `readings` and the circuit at `circuit`, `cells` the PDK's extracted
+/// cells, at the readings' calibration.
+fn answered(readings: &str, circuit: &str, cells: &[String]) -> Result<Vec<String>, String> {
     let readings: SymmetryReadings = decoded(readings)?;
     let package: Package = decoded(circuit)?;
     let cells = cells_of(cells)?;
     let netlist = readings.netlist.as_option().cloned().unwrap_or_default();
     let read = cards::cards(&netlist);
     let bits = |value: f64| format!("~{:016x}", value.to_bits());
+    let mut lines = Vec::new();
+    lines.push(match compare::symmetric(&package) {
+        Ok(symmetric) => format!("SYMMETRIC {symmetric}"),
+        Err(e) => format!("SYMMETRIC ERR {} {}", e.class, hex(&e.words)),
+    });
     let found = calibration::calibrated(&readings)
         .and_then(|calibrated| groups::compare_groups(&read, &package, &cells, &calibrated));
-    let mut lines = Vec::new();
     match found {
         Ok(found) => {
             for group in &found {
@@ -156,16 +111,9 @@ fn cells_of(cells: &[String]) -> Result<HashMap<String, String>, String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let found = match args.as_slice() {
-        [mode, readings, circuit, cells @ ..] if mode == "compare" => {
-            compared(readings, circuit, cells)
-        }
-        [mode, readings, circuit, cells @ ..] if mode == "groups" => {
-            grouped(readings, circuit, cells)
-        }
+        [readings, circuit, cells @ ..] => answered(readings, circuit, cells),
         _ => {
-            eprintln!(
-                "usage: gate_rust compare <readings> <circuit> [<extracted cell>=<cell> ...]"
-            );
+            eprintln!("usage: gate_rust <readings> <circuit> [<extracted cell>=<cell> ...]");
             return ExitCode::from(2);
         }
     };

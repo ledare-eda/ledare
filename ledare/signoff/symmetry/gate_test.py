@@ -1,7 +1,8 @@
-"""The symmetry check's gate's comparison of Python's lines with Rust's
-(gate.py): an exact figure the same bits, NaNs among them; a solved one
-within its tolerance, never a NaN of one alone; and each solved
-comparison's margin counted, whatever its unit's scale."""
+"""The symmetry groups' gate's comparison of Python's lines with Rust's
+(gate.py): the `SYMMETRIC` line the same; an exact figure the same bits,
+NaNs among them; a solved one within its tolerance, never a NaN of one
+alone; and each solved comparison's margin counted, whatever its unit's
+scale."""
 
 from __future__ import annotations
 
@@ -26,11 +27,6 @@ def nan(payload: int) -> str:
 def member(unit: str, value: str, other: str, limit: str) -> str:
     """A member comparison's line, its figures' bits given."""
     return f"MC 6e 4d31 4d32 {unit} ~{value} ~{other} ~{limit}"
-
-
-def pair(unit: str, value: str, mirror: str, limit: str) -> str:
-    """A pairs' comparison's line, its figures' bits given."""
-    return f"C 71 6d {unit} {value} {mirror} {limit}"
 
 
 class GroupsTest(unittest.TestCase):
@@ -85,41 +81,26 @@ class GroupsTest(unittest.TestCase):
         self.assertAlmostEqual(tally.groups.least, 0.5)
 
 
-class PairsTest(unittest.TestCase):
-    def differs(self, expected: str, got: str) -> bool:
-        return gate.alike([expected], [got], gate.Tally()) != ""
-
-    def test_a_resistance_is_within_its_tolerance_and_a_capacitance_exact(
-        self,
-    ) -> None:
-        one = bits(1.0)
-        python = pair("ohm", one, one, bits(1.02))
-        self.assertFalse(
-            self.differs(python, pair("ohm", bits(1.0 + 1e-9), one, bits(1.02)))
+class SymmetricTest(unittest.TestCase):
+    def test_the_symmetric_line_is_the_same(self) -> None:
+        line = member(V, bits(1e-3), bits(2e-3), bits(1e-3))
+        self.assertEqual(
+            gate.alike(
+                ["SYMMETRIC true", line], ["SYMMETRIC true", line], gate.Tally()
+            ),
+            "",
         )
-        self.assertTrue(self.differs(python, pair("ohm", nan(1), one, bits(1.02))))
-        self.assertTrue(self.differs(python, pair("ohm", bits(1.1), one, bits(1.02))))
-        self.assertFalse(
-            self.differs(
-                pair("ohm", nan(1), one, bits(1.02)),
-                pair("ohm", nan(2), one, bits(1.02)),
-            )
+        for got in ("SYMMETRIC false", "SYMMETRIC ERR ValueError 78"):
+            with self.subTest(got=got):
+                self.assertNotEqual(
+                    gate.alike(["SYMMETRIC true", line], [got, line], gate.Tally()), ""
+                )
+        # The groups' lines after it are held as `groups_alike` holds them.
+        far = member(V, bits(1.1e-3), bits(2e-3), bits(1e-3))
+        self.assertNotEqual(
+            gate.alike(["SYMMETRIC true", line], ["SYMMETRIC true", far], gate.Tally()),
+            "",
         )
-        capacitance = pair("fF", one, one, bits(0.02))
-        self.assertTrue(
-            self.differs(
-                capacitance,
-                pair("fF", bits(math.nextafter(1.0, 2.0)), one, bits(0.02)),
-            )
-        )
-
-    def test_a_resistance_s_margin_counts_as_solved(self) -> None:
-        tally = gate.Tally()
-        gate.margins("b", [pair("ohm", bits(1.0), bits(1.5), bits(1.0))], tally)
-        self.assertEqual(tally.pairs.solved, 0.5)
-        tally = gate.Tally()
-        gate.margins("b", [pair("fF", bits(1.0), bits(1.5), bits(1.0))], tally)
-        self.assertTrue(math.isinf(tally.pairs.solved))
 
 
 if __name__ == "__main__":

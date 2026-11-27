@@ -10,8 +10,8 @@ its layout mirrors to match them, as a five-transistor OTA's input pair and
 load; they map the nets that have a mirror image when they are pairs
 (`symmetry.partial`): the OTA's inputs, but not its load's drains.
 `ParasiticSymmetry` separately requests C and/or R equality, optionally scoped
-to named nets. `compare` checks only those explicit electrical intents
-through the structural map:
+to named nets. The pairs' comparison, the check's crate's (compare.rs), checks
+only those explicit electrical intents through the structural map:
 
 * each net's capacitance to every other net (and to the substrate) must be
   that of its mirror image to the other's mirror image;
@@ -35,7 +35,8 @@ a current mirror that the layout mirrors to match it, whose diode is on one
 side.
 
 Magic's extraction of a symmetric layout is not exactly symmetric, so values
-may differ by the tolerances below. In the StrongARM's first layout,
+may differ by the capacitances' tolerance below and the resistances' in
+compare.rs. In the StrongARM's first layout,
 capacitances differed by at most 0.6 % (GF180MCU) and 1.1 % (SKY130), and
 resistances by 2 % (0.65 ohms on the tail, GF180MCU) and 1.3 % (19 of 1500
 ohms on vdd, SKY130).
@@ -134,47 +135,6 @@ from ledare.signoff.symmetry.mirror_rules import COUPLING, DROPS, RULES, group_n
 # A value matches its mirror image's if they differ by at most the absolute
 # tolerance plus the relative tolerance of the larger.
 CAPACITANCE_TOLERANCE = (0.01, 0.01)  # fF, relative
-RESISTANCE_TOLERANCE = (1.0, 0.02)  # ohms, relative
-
-
-@dataclass(frozen=True)
-class Mismatch:
-    """A parasitic of the layout that differs from its mirror image's."""
-
-    quantity: str
-    mirror: str
-    value: float
-    mirror_value: float
-    unit: str
-
-
-@dataclass(frozen=True)
-class Compared:
-    """A parasitic of the layout compared with its mirror image's, and the
-    most by which the two may differ: the absolute tolerance plus the
-    relative tolerance of the larger."""
-
-    quantity: str
-    mirror: str
-    value: float
-    mirror_value: float
-    unit: str
-    limit: float
-
-
-@dataclass(frozen=True)
-class Comparison:
-    """How many parasitics were compared with their mirror images', those
-    that differ, and the nets that the mirrored pairs give no mirror image,
-    which weren't compared through them; and each value compared within a
-    limit, passing or not, with its limit, so that a pair's margin is kept.
-    A net whose resistances between two terminals number differently from
-    its image's has no such comparison, only a mismatch."""
-
-    compared: int
-    mismatches: list[Mismatch]
-    unmirrored: list[str]
-    comparisons: list[Compared] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -268,37 +228,6 @@ def _networks(
                 (a, b, external_spice.number(card.value))
             )
     return networks
-
-
-def _resistances(
-    net: str, resistors: list[tuple[str, str, float]], nodes: list[str]
-) -> np.ndarray:
-    """The resistance between each two of `nodes` in the resistor network of
-    `net`: the effective resistance, from the network's Laplacian. Raises
-    MirrorError if they aren't all connected by it.
-
-    With one node of the network grounded, its Laplacian is invertible, and
-    the effective resistance between a and b is G[a, a] + G[b, b] - 2 G[a,
-    b], where G is the inverse, with the grounded node's row and column
-    zero. Only G's columns of `nodes` are needed, which a sparse
-    factorization gives in about linear time: an extracted net can have
-    thousands of resistors, one per contact."""
-    grounded = _grounded(net, resistors, nodes)
-    inverse = np.zeros((len(nodes), len(nodes)))
-    if grounded is not None:
-        index, factor = grounded
-        wanted = sorted({index[node] for node in nodes if node in index})
-        unit = np.zeros((len(index), len(wanted)))
-        unit[wanted, np.arange(len(wanted))] = 1
-        solved = factor.solve(unit)
-        column = {k: c for c, k in enumerate(wanted)}
-        at = [index.get(node) for node in nodes]
-        for p, k in enumerate(at):
-            for q, m in enumerate(at):
-                if k is not None and m is not None:
-                    inverse[p, q] = solved[k, column[m]]
-    diagonal = np.diag(inverse)
-    return diagonal[:, None] + diagonal[None, :] - 2 * inverse
 
 
 def _grounded(
@@ -418,18 +347,6 @@ def _extracted_terminals(
     return found
 
 
-def _terminals(
-    spice: Spice, package: circuit_pb2.Package, cells: Mapping[str, str]
-) -> dict[str, list[tuple[tuple[str, str], str]]]:
-    """The terminals on each net: the schematic device's name and terminal,
-    and the node of the netlist (see `_extracted_terminals`)."""
-    terminals: dict[str, list[tuple[tuple[str, str], str]]] = defaultdict(list)
-    for name, on_nets in _extracted_terminals(spice, package, cells):
-        for label, node, net in on_nets:
-            terminals[net].append(((name, label), node))
-    return terminals
-
-
 # The terminals that are compared with their mirror images as one: a part's
 # two ends, which may be either way round in its mirror image.
 _ENDS = {"d": "d/s", "s": "d/s", "a": "a/b", "b": "a/b"}
@@ -472,142 +389,6 @@ def _required(
         for c in _top(package).netlist.intents
         if c.WhichOneof("kind") == "mirror_parasitics"
     )
-
-
-def compare(
-    spice: Spice, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
-) -> Comparison:
-    """Compares the parasitics of the extracted netlist `spice`, parsed
-    (ledare/circuit/external_spice.py), of `package`'s top module with those of their mirror images, where they
-    have one. `cells` maps the cells Magic extracts devices as to the
-    schematic's, as for `names.check`."""
-    flat, through = _mirrors(package)
-    known = names.flat_nets(package)
-    mismatches: list[Mismatch] = []
-    comparisons: list[Compared] = []
-    compared = 0
-
-    def check(
-        quantity: str,
-        mirror: str,
-        value: float,
-        other: float,
-        unit: str,
-        tolerance: tuple[float, float],
-    ) -> None:
-        nonlocal compared
-        compared += 1
-        absolute, relative = tolerance
-        limit = absolute + relative * max(value, other)
-        comparisons.append(Compared(quantity, mirror, value, other, unit, limit))
-        if abs(value - other) > limit:
-            mismatches.append(Mismatch(quantity, mirror, value, other, unit))
-
-    def capacitance(pair: frozenset[str]) -> str:
-        return "capacitance between " + " and ".join(sorted(pair))
-
-    capacitances = _capacitances(spice, known)
-    done: set[frozenset[str]] = set()
-    for pair in sorted(capacitances, key=sorted):
-        mirrored = through(pair)
-        if mirrored is None:
-            continue
-        image = frozenset(mirrored.nets.get(net, net) for net in pair)
-        if (
-            image == pair
-            or pair in done
-            or not _required(package, "capacitance", pair, image)
-        ):
-            continue
-        done.add(image)
-        check(
-            capacitance(pair),
-            capacitance(image),
-            capacitances[pair],
-            capacitances.get(image, 0.0),
-            "fF",
-            CAPACITANCE_TOLERANCE,
-        )
-
-    ports = {port.name for port in _top(package).ports}
-    terminals = _terminals(spice, package, cells or {})
-    networks = _networks(spice, known)
-    # The sorted resistances between the terminals of two devices (or a
-    # pin), by net and the two terminals, with a part's ends as one; and the
-    # terminals by name, to describe them.
-    groups: dict[tuple[str, tuple[str, str], tuple[str, str]], list[float]] = {}
-    described: dict[tuple[str, tuple[str, str], tuple[str, str]], str] = {}
-    for net, on_net in terminals.items():
-        mirrored = through([net])
-        if mirrored is None or not _required(
-            package, "resistance", (net,), (mirrored.nets.get(net, net),)
-        ):
-            continue
-        points = list(on_net)
-        if net in ports and mirrored.nets.get(net, net) != net:
-            points.append((("pin", ""), net))
-        if len(points) < 2:
-            continue
-        ohms = _resistances(net, networks.get(net, []), [node for _, node in points])
-        for i in range(len(points)):
-            for j in range(i + 1, len(points)):
-                a, b = sorted((points[i][0], points[j][0]))
-                ea, eb = sorted((_end(a), _end(b)))
-                key = (net, ea, eb)
-                groups.setdefault(key, []).append(float(ohms[i, j]))
-                described.setdefault(
-                    key,
-                    f"resistance on {net} between {_terminal(a)} and {_terminal(b)}",
-                )
-
-    def mirror_terminal(
-        terminal: tuple[str, str], mirrored: FlatMirror
-    ) -> tuple[str, str]:
-        group, label = terminal
-        images = sorted(
-            mirrored.devices.get(device, device) for device in group.split("+")
-        )
-        return ("+".join(images), label)
-
-    def describe_terminals(key: tuple[str, tuple[str, str], tuple[str, str]]) -> str:
-        net, a, b = key
-        return described.get(
-            key, f"resistance on {net} between {_terminal(a)} and {_terminal(b)}"
-        )
-
-    compared_groups: set[tuple[str, tuple[str, str], tuple[str, str]]] = set()
-    for key in sorted(groups):
-        net, a, b = key
-        mirrored = through([net])
-        assert mirrored is not None, "only such nets have groups"
-        ma, mb = sorted((mirror_terminal(a, mirrored), mirror_terminal(b, mirrored)))
-        image = (mirrored.nets.get(net, net), ma, mb)
-        if image == key or key in compared_groups:
-            continue
-        compared_groups.add(image)
-        values, others = sorted(groups[key]), sorted(groups.get(image, []))
-        if len(values) != len(others):
-            compared += 1
-            mismatches.append(
-                Mismatch(
-                    describe_terminals(key) + f" ({len(values)} paths)",
-                    describe_terminals(image) + f" ({len(others)} paths)",
-                    max(values, default=0.0),
-                    max(others, default=0.0),
-                    "ohm",
-                )
-            )
-            continue
-        for value, other in zip(values, others):
-            check(
-                describe_terminals(key),
-                describe_terminals(image),
-                value,
-                other,
-                "ohm",
-                RESISTANCE_TOLERANCE,
-            )
-    return Comparison(compared, mismatches, sorted(flat.unmirrored), comparisons)
 
 
 # Two members' drops may differ by this fraction of the random spread of
@@ -934,7 +715,8 @@ def compare_groups(
     capacitors is held to the spread of two of its units, which `units`
     gives of a unit (`unit_of`), as calibration.py's `collect` or
     operating_point.py's `passive_units` measure it.
-    `cells` are as for `compare`."""
+    `cells` maps the cells Magic extracts devices as to the schematic's, as
+    for `names.check`."""
     found = groups(package)
     if not found:
         return []
