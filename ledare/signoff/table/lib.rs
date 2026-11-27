@@ -80,6 +80,10 @@
 //! Its ninth MR, the guidelines that only a limit of the spec holds
 //! (`spec_held`).
 //!
+//! Its thirteenth MR, the lines of the electromigration check and of the
+//! poly checks, each a check of the electromigration check's pool
+//! (`electromigration`, `poly`).
+//!
 //! A judge's crate, tagged `judges`: no action's program may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); the table is a binary, which no action runs. Where its
@@ -90,12 +94,14 @@ pub mod accepts;
 pub mod arguments;
 pub mod deck_guidelines;
 pub mod drc;
+pub mod electromigration;
 pub mod estimates;
 pub mod gate;
 pub mod heading;
 pub mod inputs;
 pub mod lines;
 pub mod matching;
+pub mod poly;
 pub mod python_round;
 pub mod relaxed;
 pub mod render;

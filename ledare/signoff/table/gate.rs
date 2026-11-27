@@ -878,6 +878,16 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 for problem in crate::symmetry::problems_of_line(line) {
                     found.push(format!("{at}: {problem}"));
                 }
+                // MR 13's: what an electromigration or poly line holds of
+                // its own.
+                let own = match line.family.as_known() {
+                    Some(Family::ELECTROMIGRATION) => crate::electromigration::problems(line),
+                    Some(Family::POLY_CURRENTS) => crate::poly::problems(line),
+                    _ => Vec::new(),
+                };
+                for problem in own {
+                    found.push(format!("{at}: {problem}"));
+                }
                 if line.family.as_known() == Some(Family::DRC) {
                     for sentence in &line.sentences {
                         if let Some(Says::LeftOut(left_out)) = &sentence.of

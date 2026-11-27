@@ -661,7 +661,8 @@ pub fn unanswered_line(
     )))
 }
 
-/// Whether two bounds are alike: by their bits, as gate.rs compares a DRC
+/// Whether two bounds are alike (electromigration.rs has a copy, which MR
+/// 14 is to share): by their bits, as gate.rs compares a DRC
 /// or deck item's bound with its acceptance's, both copies of the one float
 /// that the listing's reading gives its entry, so that a NaN is alike with
 /// itself and a 0 apart from a -0; none alike with none.
@@ -675,7 +676,8 @@ fn same(a: f64, b: f64) -> bool {
 }
 
 /// The estimate that a line's check held, `held`, as the words that name
-/// it read it, and what the block takes of it.
+/// it read it, and what the block takes of it (electromigration.rs has a
+/// copy, which MR 14 is to share).
 fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
     let found = EstimatedFigure {
         estimate: held.estimate.clone(),
