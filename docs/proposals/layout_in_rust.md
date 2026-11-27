@@ -1410,20 +1410,26 @@ Each MR's hand-in bar, for its review's findings:
       `electromigration`, `poly_currents`, `narrow_poly` and `hot_carriers`
       switched to it, a report read by its known fields as Python's protobuf
       reads it (`report_files::known_fields`), and its stdout as CPython 3.12's.
-      16i-12's drc part: the tests' answers program, answers_reading.py's (the
-      crate `answers_program`, signoff/answers_tests), of the parser, files and
-      stdout that both programs share, a crate that holds no check
-      (`tests_program`, signoff/reading_tests), so that an edit of one program's
-      check reruns no test of the other's; its `drc` judged by the answers', the
-      catalogue's, the guidelines' and KLayout's crates, the PDK's descriptor
-      read by its name and its sign-off file by the name that the descriptor
-      gives, each by its known fields, as pdk.py and signoff.py read them,
-      KLayout's files copied as CPython 3.12's `shutil.copytree` copies them,
-      and the DRC tests switched to it; and `signoff`, the sign-off test, of
-      what the target takes of Ledare's estimates applied by the answers' crate
-      (`apply_taken`), the sign-off tests switched to it. 16i-13: the sweep's
-      counts of the pool checks' shortfalls and of the electromigration check's,
-      the tests' program's mode (`reading counts`,
+      16i-11b, done: the tests of `symmetry` and `matching` switched to it,
+      judged by `layout_reading`'s and `matching_reading`'s verdicts and their
+      marks set on the report by their `apply` functions, in the order that
+      reading.py set them, and the names of groups read within Python's limit of
+      an int's digits as CPython 3.12 reads `PYTHONINTMAXSTRDIGITS` when it
+      starts (`tests_program::int_max_str_digits`), a value that it refuses to
+      start of refused. 16i-12's drc part: the tests' answers program,
+      answers_reading.py's (the crate `answers_program`, signoff/answers_tests),
+      of the parser, files and stdout that both programs share, a crate that
+      holds no check (`tests_program`, signoff/reading_tests), so that an edit
+      of one program's check reruns no test of the other's; its `drc` judged by
+      the answers', the catalogue's, the guidelines' and KLayout's crates, the
+      PDK's descriptor read by its name and its sign-off file by the name that
+      the descriptor gives, each by its known fields, as pdk.py and signoff.py
+      read them, KLayout's files copied as CPython 3.12's `shutil.copytree`
+      copies them, and the DRC tests switched to it; and `signoff`, the sign-off
+      test, of what the target takes of Ledare's estimates applied by the
+      answers' crate (`apply_taken`), the sign-off tests switched to it. 16i-13:
+      the sweep's counts of the pool checks' shortfalls and of the
+      electromigration check's, the tests' program's mode (`reading counts`,
       signoff/reading_tests/counts.rs), a parser of its own beside reading.py's,
       run by the sweep as a process on a file of the report, which writes the
       keys as a `Shortfalls`; the voltages held by the voltages' crate, the

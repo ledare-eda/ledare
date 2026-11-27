@@ -325,3 +325,52 @@ fn the_first_of_the_nearest() {
         "{text}"
     );
 }
+
+/// The verdict's marks made on a report as reading.py's `_marked` makes
+/// them: a parasitic's entry, a group's rule's, and the drops' opt-out, each
+/// in its order, a later mark of the same field the one kept; and a mark of
+/// an index that the report doesn't have, which no verdict gives, left out.
+#[test]
+fn the_marks_are_made_on_the_report() {
+    let mut marked = report();
+    apply(
+        &mut marked,
+        &[
+            Mark::Mismatch {
+                at: 0,
+                why: b"known".to_vec(),
+            },
+            Mark::Rule {
+                group: 0,
+                rule: 1,
+                why: b"first".to_vec(),
+            },
+            Mark::Rule {
+                group: 0,
+                rule: 1,
+                why: b"the drops".to_vec(),
+            },
+            Mark::DropsUnchecked(b"no DC state".to_vec()),
+            Mark::Rule {
+                group: 3,
+                rule: 0,
+                why: b"none".to_vec(),
+            },
+        ],
+    );
+    assert_eq!(marked.mismatches[0].known, "known");
+    assert_eq!(marked.groups[0].rules[0].known, "");
+    assert_eq!(marked.groups[0].rules[1].known, "the drops");
+    assert_eq!(marked.drops_unchecked, "no DC state");
+    // The verdict's own marks, made, mark the report as the Python's do.
+    let mut marks = Vec::new();
+    let problems = parasitic_problems(
+        &report(),
+        &pairs(&[("capacitance between M1.d and vss", "accepted")]),
+        &mut marks,
+    );
+    let mut judged = report();
+    apply(&mut judged, &marks);
+    assert_eq!(judged.mismatches[0].known, "accepted");
+    assert!(problems.is_empty(), "{:?}", words(&problems));
+}

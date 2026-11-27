@@ -442,3 +442,373 @@ fn a_childs_entry_that_isnt_a_net_and_a_layer_is_refused() {
         );
     }
 }
+
+/// A file of what a target lists for `check`, its items each with why, and
+/// why its `unchecked` names the check, where it does.
+fn listing_file(at: &Path, check: &str, items: &[(&str, &str)], unchecked: Option<&str>) -> String {
+    use buffa::Message;
+    use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
+    let file = CheckExceptions {
+        check: check.into(),
+        items: items
+            .iter()
+            .map(|(name, why)| ExtractedItem {
+                name: (*name).into(),
+                why: (*why).into(),
+                ..Default::default()
+            })
+            .collect(),
+        unchecked_why: unchecked.map(str::to_string),
+        ..Default::default()
+    };
+    let path = at.join(format!("{check}.binpb"));
+    std::fs::write(&path, file.encode_to_vec()).unwrap();
+    format!("{check}|{}", path.display())
+}
+
+/// The arguments of `command`, as the program's command line parses them.
+fn command_line(command: &str, given: &[String]) -> Arguments {
+    let mut argv = vec![command.to_string()];
+    argv.extend(given.iter().cloned());
+    tests_program::command::parse("reading", tests_program::command::READING, &argv)
+        .expect("parsed")
+}
+
+/// A symmetry report of a pair whose drain capacitances differ and whose
+/// group falls short of the same coupling and meets the same drops.
+fn symmetry_report() -> SymmetryReport {
+    use symmetry_report_rust_proto::ledare::{
+        GroupParasitics, MemberComparison, ParasiticRule, SymmetryMismatch,
+    };
+    let rule = |name: &str, shortfalls: usize| ParasiticRule {
+        rule: name.into(),
+        compared: 2,
+        shortfalls: vec![MemberComparison::default(); shortfalls],
+        ..Default::default()
+    };
+    SymmetryReport {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        compared: 3,
+        mismatches: vec![SymmetryMismatch {
+            quantity: "capacitance between M1.d and vss".into(),
+            mirror: "capacitance between M2.d and vss".into(),
+            value: 1.5e-15,
+            mirror_value: 1.2e-15,
+            unit: "F".into(),
+            ..Default::default()
+        }],
+        groups: vec![GroupParasitics {
+            group: "M1/M2".into(),
+            level: "moderate".into(),
+            rules: vec![rule("same coupling", 1), rule("same drops", 0)],
+            ..Default::default()
+        }],
+        typical_state: "typical".into(),
+        ..Default::default()
+    }
+}
+
+/// The symmetry test: the parasitic, the group's rule and the drops that
+/// the target lists marked in the report that it writes, as reading.py's
+/// `_judged` marks them, then its summary, and the drops listed of a group
+/// that meets them its problem; and the target's opt-out of the check
+/// itself refused.
+#[test]
+fn the_symmetry_test_marks_what_it_lists() {
+    use buffa::Message;
+    let at = directory("symmetry");
+    let path = at.join("report.binpb");
+    std::fs::write(&path, symmetry_report().encode_to_vec()).unwrap();
+    let report = format!("--report={}", path.display());
+    let parasitics = listing_file(
+        &at,
+        "symmetry",
+        &[
+            ("capacitance between M1.d and vss", "accepted"),
+            ("M2/M1: same coupling", "coupled"),
+        ],
+        None,
+    );
+    let drops = listing_file(&at, "drops", &[("M2/M1", "dropped")], None);
+    let args = command_line(
+        "symmetry",
+        &[
+            report.clone(),
+            format!("--listed={parasitics}"),
+            format!("--listed={drops}"),
+        ],
+    );
+    let mut out = Vec::new();
+    assert_eq!(symmetry(&args, &at, &mut out), Ok(false));
+    let said = String::from_utf8(out).unwrap();
+    let written = std::fs::read_to_string(at.join("symmetry_report.txtpb")).unwrap();
+    assert!(written.contains("known: \"accepted\""), "{written}");
+    assert!(written.contains("known: \"coupled\""), "{written}");
+    assert_eq!(
+        said.lines().next(),
+        Some(format!("Report: {}", at.join("symmetry_report.txtpb").display()).as_str())
+    );
+    assert_eq!(
+        said.lines().nth(1),
+        Some("pair has no symmetric or mirrored pairs, so no mirror images to compare"),
+        "{said}"
+    );
+    let (_, problems) = said
+        .split_once("\n\nThe symmetry check fails:\n")
+        .expect(&said);
+    assert_eq!(problems.lines().count(), 1, "{said}");
+    assert!(
+        problems.starts_with("  known_violations lists M1/M2 for drops, whose drops are within"),
+        "{said}"
+    );
+    assert!(written.contains("known: \"dropped\""), "{written}");
+    // Listed alone, its problems are none.
+    let args = command_line(
+        "symmetry",
+        &[report.clone(), format!("--listed={parasitics}")],
+    );
+    let mut out = Vec::new();
+    assert_eq!(symmetry(&args, &at, &mut out), Ok(true));
+    assert!(!String::from_utf8(out).unwrap().contains("fails"));
+    // An opt-out of the check itself, refused.
+    let opted = listing_file(&at, "symmetry", &[], Some("none"));
+    let args = command_line("symmetry", &[report, format!("--listed={opted}")]);
+    assert_eq!(
+        symmetry(&args, &at, &mut Vec::new()),
+        Err(Raised::new(
+            "ValueError",
+            "--listed names symmetry unchecked"
+        ))
+    );
+}
+
+/// A matching report of a pair that falls short of its dummies, which an
+/// estimate holds.
+fn matching_report() -> MatchingReport {
+    use matching_report_rust_proto::ledare::{MatchingGroup, MatchingRule};
+    MatchingReport {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        groups: vec![MatchingGroup {
+            name: "M1/M2".into(),
+            level: "moderate".into(),
+            meets: "minimal".into(),
+            rules: vec![
+                MatchingRule {
+                    rule: "unit devices".into(),
+                    passed: true,
+                    ..Default::default()
+                },
+                MatchingRule {
+                    rule: "dummies".into(),
+                    detail: "1 of 2 sides".into(),
+                    limit: 2.0,
+                    unit: "um".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The matching test: what is wrong with what the target takes of Ledare's
+/// estimates first, then the report's problems; the rule that it lists
+/// marked in the report that it writes, and an entry that names nothing
+/// measured listed as unknown; and of a report of an error, nothing that
+/// it lists read.
+#[test]
+fn the_matching_test_marks_what_it_lists() {
+    use buffa::Message;
+    let at = directory("matching");
+    let path = at.join("report.binpb");
+    std::fs::write(&path, matching_report().encode_to_vec()).unwrap();
+    let report = format!("--report={}", path.display());
+    let listed = listing_file(
+        &at,
+        "matching",
+        &[("M2/M1: dummies", "on purpose"), ("M7/M8: dummies", "w")],
+        None,
+    );
+    let args = command_line(
+        "matching",
+        &[
+            report,
+            format!("--listed={listed}"),
+            "--declined-estimate=e|no such".to_string(),
+        ],
+    );
+    let mut out = Vec::new();
+    assert_eq!(matching(&args, &at, &mut out), Ok(false));
+    let said = String::from_utf8(out).unwrap();
+    let written = std::fs::read_to_string(at.join("matching_report.txtpb")).unwrap();
+    assert!(written.contains("known: \"on purpose\""), "{written}");
+    // The summary after the report's path, then the problems.
+    assert_eq!(
+        said.lines().nth(1),
+        Some("Matching of pair on sky130A: 1 of 1 groups fall short of their level"),
+        "{said}"
+    );
+    assert!(
+        written.contains(
+            "unknown: \"M7/M8: dummies for matching, but M7/M8 is no matched group of pair\""
+        ),
+        "{written}"
+    );
+    let (_, problems) = said
+        .split_once("\n\nThe matching check fails:\n")
+        .expect(&said);
+    let problems: Vec<&str> = problems.lines().collect();
+    assert!(problems[0].contains("declines e"), "{said}");
+    assert!(problems[1..].iter().any(|p| p.contains("M7/M8")), "{said}");
+    // Of a report of an error, what the target lists isn't read: a listing
+    // that isn't there raises nothing.
+    let mut failed = matching_report();
+    failed.error = "fingers that can't be recognised".into();
+    std::fs::write(&path, failed.encode_to_vec()).unwrap();
+    let args = command_line(
+        "matching",
+        &[
+            format!("--report={}", path.display()),
+            format!("--listed=matching|{}", at.join("none.binpb").display()),
+            "--declined-estimate=e|no such".to_string(),
+        ],
+    );
+    let mut out = Vec::new();
+    assert_eq!(matching(&args, &at, &mut out), Ok(false));
+    let said = String::from_utf8(out).unwrap();
+    assert!(!said.contains("declines e"), "{said}");
+}
+
+/// The drops' opt-out that the target's `unchecked` gives: marked in the
+/// report of a spec that declares no DC state; refused, a problem, of one
+/// that declares one.
+#[test]
+fn the_symmetry_test_judges_the_drops_opt_out() {
+    use buffa::Message;
+    let at = directory("symmetry_opt_out");
+    let path = at.join("report.binpb");
+    let drops = listing_file(&at, "drops", &[], Some("no DC state"));
+    let args = command_line(
+        "symmetry",
+        &[
+            format!("--report={}", path.display()),
+            format!("--listed={drops}"),
+        ],
+    );
+    let mut stateless = symmetry_report();
+    stateless.typical_state = String::new();
+    stateless.no_operating_point = "the spec declares none".into();
+    for (report, marked) in [(stateless, true), (symmetry_report(), false)] {
+        std::fs::write(&path, report.encode_to_vec()).unwrap();
+        let mut out = Vec::new();
+        let passed = symmetry(&args, &at, &mut out);
+        let said = String::from_utf8(out).unwrap();
+        let written = std::fs::read_to_string(at.join("symmetry_report.txtpb")).unwrap();
+        assert_eq!(
+            written.contains("drops_unchecked: \"no DC state\""),
+            marked,
+            "{written}"
+        );
+        assert_eq!(passed, Ok(false), "{said}");
+        // The parasitic and the rule that it doesn't list, and of a spec of
+        // a DC state, its opt-out.
+        let (_, problems) = said
+            .split_once("\n\nThe symmetry check fails:\n")
+            .expect(&said);
+        let problems: Vec<&str> = problems.lines().collect();
+        assert_eq!(problems.len(), if marked { 2 } else { 3 }, "{said}");
+        assert_eq!(
+            problems.iter().any(|p| p.contains("drops")),
+            !marked,
+            "{said}"
+        );
+    }
+}
+
+/// Python's limit of an int's digits, as PYTHONINTMAXSTRDIGITS sets it,
+/// by which both tests read a group's name.
+#[test]
+fn the_tests_read_names_within_python_s_limit() {
+    use buffa::Message;
+    let at = directory("digits");
+    let long = format!("M{}/M2", "1".repeat(641));
+    let symmetry_path = at.join("symmetry_report.binpb");
+    std::fs::write(&symmetry_path, symmetry_report().encode_to_vec()).unwrap();
+    let matching_path = at.join("matching_report.binpb");
+    std::fs::write(&matching_path, matching_report().encode_to_vec()).unwrap();
+    let parasitics = listing_file(
+        &at,
+        "symmetry",
+        &[(&format!("{long}: same coupling"), "w")],
+        None,
+    );
+    let rules = listing_file(&at, "matching", &[(&format!("{long}: dummies"), "w")], None);
+    let run = |limit: Option<&str>| {
+        // SAFETY: the tests run on one thread, which alone reads the
+        // environment.
+        unsafe {
+            match limit {
+                Some(limit) => std::env::set_var("PYTHONINTMAXSTRDIGITS", limit),
+                None => std::env::remove_var("PYTHONINTMAXSTRDIGITS"),
+            }
+        }
+        let symmetry_args = command_line(
+            "symmetry",
+            &[
+                format!("--report={}", symmetry_path.display()),
+                format!("--listed={parasitics}"),
+            ],
+        );
+        let matching_args = command_line(
+            "matching",
+            &[
+                format!("--report={}", matching_path.display()),
+                format!("--listed={rules}"),
+            ],
+        );
+        let found = (
+            symmetry(&symmetry_args, &at, &mut Vec::new()).map_err(|r| r.class),
+            matching(&matching_args, &at, &mut Vec::new()).map_err(|r| r.class),
+        );
+        // SAFETY: as above.
+        unsafe { std::env::remove_var("PYTHONINTMAXSTRDIGITS") };
+        found
+    };
+    let refused = Err("ValueError".to_string());
+    assert_eq!(run(Some("640")), (refused.clone(), refused));
+    let (symmetry_read, matching_read) = run(None);
+    assert!(symmetry_read.is_ok() && matching_read.is_ok());
+}
+
+/// A rule whose estimate the target declines dropped from the report that
+/// the matching test writes, as `as_taken` takes it.
+#[test]
+fn the_matching_test_writes_the_report_as_taken() {
+    use buffa::Message;
+    use estimated_figure_rust_proto::ledare::EstimatedFigure;
+    let at = directory("matching_taken");
+    let mut report = matching_report();
+    report.groups[0].rules[1].estimate = "e".into();
+    report.estimated.push(EstimatedFigure {
+        estimate: "e".into(),
+        held: 1,
+        ..Default::default()
+    });
+    let path = at.join("report.binpb");
+    std::fs::write(&path, report.encode_to_vec()).unwrap();
+    let args = command_line(
+        "matching",
+        &[
+            format!("--report={}", path.display()),
+            "--declined-estimate=e|declined".to_string(),
+        ],
+    );
+    let mut out = Vec::new();
+    matching(&args, &at, &mut out).unwrap();
+    let written = std::fs::read_to_string(at.join("matching_report.txtpb")).unwrap();
+    assert!(!written.contains("rule: \"dummies\""), "{written}");
+    assert!(written.contains("rule: \"unit devices\""), "{written}");
+}

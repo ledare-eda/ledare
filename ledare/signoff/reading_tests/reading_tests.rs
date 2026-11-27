@@ -60,10 +60,12 @@ fn what_the_program_refuses() {
         refusal(&run(&argv)),
         "reading: error: an argument isn't UTF-8: lvs\\udcff"
     );
-    assert!(refusal(&ran(&["symmetry", "--report=r"])).ends_with(
-        "symmetry's test runs ledare/signoff/reading.py, not this program, until \
+    assert!(
+        refusal(&ran(&["voltages", "--report=r", "--block=b"])).ends_with(
+            "voltages's test runs ledare/signoff/reading.py, not this program, until \
              proposals/layout_in_rust.md's step 16i-11 ports it"
-    ));
+        )
+    );
     assert_eq!(
         refusal(&ran(&["lvs"])),
         "reading lvs: error: the following arguments are required: --report, --netgen_report"
@@ -131,5 +133,36 @@ fn a_failing_test_exits_one() {
             expected.push("See netgen's report, lvs.report in the test's outputs");
         }
         assert_eq!(lines, expected);
+    }
+}
+
+/// Each of the commands of step 16i-11b judged by its own check: its report
+/// written by its own name.
+#[test]
+fn symmetry_and_matching_are_judged_by_their_checks() {
+    use buffa::Message;
+    let at = directory("judged");
+    let symmetry = at.join("symmetry.binpb");
+    let report = symmetry_report_rust_proto::ledare::SymmetryReport {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        ..Default::default()
+    };
+    std::fs::write(&symmetry, report.encode_to_vec()).unwrap();
+    let matching = at.join("matching.binpb");
+    let report = matching_report_rust_proto::ledare::MatchingReport {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        ..Default::default()
+    };
+    std::fs::write(&matching, report.encode_to_vec()).unwrap();
+    for (command, report) in [("symmetry", &symmetry), ("matching", &matching)] {
+        let ended = ran(&[command, &format!("--report={}", report.display())]);
+        let (status, stdout) = (ended.status, String::from_utf8(ended.stdout).unwrap());
+        let first = stdout.lines().next().unwrap_or_default();
+        assert!(
+            first.starts_with("Report: ") && first.ends_with(&format!("/{command}_report.txtpb")),
+            "{command}: {status} {stdout}"
+        );
     }
 }

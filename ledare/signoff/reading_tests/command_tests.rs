@@ -295,10 +295,13 @@ fn the_usage_s_width_is_shutil_s() {
         ("x", None),
         ("-", None),
     ] {
-        assert_eq!(python_int(text), read, "{text:?}");
+        assert_eq!(python_int(text, 4300), read, "{text:?}");
     }
-    assert!(python_int(&"1".repeat(4300)).is_some());
-    assert_eq!(python_int(&"1".repeat(4301)), None);
+    assert!(python_int(&"1".repeat(4300), 4300).is_some());
+    assert_eq!(python_int(&"1".repeat(4301), 4300), None);
+    // Of another limit, or of none.
+    assert_eq!(python_int(&"1".repeat(641), 640), None);
+    assert!(python_int(&"0".repeat(5000), 0).is_some());
     let at = |columns: &'static str| {
         move |name: &str| (name == "COLUMNS").then(|| std::ffi::OsString::from(columns))
     };
@@ -310,6 +313,61 @@ fn the_usage_s_width_is_shutil_s() {
     assert_eq!(width_of(&at("40"), &|| Some(50)), 38);
     assert_eq!(terminal_width(&at("0")), 78);
     assert_eq!(terminal_width(&at("40")), 38);
+    // COLUMNS of more digits than PYTHONINTMAXSTRDIGITS lets `int` read
+    // is none, and of a limit that Python refuses, the default's.
+    let long = format!("{}40", "0".repeat(700));
+    let limited = |limit: &'static str| {
+        let long = long.clone();
+        move |name: &str| match name {
+            "COLUMNS" => Some(std::ffi::OsString::from(long.clone())),
+            "PYTHONINTMAXSTRDIGITS" => Some(std::ffi::OsString::from(limit)),
+            _ => None,
+        }
+    };
+    assert_eq!(width_of(&limited("640"), &|| Some(50)), 48);
+    assert_eq!(width_of(&limited("0"), &|| Some(50)), 38);
+    assert_eq!(width_of(&limited("1"), &|| Some(50)), 38);
+    assert_eq!(width_of(&limited(""), &|| Some(50)), 38);
+    // COLUMNS as CPython 3.12's `shutil.get_terminal_size` reads it,
+    // `int(os.environ['COLUMNS'])`, each CPython's own answer of its
+    // columns, of a terminal of none: 80 where `int` refuses it, or it is
+    // no more than 0.
+    let long = "9".repeat(23);
+    for (given, columns) in [
+        ("40", 40),
+        ("\x1c40", 80),
+        ("\x1d40", 80),
+        ("\x1e40", 80),
+        ("\x1f40", 80),
+        ("40\x1f", 80),
+        ("\x0b40", 40),
+        ("\x0c40", 40),
+        ("\t40\n", 40),
+        (" 40 ", 40),
+        ("\u{a0}40", 40),
+        ("\u{3000}40", 40),
+        ("\u{2003}40", 40),
+        ("+40", 40),
+        ("-40", 80),
+        ("4_0", 40),
+        ("4__0", 80),
+        ("_40", 80),
+        ("0040", 40),
+        ("", 80),
+        ("0", 80),
+        ("-0", 80),
+        ("2147483648", 2_147_483_648),
+        ("\u{661}\u{662}", 12),
+        ("40.0", 80),
+        ("x", 80),
+    ] {
+        let given = std::ffi::OsString::from(given);
+        let variable = |name: &str| (name == "COLUMNS").then(|| given.clone());
+        assert_eq!(width_of(&variable, &|| None), columns - 2, "{given:?}");
+    }
+    // Past an i64, as wide as an i64 holds, which wraps nothing.
+    let variable = |name: &str| (name == "COLUMNS").then(|| std::ffi::OsString::from(&long));
+    assert!(width_of(&variable, &|| None) > 1 << 60);
     let cases: &[(&str, &[&str], &str)] = &[
         (
             "40",

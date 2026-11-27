@@ -311,7 +311,7 @@ pub type RunInto = fn(&[std::ffi::OsString], &mut dyn Write) -> (i32, Vec<u8>);
 /// finalization flushes it, and of a failure there, Python's words, and the
 /// status 120. Its exit status.
 pub fn main_with(argv: &[std::ffi::OsString], run_into: RunInto) -> i32 {
-    if let Err(words) = stdout_encoding() {
+    if let Err(words) = stdout_encoding().and(int_max_str_digits_given().map(|_| ())) {
         let _ = writeln!(std::io::stderr(), "error: {words}");
         return 2;
     }
@@ -469,6 +469,73 @@ pub fn stdout_encoding() -> Result<(), String> {
         }
         found
     }
+}
+
+/// The C library's `isspace` of the C locale, which `strtol` skips.
+fn c_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+/// Python 3.12's limit of the digits that `int` reads of a str,
+/// `sys.get_int_max_str_digits()`, 0 for none, of `PYTHONINTMAXSTRDIGITS`'s
+/// value, `given`, as CPython reads it when it starts
+/// (`config_init_int_max_str_digits`, `_Py_str_to_int`): unset or empty,
+/// 4300; else a C `int` as `strtol` reads it in base 10, after spaces and
+/// of a sign, nothing after its digits, of 0 or at least 640. Else Python
+/// refuses to start of it, and so does this program, in Python's words.
+pub fn int_max_str_digits_of(given: Option<&[u8]>) -> Result<usize, String> {
+    let Some(given) = given.filter(|given| !given.is_empty()) else {
+        return Ok(signoff_items::DEFAULT_MAX_DIGITS);
+    };
+    let refused = || {
+        Err(format!(
+            "PYTHONINTMAXSTRDIGITS={}: invalid limit; must be >= 640 or 0 for unlimited, \
+             which Python refuses to start of",
+            String::from_utf8_lossy(given)
+        ))
+    };
+    let start = given
+        .iter()
+        .position(|&b| !c_space(b))
+        .unwrap_or(given.len());
+    let rest = &given[start..];
+    let (negative, digits) = match rest.split_first() {
+        Some((b'-', digits)) => (true, digits),
+        Some((b'+', digits)) => (false, digits),
+        _ => (false, rest),
+    };
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return refused();
+    }
+    let mut value: i64 = 0;
+    for &digit in digits {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(i64::from(digit - b'0'));
+    }
+    let value = if negative { -value } else { value };
+    match usize::try_from(value) {
+        Ok(limit) if limit == 0 || (640..=i32::MAX as usize).contains(&limit) => Ok(limit),
+        _ => refused(),
+    }
+}
+
+/// `int_max_str_digits_of` of the process's environment.
+fn int_max_str_digits_given() -> Result<usize, String> {
+    use std::os::unix::ffi::OsStrExt;
+    int_max_str_digits_of(
+        std::env::var_os("PYTHONINTMAXSTRDIGITS")
+            .as_deref()
+            .map(std::ffi::OsStr::as_bytes),
+    )
+}
+
+/// Python's limit of the digits that `int` reads of a str, of the
+/// process's environment (`int_max_str_digits_of`): of a value that Python
+/// refuses to start of, which `main_with` refuses before the program runs,
+/// the default.
+pub fn int_max_str_digits() -> usize {
+    int_max_str_digits_given().unwrap_or(signoff_items::DEFAULT_MAX_DIGITS)
 }
 
 /// How a program whose stdout is `out` ends, of `status` and of what it

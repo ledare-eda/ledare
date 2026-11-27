@@ -28,10 +28,12 @@ mod tests;
 
 /// Python's `int` of `text`, as `int(os.environ['COLUMNS'])` reads it: its
 /// digits, Unicode's decimal ones, a sign before them and single
-/// underscores between them, within Python's spaces, of at most Python's
-/// 4300 digits; None where Python's `int` raises a ValueError.
-fn python_int(text: &str) -> Option<i64> {
-    let trimmed = text.trim_matches(python_format::is_space);
+/// underscores between them, within the spaces that `int` strips (`int_space`),
+/// of at most Python's `max_digits` digits, 0 for no limit
+/// (`sys.get_int_max_str_digits()`); None where Python's `int` raises a
+/// ValueError.
+fn python_int(text: &str, max_digits: usize) -> Option<i64> {
+    let trimmed = text.trim_matches(int_space);
     let (negative, digits) = match trimmed.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
@@ -50,7 +52,20 @@ fn python_int(text: &str) -> Option<i64> {
         count += 1;
         value = value.saturating_mul(10).saturating_add(i64::from(digit));
     }
-    (count <= 4300).then_some(if negative { -value } else { value })
+    (max_digits == 0 || count <= max_digits).then_some(if negative { -value } else { value })
+}
+
+/// Whether `int` strips `c` around a number's digits, as CPython 3.12's
+/// `PyLong_FromUnicodeObject` does: of ASCII, C's spaces alone (`Py_ISSPACE`,
+/// " \t\n\v\f\r"), not the separators 0x1C to 0x1F that `str.isspace`
+/// counts; past ASCII, Unicode's spaces, which it reads as " "
+/// (`_PyUnicode_TransformDecimalAndSpaceToASCII`).
+fn int_space(c: char) -> bool {
+    if c.is_ascii() {
+        matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
+    } else {
+        python_format::is_space(c)
+    }
 }
 
 /// The columns of the terminal of `fd`, as `os.get_terminal_size` reads
@@ -70,7 +85,8 @@ fn terminal_columns(fd: i32) -> Option<i64> {
 
 /// The width of a usage's lines, as argparse's formatter takes it,
 /// `shutil.get_terminal_size()`'s columns less two: `COLUMNS`, where it is
-/// a positive int, else the columns of stdout's terminal, else, of none or
+/// a positive int, of Python's limit of its digits
+/// (`PYTHONINTMAXSTRDIGITS`, `int_max_str_digits_of`), else the columns of stdout's terminal, else, of none or
 /// of none of them, 80.
 fn terminal_width(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> i64 {
     width_of(variable, &|| terminal_columns(1))
@@ -82,9 +98,13 @@ fn width_of(
     variable: &dyn Fn(&str) -> Option<std::ffi::OsString>,
     terminal: &dyn Fn() -> Option<i64>,
 ) -> i64 {
+    use std::os::unix::ffi::OsStrExt;
+    let limit = variable("PYTHONINTMAXSTRDIGITS");
+    let max_digits = crate::int_max_str_digits_of(limit.as_deref().map(std::ffi::OsStr::as_bytes))
+        .unwrap_or(signoff_items::DEFAULT_MAX_DIGITS);
     let given = variable("COLUMNS")
         .and_then(|value| value.into_string().ok())
-        .and_then(|value| python_int(&value))
+        .and_then(|value| python_int(&value, max_digits))
         .filter(|&columns| columns > 0);
     let columns = given.unwrap_or_else(|| terminal().filter(|&columns| columns != 0).unwrap_or(80));
     columns.saturating_sub(2)
