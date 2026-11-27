@@ -657,8 +657,8 @@ These depend on no other step, start at once, and run beside Part A.
    forward-biased junctions' checks, the crate `latchup`; turned passives, the
    crate `turned` in `devices/`, all of turned.py; the passives' shapes, the
    crate `passive_shapes` in `devices/`; the rest of fingers, `fingers` itself
-   and the n-wells' outline, in the crate `fingers`, still at the package's
-   root, where its recognition already was; intervening rows, the crate
+   and the n-wells' outline, in the crate `fingers`, where its recognition
+   already was, which step 9 moved to `devices/`; intervening rows, the crate
    `intervening_rows`; the techniques' checks, all of techniques.py's: the rows'
    dummies, butted taps and marks, the stated metal (rows kept clear, nets kept
    apart, wires drawn wide), and the same metal, the dummy switches and the
@@ -851,8 +851,8 @@ These depend on no other step, start at once, and run beside Part A.
    step above that doesn't touch the same directory. Done: `cuts` and part.proto
    into `model/`, and `taps` into `rows/`; the crates of finish's checks that
    the lowering reads too, end_pads, cut_connections, margins and cornered, into
-   `model/`, and joined into `finish/`, each crate's name and source as they
-   were.
+   `model/`, and joined into `finish/`; and fingers into `devices/`; each
+   crate's name and source as they were.
 
 ### Part B: the rest of `ledare/layout`
 
