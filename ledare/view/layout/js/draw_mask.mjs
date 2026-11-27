@@ -144,7 +144,7 @@ export function strokeMaskItems(view, items, strokeColor, lineWidth, dash) {
 }
 
 export function drawMaskFocus(view, focus) {
-  const { context, data } = view;
+  const { data } = view;
   const useMerged = useMergedShapes(focus, data);
   const st = focus.kind === "statement" ? data.statements[focus.index] : null;
   // Use the finished cell hierarchy (`maskPolys`) for net, device, and
@@ -165,11 +165,12 @@ export function drawMaskFocus(view, focus) {
     (data.maskPolys.length > 0 &&
       (focus.kind === "net" ||
         focus.kind === "device" ||
+        focus.kind === "set" ||
         (focus.kind === "statement" &&
           st &&
           (!st.entities || st.entities.length === 0)))) ||
     (data.hasMaskGeometry !== null &&
-      (focus.kind === "device" || isDeviceOnlyStmt));
+      (focus.kind === "device" || focus.kind === "set" || isDeviceOnlyStmt));
   const sourcePolys = usePhysicalMask
     ? data.maskPolys
     : useMerged
@@ -255,12 +256,40 @@ export function drawMaskFocus(view, focus) {
   strokeMaskItems(view, nbrItems, "#fde68a", 1.4, null);
   strokeMaskItems(view, mateItems, "#93c5fd", 1.6, null);
   strokeMaskItems(view, hiItems, focusColor(focus), 1.5, null);
-  if (anyMatched) return;
 
-  // 4. Bounding-box fallback only when focus had zero polygons in the scene
-  //    (e.g. a virtual edge pin or minimal test fixture), never when the
-  //    user explicitly hid the layers carrying those polygons or when device
-  //    ownership is ambiguous (`pBox = [0, 0, 0, 0]`).
+  // 4. For a host `"set"` focus, always outline its explicit boxes and points
+  //    (even when polygons also matched) with a dark halo under the gold stroke
+  //    so markers remain legible directly over gold net outlines. For existing
+  //    focus kinds (or a set with zero matched polygons), fall back to bounding
+  //    boxes without altering the existing fallback geometry.
+  if (focus.kind === "set") {
+    const setBoxes = Array.isArray(focus.boxes) ? focus.boxes.slice() : [];
+    const setPoints = Array.isArray(focus.points) ? focus.points : [];
+    if (!anyMatched) {
+      if (!usePhysicalMask) {
+        for (const di of focus.devices || []) {
+          const dev = data.devices[di];
+          if (dev && nonDegenerateBox(dev.pBox)) setBoxes.push(dev.pBox);
+        }
+      }
+      if ((focus.nets || []).length > 0) {
+        const netSet = new Set(focus.nets);
+        data.entities.forEach((ent) => {
+          if (
+            ent.net !== null &&
+            netSet.has(ent.net) &&
+            nonDegenerateBox(ent.pBox)
+          ) {
+            setBoxes.push(ent.pBox);
+          }
+        });
+      }
+    }
+    drawSetMarkers(view, focus, setBoxes, setPoints);
+    return;
+  }
+
+  if (anyMatched) return;
   const boxes = [];
   if (focus.kind === "device") {
     if (!usePhysicalMask) {
@@ -303,6 +332,7 @@ export function drawMaskFocus(view, focus) {
     if (ent && nonDegenerateBox(ent.pBox)) boxes.push(ent.pBox);
   }
   if (boxes.length === 0) return;
+  const { context } = view;
   const boxColor = focusColor(focus);
   context.save();
   context.strokeStyle = boxColor;
@@ -318,6 +348,63 @@ export function drawMaskFocus(view, focus) {
     const rh = Math.max(4, sy1 - sy0);
     context.fillRect(sx0, sy0, rw, rh);
     context.strokeRect(sx0, sy0, rw, rh);
+  }
+  context.restore();
+}
+
+// Draws a host `"set"` focus's explicit boxes and point markers in the canvas
+// with a dark halo underneath the gold outline, so that markers read over
+// gold net and device highlights without a new colour. The halo is the rails'
+// leaders' technique and dark (`draw_rails.mjs`: 3 px at 0.8), drawn wider and
+// more opaque here (5 px at 0.92), as a marker sits on gold and a leader on
+// the dimmed layout.
+export function drawSetMarkers(view, focus, boxes, points) {
+  if (boxes.length === 0 && points.length === 0) return;
+  const { context } = view;
+  const r = view.ratio;
+  const boxColor = focusColor(focus);
+  const fillCol =
+    boxColor === FOCUS_GOLD
+      ? "rgba(250, 204, 21, 0.14)"
+      : "rgba(255, 255, 255, 0.14)";
+  const haloColor = "rgba(6, 7, 9, 0.92)";
+  const strokeW = Math.max(2, 2 * r);
+  const haloW = Math.max(5, 5 * r);
+  const minSide = Math.max(4, 4 * r);
+  const ptSide = Math.max(12, 12 * r);
+  const ptHalf = ptSide * 0.5;
+
+  const rects = [];
+  for (const box of boxes) {
+    const bx0 = Math.min(box[0], box[2]);
+    const by0 = Math.min(box[1], box[3]);
+    const bx1 = Math.max(box[0], box[2]);
+    const by1 = Math.max(box[1], box[3]);
+    const [sx0, sy1] = worldToDevice(view, bx0, by0);
+    const [sx1, sy0] = worldToDevice(view, bx1, by1);
+    const rw = Math.max(minSide, sx1 - sx0);
+    const rh = Math.max(minSide, sy1 - sy0);
+    rects.push([(sx0 + sx1 - rw) * 0.5, (sy0 + sy1 - rh) * 0.5, rw, rh]);
+  }
+  for (const pt of points) {
+    const [sx, sy] = worldToDevice(view, pt[0], pt[1]);
+    rects.push([sx - ptHalf, sy - ptHalf, ptSide, ptSide]);
+  }
+
+  context.save();
+  context.fillStyle = fillCol;
+  for (const [rx, ry, rw, rh] of rects) {
+    context.fillRect(rx, ry, rw, rh);
+  }
+  context.strokeStyle = haloColor;
+  context.lineWidth = haloW;
+  for (const [rx, ry, rw, rh] of rects) {
+    context.strokeRect(rx, ry, rw, rh);
+  }
+  context.strokeStyle = boxColor;
+  context.lineWidth = strokeW;
+  for (const [rx, ry, rw, rh] of rects) {
+    context.strokeRect(rx, ry, rw, rh);
   }
   context.restore();
 }

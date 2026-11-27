@@ -415,6 +415,72 @@ export function drawOverlays(view, focus) {
         }
       }
     }
+  } else if (focus.kind === "set" && (focus.devices || []).length > 0) {
+    const devSet = new Set(focus.devices);
+    const seenMates = new Set();
+    for (const di of focus.devices) {
+      const dev = view.data.devices[di];
+      if (!dev) continue;
+      if (view.mode === "mask") {
+        const box = maskBoxForDevice(view, di, true);
+        if (box) {
+          overlays.push({
+            k: "band",
+            l: box,
+            p: box,
+            label: dev.name,
+            tone: "info",
+          });
+        }
+        if (dev.mate) {
+          const mateIdx = view.data.devices.findIndex(
+            (d) => d.name === dev.mate,
+          );
+          if (mateIdx >= 0 && !devSet.has(mateIdx) && !seenMates.has(mateIdx)) {
+            seenMates.add(mateIdx);
+            const mateBox = maskBoxForDevice(view, mateIdx, true);
+            if (mateBox) {
+              overlays.push({
+                k: "band",
+                l: mateBox,
+                p: mateBox,
+                label: dev.mate,
+                tone: "sym",
+              });
+            }
+          }
+        }
+      } else if (dev.lBox[2] > dev.lBox[0] || dev.pBox[2] > dev.pBox[0]) {
+        overlays.push({
+          k: "band",
+          l: dev.lBox,
+          p: dev.pBox,
+          label: dev.name,
+          tone: "info",
+        });
+        if (dev.mate) {
+          const mateIdx = view.data.devices.findIndex(
+            (d) => d.name === dev.mate,
+          );
+          if (mateIdx >= 0 && !devSet.has(mateIdx) && !seenMates.has(mateIdx)) {
+            seenMates.add(mateIdx);
+            const mate = view.data.devices[mateIdx];
+            if (
+              mate &&
+              (mate.lBox[2] > mate.lBox[0] || mate.pBox[2] > mate.pBox[0])
+            ) {
+              overlays.push({
+                k: "band",
+                l: mate.lBox,
+                p: mate.pBox,
+                label: mate.name,
+                tone: "sym",
+              });
+            }
+          }
+        }
+      }
+    }
   }
   const ctx = view.context;
   const t = view.modeT;

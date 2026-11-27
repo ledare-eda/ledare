@@ -33,12 +33,14 @@ import {
   zoom,
 } from "./camera.mjs";
 import { repelLabels } from "./labels.mjs";
+import { applyFocus } from "./focus.mjs";
 import { draw, hitTest, requestDraw } from "./draw_scene.mjs";
 import {
   announceSelection,
   chromeComponent,
   devicePoint,
   hideSwatchTip,
+  notifyHostFocusCleared,
   resize,
   setMode,
   syncChrome,
@@ -155,6 +157,7 @@ function mount(root) {
     stippleY: 0,
     fitted: true,
     carryBounds: null,
+    pendingReveal: null,
     dragging: false,
     dragStart: null,
     dragMoved: false,
@@ -183,10 +186,13 @@ function mount(root) {
     setMode: (mode, instant) => setMode(view, mode, instant),
     pin: (focus) => {
       if (view.destroyed) return;
+      const wasSet = view.pinned?.kind === "set";
       view.pinned = focus;
       syncChrome(view);
+      if (wasSet && focus?.kind !== "set") notifyHostFocusCleared(view);
       draw(view);
     },
+    focus: (spec) => applyFocus(view, spec),
     panBounds: () => panBounds(view),
     hitTest: (px, py) => hitTest(view, px, py),
     zoom: (factor, px, py) => {
@@ -328,6 +334,7 @@ function mount(root) {
     const px = (clientX - box.left) * view.ratio;
     const py = (clientY - box.top) * view.ratio;
     const hit = hitTest(view, px, py);
+    const wasSet = view.pinned?.kind === "set";
     if (
       hit &&
       view.pinned &&
@@ -339,7 +346,12 @@ function mount(root) {
       view.pinned = hit;
     }
     syncChrome(view);
-    announceSelection(view);
+    if (wasSet) {
+      notifyHostFocusCleared(view);
+      if (view.pinned) announceSelection(view);
+    } else {
+      announceSelection(view);
+    }
     requestDraw(view);
   };
 
@@ -517,9 +529,14 @@ function mount(root) {
     if (isEditableKeyTarget(event)) return;
     if (!ownsKeyEvent(event, root, doc)) return;
     if (event.key === "Escape" && view.pinned) {
+      const wasSet = view.pinned.kind === "set";
       view.pinned = null;
       syncChrome(view);
-      announceSelection(view);
+      if (wasSet) {
+        notifyHostFocusCleared(view);
+      } else {
+        announceSelection(view);
+      }
       requestDraw(view);
     } else if (event.key === "1" && data.hasLogical) {
       setMode(view, "logical", false);

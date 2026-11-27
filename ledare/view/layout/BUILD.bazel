@@ -15,6 +15,7 @@ view_js_bundle(
         "js/draw_overlays.mjs",
         "js/draw_rails.mjs",
         "js/draw_scene.mjs",
+        "js/focus.mjs",
         "js/labels.mjs",
         "js/main.mjs",
         "js/union.mjs",

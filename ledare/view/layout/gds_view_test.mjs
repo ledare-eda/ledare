@@ -40,6 +40,10 @@ function recordingContext(canvas, apart) {
       for (let k = 0; k < data.length; k += 4) data.set(colour, k);
       return { data, width, height };
     },
+    measureText: (text) => {
+      calls.push(["measureText", text]);
+      return { width: String(text).length * 6 };
+    },
     createPattern: (source, repetition) => {
       const transforms = [];
       const pattern = {
@@ -85,14 +89,16 @@ async function load(
   densities = null,
   apart = [0x80, 0x40, 0xc0, 0xff],
   change = null,
+  { mutateScene = null, rootWidth = null } = {},
 ) {
   let html = readFileSync(new URL(name, import.meta.url), "utf8");
-  if (change) {
+  if (change || mutateScene) {
     const open = '<script type="application/json">';
     const start = html.indexOf(open) + open.length;
     const end = html.indexOf("</script>", start);
     const data = JSON.parse(html.slice(start, end));
-    change(data.mask);
+    if (change) change(data.mask);
+    if (mutateScene) mutateScene(data);
     html = html.slice(0, start) + JSON.stringify(data) + html.slice(end);
   }
   const recordings = new Map();
@@ -102,6 +108,16 @@ async function load(
     pretendToBeVisual: true,
     beforeParse(window) {
       window.devicePixelRatio = ratio;
+      if (rootWidth !== null) {
+        Object.defineProperty(window.HTMLDivElement.prototype, "clientWidth", {
+          get() {
+            return this.classList && this.classList.contains("layout-view")
+              ? rootWidth
+              : 0;
+          },
+          configurable: true,
+        });
+      }
       if (densities) {
         window.matchMedia = (query) => {
           const listeners = new Set();
@@ -1630,4 +1646,752 @@ test("pressing 0 in one embedded fragment does not reset the other fragment", as
   await frame(window);
   assert.equal(firstFit.disabled, true, "first viewer resets to fit");
   assert.equal(secondFit.disabled, false, "second viewer remains zoomed");
+});
+
+// Helper: extract gold (`#facc15`) and blue (`#93c5fd`) strokeRect calls and
+// strokeStyle colours recorded during a Mask focus draw.
+function strokedRectsByColor(calls) {
+  let stroke = null;
+  const byColor = new Map();
+  for (const [name, ...args] of calls) {
+    if (name === "strokeStyle=") stroke = args[0];
+    if (name === "strokeRect") {
+      if (!byColor.has(stroke)) byColor.set(stroke, []);
+      byColor.get(stroke).push(args);
+    }
+  }
+  return byColor;
+}
+
+function strokedColors(calls) {
+  let stroke = null;
+  const seen = new Set();
+  for (const [name, ...args] of calls) {
+    if (name === "strokeStyle=") stroke = args[0];
+    if (name === "stroke" || name === "strokeRect") {
+      if (stroke) seen.add(stroke);
+    }
+  }
+  return seen;
+}
+
+function hasDimmingVeil(calls) {
+  return calls.some(
+    ([name, value]) => name === "globalAlpha=" && value === 0.48,
+  );
+}
+
+// Copy a value returned from jsdom's realm into Node's realm for strict deepEqual.
+function plain(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+test("host-driven focus API at 728px compact width handles nets, devices, instance paths, layers, boxes, cellBoxes, points, missing, reveal, and clear", async () => {
+  const { window, views } = await load(
+    "square.html",
+    1,
+    null,
+    undefined,
+    null,
+    {
+      rootWidth: 728,
+      mutateScene: (data) => {
+        data.topCell = "top_block";
+        data.hasMaskGeometry = true;
+        data.layers = [
+          [
+            65,
+            20,
+            "diff",
+            "#3ea853",
+            "#6de084",
+            1,
+            null,
+            1,
+            "",
+            0,
+            0,
+            null,
+            [0],
+            0,
+          ],
+          [
+            66,
+            20,
+            "poly",
+            "#d94646",
+            "#ff7070",
+            1,
+            null,
+            1,
+            "",
+            0,
+            0,
+            null,
+            [1],
+            1,
+          ],
+          [
+            68,
+            20,
+            "m1",
+            "#3b82f6",
+            "#7cb2ff",
+            1,
+            null,
+            1,
+            "",
+            0,
+            0,
+            null,
+            [2],
+            2,
+          ],
+          [
+            69,
+            20,
+            "m2",
+            "#ec4899",
+            "#f9a8d4",
+            1,
+            null,
+            1,
+            "",
+            0,
+            0,
+            null,
+            [3],
+            3,
+          ],
+        ];
+        data.layerIndices = { diff: [0], poly: [1], m1: [2], m2: [3] };
+        data.devices = [
+          {
+            name: "M1",
+            kind: "NMOS",
+            summary: "W=1u L=0.15u",
+            row: "",
+            nets: ["inp"],
+            mate: "M2",
+            matched: true,
+            lBox: [0, 0, 0, 0],
+            pBox: [500, 500, 1500, 1500],
+            detail: "",
+          },
+          {
+            name: "M2",
+            kind: "NMOS",
+            summary: "W=1u L=0.15u",
+            row: "",
+            nets: ["inn"],
+            mate: "M1",
+            matched: true,
+            lBox: [0, 0, 0, 0],
+            pBox: [2000, 500, 3000, 1500],
+            detail: "",
+          },
+          {
+            name: "X1",
+            kind: "CELL",
+            summary: "inv_cell",
+            row: "",
+            nets: ["inp"],
+            mate: "",
+            matched: false,
+            lBox: [0, 0, 0, 0],
+            pBox: [2000, 1000, 3000, 2000],
+            detail: "",
+          },
+          {
+            name: "X2",
+            kind: "CELL",
+            summary: "inv_cell",
+            row: "",
+            nets: ["inn"],
+            mate: "",
+            matched: false,
+            lBox: [0, 0, 0, 0],
+            pBox: [6000, 3000, 7000, 4000],
+            detail: "",
+          },
+        ];
+        data.nets = [
+          {
+            name: "vdd",
+            role: "PWR",
+            dir: "",
+            edge: "",
+            color: "#ef4444",
+            mate: "",
+            rules: [],
+            devices: [],
+          },
+          {
+            name: "inp",
+            role: "IN",
+            dir: "in",
+            edge: "",
+            color: "#22c55e",
+            mate: "inn",
+            rules: [],
+            devices: ["M1", "X1"],
+          },
+          {
+            name: "inn",
+            role: "IN",
+            dir: "in",
+            edge: "",
+            color: "#3b82f6",
+            mate: "inp",
+            rules: [],
+            devices: ["M2", "X2"],
+          },
+        ];
+        data.instances = [
+          ["X1", "inv_cell", 2000, 1000, 0, 0],
+          ["X2", "inv_cell", 6000, 3000, 90, 1],
+        ];
+        // maskPolys tuples: [layer, loops, net, device, entity, gdsKey]
+        data.maskPolys = [
+          [
+            0,
+            [[500, 500, 1500, 500, 1500, 1500, 500, 1500]],
+            null,
+            0,
+            null,
+            null,
+          ],
+          [
+            0,
+            [[2000, 500, 3000, 500, 3000, 1500, 2000, 1500]],
+            null,
+            1,
+            null,
+            null,
+          ],
+          [
+            2,
+            [[2000, 1000, 3000, 1000, 3000, 2000, 2000, 2000]],
+            null,
+            2,
+            null,
+            null,
+          ],
+          [
+            2,
+            [[6000, 3000, 7000, 3000, 7000, 4000, 6000, 4000]],
+            null,
+            3,
+            null,
+            null,
+          ],
+          [
+            2,
+            [[0, 8000, 10000, 8000, 10000, 9000, 0, 9000]],
+            0,
+            null,
+            null,
+            null,
+          ],
+          [
+            3,
+            [[0, 7000, 10000, 7000, 10000, 7500, 0, 7500]],
+            0,
+            null,
+            null,
+            null,
+          ],
+          [
+            2,
+            [[1000, 2000, 2000, 2000, 2000, 2500, 1000, 2500]],
+            1,
+            null,
+            null,
+            null,
+          ],
+          [
+            2,
+            [[3000, 2000, 4000, 2000, 4000, 2500, 3000, 2500]],
+            2,
+            null,
+            null,
+            null,
+          ],
+        ];
+      },
+    },
+  );
+  const [view] = views;
+  const api = view.root._layoutView;
+  assert.ok(
+    api && typeof api.focus === "function",
+    "root._layoutView.focus exists",
+  );
+  assert.equal(
+    view.root.classList.contains("compact"),
+    true,
+    "728px host uses compact mode",
+  );
+
+  // 1. Nets focus: gold on `inp`, blue mirror mate on `inn`.
+  let from = view.recording.calls.length;
+  let res = plain(api.focus({ nets: ["inp"] }));
+  assert.deepEqual(res.shown, {
+    nets: ["inp"],
+    devices: [],
+    layer: null,
+    cells: [],
+    boxes: 0,
+    points: 0,
+    truncated: false,
+  });
+  assert.deepEqual(res.missing, {
+    nets: [],
+    devices: [],
+    layer: null,
+    cells: [],
+    boxes: [],
+    points: [],
+  });
+  let calls = since(view.recording, from);
+  assert.equal(hasDimmingVeil(calls), true);
+  let colors = strokedColors(calls);
+  assert.equal(colors.has("#facc15"), true, "focused net outlined in gold");
+  assert.equal(colors.has("#93c5fd"), true, "mirror mate net outlined in blue");
+
+  // 2. Devices focus + instance path fallback (`X1:M3` -> lights up `X1`, reports `X1:M3` missing).
+  from = view.recording.calls.length;
+  res = plain(api.focus({ devices: ["M1", "X1:M3"] }));
+  assert.deepEqual(res.shown.devices, ["M1", "X1"]);
+  assert.deepEqual(res.missing.devices, ["X1:M3"]);
+  calls = since(view.recording, from);
+  assert.equal(hasDimmingVeil(calls), true);
+  colors = strokedColors(calls);
+  assert.equal(colors.has("#facc15"), true, "focused devices outlined in gold");
+  assert.equal(
+    colors.has("#93c5fd"),
+    true,
+    "M1 mirror mate M2 outlined in blue",
+  );
+
+  // 2b. `layer` given with devices alone (no nets) always lands in `missing.layer`
+  //     while keeping the device shown (both valid conductor layers like `m1` and unknown `m9`).
+  for (const layer of ["m1", "m9"]) {
+    res = plain(api.focus({ devices: ["M1"], layer }));
+    assert.deepEqual(res.shown.devices, ["M1"]);
+    assert.equal(res.shown.layer, null);
+    assert.equal(res.missing.layer, layer);
+  }
+
+  // 3. Nets filtered by layer: only `vdd` on `m1` lights up (`m2` stays dimmed).
+  from = view.recording.calls.length;
+  res = plain(api.focus({ nets: ["vdd"], layer: "m1" }));
+  assert.deepEqual(res.shown, {
+    nets: ["vdd"],
+    devices: [],
+    layer: "m1",
+    cells: [],
+    boxes: 0,
+    points: 0,
+    truncated: false,
+  });
+  assert.deepEqual(res.missing, {
+    nets: [],
+    devices: [],
+    layer: null,
+    cells: [],
+    boxes: [],
+    points: [],
+  });
+  calls = since(view.recording, from);
+  const veilIdx = calls.findIndex(
+    ([n, v]) => n === "globalAlpha=" && v === 0.48,
+  );
+  assert.ok(veilIdx > 0);
+  const afterVeil = calls.slice(veilIdx);
+  // Only one lifted polygon (m1 fill `#3b82f6`), not m2 (`#ec4899`).
+  const liftedFills = afterVeil
+    .filter(([n]) => n === "fillStyle=")
+    .map(([, v]) => v);
+  assert.equal(liftedFills.includes("#3b82f6"), true, "m1 shape lifted");
+  assert.equal(liftedFills.includes("#ec4899"), false, "m2 shape stays dimmed");
+
+  // 4. Net on a valid layer that carries no shapes of that net -> reported in missing.
+  from = view.recording.calls.length;
+  res = plain(api.focus({ nets: ["vdd"], layer: "poly" }));
+  assert.deepEqual(res.shown.nets, []);
+  assert.equal(res.shown.layer, null);
+  assert.deepEqual(res.missing.nets, ["vdd"]);
+  assert.equal(res.missing.layer, "poly");
+  assert.equal(
+    api.view.pinned,
+    null,
+    "empty match clears focus instead of dimming everything",
+  );
+  assert.equal(hasDimmingVeil(since(view.recording, from)), false);
+
+  // 5. Explicit `boxes` draw with a dark halo under gold EVEN WHEN polygons also matched.
+  from = view.recording.calls.length;
+  res = plain(
+    api.focus({
+      nets: ["vdd"],
+      layer: "m1",
+      boxes: [[1000, 1000, 2000, 2000]],
+    }),
+  );
+  assert.equal(res.shown.boxes, 1);
+  assert.deepEqual(res.shown.nets, ["vdd"]);
+  calls = since(view.recording, from);
+  const byCol = strokedRectsByColor(calls);
+  const boxRects = byCol.get("#facc15") || [];
+  const haloRects = byCol.get("rgba(6, 7, 9, 0.92)") || [];
+  assert.equal(
+    boxRects.length,
+    1,
+    "explicit box always stroked even with matched polygons",
+  );
+  assert.equal(haloRects.length, 1, "dark halo stroked under gold box");
+  // At fit on 400x300 (scale = 28 px/µm = 0.028 px/nm, origin at (60, 290)):
+  // [1000, 1000, 2000, 2000] nm -> x in [88, 116], y in [234, 262] (28x28 px).
+  assert.deepEqual(
+    boxRects[0].map((v) => Math.round(v)),
+    [88, 234, 28, 28],
+  );
+  assert.deepEqual(
+    haloRects[0].map((v) => Math.round(v)),
+    [88, 234, 28, 28],
+  );
+
+  // 6. `cellBoxes` on a cell placed twice (`X1` identity, `X2` mirror-X + rot90):
+  //    [100, 200, 500, 400] -> X1: [2100, 1200, 2500, 1400],
+  //    X2: mirror (100,-400)-(500,-200) -> rot90 (200,100)-(400,500) -> +(6000,3000) = [6200, 3100, 6400, 3500].
+  from = view.recording.calls.length;
+  res = plain(
+    api.focus({
+      cellBoxes: { cell: "inv_cell", boxes: [[100, 200, 500, 400]] },
+    }),
+  );
+  assert.deepEqual(res.shown.cells, ["inv_cell"]);
+  assert.equal(res.shown.boxes, 2);
+  assert.deepEqual(res.missing.cells, []);
+  const cellRects =
+    strokedRectsByColor(since(view.recording, from)).get("#facc15") || [];
+  assert.equal(cellRects.length, 2, "draws box at every placement of inv_cell");
+  // X1: [2100..2500, 1200..1400] nm -> x [118.8..130.0] (w=11.2), y [250.8..256.4] (h=5.6).
+  // X2: [6200..6400, 3100..3500] nm -> x [233.6..239.2] (w=5.6), y [192.0..203.2] (h=11.2).
+  assert.deepEqual(
+    cellRects.map((r) => r.map((v) => Math.round(v * 10) / 10)),
+    [
+      [118.8, 250.8, 11.2, 5.6],
+      [233.6, 192, 5.6, 11.2],
+    ],
+  );
+
+  // 7. Point-only focus draws a gold square over a dark halo in the canvas with no DOM overlay elements.
+  const domCountBefore = view.sr.querySelectorAll("*").length;
+  from = view.recording.calls.length;
+  res = plain(api.focus({ points: [[3000, 3000]] }));
+  assert.equal(res.shown.points, 1);
+  assert.equal(
+    view.sr.querySelectorAll("*").length,
+    domCountBefore,
+    "no extra DOM overlays",
+  );
+  calls = since(view.recording, from);
+  assert.equal(hasDimmingVeil(calls), true);
+  const ptByCol = strokedRectsByColor(calls);
+  const ptRects = ptByCol.get("#facc15") || [];
+  assert.equal(ptRects.length, 1);
+  assert.equal((ptByCol.get("rgba(6, 7, 9, 0.92)") || []).length, 1);
+  // (3000, 3000) nm -> device (60 + 84, 290 - 84) = (144, 206), 12x12 square centered -> [138, 200, 12, 12].
+  assert.deepEqual(ptRects[0], [138, 200, 12, 12]);
+
+  // 8. Missing names, layers, unplaced cells, and out-of-extent points/boxes report in `missing`;
+  //    a box partly inside the extent IS shown.
+  const scaleBeforeFar = api.view.scale;
+  res = plain(
+    api.focus({
+      nets: ["no_net"],
+      devices: ["no_dev"],
+      layer: "m9",
+      cellBoxes: { cell: "unplaced_cell", boxes: [[0, 0, 100, 100]] },
+      points: [[500000, 500000]],
+      boxes: [[40000, 40000, 42000, 42000]],
+      reveal: true,
+    }),
+  );
+  assert.deepEqual(res.shown, {
+    nets: [],
+    devices: [],
+    layer: null,
+    cells: [],
+    boxes: 0,
+    points: 0,
+    truncated: false,
+  });
+  assert.deepEqual(res.missing, {
+    nets: ["no_net"],
+    devices: ["no_dev"],
+    layer: "m9",
+    cells: ["unplaced_cell"],
+    boxes: [[40000, 40000, 42000, 42000]],
+    points: [[500000, 500000]],
+  });
+  assert.equal(api.view.pinned, null, "out-of-extent spec leaves pin cleared");
+  assert.equal(
+    api.view.scale,
+    scaleBeforeFar,
+    "out-of-extent spec does not move camera",
+  );
+
+  // Box partly inside the 10x10 µm extent is shown; fully outside box goes to missing.boxes.
+  res = plain(
+    api.focus({
+      boxes: [
+        [-2000, 2000, 1000, 4000],
+        [40000, 40000, 41000, 41000],
+      ],
+    }),
+  );
+  assert.equal(res.shown.boxes, 1);
+  assert.deepEqual(res.missing.boxes, [[40000, 40000, 41000, 41000]]);
+
+  // A cell that is placed, but whose box lands outside the layout at each of
+  // its placements: nothing of it is drawn, so it is in `missing.cells` as a
+  // cell that isn't placed is, and its box is in `missing.boxes` once for each
+  // placement, in the top cell's frame: X1 at (2000, 1000), and X2 mirrored
+  // in x, turned 90 degrees and placed at (6000, 3000), which takes (x, y) to
+  // (y + 6000, x + 3000).
+  res = plain(
+    api.focus({
+      cellBoxes: {
+        cell: "inv_cell",
+        boxes: [[100000, 100000, 101000, 101000]],
+      },
+    }),
+  );
+  assert.deepEqual(res.shown.cells, []);
+  assert.equal(res.shown.boxes, 0);
+  assert.deepEqual(res.missing.cells, ["inv_cell"]);
+  assert.deepEqual(res.missing.boxes, [
+    [102000, 101000, 103000, 102000],
+    [106000, 103000, 107000, 104000],
+  ]);
+  // One box inside and one outside: the cell is shown, and only the box that
+  // is outside is missing.
+  res = plain(
+    api.focus({
+      cellBoxes: {
+        cell: "inv_cell",
+        boxes: [
+          [100, 200, 500, 400],
+          [100000, 100000, 101000, 101000],
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(res.shown.cells, ["inv_cell"]);
+  assert.equal(res.shown.boxes, 2);
+  assert.deepEqual(res.missing.cells, []);
+  assert.equal(res.missing.boxes.length, 2);
+  // Two entries of one cell, in either order, one that draws a box and one
+  // that draws none (its box outside, or no box at all): the cell is shown,
+  // and not missing as well.
+  for (const none of [[[100000, 100000, 101000, 101000]], []]) {
+    const draws = { cell: "inv_cell", boxes: [[100, 200, 500, 400]] };
+    const drawsNone = { cell: "inv_cell", boxes: none };
+    for (const cellBoxes of [
+      [draws, drawsNone],
+      [drawsNone, draws],
+    ]) {
+      res = plain(api.focus({ cellBoxes }));
+      assert.deepEqual(res.shown.cells, ["inv_cell"]);
+      assert.deepEqual(res.missing.cells, []);
+      assert.equal(res.shown.boxes, 2);
+      assert.equal(res.missing.boxes.length, none.length * 2);
+    }
+  }
+
+  // 9. `reveal: true` with a full-width net AND a point frames the point alone
+  //    (keeping the net highlighted as context without widening the frame).
+  const fitScale = api.view.fitScale;
+  res = plain(
+    api.focus({
+      nets: ["vdd"],
+      layer: "m1",
+      points: [[8000, 8000]],
+      reveal: true,
+    }),
+  );
+  assert.equal(res.shown.points, 1);
+  assert.deepEqual(res.shown.nets, ["vdd"]);
+  assert.equal(api.view.fitted, false, "reveal zoomed in from fit");
+  assert.ok(
+    api.view.scale > fitScale * 1.5,
+    `zoomed to point, not full-width vdd: ${api.view.scale} vs ${fitScale}`,
+  );
+  // Visible world span must be at least ~2 µm * 1.5 = 3000 nm along the constrained axis.
+  const visibleWorldH = (HEIGHT - 20) / api.view.scale;
+  assert.ok(
+    visibleWorldH >= 2999 && visibleWorldH <= 3001,
+    `minimum reveal window ~3 µm (got ${visibleWorldH} nm)`,
+  );
+  // Point (8000, 8000) nm must now sit visibly inside the canvas.
+  const px = 8000 * api.view.scale + api.view.x;
+  const py = api.view.y - 8000 * api.view.scale;
+  assert.ok(px > 20 && px < WIDTH - 20, `revealed point x=${px} inside canvas`);
+  assert.ok(
+    py > 20 && py < HEIGHT - 20,
+    `revealed point y=${py} inside canvas`,
+  );
+
+  // 9b. A revealed point right at the layout corner (0, 0) stays >= 20 px inside
+  //     the canvas so its marker and dark halo are never clipped.
+  res = plain(api.focus({ points: [[0, 0]], reveal: true }));
+  assert.equal(res.shown.points, 1);
+  const cornerX = 0 * api.view.scale + api.view.x;
+  const cornerY = api.view.y - 0 * api.view.scale;
+  assert.ok(
+    cornerX >= 19.5,
+    `corner marker x=${cornerX} kept >= 20 px from left`,
+  );
+  assert.ok(
+    cornerY <= HEIGHT - 19.5,
+    `corner marker y=${cornerY} kept >= 20 px from bottom`,
+  );
+
+  // 10. Malformed specs throw TypeError naming the key without mutating prior focus.
+  const pinnedBeforeBad = api.view.pinned;
+  const badCases = [
+    ["not-an-object", /spec/],
+    [{ point: [[100, 100]] }, /unknown key "point"/],
+    [{ devices: "M1" }, /devices/],
+    [{ nets: "vdd" }, /nets/],
+    [{ layer: 68 }, /layer/],
+    [{ points: [1000, 1000] }, /points/],
+    [{ points: [["1000", 1000]] }, /points/],
+    [{ points: [[NaN, 1000]] }, /points/],
+    [{ boxes: [0, 0, 1000, 1000] }, /boxes/],
+    [{ boxes: [[0, 0, Infinity, 1000]] }, /boxes/],
+    [{ cellBoxes: { cell: "inv_cell", boxes: [[0, 0, 100]] } }, /cellBoxes/],
+    [{ cellBoxes: { cell: 123, boxes: [] } }, /cellBoxes/],
+    [{ reveal: "yes" }, /reveal/],
+  ];
+  for (const [bad, pattern] of badCases) {
+    assert.throws(() => api.focus(bad), {
+      name: "TypeError",
+      message: pattern,
+    });
+    assert.equal(
+      api.view.pinned,
+      pinnedBeforeBad,
+      `failed spec ${JSON.stringify(bad)} must not drop existing focus`,
+    );
+  }
+
+  // 11. `focus(null)` clears the focus and removes dimming without resetting camera.
+  const scaleBeforeClear = api.view.scale;
+  from = view.recording.calls.length;
+  res = plain(api.focus(null));
+  assert.deepEqual(res.shown, {
+    nets: [],
+    devices: [],
+    layer: null,
+    cells: [],
+    boxes: 0,
+    points: 0,
+    truncated: false,
+  });
+  assert.equal(api.view.pinned, null);
+  assert.equal(api.view.scale, scaleBeforeClear, "focus(null) keeps camera");
+  assert.equal(hasDimmingVeil(since(view.recording, from)), false);
+  await frame(window);
+});
+
+test("cellBoxes falls back to GDS hierarchy placements (SREF and AREF) and caps huge arrays with truncated=true", async () => {
+  const { views } = await load("two_views.html");
+  // `first` is hierarchy.gds, where `leaf` is placed 8 times (2 SREFs + 3x2 AREF).
+  const [first] = views;
+  const from = first.recording.calls.length;
+  const res = plain(
+    first.root._layoutView.focus({
+      cellBoxes: { cell: "leaf", boxes: [[0, 0, 1000, 500]] },
+    }),
+  );
+  assert.deepEqual(res.shown.cells, ["leaf"]);
+  assert.equal(res.shown.boxes, 8);
+  assert.equal(res.shown.truncated, false);
+  assert.deepEqual(res.missing.cells, []);
+  const rects =
+    strokedRectsByColor(since(first.recording, from)).get("#facc15") || [];
+  assert.equal(rects.length, 8);
+
+  // array.html places a 1 µm square 56.25 million times: capped at 1024 and flagged truncated.
+  const { views: arrViews } = await load("array.html");
+  const [arrView] = arrViews;
+  const cellName = arrView.root._layoutView.view.data.mask.structures[0].name;
+  const capRes = plain(
+    arrView.root._layoutView.focus({
+      cellBoxes: { cell: cellName, boxes: [[0, 0, 1000, 1000]] },
+    }),
+  );
+  assert.equal(capRes.shown.boxes, 1024);
+  assert.equal(capRes.shown.truncated, true);
+
+  // Missing cell name on array.html exits immediately without walking the array.
+  const missRes = plain(
+    arrView.root._layoutView.focus({
+      cellBoxes: { cell: "no_such_cell", boxes: [[0, 0, 1000, 1000]] },
+    }),
+  );
+  assert.deepEqual(missRes.missing.cells, ["no_such_cell"]);
+  assert.equal(missRes.shown.truncated, false);
+});
+
+test("sign-off report coordinates (x_um, y_um) * 1000 land directly on the known shape in nm", async () => {
+  // square.gds places a 2 µm square on layer 2/0 from (2.0, 2.0) µm to
+  // (4.0, 4.0) µm, whose centre in report coordinates is (3.0, 3.0) µm.
+  const { views } = await load("square.html");
+  const [view] = views;
+  const initialLayers = layersDrawn(view.recording.calls);
+  // Layer 2/0's drawn rectangle at fit: [116.5, 177.5, 56, 56] (centre ~144.5, 205.5).
+  const [innerRect] = initialLayers[1].rectangles;
+  assert.deepEqual(innerRect, [116.5, 177.5, 56, 56]);
+
+  // Passing report coordinates in µm multiplied by 1000 (nm) lands directly on
+  // the drawn 2 µm square (within KLayout's 0.5 px edge snap).
+  let from = view.recording.calls.length;
+  const boxRes = view.root._layoutView.focus({
+    boxes: [[2.0 * 1000, 2.0 * 1000, 4.0 * 1000, 4.0 * 1000]],
+  });
+  assert.equal(boxRes.shown.boxes, 1);
+  const [goldBox] = strokedRectsByColor(since(view.recording, from)).get(
+    "#facc15",
+  );
+  assert.deepEqual(goldBox, [116, 178, 56, 56]);
+  assert.ok(Math.abs(goldBox[0] - innerRect[0]) <= 0.5);
+  assert.ok(Math.abs(goldBox[1] - innerRect[1]) <= 0.5);
+  assert.equal(goldBox[2], innerRect[2]);
+  assert.equal(goldBox[3], innerRect[3]);
+
+  from = view.recording.calls.length;
+  const ptRes = view.root._layoutView.focus({
+    points: [[3.0 * 1000, 3.0 * 1000]],
+  });
+  assert.equal(ptRes.shown.points, 1);
+  const [goldPoint] = strokedRectsByColor(since(view.recording, from)).get(
+    "#facc15",
+  );
+  const ptCx = goldPoint[0] + goldPoint[2] * 0.5;
+  const ptCy = goldPoint[1] + goldPoint[3] * 0.5;
+  const innerCx = innerRect[0] + innerRect[2] * 0.5;
+  const innerCy = innerRect[1] + innerRect[3] * 0.5;
+  assert.ok(
+    Math.abs(ptCx - innerCx) <= 0.5,
+    `point cx ${ptCx} vs shape cx ${innerCx}`,
+  );
+  assert.ok(
+    Math.abs(ptCy - innerCy) <= 0.5,
+    `point cy ${ptCy} vs shape cy ${innerCy}`,
+  );
 });

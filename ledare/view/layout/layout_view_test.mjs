@@ -4118,3 +4118,232 @@ test("activating the second of two identical layout fragments in separate or sha
     window.close();
   }
 });
+
+test("host focus switches to Mask, updates inspector, clears via Unpin/Escape, yields to later user pin, and ignores external ledare:select clears", async () => {
+  const { window, root, sr } = await mountFixture(1000, 600);
+  const api = root._layoutView;
+  assert.equal(api.view.mode, "logical");
+
+  const announced = [];
+  window.addEventListener("ledare:select", (event) => {
+    announced.push({ ...event.detail });
+  });
+  const hostFocusEvents = [];
+  root.addEventListener("ledare:focus", (event) => {
+    hostFocusEvents.push(event.detail);
+  });
+
+  // Calling focus switches instantly from Logical to Mask and names the set in the inspector.
+  const res = JSON.parse(
+    JSON.stringify(
+      api.focus({
+        devices: ["M1"],
+        nets: ["x"],
+        layer: "m1",
+        points: [[0, 900]],
+      }),
+    ),
+  );
+  await tick(window);
+  assert.equal(api.view.mode, "mask");
+  assert.deepEqual(res.shown.devices, ["M1"]);
+  assert.deepEqual(res.shown.nets, ["x"]);
+  assert.equal(res.shown.layer, "m1");
+  assert.equal(res.shown.points, 1);
+  assert.equal(announced.length, 0, "host focus does not echo ledare:select");
+  assert.equal(
+    hostFocusEvents.length,
+    0,
+    "host's own focus() call does not fire ledare:focus",
+  );
+
+  const inspector = sr.querySelector(".inspector");
+  assert.match(inspector.textContent, /M1/);
+  assert.match(inspector.textContent, /net x on m1/);
+  assert.match(inspector.textContent, /Unpin/);
+
+  // External ledare:select clear must not clear a host set focus.
+  window.dispatchEvent(
+    new window.CustomEvent("ledare:select", {
+      detail: { kind: null, name: null, source: "other", group: "ota@demo" },
+    }),
+  );
+  await tick(window);
+  assert.equal(api.view.pinned?.kind, "set");
+  assert.equal(hostFocusEvents.length, 0);
+
+  // Hovering a device previews on top of the set focus, and leaving restores it.
+  sr.querySelector('.tabs button[data-tab="devices"]').click();
+  await tick(window);
+  const devBtn = sr.querySelector(".panel .row-btn");
+  devBtn.dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(api.view.hover?.kind, "device");
+  devBtn.dispatchEvent(new window.MouseEvent("mouseleave"));
+  assert.equal(api.view.hover, null);
+  assert.equal(api.view.pinned?.kind, "set");
+
+  // Clicking a device in the sidebar afterwards replaces the set focus with the
+  // user's pin and notifies the host via `ledare:focus` (detail: null).
+  devBtn.click();
+  await tick(window);
+  assert.deepEqual({ ...api.view.pinned }, { kind: "device", index: 0 });
+  assert.deepEqual(hostFocusEvents, [null]);
+  assert.equal(announced.at(-1).kind, "part");
+
+  // Setting focus again and clicking Unpin clears it, notifies the host via
+  // `ledare:focus`, and does NOT broadcast a null `ledare:select` to siblings.
+  const announcedBeforeUnpin = announced.length;
+  api.focus({ points: [[0, 900]] });
+  await tick(window);
+  assert.equal(api.view.pinned?.kind, "set");
+  assert.match(inspector.textContent, /Point \(0\.00, 0\.90\) µm/);
+  inspector.querySelector(".unpin").click();
+  await tick(window);
+  assert.equal(api.view.pinned, null);
+  assert.deepEqual(hostFocusEvents, [null, null]);
+  assert.equal(
+    announced.length,
+    announcedBeforeUnpin,
+    "Unpin of host set focus does not clear sibling views via ledare:select",
+  );
+
+  // Escape likewise notifies the host via `ledare:focus` without sending null `ledare:select`.
+  api.focus({ boxes: [[-1000, 500, 1000, 1500]] });
+  await tick(window);
+  assert.equal(api.view.pinned?.kind, "set");
+  root.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  await tick(window);
+  assert.equal(api.view.pinned, null);
+  assert.deepEqual(hostFocusEvents, [null, null, null]);
+  assert.equal(
+    announced.length,
+    announcedBeforeUnpin,
+    "Escape of host set focus does not clear sibling views via ledare:select",
+  );
+
+  // Host calling `focus(null)` itself does NOT emit `ledare:focus`.
+  api.focus({ points: [[0, 900]] });
+  api.focus(null);
+  assert.equal(api.view.pinned, null);
+  assert.deepEqual(hostFocusEvents, [null, null, null]);
+  window.close();
+});
+
+test("render_png accepts --focus JSON and rejects malformed --focus JSON", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rv-png-focus-"));
+  const squareHtml = path.join(import.meta.dirname, "square.html");
+  const plainPng = path.join(tmpDir, "plain.png");
+  const focusedPng = path.join(tmpDir, "focused.png");
+  const renderPngPath = path.join(import.meta.dirname, "render_png.mjs");
+
+  const runPlain = spawnSync(
+    process.execPath,
+    [
+      renderPngPath,
+      `--html=${squareHtml}`,
+      `--output=${plainPng}`,
+      "--width=320",
+      "--height=240",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(runPlain.status, 0, runPlain.stderr);
+
+  const focusJson = JSON.stringify({
+    boxes: [[2000, 2000, 4000, 4000]],
+    points: [[3000, 3000]],
+    reveal: true,
+  });
+  const runFocused = spawnSync(
+    process.execPath,
+    [
+      renderPngPath,
+      `--html=${squareHtml}`,
+      `--output=${focusedPng}`,
+      "--width=320",
+      "--height=240",
+      "--focus",
+      focusJson,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(runFocused.status, 0, runFocused.stderr);
+  const plainBytes = fs.readFileSync(plainPng);
+  const focusedBytes = fs.readFileSync(focusedPng);
+  assert.ok(focusedBytes.length > 0);
+  assert.equal(
+    plainBytes.equals(focusedBytes),
+    false,
+    "focused PNG differs from plain PNG",
+  );
+
+  const runBad = spawnSync(
+    process.execPath,
+    [
+      renderPngPath,
+      `--html=${squareHtml}`,
+      `--output=${path.join(tmpDir, "bad.png")}`,
+      "--focus={not-json}",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(runBad.status, 0);
+  assert.match(runBad.stderr, /--focus: invalid JSON/);
+});
+
+test("host focus with reveal handles a layout embedded in a hidden tab before and after it becomes visible", async () => {
+  const { window, root } = await mountFixture(1000, 600);
+  const api = root._layoutView;
+  const canvas = root.querySelector("canvas");
+  let cw = 0;
+  let ch = 0;
+  Object.defineProperty(canvas, "clientWidth", {
+    get: () => cw,
+    configurable: true,
+  });
+  Object.defineProperty(canvas, "clientHeight", {
+    get: () => ch,
+    configurable: true,
+  });
+
+  // Simulate mount while hidden inside `div.layout-embed[hidden]`.
+  window.dispatchEvent(new window.Event("resize"));
+  assert.equal(canvas.width, 1);
+  assert.equal(canvas.height, 1);
+
+  // Case 1: focus({ reveal: true }) called while still hidden, then tab opens.
+  api.focus({ points: [[2000, 1000]], reveal: true });
+  assert.ok(api.view.pendingReveal, "defers reveal while canvas is 0x0");
+  cw = 480;
+  ch = 400;
+  window.dispatchEvent(new window.Event("resize"));
+  assert.equal(
+    api.view.pendingReveal,
+    null,
+    "applies pending reveal once visible",
+  );
+  assert.equal(canvas.width, 480);
+  assert.equal(canvas.height, 400);
+  assert.equal(api.view.fitted, false, "zoomed in from fit to reveal point");
+  const px = 2000 * api.view.scale + api.view.x;
+  const py = api.view.y - 1000 * api.view.scale;
+  assert.ok(px > 20 && px < 460 && py > 20 && py < 380);
+
+  // Case 2: tab becomes visible and focus({ reveal: true }) runs synchronously
+  // before ResizeObserver fires.
+  cw = 0;
+  ch = 0;
+  window.dispatchEvent(new window.Event("resize"));
+  assert.equal(canvas.width, 1);
+  cw = 420;
+  ch = 360;
+  api.focus({ points: [[-2000, 2000]], reveal: true });
+  assert.equal(canvas.width, 420, "resizes canvas synchronously before reveal");
+  assert.equal(canvas.height, 360);
+  assert.equal(api.view.fitted, false);
+  const px2 = -2000 * api.view.scale + api.view.x;
+  const py2 = api.view.y - 2000 * api.view.scale;
+  assert.ok(px2 > 20 && px2 < 400 && py2 > 20 && py2 < 340);
+  window.close();
+});

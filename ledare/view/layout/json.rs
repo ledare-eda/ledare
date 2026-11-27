@@ -11,9 +11,9 @@ use serde_json::value::RawValue;
 use view_common::json::{finite, finite_pair, finite_rect};
 
 use crate::scene::{
-    AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, LabelItem, MorphRect,
-    NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem,
-    TrackHeaderItem, UnionPoly, ViaGlyphItem,
+    AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, InstanceItem,
+    LabelItem, MorphRect, NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene,
+    StatementItem, TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
 /// Serializes `scene` (with optional embedded `gds_view` Mask JSON and
@@ -32,9 +32,16 @@ pub fn json(
             .map(|((layer, dt), indices)| (format!("{layer}/{dt}"), indices.as_slice()))
             .collect()
     });
+    let layer_indices: BTreeMap<&str, &[usize]> = scene
+        .palette
+        .all_by_name
+        .iter()
+        .map(|(name, indices)| (name.as_str(), indices.as_slice()))
+        .collect();
     let payload = ScenePayload {
         title: &scene.title,
         pdk: &scene.pdk,
+        top_cell: &scene.top_cell,
         has_logical: scene.has_logical,
         has_prop: scene.has_proportional,
         has_mask_geometry: scene.has_finished_mask,
@@ -45,6 +52,7 @@ pub fn json(
         cell_l: finite_rect(scene.cell_l),
         cell_p: finite_rect(scene.cell_p),
         layers: layer_records(&scene.palette.look.layers),
+        layer_indices,
         stipples: stipple_rows(&scene.palette.look.stipples),
         groups: &scene.palette.look.groups,
         frames: scene.frames.iter().map(FrameOut::from).collect(),
@@ -67,6 +75,7 @@ pub fn json(
         mask_polys: scene.mask_polys.iter().map(UnionPolyOut).collect(),
         devices: scene.devices.iter().map(DeviceOut::from).collect(),
         nets: scene.nets.iter().map(NetOut::from).collect(),
+        instances: scene.instances.iter().map(InstanceOut).collect(),
         statements: scene.statements.iter().map(StatementOut::from).collect(),
         entities: scene.entities.iter().map(EntityOut::from).collect(),
         labels: scene.labels.iter().map(LabelOut).collect(),
@@ -81,6 +90,8 @@ pub fn json(
 struct ScenePayload<'a> {
     title: &'a str,
     pdk: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    top_cell: &'a str,
     has_logical: bool,
     has_prop: bool,
     has_mask_geometry: bool,
@@ -91,6 +102,8 @@ struct ScenePayload<'a> {
     cell_l: [f64; 4],
     cell_p: [f64; 4],
     layers: Vec<LayerRecord<'a>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    layer_indices: BTreeMap<&'a str, &'a [usize]>,
     stipples: Vec<&'a [String]>,
     groups: &'a [String],
     frames: Vec<FrameOut<'a>>,
@@ -109,6 +122,8 @@ struct ScenePayload<'a> {
     mask_polys: Vec<UnionPolyOut<'a>>,
     devices: Vec<DeviceOut<'a>>,
     nets: Vec<NetOut<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    instances: Vec<InstanceOut<'a>>,
     statements: Vec<StatementOut<'a>>,
     entities: Vec<EntityOut<'a>>,
     labels: Vec<LabelOut<'a>>,
@@ -648,6 +663,23 @@ impl<'a> From<&'a OverlayKind> for OverlayOut<'a> {
                 tone,
             },
         }
+    }
+}
+
+struct InstanceOut<'a>(&'a InstanceItem);
+
+impl Serialize for InstanceOut<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let inst = self.0;
+        (
+            &inst.path,
+            &inst.cell,
+            inst.x,
+            inst.y,
+            inst.rotation,
+            u8::from(inst.mirror),
+        )
+            .serialize(serializer)
     }
 }
 

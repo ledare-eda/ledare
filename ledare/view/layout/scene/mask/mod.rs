@@ -14,7 +14,9 @@ pub(super) use passives::collect_mask_highlights;
 
 use super::netlist::{describe_device, net_accent_color};
 use super::routing::union_morph_rects;
-use super::types::{DeviceItem, MaskRawShape, MorphRect, NetItem, Scene, SummaryStats, UnionPoly};
+use super::types::{
+    DeviceItem, InstanceItem, MaskRawShape, MorphRect, NetItem, Scene, SummaryStats, UnionPoly,
+};
 use crate::layers::{self, Palette};
 
 /// Inputs to build a Mask-only [`Scene`] from a GDS extent plus optional
@@ -119,6 +121,34 @@ pub(super) fn expand_box(target: &mut Option<[f64; 4]>, r: [f64; 4]) {
         }
         None => *target = Some(r),
     }
+}
+
+pub(super) fn top_cell_name(cells: Option<&Library>) -> String {
+    let Some(lib) = cells else {
+        return String::new();
+    };
+    if !lib.top.is_empty() {
+        return lib.top.clone();
+    }
+    lib.cells
+        .first()
+        .map(|c| c.name.clone())
+        .unwrap_or_default()
+}
+
+pub(super) fn collect_instances(top_geom: &Geometry) -> Vec<InstanceItem> {
+    top_geom
+        .placements
+        .iter()
+        .map(|pl| InstanceItem {
+            path: pl.name.clone(),
+            cell: pl.cell.clone(),
+            x: pl.x,
+            y: pl.y,
+            rotation: pl.rotation.rem_euclid(360),
+            mirror: pl.mirror,
+        })
+        .collect()
 }
 
 pub(super) fn cell_transformed_bbox(
@@ -511,10 +541,13 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
     }
     let palette = layers::resolve(&used_layers, inputs.pdk_layers, inputs.layer_properties)?;
     let mask_polys = union_mask_raw_shapes(&raw_shapes, &palette, inputs.pdk_layers);
+    let top_cell = top_cell_name(inputs.cells);
+    let instances = top_geom.map(collect_instances).unwrap_or_default();
 
     Ok(Scene {
         title: inputs.title.to_owned(),
         pdk: inputs.pdk_name.to_owned(),
+        top_cell,
         has_logical: false,
         has_proportional: false,
         has_finished_mask: top_geom.is_some(),
@@ -540,6 +573,7 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
         mask_polys,
         devices,
         nets,
+        instances,
         statements: Vec::new(),
         entities: Vec::new(),
         labels: Vec::new(),
@@ -586,9 +620,9 @@ pub(super) fn union_mask_raw_shapes(
 
 #[cfg(test)]
 mod tests {
-    use cell_rust_proto::ledare::Rect;
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, Placement, Rect};
 
-    use super::CellTransform;
+    use super::{CellTransform, collect_instances, top_cell_name};
 
     #[test]
     fn cell_transform_mirrors_rotates_translates_and_composes() {
@@ -616,5 +650,79 @@ mod tests {
         let composed = inner.then(t);
         let p = inner.point(5, 7);
         assert_eq!(composed.point(5, 7), t.point(p.0, p.1));
+    }
+
+    #[test]
+    fn collect_instances_emits_top_level_placements_and_normalizes_rotation() {
+        let top = Geometry {
+            placements: vec![
+                Placement {
+                    name: "X1".to_owned(),
+                    cell: "mid".to_owned(),
+                    x: 2000,
+                    y: 1000,
+                    rotation: -270,
+                    mirror: true,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X2".to_owned(),
+                    cell: "leaf".to_owned(),
+                    x: 5000,
+                    y: 0,
+                    rotation: 0,
+                    mirror: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let instances = collect_instances(&top);
+        assert_eq!(instances.len(), 2);
+
+        assert_eq!(instances[0].path, "X1");
+        assert_eq!(instances[0].cell, "mid");
+        assert_eq!(
+            (
+                instances[0].x,
+                instances[0].y,
+                instances[0].rotation,
+                instances[0].mirror
+            ),
+            (2000, 1000, 90, true)
+        );
+
+        assert_eq!(instances[1].path, "X2");
+        assert_eq!(instances[1].cell, "leaf");
+        assert_eq!(
+            (
+                instances[1].x,
+                instances[1].y,
+                instances[1].rotation,
+                instances[1].mirror
+            ),
+            (5000, 0, 0, false)
+        );
+
+        let lib_named = Library {
+            top: "my_top".to_owned(),
+            cells: vec![Cell {
+                name: "other".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(top_cell_name(Some(&lib_named)), "my_top");
+
+        let lib_fallback = Library {
+            top: String::new(),
+            cells: vec![Cell {
+                name: "first_cell".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(top_cell_name(Some(&lib_fallback)), "first_cell");
+        assert_eq!(top_cell_name(None), "");
     }
 }

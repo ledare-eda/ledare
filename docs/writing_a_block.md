@@ -1158,6 +1158,63 @@ of one file at different heights, never restyle each other. Two views of one
 file with the same options get the same id and the same look; a page that must
 tell them apart gives each its own `--id`.
 
+A host page that embeds a layout fragment can drive its highlight
+programmatically through `root._layoutView.focus(spec)` (`focus(null)` to clear
+without resetting the camera or switching mode):
+
+- **Spec keys** (all optional, any combination; malformed types, non-finite
+  numbers, wrong tuple lengths, or unknown keys throw a `TypeError` naming the
+  key before mutating state):
+  - `nets`: `string[]` — top-level net names; child-cell nets (e.g. `"XC:outp"`)
+    are not addressable and go to `missing.nets`.
+  - `devices`: `string[]` — top-level device or instance names; an instance path
+    such as `"X1:M3"` highlights `"X1"`'s footprint (`"X1"` in `shown.devices`,
+    `"X1:M3"` in `missing.devices`).
+  - `layer`: `string | null` — Ledare layer name (e.g. `"m1"`, `"diff"`, `"li"`,
+    `"mcon"`). Resolves only conductor and device layers present in the scene's
+    palette (`nwell`/`pwell`/`dnwell` are excluded from net-highlight polygons
+    and land in `missing.layer`; on `gf180mcuD`, `diff`/`tap` and
+    `poly`/`resistor` share a palette index). Filters `nets` when `nets` is
+    given, or highlights the layer alone when neither `nets` nor `devices` is
+    given; when given with `devices` alone, the devices stay shown in full and
+    `layer` goes to `missing.layer`.
+  - `boxes`: `[x0, y0, x1, y1][]` — top-cell coordinates in nm; boxes at least
+    partly inside the layout extent (plus margin) are outlined over a dark halo
+    even when polygons also matched, while boxes outside go to `missing.boxes`.
+  - `cellBoxes`: `{ cell, boxes }` (or an array of them) — boxes in `cell`'s own
+    nm frame mapped to every placement of `cell`. `cell: ""` (or `topCell`)
+    matches the top cell; otherwise matches top-level `instances` by cell name
+    first, then by instance path, then falls back to a bounded GDS hierarchy
+    walk (setting `shown.truncated = true` if capped at 1024 placements / 8192
+    visits). A cell with no placement, or none of whose boxes lands in the
+    layout at any placement, is in `missing.cells`; a transformed box outside
+    the layout goes to `missing.boxes`, once for each placement that puts it
+    there.
+  - `points`: `[x, y][]` — top-cell coordinates in nm, drawn directly in the
+    canvas as a gold square over a dark halo; points outside the layout extent
+    go to `missing.points` and are left out of `shown` and `reveal`.
+  - `reveal`: `boolean` — pans and zooms with 1.5× padding and a 2 µm minimum
+    window, framing `points`/`boxes`/`cellBoxes` alone when any matched (keeping
+    nets and devices lit as context) or the matched set shapes otherwise, and
+    keeping corner markers inside the canvas.
+- **Return value:**
+  `{ shown: { nets, devices, layer, cells, boxes, points, truncated }, missing: { nets, devices, layer, cells, boxes, points } }`.
+  `shown.boxes` and `shown.points` count what is drawn. `missing.boxes` and
+  `missing.points` hold coordinates, every one in the top cell's frame in nm: a
+  `boxes` or `points` entry as given, a `cellBoxes` box as transformed to the
+  placement that puts it outside. The layout extent's margin is 5% of its larger
+  span, at least 0.2 µm and at most 1 µm.
+- **Mode, clearing and events:** a non-null `focus` switches to Mask when a mask
+  is present; a call that matches nothing clears the previous focus while
+  staying in Mask and leaving the camera untouched. `focus` never emits
+  `ledare:select`. When anything but the host's own `focus` call ends a host
+  focus (Escape, `Unpin (Esc)`, a click on an item in the side lists, a net
+  chip's jump, a tap on the canvas in Logical or Proportional, a sibling view's
+  `ledare:select` of a part or net, or a call of `pin`; canvas clicks do nothing
+  in Mask), `root` dispatches `ledare:focus` with `detail: null`
+  (`bubbles: true, composed: true`), once. Ending it by Escape, Unpin or an
+  empty tap sends no null `ledare:select` to sibling views.
+
 For blocks drawn from a stick diagram (`.stk`) or procedural layout
 (`.stk.star`), `:<block>_<pdk>_view` writes an interactive layout view,
 `<block>_<pdk>_view.html`, that morphs between **Logical**, **Proportional**,
@@ -1173,7 +1230,8 @@ bazel build --output_groups=+summary //blocks/ota:ota_sky130A_view
 ```
 
 `//ledare/view/layout:layout_view_png` renders any generated HTML view
-headlessly to PNG (`--html=... --output=... --mode=logical|prop|mask`).
+headlessly to PNG (`--html=... --output=... --mode=logical|prop|mask`, plus
+optional `--focus=<json>` to apply a host focus before rendering).
 
 ### Profiling a layout
 

@@ -17,8 +17,11 @@ pub struct Palette {
     /// KLayout layers in draw order (bottom to top), ready for JSON output.
     pub look: Look,
     /// Map from Ledare logical layer name (e.g. `"m1"`, `"diff"`, `"poly"`)
-    /// to the index in `look.layers` that draws shapes on that layer.
+    /// to the top-most index in `look.layers` that draws shapes on that layer.
     pub by_name: BTreeMap<String, usize>,
+    /// Map from Ledare logical layer name to all indices in `look.layers`
+    /// that draw shapes on that layer, in draw order.
+    pub all_by_name: BTreeMap<String, Vec<usize>>,
     /// Ledare logical name(s) represented by each layer index (for clean
     /// display beside the `.lyp` name).
     pub logical_names: Vec<String>,
@@ -99,12 +102,14 @@ pub fn resolve(
         }
     }
 
-    // Map each source index to the top-most KLayout layer entry that draws it.
-    let mut source_to_layer_idx: BTreeMap<(i32, i32), usize> = BTreeMap::new();
+    // Map each source key to all KLayout layer entries that draw it (bottom to
+    // top); `by_name` keeps the top-most entry for single-index callers while
+    // `all_by_name` keeps every entry so callers can filter by Ledare layer name.
+    let mut source_to_layer_indices: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
     for (idx, layer) in look.layers.iter().enumerate() {
         for &src_idx in &layer.sources {
             if let Some(&key) = sources.get(src_idx) {
-                source_to_layer_idx.insert(key, idx);
+                source_to_layer_indices.entry(key).or_default().push(idx);
             }
         }
     }
@@ -112,11 +117,15 @@ pub fn resolve(
     // Track logical names attached to each entry in `look.layers`.
     let mut grouped_names: Vec<Vec<String>> = vec![Vec::new(); look.layers.len()];
     let mut by_name: BTreeMap<String, usize> = BTreeMap::new();
+    let mut all_by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
 
     for (name, key) in &name_to_key {
-        if let Some(&idx) = source_to_layer_idx.get(key) {
-            by_name.insert(name.clone(), idx);
-            grouped_names[idx].push(name.clone());
+        if let Some(indices) = source_to_layer_indices.get(key)
+            && let Some(&top_idx) = indices.last()
+        {
+            by_name.insert(name.clone(), top_idx);
+            all_by_name.insert(name.clone(), indices.clone());
+            grouped_names[top_idx].push(name.clone());
         }
     }
 
@@ -145,6 +154,7 @@ pub fn resolve(
             group: None,
         });
         by_name.insert(name.clone(), idx);
+        all_by_name.insert(name.clone(), vec![idx]);
         grouped_names.push(vec![name]);
     }
 
@@ -173,6 +183,7 @@ pub fn resolve(
     Ok(Palette {
         look,
         by_name,
+        all_by_name,
         logical_names,
     })
 }
@@ -251,5 +262,35 @@ mod tests {
         assert!(palette.look.layers[m1_idx].visible);
         assert_eq!(palette.look.layers[m1_idx].name, "m1 (met1.drawing)");
         assert!(!palette.look.layers[fill_idx].visible);
+    }
+
+    #[test]
+    fn all_by_name_collects_every_lyp_entry_for_a_logical_layer() {
+        let props = lyp::read(
+            "<layer-properties>\
+             <properties><name>met1.base</name><fill-color>#0000ff</fill-color><visible>true</visible><source>68/20@1</source></properties>\
+             <properties><name>poly.drawing</name><fill-color>#ff0000</fill-color><visible>true</visible><source>66/20@1</source></properties>\
+             <properties><name>met1.top</name><fill-color>#6688ff</fill-color><visible>true</visible><source>68/20@1</source></properties>\
+             </layer-properties>",
+        )
+        .unwrap();
+        let pdk = PdkLayers {
+            named: BTreeMap::from([("m1".to_owned(), (68, 20)), ("poly".to_owned(), (66, 20))]),
+            ..PdkLayers::default()
+        };
+        let used: BTreeSet<String> = ["m1", "poly", "custom"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let palette = resolve(&used, Some(&pdk), Some(&props)).expect("multi-entry palette");
+        let m1_all = &palette.all_by_name["m1"];
+        assert_eq!(m1_all.len(), 2);
+        assert!(m1_all[0] < m1_all[1]);
+        assert_eq!(palette.by_name["m1"], m1_all[1]);
+        assert_eq!(palette.all_by_name["poly"], vec![palette.by_name["poly"]]);
+        assert_eq!(
+            palette.all_by_name["custom"],
+            vec![palette.by_name["custom"]]
+        );
     }
 }
