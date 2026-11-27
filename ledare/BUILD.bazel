@@ -467,7 +467,6 @@ judging_libraries(
         "//ledare/signoff:report_files_extension",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff:report_goldens",
-        "//ledare/signoff:table",
         "//ledare/signoff/answers_tests:answers_program_rust",
         "//ledare/signoff/diode_bias:diode_bias_reading",
         "//ledare/signoff/diode_bias:diode_bias_reading_extension",

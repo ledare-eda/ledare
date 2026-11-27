@@ -1,11 +1,12 @@
 # Proposal: the sign-off table in Rust
 
-Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MR 1, the proto
-and the inputs, merged (!1364); MR 3, the shared words, merged (!1366); MR 2,
-the renderer, the lines' order and the gate, built on them; MR 4, DRC and its
-family, built on MR 2; C1, the items' contract for a view
-([The items' contract](#the-items-contract)), on MRs 1 to 13, reworked after its
-review.
+Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MRs 1 to 13
+merged, and C1, the items' contract for a view
+([The items' contract](#the-items-contract)), with its gate follow-up and what
+an accepted item's bound bounds (decision 10); MR 14, the switch, built: the
+build runs the crate's binary, and table.py, table_test.py and the parity tests
+are deleted. The structure's gate, `gate::consistent`, stays, with C1's contract
+in it, held by each table's consistency test ([MR 14](#mr-14-the-switch)).
 
 The owner decided on 2026-11-26 to port the sign-off table to Rust now, ahead of
 a sign-off view under `ledare/view`, a sibling of the spec view (the unmerged
@@ -1017,9 +1018,13 @@ alone: no word of any table moved, which the parity tests held, 152 of them at
 its last run, each comparing its table's every row, heading and whole text. The
 gate holds what the words decide and what the structure decides of itself
 (`consistent`); what only a report decides, as an item that it drops or repeats,
-it can't, and the families' tests hold that from known reports. The proto's
-comments (signoff_table.proto) are the contract; this says why each rule is so,
-and the review of C1 (2026-11-27, rework) what it found.
+it can't, and the families' tests hold that from known reports. Since MR 14 the
+parity tests are gone, and each table's consistency test runs the whole gate on
+its table's real inputs ([MR 14](#mr-14-the-switch)). The proto's comments
+(signoff_table.proto) are the contract; this says why each rule is so, and the
+review of C1 (2026-11-27, rework) what it found. Its rules, decision 10 among
+them, speak of table.py in the present, as they were written while it rendered
+every table; since MR 14 the crate renders each table as table.py did.
 
 1. **`Item.over` is "this item falls short of what its check asks", whether or
    not the block accepts it, in every family.** A view lists "every item that
@@ -2088,6 +2093,46 @@ at `b6fa2a95b`, MRs 1 to 9 merged:
   Its description gives the counts.
 
 ### MR 14: the switch
+
+As built, with three changes to the plan below, the coordinator's: `gate.rs`
+keeps `consistent` and every family's block of it, as the sign-off view reads
+the structure and only `consistent` holds it to the words, and each table's
+parity test becomes a consistency test; the whole-table cases of table_test.py
+are ported as Rust tests of `slots`; and the families' copied helpers are left
+for a follow-up to share.
+
+- `_signoff_table` makes `name_signoff_table` a `signoff_table_binary`
+  (ledare/signoff/table/table.bzl), a script that runs
+  `//ledare/signoff/table:signoff_table` with `--target` and `@` the table's one
+  file of arguments, the Rust table's, then what it is given; its launcher
+  passes `--output` alone. `_signoff_table_arguments` lost `rust`.
+- `name_signoff_table_consistency_test` (`signoff_table_consistency_test`,
+  consistency_main.rs) runs the table's binary with `--data`, composes the table
+  in its own process, and holds the printed markdown to `render`'s, the data's
+  bytes to the composed table's encoding and its decoding back to the same
+  bytes, and `consistent` to no problem.
+  `//ledare/signoff:reading_measuring_crates_test` holds its program as it held
+  the parity program.
+- Deleted: table.py, table_test.py, `//ledare/signoff:table` and its entry in
+  `//ledare:judges`, `//ledare/spec:holds_py_pb2`, which only table.py read,
+  parity.bzl, parity_main.rs, `gate::compare` and what served it alone (`read`,
+  the rows' ownership, `WHOLE`), and `Slot::unported`, `unported_by`, `ported`,
+  `Composed::Unported`, `Slot.checks` and `Slot.by_prefix` (a slot keeps its
+  line's `check`). gaps_alike_test.py holds the report's widths that the line
+  rates; relaxed_tests.rs holds the line's words.
+- `//ledare/signoff/table:signoff_table` is no longer `testonly`; each table's
+  binary is, as the reports that it reads are, and the consistency program.
+- whole_table_tests.rs: table_test.py's cases that read several families' lines
+  at once, on a port of its toy block's reports and of its estimated ones,
+  through `slots`, on the answers' set that fills the least of the catalogue
+  (sky130A's poly current set, gf180mcuD's matching set), as table_test.py read
+  the catalogue unfilled.
+- Gate, as run: the parity tests at the base with `WHOLE` set, all 146 passing,
+  9,768 of 9,768 rows, 477 of 477 headings and every table's whole text
+  compared; G2, the 146 sign-off tables rendered at base and head, `diff -r`
+  empty; the 17 `rendered_table_test`s and the 146 consistency tests passing.
+
+The plan's text, before the build:
 
 - The parity test compares whole files on every table: the headings and the
   introduction too ([The gate](#5-the-gate)), `gate::WHOLE` set; it passes

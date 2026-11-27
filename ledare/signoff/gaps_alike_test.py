@@ -1,9 +1,12 @@
 """Tests the gaps held equal through the sign-off (decisions/verification.md,
 "A layout's gaps held equal have a line of the sign-off table, ..."): the
 sign-off report reads each statement that a cell of the block records,
-a placed child's with its instance path (`measuring.measure`), and the table's
-line is OK where each statement's gaps are drawn equal and Not OK where a
-cell records them apart (`table.gaps_alike_line`)."""
+a placed child's with its instance path (`measuring.measure`), with each
+gap's width as its cell records it, equal where the cell draws them so and
+apart where it records them apart, which the table's line rates OK and Not
+OK (its words are held by the crate signoff_table's
+`gaps_held_equal_are_listed_with_their_widths_and_reason`,
+ledare/signoff/table/relaxed_tests.rs)."""
 
 from __future__ import annotations
 
@@ -33,7 +36,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, measuring, report_pb2, table
+from ledare.signoff import diagrams, measuring, report_pb2
 from ledare.signoff.guidelines import guidelines
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
@@ -187,16 +190,11 @@ class GapsAlikeTest(unittest.TestCase):
         ]
         gaps = list(GAPS)
         self.assertEqual(stated, [("X1", gaps, WHY), ("X2", gaps, WHY)])
+        # Every gap of each statement equal, as the line rates OK.
         (width,) = {g.width for s in found.stated_gaps_alike for g in s.gaps}
-        line = table.gaps_alike_line(found)
-        self.assertEqual(line.status, table.OK)
-        self.assertEqual(
-            line.result,
-            f"X1's vdd to pmos and nmos to vss, {width / 1000:g} um: {WHY}. "
-            f"X2's vdd to pmos and nmos to vss, {width / 1000:g} um: {WHY}",
-        )
         # The child's cell with its gaps recorded apart, as a layout that
-        # no lowering held them equal in could draw them: Not OK.
+        # no lowering held them equal in could draw them, which the report
+        # carries to each placement, as the line rates Not OK.
         (child,) = (
             c
             for c in library.cells
@@ -204,14 +202,9 @@ class GapsAlikeTest(unittest.TestCase):
         )
         child.geometry.gaps_alike[0].gaps[1].width = width + 5
         apart = measuring.measure(library, package, pdk)
-        line = table.gaps_alike_line(apart)
-        self.assertEqual(line.status, table.NOT_OK)
-        self.assertTrue(
-            line.result.startswith(
-                f"X1's vdd to pmos {width / 1000:g} um and nmos to vss "
-                f"{(width + 5) / 1000:g} um stand apart: {WHY}"
-            ),
-            line.result,
+        self.assertEqual(
+            [(s.path, [g.width for g in s.gaps]) for s in apart.stated_gaps_alike],
+            [("X1", [width, width + 5]), ("X2", [width, width + 5])],
         )
 
 

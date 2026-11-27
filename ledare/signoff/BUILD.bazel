@@ -434,7 +434,7 @@ no_target_test(
         ":reading_program",
         "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
-        "//ledare/signoff/table:parity",
+        "//ledare/signoff/table:consistency",
         "//ledare/signoff/table:signoff_data",
         "//ledare/signoff/table:signoff_table",
         "//ledare/spec:reading_program",
@@ -1943,7 +1943,6 @@ py_test(
         ":diagrams",
         ":measuring",
         ":report_py_pb2",
-        ":table",
         "//drc:report_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -2503,117 +2502,3 @@ py_library(
     )
     for pdk in PDKS
 ]
-
-# The sign-off table of a block or a variant: the main of the binary that
-# renders it (`name_signoff_table` in ledare.bzl), which reads every check's
-# report and judges it as its test does, with the tests' own verdicts, by
-# what the block lists. A test's program, which no action's contains
-# (decisions/verification.md, "No action's program contains a test's
-# judging code").
-py_library(
-    name = "table",
-    srcs = ["table.py"],
-    tags = ["judges"],
-    deps = [
-        ":answers_reading",
-        ":catalogue",
-        ":pool_reading",
-        ":reading",
-        ":report_py_pb2",
-        ":verification_py_pb2",
-        "//drc:rules_py_pb2",
-        "//ledare:arguments",
-        "//ledare:listing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:electromigration_estimates_listed",
-        "//ledare/pdk:estimated_figure_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:hot_carriers_estimates_listed",
-        "//ledare/pdk:matching_estimates_listed",
-        "//ledare/pdk:narrow_poly_estimates_listed",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:poly_currents_estimates_listed",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_estimates_listed",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:voltages_estimates_listed",
-        "//ledare/quantity",
-        "//ledare/signoff/diode_bias:diode_bias_reading",
-        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
-        "//ledare/signoff/drc:klayout_report",
-        "//ledare/signoff/electromigration:report",
-        "//ledare/signoff/guidelines",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-        "//ledare/signoff/hot_carriers:hot_carriers_reading",
-        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
-        "//ledare/signoff/matching:matching_reading",
-        "//ledare/signoff/matching:matching_rules",
-        "//ledare/signoff/poly_currents:poly_currents_reading",
-        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
-        "//ledare/signoff/resistor_currents:resistor_currents_reading",
-        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-        "//ledare/signoff/symmetry:mirror_rules",
-        "//ledare/signoff/voltages:voltages_reading",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-        "//ledare/spec:holds_py_pb2",
-        "//ledare/spec:reading",
-        "//ledare/spec:reports",
-        "//ledare/spec:spec_report_py_pb2",
-        "//ledare/tables:table_file",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The table's lines on reports made up for it, against the PDKs' answers,
-# and what its binary prints and writes, on files of the test's own.
-py_test(
-    name = "table_test",
-    size = "small",
-    srcs = ["table_test.py"],
-    deps = [
-        ":estimated",
-        ":report_py_pb2",
-        ":table",
-        ":verification_py_pb2",
-        "//ledare:exceptions_py_pb2",
-        "//ledare:listing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:electromigration_estimates_listed",
-        "//ledare/pdk:estimated_figure_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:high_voltage_well_rule_py_pb2",
-        "//ledare/pdk:hot_carriers_estimates_listed",
-        "//ledare/pdk:matching_estimates_listed",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_estimates_listed",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/pdk:voltages_estimates_listed",
-        "//ledare/quantity",
-        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
-        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
-        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-        "//ledare/spec:holds_py_pb2",
-        "//ledare/spec:measurement_py_pb2",
-        "//ledare/spec:spec_report_py_pb2",
-        "//tools/python:protobuf",
-    ] + [
-        # Every PDK's estimates of the checks' figures, which the table
-        # reads to fill what the PDK leaves out.
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
-        for pdk in PDKS
-        for estimate in estimates_of(pdk, "signoff")
-    ],
-)

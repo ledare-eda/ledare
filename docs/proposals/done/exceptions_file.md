@@ -320,9 +320,10 @@ them would end:
   ([Open questions](#open-questions)).
 - **In the Rules part,** nothing changes: Not OK is a rule that the block's
   check found broken, whether the block lists it or not.
-- **[table.py](../../../ledare/signoff/table.py)** states each rating's word
-  once (`NOT_OK`); it gains one, and a line takes it by the part that it is in,
-  which the table knows already.
+- **table.py** (ledare/signoff/table.py, since replaced by the crate
+  [signoff_table](../../../ledare/signoff/table/lib.rs)) states each rating's
+  word once (`NOT_OK`); it gains one, and a line takes it by the part that it is
+  in, which the table knows already.
 
 ## Porting
 

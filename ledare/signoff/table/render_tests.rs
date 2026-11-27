@@ -4,7 +4,7 @@
 //! in Rules and Guidelines (test_rendered_table_uses_not_ok_...), and a pipe
 //! in a reason escaped (test_a_pipe_in_a_reason_is_escaped). The heading's
 //! counts are heading.rs's, tested there, and a table of every family's
-//! lines MR 14's.
+//! lines whole_table_tests.rs's.
 
 use signoff_table_rust_proto::ledare::signoff::table::{
     Basis, Line, Part, ProcessTable, Rating, SignoffTable,

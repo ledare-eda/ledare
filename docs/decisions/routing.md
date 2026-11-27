@@ -8373,12 +8373,12 @@ which says that, and the sign-off table of a block drawn from a diagram, or of
 one that places such a block at any depth, gives each stated item's reason from
 the block's entry for it, which it reads in the block's exceptions file as
 extracted for the check (`name_exceptions`), as the sign-off test does, where
-`--diagram` tells it to (ledare/signoff/table.py), a flag that reaches the table
-and the sign-off view's manual data action (`name_<pdk>_signoff_data`) alone, so
-that an edit of a reason reruns no check's action (verification.md, "The
-sign-off table ..."). A variant that the diagram's author didn't foresee, which
-needs another via at one cut, needs the diagram edited, or gets what the solve
-leaves. *Rejected:* a reason on each statement (written twice, beside the
+`--diagram` tells it to (ledare/signoff/table/signoff.rs), a flag that reaches
+the table and the sign-off view's manual data action (`name_<pdk>_signoff_data`)
+alone, so that an edit of a reason reruns no check's action (verification.md,
+"The sign-off table ..."). A variant that the diagram's author didn't foresee,
+which needs another via at one cut, needs the diagram edited, or gets what the
+solve leaves. *Rejected:* a reason on each statement (written twice, beside the
 exceptions file's); `cuts(1, nets=)` (its `1` is its only value); for a strap's
 landing on a rail, a word of its own, `landing(rail, cuts = )` (a strap's joins
 read `via(rail)` as the rail already, and `via` is the word for a join's own

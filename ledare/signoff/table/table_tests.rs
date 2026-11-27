@@ -1,9 +1,12 @@
-//! A table's parts of its slots, and where it is written, as table_test.py's
-//! MainTest.test_it_writes_the_table_where_output_says holds table.py's.
+//! A table's parts of its slots, and where it is written (`write`), as
+//! table_test.py's MainTest.test_it_writes_the_table_where_output_says held
+//! table.py's; the binary run both ways, its exit status, stdout and file,
+//! is ledare/tests/known_failure_test's
+//! `mismatched_signoff_table_output_test`.
 
 use std::path::PathBuf;
 
-use signoff_table_rust_proto::ledare::signoff::table::{Family, Rating};
+use signoff_table_rust_proto::ledare::signoff::table::Rating;
 
 use super::*;
 use crate::lines::{Slot, layout_line, lvs_line, no_spec_line};
@@ -19,7 +22,6 @@ fn a_processs_parts() {
     guideline.rating = Rating::NOT_OK.into();
     let slots = vec![
         Slot::line(layout_line()),
-        Slot::unported(Family::DRC, "drc", Basis::RULE, vec!["DRC".to_string()]),
         Slot::line(Line {
             rating: UNLISTED.into(),
             ..lvs_line(&Default::default())

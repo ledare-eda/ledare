@@ -1,6 +1,6 @@
 //! The sign-off table's binary in Rust (proposals/signoff_table_in_rust.md),
 //! as table.py's `main` runs: one for every table, given the target's file
-//! of arguments, the Rust table's own (`name_signoff_table_rust_arguments`).
+//! of arguments (`name_signoff_table_arguments`).
 //!
 //!     signoff_table --target=<label> [--output=<path>] [--data=<path>]
 //!         [--only-process=<pdk>...] @<rlocation of the arguments>
@@ -10,8 +10,7 @@
 //! `bazel run` started in; it exits 2 where its arguments are refused, as
 //! table.py's do, an argument that isn't UTF-8 among them, which table.py
 //! took, and 1 where the table can't be made or written, each refusal's
-//! words on stderr. Until the port's last MR it renders the families ported
-//! so far, which the parity test of each table holds to table.py's.
+//! words on stderr. Each table's `name_signoff_table` runs it (table.bzl).
 
 use std::path::PathBuf;
 use std::process::ExitCode;

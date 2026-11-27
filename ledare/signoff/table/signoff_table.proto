@@ -4,8 +4,8 @@
 // (docs/proposals/signoff_table_in_rust.md). Each line keeps its words as
 // composed beside the structure that they were composed from, so that the
 // markdown is the words and a view reads the structure without parsing them.
-// Each field's comment names the functions of table.py whose port fills it,
-// family by family, as the port's MRs move them.
+// Each field's comment names the functions of table.py, which the crate
+// replaced in the port's MR 14, whose port fills it, family by family.
 //
 // Its figures are doubles, each with the unit that its report states beside
 // it, as the reports' own are, not `ledare.Quantity`: they are a report's
@@ -413,7 +413,7 @@ message EstimateNote {
 // alone), but a MIXED note's, which names each stage that evaluates its
 // limit, of either line; and each kind sits on a line of the ratings that
 // it names, as
-// table.py's `_resistor_size_line` and `_supply_wiring_line` rate them.
+// table.py's `_resistor_size_line` and `_supply_wiring_line` rated them.
 message Note {
   enum Kind {
     KIND_UNSPECIFIED = 0;

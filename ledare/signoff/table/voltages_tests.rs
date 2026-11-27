@@ -1,4 +1,4 @@
-//! The voltage rows' words held to table.py's: table_test.py's cases of the
+//! The voltage rows' words, as table.py wrote them: table_test.py's cases of the
 //! voltages, of the crate's split (`voltages_lines`), which holds and
 //! judges the report by the crate `voltages_reading` as table.py's does;
 //! the row's branches that no case reaches, and its structure, some of a

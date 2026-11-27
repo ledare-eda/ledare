@@ -57,7 +57,7 @@ READS = "its devices' terminals' voltages"
 SUBJECT = "device"
 
 # What a kind of figures is, for people, as the test and the sign-off table
-# (signoff/table.py) say it.
+# (the crate ledare/signoff/table, by the reading crate's copy) say it.
 KINDS = {
     pdk_pb2.VoltageFigures.RELIABILITY: "limits for a device's life",
     pdk_pb2.VoltageFigures.MODEL_VALIDITY: (

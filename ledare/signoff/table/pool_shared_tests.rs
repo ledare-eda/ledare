@@ -209,7 +209,6 @@ fn the_families_slots() {
         ] {
             let (how, _, _) = super::testing::answer(pdk, key);
             let slot = slot(key);
-            assert!(slot.ported(), "{pdk} {key}");
             if how == "unchecked" {
                 // The PDK's reason alone, which the table doesn't list.
                 assert_eq!(slot.composed, Composed::Unlisted, "{pdk} {key}");

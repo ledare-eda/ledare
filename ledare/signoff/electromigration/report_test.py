@@ -1,6 +1,7 @@
 """Tests report.py's binding of the crate `electromigration_reading`: what
 crosses, of exact types, and its marks made on the caller's message in the
-Python's order; and report.py's own `judged_of`, which table.py reads. The
+Python's order; and report.py's own `judged_of`, which table.py read (the
+Rust table reads the crate's). The
 crate's verdict and its words are its own tests'
 (electromigration_reading_tests.rs), and the reading of the arguments that
 list what a target and its children accept the tests' program's
