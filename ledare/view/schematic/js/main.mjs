@@ -96,6 +96,8 @@ function mount(root) {
     panel: null,
     // What the panel answers, once it is mounted.
     escape: () => false,
+    enter: () => false,
+    up: () => false,
     cleanups: [],
     destroyed: false,
   };

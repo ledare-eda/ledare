@@ -23,6 +23,13 @@ const fixtures = path.join(
   "tests",
   "schematic_view_test",
 );
+const geomFixtures = path.join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "tests",
+  "schi_geometry_test",
+);
 const read = (name) => fs.readFileSync(path.join(fixtures, name), "utf8");
 const PAGE = read("latch_sky130A_schematic_view.html");
 const FRAGMENT = read("latch_sky130A_schematic_view_fragment.html");
@@ -38,6 +45,14 @@ const KINDS = fs.readFileSync(
 // The probe group that the scene views' fixture gives them
 // (scene_view_fixture.rs).
 const GROUP = "latch@sky130A";
+const HIER = read("hier_top_sky130A_schematic_view_fragment.html");
+const HIER_UNSUPPLIED = read(
+  "hier_top_unsupplied_sky130A_schematic_view_fragment.html",
+);
+const CHAIN = fs.readFileSync(
+  path.join(geomFixtures, "chain_sky130A_schematic_view_fragment.html"),
+  "utf8",
+);
 const ALPINE = fs.readFileSync(
   createRequire(import.meta.url).resolve("alpinejs/dist/cdn.min.js"),
   "utf8",
@@ -304,10 +319,19 @@ test("clicking a part selects it, tells the page, and Escape lets it go", async 
     source: root.id,
     group: "//ledare/tests/schematic_view_test:latch@sky130A",
   });
-  // Again, nothing.
+  // Again, as a double-click's second: it stays selected, and the page
+  // is told nothing more.
+  const before = told.length;
   click(window, part(root, "M3").querySelector(".part-hit"));
   await tick(window);
+  assert.deepEqual(shown(root), ["part:M3"]);
+  assert.ok(part(root, "M3").classList.contains("is-sel"));
+  assert.equal(told.length, before);
+  // A click on nothing lets it go.
+  click(window, svg);
+  await tick(window);
   assert.deepEqual(shown(root), ["idle:"]);
+  assert.equal(svg.querySelectorAll(".is-sel").length, 0);
   assert.deepEqual(told.at(-1), {
     kind: null,
     name: null,
@@ -740,8 +764,9 @@ test("two unrelated schematic fragments on one page never cross-select or clear 
   assert.deepEqual(shown(latch), ["part:M3"]);
   assert.deepEqual(shown(short), ["part:M1"]);
 
-  // Clearing `latch` leaves `short` pinned.
-  click(window, part(latch, "M3").querySelector(".part-hit"));
+  // Clearing `latch`, by a click on nothing of its drawing, leaves `short`
+  // pinned.
+  click(window, sr(latch).querySelector("svg.schematic"));
   await tick(window);
   assert.deepEqual(shown(latch), ["idle:"]);
   assert.deepEqual(shown(short), ["part:M1"]);
@@ -934,7 +959,9 @@ test("two identical copies of the same generated fragment in separate or shared 
 // the content's size.
 function layOut(window, root, width, height) {
   const scroller = sr(root).querySelector(".scroller");
-  const content = scroller.querySelector(".content");
+  const activeContent = () =>
+    scroller.querySelector(".content:not([hidden])") ||
+    scroller.querySelector(".content");
   if (!scroller._frame) {
     const frame = { width, height, left: 0, top: 0 };
     scroller._frame = frame;
@@ -950,6 +977,7 @@ function layOut(window, root, width, height) {
         configurable: true,
         get: () => frame.left,
         set: (v) => {
+          const content = activeContent();
           frame.left = Math.max(
             0,
             Math.min(most(content.style.width, frame.width), v),
@@ -960,6 +988,7 @@ function layOut(window, root, width, height) {
         configurable: true,
         get: () => frame.top,
         set: (v) => {
+          const content = activeContent();
           frame.top = Math.max(
             0,
             Math.min(most(content.style.height, frame.height), v),
@@ -1083,7 +1112,7 @@ const told = (window) => {
 };
 
 test("a scene's view has no bar and no panel, and marks what is pointed at and selected", () => {
-  const { window, root } = sceneView();
+  const { window, root, svg } = sceneView();
   assert.equal(sr(root).querySelector(".bar"), null);
   assert.equal(sr(root).querySelector("template.panes"), null);
   assert.equal(sr(root).querySelector(".inspector"), null);
@@ -1099,9 +1128,25 @@ test("a scene's view has no bar and no panel, and marks what is pointed at and s
   assert.deepEqual(seen, [
     { kind: "part", name: "M1", source: root.id, group: GROUP },
   ]);
-  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  // A second click on what is selected keeps it selected and tells nothing more.
+  click(window, part(root, "M1"));
+  assert.ok(part(root, "M1").classList.contains("is-sel"));
+  assert.equal(seen.length, 1);
+  // A click on nothing clears the selection.
+  click(window, svg);
   assert.ok(!part(root, "M1").classList.contains("is-sel"));
   assert.deepEqual(seen[1], {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: GROUP,
+  });
+  // Escape also clears a selection.
+  click(window, part(root, "M1"));
+  assert.ok(part(root, "M1").classList.contains("is-sel"));
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.ok(!part(root, "M1").classList.contains("is-sel"));
+  assert.deepEqual(seen.at(-1), {
     kind: null,
     name: null,
     source: root.id,
@@ -1492,4 +1537,631 @@ test("a part's tag's leader ends on its drawn strokes, of every kind that the re
     );
     window.close();
   }
+});
+
+function activePane(root) {
+  return (
+    sr(root).querySelector(".level-pane:not([hidden])") ||
+    sr(root).querySelector(".panes")
+  );
+}
+
+function activeSvg(root) {
+  const content = sr(root).querySelector(".scroller > .content:not([hidden])");
+  return content && content.querySelector("svg.schematic");
+}
+
+function crumbsOf(root) {
+  const nav = sr(root).querySelector(".bar > .crumbs");
+  if (!nav || nav.hidden) return [];
+  return [...nav.querySelectorAll("button.crumb")].map((b) => b.textContent);
+}
+
+test("leaf fragment gains no hierarchy controls", async () => {
+  const { window, root } = await mounted(FRAGMENT);
+  assert.equal(sr(root).querySelector(".bar > .crumbs"), null);
+  assert.equal(sr(root).querySelector("template.level-tpl"), null);
+  assert.equal(sr(root).querySelector("button.open-btn"), null);
+  assert.equal(sr(root).querySelector(".parent-net"), null);
+  window.close();
+});
+
+test("hierarchy lazily instantiates levels and descends by double-click, Open button, and Enter", async () => {
+  const { window, root } = await mounted(HIER);
+  layOut(window, root, 600, 300);
+
+  // Child templates stay inert until first visited; breadcrumb hidden at root.
+  assert.equal(sr(root).querySelectorAll("template.level-tpl").length, 3);
+  assert.equal(sr(root).querySelectorAll(".scroller > .content").length, 1);
+  assert.equal(sr(root).querySelectorAll(".level-pane").length, 1);
+  assert.deepEqual(crumbsOf(root), []);
+  assert.equal(
+    sr(root).querySelector(".bar > .meta > .badge").textContent,
+    "hier_top \u{00b7} sky130A",
+  );
+
+  // 1. Descend into U1 (`sub_mid`) by double-click.
+  activeSvg(root)
+    .querySelector('.part[data-part="U1"] .part-hit')
+    .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(window);
+  assert.equal(
+    sr(root).querySelectorAll("template.level-tpl").length,
+    2,
+    "only sub_mid instantiated on first visit",
+  );
+  assert.deepEqual(crumbsOf(root), ["hier_top", "U1 \u{00b7} sub_mid"]);
+  assert.equal(
+    sr(root).querySelector(".bar > .meta > .badge").textContent,
+    "sub_mid \u{00b7} sky130A",
+  );
+  assert.deepEqual(shown(root), ["idle:"]);
+  assert.equal(
+    activePane(root).querySelectorAll(".sidebar .row-btn").length,
+    1,
+    "sub_mid shows its own intent",
+  );
+  // Port net inspector shows parent net binding (`vout` is `n1` in hier_top).
+  over(window, activeSvg(root).querySelector('.wire[data-net="vout"]'));
+  await tick(window);
+  assert.deepEqual(shown(root), ["net:vout"]);
+  const midPortBinding = activePane(root).querySelector(
+    '.entry[data-kind="net"][data-name="vout"] .parent-net',
+  );
+  assert.ok(midPortBinding && midPortBinding.style.display !== "none");
+  assert.equal(
+    midPortBinding.querySelector(".binding").textContent.trim(),
+    "vout is n1 in hier_top",
+  );
+  activeSvg(root).dispatchEvent(new window.PointerEvent("pointerleave"));
+  await tick(window);
+
+  // 2. Descend into grandchild X2 (`sub_leaf_wide`) via inspector "Open" button.
+  click(
+    window,
+    activeSvg(root).querySelector('.part[data-part="X2"] .part-hit'),
+  );
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:X2"]);
+  const openX2 = activePane(root).querySelector(
+    '.entry[data-kind="part"][data-name="X2"] button.open-btn[data-open="X2"]',
+  );
+  assert.ok(openX2, "X2 has an Open button");
+  click(window, openX2);
+  await tick(window);
+  assert.deepEqual(crumbsOf(root), [
+    "hier_top",
+    "U1 \u{00b7} sub_mid",
+    "X2 \u{00b7} sub_leaf_wide",
+  ]);
+  assert.equal(
+    sr(root).querySelector(".bar > .meta > .badge").textContent,
+    "sub_leaf_wide \u{00b7} sky130A",
+  );
+  // Check grandchild's own size (4/0.5 µm for sub_leaf_wide) and parent net.
+  click(
+    window,
+    activeSvg(root).querySelector('.part[data-part="M1"] .part-hit'),
+  );
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:M1"]);
+  assert.equal(
+    activePane(root)
+      .querySelector('.entry[data-kind="part"][data-name="M1"] .size')
+      .textContent.trim(),
+    "4/0.5 µm",
+  );
+  // Escape clears selection inside grandchild and does NOT navigate up.
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  await tick(window);
+  assert.deepEqual(shown(root), ["idle:"]);
+  assert.equal(crumbsOf(root).length, 3, "Escape never goes up");
+
+  // Port `vin` in X2 is tied to `mid` in sub_mid.
+  click(window, activeSvg(root).querySelector('.wire[data-net="vin"]'));
+  await tick(window);
+  const wideVinBinding = activePane(root).querySelector(
+    '.entry[data-kind="net"][data-name="vin"] .parent-net .binding',
+  );
+  assert.equal(wideVinBinding.textContent.trim(), "vin is mid in sub_mid");
+
+  // 3. Go up one level with Backspace -> back to sub_mid with X2 selected.
+  window.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "Backspace" }),
+  );
+  await tick(window);
+  assert.deepEqual(crumbsOf(root), ["hier_top", "U1 \u{00b7} sub_mid"]);
+  assert.deepEqual(shown(root), ["part:X2"]);
+
+  // 4. Select X1 (`sub_leaf`) and descend with Enter.
+  click(
+    window,
+    activeSvg(root).querySelector('.part[data-part="X1"] .part-hit'),
+  );
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:X1"]);
+  // Pressing Enter while focus is on a button (like Fit) does not hijack it.
+  const fitBtn = sr(root).querySelector(".bar .fit");
+  fitBtn.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  await tick(window);
+  assert.deepEqual(
+    crumbsOf(root),
+    ["hier_top", "U1 \u{00b7} sub_mid"],
+    "Enter on button stays at sub_mid",
+  );
+  // Pressing Enter with view focus descends into X1 (`sub_leaf`, 2/0.5 µm).
+  root.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+  await tick(window);
+  assert.deepEqual(crumbsOf(root), [
+    "hier_top",
+    "U1 \u{00b7} sub_mid",
+    "X1 \u{00b7} sub_leaf",
+  ]);
+  click(
+    window,
+    activeSvg(root).querySelector('.part[data-part="M1"] .part-hit'),
+  );
+  await tick(window);
+  assert.equal(
+    activePane(root)
+      .querySelector('.entry[data-kind="part"][data-name="M1"] .size')
+      .textContent.trim(),
+    "2/0.5 µm",
+  );
+  assert.equal(
+    sr(root).querySelectorAll("template.level-tpl").length,
+    0,
+    "all three distinct modules now instantiated once",
+  );
+
+  // 5. Jump straight to root via breadcrumb click -> selects U1.
+  click(
+    window,
+    sr(root).querySelector('.bar > .crumbs button[data-depth="0"]'),
+  );
+  await tick(window);
+  assert.deepEqual(crumbsOf(root), []);
+  assert.deepEqual(shown(root), ["part:U1"]);
+  assert.equal(
+    sr(root).querySelector(".bar > .meta > .badge").textContent,
+    "hier_top \u{00b7} sky130A",
+  );
+  window.close();
+});
+
+test("descending fits the child and ascending restores parent zoom, scroll, and selection", async () => {
+  const { window, root } = await mounted(HIER);
+  const zoom = layOut(window, root, 600, 300);
+  const scroller = sr(root).querySelector(".scroller");
+
+  // Zoom in and scroll at root before descending.
+  click(window, sr(root).querySelector(".zoom-in"));
+  click(window, sr(root).querySelector(".zoom-in"));
+  assert.equal(zoom.state.fitted, false);
+  scroller.scrollLeft = 42;
+  scroller.scrollTop = 19;
+  const savedScale = zoom.state.scale;
+  const savedLeft = scroller.scrollLeft;
+  const savedTop = scroller.scrollTop;
+  assert.ok(savedLeft > 0 || savedTop > 0, "parent has non-zero scroll");
+
+  // Descend into U2 (`sub_leaf`) -> child starts fitted.
+  activeSvg(root)
+    .querySelector('.part[data-part="U2"] .part-hit')
+    .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(window);
+  assert.equal(zoom.state.fitted, true, "child drawing starts fitted");
+  assert.equal(scroller.scrollLeft, 0);
+  assert.equal(scroller.scrollTop, 0);
+
+  // Zoom inside child too, then go back up with Backspace.
+  click(window, sr(root).querySelector(".zoom-in"));
+  assert.equal(zoom.state.fitted, false);
+  window.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "Backspace" }),
+  );
+  await tick(window);
+  assert.equal(zoom.state.fitted, false, "parent zoom restored");
+  close(zoom.state.scale, savedScale, "parent scale restored");
+  close(scroller.scrollLeft, savedLeft, "parent scrollLeft restored");
+  close(scroller.scrollTop, savedTop, "parent scrollTop restored");
+  assert.deepEqual(
+    shown(root),
+    ["part:U2"],
+    "instance descended from selected",
+  );
+  window.close();
+});
+
+test("shared child module updates port parent-net bindings per instance path", async () => {
+  const { window, root } = await mounted(CHAIN);
+  layOut(window, root, 600, 300);
+  assert.equal(sr(root).querySelectorAll("template.level-tpl").length, 1);
+
+  // Visit stage via X1: vout is `mid` in chain.
+  activeSvg(root)
+    .querySelector('.part[data-part="X1"] .part-hit')
+    .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(window);
+  click(window, activeSvg(root).querySelector('.wire[data-net="vout"]'));
+  await tick(window);
+  assert.equal(
+    activePane(root)
+      .querySelector(
+        '.entry[data-kind="net"][data-name="vout"] .parent-net .binding',
+      )
+      .textContent.trim(),
+    "vout is mid in chain",
+  );
+
+  // Go up, then visit the SAME stage module via X2: vin is `mid` in chain.
+  window.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "Backspace" }),
+  );
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:X1"]);
+  activeSvg(root)
+    .querySelector('.part[data-part="X2"] .part-hit')
+    .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(window);
+  assert.equal(
+    sr(root).querySelectorAll(".scroller > .content").length,
+    2,
+    "shared module DOM reused, not duplicated",
+  );
+  click(window, activeSvg(root).querySelector('.wire[data-net="vin"]'));
+  await tick(window);
+  assert.equal(
+    activePane(root)
+      .querySelector(
+        '.entry[data-kind="net"][data-name="vin"] .parent-net .binding',
+      )
+      .textContent.trim(),
+    "vin is mid in chain",
+  );
+  window.close();
+});
+
+test("script child and unsupplied child are not descendable", async () => {
+  // Script child (`US` in hier_top): shows reason, no Open button, dblclick/Enter do nothing.
+  {
+    const { window, root } = await mounted(HIER);
+    click(
+      window,
+      activeSvg(root).querySelector('.part[data-part="US"] .part-hit'),
+    );
+    await tick(window);
+    assert.deepEqual(shown(root), ["part:US"]);
+    const entry = activePane(root).querySelector(
+      '.entry[data-kind="part"][data-name="US"]',
+    );
+    assert.equal(entry.querySelector("button.open-btn"), null);
+    assert.ok(entry.textContent.includes("script_stub.schi.star"));
+    activeSvg(root)
+      .querySelector('.part[data-part="US"] .part-hit')
+      .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+    root.focus();
+    window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+    await tick(window);
+    assert.deepEqual(crumbsOf(root), []);
+    assert.deepEqual(shown(root), ["part:US"]);
+    window.close();
+  }
+  // Unsupplied hierarchy (`hier_top` built with no --child/--module): behaves as leaf.
+  {
+    const { window, root } = await mounted(HIER_UNSUPPLIED);
+    assert.equal(sr(root).querySelector(".bar > .crumbs"), null);
+    assert.equal(sr(root).querySelector("template.level-tpl"), null);
+    assert.equal(sr(root).querySelector("button.open-btn"), null);
+    click(
+      window,
+      activeSvg(root).querySelector('.part[data-part="U1"] .part-hit'),
+    );
+    await tick(window);
+    assert.deepEqual(shown(root), ["part:U1"]);
+    activeSvg(root)
+      .querySelector('.part[data-part="U1"] .part-hit')
+      .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+    root.focus();
+    window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+    await tick(window);
+    assert.deepEqual(shown(root), ["part:U1"]);
+    window.close();
+  }
+});
+
+test("cross-probing switches probe group at child levels", async () => {
+  const { window, root } = await mounted(HIER);
+  const topGroup = "//ledare/tests/schematic_view_test:hier_top@sky130A";
+  const midGroup = "//ledare/tests/schematic_view_test:sub_mid@sky130A";
+  const wideGroup = "//ledare/tests/schematic_view_test:sub_leaf_wide@sky130A";
+  const told = [];
+  window.addEventListener("ledare:select", (event) =>
+    told.push({ ...event.detail }),
+  );
+  const tell = (detail) =>
+    window.dispatchEvent(new window.CustomEvent("ledare:select", { detail }));
+
+  // At root: announces and follows topGroup; ignores midGroup.
+  click(
+    window,
+    activeSvg(root).querySelector('.part[data-part="U1"] .part-hit'),
+  );
+  await tick(window);
+  assert.deepEqual(told.at(-1), {
+    kind: "part",
+    name: "U1",
+    source: root.id,
+    group: topGroup,
+  });
+  tell({ kind: "part", name: "X2", source: "other", group: midGroup });
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:U1"], "root ignores child probe group");
+
+  // Descend into U1 (`sub_mid`): switches to midGroup; ignores topGroup.
+  root.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+  await tick(window);
+  tell({ kind: "part", name: "U2", source: "other", group: topGroup });
+  await tick(window);
+  assert.deepEqual(shown(root), ["idle:"], "child ignores parent probe group");
+  tell({ kind: "part", name: "X2", source: "other", group: midGroup });
+  await tick(window);
+  assert.deepEqual(
+    shown(root),
+    ["part:X2"],
+    "child follows its own probe group",
+  );
+  click(window, activeSvg(root).querySelector('.wire[data-net="mid"]'));
+  await tick(window);
+  assert.deepEqual(told.at(-1), {
+    kind: "net",
+    name: "mid",
+    source: root.id,
+    group: midGroup,
+  });
+
+  // Descend into X2 (`sub_leaf_wide`): switches to wideGroup, and tells
+  // midGroup that `mid` is selected no more, so that no view that follows
+  // this one keeps showing it.
+  activeSvg(root)
+    .querySelector('.part[data-part="X2"] .part-hit')
+    .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(window);
+  assert.deepEqual(told.at(-1), {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: midGroup,
+  });
+  click(
+    window,
+    activeSvg(root).querySelector('.part[data-part="M1"] .part-hit'),
+  );
+  await tick(window);
+  assert.deepEqual(told.at(-1), {
+    kind: "part",
+    name: "M1",
+    source: root.id,
+    group: wideGroup,
+  });
+
+  // Back to root: clears M1 in wideGroup, then announces U1 in topGroup.
+  click(
+    window,
+    sr(root).querySelector('.bar > .crumbs button[data-depth="0"]'),
+  );
+  await tick(window);
+  assert.deepEqual(told.at(-2), {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: wideGroup,
+  });
+  assert.deepEqual(told.at(-1), {
+    kind: "part",
+    name: "U1",
+    source: root.id,
+    group: topGroup,
+  });
+  window.close();
+});
+
+test("a breadcrumb that takes the frame's height leaves the parent's zoom and scroll as they were", async () => {
+  const { window, root } = await mounted(HIER);
+  // A frame whose height sets the drawing's fit, so that a shorter frame
+  // is another fit.
+  const zoom = layOut(window, root, 1200, 200);
+  const scroller = sr(root).querySelector(".scroller");
+  const fit = zoom.state.fitScale;
+  // A narrow view's breadcrumb wraps: each crumb takes a line of the
+  // frame's height, as a browser lays out the bar above the frame.
+  Object.defineProperty(scroller, "clientHeight", {
+    configurable: true,
+    get: () => scroller._frame.height - 24 * crumbsOf(root).length,
+  });
+  click(window, sr(root).querySelector(".zoom-in"));
+  click(window, sr(root).querySelector(".zoom-in"));
+  scroller.scrollLeft = 42;
+  scroller.scrollTop = 19;
+  const saved = [zoom.state.scale, scroller.scrollLeft, scroller.scrollTop];
+  assert.ok(!zoom.state.fitted && (saved[1] > 0 || saved[2] > 0));
+
+  for (const name of ["U1", "X2"]) {
+    activeSvg(root)
+      .querySelector(`.part[data-part="${name}"] .part-hit`)
+      .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+    await tick(window);
+  }
+  assert.equal(crumbsOf(root).length, 3);
+  assert.equal(scroller.clientHeight, 200 - 72);
+  assert.ok(zoom.state.fitScale < fit, "the shorter frame's fit is smaller");
+  // In sub_mid's frame, two crumbs high, the child is zoomed and scrolled.
+  click(window, sr(root).querySelector(".zoom-in"));
+  click(
+    window,
+    sr(root).querySelector('.bar > .crumbs button[data-depth="0"]'),
+  );
+  await tick(window);
+  assert.deepEqual(crumbsOf(root), []);
+  close(zoom.state.scale, saved[0], "the root's scale");
+  close(scroller.scrollLeft, saved[1], "the root's scrollLeft");
+  close(scroller.scrollTop, saved[2], "the root's scrollTop");
+  window.close();
+});
+
+test("Backspace goes up from the view or an unfocused page, never from a page's own control", async () => {
+  const { window, root } = await mounted(HIER);
+  layOut(window, root, 600, 300);
+  const descend = async () => {
+    activeSvg(root)
+      .querySelector('.part[data-part="U1"] .part-hit')
+      .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+    await tick(window);
+    assert.equal(crumbsOf(root).length, 2);
+  };
+  const backspace = (target) => {
+    const event = new window.KeyboardEvent("keydown", {
+      key: "Backspace",
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  // The page's one view gets every other key from wherever the focus is,
+  // but a page's button keeps its Backspace.
+  await descend();
+  const button = window.document.createElement("button");
+  window.document.body.append(button);
+  button.focus();
+  assert.equal(backspace(button), false, "the page's button's key");
+  await tick(window);
+  assert.equal(crumbsOf(root).length, 2, "the view stays where it is");
+
+  // Nor does Enter open the selected instance from a page's own control,
+  // as a disclosure's summary, which the key is for.
+  const summary = window.document
+    .createElement("details")
+    .appendChild(window.document.createElement("summary"));
+  window.document.body.append(summary.parentElement);
+  click(
+    window,
+    activeSvg(root).querySelector('.part[data-part="X1"] .part-hit'),
+  );
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:X1"]);
+  const enter = new window.KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+  });
+  summary.dispatchEvent(enter);
+  await tick(window);
+  assert.equal(enter.defaultPrevented, false, "the page's summary's key");
+  assert.equal(crumbsOf(root).length, 2, "the view stays where it is");
+  summary.parentElement.remove();
+
+  // With nothing focused the key's target is the body: the view's.
+  button.remove();
+  assert.equal(backspace(window.document.body), true);
+  await tick(window);
+  assert.deepEqual(crumbsOf(root), []);
+
+  // On a control of the view's own, as the breadcrumb: the view's.
+  await descend();
+  const crumb = sr(root).querySelector(".bar > .crumbs button.current");
+  assert.equal(backspace(crumb), true);
+  await tick(window);
+  assert.deepEqual(crumbsOf(root), []);
+  window.close();
+});
+
+test("a part named as a property that every object has is no child to open", async () => {
+  // No hierarchy supplied, and U1 renamed `constructor` throughout: the
+  // panel finds no child of that name, where an object's inherited
+  // property would be one.
+  const renamed = HIER_UNSUPPLIED.replaceAll("U1", "constructor");
+  assert.notEqual(renamed, HIER_UNSUPPLIED);
+  const { window, root } = await mounted(renamed);
+  const hit = activeSvg(root).querySelector(
+    '.part[data-part="constructor"] .part-hit',
+  );
+  assert.ok(hit);
+  const panel = window.Alpine.$data(panes(root)[0]);
+  assert.equal(panel.childOf("constructor"), null);
+  assert.equal(panel.open("constructor"), false);
+  click(window, hit);
+  hit.dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:constructor"]);
+  assert.equal(sr(root).querySelector(".bar > .crumbs"), null);
+  window.close();
+});
+
+test("without Alpine a hierarchical fragment keeps root zoom and hides navigation", async () => {
+  const dom = page(HIER);
+  const { window } = dom;
+  await tick(window);
+  const root = rootOf(window);
+  assert.ok(sr(root).querySelector("svg.schematic"));
+  assert.ok(sr(root).querySelector("template.panes"));
+  assert.equal(sr(root).querySelectorAll("template.level-tpl").length, 3);
+  assert.equal(sr(root).querySelector(".bar > .crumbs").hidden, true);
+  assert.ok(root._schematicView.zoom, "root zoom still works without Alpine");
+  window.close();
+});
+
+test("a host's annotations mark the root's drawing alone, never a child's", async () => {
+  // A view with a panel has no layer for the annotations' tags, with a
+  // hierarchy or without: `mark` marks what an annotation stands at.
+  const { window, root } = await mounted(HIER);
+  layOut(window, root, 600, 300);
+  const view = root._schematicView;
+  const rootContent = sr(root).querySelector(".scroller > .content");
+  const rootSvg = rootContent.querySelector("svg.schematic");
+  const noted = (svg, selector) =>
+    svg.querySelector(selector).classList.contains("is-note");
+
+  view.annotate([
+    { part: "U1", text: "stage 1", mark: true },
+    { net: "vin", text: "input", mark: true },
+  ]);
+  assert.ok(noted(rootSvg, '.part[data-part="U1"]'));
+  assert.ok(noted(rootSvg, '.wire[data-net="vin"]'));
+
+  // Descend into U1 (`sub_mid`, which has a net `vin` too): the child's
+  // drawing is marked by no annotation of the root's.
+  rootSvg
+    .querySelector('.part[data-part="U1"] .part-hit')
+    .dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(window);
+  assert.equal(rootContent.hidden, true);
+  const childSvg = activeSvg(root);
+  assert.notEqual(childSvg, rootSvg);
+  assert.ok(childSvg.querySelector('.wire[data-net="vin"]'));
+  assert.equal(childSvg.querySelectorAll(".is-note").length, 0);
+
+  // Annotations given while descended are the root's still.
+  view.annotate([{ part: "U2", text: "updated", mark: true }]);
+  assert.equal(childSvg.querySelectorAll(".is-note").length, 0);
+  window.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "Backspace" }),
+  );
+  await tick(window);
+  assert.equal(rootContent.hidden, false);
+  assert.ok(!noted(rootSvg, '.part[data-part="U1"]'));
+  assert.ok(noted(rootSvg, '.part[data-part="U2"]'));
+  assert.ok(!noted(rootSvg, '.wire[data-net="vin"]'));
+  window.close();
 });

@@ -9,6 +9,7 @@ import {
   COMPACT_WIDTH,
   focusHostWithoutScroll,
   isEditableKeyTarget,
+  keyTargetsViewOrPage,
   ownsKeyEvent,
   wheelZoomFactor,
 } from "../../common/js/viewport.mjs";
@@ -38,14 +39,26 @@ export function viewBoxOf(svg) {
   ];
 }
 
+function isInteractiveKeyTarget(event) {
+  const target =
+    (typeof event.composedPath === "function" && event.composedPath()[0]) ||
+    event.target;
+  return !!(
+    target &&
+    typeof target.closest === "function" &&
+    target.closest("button, a[href], select")
+  );
+}
+
 export function zoomer(view) {
-  const { root, sr, win, doc, scroller, svg } = view;
-  const content = scroller.querySelector(".content");
+  const { root, sr, win, doc, scroller } = view;
+  let content = scroller.querySelector(".content");
+  let svg = view.svg;
   // In the bar, or over the drawing's corner in a view without a bar.
   const zoomOut = sr.querySelector(".seg.zoom > .zoom-out");
   const fitButton = sr.querySelector(".seg.zoom > .fit");
   const zoomIn = sr.querySelector(".seg.zoom > .zoom-in");
-  const [vx, vy, vw, vh] = viewBoxOf(svg);
+  let [vx, vy, vw, vh] = viewBoxOf(svg);
   const cleanups = [];
   const state = {
     // CSS pixels per user unit of the drawing.
@@ -359,10 +372,75 @@ export function zoomer(view) {
       zoom(1 / BUTTON_ZOOM, ...centre());
     else if (event.key === "0") fit();
     else if (event.key === "Escape") handled = view.escape();
+    else if (
+      event.key === "Enter" &&
+      !isInteractiveKeyTarget(event) &&
+      keyTargetsViewOrPage(event, root, doc)
+    )
+      handled = view.enter();
+    else if (
+      event.key === "Backspace" &&
+      keyTargetsViewOrPage(event, root, doc)
+    )
+      handled = view.up();
     else handled = false;
     if (handled) event.preventDefault();
   };
   addListener(cleanups, win, "keydown", onKeyDown);
+
+  function snapshot() {
+    return {
+      fitted: state.fitted,
+      scale: state.scale,
+      width: state.width,
+      height: state.height,
+      scrollLeft: scroller.scrollLeft,
+      scrollTop: scroller.scrollTop,
+      ratio: state.fitScale > 0 ? state.scale / state.fitScale : 1,
+      centre: state.fitScale > 0 ? worldAt(...centre()) : null,
+    };
+  }
+
+  function setTarget(nextContent, nextSvg, saved = null) {
+    if (!nextContent || !nextSvg) return;
+    content = nextContent;
+    svg = nextSvg;
+    [vx, vy, vw, vh] = viewBoxOf(svg);
+    state.press = null;
+    state.dragged = false;
+    state.pinch = null;
+    scroller.classList.remove("dragging");
+    measure();
+    if (!saved || saved.fitted || !(state.fitScale > 0)) {
+      fit();
+      return;
+    }
+    if (state.width === saved.width && state.height === saved.height) {
+      state.scale = Math.min(maxScale(), Math.max(state.fitScale, saved.scale));
+      state.fitted = state.scale <= state.fitScale * 1.001;
+      if (state.fitted) {
+        fit();
+        return;
+      }
+      layout();
+      scroller.scrollLeft = saved.scrollLeft;
+      scroller.scrollTop = saved.scrollTop;
+      syncControls();
+      return;
+    }
+    state.scale = Math.min(
+      maxScale(),
+      Math.max(state.fitScale, state.fitScale * saved.ratio),
+    );
+    state.fitted = state.scale <= state.fitScale * 1.001;
+    if (state.fitted) {
+      fit();
+      return;
+    }
+    layout();
+    if (saved.centre) place(saved.centre[0], saved.centre[1], ...centre());
+    syncControls();
+  }
 
   let observer = null;
   if (typeof win.ResizeObserver === "function") {
@@ -388,6 +466,8 @@ export function zoomer(view) {
     resize,
     worldAt,
     maxScale,
+    snapshot,
+    setTarget,
     // Whether the press that ends in this click dragged, which the click
     // then doesn't select by.
     takeDrag() {

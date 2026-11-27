@@ -1,0 +1,32 @@
+schematic(
+    ports = [
+        inp("vin", at = (3, 10)),
+        out("vout", at = (41, 10)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    parts = {
+        "U1": instance(child("mid"), at = (10, 10)),
+        "U2": instance(child("leaf"), at = (22, 10)),
+        "US": instance(child("scripted"), at = (34, 10)),
+    },
+    wires = [
+        wire("vin", [port("vin"), "U1.vin"]),
+        wire("n1", ["U1.vout", "U2.vin"]),
+        wire("n2", ["U2.vout", "US.vin"]),
+        wire("vout", ["US.vout", port("vout")]),
+    ],
+    labels = [
+        label("n1", at = (16, 10)),
+        label("n2", at = (28, 10)),
+        label("vdd", at = "U1.vdd"),
+        label("vss", at = "U1.vss"),
+        label("vdd", at = "U2.vdd"),
+        label("vss", at = "U2.vss"),
+        label("vss", at = "US.vss"),
+    ],
+    doc = """
+        Top-level hierarchical schematic fixture with grandchildren, a shared leaf, and a script
+        child.
+    """,
+)

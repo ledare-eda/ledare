@@ -7,6 +7,7 @@ package(default_visibility = ["//ledare:users"])
 view_js_bundle(
     name = "schematic_view_bundle",
     srcs = [
+        "js/levels.mjs",
         "js/main.mjs",
         "js/notes.mjs",
         "js/panel.mjs",
@@ -103,6 +104,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":schematic_view_library",
+    # The tests' own: a declared port's `ledare.Port`, which the library
+    # reads through its declarations and never names.
+    deps = ["//ledare/circuit:circuit_rust_proto"],
 )
 
 js_library(
@@ -136,10 +140,13 @@ js_test(
         ":schematic_view_test_source",
         "//:node_modules/alpinejs",
         "//:node_modules/jsdom",
+        "//ledare/tests/schematic_view_test:hier_top_sky130A_schematic_view_fragment",
+        "//ledare/tests/schematic_view_test:hier_top_unsupplied_sky130A_schematic_view_fragment",
         "//ledare/tests/schematic_view_test:latch_short_sky130A_schematic_view_fragment",
         "//ledare/tests/schematic_view_test:latch_sky130A_scene_views",
         "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_fragment",
         "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_page",
+        "//ledare/tests/schi_geometry_test:chain_sky130A_schematic_view_fragment_for_view_test",
     ],
     entry_point = "schematic_view_test.mjs",
     node_options = [

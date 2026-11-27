@@ -23,6 +23,12 @@ export function same(a, b) {
   return a === b || (!!a && !!b && a.kind === b.kind && a.name === b.name);
 }
 
+// `object[key]` where `key` is the object's own: a part, a net or a port may
+// be named as a property that every object inherits, `constructor`.
+export function own(object, key) {
+  return object && Object.hasOwn(object, key) ? object[key] : undefined;
+}
+
 // The drawing's elements of each net and each part, which a paint marks.
 export function indexDrawing(svg) {
   const nets = new Map();
@@ -74,9 +80,12 @@ function copyWires(svg, marks) {
   return copies;
 }
 
-export function painter(view) {
-  const { svg, sr, data, index } = view;
-  const marks = sr.querySelector("svg.marks");
+export function painter(target) {
+  const { svg, sr, data, index } = target;
+  const marks =
+    target.marks !== undefined
+      ? target.marks
+      : sr && sr.querySelector("svg.marks");
   const copies = copyWires(svg, marks);
   let marked = [];
   let shownMarks = [];
@@ -149,9 +158,8 @@ function split(key) {
 // nothing. A view whose host gave the names by which the page's other views
 // know its nets and parts (`outside`) tells the first of them, or nothing
 // where it has none, and its own as `local`, whether or not it has a group.
-export function tell(view, sel) {
+export function tell(view, sel, group = probeGroupOf(view.root)) {
   const { win, root, data } = view;
-  const group = probeGroupOf(root);
   if ((!group && !data.outside) || typeof win.CustomEvent !== "function")
     return;
   const detail = {
@@ -161,7 +169,7 @@ export function tell(view, sel) {
     group,
   };
   if (data.outside) {
-    const names = (sel && data.outside[sel.kind + ":" + sel.name]) || [];
+    const names = (sel && own(data.outside, sel.kind + ":" + sel.name)) || [];
     [detail.kind, detail.name] = names.length ? split(names[0]) : [null, null];
     detail.local = sel ? { kind: sel.kind, name: sel.name } : null;
   }
@@ -173,18 +181,21 @@ export function tell(view, sel) {
 // nothing but an intent where it tells nothing selected. A view with
 // `outside` follows a name by them, and selects nothing where none is the
 // name.
-export function followed(view, detail, sel) {
-  const { root, data } = view;
-  if (!matchesProbe(root, detail, probeGroupOf(root))) return sel;
+export function followed(view, detail, sel, options = {}) {
+  const { root } = view;
+  const data = options.data || view.data;
+  const group =
+    options.group !== undefined ? options.group : probeGroupOf(root);
+  if (!matchesProbe(root, detail, group)) return sel;
   const kept = sel && sel.kind === "intent" ? sel : null;
   if (!detail.kind) return kept;
   if (data.outside) {
     const key = detail.kind + ":" + detail.name;
-    const own = Object.keys(data.outside).find(
+    const match = Object.keys(data.outside).find(
       (k) => data.outside[k].indexOf(key) >= 0,
     );
-    if (!own) return kept;
-    const [kind, name] = split(own);
+    if (!match) return kept;
+    const [kind, name] = split(match);
     return { kind, name };
   }
   const known =
@@ -228,8 +239,8 @@ export function plain(view) {
   };
   addListener(view.cleanups, scroller, "click", (event) => {
     if (view.zoom.takeDrag()) return;
-    const it = named(svg, event.target);
-    view.choose(!it || same(it, state.sel) ? null : it);
+    // What is selected stays so when clicked again; a click on nothing lets it go.
+    view.choose(named(svg, event.target));
   });
   view.follow = (detail) => {
     const next = followed(view, detail, state.sel);

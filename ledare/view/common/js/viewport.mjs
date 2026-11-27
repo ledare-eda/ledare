@@ -72,6 +72,21 @@ export function ownsKeyEvent(event, root, doc, selector = VIEW_SELECTOR) {
 }
 
 /**
+ * Returns whether a keydown event's target is inside `root` or is no element
+ * of the page's own: the body, where nothing has the focus. A key that a
+ * page's control would otherwise get, as `Backspace`, is a view's only
+ * then, also for the page's one view, which `ownsKeyEvent` gives every key.
+ */
+export function keyTargetsViewOrPage(event, root, doc) {
+  const target =
+    (typeof event.composedPath === "function" && event.composedPath()[0]) ||
+    event.target;
+  if (!target || target.nodeType !== 1) return true;
+  if (target === doc.body || target === doc.documentElement) return true;
+  return containsAcrossShadows(root, target);
+}
+
+/**
  * Moves keyboard focus to `root` without scrolling the host page when
  * focus is not already inside `root` (including any nested open Shadow Roots).
  */

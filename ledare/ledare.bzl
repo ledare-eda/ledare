@@ -324,7 +324,8 @@ _block_cells = rule(
 _SchematicCircuitInfo = provider(
     doc = """A block's circuit on a process from its schematic alone, which
 `name_<pdk>_schematic_circuit` writes, for its `name_schematic_circuits`
-(`_block_circuits`), `name_<pdk>_schematic_render` (`_schematic_render`) and
+(`_block_circuits`), `name_schematic_views` (`_block_schematic_views`),
+`name_<pdk>_schematic_render` (`_schematic_render`) and
 `name_<pdk>_schematic_view` (`_schematic_view`).""",
     fields = {
         "circuit": "The File of the circuit, a binary Package.",
@@ -373,6 +374,69 @@ _block_circuits = rule(
         # it.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # Its `name_<pdk>_schematic_circuit` on each of its processes.
+        "circuits": attr.label_list(mandatory = True, providers = [_SchematicCircuitInfo]),
+    },
+)
+
+_BlockSchematicViewsInfo = provider(
+    doc = """A block's schematic view inputs on each of its processes,
+gathered by `name_schematic_views` (`_block_schematic_views`) from its
+`name_<pdk>_schematic_circuit` (`_SchematicCircuitInfo`) and its own
+children's `_BlockViewChildrenInfo`, for hierarchical inspection in the
+schematic view of parents that place it (`_children_views`). Kept apart
+from `_BlockCircuitsInfo` so editing a child's drawing never enters a
+parent's circuit, declarations or front-end actions.""",
+    fields = {
+        "block": "The block's label, as its LedareBlockInfo's `block`.",
+        "children": """Dict from each child field of this block to its
+child's `_BlockSchematicViewsInfo`, transitively.""",
+        "script": """The File of the block's schematic file (`.schi` or
+`.schi.star`), or None for a Python-schematic block.""",
+        "views": """Dict from each of the block's processes to a struct of
+`scene` (File for `.schi`, else None) and `declarations` (File for `.schi`
+or `.schi.star`, else None).""",
+    },
+)
+
+_BlockViewChildrenInfo = provider(
+    doc = """The schematic view inputs of a block's children, returned by
+`_block` alongside `LedareBlockInfo` (and forwarded by a variant's
+`_block` from its block) so that only `_schematic_view` and
+`_block_schematic_views` read them.""",
+    fields = {
+        "children": """Dict from each field of the block's parameters to
+its child's `_BlockSchematicViewsInfo`; empty for a leaf block or a block
+whose schematic is not a `.schi` file.""",
+    },
+)
+
+def _block_schematic_views_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    view_children = ctx.attr.block[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in ctx.attr.block else {}
+    found = [target[_SchematicCircuitInfo] for target in ctx.attr.circuits]
+    return [_BlockSchematicViewsInfo(
+        block = info.block,
+        script = info.script.file if info.script else None,
+        views = {
+            circuit.pdk: struct(
+                scene = circuit.scene,
+                declarations = circuit.declarations,
+            )
+            for circuit in found
+        },
+        children = view_children,
+    )]
+
+# A block's schematic view inputs on each of its processes,
+# `name_schematic_views`, gathered for the schematic views of parents that
+# place it (`_children_views`), as `name_schematic_circuits` gathers its
+# circuits: every block and variant has one, so a parent never names a
+# target that its child doesn't have, while `_BlockCircuitsInfo` continues
+# to carry no scenes.
+_block_schematic_views = rule(
+    implementation = _block_schematic_views_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "circuits": attr.label_list(mandatory = True, providers = [_SchematicCircuitInfo]),
     },
 )
@@ -902,6 +966,61 @@ _schematic_render = rule(
     },
 )
 
+def _schematic_view_hierarchy(root_children, pdk):
+    """Collects CLI arguments and input files for a view's child hierarchy on `pdk`.
+
+    Walks `root_children` (dict from parameter field to `_BlockSchematicViewsInfo`)
+    breadth-first, emitting each distinct child module once (`--module=<label>`)
+    and each `(parent, field) -> child` edge (`--child` on root, `--module-child`
+    on drawn child modules). Descends only into drawn children (those with a
+    `scene` on `pdk`); a script or undrawn child gets `--module-reason` and adds
+    no input files.
+    """
+    if not root_children:
+        return struct(args = [], files = [])
+    args = []
+    files = []
+    seen = {}
+    queue = []
+    for field, child in sorted(root_children.items()):
+        args.append("--child=%s=%s" % (field, child.block))
+        if child.block not in seen:
+            seen[child.block] = True
+            queue.append(child)
+
+    # Starlark has no recursion: walk one level of the hierarchy per pass.
+    for _ in range(100):
+        if not queue:
+            break
+        next_queue = []
+        for mod in queue:
+            title = mod.block.rpartition(":")[2] or mod.block
+            args.append("--module=" + mod.block)
+            args.append("--module-title=" + title)
+            view = mod.views.get(pdk)
+            if view and view.scene:
+                probe_group = "%s@%s" % (mod.block, pdk) if pdk else mod.block
+                args.append("--module-scene=" + view.scene.path)
+                args.append("--module-declarations=" + view.declarations.path)
+                args.append("--module-schematic=" + mod.script.path)
+                args.append("--module-probe-group=" + probe_group)
+                files.extend([view.scene, view.declarations, mod.script])
+                for field, grand in sorted(mod.children.items()):
+                    args.append("--module-child=%s=%s" % (field, grand.block))
+                    if grand.block not in seen:
+                        seen[grand.block] = True
+                        next_queue.append(grand)
+            else:
+                if mod.script and mod.script.basename.endswith(".schi.star"):
+                    reason = "Cannot open: its schematic is a script (%s), which states no drawing." % mod.script.basename
+                else:
+                    reason = "Cannot open: it has no drawn schematic."
+                args.append("--module-reason=" + reason)
+        queue = next_queue
+    if queue:
+        fail("a block's schematic view hierarchy is nested more than 100 deep")
+    return struct(args = args, files = files)
+
 def _schematic_view_impl(ctx):
     circ = ctx.attr.circuit[_SchematicCircuitInfo]
     info = ctx.attr.block[LedareBlockInfo]
@@ -917,6 +1036,8 @@ def _schematic_view_impl(ctx):
     fragment = ctx.actions.declare_file(stem + "_fragment.html")
     title = info.block.rpartition(":")[2] or info.block
     probe_group = "%s@%s" % (info.block, circ.pdk) if circ.pdk else info.block
+    view_children = ctx.attr.block[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in ctx.attr.block else {}
+    hierarchy = _schematic_view_hierarchy(view_children, circ.pdk)
     args = [
         "--scene=" + circ.scene.path,
         "--declarations=" + circ.declarations.path,
@@ -924,8 +1045,8 @@ def _schematic_view_impl(ctx):
         "--title=" + title,
         "--pdk=" + circ.pdk,
         "--probe-group=" + probe_group,
-    ]
-    inputs = [circ.scene, circ.declarations, info.script.file]
+    ] + hierarchy.args
+    inputs = depset([circ.scene, circ.declarations, info.script.file] + hierarchy.files)
     for out, extra in [(page, []), (fragment, ["--fragment"])]:
         ctx.actions.run(
             executable = ctx.executable._schematic_view,
@@ -943,12 +1064,14 @@ def _schematic_view_impl(ctx):
 # Manual view target (`name_<pdk>_schematic_view`) for a drawn schematic's
 # (`.schi`) block or variant: an interactive page of its schematic,
 # `name_<pdk>_schematic_view.html`, to point at, select in, pan and zoom,
-# beside its intents, and in its `fragment` output group the view alone,
+# beside its intents (and to descend into any drawn child blocks and navigate
+# back up), and in its `fragment` output group the view alone,
 # `name_<pdk>_schematic_view_fragment.html`, for a page that holds several
 # (ledare/view/schematic; docs/schematic_format.md, "The interactive view").
-# It reads the variant's scene and declarations and the `.schi` file itself,
-# whose intents' docs are no part of the circuit. A script's block, or a
-# variant of one, fails analysis, naming why: a script states no drawing.
+# It reads the variant's scene, declarations and `.schi` file (and transitively
+# those of its drawn children via `_BlockViewChildrenInfo`, never through
+# `_BlockCircuitsInfo`). A script's block, or a variant of one, fails analysis,
+# naming why: a script states no drawing.
 _schematic_view = rule(
     implementation = _schematic_view_impl,
     attrs = {
@@ -1650,6 +1773,7 @@ def _block_impl(ctx):
 
     if base:
         shared = base
+        view_children = code[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in code else {}
     else:
         for attribute in ("generator", "parameters_encoder", "parameters_merger", "stages"):
             if not getattr(ctx.attr, attribute):
@@ -1688,6 +1812,12 @@ def _block_impl(ctx):
         data = ctx.attr.spec_data[LedareSpecDataInfo] if ctx.attr.spec_data else None
         if bool(data) != bool(ctx.file.spec_hooks):
             fail("%s: a spec of data's block states its file, `spec_data`, and its hooks', `spec_hooks`, together" % ctx.label)
+        views_by_block = {found.block: found for found in [target[_BlockSchematicViewsInfo] for target in ctx.attr.children_views]}
+        view_children = {
+            field: views_by_block[target[LedareBlockInfo].block]
+            for field, target in ctx.attr.children.items()
+            if target[LedareBlockInfo].block in views_by_block
+        }
         shared = struct(
             children = _children_of(ctx.attr.children, ctx.attr.children_cells, ctx.attr.children_circuits),
             circuit_writer = _files_to_run(ctx.attr.circuit_writer),
@@ -1755,6 +1885,7 @@ def _block_impl(ctx):
         estimate_overrides = {pdk: json.decode(overrides) for pdk, overrides in ctx.attr.estimate_overrides.items()},
         transient_figures = {pdk: json.decode(figures) for pdk, figures in ctx.attr.transient_figures.items()},
     ))
+    providers.append(_BlockViewChildrenInfo(children = view_children))
     return providers
 
 # A block's `name` (or `name_library`, for an unfinished block or one
@@ -1779,6 +1910,11 @@ _block = rule(
         # schematic is a file, which reads the circuits that they gather
         # (_BlockCircuitsInfo); not a variant's, as `children`.
         "children_circuits": attr.label_list(providers = [_BlockCircuitsInfo]),
+        # The children's `name_schematic_views`, for a parent whose schematic
+        # is a drawn `.schi` file, carried on `_BlockViewChildrenInfo` so only
+        # `_schematic_view` and `_block_schematic_views` read them; not a
+        # variant's, as `children`.
+        "children_views": attr.label_list(providers = [_BlockSchematicViewsInfo]),
         # The binaries that write the block's circuit from its schematic
         # (`circuit_writer`, none for a schematic file's) and its parameters
         # in binary (`parameters_encoder`), which a variant takes from its
@@ -2662,6 +2798,26 @@ def _children_circuits(children):
         found.append(label.same_package_label(label.name + "_schematic_circuits"))
     return _distinct(found)
 
+def _children_views(children):
+    """The children's `name_schematic_views`, which give their view inputs.
+
+    Gathered in `_BlockSchematicViewsInfo` apart from `_BlockCircuitsInfo` so
+    that child scenes and declarations reach only the parent's (and its
+    variants') `_schematic_view` actions, never its circuit or front end.
+
+    Args:
+      children: Dict from a field of the parent's parameters to the child's
+        target.
+
+    Returns:
+      The targets' labels, each once.
+    """
+    found = []
+    for child in children.values():
+        label = native.package_relative_label(child)
+        found.append(label.same_package_label(label.name + "_schematic_views"))
+    return _distinct(found)
+
 def _label_texts(targets):
     """`targets`, a dict from a key to a label, each label as one text.
 
@@ -2979,6 +3135,10 @@ def ledare_block(
       `name_<pdk>_schematic_circuit` on each of its PDKs, which the `name`
       of a block whose schematic file names it as a child depends on, as
       on `name_cells`.
+    * `name_schematic_views`: the schematic view inputs (scene,
+      declarations, `.schi` file and children, transitively) on each of its
+      PDKs, carried in a provider of its own so that only a parent's (and
+      its variants') `name_<pdk>_schematic_view` reads them.
     * `name_parameters`: the block's parameters library, for the tests and
       binaries that read its parameters and requirements. It is a module,
       `name_parameters.py`, which a rule writes from the LedareBlockInfo of
@@ -3912,6 +4072,7 @@ def ledare_block(
         children = children,
         children_cells = _children_cells(children) if has_layout else [],
         children_circuits = _children_circuits(children) if schematic else [],
+        children_views = _children_views(children) if schematic and schematic.endswith(".schi") else [],
         generator = _module(package, generator_module) + ":" + generator_function,
         spec_data = ":" + name + "_data_spec" if data else None,
         spec_hooks = ":" + name + "_hooks_spec" if data else None,
@@ -6837,6 +6998,15 @@ def _block_checks(
     # schematic files place it.
     _block_circuits(
         name = name + "_schematic_circuits",
+        block = block,
+        circuits = [":%s_%s_schematic_circuit" % (name, pdk) for pdk in processes],
+        visibility = cells_visibility,
+    )
+
+    # Its schematic view inputs on each process (and its children's,
+    # transitively), for hierarchical inspection in parents' schematic views.
+    _block_schematic_views(
+        name = name + "_schematic_views",
         block = block,
         circuits = [":%s_%s_schematic_circuit" % (name, pdk) for pdk in processes],
         visibility = cells_visibility,

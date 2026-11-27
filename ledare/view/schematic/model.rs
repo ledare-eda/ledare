@@ -16,9 +16,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use declarations_rust_proto::ledare::procedural::{Declarations, DeclaredIntent};
+use declarations_rust_proto::ledare::procedural::{
+    self as procedural, Declarations, DeclaredIntent,
+};
 use scene_rust_proto::ledare::schematic::{LabelKind, PortDirection, Scene, ScenePart};
-use schematic_format::{Intent, IntentKind, Spanned};
+use schematic_format::{Intent, IntentKind, PartKind, Spanned};
 use symbol_rust_proto::ledare::schematic::GridBox;
 
 /// One grid step in the drawing's SVG user units.
@@ -50,6 +52,31 @@ pub struct Model {
     /// Where the drawing shows each net, part and pin, at which a host's
     /// annotation stands ([`anchors`]).
     pub anchors: Vec<(String, [f64; 2])>,
+    /// Child parameter fields declared with a `when` guard in the `.schi`
+    /// file, which may be absent from a variant's active instances without
+    /// making a supplied child edge invalid.
+    pub conditional_child_fields: BTreeSet<String>,
+}
+
+/// How a child instance links into the view's embedded module hierarchy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChildLink {
+    /// A drawn child module embedded in the view, identified by its index in
+    /// the view's module list (`1..`) and its display title.
+    Drawn {
+        /// Index of the child module in the view (`0` is the root).
+        module_index: usize,
+        /// The child target's title, e.g. `inverter` or `inverter_x3`.
+        title: String,
+    },
+    /// A supplied child that has no drawing (such as a `.schi.star` script),
+    /// shown with its reason in the parent's inspector.
+    Undrawn {
+        /// The child target's title, if supplied.
+        title: String,
+        /// Why this child cannot be descended into.
+        reason: String,
+    },
 }
 
 /// A part of the drawing.
@@ -68,6 +95,12 @@ pub struct Part {
     pub formula: String,
     /// The module of a block that it places.
     pub module: String,
+    /// For an `instance` part, the parent parameter field named by
+    /// `child("<field>")` in the declarations (used to join child targets
+    /// unambiguously even when two targets share a base module name).
+    pub child_field: String,
+    /// Optional hierarchy link supplied for this instance's child target.
+    pub child: Option<ChildLink>,
     /// Its doc.
     pub doc: String,
     /// Each of its pins and the net that it is on, in the symbol's order.
@@ -119,6 +152,10 @@ pub struct Net {
     pub name: String,
     /// What it is to the block.
     pub role: NetRole,
+    /// Whether this net is one of the module's declared ports (including
+    /// supply/ground ports and label-only ports), which can bind to a parent
+    /// net when viewed through an instance.
+    pub is_port: bool,
     /// The pins on it, each `part.pin`, by part in the scene's order.
     pub pins: Vec<(String, String)>,
 }
@@ -194,12 +231,42 @@ pub fn model(
         }
         message
     })?;
+    let instance_fields: BTreeMap<&str, &str> = declarations
+        .parts
+        .iter()
+        .filter_map(|part| match &part.part {
+            Some(procedural::part::Part::Instance(inst)) => {
+                Some((part.name.as_str(), inst.child.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    let declared_ports: BTreeSet<&str> = declarations
+        .ports
+        .iter()
+        .filter_map(|port| port.port.as_option().map(|p| p.name.as_str()))
+        .collect();
+    let conditional_child_fields: BTreeSet<String> = document
+        .schematic
+        .parts
+        .iter()
+        .filter_map(|part| match (&part.kind, &part.when) {
+            (PartKind::Instance(inst), Some(_)) => Some(inst.child.value.clone()),
+            _ => None,
+        })
+        .collect();
     let parts: Vec<Part> = scene
         .parts
         .iter()
-        .map(|part| self::part(scene, part))
+        .map(|part| {
+            let field = instance_fields
+                .get(part.name.as_str())
+                .copied()
+                .unwrap_or_default();
+            self::part(scene, part, field)
+        })
         .collect();
-    let nets = nets(scene);
+    let nets = nets(scene, &declared_ports);
 
     // Each declared intent by where its call starts, which is where its
     // file's entry starts (schematic_format, `declare`).
@@ -237,6 +304,7 @@ pub fn model(
         intents,
         groups,
         anchors: anchors(scene),
+        conditional_child_fields,
     })
 }
 
@@ -245,18 +313,20 @@ pub fn model(
 /// anchors, and no intents.
 #[must_use]
 pub fn scene_model(scene: &Scene) -> Model {
+    let declared_ports = BTreeSet::new();
     Model {
         file_name: String::new(),
         doc: scene.doc.trim().to_owned(),
         parts: scene
             .parts
             .iter()
-            .map(|part| self::part(scene, part))
+            .map(|part| self::part(scene, part, ""))
             .collect(),
-        nets: nets(scene),
+        nets: nets(scene, &declared_ports),
         intents: Vec::new(),
         groups: Vec::new(),
         anchors: anchors(scene),
+        conditional_child_fields: BTreeSet::new(),
     }
 }
 
@@ -329,6 +399,39 @@ pub fn anchors(scene: &Scene) -> Vec<(String, [f64; 2])> {
     found
 }
 
+/// Checks that every supplied `(field, child_key)` edge on `parent` names a
+/// child field placed by at least one active instance in `model` (or a
+/// `when`-guarded `instance(child("<field>"))` in its `.schi` file).
+///
+/// # Errors
+///
+/// Names the parent module and the unplaced field on the first mismatch.
+pub fn validate_child_fields(
+    model: &Model,
+    parent: &str,
+    edges: &[(String, String)],
+) -> Result<(), String> {
+    if edges.is_empty() {
+        return Ok(());
+    }
+    let placed: BTreeSet<&str> = model
+        .parts
+        .iter()
+        .filter(|part| part.kind == "instance" && !part.child_field.is_empty())
+        .map(|part| part.child_field.as_str())
+        .collect();
+    for (field, _) in edges {
+        if !placed.contains(field.as_str())
+            && !model.conditional_child_fields.contains(field.as_str())
+        {
+            return Err(format!(
+                "{parent}: no instance places child field `{field}`"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The line and the column, from 1 and in characters, of the byte `offset`
 /// of `text`, as the declarations' places count them.
 pub(crate) fn line_and_column(text: &str, offset: usize) -> (u32, u32) {
@@ -343,7 +446,7 @@ pub(crate) fn line_and_column(text: &str, offset: usize) -> (u32, u32) {
     )
 }
 
-fn part(scene: &Scene, part: &ScenePart) -> Part {
+fn part(scene: &Scene, part: &ScenePart, child_field: &str) -> Part {
     let size = schematic_svg::part_size(scene, part);
     let formula = part.size_formula.trim();
     let to_units = |b: &GridBox| -> [f64; 4] {
@@ -377,6 +480,8 @@ fn part(scene: &Scene, part: &ScenePart) -> Part {
             formula.to_owned()
         },
         module: part.child_module.clone(),
+        child_field: child_field.to_owned(),
+        child: None,
         doc: part.doc.trim().to_owned(),
         pins: part
             .pins
@@ -391,7 +496,7 @@ fn part(scene: &Scene, part: &ScenePart) -> Part {
 
 /// The nets of `scene`'s pins, wires, labels and flags, each with what it is
 /// and the pins on it.
-fn nets(scene: &Scene) -> Vec<Net> {
+fn nets(scene: &Scene, declared_ports: &BTreeSet<&str>) -> Vec<Net> {
     let mut roles: BTreeMap<&str, NetRole> = BTreeMap::new();
     let mut ports: Vec<&str> = Vec::new();
     for flag in &scene.flags {
@@ -428,10 +533,14 @@ fn nets(scene: &Scene) -> Vec<Net> {
     names.extend(scene.labels.iter().map(|label| label.net.as_str()));
     names.extend(ports.iter().copied());
     names.remove("");
-    let net = |name: &str| Net {
-        name: name.to_owned(),
-        role: roles.get(name).copied().unwrap_or(NetRole::Internal),
-        pins: pins.get(name).cloned().unwrap_or_default(),
+    let net = |name: &str| {
+        let role = roles.get(name).copied().unwrap_or(NetRole::Internal);
+        Net {
+            name: name.to_owned(),
+            role,
+            is_port: declared_ports.contains(name) || role != NetRole::Internal,
+            pins: pins.get(name).cloned().unwrap_or_default(),
+        }
     };
     let mut nets: Vec<Net> = ports.iter().map(|name| net(name)).collect();
     let mut rest: Vec<Net> = names

@@ -1663,19 +1663,21 @@ preset choices are typed parameters that expand into intents", above, rejects of
 string choices).
 
 **The schematic view, `name_<pdk>_schematic_view`, reads a drawn schematic's
-scene, its declarations and its `.schi` file, never its circuit: which intents
-exist from the declarations, and each as written, and why, from the file through
-the format's own reader.** The user's decision of 2026-11-25. An intent is part
-of its module's content hash, so a reason in `circuit.proto`'s `Intent` would
-rename the module, and rerun its simulations, whenever its words changed; the
-file has them, which `read_shape` reads as the formatter does, with no schema,
-after the build has read and typed it. A declaration's place is its entry's, so
-the view joins the two by where an entry's call starts, and an intent whose
-`when` fails in the variant, which has no declaration, is listed apart and marks
-nothing. The scene draws and holds each part's box and the room of its name and
-size, which an intent's marks are drawn around, so no script measures an element
-("The schematic view marks by colour alone, ...", below). A script states no
-drawing, so a `.schi.star` block's view fails analysis, saying so
+scene, its declarations and its `.schi` file (and transitively those of its
+drawn children through a provider of the view's own), never its circuit: which
+intents exist from the declarations, and each as written, and why, from the file
+through the format's own reader.** The user's decision of 2026-11-25 (extended
+for hierarchy by the entry below, 2026-11-27). An intent is part of its module's
+content hash, so a reason in `circuit.proto`'s `Intent` would rename the module,
+and rerun its simulations, whenever its words changed; the file has them, which
+`read_shape` reads as the formatter does, with no schema, after the build has
+read and typed it. A declaration's place is its entry's, so the view joins the
+two by where an entry's call starts, and an intent whose `when` fails in the
+variant, which has no declaration, is listed apart and marks nothing. The scene
+draws and holds each part's box and the room of its name and size, which an
+intent's marks are drawn around, so no script measures an element ("The
+schematic view marks by colour, never dimming the rest, ...", below). A script
+states no drawing, so a `.schi.star` block's view fails analysis, saying so
 ([../schematic_format.md](../schematic_format.md#the-interactive-view)).
 *Rejected:* reasons in `circuit.proto` (above); a parser of the view's own, as
 the mock's Python over the `intents` list and its regular expressions over the
@@ -1745,12 +1747,13 @@ revealing a list that wasn't laid out at the next paint (the pointer on another
 row causes one, and the list moved under it); leaving it to whoever pins (a link
 in the inspector pins too).
 
-**The schematic view marks by colour alone, never dimming the rest, and an
-intent's dashed box goes around each part's symbol and the room of its name and
-size, so that the box crosses neither text; inside the box the wires and their
-junctions take the intent's colour too, so that all within the dashed line is
-one colour.** The user's decisions of 2026-11-25 (!1227) and 2026-11-26. Colour
-alone: the drawing is lines that overlap, which show through each other at an
+**The schematic view marks by colour, never dimming the rest, and what is
+selected by a heavier line too; an intent's dashed box goes around each part's
+symbol and the room of its name and size, so that the box crosses neither text;
+inside the box the wires and their junctions take the intent's colour too, so
+that all within the dashed line is one colour.** The user's decisions of
+2026-11-25 (!1227), 2026-11-26 and, of what is selected, 2026-11-27. Colour, not
+dimming: the drawing is lines that overlap, which show through each other at an
 opacity below 1, and the colours, the boxes and a pair's axis already say what
 is marked; a layout differs ("The layout view marks what is focused in one
 colour in every mode, ...", layout_library.md). The box: drawn around the symbol
@@ -1773,18 +1776,27 @@ it names the net, not the part. No drawn block's schematic runs another net's
 wire through a box (each part's text room is kept clear), so the copies are
 every wire's, not only the part's own. A net that is selected or pointed at
 keeps its own colour inside the box too, its copies hidden while it is, so that
-the whole net shows. *Rejected:* dimming the rest (above); the box pulled in to
-the pins' ends (the user's other option, declined: the box is drawn to hold the
-part's name and size clear of its edge, above); the texts moved clear of the box
-(the drawing would change with what is marked, and the style notes
-`TEXT_OVER_WIRE` and `TEXT_OVERFLOW` hold the texts where they stand); the marks
-under the drawing, with a halo behind the texts (the dashed edge would still run
-through them, cut by the halo); the texts' boxes measured in the page (a script
-that measures elements, which the entry above rejects); the copies over their
-wires on a ground of the page's colour (the frame's ground is the host's, which
-may be translucent, so no colour paints the wire out); a set of copies for each
-intent (two shown at once drew a wire twice where their boxes overlap, and a
-schematic of fifteen intents with boxes held each wire fifteen times).
+the whole net shows. What is selected is drawn heavier than what is pointed at,
+in the same colour, a part's outline, a net's wires and its port's flag alike,
+and a click on what is selected keeps it selected, a click on nothing or `Esc`
+letting it go (the user's decisions of 2026-11-27, applying to paneled and
+panel-less views alike through their shared selection code). One rule for all
+three: a net's wires were heavier pointed at as selected, and a flag never, so
+that a selected net showed as one pointed at. The click: it leaves the pointer
+on what it selects, so a second click that cleared the selection changed the
+weight alone, which read as a second kind of selection. *Rejected:* dimming the
+rest (above); the box pulled in to the pins' ends (the user's other option,
+declined: the box is drawn to hold the part's name and size clear of its edge,
+above); the texts moved clear of the box (the drawing would change with what is
+marked, and the style notes `TEXT_OVER_WIRE` and `TEXT_OVERFLOW` hold the texts
+where they stand); the marks under the drawing, with a halo behind the texts
+(the dashed edge would still run through them, cut by the halo); the texts'
+boxes measured in the page (a script that measures elements, which the entry
+above rejects); the copies over their wires on a ground of the page's colour
+(the frame's ground is the host's, which may be translucent, so no colour paints
+the wire out); a set of copies for each intent (two shown at once drew a wire
+twice where their boxes overlap, and a schematic of fifteen intents with boxes
+held each wire fifteen times).
 
 **A view of a scene alone, as of a bench's fixture, is the schematic view
 without its bar and panel (`render_scene`, `html::scene_fragment`): it marks,
@@ -1798,20 +1810,79 @@ inspector. Without a panel the view needs no Alpine, so a page that holds none
 needs none; a spec view's page holds Alpine for its own interaction, as the
 owner decided (specs.md, "The page's interaction is an Alpine component ...").
 The marking, telling and following are one code with the panel's (`painter`,
-`tell`, `followed`), so a block's view behaves as before. An annotation is the
-host's general hook, a measurement's roles now and operating points later; its
-anchors are the scene's (`model::anchors`), which every view's data holds, and a
-host may give annotations at any time (`annotate`); each tag stands beside its
-anchor clear of the drawing's own texts and of the other tags, as the browser
-measures them. A fixture stands in several places of a page at once, so the host
-places copies, each under an id of its own, its Shadow Root attached from its
-template (`place`), and holds the script once (`html::shared`), not once a view.
-A host whose nets are known elsewhere by other names, a fixture's that the block
-under test's ports are on by the ports', gives them; the view tells the page the
-first of them, or nothing where it has none, and its own name as `local`, by
-which its host knows what it selected. *Rejected:* the spec view's own picture
-code (a second drawing, its own tags and no zoom); an Alpine panel without
-intents (Alpine on a page that holds none); one live view moved between places
-(a fixture twice in one section); the script in each fixture's view (some 25 KB
-a view); annotations drawn by the host over the drawing (they would not pan and
+`tell`, `followed` in `select.mjs`), so a block's view and a scene-alone view
+share the same selection rules. An annotation is the host's general hook, a
+measurement's roles now and operating points later; its anchors are the scene's
+(`model::anchors`), which every view's data holds, and a host may give
+annotations at any time (`annotate`); each tag stands beside its anchor clear of
+the drawing's own texts and of the other tags, as the browser measures them. A
+fixture stands in several places of a page at once, so the host places copies,
+each under an id of its own, its Shadow Root attached from its template
+(`place`, rewriting per-level mark ids to the copy's id so copies never
+collide), and holds the script once (`html::shared`), not once a view. A host
+whose nets are known elsewhere by other names, a fixture's that the block under
+test's ports are on by the ports', gives them; the view tells the page the first
+of them, or nothing where it has none, and its own name as `local`, by which its
+host knows what it selected. *Rejected:* the spec view's own picture code (a
+second drawing, its own tags and no zoom); an Alpine panel without intents
+(Alpine on a page that holds none); one live view moved between places (a
+fixture twice in one section); the script in each fixture's view (some 25 KB a
+view); annotations drawn by the host over the drawing (they would not pan and
 zoom with it).
+
+**Hierarchical inspection in the schematic view lives in one self-contained page
+or fragment that embeds each distinct drawn module once, joined by the child's
+parameter field, switched in plain script (`levels.mjs`) and wired into the
+Alpine panel (`panel.mjs`), and fed by a Bazel provider of the view's own.** The
+user's decisions of 2026-11-27. A parent block's view stays self-contained
+("holds everything that it shows ... and loads nothing") by embedding each
+distinct drawn descendant module once inside an inert
+`<template class="level-tpl">` instantiated on first visit, so the page holds
+every level's drawing but a deep hierarchy costs live elements only for the
+levels opened, and a module placed by several instances (or at several depths)
+is rendered once; one `LedareSchematicView` action renders all levels from the
+raw files, with no intermediate per-module artifact. Child data is optional per
+instance and as a whole so standalone invocations and leaf blocks stay unchanged
+with no dead controls, while a wrong supply (unknown module, unplaced field,
+cycle, unreferenced module, or a module without the ports that its instance's
+pins are of) fails with an error naming it; a script child (`.schi.star`, no
+scene) passes a reason instead of failing the parent's view. Instances join to
+their child modules through `Declarations`' `Instance.child` field (the parent's
+parameter field and BUILD `children` key), not `ScenePart.child_module`, which
+strips content hashes and collides when a parent places both a block and a
+variant of it (as `//blocks/buffer` places `//blocks/inverter` and
+`:inverter_x3`, both named `inverter`). Level switching itself (lazy level
+instantiation, `open`, `goTo`/`up`, leaving a level, camera save and restore,
+breadcrumb sync before camera restore, and active probe group) lives in plain
+script (`js/levels.mjs`) beside `select.mjs`, as the marking does, so that it
+needs no Alpine and a view without a panel may use it; panel-only pieces (each
+level's panes, inspector **Open** button, parent-net rows) stay in `panel.mjs`.
+Navigation uses double-click, inspector **Open**, `Enter` on a selected
+instance, breadcrumb buttons and `Backspace` for one level up while `Esc` keeps
+clearing selection; `Enter` and `Backspace` are the view's only where the key's
+target is inside the view or is the page's body, with nothing focused: a page's
+one view gets every other key from wherever the focus is, and a key that a
+page's own control would get must stay its. At a child's level, port nets
+dynamically show the parent net they are tied to through the active instance
+path, and `ledare:select` cross-probing switches to the child's own probe group
+(`<child block>@<pdk>`), since the names shown are the child's; leaving a level
+clears its selection and says so in that level's group, so that no view that
+follows this one keeps showing what it no longer does. A host's annotations
+(`annotate`) are the root's drawing's and mark no child's, and a view with a
+hierarchy is not one that a host places copies of (`place`): it has a panel and
+carries its script, where `html::shared` holds views of a scene alone. In Bazel,
+the children's scenes, declarations and `.schi` files travel in providers of the
+view's own, gathered for each block as its cells and circuits are
+(`name_schematic_views`) and read by the view's rules alone, so that a variant
+gets them through its block, no BUILD file names them, `_BlockCircuitsInfo`
+carries no scenes, and no parent's circuit, declarations or front-end action
+gains an input. *Rejected:* separate HTML pages linking to each other (breaks
+self-containment and inline fragments); drawing a child's schematic inside its
+parent's symbol box (unreadable at scale and breaks symbol-level topology);
+joining on the display module name `ScenePart.child_module` (ambiguous across
+variants of one block); path-qualified cross-probing into a parent's layout view
+(out of scope); drawing root annotations onto a child's drawing (anchors and
+names belong to the root); adding scenes to `_BlockCircuitsInfo` (would couple
+parent front-end and circuit actions to child drawings); an intermediate
+per-module HTML artifact (an extra action and format for no caching gain over
+rendering the scene directly).

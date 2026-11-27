@@ -1,19 +1,22 @@
 //! The schematic view's HTML, written with `maud` and [`view_common::html`]:
-//! one self-contained Declarative Shadow DOM fragment and a standalone page
-//! that holds one fragment and Alpine.
+//! one self-contained Declarative Shadow DOM fragment (embedding the root and
+//! each distinct drawn child module once) and a standalone page that holds one
+//! fragment and Alpine.
 //!
-//! The drawing and its zoom need no Alpine, so a host without it still shows
-//! a drawing to pan and zoom. The panel (the inspector and the intents) is a
-//! `<template>` inside the Shadow Root that the script mounts and initializes
-//! once Alpine is there, at once or on `alpine:init`, so that Alpine
-//! initializes it once, whichever starts first.
+//! The root drawing and its zoom need no Alpine, so a host without it still
+//! shows a drawing to pan and zoom. The panel (the inspector, the intents and
+//! hierarchical navigation) is a `<template>` inside the Shadow Root that the
+//! script mounts and initializes once Alpine is there, at once or on
+//! `alpine:init`, so that Alpine initializes it once, whichever starts first.
+//! Child modules wait in inert `<template class="level-tpl">` elements until
+//! first visited.
 
 use std::collections::BTreeMap;
 
 use maud::{Markup, PreEscaped, html};
 use serde::Serialize;
 
-use crate::model::{ABSENT_GROUP, IntentView, Model, Net, Part};
+use crate::model::{ABSENT_GROUP, ChildLink, IntentView, Model, Net, Part};
 
 /// The view's esbuild-bundled inline IIFE script, which the fragment holds.
 pub const SCRIPT: &str = include_str!(env!("SCHEMATIC_VIEW_SCRIPT"));
@@ -78,6 +81,21 @@ pub fn valid_id(id: &str) -> bool {
     view_common::html::valid_id(id)
 }
 
+/// One rendered module level of a view: the root, or a distinct drawn child
+/// module embedded once in the same fragment.
+pub struct Level<'a> {
+    /// The module's view model.
+    pub model: &'a Model,
+    /// Display title for breadcrumbs and the head bar badge.
+    pub title: &'a str,
+    /// Cross-probing group (`<block>@<pdk>` or `<title>@<pdk>`).
+    pub probe_group: String,
+    /// Embedded SVG (`schematic_svg::render_embedded`).
+    pub svg: &'a str,
+    /// The SVG's `viewBox`, `[x, y, width, height]`.
+    pub view_box: [f64; 4],
+}
+
 /// The Declarative Shadow DOM fragment of `model`, whose drawing is `svg`
 /// (`schematic_svg::render_embedded`) showing `view_box`.
 ///
@@ -95,8 +113,35 @@ pub fn fragment(
     id: &str,
     height: u32,
 ) -> String {
+    let group = probe_group
+        .map(str::to_owned)
+        .unwrap_or_else(|| view_common::html::probe_group(&heading.title, &heading.pdk));
+    let root = Level {
+        model,
+        title: &heading.title,
+        probe_group: group,
+        svg,
+        view_box,
+    };
+    fragment_with_levels(&root, &[], heading, id, height)
+}
+
+/// The Declarative Shadow DOM fragment of `root` and its distinct drawn
+/// `children` (embedded once each inside lazy `<template class="level-tpl">`
+/// elements and navigated within the view's Alpine component).
+///
+/// When `children` is empty, emits a single-level fragment, with no
+/// breadcrumb or hierarchy wrappers.
+#[must_use]
+pub fn fragment_with_levels(
+    root: &Level<'_>,
+    children: &[Level<'_>],
+    heading: &Heading,
+    id: &str,
+    height: u32,
+) -> String {
     let script = format!("{}\n", SCRIPT.trim_end());
-    let present = model.intents.iter().filter(|intent| intent.present).count();
+    let has_hierarchy = !children.is_empty();
     let badge = if heading.pdk.is_empty() {
         heading.title.clone()
     } else {
@@ -105,6 +150,9 @@ pub fn fragment(
     let shadow_body = html! {
         div.bar {
             (view_common::html::zoom_controls())
+            @if has_hierarchy {
+                nav.crumbs aria-label="Hierarchy" hidden {}
+            }
             div.meta {
                 span.badge { (badge) }
             }
@@ -112,43 +160,79 @@ pub fn fragment(
         div.body {
             div.frame {
                 div.scroller {
-                    div.content {
-                        (PreEscaped(svg))
-                        (marks(model, view_box, id))
+                    div.content data-module=[has_hierarchy.then_some(0usize)] {
+                        (PreEscaped(root.svg))
+                        (marks(root.model, root.view_box, id))
                     }
                 }
             }
             template.panes {
                 div.panes x-data="$el.ledareSchematicView()" x-effect="paint()" {
-                    div.inspector aria-live="polite"
-                        x-on:click="jump($event)"
-                        x-on:pointerover="peek($event)"
-                        x-on:pointerout="peek(null)" {
-                        (idle(model))
-                        @for part in &model.parts { (part_entry(model, part)) }
-                        @for net in &model.nets { (net_entry(model, net)) }
-                        @for (index, intent) in model.intents.iter().enumerate() {
-                            (intent_entry(model, index, intent))
+                    @if has_hierarchy {
+                        div.level-pane data-module="0" {
+                            (level_panels(root.model, false))
                         }
+                    } @else {
+                        (level_panels(root.model, false))
                     }
-                    div.sidebar {
-                        div.head {
-                            span { "Intents" }
-                            span.count { (present) }
-                        }
-                        @if model.intents.is_empty() {
-                            p.none { "The schematic states no intents." }
-                        } @else {
-                            ul.panel {
-                                @for group in &model.groups {
-                                    li.group.absent[group.label == ABSENT_GROUP] {
-                                        div.label { (group.label) }
-                                        div.items {
-                                            @for &index in &group.intents {
-                                                (intent_row(index, &model.intents[index]))
-                                            }
-                                        }
-                                    }
+                }
+            }
+            @for (offset, child) in children.iter().enumerate() {
+                @let module_index = offset + 1;
+                @let marks_id = format!("{id}-m{module_index}");
+                template.level-tpl data-module=(module_index) {
+                    div.content data-module=(module_index) {
+                        (PreEscaped(child.svg))
+                        (marks(child.model, child.view_box, &marks_id))
+                    }
+                    div.level-pane data-module=(module_index) {
+                        (level_panels(child.model, true))
+                    }
+                }
+            }
+        }
+    };
+    view_common::html::shadow_fragment(
+        id,
+        "schematic-view",
+        &root.probe_group,
+        height,
+        CSS,
+        shadow_body,
+        &json_with_levels(root, children, heading),
+        &script,
+    )
+}
+
+fn level_panels(model: &Model, is_child: bool) -> Markup {
+    let present = model.intents.iter().filter(|intent| intent.present).count();
+    html! {
+        div.inspector aria-live="polite"
+            x-on:click="jump($event)"
+            x-on:pointerover="peek($event)"
+            x-on:pointerout="peek(null)" {
+            (idle(model, is_child))
+            @for part in &model.parts { (part_entry(model, part)) }
+            @for net in &model.nets { (net_entry(model, net, is_child)) }
+            @for (index, intent) in model.intents.iter().enumerate() {
+                (intent_entry(model, index, intent))
+            }
+        }
+        div.sidebar {
+            div.head {
+                span { "Intents" }
+                span.count { (present) }
+            }
+            @if model.intents.is_empty() {
+                p.none { "The schematic states no intents." }
+            } @else {
+                ul.panel {
+                    @for group in &model.groups {
+                        li.group.absent[group.label == ABSENT_GROUP] {
+                            div.label { (group.label) }
+                            div.items {
+                                @for &index in &group.intents {
+                                    (intent_row(index, &model.intents[index]))
                                 }
                             }
                         }
@@ -156,20 +240,7 @@ pub fn fragment(
                 }
             }
         }
-    };
-    let group = probe_group
-        .map(str::to_owned)
-        .unwrap_or_else(|| view_common::html::probe_group(&heading.title, &heading.pdk));
-    view_common::html::shadow_fragment(
-        id,
-        "schematic-view",
-        &group,
-        height,
-        CSS,
-        shadow_body,
-        &json(model),
-        &script,
-    )
+    }
 }
 
 /// Where a host's annotation stands in the drawing.
@@ -431,13 +502,25 @@ fn marks(model: &Model, view_box: [f64; 4], id: &str) -> Markup {
 }
 
 /// What the inspector shows where nothing is pointed at or selected.
-fn idle(model: &Model) -> Markup {
+fn idle(model: &Model, is_child: bool) -> Markup {
     let doc = first_paragraph(&model.doc);
+    let has_openable = model
+        .parts
+        .iter()
+        .any(|part| matches!(part.child, Some(ChildLink::Drawn { .. })));
     html! {
         div.entry data-kind="idle" x-show="shows($el)" {
             @if !doc.is_empty() { div.desc { (doc) } }
             div.hint {
-                "Point at a net or a part; click to select it. Pinch, or scroll with "
+                "Point at a net or a part; click to select it."
+                @if has_openable && is_child {
+                    " Double-click a block to open it; press " kbd { "Backspace" } " to go up."
+                } @else if has_openable {
+                    " Double-click a block to open it."
+                } @else if is_child {
+                    " Press " kbd { "Backspace" } " to go up."
+                }
+                " Pinch, or scroll with "
                 kbd { "Ctrl" } " or " kbd { "\u{2318}" } ", to zoom."
             }
         }
@@ -485,19 +568,33 @@ fn intents_of(model: &Model, part: bool, name: &str) -> Markup {
 
 fn part_entry(model: &Model, part: &Part) -> Markup {
     let block = part.kind == "instance";
+    let tag_module = match &part.child {
+        Some(ChildLink::Drawn { title, .. }) if !title.is_empty() => title.as_str(),
+        Some(ChildLink::Undrawn { title, .. }) if !title.is_empty() => title.as_str(),
+        _ => part.module.as_str(),
+    };
     html! {
         div.entry data-kind="part" data-name=(part.name) x-show="shows($el)" style="display:none" {
             div.head {
                 span.title { (part.name) }
                 @if block {
                     span.tag { "block" }
-                    @if !part.module.is_empty() { span.tag { (part.module) } }
+                    @if !tag_module.is_empty() { span.tag { (tag_module) } }
+                    @if matches!(part.child, Some(ChildLink::Drawn { .. })) {
+                        button.open-btn type="button" data-open=(part.name)
+                            title="Inspect this block (Enter)" {
+                            "Open"
+                        }
+                    }
                 } @else {
                     span.tag { (part.kind) }
                     @if !part.class.is_empty() { span.tag { (part.class) } }
                 }
                 @if !part.size.is_empty() { span.size { (part.size) } }
                 span.loc { (place(model, part.line)) }
+            }
+            @if let Some(ChildLink::Undrawn { reason, .. }) = &part.child {
+                div.note { (reason) }
             }
             @if !part.formula.is_empty() {
                 div.row { span.k { "Size" } code { (part.formula) } }
@@ -521,13 +618,25 @@ fn part_entry(model: &Model, part: &Part) -> Markup {
     }
 }
 
-fn net_entry(model: &Model, net: &Net) -> Markup {
+fn net_entry(model: &Model, net: &Net, is_child: bool) -> Markup {
     html! {
         div.entry data-kind="net" data-name=(net.name) x-show="shows($el)" style="display:none" {
             div.head {
                 span.title { (net.name) }
                 span.tag { (net.role.words()) }
                 span.loc { (net.pins.len()) @if net.pins.len() == 1 { " pin" } @else { " pins" } }
+            }
+            @if is_child && net.is_port {
+                div.row.parent-net data-port=(net.name) x-show="parentNet($el)" style="display:none" {
+                    span.k { "Parent" }
+                    span.binding {
+                        code { (net.name) }
+                        " is "
+                        code data-port=(net.name) x-text="parentNet($el)" {}
+                        " in "
+                        span x-text="parentName()" {}
+                    }
+                }
             }
             @if net.pins.is_empty() {
                 div.note { "No part's pin is on it." }
@@ -667,6 +776,14 @@ struct ScriptModel<'a> {
     outside: BTreeMap<&'a str, &'a [String]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     notes: Vec<ScriptNote<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pdk: Option<&'a str>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    instances: BTreeMap<&'a str, ScriptInstance<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    modules: Vec<ScriptChildModule<'a>>,
 }
 
 /// An annotation as the script reads it: `net`, `part`, `part` and `pin`,
@@ -687,10 +804,77 @@ struct ScriptNote<'a> {
 }
 
 #[derive(Serialize)]
+struct ScriptInstance<'a> {
+    module: usize,
+    title: &'a str,
+    pins: BTreeMap<&'a str, &'a str>,
+}
+
+#[derive(Serialize)]
+struct ScriptChildModule<'a> {
+    title: &'a str,
+    #[serde(rename = "probeGroup")]
+    probe_group: &'a str,
+    parts: Vec<&'a str>,
+    nets: Vec<&'a str>,
+    intents: Vec<ScriptIntent<'a>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    instances: BTreeMap<&'a str, ScriptInstance<'a>>,
+}
+
+#[derive(Serialize)]
 struct ScriptIntent<'a> {
     parts: &'a [String],
     nets: &'a [String],
     present: bool,
+}
+
+fn script_intents(model: &Model) -> Vec<ScriptIntent<'_>> {
+    model
+        .intents
+        .iter()
+        .map(|intent| ScriptIntent {
+            parts: &intent.parts,
+            nets: &intent.nets,
+            present: intent.present,
+        })
+        .collect()
+}
+
+fn script_instances(model: &Model) -> BTreeMap<&str, ScriptInstance<'_>> {
+    let mut instances = BTreeMap::new();
+    for part in &model.parts {
+        if let Some(ChildLink::Drawn {
+            module_index,
+            title,
+        }) = &part.child
+        {
+            let pins: BTreeMap<&str, &str> = part
+                .pins
+                .iter()
+                .filter(|(_, net)| !net.is_empty())
+                .map(|(pin, net)| (pin.as_str(), net.as_str()))
+                .collect();
+            instances.insert(
+                part.name.as_str(),
+                ScriptInstance {
+                    module: *module_index,
+                    title: title.as_str(),
+                    pins,
+                },
+            );
+        }
+    }
+    instances
+}
+
+fn script_anchors(model: &Model) -> BTreeMap<&str, [f64; 2]> {
+    let rounded = |v: f64| (v * 1000.0).round() / 1000.0;
+    model
+        .anchors
+        .iter()
+        .map(|(key, [x, y])| (key.as_str(), [rounded(*x), rounded(*y)]))
+        .collect()
 }
 
 /// What the script reads of the model, in inline-script-safe JSON via
@@ -704,13 +888,8 @@ pub fn json(model: &Model) -> String {
 /// views know its nets and parts, `outside`, and its annotations, `notes`,
 /// where it has any.
 fn json_with(model: &Model, outside: &[(String, Vec<String>)], notes: &[Annotation]) -> String {
-    let rounded = |v: f64| (v * 1000.0).round() / 1000.0;
     let payload = ScriptModel {
-        anchors: model
-            .anchors
-            .iter()
-            .map(|(key, [x, y])| (key.as_str(), [rounded(*x), rounded(*y)]))
-            .collect(),
+        anchors: script_anchors(model),
         outside: outside
             .iter()
             .map(|(key, names)| (key.as_str(), names.as_slice()))
@@ -739,15 +918,65 @@ fn json_with(model: &Model, outside: &[(String, Vec<String>)], notes: &[Annotati
             .collect(),
         parts: model.parts.iter().map(|part| part.name.as_str()).collect(),
         nets: model.nets.iter().map(|net| net.name.as_str()).collect(),
-        intents: model
-            .intents
+        intents: script_intents(model),
+        title: None,
+        pdk: None,
+        instances: BTreeMap::new(),
+        modules: Vec::new(),
+    };
+    view_common::json::to_script_json(&payload)
+}
+
+/// What the script reads of a hierarchical view (`root` plus distinct drawn
+/// `children`), in inline-script-safe JSON. When `children` is empty, matches
+/// [`json`] identically.
+#[must_use]
+pub fn json_with_levels(root: &Level<'_>, children: &[Level<'_>], heading: &Heading) -> String {
+    if children.is_empty() {
+        return json(root.model);
+    }
+    let modules = children
+        .iter()
+        .map(|child| ScriptChildModule {
+            title: child.title,
+            probe_group: child.probe_group.as_str(),
+            parts: child
+                .model
+                .parts
+                .iter()
+                .map(|part| part.name.as_str())
+                .collect(),
+            nets: child
+                .model
+                .nets
+                .iter()
+                .map(|net| net.name.as_str())
+                .collect(),
+            intents: script_intents(child.model),
+            instances: script_instances(child.model),
+        })
+        .collect();
+    let payload = ScriptModel {
+        parts: root
+            .model
+            .parts
             .iter()
-            .map(|intent| ScriptIntent {
-                parts: &intent.parts,
-                nets: &intent.nets,
-                present: intent.present,
-            })
+            .map(|part| part.name.as_str())
             .collect(),
+        nets: root
+            .model
+            .nets
+            .iter()
+            .map(|net| net.name.as_str())
+            .collect(),
+        intents: script_intents(root.model),
+        anchors: script_anchors(root.model),
+        outside: BTreeMap::new(),
+        notes: Vec::new(),
+        title: Some(heading.title.as_str()),
+        pdk: Some(heading.pdk.as_str()),
+        instances: script_instances(root.model),
+        modules,
     };
     view_common::json::to_script_json(&payload)
 }

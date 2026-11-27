@@ -1,7 +1,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:ledare.bzl", "ledare_block")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load(":schematic_view_analysis_test.bzl", "schematic_view_analysis_tests")
 
 package(default_testonly = True)
@@ -152,6 +153,189 @@ genrule(
     visibility = ["//ledare/view/schematic:__pkg__"],
 )
 
+# Hierarchical inspection fixture blocks (3 levels: hier_top -> sub_mid ->
+# sub_leaf / sub_leaf_wide, plus shared sub_leaf directly on hier_top, a
+# script child script_stub, and a variant hier_top_v2 of hier_top).
+
+proto_library(
+    name = "hierarchy_proto",
+    srcs = ["hierarchy.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "hierarchy_py_pb2",
+    deps = [":hierarchy_proto"],
+)
+
+descriptor_set(
+    name = "hierarchy_descriptors",
+    deps = [
+        ":hierarchy_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+ledare_block(
+    name = "sub_leaf",
+    parameters = {
+        pdk: {
+            "input": {
+                "l": {"nm": 500},
+                "w": {"um": 2},
+            },
+            "load_length": {"um": 10},
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.schematic_view_test.SubLeafParameters",
+    schematic = "sub_leaf.schi",
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":hierarchy_descriptors",
+        parameters_type = "ledare.tests.schematic_view_test.SubLeafParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "sub_leaf.spec",
+        types = [],
+    ),
+    deps = [
+        ":hierarchy_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "sub_leaf_wide",
+    block = ":sub_leaf",
+    has_layout = False,
+    parameters = {
+        pdk: {
+            "input": {
+                "l": {"nm": 500},
+                "w": {"um": 4},
+            },
+        }
+        for pdk in _PDKS
+    },
+)
+
+ledare_block(
+    name = "script_stub",
+    parameters = {
+        pdk: {
+            "length": {"um": 10},
+            "units": 1,
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.schematic_view_test.ScriptStubParameters",
+    schematic = "script_stub.schi.star",
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":hierarchy_descriptors",
+        parameters_type = "ledare.tests.schematic_view_test.ScriptStubParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "script_stub.spec",
+        types = [],
+    ),
+    deps = [
+        ":hierarchy_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_block(
+    name = "sub_mid",
+    children = {
+        "first": ":sub_leaf",
+        "second": ":sub_leaf_wide",
+    },
+    parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "ledare.tests.schematic_view_test.SubMidParameters",
+    schematic = "sub_mid.schi",
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":hierarchy_descriptors",
+        parameters_type = "ledare.tests.schematic_view_test.SubMidParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "sub_mid.spec",
+        types = [],
+    ),
+    deps = [":hierarchy_py_pb2"],
+)
+
+ledare_block(
+    name = "hier_top",
+    children = {
+        "leaf": ":sub_leaf",
+        "mid": ":sub_mid",
+        "scripted": ":script_stub",
+    },
+    parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "ledare.tests.schematic_view_test.HierTopParameters",
+    schematic = "hier_top.schi",
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":hierarchy_descriptors",
+        parameters_type = "ledare.tests.schematic_view_test.HierTopParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "hier_top.spec",
+        types = [],
+    ),
+    deps = [":hierarchy_py_pb2"],
+)
+
+ledare_variant(
+    name = "hier_top_v2",
+    block = ":hier_top",
+    has_layout = False,
+    parameters = {pdk: {} for pdk in _PDKS},
+)
+
+filegroup(
+    name = "hier_top_sky130A_schematic_view_fragment",
+    srcs = [":hier_top_sky130A_schematic_view"],
+    output_group = "fragment",
+    visibility = ["//ledare/view/schematic:__pkg__"],
+)
+
+filegroup(
+    name = "hier_top_sky130A_scene",
+    srcs = [":hier_top_sky130A_schematic_circuit"],
+    output_group = "scene",
+)
+
+filegroup(
+    name = "hier_top_sky130A_declarations",
+    srcs = [":hier_top_sky130A_schematic_circuit"],
+    output_group = "declarations",
+)
+
+# Standalone invocation on `hier_top` with no hierarchy arguments, to verify
+# that unsupplied child instances remain non-descendable and gain no controls.
+genrule(
+    name = "hier_top_unsupplied_sky130A_schematic_view_fragment",
+    srcs = [
+        "hier_top.schi",
+        ":hier_top_sky130A_declarations",
+        ":hier_top_sky130A_scene",
+    ],
+    outs = ["hier_top_unsupplied_sky130A_schematic_view_fragment.html"],
+    cmd = "$(execpath //ledare/view/schematic:schematic_view) " +
+          "--scene=$(execpath :hier_top_sky130A_scene) " +
+          "--declarations=$(execpath :hier_top_sky130A_declarations) " +
+          "--schematic=$(execpath hier_top.schi) " +
+          "--title=hier_top --pdk=sky130A " +
+          "--probe-group=//ledare/tests/schematic_view_test:hier_top@sky130A " +
+          "--fragment --output=$@",
+    tools = ["//ledare/view/schematic:schematic_view"],
+    visibility = ["//ledare/view/schematic:__pkg__"],
+)
+
 # That each view lists the file's intents, in their groups, with their
 # reasons, marks a present intent's parts and nets and no absent one's,
 # names each place in the file, and holds no Alpine as a fragment and
@@ -166,8 +350,14 @@ py_test(
         "--short-fragment=$(rlocationpath :latch_short_sky130A_schematic_view_fragment)",
         "--gf180-fragment=$(rlocationpath :latch_gf180mcuD_schematic_view_fragment)",
         "--chain-page=$(rlocationpath //ledare/tests/schi_geometry_test:chain_sky130A_schematic_view_for_view_test)",
+        "--hier-page=$(rlocationpath :hier_top_sky130A_schematic_view)",
+        "--hier-fragment=$(rlocationpath :hier_top_sky130A_schematic_view_fragment)",
+        "--hier-v2-page=$(rlocationpath :hier_top_v2_sky130A_schematic_view)",
     ],
     data = [
+        ":hier_top_sky130A_schematic_view",
+        ":hier_top_sky130A_schematic_view_fragment",
+        ":hier_top_v2_sky130A_schematic_view",
         ":latch_gf180mcuD_schematic_view_fragment",
         ":latch_short_sky130A_schematic_view_fragment",
         ":latch_sky130A_schematic_view",

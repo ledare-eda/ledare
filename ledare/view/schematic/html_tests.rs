@@ -180,6 +180,8 @@ fn explicit_probe_group_distinguishes_same_title_targets_across_packages() {
                     pdk: "sky130A".into(),
                 },
                 probe_group: Some(group),
+                children: &[],
+                modules: &[],
             },
             true,
             &crate::html::Options::default(),
@@ -345,4 +347,81 @@ fn ids_validate_and_hash_title() {
         default_id("latch bare", "0123456789abcdef"),
         "schematic-view-latch-bare-01234567"
     );
+}
+
+#[test]
+fn hierarchical_fragment_embeds_levels_with_unique_marks_and_parent_net_rows() {
+    let mut root_model = model::model(&scene(), &declarations(), TEXT, "pair.schi").unwrap();
+    root_model.parts.push(model::Part {
+        name: "X1".into(),
+        kind: "instance".into(),
+        class: String::new(),
+        size: String::new(),
+        formula: String::new(),
+        module: "leaf".into(),
+        child_field: "leaf".into(),
+        child: Some(model::ChildLink::Drawn {
+            module_index: 1,
+            title: "leaf_v2".into(),
+        }),
+        doc: String::new(),
+        pins: vec![("a".into(), "x".into()), ("vss".into(), "vss".into())],
+        line: 11,
+        frame: [0.0; 4],
+        marked: [0.0; 4],
+    });
+    root_model.parts.push(model::Part {
+        name: "XS".into(),
+        kind: "instance".into(),
+        class: String::new(),
+        size: String::new(),
+        formula: String::new(),
+        module: "scr".into(),
+        child_field: "scr".into(),
+        child: Some(model::ChildLink::Undrawn {
+            title: "scr".into(),
+            reason: "Cannot open: its schematic is a script (scr.schi.star).".into(),
+        }),
+        doc: String::new(),
+        pins: vec![],
+        line: 12,
+        frame: [0.0; 4],
+        marked: [0.0; 4],
+    });
+    let child_model = model::model(&scene(), &declarations(), TEXT, "leaf.schi").unwrap();
+    let heading = Heading {
+        title: "top".into(),
+        pdk: "sky130A".into(),
+    };
+    let root_level = super::Level {
+        model: &root_model,
+        title: "top",
+        probe_group: "//pkg:top@sky130A".into(),
+        svg: r#"<svg class="schematic" viewBox="0 0 600 300"></svg>"#,
+        view_box: [0.0, 0.0, 600.0, 300.0],
+    };
+    let child_level = super::Level {
+        model: &child_model,
+        title: "leaf_v2",
+        probe_group: "//pkg:leaf_v2@sky130A".into(),
+        svg: r#"<svg class="schematic" viewBox="0 0 400 200"></svg>"#,
+        view_box: [0.0, 0.0, 400.0, 200.0],
+    };
+    let html = super::fragment_with_levels(&root_level, &[child_level], &heading, "hv-1", 480);
+    assert!(html.contains(r#"<nav class="crumbs" aria-label="Hierarchy" hidden>"#));
+    assert!(html.contains(r#"button class="open-btn" type="button" data-open="X1""#));
+    assert!(!html.contains(r#"data-open="XS""#));
+    assert!(html.contains("Cannot open: its schematic is a script (scr.schi.star)."));
+    // Root and child marks use distinct clipPath/mask IDs within the Shadow Root.
+    assert!(html.contains(r#"id="hv-1-inside""#));
+    assert!(html.contains(r#"id="hv-1-outside""#));
+    assert!(html.contains(r#"id="hv-1-m1-inside""#));
+    assert!(html.contains(r#"id="hv-1-m1-outside""#));
+    assert_eq!(html.matches("url(").count(), html.matches("url(#").count());
+    // Child port nets (`a`, `vss`) carry parent-net binding rows; internal nets
+    // (`x`, `y`) and root nets do not.
+    assert!(html.contains(r#"class="row parent-net" data-port="a""#));
+    assert!(html.contains(r#"class="row parent-net" data-port="vss""#));
+    assert!(!html.contains(r#"class="row parent-net" data-port="x""#));
+    assert!(!html.contains(r#"class="row parent-net" data-port="y""#));
 }

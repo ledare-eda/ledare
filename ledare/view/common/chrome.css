@@ -15,8 +15,15 @@
   display: block;
 }
 
-:host(:focus) {
-  outline: none;
+/* The host takes the focus for its keys, by a click or by the script, and
+ * shows no ring for it: it is no control. `!important`, as a host page's own
+ * rule for what has the focus, in the light DOM, wins over a `:host` rule
+ * otherwise (a chat's page outlines every focused element, and drew a ring
+ * around the whole view at a click).
+ */
+:host(:focus),
+:host(:focus-visible) {
+  outline: none !important;
 }
 
 /* Flex shell inside the shadow tree so host light-DOM resets such as

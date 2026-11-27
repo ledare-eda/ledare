@@ -106,7 +106,13 @@ class SchematicViewTest(unittest.TestCase):
             self.assertNotIn(_ALPINE, fragment, flag)
 
     def test_every_rule_is_under_the_root_and_nothing_is_loaded(self) -> None:
-        for flag in ("latch_page", "latch_fragment", "chain_page"):
+        for flag in (
+            "latch_page",
+            "latch_fragment",
+            "chain_page",
+            "hier_page",
+            "hier_fragment",
+        ):
             view = _read(flag)
             _root_id(view)
             # Every fragment `<style>` is encapsulated inside Declarative Shadow DOM.
@@ -247,9 +253,35 @@ class SchematicViewTest(unittest.TestCase):
         for name in ("X1", "X2"):
             entry = _entry(chain, "part", name)
             self.assertIn("block", entry)
+            self.assertIn("Open", entry)
             self.assertIn("vin", entry)
         self.assertIn('class="part instance" data-part="X1"', chain)
         self.assertIn("The schematic states no intents.", chain)
+        # Both X1 and X2 instantiate `:stage`: stage is embedded once.
+        self.assertEqual(chain.count('<template class="level-tpl"'), 1)
+
+    def test_hierarchy_embeds_distinct_modules_once_and_explains_script_children(
+        self,
+    ) -> None:
+        for flag in ("hier_page", "hier_fragment", "hier_v2_page"):
+            view = _read(flag)
+            data = _model(view)
+            modules = data["modules"]
+            assert isinstance(modules, list)
+            # Three distinct drawn descendants: sub_mid, sub_leaf (shared), sub_leaf_wide.
+            self.assertEqual(len(modules), 3, flag)
+            self.assertEqual(view.count('<template class="level-tpl"'), 3, flag)
+            titles = [m["title"] for m in modules]
+            self.assertEqual(
+                set(titles), {"sub_mid", "sub_leaf", "sub_leaf_wide"}, flag
+            )
+            # Script child `US` is not descendable and states why.
+            us = _entry(view, "part", "US")
+            self.assertIn("script_stub.schi.star", us)
+            self.assertNotIn("Open", us)
+            # Drawn children U1 and U2 have Open buttons.
+            self.assertIn("Open", _entry(view, "part", "U1"))
+            self.assertIn("Open", _entry(view, "part", "U2"))
 
 
 def main() -> None:
@@ -260,6 +292,9 @@ def main() -> None:
         "short-fragment",
         "gf180-fragment",
         "chain-page",
+        "hier-page",
+        "hier-fragment",
+        "hier-v2-page",
     ):
         parser.add_argument(f"--{flag}", required=True)
     arguments, rest = parser.parse_known_args()

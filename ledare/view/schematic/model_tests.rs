@@ -215,7 +215,7 @@ fn a_mark_takes_in_its_parts_text_room_on_every_side_and_a_passives() {
             text_room: MessageField::some(room),
             ..Default::default()
         };
-        super::part(&scene(), &scene_part).marked
+        super::part(&scene(), &scene_part, "").marked
     };
     // A MOSFET's box, 8..11 by 8..12 grid steps (160..220 by 160..240), with
     // its texts' room to the left, above and below.
@@ -273,4 +273,61 @@ fn a_scene_alone_has_its_parts_nets_and_anchors_and_no_intents() {
             .unwrap()
             .anchors
     );
+}
+
+#[test]
+fn validate_child_fields_accepts_placed_and_conditional_fields_and_rejects_unknown() {
+    use scene_rust_proto::ledare::schematic::ScenePart;
+
+    let text = r#"use_opt = p().opt
+
+schematic(
+    ports = [inp("a"), out("y")],
+    parts = {
+        "X1": instance(child("stage"), at = (10, 10)),
+        "X2": instance(child("opt"), at = (20, 10), when = use_opt),
+    },
+)
+"#;
+    let scene = scene_rust_proto::ledare::schematic::Scene {
+        module: "top".into(),
+        parts: vec![ScenePart {
+            name: "X1".into(),
+            kind: "instance".into(),
+            child_module: "stage".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let declarations = Declarations {
+        module: "top".into(),
+        parts: vec![procedural::Part {
+            name: "X1".into(),
+            part: Some(procedural::part::Part::Instance(Box::new(
+                procedural::Instance {
+                    child: "stage".into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let m = model(&scene, &declarations, text, "top.schi").unwrap();
+    assert_eq!(m.parts[0].child_field, "stage");
+    assert!(m.conditional_child_fields.contains("opt"));
+
+    super::validate_child_fields(
+        &m,
+        "top",
+        &[
+            ("stage".into(), "//pkg:stage".into()),
+            ("opt".into(), "//pkg:opt".into()),
+        ],
+    )
+    .expect("placed and conditional fields are accepted");
+
+    let err = super::validate_child_fields(&m, "top", &[("missing".into(), "//pkg:x".into())])
+        .unwrap_err();
+    assert!(err.contains("top") && err.contains("missing"), "{err}");
 }

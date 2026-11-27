@@ -1,0 +1,36 @@
+schematic(
+    ports = [
+        inp("vin", at = (3, 10)),
+        out("vout", at = (29, 10)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    symbol = box(
+        left = ["vin"],
+        right = ["vout"],
+        top = ["vdd"],
+        bottom = ["vss"],
+        size = (6, 6),
+        label = "MID",
+    ),
+    parts = {
+        "X1": instance(child("first"), at = (10, 10)),
+        "X2": instance(child("second"), at = (22, 10)),
+    },
+    wires = [
+        wire("vin", [port("vin"), "X1.vin"]),
+        wire("mid", ["X1.vout", "X2.vin"]),
+        wire("vout", ["X2.vout", port("vout")]),
+    ],
+    labels = [
+        label("mid", at = (16, 10)),
+        label("vdd", at = "X1.vdd"),
+        label("vss", at = "X1.vss"),
+        label("vdd", at = "X2.vdd"),
+        label("vss", at = "X2.vss"),
+    ],
+    intents = [
+        sensitive("mid", doc = "The inter-stage node between X1 and X2."),
+    ],
+    doc = "A two-stage mid-level block placing a leaf and its wide variant.",
+)
