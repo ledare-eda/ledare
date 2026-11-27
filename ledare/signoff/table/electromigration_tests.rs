@@ -474,9 +474,11 @@ fn over_report() -> ElectromigrationReport {
 }
 
 /// What only the report decides, held from a known report: each layer's
-/// worst then its wires over the limit, in the report's order, each at its
-/// net and layer, its point, its instance and that instance's child, with
-/// its figures, unit, state, condition and what the block lists of it.
+/// worst then its other wires over the limit, in the report's order, one
+/// item a wire, the worst's own among those over it (`LayerCurrent.over`)
+/// no item of its own, each at its net and layer, its point, its instance
+/// and that instance's child, with its figures, unit, state, condition and
+/// what accepts it, the entry that the block lists of it.
 #[test]
 fn each_item_is_its_wire() {
     let line = line_of(
@@ -504,12 +506,19 @@ fn each_item_is_its_wire() {
             ("outp: li", WORST, false, false),
             ("outp: via2", WORST, true, true),
             ("outp: via2", OVER, true, true),
-            ("outp: via2", OVER, true, true),
             ("outn: li", WORST, false, false),
             ("outn: via2", WORST, true, false),
         ]
     );
-    let inner = &line.items[3];
+    let inner = &line.items[2];
+    assert_eq!(
+        (
+            line.items[1].places[0].x_um,
+            line.items[1].accepted_by.as_str()
+        ),
+        (Some(1.5), KNOWN_VIOLATION)
+    );
+    assert_eq!(inner.accepted_by, KNOWN_VIOLATION);
     assert_eq!(
         (
             inner.value,
@@ -525,7 +534,7 @@ fn each_item_is_its_wire() {
             0.48 * 1.1,
             0.48,
             1.1,
-            "mA a cut",
+            "mA per cut",
             "midway",
             "ff, 125 °C, vdd 1.949 V",
             "a test's",
@@ -568,7 +577,7 @@ fn each_item_is_its_wire() {
     );
     assert_eq!(line.items[0].unchecked, NO_SOURCE);
     assert_eq!(
-        (line.items[0].unit.as_str(), line.items[5].unit.as_str()),
+        (line.items[0].unit.as_str(), line.items[4].unit.as_str()),
         (PER_UM, PER_UM)
     );
     assert_eq!(problems(&line), Vec::<String>::new());
@@ -584,6 +593,7 @@ fn each_item_is_its_wire() {
             .iter()
             .map(|i| Item {
                 accepted: String::new(),
+                accepted_by: String::new(),
                 at_most: None,
                 ..i.clone()
             })
@@ -645,9 +655,20 @@ fn an_items_structure_is_its_words() {
             Taken::default(),
         ),
     );
-    caught(&line, "a worst's over isn't its layer's", |l| {
+    caught(&line, "a wire over its limit isn't its layer's", |l| {
         l.items[1].over = false
     });
+    caught(&line, "a worst's over isn't what the block accepts", |l| {
+        l.items[0].over = true
+    });
+    // A wire of every field the worst's after it is a report's record of
+    // it again (review of C1's fixes, finding 2): not refused.
+    let mut own = line.clone();
+    let mut copy = own.items[1].clone();
+    copy.role = OVER.into();
+    copy.unchecked.clear();
+    own.items.insert(2, copy);
+    assert_eq!(problems(&own), Vec::<String>::new());
     caught(&line, "a wire over its limit isn't its layer's", |l| {
         l.items[2].over = false;
     });
@@ -683,11 +704,17 @@ fn an_items_structure_is_its_words() {
     caught(
         &line,
         "an accepted item doesn't carry its acceptance's reason and bound",
-        |l| l.items[3].accepted = "another".into(),
+        |l| l.items[2].accepted = "another".into(),
     );
     caught(&line, "an item's reason is named by no acceptance", |l| {
-        l.items[5].accepted = "a test's".into();
+        l.items[4].accepted = "a test's".into();
+        l.items[4].accepted_by = KNOWN_VIOLATION.into();
     });
+    caught(
+        &line,
+        "an accepted item doesn't carry its acceptance's reason and bound",
+        |l| l.items[2].accepted_by.clear(),
+    );
     caught(&line, "what no source limits isn't its items'", |l| {
         l.items[1].unchecked = NO_SOURCE.into();
     });
@@ -942,4 +969,256 @@ fn the_reviews_mutations() {
             "estimated_licon_electromigration",
         ]
     );
+}
+
+/// The review of C1's electromigration cases (findings 1 and 4), each
+/// through the whole gate: a layer's worst and a wire of its own at the
+/// worst's point, of another width, both items, as table.py renders them;
+/// the worst's own record among those over the limit no item of its own,
+/// its child kept on the worst's; and each layer's shortfall held by what
+/// the block accepts, so that clearing a second layer's over is refused. A
+/// layer's worst listed twice is a report's of the layer twice, which
+/// table.py renders (the MR 13 probe's duplicated nets), so the gate can't
+/// refuse it.
+#[test]
+fn each_wire_once_and_each_layer_held() {
+    let wire = |ratio: f64, x_um: f64| WireCurrent {
+        value_ma: ratio,
+        limit_ma: 1.0,
+        ratio,
+        x_um,
+        instance: "X1".into(),
+        state: "idle".into(),
+        figure: "average".into(),
+        ..WireCurrent::default()
+    };
+    let mut own = wire(1.5, 0.0);
+    own.child = "//blocks/child:child".into();
+    let mut report = ElectromigrationReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        declared: vec!["the DC state idle".into()],
+        states: vec!["idle".into()],
+        conditions: "tt".into(),
+        no_activity: "DC".into(),
+        nets: vec![NetCurrent {
+            net: "vdd".into(),
+            layers: vec![
+                LayerCurrent {
+                    layer: "m1".into(),
+                    worst: wire(1.5, 0.0).into(),
+                    over: vec![own],
+                    ..LayerCurrent::default()
+                },
+                LayerCurrent {
+                    layer: "m2".into(),
+                    worst: wire(1.2, 1.0).into(),
+                    over: vec![wire(1.2, 1.0)],
+                    ..LayerCurrent::default()
+                },
+            ],
+            ..NetCurrent::default()
+        }],
+        ..ElectromigrationReport::default()
+    };
+    let known = listed(
+        &[
+            "electromigration|vdd: m1|2|okay",
+            "electromigration|vdd: m2|2|okay",
+        ],
+        &[],
+        Taken::default(),
+    );
+    let line = line_of(&report, &known);
+    let shown: Vec<(&str, &str, bool, &str)> = line
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.item.as_str(),
+                i.role.as_str(),
+                i.over,
+                i.places[0].child.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("vdd: m1", WORST, true, "//blocks/child:child"),
+            ("vdd: m2", WORST, true, ""),
+        ]
+    );
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+    // Another wire at the worst's point, of another width: an item.
+    let mut other = wire(1.2, 0.0);
+    other.width_um = 2.0;
+    report.nets[0].layers[0].over.push(other);
+    let beside = line_of(&report, &known);
+    assert_eq!(beside.items.len(), 3);
+    assert_eq!(
+        (beside.items[1].role.as_str(), beside.items[1].ratio),
+        (OVER, 1.2)
+    );
+    assert_eq!(crate::gate::consistent_line(&beside), Vec::<String>::new());
+    let refuses = |line: &Line, problem: &str| {
+        let found = crate::gate::consistent_line(line);
+        assert!(
+            found.iter().any(|p| p.ends_with(problem)),
+            "{problem}: {found:?}"
+        );
+    };
+    let mut cleared = line.clone();
+    cleared.items[1].over = false;
+    refuses(&cleared, "a worst's over isn't what the block accepts");
+    let mut twice = line.clone();
+    twice.items.push(twice.items[1].clone());
+    assert_eq!(crate::gate::consistent_line(&twice), Vec::<String>::new());
+    // The worst's own record twice among those over the limit, as a
+    // report may give it, which table.py renders (review of C1's fixes,
+    // finding 2): the first is the worst's, the second an item of its own.
+    let mut doubled = report.clone();
+    doubled.nets[0].layers[0].over.truncate(1);
+    let copy = doubled.nets[0].layers[0].over[0].clone();
+    doubled.nets[0].layers[0].over.push(copy);
+    let twice = line_of(&doubled, &known);
+    assert_eq!(
+        twice
+            .items
+            .iter()
+            .map(|i| i.role.as_str())
+            .collect::<Vec<_>>(),
+        [WORST, OVER, WORST]
+    );
+    assert_eq!(crate::gate::consistent_line(&twice), Vec::<String>::new());
+    let _ = refuses;
+}
+
+/// Every rule of the items' contract that an electromigration line meets,
+/// on edge inputs (the re-check of C1's fixes): a net and a layer named
+/// twice, a net whose name begins another's, the worst's record repeated
+/// among those over the limit, points of NaN, -0 and an infinity, entries at
+/// bounds of NaN, -0, 0 and infinity and of an empty reason. Each composed
+/// line passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    let mut passing = 0;
+    for special in [f64::NAN, -0.0, f64::INFINITY] {
+        let wire = |ratio: f64| WireCurrent {
+            value_ma: ratio,
+            limit_ma: 1.0,
+            ratio,
+            x_um: special,
+            y_um: -0.0,
+            state: "idle".into(),
+            figure: "average".into(),
+            ..WireCurrent::default()
+        };
+        let layer = |name: &str, ratio: f64| LayerCurrent {
+            layer: name.into(),
+            worst: wire(ratio).into(),
+            over: if ratio > 1.0 {
+                vec![wire(ratio), wire(ratio)]
+            } else {
+                Vec::new()
+            },
+            ..LayerCurrent::default()
+        };
+        let net = |name: &str| NetCurrent {
+            net: name.into(),
+            layers: vec![layer("m1", 1.5), layer("m1", 0.5), layer("m2", 0.5)],
+            ..NetCurrent::default()
+        };
+        let report = ElectromigrationReport {
+            cell: "toy".into(),
+            pdk: "sky130A".into(),
+            declared: vec!["the DC state idle".into()],
+            states: vec!["idle".into()],
+            conditions: "tt".into(),
+            no_activity: "DC".into(),
+            nets: vec![net("vdd"), net("vdd"), net("vdd2")],
+            ..ElectromigrationReport::default()
+        };
+        for bound in ["nan", "-0", "0", "inf", "2"] {
+            let known = [
+                format!("electromigration|vdd: m1|{bound}|"),
+                format!("electromigration|vdd2: m1|{bound}|why"),
+            ];
+            let known: Vec<&str> = known.iter().map(String::as_str).collect();
+            let line = line_of(&report, &listed(&known, &[], Taken::default()));
+            passing += usize::from(!line.result.starts_with("Fails: "));
+            assert_eq!(
+                crate::gate::consistent_line(&line),
+                Vec::<String>::new(),
+                "{special} {bound}: {}",
+                line.result
+            );
+        }
+    }
+    assert!(passing > 0, "no line that doesn't fail");
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): nets and layers named so and of a name that begins with one, at a state named so; entries of them of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    let mut passing = 0;
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let wire = |ratio: f64| WireCurrent {
+                value_ma: ratio,
+                limit_ma: 1.0,
+                ratio,
+                x_um: 1.0,
+                y_um: 2.0,
+                state: name.into(),
+                figure: "average".into(),
+                ..WireCurrent::default()
+            };
+            let layer = |layer: &str, ratio: f64| LayerCurrent {
+                layer: layer.into(),
+                worst: wire(ratio).into(),
+                over: if ratio > 1.0 {
+                    vec![wire(ratio)]
+                } else {
+                    Vec::new()
+                },
+                ..LayerCurrent::default()
+            };
+            let net = |net: &str| NetCurrent {
+                net: net.into(),
+                layers: vec![layer(name, 1.5), layer("m1", 0.5)],
+                ..NetCurrent::default()
+            };
+            let report = ElectromigrationReport {
+                cell: "toy".into(),
+                pdk: "sky130A".into(),
+                declared: vec![format!("the DC state {name}")],
+                states: vec![name.into()],
+                conditions: "tt".into(),
+                no_activity: "DC".into(),
+                nets: vec![net(name), net(&format!("{name}1")), net("X11")],
+                ..ElectromigrationReport::default()
+            };
+            let known = [
+                format!("electromigration|{name}: {name}|2|{why}"),
+                format!("electromigration|{name}1: {name}|2|{why}"),
+                format!("electromigration|X11: {name}|2|{name}"),
+            ];
+            let known: Vec<&str> = known.iter().map(String::as_str).collect();
+            let line = line_of(&report, &listed(&known, &[], Taken::default()));
+            passing += usize::from(!line.result.starts_with("Fails: "));
+            holds(&line, &format!("{name:?} {why:?}"));
+        }
+    }
+    assert!(passing > 150, "{passing} lines that don't fail");
 }

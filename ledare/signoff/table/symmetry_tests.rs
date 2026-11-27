@@ -112,7 +112,7 @@ fn a_block_that_passes() {
             line.check
         );
     }
-    assert_eq!(drops.checked_by.states, ["the DC state midway"]);
+    assert_eq!(drops.checked_by.states, ["midway"]);
     assert_eq!(drops.checked_by.groups[0].level, "precise");
 }
 
@@ -525,7 +525,7 @@ fn what_the_block_accepts_and_every_item() {
         "Within their limits. `X1/X2` not compared: groups of instances aren't compared yet"
     );
     assert_eq!(drops.items.len(), 4);
-    assert_eq!(drops.items[1].state, "the DC state midway");
+    assert_eq!(drops.items[1].state, "midway");
     assert_eq!(problems_of_line(&drops), Vec::<String>::new());
 }
 
@@ -773,6 +773,8 @@ fn what_checked_it_misstated_is_refused() {
 #[test]
 fn the_gate_holds_their_structure() {
     let (symmetry, drops) = lines_of(&everything(), &everything_listed());
+    // As the dispatcher takes them, each item naming its acceptance.
+    let (symmetry, drops) = (crate::accepts::link(symmetry), crate::accepts::link(drops));
     let table = |lines: Vec<Line>| {
         let (words, counts) = summary(&lines);
         let processes = vec![ProcessTable {
@@ -1024,11 +1026,7 @@ fn every_item_is_the_reports() {
         "groups of instances aren't compared yet"
     );
     assert!(symmetry.items.iter().all(|i| i.state.is_empty()));
-    assert!(
-        drops.items[1..3]
-            .iter()
-            .all(|i| i.state == "the DC state midway")
-    );
+    assert!(drops.items[1..3].iter().all(|i| i.state == "midway"));
     assert_eq!(
         drops.items[1].detail,
         "2 compared, 0 left to the mirrored pairs"
@@ -1283,4 +1281,261 @@ fn a_measured_item_that_says_why_it_wasnt_is_refused() {
         mutated(false, |l| l.items[2].unchecked = "wrong".into()),
         "was measured, but says why it wasn't",
     );
+}
+
+/// The items' contract of the Symmetry and the Drops lines, from a known
+/// report: a rule that an entry accepts, and each of its comparisons,
+/// accepted by it (`accepted_by`), named by the entry as the block lists
+/// it, its group's members in its order (`accepted_as`), with its reason
+/// and bound; a mismatch that an entry names accepted by it, by its own
+/// name; and the drops' DC state by its name, as the other reports give
+/// theirs, in the items and in what checked the line. Each mutation of the
+/// structure, the words left alone, is refused.
+#[test]
+fn the_items_contract() {
+    let (symmetry, drops) = reviewed();
+    for line in [&symmetry, &drops] {
+        let accepted: Vec<(&str, &str, &str, &str, Option<f64>)> = line
+            .items
+            .iter()
+            .filter(|i| !i.accepted_by.is_empty())
+            .map(|i| {
+                (
+                    i.role.as_str(),
+                    i.accepted_by.as_str(),
+                    i.accepted_as.as_str(),
+                    i.accepted.as_str(),
+                    i.at_most,
+                )
+            })
+            .collect();
+        let listed = if line.family.as_known() == Some(Family::DROPS) {
+            "M2/M1"
+        } else {
+            "M2/M1: same coupling"
+        };
+        assert_eq!(
+            accepted,
+            [
+                (RULE, KNOWN_VIOLATION, listed, "intentional", Some(2.5)),
+                (
+                    COMPARISON,
+                    KNOWN_VIOLATION,
+                    listed,
+                    "intentional",
+                    Some(2.5)
+                ),
+            ],
+            "{}",
+            line.check
+        );
+        assert_eq!(
+            crate::gate::contract_of(line),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+    }
+    assert_eq!(drops.checked_by.states, ["midway"]);
+    assert!(
+        drops
+            .items
+            .iter()
+            .filter(|i| i.role != GROUP)
+            .all(|i| i.state == "midway")
+    );
+    let (symmetry, _) = lines_of(&everything(), &everything_listed());
+    let mismatch = symmetry
+        .items
+        .iter()
+        .find(|i| i.role == MISMATCH)
+        .expect("a mismatch");
+    assert_eq!(
+        (
+            mismatch.accepted_by.as_str(),
+            mismatch.accepted_as.as_str(),
+            mismatch.accepted.as_str()
+        ),
+        (KNOWN_VIOLATION, "", "paths differ")
+    );
+    for drops in [false, true] {
+        refuses(
+            reviewed_mutated(drops, |l| {
+                let at = compared_at(l);
+                l.items[at].accepted_as.clear();
+            }),
+            "doesn't follow its rule, or isn't of it",
+        );
+        refuses(
+            reviewed_mutated(drops, |l| {
+                for item in &mut l.items {
+                    item.accepted_as.clear();
+                }
+            }),
+            "hasn't the reason and bound of the acceptance that names it",
+        );
+        refuses(
+            reviewed_mutated(drops, |l| {
+                for item in &mut l.items {
+                    item.accepted_by.clear();
+                }
+            }),
+            "hasn't the reason and bound of the acceptance that names it",
+        );
+    }
+    refuses(
+        reviewed_mutated(true, |l| {
+            l.checked_by.get_or_insert_default().states = vec!["the DC state midway".into()];
+        }),
+        "what checked it isn't its groups' and its state's words",
+    );
+}
+
+/// A DC state whose name begins with the words of a state (review of C1,
+/// finding 2): the report's "the DC state the DC state idle" is named "the
+/// DC state idle", which the whole gate holds to the line's words; and a
+/// name given as the report's words, which the words don't say, refused.
+#[test]
+fn a_state_named_as_its_words_begin() {
+    let mut report = toy();
+    report.typical_state = "the DC state the DC state idle".into();
+    report.groups[0].rules = vec![ParasiticRule {
+        compared: 1,
+        ..rule("same drops")
+    }];
+    let (_, drops) = lines_of(&report, &listed(&[], &[]));
+    assert_eq!(
+        drops.by,
+        "The same drops of `M1/M2` across their wiring, at the DC state the DC state idle"
+    );
+    assert_eq!(drops.checked_by.states, ["the DC state idle"]);
+    assert_eq!(crate::gate::consistent_line(&drops), Vec::<String>::new());
+    let mut words = drops.clone();
+    words.checked_by.get_or_insert_default().states = vec!["the DC state the DC state idle".into()];
+    assert!(
+        crate::gate::consistent_line(&words)
+            .iter()
+            .any(|p| p.contains("what checked it isn't its groups' and its state's words")),
+        "{:?}",
+        crate::gate::consistent_line(&words)
+    );
+}
+
+/// Every rule of the items' contract that the Symmetry and the Drops lines
+/// meet, on edge inputs (the re-check of C1's fixes): a group named twice,
+/// a group whose name begins another's, comparisons of NaN, -0 and infinite
+/// values and limits, entries at bounds of NaN, -0, 0 and infinity, listed
+/// out of their members' order, of an empty reason. Each composed line
+/// passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    let mut passing = 0;
+    for special in [f64::NAN, -0.0, 0.0, f64::INFINITY] {
+        let comparison = MemberComparison {
+            net: "s".into(),
+            member: "M1".into(),
+            other: "M2".into(),
+            value: special,
+            other_value: 1.0,
+            limit: special,
+            unit: "V".into(),
+            ..MemberComparison::default()
+        };
+        let asked = |name: &str| ParasiticRule {
+            compared: 1,
+            worst: MessageField::some(comparison.clone()),
+            shortfalls: vec![comparison.clone()],
+            ..rule(name)
+        };
+        let mut report = toy();
+        let group = |name: &str| GroupParasitics {
+            group: name.into(),
+            rules: vec![asked("same drops"), asked("same coupling")],
+            ..report.groups[0].clone()
+        };
+        report.groups = vec![group("M1/M2"), group("M1/M2"), group("M1/M22")];
+        for bound in ["nan", "-0", "0", "inf", ""] {
+            let known = [
+                format!("symmetry|M2/M1: same coupling|{bound}|"),
+                format!("symmetry|M1/M22: same coupling|{bound}|why"),
+                format!("drops|M2/M1|{bound}|"),
+                format!("drops|M1/M22|{bound}|why"),
+            ];
+            let known: Vec<&str> = known.iter().map(String::as_str).collect();
+            let Ok((symmetry, drops)) = symmetry_lines(&report, &listed(&known, &[])) else {
+                continue;
+            };
+            for line in [&symmetry, &drops] {
+                passing += usize::from(!line.result.starts_with("Fails: "));
+                assert_eq!(
+                    crate::gate::consistent_line(line),
+                    Vec::<String>::new(),
+                    "{special} {bound}: {}",
+                    line.result
+                );
+            }
+        }
+    }
+    assert!(passing > 0, "no line that doesn't fail");
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): groups named so and of a name that begins with one, at a DC state named so; entries of them of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    let mut passing = 0;
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let comparison = MemberComparison {
+                net: name.into(),
+                member: "M1".into(),
+                other: "M2".into(),
+                value: 2.0,
+                other_value: 1.0,
+                limit: 0.5,
+                unit: "V".into(),
+                ..MemberComparison::default()
+            };
+            let asked = |rule_name: &str| ParasiticRule {
+                compared: 1,
+                worst: MessageField::some(comparison.clone()),
+                shortfalls: vec![comparison.clone()],
+                ..rule(rule_name)
+            };
+            let mut report = toy();
+            report.typical_state = format!("the DC state {name}");
+            let group = |group: &str| GroupParasitics {
+                group: group.into(),
+                rules: vec![asked("same drops"), asked("same coupling")],
+                ..report.groups[0].clone()
+            };
+            report.groups = vec![group(name), group(&format!("{name}1")), group("X11")];
+            let known = [
+                format!("symmetry|{name}: same coupling||{why}"),
+                format!("symmetry|{name}1: same coupling||{why}"),
+                format!("symmetry|X11: same coupling||{name}"),
+                format!("drops|{name}||{why}"),
+                format!("drops|{name}1||{why}"),
+                format!("drops|X11||{name}"),
+            ];
+            let known: Vec<&str> = known.iter().map(String::as_str).collect();
+            let Ok((symmetry, drops)) = symmetry_lines(&report, &listed(&known, &[])) else {
+                continue;
+            };
+            for line in [&symmetry, &drops] {
+                passing += usize::from(!line.result.starts_with("Fails: "));
+                holds(line, &format!("{name:?} {why:?}"));
+            }
+        }
+    }
+    assert!(passing > 200, "{passing} lines that don't fail");
 }

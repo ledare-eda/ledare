@@ -28,7 +28,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     estimate_note, held_estimate, left_out::Whose, sentence::Of as Says,
 };
 
-use crate::accepts::{absent, listing, opted_out};
+use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::electromigration::{acceptance_problems, estimate_problems, figure_of, unpurposed};
 use crate::estimates::{declined, estimate, given, held, rests_on, taken};
@@ -46,6 +46,12 @@ mod tests;
 /// What checked a block without poly, and what its line says (`_absent`).
 const INVENTORY: &str = "Flattened layout: no poly";
 const NO_POLY: &str = "No poly";
+
+/// The units of an item's figures and of its worst's, as the poly report's
+/// fields name them (`ma_per_um`, `least_um`), not as the words write them
+/// ("mA per µm", "µm"): of the poly currents and of narrow poly.
+const MA_PER_UM: &str = "mA per um";
+const UM: &str = "um";
 
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
@@ -111,12 +117,13 @@ fn net_item(net: &PolyNet, narrow: bool, entries: &Dict<Entry>, figure: &str) ->
         value,
         limit: net.limit,
         ratio: net.ratio,
-        unit: if narrow { "µm" } else { "mA per µm" }.to_string(),
+        unit: if narrow { UM } else { MA_PER_UM }.to_string(),
         least: narrow,
         over: net.over,
         state: worst.map(|run| run.state.clone()).unwrap_or_default(),
         condition: worst.map(|run| run.condition.clone()).unwrap_or_default(),
         accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+        accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
         at_most: entry.and_then(|e| e.at_most),
         estimate: figure.to_string(),
         places: vec![place],
@@ -171,7 +178,7 @@ fn worst_part(found: &[(&str, f64, bool, f64)], narrow: bool) -> Result<Option<S
                 .map(|(_, _, _, limit)| *limit),
         );
         let of = match limits[..] {
-            [limit] => Of::least_figure(format!("{} µm", format_general(limit, 3)), limit, "µm"),
+            [limit] => Of::least_figure(format!("{} µm", format_general(limit, 3)), limit, UM),
             _ => Of::least_words("their figures"),
         };
         let worst = Worst {
@@ -193,7 +200,7 @@ fn worst_part(found: &[(&str, f64, bool, f64)], narrow: bool) -> Result<Option<S
             .map(|(_, _, _, limit)| *limit),
     );
     let of = match limits[..] {
-        [limit] => Of::figure(format!("{} mA per µm", format_g(limit)), limit, "mA per µm"),
+        [limit] => Of::figure(format!("{} mA per µm", format_g(limit)), limit, MA_PER_UM),
         _ => Of::words("their figures"),
     };
     Ok(Some(at_worst(&at, &of)))
@@ -474,7 +481,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         say("its key is no poly check's");
     }
     for item in &line.items {
-        let unit = if narrow { "µm" } else { "mA per µm" };
+        let unit = if narrow { UM } else { MA_PER_UM };
         if !item.quantity.is_empty()
             || item.least != narrow
             || item.unit != unit

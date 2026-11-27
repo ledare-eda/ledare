@@ -1252,57 +1252,60 @@ fn a_row_s_items_are_its_report_s_findings_in_its_order() {
         .chain(&held.transients)
     {
         let is = |item: &Item| {
-            // Why, what accepts it where that isn't the entry of its own
-            // name, and the entry's bound.
             let met = f.transient_figure.as_option().filter(|t| t.met);
-            let (why, by, at_most) = match (f.stated.is_empty(), met) {
-                (false, _) => (f.stated.as_str(), FORWARD_BIAS, None),
-                (true, Some(t)) => (t.why.as_str(), OWN_FIGURE, None),
+            // Why, what accepts it, the entry's name where it isn't the
+            // item's own, and the entry's bound as the row lists it (each of
+            // `known` states one, which the test marks the finding with).
+            let (why, by, named, at_most) = match (f.stated.is_empty(), met) {
+                (false, _) => (f.stated.as_str(), FORWARD_BIAS, "", None),
+                (true, Some(t)) => (t.why.as_str(), OWN_FIGURE, "", None),
                 (true, None) if !f.known_by.is_empty() => {
-                    let by = if f.known_by == f.item {
+                    let named = if f.known_by == f.item {
                         ""
                     } else {
                         f.known_by.as_str()
                     };
-                    (f.known.as_str(), by, Some(f.at_most))
+                    (f.known.as_str(), KNOWN_VIOLATION, named, Some(f.at_most))
                 }
-                _ => ("", "", None),
+                _ => ("", "", "", None),
             };
-            (
-                item.item.as_str(),
-                item.quantity.as_str(),
-                item.value,
-                item.limit,
-                item.ratio,
-                item.over,
-                item.least,
-            ) == (
-                f.item.as_str(),
-                f.quantity.as_str(),
-                f.volts,
-                f.limit_v,
-                f.ratio,
-                f.over,
-                false,
-            ) && (
-                item.state.as_str(),
-                item.condition.as_str(),
-                item.time_s,
-                item.accepted.as_str(),
-                item.accepted_by.as_str(),
-                item.at_most,
-                item.estimate.as_str(),
-                item.unchecked.as_str(),
-            ) == (
-                f.state.as_str(),
-                f.condition.as_str(),
-                f.time_s,
-                why,
-                by,
-                at_most,
-                f.estimate.as_str(),
-                f.unchecked.as_str(),
-            )
+            item.accepted_as == named
+                && (
+                    item.item.as_str(),
+                    item.quantity.as_str(),
+                    item.value,
+                    item.limit,
+                    item.ratio,
+                    item.over,
+                    item.least,
+                ) == (
+                    f.item.as_str(),
+                    f.quantity.as_str(),
+                    f.volts,
+                    f.limit_v,
+                    f.ratio,
+                    f.over,
+                    false,
+                )
+                && (
+                    item.state.as_str(),
+                    item.condition.as_str(),
+                    item.time_s,
+                    item.accepted.as_str(),
+                    item.accepted_by.as_str(),
+                    item.at_most,
+                    item.estimate.as_str(),
+                    item.unchecked.as_str(),
+                ) == (
+                    f.state.as_str(),
+                    f.condition.as_str(),
+                    f.time_s,
+                    why,
+                    by,
+                    at_most,
+                    f.estimate.as_str(),
+                    f.unchecked.as_str(),
+                )
         };
         let at: Vec<usize> = (0..rows.len())
             .filter(|&r| rows[r].items.get(next[r]).is_some_and(is))
@@ -1472,10 +1475,11 @@ fn worst_of(line: &mut Line) -> &mut signoff_table_rust_proto::ledare::signoff::
         .unwrap()
 }
 
-/// A bound accepted is the entry's to the bit, as the check marks an item
-/// with it: a -0 of an entry marks its items 0, which a -0 on the item
-/// isn't. The row is given by hand, its item marked as the check marks it,
-/// as no item of the split's over its figure is within a bound of 0.
+/// A bound accepted is the entry's to the bit, as the row lists it, not as
+/// the check marks the finding (`at_most`, 0 of an entry of none or -0): a
+/// -0 of an entry is its items' -0, which a 0 on the item isn't. The row is
+/// given by hand, its item marked as the check marks it, as no item of the
+/// split's over its figure is within a bound of 0.
 #[test]
 fn an_accepted_bound_is_the_entry_s_to_the_bit() {
     let mut report = toy();
@@ -1490,12 +1494,12 @@ fn an_accepted_bound_is_the_entry_s_to_the_bit() {
         "gate and channel",
     );
     let item = line.items.iter().find(|i| i.item == "M9: V_DS").unwrap();
-    assert_eq!(item.at_most.map(f64::to_bits), Some(0.0f64.to_bits()));
+    assert_eq!(item.at_most.map(f64::to_bits), Some((-0.0f64).to_bits()));
     assert_eq!(inconsistent(&line), Vec::<String>::new());
     let mut line = line.clone();
     for item in &mut line.items {
         if item.item == "M9: V_DS" {
-            item.at_most = Some(-0.0);
+            item.at_most = Some(0.0);
         }
     }
     assert_eq!(
@@ -1639,7 +1643,7 @@ fn the_hooks_are_held_of_the_families_that_write_them() {
         ..SymmetryReport::default()
     };
     let (_, drops) = crate::symmetry::symmetry_lines(&report, &Listed::default()).unwrap();
-    assert_eq!(drops.checked_by.states, ["the DC state midway"]);
+    assert_eq!(drops.checked_by.states, ["midway"]);
     assert_eq!(consistent(&table_of(&drops)), Vec::<String>::new());
     let mut voltages = voltage_row(&estimated_toy(), &Listed::default(), "gate and channel");
     voltages.by = voltages.by.replace("the DC state midway", "midway");
@@ -1745,21 +1749,29 @@ fn what_accepts_an_item_and_why() {
         "gate and channel",
     );
     let of = |name: &str| line.items.iter().find(|i| i.item == name).unwrap();
+    // Another item's entry, by its name, and its own.
     assert_eq!(
         (
             of("M3: V_DS").accepted.as_str(),
             of("M3: V_DS").accepted_by.as_str(),
+            of("M3: V_DS").accepted_as.as_str(),
             of("M3: V_DS").at_most
         ),
-        ("kicked past the rail", "x: overshoot", Some(1.09))
+        (
+            "kicked past the rail",
+            KNOWN_VIOLATION,
+            "x: overshoot",
+            Some(1.09)
+        )
     );
     assert_eq!(
         (
             of("M9: V_DS").accepted.as_str(),
             of("M9: V_DS").accepted_by.as_str(),
+            of("M9: V_DS").accepted_as.as_str(),
             of("M9: V_DS").at_most
         ),
-        ("kicked", "", Some(1.05))
+        ("kicked", KNOWN_VIOLATION, "", Some(1.05))
     );
     assert_eq!(
         (
@@ -1829,7 +1841,7 @@ fn an_empty_reason_renders_as_table_py_renders_it() {
             item.accepted_by.as_str(),
             item.at_most
         ),
-        ("", "", Some(1.05))
+        ("", KNOWN_VIOLATION, Some(1.05))
     );
     assert_eq!(inconsistent(&line), Vec::<String>::new());
     assert_eq!(consistent(&table_of(&line)), Vec::<String>::new());
@@ -1909,12 +1921,13 @@ fn a_bound_is_an_entry_s_of_the_row() {
     }
     assert_eq!(
         inconsistent(&orphan),
-        ["an item's bound is no entry's of the row, `M2: V_GS`'s"]
+        ["an item's acceptance isn't of its kind"]
     );
     let mut orphan = line.clone();
     for item in &mut orphan.items {
         if item.item == "M2: V_GS" {
-            item.accepted_by = "x: overshoot".into();
+            item.accepted_by = KNOWN_VIOLATION.into();
+            item.accepted_as = "x: overshoot".into();
             item.accepted = "kicked".into();
             item.at_most = Some(1.05);
         }
@@ -1971,7 +1984,11 @@ fn a_bound_is_an_entry_s_of_the_row() {
     );
     assert_eq!(
         item_of("transients"),
-        ("longer".to_string(), String::new(), Some(1.03))
+        (
+            "longer".to_string(),
+            KNOWN_VIOLATION.to_string(),
+            Some(1.03)
+        )
     );
 }
 
@@ -2234,9 +2251,15 @@ fn voltage_rows_isolate_findings_and_accepted_nodes() {
         (
             kicked.accepted.as_str(),
             kicked.accepted_by.as_str(),
+            kicked.accepted_as.as_str(),
             kicked.at_most
         ),
-        ("the switched node", "kicked: overshoot", Some(1.05))
+        (
+            "the switched node",
+            KNOWN_VIOLATION,
+            "kicked: overshoot",
+            Some(1.05)
+        )
     );
     assert_eq!(inconsistent(gate), Vec::<String>::new());
     // Removing the acceptance fails only rows that hold its quantities.
@@ -2566,5 +2589,107 @@ fn a_repeated_estimated_key_keeps_its_last_figure() {
         assert_eq!(ledares, [last]);
         let words = format!("in place of Ledare's rough estimate, {last} V for core: nmos");
         assert!(line.result.contains(&words), "{}", line.result);
+    }
+}
+
+/// Every rule of the items' contract that a voltage row meets, on edge
+/// inputs (the re-check of C1's fixes): a node's entry and an item's own at
+/// bounds of NaN, -0, 0, infinity and 1.5, of an empty reason; an item
+/// whose name begins another's; and a finding repeated. Each composed row
+/// passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    for bound in ["nan", "-0", "0", "inf", "1.5"] {
+        let mut report = toy();
+        let kicked = |item: &str| Finding {
+            item: item.into(),
+            quantity: "V_DS".into(),
+            volts: 2.1,
+            limit_v: 1.95,
+            ratio: 1.077,
+            over: true,
+            time_s: Some(1e-9),
+            causes: vec![VoltageCause {
+                node: "x".into(),
+                beyond_v: 0.15,
+                volts: 2.1,
+                ..VoltageCause::default()
+            }],
+            ..Finding::default()
+        };
+        report.transients.push(kicked("M3: V_DS"));
+        report.transients.push(kicked("M3: V_DS"));
+        report.transients.push(kicked("M33: V_DS"));
+        over(&mut report, &["M9: V_DS"]);
+        let known = [
+            format!("x: overshoot|{bound}|"),
+            format!("M9: V_DS|{bound}|kicked"),
+        ];
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        let line = voltage_row(
+            &report,
+            &listed(&known, Taken::default()),
+            "gate and channel",
+        );
+        assert_eq!(
+            crate::gate::consistent_line(&line),
+            Vec::<String>::new(),
+            "{bound}: {}",
+            line.result
+        );
+    }
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): findings named so and of a name that begins with one, kicked by nodes named so; entries of them of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let mut report = toy();
+            let kicked = |item: &str| Finding {
+                item: item.into(),
+                quantity: "V_DS".into(),
+                volts: 2.1,
+                limit_v: 1.95,
+                ratio: 1.077,
+                over: true,
+                time_s: Some(1e-9),
+                causes: vec![VoltageCause {
+                    node: name.into(),
+                    beyond_v: 0.15,
+                    volts: 2.1,
+                    ..VoltageCause::default()
+                }],
+                ..Finding::default()
+            };
+            report.transients.push(kicked(&format!("{name}: V_DS")));
+            report.transients.push(kicked(&format!("{name}1: V_DS")));
+            over(&mut report, &["X11: V_DS"]);
+            for known in [
+                vec![
+                    format!("{name}: overshoot||{why}"),
+                    format!("X11: V_DS||{name}"),
+                ],
+                vec![format!("X11: V_DS||{why}")],
+            ] {
+                let known: Vec<&str> = known.iter().map(String::as_str).collect();
+                let line = voltage_row(
+                    &report,
+                    &listed(&known, Taken::default()),
+                    "gate and channel",
+                );
+                holds(&line, &format!("{name:?} {why:?}"));
+            }
+        }
     }
 }

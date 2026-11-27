@@ -23,7 +23,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     left_out::Whose,
 };
 
-use crate::accepts::listing;
+use crate::accepts::{KNOWN_VIOLATION, listing};
 use crate::inputs::Listed;
 use crate::words::{and, code, fails, join, line, note, qualified, sentence, title, words};
 
@@ -131,23 +131,57 @@ fn findings<'a>(
         .collect())
 }
 
-/// A failing rule as an item of its line: its item, its rule's name and
-/// description, how many violations, and why the block accepts it and the
-/// bound that it states, where it lists it.
-fn rule_item(finding: &DrcFinding<'_>, listed: &Listed, key: &str) -> Item {
+/// The role of a deck hazard's items (`Item.role`): a rule of the
+/// hazard's that found violations, and a violation of Magic's antenna
+/// check, which its plane's rule reports. The DRC line's items are rules
+/// alone, of no role.
+pub const RULE: &str = "rule";
+pub const ANTENNA: &str = "antenna";
+
+/// A failing rule as an item of its line, of `role`: its item, its rule's
+/// name and description, how many violations, over as every failing rule
+/// is, and what accepts it, the entry that the block lists of it under
+/// `key`, with its reason and the bound that it states.
+fn rule_item(finding: &DrcFinding<'_>, listed: &Listed, key: &str, role: &str) -> Item {
     let entries = listed.entries(key);
     let entry = entries.get(finding.item.as_bytes());
-    let accepted = entry.map_or(String::new(), |entry| entry.why.clone());
     Item {
         at_most: entry.and_then(|entry| entry.at_most),
         item: finding.item.to_string(),
         quantity: finding.rule.name.clone(),
+        role: role.to_string(),
+        over: true,
         detail: format!(
             "{} violation(s) of {}: {}",
             finding.rule.violations, finding.deck, finding.rule.description
         ),
-        accepted,
+        accepted: entry.map_or(String::new(), |entry| entry.why.clone()),
+        accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
         ..Item::default()
+    }
+}
+
+/// The rule of `deck` that reports antenna violations on `plane`, as the
+/// DRC test reads them under it (answers_reading.py's `check_drc`), of the
+/// hazard's failing rules, `found`; None where none is.
+fn plane_rule<'a>(
+    found: &'a [DrcFinding<'a>],
+    deck: &DrcDeck,
+    plane: &str,
+) -> Option<&'a DrcFinding<'a>> {
+    let description = format!("Antenna violation detected at plane {plane}");
+    found.iter().find(|f| {
+        f.rule.description == description && deck.rules.iter().any(|r| std::ptr::eq(r, f.rule))
+    })
+}
+
+/// The instance path of what a report of DRC's names by `cell`, which
+/// names the top cell, `top`, or an instance in it: "" of the top cell.
+fn instance_of(cell: &str, top: &str) -> String {
+    if cell == top {
+        String::new()
+    } else {
+        cell.to_string()
     }
 }
 
@@ -272,7 +306,10 @@ pub fn drc_line(
                 ..CheckedBy::default()
             }
             .into(),
-            items: found.iter().map(|f| rule_item(f, listed, DRC)).collect(),
+            items: found
+                .iter()
+                .map(|f| rule_item(f, listed, DRC, ""))
+                .collect(),
             ..made
         },
         join(&parts),
@@ -350,31 +387,43 @@ pub fn deck_line(
         sources.push(structure);
     }
     let found = findings(report, decked, hazard)?;
-    let mut items: Vec<Item> = found.iter().map(|f| rule_item(f, listed, hazard)).collect();
+    let mut items: Vec<Item> = found
+        .iter()
+        .map(|f| rule_item(f, listed, hazard, RULE))
+        .collect();
+    let entries = listed.entries(hazard);
     for deck in &ran {
         for violation in &deck.antennas {
+            // Accepted as its plane's rule is, by that rule's entry.
+            let rule = plane_rule(&found, deck, &violation.plane);
+            let entry = rule.and_then(|rule| entries.get(rule.item.as_bytes()));
+            let cell = instance_of(&violation.cell, &report.cell);
+            let place = |rect: Option<&cell_rust_proto::ledare::Rect>, role: &str| Place {
+                cell: cell.clone(),
+                box_nm: box_of(rect).into(),
+                role: role.to_string(),
+                ..Place::default()
+            };
             items.push(Item {
                 item: violation.cell.clone(),
                 quantity: violation.plane.clone(),
+                role: ANTENNA.to_string(),
                 held: true,
                 value: violation.ratio,
                 limit: violation.limit,
                 ratio: violation.figure,
                 over: true,
                 detail: describe_antenna(violation),
+                accepted: entry.map_or(String::new(), |entry| entry.why.clone()),
+                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
+                accepted_as: match (rule, entry) {
+                    (Some(rule), Some(_)) if rule.item != violation.cell => rule.item.to_string(),
+                    _ => String::new(),
+                },
+                at_most: entry.and_then(|entry| entry.at_most),
                 places: vec![
-                    Place {
-                        cell: violation.cell.clone(),
-                        box_nm: box_of(violation.gate.as_option()).into(),
-                        role: "gate".to_string(),
-                        ..Place::default()
-                    },
-                    Place {
-                        cell: violation.cell.clone(),
-                        box_nm: box_of(violation.antenna.as_option()).into(),
-                        role: "antenna".to_string(),
-                        ..Place::default()
-                    },
+                    place(violation.gate.as_option(), "gate"),
+                    place(violation.antenna.as_option(), "antenna"),
                 ],
                 ..Item::default()
             });

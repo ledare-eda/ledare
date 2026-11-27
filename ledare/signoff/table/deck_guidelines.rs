@@ -22,7 +22,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     Sentence,
 };
 
-use crate::relaxed::{counted, declined};
+use crate::relaxed::{counted, declined, framed};
 use crate::words::{and, join, line, note, purpose_name, sentence, single, words};
 use drc_report_rust_proto::ledare::DrcReport;
 use report_rust_proto::ledare::SignoffReport;
@@ -119,9 +119,11 @@ pub fn scoped(mut line: Line, scope: &str) -> Line {
     line
 }
 
-/// A finding as an item of its line: its output, each of its places, and
-/// what drew its landing.
-fn finding_item(finding: &Finding<'_>, accepted: &str) -> Item {
+/// A finding as an item of its line, over as every finding is: its output,
+/// each of its places, in the frame of the cell that KLayout gives it in,
+/// the top cell's of `top` (`Place.frame`), and what drew its landing; and
+/// what accepts it, `by`, why.
+fn finding_item(finding: &Finding<'_>, by: &str, accepted: &str, top: &str) -> Item {
     let source = match finding.source {
         UNKNOWN => "unknown",
         GENERATED => "generated",
@@ -131,13 +133,15 @@ fn finding_item(finding: &Finding<'_>, accepted: &str) -> Item {
     Item {
         item: text(finding.output),
         detail: source.to_string(),
+        over: true,
         accepted: accepted.to_string(),
+        accepted_by: by.to_string(),
         places: finding
             .violation
             .places
             .iter()
             .map(|place| Place {
-                cell: place.cell.clone(),
+                frame: framed(&place.cell, top),
                 role: place.role.clone(),
                 box_nm: place
                     .bounds_nm
@@ -152,8 +156,19 @@ fn finding_item(finding: &Finding<'_>, accepted: &str) -> Item {
                     .into(),
                 ..Place::default()
             })
+            .filter(|place| *place != Place::default())
             .collect(),
         ..Item::default()
+    }
+}
+
+/// What accepts a finding that the block's decline of its guideline,
+/// `decline`, alone may: the decline, where the block declines it.
+fn declined_by(decline: Option<&str>) -> &'static str {
+    if decline.is_some() {
+        "guideline_decline"
+    } else {
+        ""
     }
 }
 
@@ -277,10 +292,15 @@ pub fn package_guidelines(
                 let why = guidelines::stated_width_why(finding, signoff);
                 if why.is_empty() {
                     remaining.push(*finding);
-                    items.push(finding_item(finding, unexplained));
+                    items.push(finding_item(
+                        finding,
+                        declined_by(decline),
+                        unexplained,
+                        &report.cell,
+                    ));
                 } else {
                     stated.push(why);
-                    items.push(finding_item(finding, why));
+                    items.push(finding_item(finding, "least_widths", why, &report.cell));
                 }
             }
             let mut parts: Vec<Sentence> = tally(stated)
@@ -312,19 +332,22 @@ pub fn package_guidelines(
                 .iter()
                 .map(|finding| {
                     let stated = guidelines::stated_pad_why(finding, signoff);
-                    let why = if !stated.is_empty() {
-                        stated
+                    let (by, why) = if !stated.is_empty() {
+                        ("no_end_pads", stated)
                     } else if finding.source == GENERATED {
                         let fill = guidelines::stated_fill_why(finding, signoff);
-                        if fill.is_empty() {
-                            guidelines::measured_pad_blocker(finding, signoff)
+                        let blocker = guidelines::measured_pad_blocker(finding, signoff);
+                        if !fill.is_empty() {
+                            ("no_notch_fill", fill)
+                        } else if !blocker.is_empty() {
+                            ("pad_blocker", blocker)
                         } else {
-                            fill
+                            ("", "")
                         }
                     } else {
-                        unexplained
+                        (declined_by(decline), unexplained)
                     };
-                    finding_item(finding, why)
+                    finding_item(finding, by, why, &report.cell)
                 })
                 .collect();
             let mut stated: Vec<&str> = Vec::new();
@@ -365,14 +388,22 @@ pub fn package_guidelines(
                         .map(|(why, count)| counted("no_notch_fill", count, why)),
                 );
                 let measured = tally(measured);
+                // What the end-pad pass measured at a landing, which
+                // accepts its finding: an acceptance of their count.
                 parts.extend(
                     measured
                         .iter()
                         .filter(|(reason, _)| !reason.is_empty())
                         .map(|(reason, count)| {
-                            note(format!(
-                                "{count} on generated landings left without a pad: {reason}"
-                            ))
+                            sentence(
+                                blocker_words(*count, reason),
+                                Acceptance {
+                                    statement: "pad_blocker".to_string(),
+                                    why: reason.to_string(),
+                                    count: *count,
+                                    ..Acceptance::default()
+                                },
+                            )
                         }),
                 );
                 if let Some(count) = measured.get("") {
@@ -431,7 +462,7 @@ pub fn package_guidelines(
         }
         let items = findings
             .iter()
-            .map(|finding| finding_item(finding, unexplained))
+            .map(|finding| finding_item(finding, declined_by(decline), unexplained, &report.cell))
             .collect();
         found.push(lined(
             single(
@@ -444,6 +475,12 @@ pub fn package_guidelines(
         ));
     }
     Ok(found)
+}
+
+/// The words of the blockers that the end-pad pass measured at `count`
+/// generated landings, for `reason`.
+pub fn blocker_words(count: i64, reason: &str) -> String {
+    format!("{count} on generated landings left without a pad: {reason}")
 }
 
 /// A sentence of findings that the block declines, `decline`'s why, as an

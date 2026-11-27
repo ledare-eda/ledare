@@ -50,9 +50,13 @@ const READER: &str = "matching";
 /// `Acceptance.statement`).
 pub const WAIVER: &str = "waiver";
 
-/// An item of a drawing's conductors over or under a group, as its
-/// `quantity` names it.
-const CROSSING: &str = "crossing";
+/// The kinds of the matching lines' items (`Item.role`): a matched group
+/// that isn't checked, one of a group's rules, and the conductors of one
+/// drawing over or under a group's units, beside the rule that holds them,
+/// no unrelated conductors, whose name it shares.
+pub const GROUP: &str = "group";
+pub const RULE: &str = "rule";
+pub const CROSSING: &str = "crossing";
 
 /// The non-minimum size, as what the PDK's sources say of it is named.
 const SIZES: &str = "Non-minimum size";
@@ -65,15 +69,16 @@ const SCOPE: &str =
     "Intent scope: devices in matched groups; other devices are outside this guideline check";
 
 /// What the matching line says of a PDK's sources beside its rules
-/// (`matching_left_out`), each with whose reason it is: what they leave out
-/// (`left_out.matching`), the PDK's; and the non-minimum size by the PDK's
-/// answer (`matching.sizes`): why it isn't checked, the PDK's, or the
-/// multiple that it holds, from its source, the PDK's, or by Ledare's
-/// estimate that the report names, Ledare's.
+/// (`matching_left_out`), each with whose reason it is where it says what
+/// they leave out: what they leave out (`left_out.matching`), the PDK's;
+/// and the non-minimum size by the PDK's answer (`matching.sizes`): why it
+/// isn't checked, the PDK's, or the multiple that it holds, from its source
+/// or by Ledare's estimate that the report names, which says what the rule
+/// holds, not what is left out, of no one's (`whose` None): a note.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Omitted {
     pub omission: Omission,
-    pub whose: Whose,
+    pub whose: Option<Whose>,
 }
 
 /// What the matching line says of the PDK's sources beside its rules
@@ -85,11 +90,11 @@ pub fn matching_left_out(answers: &Signoff, estimated: &[EstimatedFigure]) -> Ve
         .iter()
         .map(|omission| Omitted {
             omission: omission.clone(),
-            whose: Whose::PDK,
+            whose: Some(Whose::PDK),
         })
         .collect();
     let sizes = &answers.matching.sizes;
-    let omitted = |reason: String, whose: Whose| Omitted {
+    let omitted = |reason: String, whose: Option<Whose>| Omitted {
         omission: Omission {
             what: SIZES.to_string(),
             reason,
@@ -102,23 +107,20 @@ pub fn matching_left_out(answers: &Signoff, estimated: &[EstimatedFigure]) -> Ve
         Some(matched_sizes::Answer::Unchecked(unchecked)) => {
             found.push(omitted(
                 format!("isn't checked: {}", unchecked.reason),
-                Whose::PDK,
+                Some(Whose::PDK),
             ));
         }
         Some(matched_sizes::Answer::LeastMultiple(multiple)) => {
-            let (by, whose) = match estimated.iter().find(|e| e.field == "sizes") {
-                Some(e) => (format!("by {}", estimate(e)), Whose::LEDARE),
-                None => (
-                    format!("from {}", qualified(&sizes.source, sizes.guideline).0),
-                    Whose::PDK,
-                ),
+            let by = match estimated.iter().find(|e| e.field == "sizes") {
+                Some(e) => format!("by {}", estimate(e)),
+                None => format!("from {}", qualified(&sizes.source, sizes.guideline).0),
             };
             found.push(omitted(
                 format!(
                     "holds {} times each class's least L and W, {by}",
                     format_g(*multiple)
                 ),
-                whose,
+                None,
             ));
         }
         None => {}
@@ -233,25 +235,31 @@ fn waived(group: &MatchingGroup) -> Vec<Sentence> {
     found
 }
 
-/// What the PDK's sources say of the check, `<what> <reason>`, a sentence.
+/// What the PDK's sources say of the check, `<what> <reason>`, a sentence:
+/// what they leave out, with whose reason it is, or, of none's, what the
+/// rule holds, a note.
 fn left_sentence(omitted: &Omitted) -> Sentence {
     let omission = &omitted.omission;
-    sentence(
-        format!("{} {}", omission.what, omission.reason),
-        LeftOut {
-            what: vec![omission.what.clone()],
-            why: omission.reason.clone(),
-            whose: omitted.whose.into(),
-            ..LeftOut::default()
-        },
-    )
+    let words = format!("{} {}", omission.what, omission.reason);
+    match omitted.whose {
+        Some(whose) => sentence(
+            words,
+            LeftOut {
+                what: vec![omission.what.clone()],
+                why: omission.reason.clone(),
+                whose: whose.into(),
+                ..LeftOut::default()
+            },
+        ),
+        None => note(words),
+    }
 }
 
 /// A listed item, "M2/M1: dummies", as the report names its group's rule,
 /// "M1/M2: dummies": its group's name normalized as the test reads it
 /// (`matching_rules::normal_name`); None of one that isn't a group and a
 /// rule, or whose name `int` refuses a number of.
-fn normal_item(item: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn normal_item(item: &[u8]) -> Option<Vec<u8>> {
     let at = item.windows(2).rposition(|w| w == b": ")?;
     let mut group = normal_name(&item[..at], DEFAULT_MAX_DIGITS).ok()?;
     group.extend_from_slice(&item[at..]);
@@ -286,39 +294,57 @@ fn holds(quantity: &str, limit: f64, unchecked: &str) -> bool {
     unchecked.is_empty() && (quantity == SIZE_RULE || limit != 0.0)
 }
 
-/// Each group's rules as items, "M1/M2: dummies" each, with what the
-/// report measured of it, and each drawing's conductors over or under it;
-/// a group that isn't checked an item of its own, with why. A figure holds
-/// a rule as `holds` says; its ratio is to that figure, the non-minimum
-/// size's a least's; and whether it is over is its test's verdict, which
-/// holds some rules within a tolerance of their figures. An accepted rule
-/// has the entry's why and its bound, `bounds` by the entry's item with its
-/// group normalized (`normal_item`), looked up by the report's item as the
-/// report names it: the test accepts a rule only where the listed group,
-/// normalized, is the report's group as written (`mark_known`), so that
-/// the two are one name wherever a rule is accepted. matching.py names
-/// every group so (`matching_rules.group_name`).
-fn items(report: &MatchingReport, bounds: &Dict<Option<f64>>) -> Vec<Item> {
+/// What the block lists of the matching check, by an entry's item with its
+/// group normalized (`normal_item`): the entry's item as it lists it, and
+/// its bound.
+type Listings = Dict<(String, Option<f64>)>;
+
+/// Each group's rules as items, "M1/M2: dummies" each (`RULE`), with what
+/// the report measured of it, and each drawing's conductors over or under
+/// it (`CROSSING`); a group that isn't checked an item of its own, with why
+/// (`GROUP`). A figure holds a rule as `holds` says; its ratio is to that
+/// figure, the non-minimum size's a least's; and whether it falls short is
+/// its test's verdict, which holds some rules within a tolerance of their
+/// figures. An accepted rule, which the test marks (`mark_known`), is
+/// accepted by the entry that names it, with the entry's why and its bound,
+/// `listings` by the entry's item with its group normalized
+/// (`normal_item`), looked up by the report's item as the report names it,
+/// and the entry's own name where it differs (`accepted_as`): the test
+/// accepts a rule only where the listed group, normalized, is the report's
+/// group as written, so that the two are one name wherever a rule is
+/// accepted. matching.py names every group so
+/// (`matching_rules.group_name`). A drawing's crossing is accepted by its
+/// waiver of the group's keep-off, where the group has one of the drawing
+/// (`MatchingGroup.waivers`), and placed by the drawing, but the cell's
+/// own, which says nothing more.
+fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
     let mut found = Vec::new();
     for group in &report.groups {
         if !group.unchecked.is_empty() {
             found.push(Item {
                 item: group.name.clone(),
+                role: GROUP.to_string(),
                 unchecked: group.unchecked.clone(),
                 ..Item::default()
             });
+        }
+        let mut waivers: Dict<String> = Dict::new();
+        for waiver in &group.waivers {
+            waivers.set(waiver.drawing.as_bytes(), waiver.why.clone());
         }
         for rule in &group.rules {
             let item = format!("{}: {}", group.name, rule.rule);
             let held = holds(&rule.rule, rule.limit, &rule.inapplicable);
             let least = rule.rule == SIZE_RULE;
-            let at_most = if rule.known.is_empty() {
-                None
+            let accepted = !rule.known.is_empty();
+            let listing = if accepted {
+                listings.get(item.as_bytes()).cloned()
             } else {
-                bounds.get(item.as_bytes()).copied().flatten()
+                None
             };
             found.push(Item {
                 item: item.clone(),
+                role: RULE.to_string(),
                 quantity: rule.rule.clone(),
                 held,
                 value: rule.value,
@@ -328,28 +354,86 @@ fn items(report: &MatchingReport, bounds: &Dict<Option<f64>>) -> Vec<Item> {
                 least,
                 over: !rule.passed,
                 accepted: rule.known.clone(),
-                at_most,
+                accepted_by: if accepted {
+                    KNOWN_VIOLATION.to_string()
+                } else {
+                    String::new()
+                },
+                accepted_as: listing
+                    .as_ref()
+                    .map(|(listed, _)| listed.clone())
+                    .filter(|listed| *listed != item)
+                    .unwrap_or_default(),
+                at_most: listing.and_then(|(_, at_most)| at_most),
                 estimate: rule.estimate.clone(),
                 unchecked: rule.inapplicable.clone(),
                 detail: rule.detail.clone(),
                 ..Item::default()
             });
             for crossing in &rule.crossings {
+                let waiver = waivers.get(crossing.drawing.as_bytes());
                 found.push(Item {
                     item: item.clone(),
-                    quantity: CROSSING.to_string(),
+                    role: CROSSING.to_string(),
+                    quantity: rule.rule.clone(),
                     value: crossing.percent,
                     unit: "%".to_string(),
-                    places: vec![Place {
-                        cell: crossing.drawing.clone(),
-                        ..Place::default()
-                    }],
+                    accepted: waiver.cloned().unwrap_or_default(),
+                    accepted_by: waiver.map_or(String::new(), |_| WAIVER.to_string()),
+                    accepted_as: waiver.map_or(String::new(), |_| group.name.clone()),
+                    places: if crossing.drawing.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![Place {
+                            drawing: crossing.drawing.clone(),
+                            ..Place::default()
+                        }]
+                    },
                     ..Item::default()
                 });
             }
         }
     }
     found
+}
+
+/// The notes of the rules that `groups` fall short of as in their holders'
+/// cells by themselves (`Group.inner`), one of each holder in the order
+/// that its first group comes, "`X1:M1/M2` (dummies) falls short as in X1's
+/// cell by itself, which its block's own test checks", as table.py's
+/// `matching_line` words them: the line's words of them, and the gate's.
+/// The holder is the first instance of the group's path (X1 of
+/// "X1/X3:M1/M2").
+pub fn inner_notes(groups: &[Group]) -> Vec<String> {
+    let mut inner: Vec<(&str, Vec<String>)> = Vec::new();
+    for group in groups.iter().filter(|group| !group.inner.is_empty()) {
+        let name = group.name.as_str();
+        let path = name.split_once(':').map_or(name, |(path, _)| path);
+        let holder = path.split_once('/').map_or(path, |(first, _)| first);
+        let words = format!("{} ({})", code(name), and(&group.inner));
+        match inner.iter_mut().find(|(h, _)| *h == holder) {
+            Some((_, found)) => found.push(words),
+            None => inner.push((holder, vec![words])),
+        }
+    }
+    inner
+        .iter()
+        .map(|(holder, held)| {
+            let s = if held.len() == 1 { "s" } else { "" };
+            format!(
+                "{} fall{s} short as in {holder}'s cell by itself, which its block's own test checks",
+                and(held)
+            )
+        })
+        .collect()
+}
+
+/// The drawing whose conductors a crossing's item is of: its place's, ""
+/// of the cell's own, which has none.
+fn drawing_of(item: &Item) -> &str {
+    item.places
+        .first()
+        .map_or("", |place| place.drawing.as_str())
 }
 
 /// The str of a refusal's code points, as the judging crate gives it.
@@ -386,7 +470,7 @@ pub fn matching_line(
     let entries = listed.entries(CHECK);
     let mut report = report.clone();
     let mut taking: Vec<String> = Vec::new();
-    let mut bounds: Dict<Option<f64>> = Dict::new();
+    let mut listings: Listings = Dict::new();
     if report.error.is_empty() {
         let (problems, groups) = as_taken(&report, &taken);
         taking = problems.into_iter().map(text).collect();
@@ -400,11 +484,11 @@ pub fn matching_line(
         let rules = rules_of(&listed_rules, DEFAULT_MAX_DIGITS).map_err(text)?;
         let known = mark_known(&report, &rules, DEFAULT_MAX_DIGITS);
         apply_known(&mut report, &known).map_err(|raised| text(raised.words))?;
-        // Each entry's bound, by its item as the report names it, which
-        // `rules_of` has read every one of.
+        // Each entry's name and bound, by its item as the report names it,
+        // which `rules_of` has read every one of.
         for (item, entry) in &entries.items {
             if let Some(normal) = normal_item(item) {
-                bounds.set(&normal, entry.at_most);
+                listings.set(&normal, (text(item.clone()), entry.at_most));
             }
         }
     }
@@ -448,7 +532,7 @@ pub fn matching_line(
                 reason: format!("isn't checked: {}", why.words),
                 ..Omission::default()
             },
-            whose: Whose::BLOCK,
+            whose: Some(Whose::BLOCK),
         }));
     }
     let mut left: Vec<Sentence> = omissions.iter().map(left_sentence).collect();
@@ -466,6 +550,14 @@ pub fn matching_line(
             .map(|group| Group {
                 name: group.name.clone(),
                 level: group.level.clone(),
+                // Of a line that its test doesn't fail, as only those note
+                // them.
+                inner: group
+                    .rules
+                    .iter()
+                    .filter(|rule| problems.is_empty() && !rule.passed && rule.inner)
+                    .map(|rule| rule.rule.clone())
+                    .collect(),
                 ..Group::default()
             })
             .collect(),
@@ -490,7 +582,7 @@ pub fn matching_line(
             resting,
             rests_on: rests,
             checked_by: checked_by.clone().into(),
-            items: items(&report, &bounds),
+            items: items(&report, &listings),
             ..line("Matching", &by, sentences, rating)
         }
     };
@@ -511,32 +603,8 @@ pub fn matching_line(
         return Ok(found);
     }
     let mut parts = listing(CHECK, listed, &Default::default(), false)?;
-    let mut inner: Vec<(String, Vec<String>)> = Vec::new();
-    for group in &report.groups {
-        let rules: Vec<&str> = group
-            .rules
-            .iter()
-            .filter(|rule| !rule.passed && rule.inner)
-            .map(|rule| rule.rule.as_str())
-            .collect();
-        if !rules.is_empty() {
-            let name = group.name.as_str();
-            let path = name.split_once(':').map_or(name, |(path, _)| path);
-            let holder = path.split_once('/').map_or(path, |(first, _)| first);
-            let words = format!("{} ({})", code(name), and(&rules));
-            match inner.iter_mut().find(|(h, _)| h == holder) {
-                Some((_, found)) => found.push(words),
-                None => inner.push((holder.to_string(), vec![words])),
-            }
-        }
-    }
-    parts.extend(inner.iter().map(|(holder, held)| {
-        let s = if held.len() == 1 { "s" } else { "" };
-        note(format!(
-            "{} fall{s} short as in {holder}'s cell by itself, which its block's own test checks",
-            and(held)
-        ))
-    }));
+    let inner = inner_notes(&checked_by.groups);
+    parts.extend(inner.iter().cloned().map(note));
     parts.extend(
         report
             .groups
@@ -593,7 +661,8 @@ pub fn matching_line(
         && let Some(size) = left.iter_mut().find(|s| s.words.starts_with(SIZES))
     {
         // The size's own sentence names the estimate: it says that every
-        // group meets it, in place of a sentence of its own.
+        // group meets it, in place of a sentence of its own, what it leaves
+        // out too where it says that.
         let meets = "; every group that it holds meets it";
         size.words.push_str(meets);
         if let Some(Of::LeftOut(left_out)) = &mut size.of {
@@ -820,6 +889,31 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                 if !acceptance.items.iter().all(|item| group_named(&item.item)) {
                     found.push("its waiver is of no group that checked it".to_string());
                 }
+                // Each crossing of the drawing that it waives accepted by
+                // it, with its reason, of a group whose name no other group
+                // of the line's has, whose crossings the items tell apart by
+                // their order alone.
+                for accepted in acceptance
+                    .items
+                    .iter()
+                    .filter(|item| by.groups.iter().filter(|g| g.name == item.item).count() == 1)
+                {
+                    let rule = format!("{}: {NO_UNRELATED}", accepted.item);
+                    let wrong = line.items.iter().any(|item| {
+                        item.role == CROSSING
+                            && item.item == rule
+                            && drawing_of(item) == accepted.path
+                            && (item.accepted_by != WAIVER
+                                || item.accepted != acceptance.why
+                                || item.accepted_as != accepted.item)
+                    });
+                    if wrong {
+                        found.push(format!(
+                            "a crossing that its waiver of `{}` allows isn't accepted by it",
+                            accepted.item
+                        ));
+                    }
+                }
             }
             Some(Of::Acceptance(acceptance)) if acceptance.statement == KNOWN_VIOLATION => {
                 for accepted in &acceptance.items {
@@ -835,13 +929,20 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                         .items
                         .iter()
                         .filter(|item| {
-                            item.quantity != CROSSING
+                            item.role == RULE
                                 && item.item.as_bytes() == normal.as_slice()
-                                && !item.accepted.is_empty()
+                                && !item.accepted_by.is_empty()
                         })
                         .collect();
                     let alike = |item: &&Item| {
-                        item.accepted == acceptance.why
+                        let as_listed = if item.accepted_as.is_empty() {
+                            &item.item
+                        } else {
+                            &item.accepted_as
+                        };
+                        item.accepted_by == KNOWN_VIOLATION
+                            && *as_listed == accepted.item
+                            && item.accepted == acceptance.why
                             && item.at_most.map(f64::to_bits) == accepted.at_most.map(f64::to_bits)
                     };
                     if of.is_empty() || !of.iter().all(alike) {
@@ -899,12 +1000,93 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
     }
     if !fails {
         for item in &line.items {
-            if item.quantity != CROSSING
-                && !item.accepted.is_empty()
+            if item.role != CROSSING
+                && (!item.accepted_by.is_empty()
+                    || !item.accepted.is_empty()
+                    || item.at_most.is_some())
                 && !named.iter().any(|n| n.as_slice() == item.item.as_bytes())
             {
                 found.push(format!("its item `{}` is accepted by no entry", item.item));
             }
+        }
+    }
+    // Each rule that falls short, on a line that doesn't fail, as its test
+    // passes it: accepted by the block's entry, or a shortfall as in a
+    // placed block's cell by itself, which that block's own test checks, of
+    // its group's `inner`, and the line's notes of them, "`X1:M1/M2`
+    // (dummies) falls short as in X1's cell by itself, ...", are those that
+    // `inner_notes` words of the groups, one after another.
+    if fails && by.groups.iter().any(|group| !group.inner.is_empty()) {
+        found.push("its test fails it, but a group falls short as in its holder's cell".into());
+    }
+    if !fails {
+        let notes = inner_notes(&by.groups);
+        let noted = notes.is_empty()
+            || line.sentences.windows(notes.len()).any(|run| {
+                run.iter()
+                    .zip(&notes)
+                    .all(|(s, words)| s.words == *words && matches!(s.of, Some(Of::Note(_))))
+            });
+        if !noted {
+            found.push(
+                "its notes of shortfalls as in placed blocks' cells aren't its groups'".into(),
+            );
+        }
+        for group in &by.groups {
+            for rule in &group.inner {
+                let named = format!("{}: {rule}", group.name);
+                let over = line
+                    .items
+                    .iter()
+                    .any(|i| i.role == RULE && i.over && i.item == named && i.quantity == *rule);
+                if !over {
+                    found.push(format!(
+                        "its group `{}` falls short of {rule} as in its holder's cell, of no over rule",
+                        group.name
+                    ));
+                }
+            }
+        }
+        // And the test fails an entry of a rule that meets it.
+        for item in line.items.iter().filter(|i| i.role == RULE && !i.over) {
+            if !item.accepted_by.is_empty() {
+                found.push(format!(
+                    "its rule `{}` is accepted, but doesn't fall short",
+                    item.item
+                ));
+            }
+        }
+        for item in line.items.iter().filter(|i| i.role == RULE && i.over) {
+            let inner = by.groups.iter().any(|group| {
+                group.inner.iter().any(|rule| {
+                    *rule == item.quantity && format!("{}: {rule}", group.name) == item.item
+                })
+            });
+            if item.accepted_by.is_empty() && !inner {
+                found.push(format!(
+                    "its rule `{}` falls short, which its words neither accept nor name",
+                    item.item
+                ));
+            }
+        }
+    }
+    // Each crossing that a waiver accepts, the waiver of its drawing, of
+    // its group.
+    for item in line.items.iter().filter(|i| i.accepted_by == WAIVER) {
+        let waived = line.sentences.iter().any(|s| match &s.of {
+            Some(Of::Acceptance(a)) if a.statement == WAIVER => a.items.iter().any(|w| {
+                w.item == item.accepted_as
+                    && w.path == drawing_of(item)
+                    && a.why == item.accepted
+                    && item.item == format!("{}: {NO_UNRELATED}", w.item)
+            }),
+            _ => false,
+        });
+        if !waived {
+            found.push(format!(
+                "its crossing of `{}` is accepted by no waiver of its drawing",
+                item.item
+            ));
         }
     }
     found.extend(by_problems(line, &by));
@@ -959,7 +1141,7 @@ fn left_out_problems(
         found.push("what it leaves out isn't its words".to_string());
     }
     match whose {
-        Some(Whose::PDK | Whose::LEDARE) => {}
+        Some(Whose::PDK) => {}
         Some(Whose::BLOCK) => {
             let declines: Vec<String> = by
                 .estimates
@@ -1051,7 +1233,7 @@ fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
         let short = line
             .items
             .iter()
-            .any(|item| item.quantity != CROSSING && item.estimate == held.estimate && item.over);
+            .any(|item| item.role == RULE && item.estimate == held.estimate && item.over);
         if held.short != short {
             found.push(format!(
                 "its estimate {}'s shortfall isn't its items'",
@@ -1100,37 +1282,67 @@ fn item_problems(item: &Item, group_named: &dyn Fn(&str) -> bool) -> Vec<String>
             .and_then(|group| group.strip_suffix(": "))
             .is_some_and(group_named)
     };
-    if item.quantity == CROSSING {
-        let one_cell = matches!(item.places.as_slice(), [place]
-            if *place == Place { cell: place.cell.clone(), ..Place::default() });
-        let rest = item.held
-            || item.limit != 0.0
-            || item.ratio != 0.0
-            || item.least
-            || item.over
-            || !item.accepted.is_empty()
-            || item.at_most.is_some()
-            || !item.estimate.is_empty()
-            || !item.unchecked.is_empty()
-            || !item.detail.is_empty();
-        let ruled = at
-            .rsplit_once(": ")
-            .is_some_and(|(group, _)| group_named(group));
-        if !one_cell || rest || item.unit != "%" || !ruled {
-            found.push(format!("its crossing of `{at}` isn't a share of one cell"));
+    match item.role.as_str() {
+        CROSSING => {
+            // A share of one drawing's conductors, placed by the drawing,
+            // but the cell's own, which has no place; accepted only by a
+            // waiver.
+            let placed = match item.places.as_slice() {
+                [] => true,
+                [place] => {
+                    !place.drawing.is_empty()
+                        && *place
+                            == Place {
+                                drawing: place.drawing.clone(),
+                                ..Place::default()
+                            }
+                }
+                _ => false,
+            };
+            let rest = item.held
+                || item.limit != 0.0
+                || item.ratio != 0.0
+                || item.least
+                || item.over
+                || item.at_most.is_some()
+                || !item.estimate.is_empty()
+                || !item.unchecked.is_empty()
+                || !item.detail.is_empty()
+                || !(item.accepted_by.is_empty() || item.accepted_by == WAIVER);
+            if !placed
+                || rest
+                || item.unit != "%"
+                || item.quantity != NO_UNRELATED
+                || !rule_of(NO_UNRELATED)
+            {
+                found.push(format!(
+                    "its crossing of `{at}` isn't a share of one drawing"
+                ));
+            }
+            return found;
         }
-        return found;
+        GROUP => {
+            let bare = Item {
+                item: item.item.clone(),
+                role: GROUP.to_string(),
+                unchecked: item.unchecked.clone(),
+                ..Item::default()
+            };
+            if *item != bare || item.unchecked.is_empty() || !group_named(at) {
+                found.push(format!("its item `{at}` isn't a group not checked"));
+            }
+            return found;
+        }
+        RULE => {}
+        role => {
+            found.push(format!(
+                "its item `{at}` is of a role, {role:?}, that no matching item has"
+            ));
+            return found;
+        }
     }
-    if item.quantity.is_empty() {
-        let bare = Item {
-            item: item.item.clone(),
-            unchecked: item.unchecked.clone(),
-            ..Item::default()
-        };
-        if *item != bare || item.unchecked.is_empty() || !group_named(at) {
-            found.push(format!("its item `{at}` isn't a group not checked"));
-        }
-        return found;
+    if !(item.accepted_by.is_empty() || item.accepted_by == KNOWN_VIOLATION) {
+        found.push(format!("its rule `{at}` is accepted by what no entry is"));
     }
     if !rule_of(&item.quantity) {
         found.push(format!(
@@ -1150,8 +1362,10 @@ fn item_problems(item: &Item, group_named: &dyn Fn(&str) -> bool) -> Vec<String>
             "its item `{at}`'s figure isn't its value's and limit's"
         ));
     }
-    if item.at_most.is_some() && item.accepted.is_empty() {
-        found.push(format!("its item `{at}` has a bound but no entry"));
+    if item.accepted_by.is_empty() && (item.at_most.is_some() || !item.accepted.is_empty()) {
+        found.push(format!(
+            "its item `{at}` has a reason or a bound but no entry"
+        ));
     }
     found
 }

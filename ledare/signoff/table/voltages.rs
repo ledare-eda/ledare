@@ -37,7 +37,7 @@ use voltages_reading::{
 };
 use voltages_report_rust_proto::ledare::{VoltageFinding as Finding, VoltagesReport as Report};
 
-use crate::accepts::{absent, listing, opted_out};
+use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::estimates::{estimate, held, meeting, rests_on, taken as taken_of};
 use crate::heading::OWN_TRANSIENTS;
@@ -62,7 +62,8 @@ const READER: &str = "voltages";
 /// What the block states its forward-biased junctions with, as the
 /// acceptance of those that a finding bears out names it, and as what
 /// accepts such an item (`Item.accepted_by`): the schematic's
-/// `ForwardBiased` statements.
+/// `ForwardBiased` statements. An entry of the exceptions file accepts an
+/// item as every family's does (`KNOWN_VIOLATION`).
 pub const FORWARD_BIAS: &str = "forward_bias";
 
 /// What accepts an item that the block's own figure for its class's
@@ -186,16 +187,17 @@ fn quantities_of(findings: &[&Finding], classes: bool) -> (String, String) {
 /// Every finding of the row's report, an item each, in the report's order:
 /// the use's supply against each class, then the DC states', then the
 /// activities', each with its value, figure and ratio in volts, where it
-/// was worst, why the block accepts it (`accepted`) and what does where
-/// that isn't the entry of its own name (`accepted_by`): the block's
-/// statement of a forward-biased junction, `FORWARD_BIAS`, its own figure
-/// for the class's transients that it meets, `OWN_FIGURE`, or the entry of
-/// its exceptions file that the test marks it with, with its bound, where
-/// the row lists that entry (`listed`): the test marks every finding of an
-/// item that an entry accepts, as the split lists the entry on the rows of
-/// those that it covers over their figures alone, so that what accepts an
-/// item on a row is what the row lists; the estimate that holds it and why
-/// no figure does, and the device and the nodes that a view shows it by.
+/// was worst, what accepts it (`accepted_by`) and why (`accepted`): the
+/// block's statement of a forward-biased junction, `FORWARD_BIAS`, its own
+/// figure for the class's transients that it meets, `OWN_FIGURE`, or the
+/// entry of its exceptions file that the test marks it with,
+/// `KNOWN_VIOLATION`, with the entry's bound as the row lists it, and the
+/// entry's name where it isn't the item's own (`accepted_as`), where the
+/// row lists that entry (`listed`): the test marks every finding of an item
+/// that an entry accepts, as the split lists the entry on the rows of those
+/// that it covers over their figures alone, so that what accepts an item on
+/// a row is what the row lists; the estimate that holds it and why no
+/// figure does, and the device and the nodes that a view shows it by.
 fn items(report: &Report, listed: &Listed) -> Vec<Item> {
     let entries = listed.entries(CHECK);
     report
@@ -223,21 +225,30 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
                 }]
             };
             let met = f.transient_figure.as_option().filter(|t| t.met);
-            // Why the block accepts it, what accepts it where that isn't
-            // the entry of its own name, and the entry's bound.
-            let (accepted, accepted_by, at_most) = if !f.stated.is_empty() {
-                (f.stated.clone(), FORWARD_BIAS.to_string(), None)
+            // Why the block accepts it, what accepts it, the entry's name
+            // where it isn't the item's own, and the entry's bound.
+            let none = String::new;
+            let (accepted, accepted_by, accepted_as, at_most) = if !f.stated.is_empty() {
+                (f.stated.clone(), FORWARD_BIAS.to_string(), none(), None)
             } else if let Some(figure) = met {
-                (figure.why.clone(), OWN_FIGURE.to_string(), None)
-            } else if !f.known_by.is_empty() && entries.contains(f.known_by.as_bytes()) {
-                let by = if f.known_by == f.item {
-                    String::new()
+                (figure.why.clone(), OWN_FIGURE.to_string(), none(), None)
+            } else if let Some(entry) = (!f.known_by.is_empty())
+                .then(|| entries.get(f.known_by.as_bytes()))
+                .flatten()
+            {
+                let named = if f.known_by == f.item {
+                    none()
                 } else {
                     f.known_by.clone()
                 };
-                (f.known.clone(), by, Some(f.at_most))
+                (
+                    f.known.clone(),
+                    KNOWN_VIOLATION.to_string(),
+                    named,
+                    entry.at_most,
+                )
             } else {
-                (String::new(), String::new(), None)
+                (none(), none(), none(), None)
             };
             Item {
                 item: f.item.clone(),
@@ -253,6 +264,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
                 time_s: f.time_s,
                 accepted,
                 accepted_by,
+                accepted_as,
                 at_most,
                 estimate: f.estimate.clone(),
                 unchecked: f.unchecked.clone(),
@@ -1450,15 +1462,6 @@ pub fn inconsistent(line: &Line) -> Vec<String> {
     found
 }
 
-/// A bound as the check marks an item with it: the entry's, 0 of one that
-/// states none or states 0 (`or_zero`).
-fn marked_bound(at_most: Option<f64>) -> f64 {
-    match at_most {
-        Some(value) if value != 0.0 => value,
-        _ => 0.0,
-    }
-}
-
 /// Whether a line is composed of its findings, a row's that neither fails,
 /// nor opts out, nor has nothing at risk.
 fn composed(line: &Line) -> bool {
@@ -1475,9 +1478,10 @@ fn composed(line: &Line) -> bool {
 /// reason it hasn't, and over it only where held and above it; its worst,
 /// where the row is composed of its items, theirs as `worst_of_items`
 /// derives it, every field; each item that an entry of the block's accepts,
-/// its bound the entry's, to the bit, as the check marks it, and its reason
-/// the acceptance's; and each that a statement or the block's own figure
-/// accepts, with a reason and no bound.
+/// its own name's or another's (`accepted_as`), its bound the entry's, to
+/// the bit, as the row lists it, and its reason the acceptance's; and each
+/// that a statement or the block's own figure accepts, with a reason and no
+/// bound.
 fn items_problems(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
     if line.items.iter().any(|i| i.least || i.unit != VOLTS) {
@@ -1534,15 +1538,14 @@ fn items_problems(line: &Line) -> Vec<String> {
         };
         let statement = acceptance.statement.as_str();
         for entry in &acceptance.items {
-            // The items that it accepts: of a statement, its junction's, by
-            // it; of an entry, those of another name by it, and its own
-            // name's, by none.
+            // The items that it accepts: of a statement, its junction's; of
+            // an entry, its own name's and those of another name that name
+            // it (`accepted_as`).
             let (why, bound) = if statement == FORWARD_BIAS {
                 stated.insert(&entry.item);
                 (entry.why.as_str(), None)
-            } else if statement == crate::accepts::KNOWN_VIOLATION {
-                let bound = marked_bound(entry.at_most).to_bits();
-                (acceptance.why.as_str(), Some(bound))
+            } else if statement == KNOWN_VIOLATION {
+                (acceptance.why.as_str(), entry.at_most.map(f64::to_bits))
             } else {
                 continue;
             };
@@ -1550,8 +1553,9 @@ fn items_problems(line: &Line) -> Vec<String> {
                 if statement == FORWARD_BIAS {
                     i.accepted_by == FORWARD_BIAS && i.item == entry.item
                 } else {
-                    i.accepted_by == entry.item
-                        || (i.accepted_by.is_empty() && i.at_most.is_some() && i.item == entry.item)
+                    i.accepted_by == KNOWN_VIOLATION
+                        && (i.accepted_as == entry.item
+                            || i.accepted_as.is_empty() && i.item == entry.item)
                 }
             });
             if marked
@@ -1580,20 +1584,20 @@ fn items_problems(line: &Line) -> Vec<String> {
             .sentences
             .iter()
             .filter_map(|s| match &s.of {
-                Some(Says::Acceptance(a)) if a.statement == crate::accepts::KNOWN_VIOLATION => {
-                    Some(a)
-                }
+                Some(Says::Acceptance(a)) if a.statement == KNOWN_VIOLATION => Some(a),
                 _ => None,
             })
             .flat_map(|a| a.items.iter().map(|i| i.item.as_str()))
             .collect();
         for i in &line.items {
-            let by = i.accepted_by.as_str();
-            let entry = by != FORWARD_BIAS && by != OWN_FIGURE;
-            if !entry || (by.is_empty() && i.at_most.is_none()) {
+            if i.accepted_by != KNOWN_VIOLATION {
                 continue;
             }
-            let name = if by.is_empty() { i.item.as_str() } else { by };
+            let name = if i.accepted_as.is_empty() {
+                i.item.as_str()
+            } else {
+                i.accepted_as.as_str()
+            };
             if !entries.contains(name) {
                 found.push(format!(
                     "an item's bound is no entry's of the row, `{}`'s",
@@ -1611,18 +1615,19 @@ fn items_problems(line: &Line) -> Vec<String> {
     if composed(line) && accepted != stated {
         found.push("its stated junctions' items aren't their acceptance's".to_string());
     }
-    // Each kind's shape: a reason only where something accepts it, the
+    // Each kind's shape: accepted by an entry, a statement or the block's
+    // own figure alone; a reason only where something accepts it, the
     // source's, which may be empty, as a report may carry one though the
-    // listings and the circuit's validation refuse it; a bound of an
-    // entry's alone; and an item that meets the block's own figure no
-    // longer over it.
+    // listings and the circuit's validation refuse it; a bound and another
+    // name of an entry's alone, that name another item's; and an item that
+    // meets the block's own figure no longer over it.
     if line.items.iter().any(|i| {
         let by = i.accepted_by.as_str();
-        let entry = by != FORWARD_BIAS && by != OWN_FIGURE;
-        let accepted = !by.is_empty() || i.at_most.is_some();
-        (!accepted && !i.accepted.is_empty())
-            || (entry && !by.is_empty() && i.at_most.is_none())
-            || (!entry && i.at_most.is_some())
+        let entry = by == KNOWN_VIOLATION;
+        !["", KNOWN_VIOLATION, FORWARD_BIAS, OWN_FIGURE].contains(&by)
+            || (by.is_empty() && !i.accepted.is_empty())
+            || (!entry && (i.at_most.is_some() || !i.accepted_as.is_empty()))
+            || (!i.accepted_as.is_empty() && i.accepted_as == i.item)
             || (by == OWN_FIGURE && i.over)
     }) {
         found.push("an item's acceptance isn't of its kind".to_string());

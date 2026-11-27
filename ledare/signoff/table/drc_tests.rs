@@ -262,3 +262,274 @@ fn a_deck_of_no_known_tool() {
     };
     assert_eq!(deck_words(&deck_of(&deck)), "The deck `x.drc`");
 }
+
+/// What the items' contract finds of `line`: the gate's block of the
+/// family and every family's contract (gate.rs).
+fn contract(line: &Line) -> Vec<String> {
+    let mut found = crate::gate::contract_of(line);
+    found.extend(crate::gate::drc_family_problems(line));
+    found
+}
+
+/// The items' contract, from a known report: every failing rule over, by
+/// its role on a deck hazard's line; an antenna violation accepted by its
+/// plane's rule's entry, which names it by the rule (`accepted_as`), at
+/// the instance that holds its gate, none of the top cell's; and each
+/// mutation of the structure, the words left alone, refused.
+#[test]
+fn the_items_contract() {
+    let mut failing = report(vec![rule("M1.1", "width", 2)]);
+    failing.violations += 3;
+    let plane = &mut failing.decks[1].rules[0];
+    plane.violations = 3;
+    plane.description = "Antenna violation detected at plane poly".into();
+    failing.decks[1].violations = 3;
+    let violation = |cell: &str| AntennaViolation {
+        cell: cell.into(),
+        plane: "poly".into(),
+        ratio: 450.0,
+        limit: 200.0,
+        figure: 2.25,
+        gate: cell_rust_proto::ledare::Rect {
+            x0: 1,
+            y0: 2,
+            x1: 3,
+            y1: 4,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    failing.decks[1].antennas = vec![violation("toy"), violation("X1")];
+    let (drc, antenna) = lines_of(
+        &failing,
+        &["drc|M1.1||narrow", "antenna|.poly.1|4|a long gate net"],
+    );
+    let shown: Vec<(&str, &str, bool, &str, &str, &str)> = drc
+        .items
+        .iter()
+        .chain(&antenna.items)
+        .map(|i| {
+            (
+                i.item.as_str(),
+                i.role.as_str(),
+                i.over,
+                i.accepted_by.as_str(),
+                i.accepted_as.as_str(),
+                i.accepted.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("M1.1", "", true, KNOWN_VIOLATION, "", "narrow"),
+            (
+                ".poly.1",
+                RULE,
+                true,
+                KNOWN_VIOLATION,
+                "",
+                "a long gate net"
+            ),
+            (
+                "toy",
+                crate::drc::ANTENNA,
+                true,
+                KNOWN_VIOLATION,
+                ".poly.1",
+                "a long gate net"
+            ),
+            (
+                "X1",
+                crate::drc::ANTENNA,
+                true,
+                KNOWN_VIOLATION,
+                ".poly.1",
+                "a long gate net"
+            ),
+        ]
+    );
+    assert!(antenna.items[1..].iter().all(|i| i.at_most == Some(4.0)));
+    let cells: Vec<Vec<&str>> = antenna.items[1..]
+        .iter()
+        .map(|i| i.places.iter().map(|p| p.cell.as_str()).collect())
+        .collect();
+    assert_eq!(cells, [vec!["", ""], vec!["X1", "X1"]]);
+    assert!(
+        antenna.items[1..]
+            .iter()
+            .flat_map(|i| &i.places)
+            .all(|p| p.frame.is_empty())
+    );
+    for line in [&drc, &antenna] {
+        assert_eq!(contract(line), Vec::<String>::new(), "{}", line.check);
+    }
+    type Change = fn(&mut Line);
+    let changes: [(&str, Change); 8] = [
+        (
+            "its item `toy` carries what accepts it, but nothing accepts it",
+            |l| l.items[1].accepted_by.clear(),
+        ),
+        // Accepted as its rule, by that rule's entry: its reason and bound
+        // the rule's, which the gate compares, not the rule's words.
+        (
+            "its item `toy` is named \".poly.1\" by what accepts it, which its family names no \
+             item so",
+            |l| l.items[1].accepted = "another reason".into(),
+        ),
+        (
+            "its item `toy` is named \".poly.1\" by what accepts it, which its family names no \
+             item so",
+            |l| l.items[1].at_most = Some(5.0),
+        ),
+        (
+            "its item `toy` is named \"toy\" by what accepts it, which its family names no item so",
+            |l| l.items[1].accepted_as = "toy".into(),
+        ),
+        (
+            "its item `.poly.1` isn't of its line's kinds, or accepted so",
+            |l| l.items[0].over = false,
+        ),
+        (
+            "its item `toy` isn't of its line's kinds, or accepted so",
+            |l| l.items[1].role = RULE.into(),
+        ),
+        (
+            "its item `.poly.1` isn't of its line's kinds, or accepted so",
+            |l| l.items[0].accepted_as = "M1.1".into(),
+        ),
+        ("its item `toy` has an empty place", |l| {
+            l.items[1].places[1] = Place::default()
+        }),
+    ];
+    for (problem, change) in changes {
+        let mut changed = antenna.clone();
+        change(&mut changed);
+        assert_eq!(changed.result, antenna.result);
+        let found = contract(&changed);
+        assert!(found.iter().any(|p| p == problem), "{problem}: {found:?}");
+    }
+    // A rule that LVS finds unlike falls short.
+    let lvs = crate::lines::lvs_line(&lvs_report_rust_proto::ledare::LvsReport {
+        unlike_sizes: vec!["M1 W".into()],
+        ..Default::default()
+    });
+    assert!(lvs.items.iter().all(|i| i.over));
+    let mut within = lvs.clone();
+    within.items[0].over = false;
+    assert_eq!(
+        crate::gate::drc_family_problems(&within),
+        ["its item `M1 W` isn't of its line's kinds, or accepted so"]
+    );
+}
+
+/// Every rule of the items' contract that DRC's and a deck hazard's lines
+/// meet, on edge inputs (the re-check of C1's fixes): rule names that
+/// begin one another ("M1.1", "M1.10") and an empty one, which names a
+/// rule by its description; antenna violations of the top cell, of an
+/// instance, of none, and one again; entries of an empty reason and of
+/// bounds of NaN, -0, 0 and infinity. Each composed line passes the whole
+/// gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    for bound in ["nan", "-0", "0", "inf", ""] {
+        let mut failing = report(vec![
+            rule("M1.1", "width", 1),
+            rule("M1.10", "space", 2),
+            rule("", "a rule of no name", 1),
+        ]);
+        failing.violations += 3;
+        let plane = &mut failing.decks[1].rules[0];
+        plane.violations = 3;
+        plane.description = "Antenna violation detected at plane poly".into();
+        failing.decks[1].violations = 3;
+        let violation = |cell: &str| AntennaViolation {
+            cell: cell.into(),
+            plane: "poly".into(),
+            ratio: f64::NAN,
+            limit: -0.0,
+            figure: f64::INFINITY,
+            ..Default::default()
+        };
+        failing.decks[1].antennas = vec![
+            violation("toy"),
+            violation("X1"),
+            violation(""),
+            violation("toy"),
+        ];
+        let known = [
+            format!("drc|M1.1|{bound}|"),
+            format!("drc|M1.10|{bound}|why"),
+            format!("drc|a rule of no name|{bound}|why"),
+            format!("antenna|.poly.1|{bound}|"),
+        ];
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        let (drc, antenna) = lines_of(&failing, &known);
+        for line in [&drc, &antenna] {
+            assert_eq!(
+                crate::gate::consistent_line(line),
+                Vec::<String>::new(),
+                "{bound}: {}",
+                line.result
+            );
+        }
+    }
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): rules named so, described so and of a name that begins with one; antenna violations of cells and planes named so; entries of them of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let mut failing = report(vec![
+                rule(name, why, 1),
+                rule(&format!("{name}.1"), "space", 2),
+                rule("M1.1", name, 1),
+            ]);
+            failing.violations += 2;
+            let plane = &mut failing.decks[1].rules[0];
+            plane.violations = 2;
+            plane.description = format!("Antenna violation detected at plane {name}");
+            failing.decks[1].violations = 2;
+            failing.decks[1].antennas = [name, "X11", "toy"]
+                .iter()
+                .map(|cell| AntennaViolation {
+                    cell: (*cell).into(),
+                    plane: name.into(),
+                    ratio: 2.0,
+                    limit: 1.0,
+                    figure: 2.0,
+                    ..Default::default()
+                })
+                .collect();
+            for known in [
+                vec![
+                    format!("drc|{name}|1|{why}"),
+                    format!("antenna|.poly.1||{why}"),
+                ],
+                vec![
+                    format!("drc|{name}|1|{why}"),
+                    format!("drc|{name}.1||{why}"),
+                    format!("drc|M1.1||{name}"),
+                    format!("antenna|.poly.1||{why}"),
+                ],
+            ] {
+                let known: Vec<&str> = known.iter().map(String::as_str).collect();
+                let (drc, antenna) = lines_of(&failing, &known);
+                holds(&drc, &format!("drc {name:?} {why:?}"));
+                holds(&antenna, &format!("antenna {name:?} {why:?}"));
+            }
+        }
+    }
+}

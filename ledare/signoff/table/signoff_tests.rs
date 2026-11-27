@@ -1483,3 +1483,298 @@ fn an_estimate_s_structure_is_its_words() {
         held_of(l).taken = held_estimate::Taken::AS_LEDARES.into()
     });
 }
+
+/// The items' contract of a sign-off hazard's line, from a known report:
+/// each item a finding or a statement (`role`); a statement a shortfall
+/// that the block states and accepts by it (`accepted_by`), but a matched
+/// cuts' statement that waives no cut, which accepts nothing, and which
+/// fails the line; a matched
+/// cuts' statement named by its cell, "the block" of the block's own,
+/// which the acceptance names it by too; a finding accepted by the entry
+/// that names it. Each mutation of the structure, the words left alone, is
+/// refused.
+#[test]
+fn the_items_contract() {
+    let mut found = report("sky130A", &["matched_cuts"]);
+    found.stated_matched_cuts = vec![
+        StatedMatchedCuts {
+            devices: vec!["M1".into(), "M2".into()],
+            cuts: 12,
+            why: "a test's".into(),
+            ..StatedMatchedCuts::default()
+        },
+        StatedMatchedCuts {
+            path: "X1".into(),
+            devices: vec!["X1:M1".into()],
+            cuts: 4,
+            why: "a child's".into(),
+            ..StatedMatchedCuts::default()
+        },
+    ];
+    found.findings.push(SignoffFinding {
+        ratio: 1.2,
+        ..finding("matched_cuts", "M3: mcon", 0.1, 0.12, "um")
+    });
+    let known = listed(&["matched_cuts|M3: mcon||thin"], false, Taken::default());
+    let line = line_of("sky130A", "matched_cuts", &found, &known);
+    let shown: Vec<(&str, &str, bool, &str, &str)> = line
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.item.as_str(),
+                i.role.as_str(),
+                i.over,
+                i.accepted_by.as_str(),
+                i.accepted.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("M3: mcon", FINDING, true, KNOWN_VIOLATION, "thin"),
+            (
+                "the block",
+                STATEMENT,
+                true,
+                NO_MATCHED_ENCLOSURES,
+                "a test's"
+            ),
+            ("X1", STATEMENT, true, NO_MATCHED_ENCLOSURES, "a child's"),
+        ]
+    );
+    assert_eq!(line.items[2].places[0].cell, "X1");
+    let acceptance = line
+        .sentences
+        .iter()
+        .find_map(|s| match &s.of {
+            Some(Says::Acceptance(a)) if a.statement == NO_MATCHED_ENCLOSURES => Some(a),
+            _ => None,
+        })
+        .expect("the statement's acceptance");
+    assert_eq!(acceptance.items[0].item, "the block");
+    assert_eq!(problems(&line), Vec::<String>::new());
+    assert_eq!(crate::gate::contract_of(&line), Vec::<String>::new());
+    caught(
+        &line,
+        "a statement's item isn't the shortfall that it accepts",
+        |l| l.items[1].over = false,
+    );
+    caught(
+        &line,
+        "a statement's item isn't the shortfall that it accepts",
+        |l| l.items[2].accepted_by.clear(),
+    );
+    caught(&line, "a statement's place isn't its statement's", |l| {
+        l.items[1].item = String::new()
+    });
+    caught(
+        &line,
+        "an item's role isn't a finding's or a statement's",
+        |l| l.items[0].role = STATEMENT.into(),
+    );
+    caught(
+        &line,
+        "an item is accepted by what its line doesn't state",
+        |l| l.items[0].accepted_by = "redundant_cuts".into(),
+    );
+    caught(
+        &line,
+        "an accepted item doesn't carry its acceptance's reason and bound",
+        |l| l.items[0].accepted_by.clear(),
+    );
+    // A statement that waives no cut, which fails the line, falls short of
+    // nothing and is accepted by nothing.
+    found.stated_matched_cuts[1].cuts = 0;
+    let none = line_of("sky130A", "matched_cuts", &found, &known);
+    assert!(none.result.starts_with("Fails: "), "{}", none.result);
+    let item = &none.items[2];
+    assert_eq!(
+        (item.over, item.accepted_by.as_str(), item.accepted.as_str()),
+        (false, "", "")
+    );
+    assert_eq!(problems(&none), Vec::<String>::new());
+    // Single cuts: each statement accepted by its statement, over.
+    let cuts = single_cuts(vec![cut("vdd: via2", 2, "room", &[])]);
+    let cuts = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &cuts,
+        &listed(&[], false, Taken::default()),
+    );
+    let item = &cuts.items[0];
+    assert_eq!(
+        (
+            item.role.as_str(),
+            item.over,
+            item.accepted_by.as_str(),
+            item.accepted.as_str()
+        ),
+        (STATEMENT, true, "redundant_cuts", "room")
+    );
+    assert_eq!(crate::gate::contract_of(&cuts), Vec::<String>::new());
+    caught(
+        &cuts,
+        "a statement's item isn't the shortfall that it accepts",
+        |l| l.items[0].accepted_by.clear(),
+    );
+}
+
+/// Every rule of the items' contract that a sign-off hazard's line meets,
+/// on edge inputs (the re-check of C1's fixes): findings whose value,
+/// figure and ratio are NaN, -0, 0 or an infinity, of names that begin one
+/// another and of an empty name, one again; matched cuts' statements of the
+/// block's own, of "X1" and of "X1/X3", one again, of an empty reason;
+/// single cuts' statements listed at bounds of NaN, -0, 0 and infinity.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    for special in [f64::NAN, -0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut found = report("sky130A", &["matched_cuts"]);
+        for item in ["M1: mcon", "M1: mcon1", "", "M1: mcon"] {
+            found.findings.push(SignoffFinding {
+                ratio: special,
+                ..finding("matched_cuts", item, special, 0.12, "um")
+            });
+        }
+        found
+            .findings
+            .push(finding("matched_cuts", "M2: mcon", 0.1, special, "um"));
+        for (path, why) in [("", ""), ("X1", "room"), ("X1/X3", "room"), ("X1", "room")] {
+            found.stated_matched_cuts.push(StatedMatchedCuts {
+                path: path.into(),
+                devices: vec![format!("{path}M1")],
+                cuts: 2,
+                why: why.into(),
+                ..StatedMatchedCuts::default()
+            });
+        }
+        // Listed whole, so that the line doesn't fail, and not.
+        for known in [
+            vec!["matched_cuts|M1: mcon||thin", "matched_cuts|M1: mcon1|nan|"],
+            vec![
+                "matched_cuts|M1: mcon||thin",
+                "matched_cuts|M1: mcon1|nan|",
+                "matched_cuts||-0|empty",
+                "matched_cuts|M2: mcon|inf|wide",
+            ],
+        ] {
+            let known = listed(&known, false, Taken::default());
+            let line = line_of("sky130A", "matched_cuts", &found, &known);
+            holds(&line, &format!("{special}"));
+        }
+    }
+    for bound in ["nan", "-0", "0", "inf"] {
+        let found = single_cuts(vec![
+            cut("vdd: via2", 2, "room", &[]),
+            cut("vdd: via", 1, "", &[]),
+        ]);
+        let known = [
+            format!("redundant_cuts|vdd: via2|{bound}|room"),
+            format!("redundant_cuts|vdd: via|{bound}|"),
+        ];
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        for diagram in [false, true] {
+            let line = line_of(
+                "gf180mcuD",
+                "redundant_cuts",
+                &found,
+                &listed(&known, diagram, Taken::default()),
+            );
+            holds(&line, &format!("{bound} {diagram}"));
+        }
+    }
+}
+
+/// A finding that passes against a figure of NaN, its worst "Worst 0.50 of
+/// nan µm" (the third re-check of C1): the worst made again of the items
+/// is its line's, compared by bytes, which a comparison by PartialEq of a
+/// figure of NaN refuses.
+#[test]
+fn a_worst_of_a_figure_of_nan() {
+    let mut found = report("sky130A", &["matched_cuts"]);
+    found.findings.push(SignoffFinding {
+        ratio: 0.5,
+        ..finding("matched_cuts", "M1: mcon", 0.06, f64::NAN, "um")
+    });
+    let line = line_of(
+        "sky130A",
+        "matched_cuts",
+        &found,
+        &listed(&[], false, Taken::default()),
+    );
+    assert!(
+        line.result.contains("Worst 0.50 of nan µm"),
+        "{}",
+        line.result
+    );
+    assert_eq!(problems(&line), Vec::<String>::new());
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): findings named so and of a name that begins with one; matched cuts' statements of paths so, of such reasons; single cuts named so, listed of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let mut found = report("sky130A", &["matched_cuts"]);
+            for item in [name, &format!("{name}1"), "X11", name] {
+                found
+                    .findings
+                    .push(finding("matched_cuts", item, 0.06, 0.12, "um"));
+            }
+            for path in [name, "X11", ""] {
+                found.stated_matched_cuts.push(StatedMatchedCuts {
+                    path: path.into(),
+                    devices: vec![format!("{path}M1")],
+                    cuts: 2,
+                    why: why.into(),
+                    ..StatedMatchedCuts::default()
+                });
+            }
+            for known in [
+                Vec::new(),
+                vec![
+                    format!("matched_cuts|{name}||{why}"),
+                    format!("matched_cuts|X11||{name}"),
+                ],
+            ] {
+                let known: Vec<&str> = known.iter().map(String::as_str).collect();
+                let known = listed(&known, false, Taken::default());
+                let line = line_of("sky130A", "matched_cuts", &found, &known);
+                holds(&line, &format!("matched {name:?} {why:?}"));
+            }
+            let cuts = single_cuts(vec![cut(name, 2, why, &[]), cut("X11", 1, name, &[])]);
+            let known = [format!("redundant_cuts|{name}||{why}")];
+            let known: Vec<&str> = known.iter().map(String::as_str).collect();
+            for diagram in [false, true] {
+                let line = line_of(
+                    "gf180mcuD",
+                    "redundant_cuts",
+                    &cuts,
+                    &listed(&known, diagram, Taken::default()),
+                );
+                holds(&line, &format!("single {name:?} {why:?} {diagram}"));
+            }
+        }
+    }
+}

@@ -1110,6 +1110,90 @@ fn a_bounded_listing() {
         "`spread: ratio_3sigma` falls short before layout. `spread: ratio_3sigma` falls short \
          after layout, which its exceptions file accepts: a wide spread"
     );
+    // The items' contract (review of C1, finding 3): the shortfall after
+    // layout accepted by the exceptions file's entry, with its listed bound,
+    // its sentence the entry's acceptance, words unchanged; the one before by
+    // nothing; and a mutation of either, its words left alone, refused by
+    // the whole gate.
+    let after = &size.items[1];
+    assert_eq!(after.at_most, Some(1.5));
+    let acceptance = size
+        .sentences
+        .iter()
+        .find_map(|s| match &s.of {
+            Some(signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Acceptance(a)) => {
+                Some((s.words.as_str(), a))
+            }
+            _ => None,
+        })
+        .expect("the entry's acceptance");
+    assert_eq!(
+        (
+            acceptance.0,
+            acceptance.1.statement.as_str(),
+            acceptance.1.why.as_str(),
+            acceptance.1.items[0].item.as_str(),
+            acceptance.1.items[0].at_most
+        ),
+        (
+            "`spread: ratio_3sigma` falls short after layout, which its exceptions file accepts: \
+             a wide spread",
+            KNOWN_VIOLATION,
+            "a wide spread",
+            "spread: ratio_3sigma",
+            Some(1.5)
+        )
+    );
+    assert_eq!(crate::gate::consistent_line(size), Vec::<String>::new());
+    let accepted: Vec<(&str, bool, &str, &str)> = size
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.state.as_str(),
+                i.over,
+                i.accepted_by.as_str(),
+                i.accepted.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        accepted,
+        [
+            (BEFORE, true, "", ""),
+            (AFTER, true, KNOWN_VIOLATION, "a wide spread")
+        ]
+    );
+    fails_each(
+        size,
+        &[
+            (
+                "unaccepted",
+                "carries what accepts it, but nothing accepts it",
+                &|l| l.items[1].accepted_by.clear(),
+            ),
+            (
+                "accepted before layout",
+                "not after layout by an entry",
+                &|l| l.items[0].accepted_by = KNOWN_VIOLATION.into(),
+            ),
+            ("its bound lost", "no acceptance of it names it so", &|l| {
+                l.items[1].at_most = None
+            }),
+            (
+                "its acceptance a note",
+                "isn't an acceptance of the shortfall",
+                &|l| {
+                    let at = l
+                        .sentences
+                        .iter()
+                        .position(|s| s.words.contains("which its exceptions file accepts"))
+                        .expect("the shortfall");
+                    l.sentences[at].of = crate::words::note("").of;
+                },
+            ),
+        ],
+    );
 }
 
 /// What the gate finds of one line.
@@ -1316,5 +1400,111 @@ fn the_gate_holds_each_field() {
     for (_, line) in &none {
         assert!(line.items.is_empty());
         assert_eq!(gate_of(line), Vec::<String>::new());
+    }
+}
+
+/// A shortfall that the exceptions file accepts at a bound of NaN, of 0, of
+/// -0 or of infinity (review of C1's fixes, finding 3): the bound on the
+/// item and on the acceptance the same double to the bit, which the whole
+/// gate holds, as table.py renders each.
+#[test]
+fn a_bound_of_every_double() {
+    for bound in ["nan", "0", "-0", "inf"] {
+        let found = lines_of(
+            &estimated(),
+            &reports(Held {
+                spread: 0.03,
+                ..Held::default()
+            }),
+            &listed(
+                &[format!("postlayout|spread: ratio_3sigma|{bound}|a wide spread").as_str()],
+                &[],
+                &[],
+            ),
+            true,
+        );
+        let size = of(&found, "Resistor size");
+        let at_most = size.items[1].at_most.expect("a bound");
+        assert_eq!(
+            at_most.to_bits(),
+            bound.parse::<f64>().expect("a double").to_bits(),
+            "{bound}"
+        );
+        assert_eq!(
+            crate::gate::consistent_line(size),
+            Vec::<String>::new(),
+            "{bound}"
+        );
+    }
+}
+
+/// The spec-held items' contract on names that begin one another, an
+/// entry of an empty reason, and an expectation listed twice under names
+/// that read alike (the re-check of C1's fixes): each composed line passes
+/// the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    for known in [
+        vec!["postlayout|spread: ratio_3sigma|1.5|"],
+        vec![
+            "postlayout|spread: ratio_3sigma||a",
+            "postlayout|spread: ratio_3sigma1||b",
+        ],
+    ] {
+        let found = lines_of(
+            &estimated(),
+            &reports(Held {
+                spread: 0.03,
+                ..Held::default()
+            }),
+            &listed(&known, &[], &[]),
+            true,
+        );
+        for (_, line) in &found {
+            assert_eq!(
+                crate::gate::consistent_line(line),
+                Vec::<String>::new(),
+                "{}",
+                line.result
+            );
+        }
+    }
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): a measurement labelled so and one labelled with a name that begins with it, falling short; entries of them of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let entries = [
+                format!("postlayout|spread: {name}||{why}"),
+                format!("postlayout|spread: {name}1||{name}"),
+            ];
+            for known in [Vec::new(), entries.iter().map(String::as_str).collect()] {
+                let found = lines_of(
+                    &estimated(),
+                    &reports(Held {
+                        spread: 0.03,
+                        label: name,
+                        ..Held::default()
+                    }),
+                    &listed(&known, &[], &[]),
+                    true,
+                );
+                for (_, line) in &found {
+                    holds(line, &format!("{name:?} {why:?}"));
+                }
+            }
+        }
     }
 }

@@ -25,7 +25,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Item, Line, Place, Rating, Sentence, sentence::Of as Says,
 };
 
-use crate::accepts::{absent, listing, opted_out};
+use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::inputs::Listed;
 use crate::pool_shared::{
@@ -87,6 +87,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
                 condition: f.condition.clone(),
                 time_s: f.time_s,
                 accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
                 at_most: entry.and_then(|e| e.at_most),
                 places: places(f),
                 detail: counted(f),

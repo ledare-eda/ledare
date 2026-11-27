@@ -335,7 +335,7 @@ fn each_item_is_its_net() {
             0.2,
             0.36,
             1.8,
-            "µm",
+            "um",
             true,
             true,
             "midway",
@@ -368,7 +368,7 @@ fn each_item_is_its_net() {
     let item = &current.items[0];
     assert_eq!(
         (item.held, item.value, item.unit.as_str(), item.least),
-        (true, 0.5, "mA per µm", false)
+        (true, 0.5, "mA per um", false)
     );
 }
 
@@ -452,8 +452,9 @@ fn a_lines_structure_is_its_words() {
     caught(&narrow, "an item isn't a net's", |l| {
         l.items[0].held = false
     });
+    // The words' unit isn't the report's, which the structure keeps.
     caught(&narrow, "an item isn't a net's", |l| {
-        l.items[0].unit = "um".into()
+        l.items[0].unit = "µm".into()
     });
     caught(&narrow, "an item's place isn't its net's", |l| {
         l.items[0].places[0].nets = vec!["vss".into()];

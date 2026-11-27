@@ -196,7 +196,9 @@ message Sentence {
     Worst worst = 3;
     // "Accepts ...: <why>" (`_accepts`, `_stated`, `_stated_enclosures`,
     // `_g13_line`, `_rows_line`, `_package_guidelines`, `_waived`'s waivers,
-    // the voltages' accepted statements).
+    // the voltages' accepted statements, G13's recorded outcomes, the end
+    // pads' measured blockers, a spec-held shortfall that the exceptions
+    // file accepts).
     Acceptance acceptance = 4;
     // "Listing them marks the block unfinished: ..." (`_unfinished`), and the
     // spec's "Leaving them out marks the block unfinished: ...".
@@ -213,7 +215,7 @@ message Sentence {
     // Any other sentence, words alone: a lead ("No violations", "Every rule
     // met", "None falls short", "No diode"), and the families' own sentences
     // (matching's inner shortfalls, the voltages' transients, the spec's
-    // chosen mismatches and stresses, the end pads' blockers, ...).
+    // chosen mismatches and stresses, the end pads' unrecorded blockers, ...).
     Note note = 8;
   }
 }
@@ -236,8 +238,13 @@ message Worst {
   // The figure in words, without "at least ": "6 µm", "3.63 V", "its
   // limit", "their figures", "its figure, 0.5 of its class's most V_DS".
   string figure_words = 4;
-  // Where one figure holds every item at it, its value and unit; 0 and ""
-  // where the words say "their figures" or "its limit".
+  // Where one figure holds every item at it, its value and unit, the unit
+  // in its items' form (`Item.unit`), the report's; 0 and "" where the
+  // words say "their figures" or "its limit". Where the figure isn't of the
+  // items' unit, its own, as its estimate states it: the hot carriers' "its
+  // figure, 0.5 of its class's most V_DS" is 0.5 "of the most V_DS", a
+  // fraction, while each item's limit, in volts, is that fraction of its
+  // class's most V_DS.
   double figure = 5;
   string unit = 6;
   // Every item at the worst ratio, those over their figures first, each in
@@ -254,7 +261,11 @@ message Acceptance {
   // parameters state), "no_matched_enclosures", "least_widths",
   // "least_end_caps", "least_enclosures", "least_spaces", "no_end_pads",
   // "no_notch_fill", "waiver" (a matching keep-off's), "forward_bias" (a
-  // stated junction's).
+  // stated junction's); or what a finishing pass recorded, which accepts
+  // what it explains: "outcome" (G13's, "2 lines with room left at the
+  // least width: <why>") and "pad_blocker" (the end-pad pass's, "2 on
+  // generated landings left without a pad: <why>"), each of its count.
+  // Each item that it accepts names it (`Item.acceptance`).
   string statement = 1;
   // Why, as the block gives it (its exceptions file, its BUILD or its
   // cells' statement).
@@ -394,6 +405,12 @@ message Purpose {
 message Group {
   string name = 1;
   string level = 2;
+  // Of a matched group, the rules that it falls short of as in its holder's
+  // cell by itself, which that placed block's own test checks (the report's
+  // `inner`), in the group's order: the rules that the line's note names,
+  // "`X1:M1/M2` (dummies) falls short as in X1's cell by itself, ...". Each
+  // is of an over rule item, "X1:M1/M2: dummies". Empty of other families.
+  repeated string inner = 3;
 }
 
 message HeldEstimate {
@@ -443,57 +460,139 @@ message Item {
   // Whether a figure holds it, so that value, limit and ratio mean something
   // (0 of a rule that states none, `SignoffFinding`'s convention).
   bool held = 3;
+  // As a double: a whole number that the report gives as an int64 is the
+  // nearest double, which beyond 2^53 isn't the number (`whole` holds it).
   double value = 4;
   double limit = 5;
   // Its ratio to its figure, as its report gives it: above 1 falls short; of
   // a figure that is a least, the figure's to the value (`at_least`), which
   // is infinite of a value of 0.
   double ratio = 6;
+  // The unit of `value` and `limit`, as the item's report states it, its
+  // field's or its records' (`SignoffFinding.unit`, `MatchingRule.unit`,
+  // `WireCurrent.value_ma`'s "mA per um ... or per cut"): "um", "um^2",
+  // "%", "V", "ohm", "fF", "nm", "mA per um", "mA per cut", "squares".
+  // The report's unit, not display text: one spelling in every family,
+  // never the words' ("µm", "µm²"); "" where the report gives none.
   string unit = 7;
   bool least = 8;
-  // Whether its test holds it over its figure, after what the block takes
-  // of the estimates (`over`, `falls_short`).
+  // Whether the item falls short of what its check asks of it, whether or
+  // not the block accepts it (`accepted_by`), in every family: an item over
+  // its figure as its test holds it, after what the block takes of the
+  // estimates (`over`, `falls_short`); a rule that found violations, a
+  // guideline deck's finding, G13's, a size that LVS finds unlike, a
+  // difference beyond its limit, a mismatch that no comparison holds, gaps
+  // held equal that stand apart; and a shortfall that the block states,
+  // which it accepts: single cuts, matched cuts whose enclosures it waives,
+  // rows kept at the least. False of an item that meets its figure or its
+  // rule, that no figure holds, or that wasn't measured, and of an item
+  // that describes what another item's shortfall is of: a matched group, a
+  // parasitic rule beside its comparisons, a drawing's conductors over a
+  // group beside the rule that holds them (`role`).
   bool over = 9;
-  // Where and when it was worst.
+  // Where and when it was worst: the DC state or the activity by its name,
+  // as the spec names it, "idle", "slewing", never in words ("the DC state
+  // idle"), or the stage of a spec-held guideline's limit ("before
+  // layout"); the condition in words, as its report gives it.
   string state = 10;
   string condition = 11;
   optional double time_s = 12;
-  // Why the block accepts it, as the source of what accepts it gives the
-  // reason: of a voltage finding, its entry's (`known`), its junction's
-  // statement's (`stated`) or the block's own figure's for its class's
-  // transients (`OwnTransientFigure.why`, `voltages_line`); of the other
-  // families' items, the entry's of its name (`drc`, `signoff`, `symmetry`,
-  // `spec_held`), a statement's or an outcome's (`relaxed`,
-  // `deck_guidelines`, `signoff`'s stated cuts), the block's decline's of
-  // the guideline (`relaxed`, `deck_guidelines`) or its rule's (`matching`,
-  // `known`). "" where nothing accepts it, or where the source's reason is
-  // empty, which a report may carry though the exceptions' extraction, the
-  // circuit's validation and `transient_figures` refuse a blank one.
-  string accepted = 13;
-  // The bound of the entry that accepts it (`at_most`); unset of none.
-  optional double at_most = 14;
-  // What accepts it, of a voltage finding, the first of these that does:
-  // "forward_bias" where the block's statement of its junction does;
-  // "transient_figure" where it meets the block's own figure for its
-  // class's transients; another item's name where that name's entry does,
-  // a node's by its cause, "fn: overshoot" (`known_by`), an entry
-  // accepting it only on a row that lists the entry. "" where its own
-  // name's entry accepts it, or nothing does, and of every other family's
-  // item.
+  // What accepts the item, set exactly where something does, by the
+  // statement that the line's acceptance names it with
+  // (`Acceptance.statement`), one word in every family:
+  // - "known_violation", an entry of the block's exceptions file, whose
+  //   reason (`accepted`) and bound (`at_most`) the item carries: its own
+  //   name's entry, or another's (`accepted_as`);
+  // - a statement of the block's: "redundant_cuts" (single cuts that its
+  //   cells or its parameters state), "no_matched_enclosures",
+  //   "least_widths", "least_end_caps", "least_enclosures", "least_spaces"
+  //   (G13's and the rows'), "no_end_pads", "no_notch_fill",
+  //   "forward_bias" (a junction that the schematic states
+  //   forward-biased), "waiver" (a drawing's waiver of a matched group's
+  //   keep-off, of that drawing's conductors over the group);
+  // - "guideline_decline", the block's decline of the guideline;
+  // - "transient_figure", the block's own figure for a voltage finding's
+  //   class's transients, which it meets (`transient_figures`);
+  // - "outcome", the outcome that the finishing pass recorded for a G13
+  //   finding; "pad_blocker", the blocker that the end-pad pass measured at
+  //   a guideline finding's generated landing.
+  // "" where nothing accepts it. Where a sentence of the line says so, the
+  // item names it (`acceptance`); "transient_figure" has none, as the
+  // voltages' notes of the block's own figures say it, and nor has an item
+  // of a line whose words name no acceptance: one that fails, one that its
+  // block opts out of, or one whose estimate it declines. There the item
+  // says what accepts it as its test read the block's listing.
   string accepted_by = 19;
+  // The name by which what accepts the item names it, where it isn't
+  // `item`: the `AcceptedItem.item` of the line's acceptance of
+  // `accepted_by`. Another item's entry: of a voltage finding, the name
+  // whose entry accepts it, a node's by its cause, "fn: overshoot"
+  // (`known_by`); of an antenna violation, its rule's ("Antenna violation
+  // detected at plane metal1"). An entry's name as the block lists it,
+  // where the report names its item otherwise: a matched group's members in
+  // the block's order ("M2/M1: dummies" of "M1/M2: dummies"), a spec-held
+  // expectation as the block lists it. A waiver's group, of the conductors
+  // over it that the waiver allows. No other: the gate holds each to its
+  // family's mapping. "" where it is `item`, or nothing accepts it.
+  string accepted_as = 21;
+  // The sentence that accepts the item, by its index in `Line.sentences`,
+  // where a sentence of the line does: an `Acceptance` whose statement is
+  // `accepted_by` and whose reason is `accepted` (an item's own where it
+  // gives one, `AcceptedItem.why`), and that names the item among its
+  // items, as `accepted_as` or else `item`, with `at_most` its bound to the
+  // bit, at the item's place where the acceptance names one
+  // (`AcceptedItem.path`: a waiver's drawing, a matched cuts' or the rows'
+  // statement's cell); or, of an acceptance that counts what it accepts
+  // (`Acceptance.count`), that many items name it. So a view finds what
+  // accepts an item by this alone, never by names. Unset where no sentence
+  // accepts it (`accepted_by`, which says why there is none); and of a
+  // voltage finding of a junction that the schematic states forward-biased
+  // where the row's acceptance names the junction by another finding of
+  // its item, as a report's findings of one item disagreeing may give.
+  optional uint32 acceptance = 22;
+  // Why the block accepts it, as what accepts it (`accepted_by`) gives the
+  // reason: an entry's, a statement's, a decline's, the pass's recorded
+  // outcome or blocker, the block's own figure's for its class's
+  // transients, a junction's statement's, a waiver's. "" where nothing
+  // accepts it, and where the reason is empty, which a report may carry
+  // though the exceptions' extraction, the circuit's validation and
+  // `transient_figures` refuse a blank one: so `accepted_by`, not this,
+  // says whether something accepts it.
+  string accepted = 13;
+  // The bound of the entry that accepts it, as the block lists it
+  // (`listing.Entry.at_most`), the same double to the bit as its
+  // acceptance's (`AcceptedItem.at_most`): of "known_violation", and of
+  // "redundant_cuts", whose entry pins a count of single cuts, alone; unset
+  // where the entry states none, or nothing accepts it.
+  optional double at_most = 14;
   // The estimate whose figure holds it.
   string estimate = 15;
   // Why no figure holds it (`unchecked`).
   string unchecked = 16;
   // Where it is, each place with its role in the finding where it has
   // more than one: an antenna violation's gate and its antenna, a package
-  // guideline finding's several places.
+  // guideline finding's several places. None where the report says nothing
+  // of where it is: never an empty `Place`.
   repeated Place places = 17;
   // What else the report gives of it, in words: "0.45 µm wide", "2 cuts",
-  // "193 cuts of 14 devices".
+  // "193 cuts of 14 devices", "X1's rows". Words alone: no code that
+  // another field names (what accepts it is `accepted_by`).
   string detail = 18;
-  // What the item is of its line's check, which nothing else of an item
-  // tells apart, by family:
+  // What the item is of its line's check, where the family's lines have
+  // items of several kinds, which a view tells apart by this alone, never by
+  // an item's words or its other fields:
+  // - the deck hazards' lines (`deck_line`): "rule" (a rule of the hazard's
+  //   that found violations) and "antenna" (a violation of Magic's antenna
+  //   check, which its plane's rule reports);
+  // - the sign-off report's hazards' lines (`signoff_line`): "finding" (a
+  //   `SignoffFinding`) and "statement" (the block's statement of single
+  //   cuts or of matched cuts, which `quantity` names, "redundant_cuts" or
+  //   "no_matched_enclosures");
+  // - the Matching and the guidance lines (`matching_line`): "group" (a
+  //   matched group that isn't checked), "rule" (one of a group's rules) and
+  //   "crossing" (the conductors of one drawing over or under a group's
+  //   units, beside the rule that holds them, no unrelated conductors,
+  //   which shares its item);
   // - the Symmetry and the Drops lines (`symmetry_lines`): "mirror
   //   comparison" (a parasitic compared with its mirror image's),
   //   "mismatch" (a parasitic that differs from its mirror image's, which no
@@ -501,14 +600,23 @@ message Item {
   //   of its parasitic rules) and "comparison" (two of its members compared
   //   by that rule);
   // - the Electromigration line (`electromigration_line`): "worst" (a
-  //   layer's worst wire or cut, `LayerCurrent.worst`) and "over" (a wire or
-  //   a cut over its limit, `LayerCurrent.over`), each "over" after its
-  //   layer's "worst", whose item and place's net and layer it shares, so
-  //   that a view pairs them by order and by the place;
+  //   layer's worst wire or cut, `LayerCurrent.worst`, over where its layer
+  //   is, as the check judges it) and "over" (each other wire or cut over
+  //   its limit, `LayerCurrent.over` but the worst's own, which a worst
+  //   that a limit holds is), each "over" after its layer's "worst", over
+  //   too, whose item and place's net and layer it shares, so that a view
+  //   pairs them by order and by the place;
   // - the Resistor currents and Preferred resistor currents lines
   //   (`resistor_currents_line`): "state" (a resistor's worst at the DC
   //   states) and "peak" (its peak over the activities, which no figure
-  //   holds);
+  //   holds, so that it is never over, held or accepted);
+  // - the Gaps held equal line (`gaps_alike_line`): "statement" (a cell's
+  //   statement that its gaps are held equal, by its cell, "X1", "the
+  //   block", its reason in `detail`, over where its gaps stand apart) and
+  //   "gap" (each of its gaps after it, by its rows, "a to b", its width in
+  //   nm, exactly in `whole`, `value` its double), so that the items say
+  //   each gap's statement, whose words the gate makes again of them, of
+  //   every int64 width;
   // - the Hot carriers line (`hot_carriers_line`): a finding's name after
   //   its device, "V_DS", "bidirectional" (an NMOS's each way) and
   //   "aging-critical" (a stated device's);
@@ -518,27 +626,36 @@ message Item {
   //   held to a figure, its value, limit, ratio and unit unset.
   // Every other family's lines leave it "", as each of their items is of
   // one kind.
-  // Field 19 is left to the voltages' port, whose branch takes it.
   string role = 20;
+  // The value exactly, where the report gives it as a whole number that a
+  // double may not hold (an int64): a gap's width in nm, of which `value`
+  // is the nearest double, 2^53 + 1 as 2^53. Its words and the gate's are
+  // made of it, never of `value`. Unset of every other item.
+  optional int64 whole = 23;
 }
 
 // What a layout view can show an item by, from the report's fields alone,
-// never parsed from an item's name.
+// never parsed from an item's name. At least one of its fields is set.
 message Place {
   // Devices, by their names in the circuit: a voltage finding's `device`, a
   // hot carrier device, a resistor's or a diode's item, a symmetry
-  // comparison's members.
+  // comparison's members, a matched-cut statement's devices.
   repeated string devices = 1;
   // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes.
   repeated string nets = 2;
   string layer = 3;
-  // The placed cell that holds it, its instance path ("" for the block's
-  // own); `WireCurrent.instance`, `PolyRun.instance`, a finding's `cell`.
+  // The placed cell that holds it, always by its instance path from the
+  // top cell ("X1", "X1/X3"), "" for the block's own:
+  // `WireCurrent.instance`, `PolyRun.instance`, a statement's `path` (of
+  // single cuts' cell, matched cuts', rows', gaps'), the instance that
+  // holds an antenna violation's gate, as Magic names it. Never a cell's
+  // name: a box in a cell's own frame names that cell in `frame`.
   string cell = 4;
-  // A point in the top cell, in µm, where the report has one.
+  // A point in the top cell's frame, in µm, where the report has one.
   optional double x_um = 5;
   optional double y_um = 6;
-  // A box in the top cell, in nm, where the report has one.
+  // A box in nm, where the report has one, in the frame of the cell that
+  // `frame` names, or of the top cell where it is "".
   Box box_nm = 7;
   // What this place is of the finding, where the finding has several, in
   // the report's own word for it ("gate", "antenna"); "" where it has one.
@@ -546,6 +663,26 @@ message Place {
   // The target of the child that `cell` places, whose own test measures
   // that cell (`WireCurrent.child`); "" where none is.
   string child = 9;
+  // The name of the cell in whose own frame `box_nm` is, where it isn't
+  // the top cell: of G13's findings, which the sign-off report records once
+  // for each cell, in its frame, at its first placement
+  // (`G13LineFinding.cell`), and of a guideline deck's findings, whose
+  // places KLayout gives in their cell (drc/report.proto's `Place.cell`).
+  // "" where the box is in the top cell's frame: where the report names the
+  // top cell (`SignoffReport.cell`, `DrcReport.cell`), as it does of most
+  // of them, and of every other family's boxes. The report gives no
+  // instance path of a framed box, so `cell` is "": a view shows it at
+  // every placement of that cell.
+  string frame = 10;
+  // The drawing that drew it, by its path in the cell of `frame`, or in the
+  // top cell where that is "" (`Shape.scope`, composed with its instance's
+  // path as `Cell.flat` names it): "" for the cell's own, a flattened
+  // subcell's ("first"), a placed block's own, by its instance path
+  // ("X1"), a subcell that it flattened ("X1/first"). Of a matching
+  // crossing, the drawing whose conductors cross the group
+  // (`MatchingCrossing.drawing`); of a G13 finding, the drawing that drew
+  // its line (`G13LineFinding.scope`).
+  string drawing = 11;
 }
 
 message Box {

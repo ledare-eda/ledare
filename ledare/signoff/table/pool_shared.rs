@@ -187,17 +187,19 @@ pub fn acceptance_problems(line: &Line, accepting: &[&Item], say: &mut dyn FnMut
             if of.is_empty() {
                 say("an acceptance names no item");
             }
-            if !of
-                .iter()
-                .all(|i| i.accepted == acceptance.why && same_bound(i.at_most, accepted.at_most))
-            {
+            if !of.iter().all(|i| {
+                i.accepted_by == KNOWN_VIOLATION
+                    && i.accepted == acceptance.why
+                    && same_bound(i.at_most, accepted.at_most)
+            }) {
                 say("an accepted item doesn't carry its acceptance's reason and bound");
             }
         }
     }
     if !matches!(shape(line), Shape::Failing | Shape::OptedOut)
         && accepting.iter().any(|i| {
-            (!i.accepted.is_empty() || i.at_most.is_some()) && !named.contains(&i.item.as_str())
+            (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
+                && !named.contains(&i.item.as_str())
         })
     {
         say("an item's reason is named by no acceptance");

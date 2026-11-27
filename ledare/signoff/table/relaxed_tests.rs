@@ -268,7 +268,8 @@ fn gaps_held_equal_are_listed_with_their_widths_and_reason() {
         "{}",
         apart.result
     );
-    assert_eq!(apart.items.len(), 6);
+    // Each statement an item, each of its gaps after it.
+    assert_eq!(apart.items.len(), 9);
 }
 
 /// A G13 item of a line's width is a least's comparison: its drawn width
@@ -293,7 +294,7 @@ fn a_g13_items_comparison_and_its_acceptance() {
             item.over,
             item.ratio,
             item.accepted.as_str(),
-            item.detail.as_str()
+            item.accepted_by.as_str()
         ),
         (true, true, true, 310.0 / 280.0, "load", "guideline_decline")
     );
@@ -303,7 +304,7 @@ fn a_g13_items_comparison_and_its_acceptance() {
     let stated = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
     assert_eq!(
         (
-            stated.items[0].detail.as_str(),
+            stated.items[0].accepted_by.as_str(),
             stated.items[0].accepted.as_str()
         ),
         ("least_widths", "measured")
@@ -312,7 +313,7 @@ fn a_g13_items_comparison_and_its_acceptance() {
     let other = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
     assert_eq!(
         (
-            other.items[0].detail.as_str(),
+            other.items[0].accepted_by.as_str(),
             other.items[0].accepted.as_str()
         ),
         ("", "")
@@ -345,8 +346,9 @@ fn a_mixed_lines_items_are_explained_as_it_counts_them() {
     let explained: Vec<(&str, &str)> = line
         .items
         .iter()
-        .map(|i| (i.detail.as_str(), i.accepted.as_str()))
+        .map(|i| (i.accepted_by.as_str(), i.accepted.as_str()))
         .collect();
+    assert!(line.items.iter().all(|i| i.detail.is_empty()));
     assert_eq!(
         explained,
         [
@@ -367,7 +369,7 @@ fn a_mixed_lines_items_are_explained_as_it_counts_them() {
     assert_eq!(
         undeclined.items[2..]
             .iter()
-            .map(|i| (i.detail.as_str(), i.accepted.as_str()))
+            .map(|i| (i.accepted_by.as_str(), i.accepted.as_str()))
             .collect::<Vec<_>>(),
         [("", ""), ("", ""), ("", "")]
     );
@@ -405,9 +407,510 @@ fn a_drawn_width_of_zero_and_a_target_of_zero() {
             untargeted.over,
             untargeted.ratio
         ),
-        (false, false, false, 0.0)
+        (false, false, true, 0.0)
     );
     assert_eq!(line.result, "2 lines with room and no recorded outcome");
     let decoded = Line::decode_from_slice(&line.encode_to_vec()).expect("decodes");
     assert_eq!(decoded, line);
+}
+
+/// What the items' contract finds of `line`: the gate's block of the
+/// family and every family's contract (gate.rs).
+fn contract(line: &Line) -> Vec<String> {
+    let mut found = crate::gate::contract_of(line);
+    found.extend(crate::gate::drc_family_problems(line));
+    found
+}
+
+/// The items' contract of G13's, the rows' and the gaps' lines, from a known
+/// report: a G13 finding over, whether a figure holds it or not, accepted by
+/// what explains it (`accepted_by`), its detail no code; its box in the
+/// frame of the cell that found it, "" of the top cell, with the drawing
+/// that drew its line; a rows' statement over, accepted by it, named by its
+/// cell, "the block" of the block's own, its words in its detail; and a gap
+/// held equal accepted by nothing, its statement's reason in its detail.
+/// Each mutation of the structure, the words left alone, is refused.
+#[test]
+fn the_items_contract() {
+    let mut report = signoff();
+    let line = Rect {
+        x0: 0,
+        y0: 0,
+        x1: 280,
+        y1: 900,
+        ..Default::default()
+    };
+    report.g13_lines.push(G13LineFinding {
+        target_width_nm: 310,
+        drawn_width_nm: 280,
+        line: line.clone().into(),
+        ..finding("m3", "", "least_widths", "measured")
+    });
+    report.g13_lines.push(G13LineFinding {
+        cell: "inv_1a2b".into(),
+        scope: "first".into(),
+        target_width_nm: 310,
+        drawn_width_nm: 280,
+        line: line.into(),
+        ..finding("m3", "", "outcome", "its mirror image has no room")
+    });
+    let g13 = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let shown: Vec<(&str, &str, bool, &str, &str, &str)> = g13
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.accepted_by.as_str(),
+                i.accepted.as_str(),
+                i.over,
+                i.places[0].frame.as_str(),
+                i.places[0].cell.as_str(),
+                i.places[0].drawing.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("least_widths", "measured", true, "", "", ""),
+            (
+                "outcome",
+                "its mirror image has no room",
+                true,
+                "inv_1a2b",
+                "",
+                "first"
+            ),
+        ]
+    );
+    assert!(g13.items.iter().all(|i| i.detail.is_empty()));
+    assert_eq!(contract(&g13), Vec::<String>::new());
+    // An end cap's finding, which no figure holds, falls short all the same.
+    let mut caps = signoff();
+    caps.g13_lines
+        .push(finding("poly", "end_cap", "least_end_caps", "tight"));
+    let caps = g13_line(&caps, &[], 10, SOURCE, "end_cap").expect("a kind");
+    assert_eq!((caps.items[0].held, caps.items[0].over), (false, true));
+    assert_eq!(contract(&caps), Vec::<String>::new());
+    type Change = fn(&mut Line);
+    let changes: [(&str, Change); 5] = [
+        (
+            "its item `clk` carries what accepts it, but nothing accepts it",
+            |l| l.items[0].accepted_by.clear(),
+        ),
+        ("its acceptance doesn't count its items", |l| {
+            l.items[0].accepted_by = "outcome".into()
+        }),
+        (
+            "its item `clk` isn't of its line's kinds, or accepted so",
+            |l| l.items[0].detail = "least_widths".into(),
+        ),
+        (
+            "its item `clk` isn't of its line's kinds, or accepted so",
+            |l| l.items[1].places[0].cell = "inv_1a2b".into(),
+        ),
+        (
+            "its item `clk` is in a cell's own frame, but names an instance",
+            |l| l.items[1].places[0].cell = "X1".into(),
+        ),
+    ];
+    for (problem, change) in changes {
+        let mut changed = g13.clone();
+        change(&mut changed);
+        let found = contract(&changed);
+        assert!(found.iter().any(|p| p == problem), "{problem}: {found:?}");
+    }
+    let mut caps_within = caps.clone();
+    caps_within.items[0].over = false;
+    assert_eq!(
+        contract(&caps_within),
+        ["its item `clk` isn't of its line's kinds, or accepted so"]
+    );
+
+    // The rows: each statement named by its cell.
+    let mut rows = signoff();
+    for path in ["", "X1"] {
+        rows.stated_least_rows.push(StatedLeastRows {
+            path: path.into(),
+            layers: vec!["poly".into()],
+            why: "matched pitch".into(),
+            ..Default::default()
+        });
+    }
+    let rows = rows_line(&rows, 10, SOURCE, "poly").expect("a layer");
+    assert_eq!(
+        rows.result,
+        "Accepts least_spaces (layers=poly, the block's rows, X1's rows): matched pitch"
+    );
+    let shown: Vec<(&str, &str, &str, bool, &str)> = rows
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.item.as_str(),
+                i.detail.as_str(),
+                i.places[0].cell.as_str(),
+                i.over,
+                i.accepted_by.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("the block", "the block's rows", "", true, "least_spaces"),
+            ("X1", "X1's rows", "X1", true, "least_spaces"),
+        ]
+    );
+    assert_eq!(contract(&rows), Vec::<String>::new());
+    let mut words = rows.clone();
+    words.items[1].item = "X1's rows".into();
+    let found = contract(&words);
+    assert!(
+        found.contains(&"its item `X1's rows` isn't of its line's kinds, or accepted so".into()),
+        "{found:?}"
+    );
+
+    // The gaps: held equal, accepted by nothing; the block's own of no
+    // place.
+    let mut gaps = signoff();
+    gaps.stated_gaps_alike.push(StatedGapsAlike {
+        path: String::new(),
+        gaps: vec![StatedGap {
+            upper: "a".into(),
+            lower: "b".into(),
+            width: 400,
+            ..Default::default()
+        }],
+        why: "symmetric".into(),
+        ..Default::default()
+    });
+    let gaps = gaps_alike_line(&gaps);
+    let gap = &gaps.items[0];
+    assert_eq!(
+        (
+            gap.accepted_by.as_str(),
+            gap.accepted.as_str(),
+            gap.detail.as_str(),
+            gap.places.len()
+        ),
+        ("", "", "symmetric", 0)
+    );
+    assert_eq!(contract(&gaps), Vec::<String>::new());
+}
+
+/// Gaps of one name in two cells (review of C1's fixes, finding 1): the
+/// block's own stand apart, X1's of the same names are held equal, and a
+/// name that begins another's ("xa" of "a"); each gap over where its own
+/// cell's statement of its reason stands apart, through the whole gate, as
+/// table.py renders them.
+#[test]
+fn gaps_of_one_name_in_two_cells() {
+    let gap = |upper: &str, width: i64| StatedGap {
+        upper: upper.into(),
+        lower: "b".into(),
+        width,
+        ..Default::default()
+    };
+    let mut report = signoff();
+    report.stated_gaps_alike = vec![
+        StatedGapsAlike {
+            why: "images".into(),
+            gaps: vec![gap("a", 600), gap("c", 700)],
+            ..Default::default()
+        },
+        StatedGapsAlike {
+            path: "X1".into(),
+            why: "images".into(),
+            gaps: vec![gap("a", 600), gap("c", 600)],
+            ..Default::default()
+        },
+        StatedGapsAlike {
+            path: "X2".into(),
+            why: "images".into(),
+            gaps: vec![gap("xa", 600), gap("xc", 700)],
+            ..Default::default()
+        },
+    ];
+    let line = gaps_alike_line(&report);
+    assert_eq!(
+        line.result,
+        "a to b 0.6 um and c to b 0.7 um stand apart: images. X2's xa to b 0.6 um and xc to b \
+         0.7 um stand apart: images. X1's a to b and c to b, 0.6 um: images"
+    );
+    let over: Vec<bool> = line.items.iter().map(|i| i.over).collect();
+    assert_eq!(
+        over,
+        [true, true, true, false, false, false, true, true, true]
+    );
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+    let flipped = crate::gate::consistent_changed(&line, |l| l.items[4].over = true);
+    assert!(
+        flipped.iter().any(|p| p.ends_with(
+            "its statement `X1` is over where its gaps don't stand apart, or not where they do"
+        )),
+        "{flipped:?}"
+    );
+}
+
+/// Every rule of the items' contract that G13's, the rows' and the gaps'
+/// lines meet, on inputs of the kinds that refused right lines before (the
+/// re-check of C1's fixes): one name in two cells, a name that begins
+/// another, empty names and reasons, findings and statements repeated, and
+/// widths and counts of zero. Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    // G13: nets "a", "ab" and "" in the top cell, another and one again;
+    // statements, outcomes, a decline, empty reasons; widths of 0.
+    let mut report = signoff();
+    for (net, cell, statement, why, target, drawn) in [
+        ("a", "toy", "least_widths", "measured", 310, 280),
+        ("a", "inner", "least_widths", "measured", 310, 280),
+        ("ab", "inner", "outcome", "kept", 310, 280),
+        ("", "", "outcome", "", 0, 0),
+        ("a", "toy", "least_widths", "measured", 310, 280),
+        ("b", "toy", "", "", 310, 0),
+        ("b", "toy", "least_widths", "", 0, 0),
+    ] {
+        report.g13_lines.push(G13LineFinding {
+            net: net.into(),
+            cell: cell.into(),
+            target_width_nm: target,
+            drawn_width_nm: drawn,
+            ..finding("m1", "", statement, why)
+        });
+    }
+    for decline in [
+        Vec::new(),
+        vec![("G13".to_string(), Vec::new(), String::new())],
+    ] {
+        let line = g13_line(&report, &decline, 10, SOURCE, "").expect("a kind");
+        holds(&line, "g13");
+    }
+    // Rows: the block's own, "X1" and "X1/X3", one again, of empty reasons.
+    let mut rows = signoff();
+    for (path, why) in [
+        ("", ""),
+        ("X1", "pitch"),
+        ("X1/X3", "pitch"),
+        ("X1", "pitch"),
+        ("", "pitch"),
+    ] {
+        rows.stated_least_rows.push(StatedLeastRows {
+            path: path.into(),
+            layers: vec!["poly".into()],
+            why: why.into(),
+            ..Default::default()
+        });
+    }
+    holds(
+        &rows_line(&rows, 10, SOURCE, "poly").expect("a layer"),
+        "rows",
+    );
+    // Gaps: names of one another's beginning in the block's own and X1's,
+    // a statement again, one of no gaps, a width of 0, empty reasons.
+    let mut gaps = signoff();
+    let statement = |path: &str, why: &str, gaps: Vec<StatedGap>| StatedGapsAlike {
+        path: path.into(),
+        why: why.into(),
+        gaps,
+        ..Default::default()
+    };
+    gaps.stated_gaps_alike = vec![
+        statement("", "", vec![gap("a", "b", 600), gap("ab", "b", 700)]),
+        statement("X1", "", vec![gap("a", "b", 600), gap("ab", "b", 600)]),
+        statement("X1", "", vec![gap("a", "b", 600), gap("ab", "b", 700)]),
+        statement("X1", "other", vec![gap("a", "b", 0)]),
+        statement("", "", Vec::new()),
+        statement("", "", vec![gap("a", "b", 600), gap("ab", "b", 700)]),
+    ];
+    holds(&gaps_alike_line(&gaps), "gaps");
+}
+
+/// Names and reasons hostile on purpose, which a sentence's own words
+/// could be read as (the third re-check of C1): rows' names with " and ",
+/// ", ", "; ", ": ", " to ", "'s " and "`" in them, names that are another
+/// cell's path and its prefix ("X11's a" beside X11's statement), the
+/// composer's own words ("stand apart", "accepts", "unchecked"), and an
+/// empty name; reasons of the same; in either order. Each composed line of
+/// G13's, the rows' and the gaps' passes the whole gate, as table.py
+/// renders them.
+#[test]
+fn the_contract_on_hostile_names() {
+    use crate::gate::HOSTILE;
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    for name in HOSTILE {
+        for why in HOSTILE {
+            let statement = |path: &str, gaps: Vec<StatedGap>| StatedGapsAlike {
+                path: path.into(),
+                why: why.into(),
+                gaps,
+                ..Default::default()
+            };
+            let mut report = signoff();
+            let statements = vec![
+                statement("", vec![gap(name, "b", 600), gap("c", "d", 700)]),
+                statement("X11", vec![gap("a", "b", 600), gap(name, "d", 600)]),
+                statement(name, vec![gap(name, name, 600), gap(name, name, 700)]),
+            ];
+            for order in [statements.clone(), statements.into_iter().rev().collect()] {
+                report.stated_gaps_alike = order;
+                holds(&gaps_alike_line(&report), &format!("gaps {name:?} {why:?}"));
+            }
+            report.stated_least_rows = vec![StatedLeastRows {
+                path: name.into(),
+                layers: vec!["poly".into()],
+                why: why.into(),
+                ..Default::default()
+            }];
+            holds(
+                &rows_line(&report, 10, SOURCE, "poly").expect("a layer"),
+                "rows",
+            );
+            report.g13_lines = vec![
+                G13LineFinding {
+                    net: name.into(),
+                    cell: name.into(),
+                    scope: name.into(),
+                    target_width_nm: 310,
+                    drawn_width_nm: 280,
+                    ..finding("m1", "", "outcome", why)
+                },
+                G13LineFinding {
+                    net: name.into(),
+                    target_width_nm: 310,
+                    drawn_width_nm: 280,
+                    ..finding("m1", "", "least_widths", why)
+                },
+            ];
+            for decline in [
+                Vec::new(),
+                vec![("G13".to_string(), Vec::new(), why.to_string())],
+            ] {
+                holds(
+                    &g13_line(&report, &decline, 10, SOURCE, "").expect("a kind"),
+                    "g13",
+                );
+            }
+        }
+    }
+}
+
+/// Gaps wider than a double holds exactly are made again of their items'
+/// exact widths (`Item.whole`, the re-check of C1's third round): 2^53 and
+/// 2^53 + 1, which are one double, stand apart, as table.py says of the
+/// report's int64s; and so of their negatives, of 2^53 - 1, of i64's least
+/// and most, and of two widths that one double holds. Each composed line
+/// passes the whole gate, and one whose exact width is lost or changed is
+/// refused.
+#[test]
+fn the_gaps_of_every_int64_width() {
+    const BIG: i64 = 1 << 53;
+    // Each pair with table.py's words of it (scratch probe of the re-check).
+    let apart =
+        |a: &str, b: &str| format!("X1's a to b {a} um and c to d {b} um stand apart: same");
+    let pairs: [([i64; 2], String); 9] = [
+        ([BIG, BIG + 1], apart("9.0072e+12", "9.0072e+12")),
+        ([-BIG, -BIG - 1], apart("-9.0072e+12", "-9.0072e+12")),
+        ([BIG - 1, BIG], apart("9.0072e+12", "9.0072e+12")),
+        (
+            [BIG + 1, BIG + 1],
+            "X1's a to b and c to d, 9.0072e+12 um: same".into(),
+        ),
+        ([i64::MIN, i64::MAX], apart("-9.22337e+15", "9.22337e+15")),
+        (
+            [i64::MAX, i64::MAX - 1],
+            apart("9.22337e+15", "9.22337e+15"),
+        ),
+        (
+            [i64::MIN, i64::MIN + 1],
+            apart("-9.22337e+15", "-9.22337e+15"),
+        ),
+        ([BIG + 2, BIG + 3], apart("9.0072e+12", "9.0072e+12")),
+        ([600, 600], "X1's a to b and c to d, 0.6 um: same".into()),
+    ];
+    for (widths, words) in pairs {
+        let mut report = signoff();
+        report.stated_gaps_alike = vec![StatedGapsAlike {
+            path: "X1".into(),
+            why: "same".into(),
+            gaps: vec![gap("a", "b", widths[0]), gap("c", "d", widths[1])],
+            ..Default::default()
+        }];
+        let line = gaps_alike_line(&report);
+        assert_eq!(line.result, words, "{widths:?}");
+        let apart = widths[0] != widths[1];
+        assert_eq!(
+            line.rating.as_known(),
+            Some(if apart { Rating::NOT_OK } else { Rating::OK }),
+            "{widths:?}: {}",
+            line.result
+        );
+        assert_eq!(
+            line.items
+                .iter()
+                .filter_map(|i| i.whole)
+                .collect::<Vec<_>>(),
+            widths,
+            "{widths:?}"
+        );
+        assert_eq!(
+            crate::gate::consistent_line(&line),
+            Vec::<String>::new(),
+            "{widths:?}: {}",
+            line.result
+        );
+        let lost = crate::gate::consistent_changed(&line, |l| l.items[1].whole = None);
+        assert!(
+            lost.iter()
+                .any(|p| p.ends_with("its gap `a to b` isn't of a whole width")),
+            "{widths:?}: {lost:?}"
+        );
+        // The other gap's width, which its double may hold too: the words
+        // made again are of equal gaps, or stand apart where they didn't.
+        let other = widths[1];
+        let moved = crate::gate::consistent_changed(&line, move |l| {
+            l.items[1].whole = Some(other);
+            l.items[1].value = other as f64;
+        });
+        if apart {
+            assert!(
+                moved
+                    .iter()
+                    .any(|p| p.ends_with("its words and rating aren't its items' statements'")),
+                "{widths:?}: {moved:?}"
+            );
+        }
+    }
+    // A whole value of an item that isn't a gap.
+    let mut report = signoff();
+    report.stated_gaps_alike = vec![StatedGapsAlike {
+        path: "X1".into(),
+        why: "same".into(),
+        gaps: vec![gap("a", "b", 600)],
+        ..Default::default()
+    }];
+    let line = gaps_alike_line(&report);
+    let found = crate::gate::consistent_changed(&line, |l| l.items[0].whole = Some(600));
+    assert!(
+        found
+            .iter()
+            .any(|p| p.ends_with("its item `X1` is whole, but no gap")),
+        "{found:?}"
+    );
 }

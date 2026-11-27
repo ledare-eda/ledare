@@ -28,13 +28,16 @@ use pdk_rust_proto::ledare::Pdk;
 use reading::words::{describe_condition, item};
 use signoff_rust_proto::ledare::SpecHeldGuideline;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, CheckedBy, EstimateNote, Family, Item, Line, Rating, Sentence, Source, estimate_note,
+    Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Rating, Sentence,
+    Source, estimate_note,
 };
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ChosenMismatch, SpecReport};
 
+use crate::accepts::KNOWN_VIOLATION;
 use crate::inputs::Listed;
 use crate::spec::{faulted, known, merged, resting_clauses, unsimulated};
+use crate::spec_listing::POSTLAYOUT;
 use crate::words::{and, code, line, note, purposes, sentence, single};
 
 #[cfg(test)]
@@ -330,17 +333,34 @@ fn incomplete(
     Ok((errors, missing))
 }
 
+/// The block's entries after layout, by the expectation that each names,
+/// as the spec's test reads them (`expectations_of`, the last of a key's):
+/// the entry's name as the block lists it and its bound.
+fn listed_bounds(listed: &Listed) -> BTreeMap<Key, (String, Option<f64>)> {
+    let mut found = BTreeMap::new();
+    for (named, entry) in &listed.entries(POSTLAYOUT).items {
+        let named = String::from_utf8_lossy(named).into_owned();
+        if let Some((test, label)) = named.split_once(": ") {
+            let key = (format!("test_{test}"), label.to_string());
+            found.insert(key, (named.clone(), entry.at_most));
+        }
+    }
+    found
+}
+
 /// Each expectation of `holding` that falls short in a report of `checked`,
-/// by when it was checked, as an item, with why the block accepts it where
-/// its exceptions file lists it after layout (`_short`); and every
-/// expectation of `holding` that the reports summarize, an item each, by
-/// when, whether it falls short and why the block accepts it.
+/// by when it was checked, a sentence each, with why the block accepts it
+/// where its exceptions file lists it after layout (`_short`): an
+/// acceptance of the entry, of its name and bound, which its words don't
+/// say; and every expectation of `holding` that the reports summarize, an
+/// item each, by when, whether it falls short and what accepts it.
 fn short(
     holding: &BTreeSet<Key>,
     checked: &[&(&'static str, SpecReport)],
     listed: &Listed,
-) -> Result<(Vec<String>, Vec<Item>), String> {
+) -> Result<(Vec<Sentence>, Vec<Item>), String> {
     let known = known(listed)?;
+    let bounds = listed_bounds(listed);
     let mut found = Vec::new();
     let mut items = Vec::new();
     for (when, report) in checked.iter().map(|c| (c.0, &c.1)) {
@@ -350,21 +370,36 @@ fn short(
             if !holding.contains(&key) {
                 continue;
             }
-            let why = if after {
-                known.get(&key).cloned().unwrap_or_default()
+            // What the block's exceptions file accepts of it after layout,
+            // of a shortfall, as the spec's test takes its entries.
+            let entry = if after {
+                known.get(&key).cloned()
             } else {
-                String::new()
+                None
             };
+            let why = entry.clone().unwrap_or_default();
+            let accepted = !summary.passed && entry.is_some();
             let named = item(&summary.test, &summary.label);
+            let (listed_as, at_most) = match bounds.get(&key) {
+                Some((listed_as, at_most)) if accepted => (listed_as.clone(), *at_most),
+                _ => (String::new(), None),
+            };
             items.push(Item {
                 item: named.clone(),
                 state: when.to_string(),
                 over: !summary.passed,
-                accepted: if summary.passed {
-                    String::new()
+                accepted: if accepted { why.clone() } else { String::new() },
+                accepted_by: if accepted {
+                    KNOWN_VIOLATION.to_string()
                 } else {
-                    why.clone()
+                    String::new()
                 },
+                accepted_as: if listed_as != named {
+                    listed_as.clone()
+                } else {
+                    String::new()
+                },
+                at_most,
                 ..Item::default()
             });
             if summary.passed {
@@ -374,7 +409,23 @@ fn short(
             if !why.is_empty() {
                 words.push_str(&format!(", which its exceptions file accepts: {why}"));
             }
-            found.push(words);
+            found.push(if accepted {
+                sentence(
+                    words,
+                    Acceptance {
+                        statement: KNOWN_VIOLATION.to_string(),
+                        why,
+                        items: vec![AcceptedItem {
+                            item: listed_as,
+                            at_most,
+                            ..AcceptedItem::default()
+                        }],
+                        ..Acceptance::default()
+                    },
+                )
+            } else {
+                note(words)
+            });
         }
     }
     Ok((found, items))
@@ -506,9 +557,13 @@ fn resistor_size_line(
         items: items.clone(),
         ..made(line)
     };
-    let shortfalls: Vec<String> = mixed.into_iter().chain(falls).chain(errors).collect();
-    if !shortfalls.is_empty() {
-        let said = shortfalls.into_iter().map(note).collect();
+    let said: Vec<Sentence> = mixed
+        .into_iter()
+        .map(note)
+        .chain(falls)
+        .chain(errors.into_iter().map(note))
+        .collect();
+    if !said.is_empty() {
         return Ok(rested(line(title, &by, said, Rating::NOT_FOLLOWED)));
     }
     let mut by_keys: Vec<(Vec<Key>, Vec<String>)> = Vec::new();
@@ -612,9 +667,13 @@ fn supply_wiring_line(
         items: items.clone(),
         ..guideline_line(guideline, kind, purposes_of.clone(), line)
     };
-    let shortfalls: Vec<String> = mixed.into_iter().chain(falls).chain(errors).collect();
-    if !shortfalls.is_empty() {
-        let said = shortfalls.into_iter().map(note).collect();
+    let said: Vec<Sentence> = mixed
+        .into_iter()
+        .map(note)
+        .chain(falls)
+        .chain(errors.into_iter().map(note))
+        .collect();
+    if !said.is_empty() {
         return Ok(made(line(title, &by, said, Rating::NOT_FOLLOWED)));
     }
     if !missing.is_empty() {
