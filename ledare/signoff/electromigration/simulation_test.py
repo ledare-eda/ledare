@@ -8,11 +8,15 @@ takes them."""
 
 from __future__ import annotations
 
+import subprocess
+import tempfile
 import unittest
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
+from python.runfiles import runfiles
 
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import check_estimates, pdk_pb2
@@ -28,7 +32,6 @@ from ledare.signoff.electromigration.limits import (
     limits_of,
     uncovered,
 )
-from ledare.signoff.electromigration.report import summary
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
     _ActivityTerminals,
@@ -49,7 +52,6 @@ from ledare.signoff.electromigration.testing import (
     BiasedSpec,
     IdleSpec,
     LogicSpec,
-    check_inverter,
     drawn_inverter,
     estimated_column,
     estimated_plate,
@@ -59,25 +61,53 @@ from ledare.signoff.electromigration.testing import (
 from ledare.signoff.pool_readings import of_spec
 from ledare.signoff.readings import described
 from ledare.signoff.symmetry import operating_point
+from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, dc_states
 
 
 def _measured(
-    spec: Spec[Any, Any], prepared: Mapping[At, Measured]
+    spec: Spec[Any, Any],
+    prepared: Mapping[At, Measured],
+    asked: list[tuple[Spec[Any, Any], list[Condition]]],
 ) -> verification_pb2.ElectromigrationReport:
     """The check's report of the inverter's layout, of `spec`, at the
     currents `prepared`, simulated in this process, its program run as a
     sweep runs it (check.py's `measure_target`), as measure.py measured
-    them before it went."""
+    them before it went; each request of the pool's for them, its spec and
+    its conditions, in `asked`, as the pool's own request drives a
+    simulation."""
+
+    def currents(
+        given: Spec[Any, Any], conditions: Sequence[Condition]
+    ) -> Mapping[At, Measured]:
+        asked.append((given, list(conditions)))
+        return prepared
+
     cell, package = drawn_inverter()
     readings = of_spec(
-        spec,
-        "//t:inverter",
-        "gf180mcuD",
-        "electromigration",
-        currents=lambda given, conditions: prepared,
+        spec, "//t:inverter", "gf180mcuD", "electromigration", currents=currents
     )
     return measure_target(cell, package, TECH, readings, "//t:inverter")
+
+
+def _tested(report: verification_pb2.ElectromigrationReport) -> tuple[int, list[str]]:
+    """The inverter's target's electromigration test of `report`, by the
+    tests' program, run as the test runs it: its status, and the lines that
+    it prints, the report's file first."""
+    files = runfiles.Create()
+    assert files is not None
+    program = files.Rlocation("_main/ledare/signoff/reading_tests/reading")
+    assert program is not None
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "report.binpb"
+        path.write_bytes(report.SerializeToString())
+        done = subprocess.run(
+            [program, "electromigration", f"--report={path}", "--block=//t:inverter"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    return done.returncode, done.stdout.splitlines()
 
 
 class SimulationTest(unittest.TestCase):
@@ -121,7 +151,10 @@ class SimulationTest(unittest.TestCase):
         nominal = At("midway", conditions[1].describe())
         self.assertEqual(nominal.condition, "tt, 125 °C, vdd 3.3 V")
         self.assertGreater(through[most], 1.1 * through[nominal])
-        report = _measured(spec, prepared)
+        asked: list[tuple[Spec[Any, Any], list[Condition]]] = []
+        report = _measured(spec, prepared, asked)
+        # The pool asks once, of the spec, at every condition in its order.
+        self.assertEqual([(id(s), c) for s, c in asked], [(id(spec), conditions)])
         self.assertEqual(report.error, "")
         amperes = {net.net: net.amperes for net in report.nets}
         self.assertAlmostEqual(amperes["vdd"] / through[most], 1, places=3)
@@ -239,18 +272,23 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(
             max(supplied, key=lambda at: supplied[at])[-8:], "vdd 3.63 V"[-8:]
         )
-        report = _measured(spec, prepared)
+        asked: list[tuple[Spec[Any, Any], list[Condition]]] = []
+        report = _measured(spec, prepared, asked)
+        # The pool asks once, of the spec, at every condition in its order.
+        self.assertEqual([(id(s), c) for s, c in asked], [(id(spec), conditions)])
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.activities), ["cycling"])
         self.assertLessEqual(
             {m.worst.figure for n in report.nets for m in n.layers},
             {"average", "bidirectional"},
         )
-        report, problems = check_inverter(spec, simulate=simulated)
-        self.assertEqual(problems, [])
+        # The target's test passes it, as the tests' program judges it.
+        status, said = _tested(report)
+        self.assertEqual(status, 0, said)
+        self.assertTrue(said[0].startswith("Report: "), said)
         cell, _ = drawn_inverter()
         self.assertEqual(
-            summary(report).splitlines()[0],
+            said[1],
             f"Electromigration of {cell.name} on gf180mcuD, at a junction of "
             "125 °C, held to the limits of 125 °C; the activity cycling at tt, "
             "ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, "

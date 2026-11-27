@@ -74,6 +74,24 @@ class BindingTest(unittest.TestCase):
     types, and its marks made on the caller's message in the Python's
     order, so that what the message refuses leaves the marks before it."""
 
+    def test_an_opt_out_marks_the_callers_report_unchecked(self) -> None:
+        # The crate's mark, replayed on the caller's message, which the
+        # sign-off table and reading.py read as judged.
+        report = _binding_report()
+        del report.declared[:]
+        self.assertEqual(judge(report, "//t:inv", "logic", {}), [])
+        self.assertEqual(report.unchecked, "logic")
+
+    def test_a_childs_listing_marks_the_callers_wire_inner(self) -> None:
+        report = _binding_report()
+        m1 = report.nets[0].layers[0]
+        m1.over[0].child, m1.over[0].instance_net = "//t:child", "vdd"
+        known = {("vdd", "m1"): Known(2.5, "why"), ("vdd", "m2"): Known(2.5, "why")}
+        children = {"//t:child": {("vdd", "m1"): Known(2.0, "its own")}}
+        self.assertEqual(judge(report, "//t:inv", "", known, children), [])
+        self.assertEqual(m1.over[0].inner, "//t:child")
+        self.assertEqual(report.nets[0].layers[1].over[0].inner, "")
+
     def test_arguments_of_another_type_are_refused(self) -> None:
         class Named(str):
             pass

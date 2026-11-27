@@ -1,21 +1,22 @@
-"""Tests check.py: the check of the inverter, of a chain of two, a block of
-blocks, and of a differential pair, as a target's action runs it, of the
-reports that its program wrote of the check's fixtures
-(electromigration_fixtures.py), judged as the target's test judges them
-(report.py): its opt-out, a PDK without limits, the use's lifetime and
-conditions, and a child's shortfalls; the opt-out and an unchecked
-target's report on their own; the steered states of a block with a
-differential pair at its inputs, and how its pair splits its current at
-them; and `measure_target`, the program run in process as a sweep runs
+"""Tests check.py: the check of the inverter, of a chain of two and of a
+differential pair, as a target's action runs it, of the reports that its
+program wrote of the check's fixtures (electromigration_fixtures.py) and
+the inputs that they are written of: the readings' children, by their
+parameters; whose each limit is; the conditions that the check simulates;
+an unchecked target's report on its own; the splits of a pair's steered
+states; and `measure_target`, the program run in process as a sweep runs
 it, of the inputs that each fixture is written of, its readings built in
 process: the fixture's report, the conditions that it asks for, and none
-of the pool read where the check reads none. What the crate finds of the
-fixtures' pairs and steered states is electromigration_fixtures_test.rs's."""
+of the pool read where the check reads none. How the target's test judges
+the fixtures' reports is the judge's crate's tests'
+(electromigration_reading_tests.rs), where this file's cases of it moved
+(16i-14b); what the crate finds of the fixtures' pairs and steered states
+is electromigration_fixtures_test.rs's."""
 
 from __future__ import annotations
 
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ from python.runfiles import runfiles
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.tech import Tech
-from ledare.signoff import pool_readings, verification_pb2
+from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import (
     electromigration_fixtures as fixtures,
 )
@@ -32,7 +33,6 @@ from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Measured
-from ledare.signoff.electromigration.report import Known, judge, summary
 from ledare.signoff.electromigration.simulation import conditions_of
 from ledare.signoff.electromigration.testing import (
     GF180,
@@ -40,15 +40,13 @@ from ledare.signoff.electromigration.testing import (
     TECH,
     drawn_inverter,
     inverter_spec,
-    layer_of,
 )
 from ledare.signoff.electromigration.ties import NOISE
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
-# The fixtures' targets (electromigration_fixtures.py).
+# The inverter's target (electromigration_fixtures.py).
 INVERTER = "//t:inverter"
-CHAIN = "//t:chain"
 
 Report = electromigration_report_pb2.ElectromigrationReport
 
@@ -72,31 +70,6 @@ def _report(case: str, pdk: str = "gf180mcuD") -> Report:
     )
 
 
-def _judged(
-    case: str,
-    no_check: str = "",
-    known: Mapping[tuple[str, str], Known] | None = None,
-    children: Mapping[str, Mapping[tuple[str, str], Known]] | None = None,
-    target: str = INVERTER,
-    pdk: str = "gf180mcuD",
-) -> tuple[Report, list[str]]:
-    """The report of the fixture `case`, `target`'s, and what fails its
-    test, which lists `no_check` and `known`, its children's targets
-    `children` (report.py's `judge`)."""
-    report = _report(case, pdk)
-    return report, judge(report, target, no_check, known or {}, children or {})
-
-
-def _chain(
-    case: str,
-    no_check: str = "",
-    known: Mapping[tuple[str, str], Known] | None = None,
-    children: Mapping[str, Mapping[tuple[str, str], Known]] | None = None,
-) -> tuple[Report, list[str]]:
-    """The chain's report of the fixture `case`, judged."""
-    return _judged(case, no_check, known, children, CHAIN)
-
-
 def _in_process(case: str, pdk: str = "gf180mcuD", in_process: bool = True) -> Report:
     """The report of the fixture `case` on `pdk` that check.py's
     `measure_target` writes in process, as a sweep runs it, of the inputs
@@ -117,128 +90,18 @@ def _in_process(case: str, pdk: str = "gf180mcuD", in_process: bool = True) -> R
 
 
 class CheckTest(unittest.TestCase):
-    """The check as a target runs it: the opt-out, a PDK without limits,
-    the use's lifetime."""
+    """The check as a target's action runs it, of the fixtures' inputs."""
 
-    def test_the_opt_out_is_strict_both_ways(self) -> None:
-        """The shared verdict on the opt-out (signoff/pool_reading_test.py),
-        by the check's key and what it reads; with it, the report is
-        unchecked, and a listed layer is stale."""
-        (problem,) = _judged("inverter", no_check="logic")[1]
-        self.assertIn(
-            "//t:inverter's unchecked names electromigration ('logic'), but its "
-            "spec declares the DC state midway, at which the check reads its "
-            "wires' and cuts' currents",
-            problem,
-        )
-        report, problems = _judged("idle", no_check="logic")
-        self.assertEqual((report.unchecked, problems), ("logic", []))
-        self.assertEqual(
-            summary(report),
-            f"Electromigration of {report.cell} on gf180mcuD: unchecked: logic",
-        )
-        (problem,) = _judged("idle", "logic", {("vdd", "m1"): Known(2.0, "why")})[1]
-        self.assertIn(
-            "known_violations lists vdd: m1, which the check doesn't measure on "
-            "gf180mcuD: logic",
-            problem,
-        )
-
-    def test_a_block_of_blocks(self) -> None:
-        """A cell that places others is measured flat, its children's wires
-        carrying their currents, on its nets as it names it; its target's
-        opt-out stays strict, and a shortfall listed that isn't fails."""
-        report, problems = _chain("chain")
-        self.assertEqual((report.unchecked, problems), ("", []))
-        amperes = {net.net: net.amperes / MA for net in report.nets}
-        self.assertEqual(set(amperes), {"vdd", "vss", "mid", "y"})
-        for net, expected in (("vdd", 0.15), ("vss", 0.15), ("mid", 0.05), ("y", 0.1)):
-            self.assertAlmostEqual(amperes[net], expected, places=9)
-        # The stages' rails are theirs, X2's carrying the more; the wire
-        # across them, which joins vdd's straps to its pin, is the chain's.
-        rail = layer_of(report, "vdd", "m1").worst
-        self.assertEqual((rail.instance, rail.instance_net), ("X2", "vdd"))
-        wire = layer_of(report, "vdd", "m4").worst
-        self.assertEqual((wire.instance, wire.instance_net), ("", ""))
-        (problem,) = _chain("chain", no_check="logic")[1]
-        self.assertIn("unchecked names electromigration ('logic')", problem)
-        (problem,) = _chain("chain", known={("vdd", "m1"): Known(2.0, "why")})[1]
-        self.assertIn("known_violations lists vdd: m1, whose worst wire", problem)
-
-    def test_a_shortfall_in_a_childs_cell_is_the_parents(self) -> None:
-        """Every wire and cut over its limit counts against the parent,
-        wherever it lies, as the parent's test has no figure of the
-        child's own: the parent lists it. The report names the instance
-        that holds it, and marks it for a reader where the child's own
-        target lists its net and layer too, not where the instance is the
-        child at other parameters."""
-        report, problems = _chain("chain_over")
-        m1 = layer_of(report, "vdd", "m1")
-        worst = m1.over[0]
-        self.assertIn(worst.instance, ("X1", "X2"))
-        self.assertEqual((worst.instance_net, worst.inner), ("vdd", ""))
-        self.assertTrue(any("vdd: m1 is over its limit" in p for p in problems))
-        # A cut array that a stage's cell draws is the stage's; the
-        # chain's own via3 where its m4 lands, the chain's.
-        via1 = layer_of(report, "vdd", "via1").over[0]
-        self.assertIn(via1.instance, ("X1", "X2"))
-        self.assertEqual(layer_of(report, "vdd", "via3").worst.instance, "")
-        ratio = m1.worst.ratio
-        listed = {INVERTER: {("vdd", "m1"): Known(ratio * 1.01, "the stage's own")}}
-        report, problems = _chain("chain_over_stage", children=listed)
-        m1 = layer_of(report, "vdd", "m1")
-        self.assertEqual({wire.inner for wire in m1.over}, {"//t:inverter"})
-        self.assertTrue(any("vdd: m1 is over its limit" in p for p in problems))
-        self.assertIn(
-            "some in children's cells whose targets list them too: //t:inverter",
-            summary(report),
-        )
-        # The parent lists it.
-        report, problems = _chain(
-            "chain_over_stage",
-            known={("vdd", "m1"): Known(ratio * 1.01, "why")},
-            children=listed,
-        )
-        self.assertFalse([p for p in problems if "vdd: m1" in p])
-        # At other parameters, the instance is no child of the chain's: the
-        # readings that the check is given of the child at 3 um name none,
-        # as `chain_over`'s, whose report its listing marks no wire of.
+    def test_a_childs_readings_name_it_by_its_parameters(self) -> None:
+        """The readings that the check is given of the chain name the child
+        at 2 um, as the chain places it, by each instance, and of the child
+        at 3 um none, so that its target's listing marks no wire."""
         for width, named in (
             (units.um(2), {"X1": INVERTER, "X2": INVERTER}),
             (units.um(3), {}),
         ):
             inputs = fixtures.chained(20 * MA, 20 * MA, width)("gf180mcuD")
             self.assertEqual(dict(inputs.readings.message.children), named)
-        report, _ = _chain("chain_over", children=listed)
-        self.assertEqual(
-            {wire.inner for wire in layer_of(report, "vdd", "m1").over}, {""}
-        )
-
-    def test_a_pdk_without_limits(self) -> None:
-        """A descriptor that gives no limits fails the check, naming the
-        PDK, rather than leaving its blocks unchecked; a target that opts
-        out stays unchecked, for its own reason."""
-        report, problems = _judged("bare")
-        (problem,) = problems
-        self.assertIn(
-            "//t:inverter on gf180mcuD: gf180mcuD's descriptor gives no "
-            "electromigration limits",
-            problem,
-        )
-        self.assertEqual(report.error, problem)
-        self.assertEqual(report.unchecked, "")
-        report, problems = _judged("bare_idle", no_check="logic")
-        self.assertEqual((report.unchecked, problems), ("logic", []))
-
-    def test_a_use_hotter_than_every_column(self) -> None:
-        """sky130A's limits are tabulated at 90 C alone, so a use at 125 C
-        fails, never extrapolated."""
-        (problem,) = _judged("inverter", pdk="sky130A")[1]
-        self.assertIn(
-            "no source covers sky130A at 125 °C: its electromigration limits "
-            "are tabulated at 90 °C",
-            problem,
-        )
 
     def test_whose_each_limit_is(self) -> None:
         """At a use above gf180mcuD's hottest column, held to a column of
@@ -274,46 +137,6 @@ class CheckTest(unittest.TestCase):
         uncovered = _report("declined")
         self.assertIn("no source covers gf180mcuD at 150 °C", uncovered.error)
         self.assertIn("the target declines estimated_column", uncovered.error)
-
-    def test_current_with_no_way_out(self) -> None:
-        """Current into a piece of metal that no pin leads out of, vdd's
-        without its pins, fails the test at each condition, and is the
-        report's error, a line each, beside what it measured."""
-        report, problems = _judged("no_way_out")
-        # Five MOSFET corners, each with five passive corners, at three
-        # supplies.
-        self.assertEqual(len(problems), 75)
-        self.assertEqual(report.error.splitlines(), problems)
-        self.assertEqual(
-            problems[0],
-            "midway at tt, 125 °C, vdd 2.97 V: -100 uA enters a piece of vdd's "
-            "metal that no pin leads out of",
-        )
-        self.assertIn("vss", [net.net for net in report.nets])
-        self.assertIn(
-            "  Current with no way out as drawn:\n    midway at tt", summary(report)
-        )
-
-    def test_the_uses_lifetime(self) -> None:
-        report, problems = _judged("inverter")
-        self.assertEqual(problems, [])
-        self.assertEqual(
-            report.conditions,
-            "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, "
-            "vdd 2.97, 3.3 and 3.63 V",
-        )
-        self.assertEqual(list(report.states), ["midway"])
-        (problem,) = _judged("hot")[1]
-        self.assertIn("no source covers gf180mcuD at 130 °C", problem)
-        report, (problem,) = _judged("no_lifetime")
-        self.assertIn(
-            "//t:inverter on gf180mcuD: its requirements don't set lifetime", problem
-        )
-        # Nothing measured: the error alone.
-        self.assertEqual(
-            summary(report),
-            f"Electromigration of {report.cell} on gf180mcuD: not measured: {problem}",
-        )
 
     def test_every_corner_at_the_uses_supplies(self) -> None:
         """The use's supplies and temperature, and every combination of a
@@ -363,26 +186,18 @@ class CheckTest(unittest.TestCase):
         measured = measure_target(cell, package, TECH, readings, INVERTER)
         self.assertEqual(given, conditions)
         self.assertEqual(measured, _report("corners"))
-        report, problems = _judged("corners")
-        self.assertEqual(problems, [])
-        self.assertEqual(
-            report.conditions,
-            "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 85 °C, "
-            "vdd 2.64 and 3.96 V",
-        )
-        self.assertEqual(report.limits_c, 85)
         # Each layer that carries vdd's current names the condition that puts
         # the most through it; m2, which carries only the solve's rounding,
         # 1e-14 of the net's largest, ties at every condition, and names the
         # first (`ties.NOISE`).
-        vdd = next(n for n in report.nets if n.net == "vdd").layers
-        largest = max(measured.worst.ratio for measured in vdd)
-        for measured in vdd:
-            with self.subTest(measured.layer):
-                carries = measured.worst.ratio > NOISE * largest
-                self.assertEqual(carries, measured.layer != "m2")
+        vdd = next(n for n in measured.nets if n.net == "vdd").layers
+        largest = max(layer.worst.ratio for layer in vdd)
+        for layer in vdd:
+            with self.subTest(layer.layer):
+                carries = layer.worst.ratio > NOISE * largest
+                self.assertEqual(carries, layer.layer != "m2")
                 self.assertEqual(
-                    measured.worst.condition,
+                    layer.worst.condition,
                     "tt, passives ll, 85 °C, vdd 3.96 V"
                     if carries
                     else "tt, 85 °C, vdd 2.64 V",
@@ -390,44 +205,9 @@ class CheckTest(unittest.TestCase):
 
 
 class OptOutTest(unittest.TestCase):
-    """What an unchecked target's report says of its spec."""
-
-    def test_the_report_says_what_the_spec_declares_and_refuses(self) -> None:
-        """A spec that declares DC states and refuses activities, and one
-        that declares activities and refuses DC states: the report of what
-        the check measured says what each declares and why it declares none
-        of the other, as does that of a spec that refuses both."""
-        for case, declared, no_operating_point, no_activity in (
-            (
-                "inverter",
-                ["the DC state midway"],
-                "",
-                "the inverter held midway, biased at DC",
-            ),
-            (
-                "logic",
-                ["the activity cycling"],
-                "CMOS logic: no current at rest but leakage",
-                "",
-            ),
-            (
-                "idle",
-                [],
-                "CMOS logic: no current at rest but leakage",
-                "a fixture whose input nothing drives",
-            ),
-        ):
-            with self.subTest(case=case):
-                report, _ = _judged(case)
-                self.assertEqual(
-                    (
-                        list(report.declared),
-                        report.no_operating_point,
-                        report.no_activity,
-                    ),
-                    (declared, no_operating_point, no_activity),
-                )
-                self.assertEqual(report.steering, "")
+    """What an unchecked target's report says of its spec. What a judged
+    report says that its spec declares and refuses is the judge's crate's
+    tests' (`the_report_says_what_the_spec_declares_and_refuses`)."""
 
     def test_an_unchecked_layout_simulates_nothing(self) -> None:
         """A block without a spec, and a spec that declares no DC state and
@@ -456,70 +236,10 @@ class OptOutTest(unittest.TestCase):
 
 
 class SteeringTest(unittest.TestCase):
-    """A block whose schematic has a differential pair at its inputs
-    declares a hook that holds each above the other, or says why its use
-    doesn't: the test's verdict on what the program reports of it, and the
-    reports of the pair. What the crate finds of the pairs and the steered
-    states is electromigration_fixtures_test.rs's."""
-
-    def test_the_test_fails_on_it_whatever_was_measured(self) -> None:
-        """The target's test fails on it alone, whatever its action
-        measured, unless the target opts out, where the check reads
-        nothing."""
-        # What the program says of the inverter's spec that says
-        # no_steering, as electromigration_fixtures_test.rs holds the
-        # crate's `steering_problem` to say it.
-        steering = (
-            "//t:inv's spec says no_steering='a follower of a DC level', but its "
-            "schematic has no differential pair at its inputs, two input ports "
-            "that its symmetric or mirrored pairs map to each other, on the gates "
-            "of a source-coupled pair: remove it from the spec's class statement"
-        )
-        measured = verification_pb2.ElectromigrationReport(
-            cell="inv",
-            pdk="gf180mcuD",
-            states=["midway"],
-            error="no way out",
-            declared=["the DC state balanced"],
-            steering=steering,
-        )
-        problems = judge(measured, "//t:inv", "", {})
-        self.assertEqual(problems, [measured.steering])
-        unchecked = verification_pb2.ElectromigrationReport(
-            cell="pair", pdk="gf180mcuD", unchecked="its spec declares neither"
-        )
-        problems = judge(unchecked, "//t:pair", "logic", {})
-        self.assertEqual((unchecked.unchecked, problems), ("logic", []))
-        # Nothing measured and no error: the test fails, saying so.
-        bare = verification_pb2.ElectromigrationReport(
-            cell="inv", pdk="gf180mcuD", declared=["the DC state midway"]
-        )
-        self.assertEqual(
-            judge(bare, "//t:inv", "", {}), ["the check measured nothing of inv"]
-        )
-
-    def test_how_the_pair_splits_its_current(self) -> None:
-        """A steered DC state's split, as the crate gives it of the pair at
-        the most even of its conditions (electromigration_fixtures_test.rs's
-        `how_the_pair_splits_its_current`), in the summary, for people."""
-        split = electromigration_report_pb2.SteeredSplit(
-            state="high_inp",
-            input="inp",
-            image="inn",
-            input_devices=["M1"],
-            image_devices=["M2"],
-            input_share=0.95,
-            condition="ss",
-            amperes=100e-6,
-        )
-        report = verification_pb2.ElectromigrationReport(
-            cell="pair", pdk="gf180mcuD", states=["high_inp"], steered=[split]
-        )
-        self.assertIn(
-            "  high_inp holds inp above inn: the pair's drains split 95.0 % (M1, "
-            "on inp) to 5.0 % (M2, on inn) at its most even, 0.1 mA in all, at ss",
-            summary(report),
-        )
+    """The reports of a block whose schematic has a differential pair at
+    its inputs. What the crate finds of the pairs and the steered states is
+    electromigration_fixtures_test.rs's, and the test's verdict on them the
+    judge's crate's tests'."""
 
     def test_the_report_has_the_splits(self) -> None:
         """The program puts each steered DC state's split in the report that

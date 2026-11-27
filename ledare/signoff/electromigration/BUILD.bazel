@@ -481,11 +481,25 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":electromigration_reading_rust",
-    # The check's fixtures' reports that the tests judge, of the inverter at
-    # 20 mA and at 0.1 mA.
+    # The check's fixtures' reports that the tests judge.
     data = [
-        "fixtures/inverter_gf180mcuD.electromigration_report.binpb",
-        "fixtures/inverter_over_gf180mcuD.electromigration_report.binpb",
+        "fixtures/%s.electromigration_report.binpb" % fixture
+        for fixture in [
+            "bare_gf180mcuD",
+            "bare_idle_gf180mcuD",
+            "chain_gf180mcuD",
+            "chain_over_gf180mcuD",
+            "chain_over_stage_gf180mcuD",
+            "corners_gf180mcuD",
+            "hot_gf180mcuD",
+            "idle_gf180mcuD",
+            "inverter_gf180mcuD",
+            "inverter_over_gf180mcuD",
+            "inverter_sky130A",
+            "logic_gf180mcuD",
+            "no_lifetime_gf180mcuD",
+            "no_way_out_gf180mcuD",
+        ]
     ],
     # The layout's rules' node layers, which the crate copies, the reports
     # that the tests make, and the fixtures' reader.
@@ -595,17 +609,10 @@ py_library(
     testonly = True,
     srcs = ["testing.py"],
     deps = [
-        ":at",
-        ":electromigration",
         ":electromigration_report_py_pb2",
         ":inverters",
-        ":report",
-        ":testing_py_pb2",
-        "//ledare:child",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
-        "//ledare:units_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -619,9 +626,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:diagrams",
-        "//ledare/signoff:pool_readings",
         "//ledare/sim:simulator",
-        "//ledare/spec",
         "@pypi//numpy",
     ],
 )
@@ -710,11 +715,13 @@ py_test(
     # so its five passive corners simulate as one.
     size = "small",
     srcs = ["simulation_test.py"],
+    # The tests' program, which judges the activity's report as the
+    # target's test does.
+    data = ["//ledare/signoff/reading_tests:reading"],
     deps = [
         ":at",
         ":electromigration",
         ":limits",
-        ":report",
         ":testing",
         "//ledare/layout:cells",
         "//ledare/pdk",
@@ -728,6 +735,7 @@ py_test(
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
         "@pypi//numpy",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -909,8 +917,10 @@ rust_test(
     ],
 )
 
-# The check as a target runs it: its program's reports of the fixtures,
-# judged, and the check run in process as a sweep runs it.
+# The check as a target's action runs it: its program's reports of the
+# fixtures and the inputs that they are written of, and the check run in
+# process as a sweep runs it. How its test judges them is
+# electromigration_reading_rust_test's.
 py_test(
     name = "check_test",
     # Small: 2 s on a quiet machine, 6 s at a load near 40.
@@ -924,7 +934,6 @@ py_test(
         ":electromigration_report_py_pb2",
         ":entering",
         ":limits",
-        ":report",
         ":simulation",
         ":testing",
         ":ties",
@@ -934,7 +943,6 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
-        "//ledare/signoff:verification_py_pb2",
         "//ledare/spec",
         "@rules_python//python/runfiles",
     ],

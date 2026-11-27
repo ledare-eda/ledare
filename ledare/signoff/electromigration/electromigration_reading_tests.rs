@@ -851,11 +851,15 @@ fn estimated_report() -> Report {
     }
 }
 
-/// Whether `a` and `b` are alike to seven decimal places, as Python's
-/// `assertAlmostEqual` holds them: equal, or `round(abs(a - b), 7) == 0`,
-/// the difference correctly rounded as `f"{diff:.7f}"` rounds it.
-fn almost_equal(a: f64, b: f64) -> bool {
-    a == b || format_fixed((a - b).abs(), 7) == "0.0000000"
+/// Whether `a` and `b` are alike to `places` decimal places, as Python's
+/// `assertAlmostEqual` holds them, by seven unless told: equal, or
+/// `round(abs(a - b), places) == 0`, the difference correctly rounded as
+/// `f"{diff:.{places}f}"` rounds it.
+fn almost_equal(a: f64, b: f64, places: usize) -> bool {
+    a == b
+        || format_fixed((a - b).abs(), places)
+            .bytes()
+            .all(|c| c == b'0' || c == b'.')
 }
 
 #[test]
@@ -870,7 +874,7 @@ fn almost_equal_is_pythons() {
         (0.4, 0.4 + 6e-8, false),
         (1.2, 1.2 - 9.9e-8, false),
     ] {
-        assert_eq!(almost_equal(a, b), alike, "{a} {b}");
+        assert_eq!(almost_equal(a, b, 7), alike, "{a} {b}");
     }
 }
 
@@ -934,7 +938,7 @@ fn a_layers_own_figure_holds_it() {
     let contact = report.nets[0].layers[1].clone();
     assert_eq!(contact.worst.limit_ma, 0.1);
     assert!(
-        almost_equal(contact.worst.ratio, 1.2),
+        almost_equal(contact.worst.ratio, 1.2, 7),
         "{}",
         contact.worst.ratio
     );
@@ -961,7 +965,7 @@ fn a_layers_own_figure_holds_it() {
     let contact = &looser.nets[0].layers[1];
     assert!(contact.over.is_empty());
     assert!(
-        almost_equal(contact.worst.ratio, 0.4),
+        almost_equal(contact.worst.ratio, 0.4, 7),
         "{}",
         contact.worst.ratio
     );
@@ -1248,4 +1252,428 @@ fn marked_where_the_childs_target_lists_its_net_and_layer() {
         assert_eq!(inner(0), [target, "", target, ""], "{target}");
         assert_eq!(inner(1), [""], "{target}");
     }
+}
+
+/// The fixtures' targets (electromigration_fixtures.py).
+const INVERTER: &str = "//t:inverter";
+const CHAIN: &str = "//t:chain";
+
+/// The PDK of the fixtures but where named.
+const GF180: &str = "gf180mcuD";
+
+/// The report of the fixture `case` on `pdk`, `target`'s, judged as its
+/// test judges it, which opts out for `no_check` and lists `listed`, its
+/// children's targets listing `children`'s nets and layers: the report as
+/// the verdict marked it, and what fails it.
+fn judged_fixture(
+    case: &str,
+    pdk: &str,
+    target: &str,
+    no_check: &str,
+    listed: &[(&str, &str, f64)],
+    children: &[(&str, &[(&str, &str)])],
+) -> (Report, Vec<String>) {
+    let mut report = fixture_report(&format!("{case}_{pdk}"));
+    let children: Vec<(Bytes, Vec<(Bytes, Bytes)>)> = (children.iter())
+        .map(|(child, wires)| {
+            let wires = (wires.iter())
+                .map(|(net, layer)| (net.as_bytes().to_vec(), layer.as_bytes().to_vec()))
+                .collect();
+            (child.as_bytes().to_vec(), wires)
+        })
+        .collect();
+    let problems = judge(
+        &mut report,
+        target.as_bytes(),
+        no_check.as_bytes(),
+        &known(listed),
+        &children,
+        &mut Vec::new(),
+    );
+    (report, said(&problems.expect("judged")))
+}
+
+/// What `report` gives of `net`'s `layer`.
+fn layer_of<'r>(report: &'r Report, net: &str, layer: &str) -> &'r LayerCurrent {
+    let found = (report.nets.iter())
+        .find(|n| n.net == net)
+        .expect("the net");
+    (found.layers.iter())
+        .find(|m| m.layer == layer)
+        .expect("the layer")
+}
+
+/// The shared verdict on the opt-out (pool_reading.rs), by the check's key
+/// and what it reads; with it, the report is unchecked, and a listed layer
+/// is stale (check_test.py's case, before it moved).
+#[test]
+fn the_opt_out_is_strict_both_ways() {
+    let (_, problems) = judged_fixture("inverter", GF180, INVERTER, "logic", &[], &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains(
+            "//t:inverter's unchecked names electromigration ('logic'), but its spec declares \
+             the DC state midway, at which the check reads its wires' and cuts' currents"
+        ),
+        "{problems:?}"
+    );
+    let (report, problems) = judged_fixture("idle", GF180, INVERTER, "logic", &[], &[]);
+    assert_eq!((report.unchecked.as_str(), problems.len()), ("logic", 0));
+    assert_eq!(
+        summary(&report),
+        format!(
+            "Electromigration of {} on gf180mcuD: unchecked: logic",
+            report.cell
+        )
+    );
+    let listed = [("vdd", "m1", 2.0)];
+    let (_, problems) = judged_fixture("idle", GF180, INVERTER, "logic", &listed, &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains(
+            "known_violations lists vdd: m1, which the check doesn't measure on gf180mcuD: logic"
+        ),
+        "{problems:?}"
+    );
+}
+
+/// A cell that places others is measured flat, its children's wires
+/// carrying their currents, on its nets as it names it; its target's
+/// opt-out stays strict, and a shortfall listed that isn't fails.
+#[test]
+fn a_block_of_blocks() {
+    let (report, problems) = judged_fixture("chain", GF180, CHAIN, "", &[], &[]);
+    assert_eq!(
+        (report.unchecked.as_str(), problems.len()),
+        ("", 0),
+        "{problems:?}"
+    );
+    let mut nets: Vec<&str> = report.nets.iter().map(|n| n.net.as_str()).collect();
+    nets.sort();
+    assert_eq!(nets, ["mid", "vdd", "vss", "y"]);
+    for (net, expected) in [("vdd", 0.15), ("vss", 0.15), ("mid", 0.05), ("y", 0.1)] {
+        let found = report.nets.iter().find(|n| n.net == net).expect("the net");
+        let milliamperes = found.amperes / 1e-3;
+        assert!(
+            almost_equal(milliamperes, expected, 9),
+            "{net}: {milliamperes}"
+        );
+    }
+    // The stages' rails are theirs, X2's carrying the more; the wire across
+    // them, which joins vdd's straps to its pin, is the chain's.
+    let rail = &layer_of(&report, "vdd", "m1").worst;
+    assert_eq!(
+        (rail.instance.as_str(), rail.instance_net.as_str()),
+        ("X2", "vdd")
+    );
+    let wire = &layer_of(&report, "vdd", "m4").worst;
+    assert_eq!(
+        (wire.instance.as_str(), wire.instance_net.as_str()),
+        ("", "")
+    );
+    let (_, problems) = judged_fixture("chain", GF180, CHAIN, "logic", &[], &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("unchecked names electromigration ('logic')"));
+    let (_, problems) = judged_fixture("chain", GF180, CHAIN, "", &[("vdd", "m1", 2.0)], &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("known_violations lists vdd: m1, whose worst wire"));
+}
+
+/// Every wire and cut over its limit counts against the parent, wherever it
+/// lies, as the parent's test has no figure of the child's own: the parent
+/// lists it. The report names the instance that holds it, and marks it for
+/// a reader where the child's own target lists its net and layer too, not
+/// where the instance is the child at other parameters, which the readings
+/// name no child (check_test.py's case of the chain's readings).
+#[test]
+fn a_shortfall_in_a_childs_cell_is_the_parents() {
+    let (report, problems) = judged_fixture("chain_over", GF180, CHAIN, "", &[], &[]);
+    let m1 = layer_of(&report, "vdd", "m1");
+    let worst = &m1.over[0];
+    assert!(
+        ["X1", "X2"].contains(&worst.instance.as_str()),
+        "{}",
+        worst.instance
+    );
+    assert_eq!(
+        (worst.instance_net.as_str(), worst.inner.as_str()),
+        ("vdd", "")
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("vdd: m1 is over its limit"))
+    );
+    // A cut array that a stage's cell draws is the stage's; the chain's own
+    // via3 where its m4 lands, the chain's.
+    let via1 = &layer_of(&report, "vdd", "via1").over[0];
+    assert!(
+        ["X1", "X2"].contains(&via1.instance.as_str()),
+        "{}",
+        via1.instance
+    );
+    assert_eq!(layer_of(&report, "vdd", "via3").worst.instance, "");
+    let ratio = m1.worst.ratio;
+    let listed: [(&str, &[(&str, &str)]); 1] = [(INVERTER, &[("vdd", "m1")])];
+    let (report, problems) = judged_fixture("chain_over_stage", GF180, CHAIN, "", &[], &listed);
+    let inner = |report: &Report| -> BTreeSet<String> {
+        (layer_of(report, "vdd", "m1").over.iter())
+            .map(|w| w.inner.clone())
+            .collect()
+    };
+    assert_eq!(inner(&report), BTreeSet::from(["//t:inverter".to_string()]));
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("vdd: m1 is over its limit"))
+    );
+    assert!(
+        summary(&report)
+            .contains("some in children's cells whose targets list them too: //t:inverter")
+    );
+    // The parent lists it.
+    let own = [("vdd", "m1", ratio * 1.01)];
+    let (_, problems) = judged_fixture("chain_over_stage", GF180, CHAIN, "", &own, &listed);
+    assert!(
+        problems.iter().all(|p| !p.contains("vdd: m1")),
+        "{problems:?}"
+    );
+    let (report, _) = judged_fixture("chain_over", GF180, CHAIN, "", &[], &listed);
+    assert_eq!(inner(&report), BTreeSet::from([String::new()]));
+}
+
+/// A descriptor that gives no limits fails the check, naming the PDK,
+/// rather than leaving its blocks unchecked; a target that opts out stays
+/// unchecked, for its own reason.
+#[test]
+fn a_pdk_without_limits() {
+    let (report, problems) = judged_fixture("bare", GF180, INVERTER, "", &[], &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains(
+        "//t:inverter on gf180mcuD: gf180mcuD's descriptor gives no electromigration limits"
+    ));
+    assert_eq!(report.error, problems[0]);
+    assert_eq!(report.unchecked, "");
+    let (report, problems) = judged_fixture("bare_idle", GF180, INVERTER, "logic", &[], &[]);
+    assert_eq!((report.unchecked.as_str(), problems.len()), ("logic", 0));
+}
+
+/// sky130A's limits are tabulated at 90 °C alone, so a use at 125 °C
+/// fails, never extrapolated.
+#[test]
+fn a_use_hotter_than_every_column() {
+    let (_, problems) = judged_fixture("inverter", "sky130A", INVERTER, "", &[], &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains(
+        "no source covers sky130A at 125 °C: its electromigration limits are tabulated at 90 °C"
+    ));
+}
+
+/// Current into a piece of metal that no pin leads out of, vdd's without
+/// its pins, fails the test at each condition, and is the report's error, a
+/// line each, beside what it measured.
+#[test]
+fn current_with_no_way_out() {
+    let (report, problems) = judged_fixture("no_way_out", GF180, INVERTER, "", &[], &[]);
+    // Five MOSFET corners, each with five passive corners, at three
+    // supplies.
+    assert_eq!(problems.len(), 75);
+    let lines: Vec<String> = splitlines(&report.error)
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+    assert_eq!(lines, problems);
+    assert_eq!(
+        problems[0],
+        "midway at tt, 125 °C, vdd 2.97 V: -100 uA enters a piece of vdd's metal that no pin \
+         leads out of"
+    );
+    assert!(report.nets.iter().any(|n| n.net == "vss"));
+    assert!(summary(&report).contains("  Current with no way out as drawn:\n    midway at tt"));
+}
+
+/// The use's lifetime, its conditions and DC states, its temperature above
+/// every column's, and none at all.
+#[test]
+fn the_uses_lifetime() {
+    let (report, problems) = judged_fixture("inverter", GF180, INVERTER, "", &[], &[]);
+    assert_eq!(problems, Vec::<String>::new());
+    assert_eq!(
+        report.conditions,
+        "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    );
+    assert_eq!(report.states, ["midway"]);
+    let (_, problems) = judged_fixture("hot", GF180, INVERTER, "", &[], &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("no source covers gf180mcuD at 130 °C"));
+    let (report, problems) = judged_fixture("no_lifetime", GF180, INVERTER, "", &[], &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("//t:inverter on gf180mcuD: its requirements don't set lifetime"));
+    // Nothing measured: the error alone.
+    assert_eq!(
+        summary(&report),
+        format!(
+            "Electromigration of {} on gf180mcuD: not measured: {}",
+            report.cell, problems[0]
+        )
+    );
+}
+
+/// How far below its net's largest ratio a layer's worst carries only the
+/// solve's rounding, and so ties at every condition: the measuring's
+/// `NOISE` (worst.rs, ties.py), which the judge's tests don't link.
+const NOISE: f64 = 1e-7;
+
+/// Every corner at the use's supplies passes (the fixture `corners`, whose
+/// conditions check_test.py holds to those that the program asks for); and
+/// each layer that carries vdd's current names, as judged, the condition
+/// that puts the most through it, the highest supply and, of the passive
+/// corners that put the most, ll, which comes first; m2, which carries
+/// only the solve's rounding, ties at every condition, and names the first.
+#[test]
+fn every_corner_at_the_uses_supplies_passes() {
+    let (report, problems) = judged_fixture("corners", GF180, INVERTER, "", &[], &[]);
+    assert_eq!(problems, Vec::<String>::new());
+    assert_eq!(
+        report.conditions,
+        "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 85 °C, vdd 2.64 and 3.96 V"
+    );
+    assert_eq!(report.limits_c, 85.0);
+    let vdd = &report
+        .nets
+        .iter()
+        .find(|n| n.net == "vdd")
+        .expect("vdd")
+        .layers;
+    let largest = vdd.iter().map(|m| m.worst.ratio).fold(f64::MIN, f64::max);
+    for measured in vdd {
+        let carries = measured.worst.ratio > NOISE * largest;
+        assert_eq!(carries, measured.layer != "m2", "{}", measured.layer);
+        let expected = if carries {
+            "tt, passives ll, 85 °C, vdd 3.96 V"
+        } else {
+            "tt, 85 °C, vdd 2.64 V"
+        };
+        assert_eq!(measured.worst.condition, expected, "{}", measured.layer);
+    }
+}
+
+/// A spec that declares DC states and refuses activities, one that
+/// declares activities and refuses DC states, and one that refuses both:
+/// the report, as judged, says what each declares and why it declares none
+/// of the other, and nothing of steering.
+#[test]
+fn the_report_says_what_the_spec_declares_and_refuses() {
+    for (case, declared, no_operating_point, no_activity) in [
+        (
+            "inverter",
+            vec!["the DC state midway"],
+            "",
+            "the inverter held midway, biased at DC",
+        ),
+        (
+            "logic",
+            vec!["the activity cycling"],
+            "CMOS logic: no current at rest but leakage",
+            "",
+        ),
+        (
+            "idle",
+            vec![],
+            "CMOS logic: no current at rest but leakage",
+            "a fixture whose input nothing drives",
+        ),
+    ] {
+        let (report, _) = judged_fixture(case, GF180, INVERTER, "", &[], &[]);
+        assert_eq!(report.declared, declared, "{case}");
+        assert_eq!(
+            (
+                report.no_operating_point.as_str(),
+                report.no_activity.as_str()
+            ),
+            (no_operating_point, no_activity),
+            "{case}"
+        );
+        assert_eq!(report.steering, "", "{case}");
+    }
+}
+
+/// A block whose schematic has a differential pair at its inputs declares a
+/// hook that holds each above the other, or says why its use doesn't: the
+/// test fails on what the program says of it alone, whatever its action
+/// measured, unless the target opts out, where the check reads nothing; and
+/// where nothing was measured and nothing kept it, the test says so.
+#[test]
+fn the_test_fails_on_its_steering_whatever_was_measured() {
+    let steering = "//t:inv's spec says no_steering='a follower of a DC level', but its \
+                    schematic has no differential pair at its inputs, two input ports that its \
+                    symmetric or mirrored pairs map to each other, on the gates of a \
+                    source-coupled pair: remove it from the spec's class statement";
+    let mut measured = Report {
+        cell: "inv".to_string(),
+        pdk: GF180.to_string(),
+        states: vec!["midway".to_string()],
+        error: "no way out".to_string(),
+        declared: vec!["the DC state balanced".to_string()],
+        steering: steering.to_string(),
+        ..Default::default()
+    };
+    let problems = judge(&mut measured, b"//t:inv", b"", &[], &[], &mut Vec::new());
+    assert_eq!(said(&problems.expect("judged")), [steering]);
+    let mut unchecked = Report {
+        cell: "pair".to_string(),
+        pdk: GF180.to_string(),
+        unchecked: "its spec declares neither".to_string(),
+        ..Default::default()
+    };
+    let problems = judge(
+        &mut unchecked,
+        b"//t:pair",
+        b"logic",
+        &[],
+        &[],
+        &mut Vec::new(),
+    );
+    assert_eq!(problems, Ok(Vec::new()));
+    assert_eq!(unchecked.unchecked, "logic");
+    let mut bare = Report {
+        cell: "inv".to_string(),
+        pdk: GF180.to_string(),
+        declared: vec!["the DC state midway".to_string()],
+        ..Default::default()
+    };
+    let problems = judge(&mut bare, b"//t:inv", b"", &[], &[], &mut Vec::new());
+    assert_eq!(
+        said(&problems.expect("judged")),
+        ["the check measured nothing of inv"]
+    );
+}
+
+/// A steered DC state's split, as the check's crate gives it of the pair at
+/// the most even of its conditions (electromigration_fixtures_test.rs's
+/// `how_the_pair_splits_its_current`), in the summary, for people.
+#[test]
+fn how_the_pair_splits_its_current() {
+    let split = SteeredSplit {
+        state: "high_inp".to_string(),
+        input: "inp".to_string(),
+        image: "inn".to_string(),
+        input_devices: vec!["M1".to_string()],
+        image_devices: vec!["M2".to_string()],
+        input_share: 0.95,
+        condition: "ss".to_string(),
+        amperes: 100e-6,
+        ..Default::default()
+    };
+    let report = Report {
+        cell: "pair".to_string(),
+        pdk: GF180.to_string(),
+        states: vec!["high_inp".to_string()],
+        steered: vec![split],
+        ..Default::default()
+    };
+    assert!(summary(&report).contains(
+        "  high_inp holds inp above inn: the pair's drains split 95.0 % (M1, on inp) to 5.0 % \
+         (M2, on inn) at its most even, 0.1 mA in all, at ss"
+    ));
 }
