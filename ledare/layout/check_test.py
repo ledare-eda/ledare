@@ -75,6 +75,8 @@ from ledare.signoff.symmetry import (
     operating_point,
     read,
     symmetry_program,
+    symmetry_readings,
+    symmetry_report_pb2,
 )
 from ledare.sim import spice_writer
 from ledare.spec import preparation
@@ -331,6 +333,19 @@ def _junctions(spice: str) -> dict[str, tuple[float, float]]:
                 perimeter + count * number(values[f"p{terminal}"]),
             )
     return junctions
+
+
+def _compared(
+    pdk: pdk_lib.Pdk, spice: str, package: circuit_pb2.Package
+) -> symmetry_report_pb2.SymmetryReport:
+    """The pairs' comparison of `spice`, an extracted netlist on `pdk` of
+    `package`'s top module, as `_parsed` parses it, by the check's program,
+    run on readings built in process (symmetry_readings.py's `in_process`),
+    of a block without a spec."""
+    readings = symmetry_readings.in_process(_parsed(pdk, spice), None, None, None)
+    return symmetry_program.report_of(
+        pdk, package, readings.message.SerializeToString()
+    )
 
 
 def _parsed(pdk: pdk_lib.Pdk, spice: str) -> external_spice.Spice:
@@ -1297,8 +1312,8 @@ ext2spice -o small.spice small
         spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
-        comparison = mirror.compare(_parsed(self.pdk, spice), block.package)
-        self.assertEqual(comparison.mismatches, [])
+        comparison = _compared(self.pdk, spice, block.package)
+        self.assertEqual(list(comparison.mismatches), [])
         self.assertGreater(comparison.compared, 10)
         # The drains are loaded, so the comparison means something.
         self.assertGreater(_capacitances(spice).get(frozenset({"d1", "b"}), 0.0), 0.1)
@@ -1560,8 +1575,7 @@ ext2spice -o small.spice small
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         quantities = {
-            m.quantity
-            for m in mirror.compare(_parsed(self.pdk, spice), block.package).mismatches
+            m.quantity for m in _compared(self.pdk, spice, block.package).mismatches
         }
         self.assertIn("capacitance between b and d1", quantities)
 

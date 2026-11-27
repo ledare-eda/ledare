@@ -215,10 +215,12 @@ py_library(
     ],
 )
 
-# The symmetry check's gate (gate.py), a tool run by hand: `signoff_symmetry`
-# (gate.rs) held to mirror.py on every block's readings, with the check's
-# least margins. Its invocation is gate.py's docstring; its test holds how
-# it compares the two's lines (gate_test.py).
+# The symmetry groups' gate (gate.py), a tool run by hand:
+# `signoff_symmetry`'s groups and `symmetric` (gate.rs) held to mirror.py's
+# `compare_groups` and `symmetric` on every block's readings, with the
+# groups' least margins, until 16j's groups' MR replaces it with a test. Its
+# invocation is gate.py's docstring; its test holds how it compares the two's
+# lines (gate_test.py).
 rust_binary(
     name = "gate_rust",
     srcs = ["gate.rs"],
@@ -237,7 +239,6 @@ py_library(
     deps = [
         ":mirror",
         ":symmetry_readings",
-        ":symmetry_readings_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:eda",
         "//ledare/pdk",

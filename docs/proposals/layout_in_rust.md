@@ -1405,7 +1405,14 @@ Each MR's hand-in bar, for its review's findings:
       that the program reports of it at rest, the binding's constants test to a
       file of Python's that the build writes, and deleted voltages.py,
       diode_bias.py, their bindings and the bindings' cases, `REPORTED` becoming
-      `ERRORS` again.
+      `ERRORS` again. The symmetry pairs' MR moved the tests of mirror.py's
+      `compare` to the check's program, as a sweep runs it, of the same
+      netlists, and deleted `compare` and the types and helpers that it alone
+      used. `compare_groups` stays, the symmetry planner's (Decided 16), with
+      what it uses of mirror.py, and so does 16h's gate of the groups, which
+      holds the crate's groups and `symmetric` to mirror.py's, the only check
+      that holds the two alike, until the groups' MR replaces it with a test;
+      its half of the pairs went with `compare`.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1546,6 +1553,18 @@ is an MR of its own, at the point that it names.
   and narrow poly's reports and arguments, which their Python programs import,
   and of sar_adc.bzl the analysis of the blocks that load it, so the next MR
   that edits each names the crate in its place.
+- **The comments that name mirror.py's deleted `compare`** (16j's symmetry pairs
+  MR): signoff/symmetry/compare.rs's, compare_tests.rs's, symmetry.rs's and
+  report.rs's; and two that point at what no longer applies (!1370's review):
+  compare_tests.rs's rounding fixture
+  (`a_comparison_at_its_limit_is_decided_by_the_solver_s_rounding`) says that
+  16h's gate guards the pairs' verdicts on every block, which it no longer
+  compares, where what applies is each MR's that edits the crate, every block's
+  symmetry reports held to main's bytes; and symmetry_report.proto's
+  `MirrorComparison.limit` names mirror.py for the pairs' limit, which is
+  compare.rs's `check`, of its `CAPACITANCE_TOLERANCE` and
+  `RESISTANCE_TOLERANCE`. An edit of the crate or the proto reruns every block's
+  symmetry report, so the next MR that edits each names the crate in its place.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

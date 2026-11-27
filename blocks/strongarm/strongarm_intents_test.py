@@ -7,9 +7,8 @@ import unittest
 from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ledare.circuit import external_spice
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.symmetry import mirror
+from ledare.signoff.symmetry import symmetry_program
 
 
 def _params(pdk: str) -> StrongArmParameters:
@@ -25,11 +24,10 @@ class ElectricalContractTest(unittest.TestCase):
             for net in ("vdd", "vss", "clk", "inp", "vsub", "new_node"):
                 with self.subTest(pdk=name, net=net):
                     spice = f".subckt {block.name} {ports}\nC0 outp {net} 1f\n.ends\n"
-                    result = mirror.compare(
-                        external_spice.parse(
-                            block.name, spice, external_spice.vocabulary(pdk.descriptor)
-                        ),
-                        block.package,
+                    # The pairs' comparison, by the check's program, as a
+                    # sweep runs it.
+                    result = symmetry_program.symmetry_report(
+                        pdk, spice, block.package, spec_class=None
                     )
                     self.assertEqual(
                         len(result.mismatches), 0 if net in ("vdd", "vss") else 1
