@@ -167,11 +167,11 @@ fn a_blocks_lines_in_order() {
         Family::ELECTROMIGRATION
     );
     assert_eq!(found[at("Antenna (ported)")].family, Family::DECK);
-    // Ported: LVS, MR 4's DRC, deck, gaps, G13's and the rows' lines, and
+    // Ported: LVS, MR 4's DRC, deck, gaps, G13's and the rows' lines,
     // MR 5's sign-off report's hazards and those that the PDK answers
     // unchecked but the pool checks', a guideline's through `as_guideline`,
-    // MR 6's matching lines, MR 7's symmetry and drops and MR 8's spec, and MR 13's
-    // electromigration and poly lines.
+    // MR 6's matching lines, MR 7's symmetry and drops, MR 8's spec, MR 12's
+    // checks of the pool and MR 13's electromigration and poly lines.
     assert!(found.iter().filter(|s| s.ported()).all(|s| {
         [
             Family::LVS,
@@ -188,6 +188,10 @@ fn a_blocks_lines_in_order() {
             Family::DROPS,
             Family::ELECTROMIGRATION,
             Family::POLY_CURRENTS,
+            Family::RESISTOR_CURRENTS,
+            Family::HIGH_VOLTAGE_WELLS,
+            Family::HOT_CARRIERS,
+            Family::DIODE_BIAS,
         ]
         .contains(&s.family)
     }));

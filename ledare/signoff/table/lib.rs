@@ -84,6 +84,10 @@
 //! the split into rows gives it (`voltages`'s `voltages_line`), which MR
 //! 11's split puts in the dispatcher's slots.
 //!
+//! Its twelfth MR, the lines of four checks of the electromigration check's
+//! pool: `resistor_currents` (and its guideline's), `high_voltage_wells`,
+//! `hot_carriers` and `diode_bias`, and what they share (`pool_shared`).
+//!
 //! Its thirteenth MR, the lines of the electromigration check and of the
 //! poly checks, each a check of the electromigration check's pool
 //! (`electromigration`, `poly`).
@@ -97,18 +101,23 @@
 pub mod accepts;
 pub mod arguments;
 pub mod deck_guidelines;
+pub mod diode_bias;
 pub mod drc;
 pub mod electromigration;
 pub mod estimates;
 pub mod gate;
 pub mod heading;
+pub mod high_voltage_wells;
+pub mod hot_carriers;
 pub mod inputs;
 pub mod lines;
 pub mod matching;
 pub mod poly;
+pub mod pool_shared;
 pub mod python_round;
 pub mod relaxed;
 pub mod render;
+pub mod resistor_currents;
 pub mod signoff;
 pub mod spec;
 pub mod spec_held;

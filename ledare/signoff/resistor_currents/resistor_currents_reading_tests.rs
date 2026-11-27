@@ -94,3 +94,125 @@ fn a_lone_surrogate_reaches_the_words() {
     );
     assert_eq!(summary(&report, b"\xed\xa0\x80"), Err(NotACheck));
 }
+
+/// `judge`'s marks made on the report as resistor_currents_reading.py sets
+/// them on its message: the opt-out's reason, then each listed resistor's
+/// entry and `at_most`, by its finding, the last of two of one item.
+#[test]
+fn the_marks_are_made_as_the_python_makes_them() {
+    let mut report = Report {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["typical".into()],
+        resistor_count: 3,
+        resistors: vec![
+            finding("R1", 1.25, true),
+            finding("R2", 0.5, false),
+            finding("R1", 1.5, true),
+        ],
+        ..Default::default()
+    };
+    let known = [(
+        b"R1".to_vec(),
+        Listed {
+            why: b"steered".to_vec(),
+            at_most: Some(1.6),
+        },
+    )];
+    let (_, marks) = judge(&report, b"//t:block", b"", &known, CHECK.as_bytes()).unwrap();
+    let mut expected = report.clone();
+    expected.resistors[2].known = "steered".into();
+    expected.resistors[2].at_most = 1.6;
+    apply_marks(&mut report, &marks).unwrap();
+    assert_eq!(report, expected);
+    // The opt-out's reason, where the block's `unchecked` says so of a
+    // report that measured nothing.
+    let mut none = Report {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        unchecked: "no DC state".into(),
+        resistor_count: 1,
+        ..Default::default()
+    };
+    let (_, marks) = judge(&none, b"//t:block", b"a test's", &[], CHECK.as_bytes()).unwrap();
+    assert_eq!(marks.unchecked.as_deref(), Some(&b"a test's"[..]));
+    apply_marks(&mut none, &marks).unwrap();
+    assert_eq!(none.unchecked, "a test's");
+}
+
+/// A mark that the Python's assignment raises at is refused with its class
+/// and words, the marks before it made and nothing of it: a resistor that
+/// the report doesn't have, an index past the largest that Python reads,
+/// and a str that holds a lone surrogate.
+#[test]
+fn a_mark_that_the_python_raises_at_is_refused() {
+    let report = Report {
+        resistors: vec![finding("R1", 1.25, true)],
+        ..Default::default()
+    };
+    let marks = |unchecked: &[u8], known: KnownMarks| Marks {
+        unchecked: Some(unchecked.to_vec()),
+        known,
+    };
+    let mut found = report.clone();
+    let refused = apply_marks(
+        &mut found,
+        &marks(
+            b"why",
+            vec![(0, b"w".to_vec(), 1.5), (1, b"x".to_vec(), 2.0)],
+        ),
+    );
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err(("IndexError", "list index out of range".as_bytes().to_vec()))
+    );
+    let mut expected = report.clone();
+    expected.unchecked = "why".into();
+    expected.resistors[0].known = "w".into();
+    expected.resistors[0].at_most = 1.5;
+    assert_eq!(found, expected);
+    let mut found = report.clone();
+    let refused = apply_marks(
+        &mut found,
+        &marks(b"why", vec![(usize::MAX, b"w".to_vec(), 1.5)]),
+    );
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err((
+            "TypeError",
+            "list indices must be integers".as_bytes().to_vec()
+        ))
+    );
+    assert_eq!(found.unchecked, "why");
+    // The message refuses a lone surrogate, as of a run of them, by their
+    // positions among the str's characters.
+    let mut found = report.clone();
+    let refused = apply_marks(
+        &mut found,
+        &marks(b"why", vec![(0, b"\xc3\xa9\xed\xa0\x80".to_vec(), 1.5)]),
+    );
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err((
+            "UnicodeEncodeError",
+            "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+                .as_bytes()
+                .to_vec()
+        ))
+    );
+    assert_eq!(
+        (found.unchecked.as_str(), found.resistors[0].known.as_str()),
+        ("why", "")
+    );
+    assert_eq!(found.resistors[0].at_most, 0.0);
+    let mut found = report.clone();
+    let refused = apply_marks(&mut found, &marks(b"a\xed\xa0\x80\xed\xb0\x80", vec![]));
+    assert_eq!(
+        refused,
+        Err(Raised::UnicodeEncode(
+            "'utf-8' codec can't encode characters in position 1-2: surrogates not allowed"
+                .to_string()
+        ))
+    );
+    assert_eq!(found, report);
+}

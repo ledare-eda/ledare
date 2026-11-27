@@ -201,10 +201,10 @@ its binding's tests and each block's test of its check.
 | `matching_rules.three_digits` | one call | crate `matching_rules::three_digits` (261) | nothing |
 | `mirror_rules.DROPS` | a constant | `layout_reading::DROPS` (36) | nothing; mirror_rules.py stays, its API untouched (16j MR 7 is asked to leave it) |
 | `voltages_reading` | `hold`, `judged`, `known_issues`, `coverage`, `figure_of`, `given_figure`, `cause`, `node_entry`, `percent`, `CHECK`, `READS`, `SUBJECT`, `KINDS` | crate `voltages_reading` (`hold` 547, `figure_of` 147, `given_figure` 188, `cause` 202; voltages_words.rs `percent` 169, `judged` 262, `node_entry` 296, `coverage` 329, `known_issues` 480) | `hold` mutates a copy and returns its events, dropping the copy: MR 10's `apply_held` makes them on the caller's copy; `known_issues` marks its `&mut` report in place already, as the Python replays its marks (MR 10 found, and holds by a test); `KINDS` is the crate's `kind`, private until MR 10 |
-| `resistor_currents_reading` | `judge`, `KINDS`, `PREFERRED`, `CHECK` | crate (`judge` 204 on `&Report`, `kind` 55) | apply: `judge` returns `Marks` |
-| `high_voltage_wells_reading` | `judge`, `CHECK` | crate (`judge` 157 on `&Report`) | apply: `Marks` |
-| `hot_carriers_reading` | `judge`, `as_taken`, `findings`, `applied`, `CURRENT_FIELD`, `CHECK` | crate (`judge` 600 on `&mut Report`, which it marks as it records events; `findings` 178; `applied` 751) | verify that the marked `&mut Report` equals the Python's replay; likely nothing |
-| `diode_bias_reading` | `judge`, `as_taken`, `CHECK` | crate (`judge` 227 on `&mut Report` returning `Marks`, `as_taken` 126) | verify what the `&mut` call leaves; apply the rest |
+| `resistor_currents_reading` | `judge`, `KINDS`, `PREFERRED`, `CHECK` | crate (`judge` on `&Report`, `kind`) | apply: `judge` returns `Marks`; MR 12 added `apply_marks` |
+| `high_voltage_wells_reading` | `judge`, `CHECK` | crate (`judge` on `&Report`) | apply: `Marks`; MR 12 added `apply_marks` |
+| `hot_carriers_reading` | `judge`, `as_taken`, `findings`, `applied`, `CURRENT_FIELD`, `CHECK` | crate (`judge` on `&mut Report`, which it marks as it records events; `findings`, `finding`, `applied`) | nothing: MR 12's probe found the marked `&mut Report` the Python's replay on every report and mutation |
+| `diode_bias_reading` | `judge`, `as_taken`, `CHECK` | crate (`judge` on `&mut Report`, which holds the diodes to the block's figures, returning `Marks`, whose `unchecked` it leaves to its caller) | MR 12 added `apply_marks`; `voltages_reading.KINDS` is `voltages_reading::kind`, which MR 10 made public |
 | `guidelines` | `grouped`, `places`, `stated_width_why`, `stated_pad_why`, `stated_fill_why`, `measured_pad_blocker`, `listed_declines`, `scope` | crate `guidelines` (156, 183, 219, 489, 521, 504, `declines` 615, `scope` 667) | `listed_declines`' file reading (~20 lines) |
 | `electromigration.report` | `as_taken`, `judge`, `judged_of`, `columns`, `item`, `wires_of`, `CHECK` | crate `electromigration_reading` (the layout_in_rust thread's (b), since this plan: `as_taken` and `judge` mark a `&mut` report as report.py replays them; `columns`, `judged_of`, `item`, `wires_of`, `describe`); binding | nothing (MR 13 verified the marks against the replay) |
 | `poly_currents_reading` | `judge`, `as_taken`, `DROP_FIELD`, `NARROW`, `CHECK` | crate `poly_currents_reading` (the thread's (c): `judge` marks a `&mut` report; `judged_of`, `describe_run`); binding | nothing (verified alike) |
@@ -883,12 +883,12 @@ From the reports' fields (read: each `*_report.proto`):
 | Symmetry, drops | each mirror comparison, its difference against its limit, and each mismatch that no comparison holds; each group as the report has it, then each of its rules of the line's kind, its worst and its shortfalls (`MemberComparison`), the difference against its limit; every item that an entry names with the entry's reason and bound (MR 7, as built) | a member comparison's members as devices and its net; a mirror comparison names its nets in words alone, none |
 | Sign-off hazards | each `SignoffFinding`; each `StatedSingleCuts`; each `StatedMatchedCuts` | `x_um`, `y_um` where set; no device, net or layer field (gap 1); single cuts have no place (gap 1) |
 | Voltages | each `VoltageFinding` of `supplies`, `terminals`, `transients` (volts, limit, ratio, over, unchecked, estimate, time, causes) | `device` and the causes' nodes as nets; no coordinates (gap 2) |
-| Resistor currents | each `ResistorCurrentFinding` (ma per µm, limit, ratio, width) | the item, a resistor's name, as a device |
+| Resistor currents | each `ResistorCurrentFinding` of the DC states (`role` "state"; ma per µm, limit, ratio, width in `detail`), then each peak over the activities ("peak"), which no figure holds | the item, a resistor's name, as a device |
 | Poly currents | each `PolyNet` with its worst run | the net; the run's `x_um`, `y_um`, `instance` (`Place.cell`) |
 | Electromigration | each layer's `worst` and each of its `over` (`WireCurrent`), told apart by `Item.role`, "worst" or "over", the current's figure in `Item.quantity` | the net and layer; `x_um`, `y_um`, `instance` (`Place.cell`), `child` (`Place.child`, added in MR 13) |
-| Hot carriers | each device's findings (drain, bidirectional, aging-critical) | the device |
-| Diode bias | each `DiodeFinding` | the item, a diode's name, as a device |
-| High-voltage wells | each `WellFinding` | the net; `x_um`, `y_um` |
+| Hot carriers | each device's findings, `role` "V_DS", "bidirectional", "aging-critical" | the device |
+| Diode bias | each `DiodeFinding`, its junction in `detail` | the item, a diode's name, as a device |
+| High-voltage wells | each `WellFinding`, held by no figure, `role` "above" where its net is above the rule's voltage and "within" else, over where it falls short, its voltage, the rule's and its counts in `detail` | the net; `x_um`, `y_um` where it falls short |
 | Spec | none: the spec view shows its expectations, and the view links to it |  |
 | Spec-held | each limit that holds the guideline, by test and label, with when |  |
 
@@ -972,10 +972,14 @@ unchecked: <why>", which the voltages', the resistor currents' and
 electromigration's lines write (table.py:2335, 2420, and 1523 and 1532, both
 electromigration's, done in MR 13, with the poly lines' "Over <activities>,
 unchecked: <why>"), and `_hooks` of the voltages' and the electromigration
-check's pool's lines; MRs 10 and 11 the stated junctions' (`forward_bias`); and
-every family every worst item among its line's `items`. No listed line of MR 5's
-has a `LeftOut`: an unanswered hazard's reason is a line that the table doesn't
-list.
+check's pool's lines; MRs 10 and 11 the stated junctions' (`forward_bias`); MR
+12 of its four families' lines (pool_shared.rs, `problems`) the resistor
+currents' "<what> unchecked: <why>" and "Over <activities>, unchecked: <why>"
+(table.py:2420 and 2425) and the diode bias's "Unchecked: <why>", each
+re-derived from the items' reasons in their order, and `_hooks` in each line's
+"What checked it", re-rendered from `CheckedBy`; and every family every worst
+item among its line's `items`. No listed line of MR 5's has a `LeftOut`: an
+unanswered hazard's reason is a line that the table doesn't list.
 
 ## 4. The MR split
 
@@ -1604,6 +1608,53 @@ the slots:
   estimate's scope, a stale entry beside an opt-out, the rows' isolation of
   findings and accepted nodes, the empty rows, the opt-out's inventory, and the
   report unmutated.
+
+### MR 12: resistor currents, high-voltage wells, hot carriers, diode bias
+
+As built, on main at `b6fa2a95b` (MRs 1 to 9), then rebased on MR 13 at
+`1307f58a7`:
+
+- `resistor_currents.rs` (`resistor_currents_line`, both keys),
+  `high_voltage_wells.rs` (`high_voltage_wells_line`), `hot_carriers.rs`
+  (`hot_carriers_line`, `_aging_critical`) and `diode_bias.rs`
+  (`diode_bias_line`), each its line, its items and its `problems`; and
+  `pool_shared.rs`, what the four share: the block's entries as the pool's
+  judges take them (`known`), the kind of a line (`Shape`), acceptances' items,
+  what follows "What checked it", estimates' clauses and notes, the report's
+  left-out sentences, and `problems`, which `gate::consistent` calls. Each line
+  is its test's verdict on a copy of the report as the test marks it: `judge`
+  then `apply_marks` (resistor currents, wells, diode bias), or the hot
+  carriers' `judge` on the `&mut` copy, which marks it as it goes.
+- The judging crates' edits, additive:
+  `apply_marks(&mut Report, &Marks) -> Result<(), Raised>` in
+  `resistor_currents_reading`, `high_voltage_wells_reading` and
+  `diode_bias_reading`, each with a `Raised` of its own (`Index`, `Type`,
+  `UnicodeEncode`, `python()` its class and words), the marks made in the
+  Python's order, those before a refusal left made, and tests in each crate's
+  package; `hot_carriers_reading` unchanged.
+- `lines::own`: the five arms `Own::Line`, which compose both the answered
+  hazard's line and, through MR 5's `unanswered_line`, the unchecked one's; with
+  MR 13's three, every arm of the pool's is a line, so `own` gives its line
+  alone (`Option<Line>`), and MR 2's `Own`, whose `Unported` nothing makes now,
+  is removed.
+- Items: `Item.role` (MR 7's) marks an item's kind where a line has several, the
+  resistor currents' "state" and "peak" and the hot carriers' findings' names;
+  `quantity` stays "".
+- What stays words only: the hot carriers' "Stated aging-critical" sentence and
+  "No MOSFET at its class's least length", the wells' lead (re-derived only in
+  its covered nets), the diode bias's rule in "What checked it".
+- Its review (approve after five must-fixes, no markdown mismatch) found the
+  wells' items held to a figure that a rule about marking has none of, now
+  `role` "above" or "within" with nothing held; a clause of an estimate named
+  twice matched to the first of its name, now to the next in order; a bound, and
+  of diode bias a reason, that no acceptance names passing; the resistor
+  currents' omission of the activities held in its words alone, now in its owner
+  and its presence too (`CheckedBy.activities`); and an estimate's unit and
+  taking unchecked. Each is fixed and tested by a mutation of a composed line,
+  and the hot carriers' "What checked it" is matched clause by clause, as
+  poly.rs matches it.
+- Gate: the crate's tests; all 146 parity tests; and the probe (`scratch/pool`,
+  G4) on two seeds. Its description gives the counts.
 
 ### MR 13: electromigration, the poly currents and narrow poly
 

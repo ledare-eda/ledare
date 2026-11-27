@@ -155,3 +155,131 @@ fn an_estimate_s_own_figure_is_refused_once() {
         (within_above, within_above)
     );
 }
+
+/// `judge`'s marks made on a copy of the report that it didn't hold, as
+/// diode_bias_reading.py sets them on its message, are what `judge` left on
+/// its own, with why it is unchecked beside them, which `judge` leaves to
+/// its caller; and made again on `judge`'s own, they leave it so.
+#[test]
+fn the_marks_are_made_as_the_python_makes_them() {
+    let report = Report {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["typical".into()],
+        diodes: 2,
+        findings: vec![
+            DiodeFinding {
+                estimate: "e".into(),
+                beyond_v: 0.44,
+                ..finding(0.45, true, 1.5)
+            },
+            DiodeFinding {
+                item: "D2".into(),
+                junction: "core: pmos".into(),
+                estimate: "e".into(),
+                ..finding(-1.0, false, 0.0)
+            },
+        ],
+        ..Default::default()
+    };
+    let mut figures = Dict::new();
+    let mut given = Dict::new();
+    given.set(b"core: nmos", 0.5);
+    figures.set(b"e", given);
+    let taken = Taken {
+        declined: HashSet::new(),
+        figures,
+    };
+    let mut judged = report.clone();
+    let (_, marks) = judge(&mut judged, b"//t:block", b"", &[], &taken);
+    assert_eq!(marks.held.len(), 1);
+    let mut copy = report.clone();
+    apply_marks(&mut copy, &marks).unwrap();
+    assert_eq!(copy, judged);
+    assert!(!copy.findings[0].over);
+    apply_marks(&mut judged, &marks).unwrap();
+    assert_eq!(copy, judged);
+    // The opt-out's reason, which `judge` gives its caller to mark.
+    let mut none = Report {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        unchecked: "no DC state".into(),
+        diodes: 1,
+        ..Default::default()
+    };
+    let (_, marks) = judge(&mut none, b"//t:block", b"a test's", &[], &Taken::default());
+    assert_eq!(none.unchecked, "no DC state");
+    apply_marks(&mut none, &marks).unwrap();
+    assert_eq!(none.unchecked, "a test's");
+}
+
+/// A mark that the Python's assignment raises at is refused with its class
+/// and words, the marks before it made and nothing of it: a diode that the
+/// report doesn't have, an index past the largest that Python reads, and a
+/// str that holds a lone surrogate.
+#[test]
+fn a_mark_that_the_python_raises_at_is_refused() {
+    let base = Report {
+        findings: vec![finding(0.45, true, 1.5)],
+        ..Default::default()
+    };
+    let held = |at: usize| Held {
+        at,
+        limit_v: 0.5,
+        ratio: 0.9,
+        over: false,
+    };
+    let mut found = base.clone();
+    let refused = apply_marks(
+        &mut found,
+        &Marks {
+            unchecked: Some(b"why".to_vec()),
+            held: vec![held(0), held(1)],
+        },
+    );
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err(("IndexError", "list index out of range".as_bytes().to_vec()))
+    );
+    let mut expected = base.clone();
+    expected.unchecked = "why".into();
+    expected.findings[0].limit_v = 0.5;
+    expected.findings[0].ratio = 0.9;
+    expected.findings[0].over = false;
+    assert_eq!(found, expected);
+    let mut found = base.clone();
+    let refused = apply_marks(
+        &mut found,
+        &Marks {
+            unchecked: None,
+            held: vec![held(usize::MAX)],
+        },
+    );
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err((
+            "TypeError",
+            "list indices must be integers".as_bytes().to_vec()
+        ))
+    );
+    assert_eq!(found, base);
+    let mut found = base.clone();
+    let refused = apply_marks(
+        &mut found,
+        &Marks {
+            unchecked: Some(b"\xff".to_vec()),
+            held: vec![held(0)],
+        },
+    );
+    // A byte of no code point, read as a lone surrogate.
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err((
+            "UnicodeEncodeError",
+            "'utf-8' codec can't encode character '\\udcff' in position 0: surrogates not allowed"
+                .as_bytes()
+                .to_vec()
+        ))
+    );
+    assert_eq!(found, base);
+}

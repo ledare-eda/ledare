@@ -497,8 +497,20 @@ message Item {
   //   layer's worst wire or cut, `LayerCurrent.worst`) and "over" (a wire or
   //   a cut over its limit, `LayerCurrent.over`), each "over" after its
   //   layer's "worst", whose item and place's net and layer it shares, so
-  //   that a view pairs them by order and by the place.
-  // Every other family leaves it "", as each of its items is of one kind.
+  //   that a view pairs them by order and by the place;
+  // - the Resistor currents and Preferred resistor currents lines
+  //   (`resistor_currents_line`): "state" (a resistor's worst at the DC
+  //   states) and "peak" (its peak over the activities, which no figure
+  //   holds);
+  // - the Hot carriers line (`hot_carriers_line`): a finding's name after
+  //   its device, "V_DS", "bidirectional" (an NMOS's each way) and
+  //   "aging-critical" (a stated device's);
+  // - the High-voltage wells line (`high_voltage_wells_line`): whether the
+  //   rule reaches the item's net, "above" (above the rule's voltage, so
+  //   that the marker must cover its wells) or "within"; no item of it is
+  //   held to a figure, its value, limit, ratio and unit unset.
+  // Every other family's lines leave it "", as each of their items is of
+  // one kind.
   // Field 19 is left to the voltages' port, whose branch takes it.
   string role = 20;
 }

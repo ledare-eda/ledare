@@ -899,6 +899,12 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 for problem in own {
                     found.push(format!("{at}: {problem}"));
                 }
+                // MR 12's: what a line of the resistor currents, the
+                // high-voltage wells, hot carriers or diode bias holds of
+                // its own.
+                for problem in crate::pool_shared::problems(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
                 if line.family.as_known() == Some(Family::DRC) {
                     for sentence in &line.sentences {
                         if let Some(Says::LeftOut(left_out)) = &sentence.of

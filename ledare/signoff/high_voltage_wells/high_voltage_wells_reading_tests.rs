@@ -111,3 +111,85 @@ fn a_summary_without_its_rule_s_voltage_is_refused() {
         Err("a quantity without its value".to_string())
     );
 }
+
+/// `judge`'s marks made on the report as high_voltage_wells_reading.py sets
+/// them on its message: the opt-out's reason, then each listed net's entry,
+/// by its finding, the last of two of one net.
+#[test]
+fn the_marks_are_made_as_the_python_makes_them() {
+    let mut found = report();
+    found.wells.push(finding("vdd", true));
+    let known = [(
+        b"vdd".to_vec(),
+        Listed {
+            why: b"a test's".to_vec(),
+            at_most: None,
+        },
+    )];
+    let (_, marks) = judge(&found, b"//t:block", b"", &known);
+    let mut expected = found.clone();
+    expected.wells[2].known = "a test's".into();
+    apply_marks(&mut found, &marks).unwrap();
+    assert_eq!(found, expected);
+    let mut none = Report {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        unchecked: "no DC state".into(),
+        well_count: 1,
+        ..Default::default()
+    };
+    let (_, marks) = judge(&none, b"//t:block", b"capacitors only", &[]);
+    apply_marks(&mut none, &marks).unwrap();
+    assert_eq!(none.unchecked, "capacitors only");
+}
+
+/// A mark that the Python's assignment raises at is refused with its class
+/// and words, the marks before it made and nothing of it: a net that the
+/// report doesn't have, an index past the largest that Python reads, and a
+/// str that holds a lone surrogate.
+#[test]
+fn a_mark_that_the_python_raises_at_is_refused() {
+    let base = report();
+    let marks = |known: Vec<(usize, Bytes)>| Marks {
+        unchecked: Some(b"why".to_vec()),
+        known,
+    };
+    let mut found = base.clone();
+    let refused = apply_marks(
+        &mut found,
+        &marks(vec![(1, b"w".to_vec()), (2, b"x".to_vec())]),
+    );
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err(("IndexError", "list index out of range".as_bytes().to_vec()))
+    );
+    let mut expected = base.clone();
+    expected.unchecked = "why".into();
+    expected.wells[1].known = "w".into();
+    assert_eq!(found, expected);
+    let mut found = base.clone();
+    let refused = apply_marks(&mut found, &marks(vec![(usize::MAX, b"w".to_vec())]));
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err((
+            "TypeError",
+            "list indices must be integers".as_bytes().to_vec()
+        ))
+    );
+    assert_eq!(found.unchecked, "why");
+    let mut found = base.clone();
+    let refused = apply_marks(&mut found, &marks(vec![(0, b"\xed\xb2\x80x".to_vec())]));
+    assert_eq!(
+        refused.map_err(|r| r.python()),
+        Err((
+            "UnicodeEncodeError",
+            "'utf-8' codec can't encode character '\\udc80' in position 0: surrogates not allowed"
+                .as_bytes()
+                .to_vec()
+        ))
+    );
+    assert_eq!(
+        (found.unchecked.as_str(), found.wells[0].known.as_str()),
+        ("why", "")
+    );
+}
