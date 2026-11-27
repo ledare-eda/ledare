@@ -108,13 +108,13 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.inverters import inverter_spec
 from ledare.signoff.electromigration.limits import limits_of
-from ledare.signoff.electromigration.poly import measure_poly_entering
 from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.matching import matching
-from ledare.signoff.poly_currents import poly_currents
+from ledare.signoff.poly_currents import poly_currents, poly_currents_report_pb2
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
+from ledare.spec.conditions import Condition
 
 PDK = ""
 
@@ -1047,24 +1047,27 @@ class ConformanceTest(unittest.TestCase):
         fixture's run of poly, at its least width, the one link between two
         pieces of its net's metal, falls short of at its DC state, its drop
         far above any critical one, with poly meshed at the sign-off file's
-        resistance; or as unchecked."""
+        resistance; or as unchecked. The report is the one that the check's
+        program writes of the suite's fixture, its NMOS's 2 mA into the
+        run's diffusion, of its cells, as its action writes it
+        (conformance_fixtures.py), each figure held to what the fixture
+        gives by hand."""
         answer = getattr(self.answers, hazard)
         signoff = begun(hazard, self.pdk.name, self.answers)
+        report = poly_currents_report_pb2.PolyCurrentsReport.FromString(
+            _fixture_file(f"poly_{self.pdk.name}.{hazard}_report.binpb")
+        )
         if answer.WhichOneof("answer") == "limits":
+            self.assertEqual(report.error, "")
             tech = Tech(self.pdk)
-            fixture = fixtures.poly_fixture(self.pdk)
-            runs, errors = measure_poly_entering(
-                fixture.cell,
-                tech,
-                fixture.states,
-                {
-                    corner: value_in(
-                        getattr(self.answers.poly_resistance, corner), "ohm"
-                    )
-                    for corner in ("typical", "high", "low")
-                },
+            sheets = [
+                value_in(getattr(self.answers.poly_resistance, corner), "ohm")
+                for corner in ("typical", "high", "low")
+            ]
+            self.assertEqual(
+                [report.poly_typical_ohms, report.poly_high_ohms, report.poly_low_ohms],
+                sheets,
             )
-            self.assertEqual(errors, [])
             field = poly_currents.FIGURES[hazard]
             given = getattr(answer.limits.figure, field)
             figure = (
@@ -1075,8 +1078,32 @@ class ConformanceTest(unittest.TestCase):
             held = answer.limits.drop
             drop = value_in(held.drop, "mV") if held.HasField("drop") else 0.0
             least = tech.layer("poly").min_width_nm / 1000
-            nets = poly_currents.held(runs, hazard, figure, least, drop)
-            self.assertEqual([net.item for net in nets], ["a"])
+            self.assertEqual([net.item for net in report.nets], ["a"])
+            (net,) = report.nets
+            # The run, at its least width, carries all of the fixture's 2 mA,
+            # at its DC state, the worst of the net's.
+            run = net.runs[0]
+            self.assertAlmostEqual(run.ma, 2.0, delta=1e-6)
+            self.assertAlmostEqual(run.narrowest_um, least)
+            self.assertAlmostEqual(run.width_um, least)
+            self.assertAlmostEqual(run.ma_per_um, 2.0 / least, delta=1e-6 / least)
+            condition = Condition(pdk=self.pdk, temperature_c=90.0).describe()
+            self.assertEqual((run.state, run.condition), ("on", condition))
+            # Its 40 squares at the sheet's high resistance, 2 mA across
+            # them, by hand, which the mesh's cells' centres put a little
+            # lower.
+            by_hand = 40 * sheets[1] * 2.0
+            self.assertEqual(run.drop_resistances, "high")
+            self.assertTrue(0.9 * by_hand < run.drop_mv <= by_hand, run.drop_mv)
+            if hazard == poly_currents.CURRENTS:
+                self.assertAlmostEqual(net.limit, figure)
+                self.assertAlmostEqual(net.ratio, 2.0 / least / figure, places=6)
+            else:
+                self.assertAlmostEqual(net.limit, figure * least)
+                self.assertAlmostEqual(net.ratio, figure)
+                self.assertTrue(run.critical)
+                self.assertGreaterEqual(run.drop_mv, drop)
+            self.assertTrue(net.over)
             signoff.findings.extend(
                 report_pb2.SignoffFinding(
                     hazard=hazard,
@@ -1090,9 +1117,12 @@ class ConformanceTest(unittest.TestCase):
                     source=answer.source,
                     guideline=answer.guideline,
                 )
-                for net in nets
+                for net in report.nets
                 if net.over
             )
+        else:
+            self.assertNotEqual(report.unchecked, "")
+            self.assertEqual(list(report.nets), [])
         self.assertEqual(
             problems(hazard, answer, verification_pb2.DrcReport(), signoff), []
         )

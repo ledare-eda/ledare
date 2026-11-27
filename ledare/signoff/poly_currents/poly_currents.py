@@ -23,16 +23,9 @@ hazard (poly_currents_report.rs), the program of each action, which a sweep
 and a test run as a process (poly_currents_program.py). The report
 (`PolyCurrentsReport`, poly_currents_report.proto) says what ran. The
 test's verdict is poly_currents_reading.py's, a library apart. This module
-keeps the hazards' names and their figures' fields, and holds a fixture's
-runs to a figure through the crate (`held`), as the conformance test does,
-which measures runs of its own (poly.py's `measure_poly_entering`)."""
+keeps the hazards' names and their figures' fields."""
 
 from __future__ import annotations
-
-from collections.abc import Sequence
-
-from ledare.signoff.electromigration.poly import Run
-from ledare.signoff.poly_currents import _poly_currents, poly_currents_report_pb2
 
 # The hazards, their fields of `Signoff`, which name the checks in
 # `known_violations` and `unchecked` too, each with its figure's field of
@@ -44,53 +37,3 @@ FIGURES = {CURRENTS: "at_most", NARROW: "least_width_multiple"}
 # The unit in which the check reads each figure of `PolyFigure` that is a
 # quantity; a multiple is a number.
 UNITS = {"at_most": "mA/um", "drop": "mV"}
-
-
-def held(
-    runs: Sequence[Run],
-    hazard: str,
-    figure: float,
-    least_um: float = 0.0,
-    drop_mv: float = 0.0,
-) -> list[poly_currents_report_pb2.PolyNet]:
-    """`runs`, by net, in their order, each net held to `figure`, the
-    hazard's, as the check holds them (poly_currents.rs's `held`):
-    `poly_currents`' current per um, within the operating point's reltol of
-    itself; `narrow_poly`'s multiple of `least_um`, the poly layer's least
-    width, over it where a run is narrower and its drop is critical, at
-    `drop_mv` or above. Raises ZeroDivisionError for a run of no width."""
-    # Each state crosses by its place among those named.
-    ats = list(
-        dict.fromkeys(
-            at for run in runs for at in (run.at, run.drop_at) if at is not None
-        )
-    )
-    place = {at: k for k, at in enumerate(ats)}
-    return [
-        poly_currents_report_pb2.PolyNet.FromString(net)
-        for net in _poly_currents.held(
-            [
-                (
-                    run.net,
-                    (run.ma_per_um, run.width_um, run.narrowest_um, run.x_um, run.y_um),
-                    place[run.at],
-                    (run.resistances, run.exit),
-                    list(run.shapes),
-                    (run.instance, run.instance_net),
-                    (
-                        run.drop_mv,
-                        None if run.drop_at is None else place[run.drop_at],
-                        run.drop_resistances,
-                        run.drop_exit,
-                    ),
-                    (run.judged_ma_per_um, run.judged_drop_mv),
-                )
-                for run in runs
-            ],
-            [(at.state, at.condition) for at in ats],
-            hazard,
-            figure,
-            least_um,
-            drop_mv,
-        )
-    ]

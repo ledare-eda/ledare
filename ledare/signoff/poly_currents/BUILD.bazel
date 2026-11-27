@@ -125,30 +125,10 @@ rust_test(
     for hazard in ("poly_currents", "narrow_poly")
 ]
 
-# The hazards' names, and the holding of runs to a figure through the
-# crate's extension, which the conformance test reads.
+# The hazards' names and their figures' fields.
 py_library(
     name = "poly_currents",
     srcs = ["poly_currents.py"],
-    deps = [
-        ":poly_currents_extension",
-        ":poly_currents_report_py_pb2",
-        "//ledare/signoff/electromigration:poly",
-    ],
-)
-
-# The poly checks' own extension, `_poly_currents`, of the crate's `held`.
-pyo3_module(
-    name = "poly_currents_extension",
-    srcs = ["poly_currents_extension.rs"],
-    module = "_poly_currents",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":poly_currents_report_rust_proto",
-        ":poly_currents_rust",
-        "//ledare/signoff/electromigration:poly_rust",
-        "@crates//:buffa",
-    ],
 )
 
 # The checks' programs as a sweep and a test measure a block with them,
@@ -300,7 +280,6 @@ py_test(
         "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:poly",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",

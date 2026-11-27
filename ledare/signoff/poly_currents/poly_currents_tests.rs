@@ -123,12 +123,53 @@ fn poly_s_sheets() {
     assert_eq!(resistances(&nought, "p"), refused);
 }
 
-/// A drop just below the figure isn't critical, and one at it is.
+/// A drop just below the figure isn't critical, and one at it is, of the
+/// run alone and of a net held to its width (poly_currents_test.py's
+/// `test_the_drops_boundary`).
 #[test]
 fn the_drop_s_boundary() {
     assert!(!critical(1.0 - 1e-6, 1.0));
     assert!(critical(1.0, 1.0));
     assert!(critical(1.0 - 1e-10, 1.0));
+    for (drop, over) in [(1.0 - 1e-6, false), (1.0, true)] {
+        let nets = held(
+            &[run_of("a", 0.1, 0.18, drop)],
+            &ats(),
+            NARROW,
+            2.0,
+            0.18,
+            1.0,
+        )
+        .expect("held");
+        assert_eq!(nets.len(), 1, "{drop}: {nets:?}");
+        assert_eq!(nets[0].over, over, "{drop}");
+    }
+}
+
+/// A net's verdict is its runs' as judged: runs either side of the
+/// operating point's tolerance at the limit give the over one's ratio and
+/// verdict, the over listed first whatever their order; and a run that
+/// names a cross-section among tied ones is held by its judged figure, not
+/// its own (poly_currents_test.py's
+/// `test_a_net_is_held_by_its_runs_judged_figures`, whose judged drop is
+/// `nets_held_to_a_width_where_the_drop_is_critical`'s).
+#[test]
+fn a_net_is_held_by_its_runs_judged_figures() {
+    let runs = [
+        run_of("vdd", 1.0000008, 1.0, 0.0),
+        run_of("vdd", 1.0000012, 2.0, 0.0),
+    ];
+    let nets = held(&runs, &ats(), CURRENTS, 1.0, 0.0, 0.0).expect("held");
+    let vdd = &nets[0];
+    assert_eq!((vdd.ratio, vdd.over), (1.0000012, true));
+    let listed: Vec<(bool, f64)> = vdd.runs.iter().map(|r| (r.over, r.ma_per_um)).collect();
+    assert_eq!(listed, [(true, 1.0000012), (false, 1.0000008)]);
+    let mut named = run_of("vdd", 1.0, 1.0, 0.0);
+    named.judged_ma_per_um = Some(1.5);
+    let nets = held(&[named], &ats(), CURRENTS, 1.2, 0.0, 0.0).expect("held");
+    assert!(nets[0].over);
+    assert_eq!(nets[0].runs[0].judged_ma_per_um, Some(1.5));
+    assert_eq!(nets[0].runs[0].ma_per_um, 1.0);
 }
 
 /// Each net's worst run by its current per um, over the figure beyond the
@@ -228,14 +269,17 @@ fn nets_held_to_a_width_where_the_drop_is_critical() {
         1.0,
     )
     .expect("held");
+    assert_eq!(quiet.len(), 1, "{quiet:?}");
     assert_eq!(
         (quiet[0].ratio, quiet[0].over, quiet[0].runs[0].critical),
         (0.0, false, false)
     );
-    // A run judged critical by its judged drop, though its own is less.
-    let mut judged = run_of("a", 0.1, 0.18, 0.9999998);
+    // A run judged critical by its judged drop, though its own is less,
+    // 1 um wide, wider than the limit, as base held it (!1400's review).
+    let mut judged = run_of("a", 1.0, 1.0, 0.9999998);
     judged.judged_drop_mv = Some(1.0000002);
     let nets = held(&[judged], &ats(), NARROW, 2.0, 0.18, 1.0).expect("held");
+    assert_eq!(nets.len(), 1, "{nets:?}");
     assert!(nets[0].runs[0].critical);
     assert_eq!(
         held(

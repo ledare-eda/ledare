@@ -11,8 +11,6 @@ electromigration check's inverter, simulated in process."""
 
 from __future__ import annotations
 
-import dataclasses
-import math
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
@@ -42,7 +40,6 @@ from ledare.schematic.schematic import (
 from ledare.signoff import pool, pool_program, pool_readings, programs
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
-from ledare.signoff.electromigration.poly import Run
 from ledare.signoff.electromigration.testing import (
     inverter_layout,
     inverter_spec,
@@ -51,7 +48,6 @@ from ledare.signoff.electromigration.testing import (
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.poly_currents import (
     narrow_poly_program,
-    poly_currents,
     poly_currents_program,
     poly_currents_report_pb2,
 )
@@ -263,26 +259,6 @@ def _given(
         return _MEASURES[hazard](given)
 
 
-def _run_of(
-    net: str, ma_per_um: float, narrowest_um: float, drop_mv: float = 0.0
-) -> Run:
-    return Run(
-        net=net,
-        ma_per_um=ma_per_um,
-        width_um=narrowest_um,
-        narrowest_um=narrowest_um,
-        x_um=0.0,
-        y_um=0.0,
-        at=At("s", "c"),
-        resistances="typical",
-        exit="e",
-        shapes=(),
-        instance="",
-        instance_net="",
-        drop_mv=drop_mv,
-    )
-
-
 class PartsTest(unittest.TestCase):
     def test_each_pdks_answers(self) -> None:
         """gf180mcuD answers both by its figures, PL.10's 1 mA per um and,
@@ -308,117 +284,6 @@ class PartsTest(unittest.TestCase):
         sky = signoff_lib.load(SKY130)
         for hazard in (CURRENTS, NARROW):
             self.assertEqual(getattr(sky, hazard).WhichOneof("answer"), "unchecked")
-
-    def test_a_net_held_to_a_current(self) -> None:
-        """Each net's worst run by its current per um, over the figure
-        beyond the operating point's tolerance alone."""
-        (vdd,) = poly_currents.held(
-            [_run_of("vdd", 0.5, 1.0), _run_of("vdd", 1.5, 2.0)], CURRENTS, 1.0
-        )
-        self.assertEqual((vdd.item, vdd.limit, vdd.over), ("vdd", 1.0, True))
-        self.assertAlmostEqual(vdd.ratio, 1.5)
-        self.assertEqual([r.over for r in vdd.runs], [True, False])
-        (within,) = poly_currents.held(
-            [_run_of("vdd", 1.0 + 1e-12, 1.0)], CURRENTS, 1.0
-        )
-        self.assertFalse(within.over)
-
-    def test_a_net_is_held_by_its_runs_judged_figures(self) -> None:
-        """A net's verdict is its runs' as judged: runs either side of the
-        operating point's tolerance at the limit give the over one's
-        ratio and verdict, the over listed first whatever their order;
-        and a run that names a cross-section among tied ones is held by
-        its judged figure, not its own."""
-        (vdd,) = poly_currents.held(
-            [_run_of("vdd", 1.0000008, 1.0), _run_of("vdd", 1.0000012, 2.0)],
-            CURRENTS,
-            1.0,
-        )
-        self.assertEqual((vdd.ratio, vdd.over), (1.0000012, True))
-        self.assertEqual(
-            [(r.over, r.ma_per_um) for r in vdd.runs],
-            [(True, 1.0000012), (False, 1.0000008)],
-        )
-        named = dataclasses.replace(_run_of("vdd", 1.0, 1.0), judged_ma_per_um=1.5)
-        (judged,) = poly_currents.held([named], CURRENTS, 1.2)
-        self.assertTrue(judged.over)
-        self.assertEqual(judged.runs[0].judged_ma_per_um, 1.5)
-        self.assertEqual(judged.runs[0].ma_per_um, 1.0)
-        dropped = dataclasses.replace(
-            named, drop_mv=0.9999998, judged_drop_mv=1.0000002
-        )
-        (narrow,) = poly_currents.held([dropped], NARROW, 2.0, 0.18, 1.0)
-        self.assertTrue(narrow.runs[0].critical)
-
-    def test_tied_runs_are_listed_in_the_net_s_order(self) -> None:
-        """Runs of ratios tied, 5e-8 apart, are listed in the net's order,
-        whichever a solver's rounding makes the larger; 5 ppm apart, the
-        larger first."""
-        for later in (1.5 + 7.5e-8, 1.5 - 7.5e-8):
-            (vdd,) = poly_currents.held(
-                [_run_of("vdd", 1.5, 1.0), _run_of("vdd", later, 2.0)], CURRENTS, 1.0
-            )
-            self.assertEqual([r.ma_per_um for r in vdd.runs], [1.5, later])
-        (apart,) = poly_currents.held(
-            [_run_of("vdd", 1.5, 1.0), _run_of("vdd", 1.5 * (1 + 5e-6), 2.0)],
-            CURRENTS,
-            1.0,
-        )
-        self.assertEqual([r.ma_per_um for r in apart.runs], [1.5 * (1 + 5e-6), 1.5])
-
-    def test_a_run_of_nan_is_held_and_listed_as_base_did(self) -> None:
-        """A run whose current per um is NaN, which orders against none,
-        leaves its net held as base held it, by its runs' order, and every
-        run listed, the whole net in base's order, a run over its limit not
-        apart, where the ties found none tied with a NaN and listed none."""
-        for currents in (
-            (math.nan, 0.9),
-            (0.9, math.nan),
-            (0.5, math.nan, 0.9),
-            (math.nan, 2.0),
-            (0.5, math.nan, 2.0),
-        ):
-            runs = [_run_of("vdd", ma, float(x)) for x, ma in enumerate(currents, 1)]
-            with self.subTest(currents):
-                (vdd,) = poly_currents.held(runs, CURRENTS, 1.0)
-                first = sorted(currents, key=lambda ma: -ma)[0]
-                self.assertEqual(math.isnan(vdd.ratio), math.isnan(first))
-                listed = [r.ma_per_um for r in vdd.runs]
-                self.assertEqual(
-                    [str(ma) for ma in listed],
-                    [str(ma) for ma in sorted(currents, key=lambda ma: -ma)],
-                )
-
-    def test_a_net_held_to_a_width_where_its_drop_is_critical(self) -> None:
-        """Each net's worst run of those whose drop is critical, 1 mV or
-        more, by its narrowest width, over the figure, twice 0.18 um, where
-        narrower; a run narrower whose drop is less is no shortfall."""
-        (a,) = poly_currents.held(
-            [_run_of("a", 0.1, 0.36, 2.0), _run_of("a", 0.1, 0.18, 2.0)],
-            NARROW,
-            2.0,
-            0.18,
-            1.0,
-        )
-        self.assertAlmostEqual(a.limit, 0.36)
-        self.assertAlmostEqual(a.ratio, 2.0)
-        self.assertTrue(a.over)
-        self.assertEqual([r.over for r in a.runs], [True, False])
-        (quiet,) = poly_currents.held(
-            [_run_of("a", 0.1, 0.18, 0.5)], NARROW, 2.0, 0.18, 1.0
-        )
-        self.assertEqual(
-            (quiet.ratio, quiet.over, quiet.runs[0].critical), (0.0, False, False)
-        )
-
-    def test_the_drops_boundary(self) -> None:
-        """A drop just below the figure isn't critical, and one at it is."""
-        for drop, over in ((1.0 - 1e-6, False), (1.0, True)):
-            with self.subTest(drop_mv=drop):
-                (a,) = poly_currents.held(
-                    [_run_of("a", 0.1, 0.18, drop)], NARROW, 2.0, 0.18, 1.0
-                )
-                self.assertEqual(a.over, over)
 
 
 class MeasureTargetTest(unittest.TestCase):
