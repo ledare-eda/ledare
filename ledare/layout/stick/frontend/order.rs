@@ -693,7 +693,12 @@ mod tests {
         // A wire of forty joins, sets of twenty bands each between two
         // columns, every band involved, against another of forty columns:
         // the bounds' pairs, each an involved comparison that searches the
-        // bound relations, take well under a second.
+        // bound relations, take 0.28 s in the tests' unoptimized build (best
+        // of five). Without `Order::forced`'s `seen`, one failing search over
+        // the forty columns walks 2^39 - 1 paths, about forty hours as
+        // extrapolated from smaller sets. The bound of 5 s, eighteen times
+        // the first, leaves room for a loaded machine and still catches the
+        // second.
         let mut entries: Vec<String> = Vec::new();
         for n in 0..20 {
             entries.push(format!("l{}", 100 + n));
@@ -726,7 +731,7 @@ mod tests {
         let _ = wholly_left_of(&o, &long, &other);
         let _ = wholly_left_of(&o, &other, &long);
         assert!(
-            start.elapsed() < std::time::Duration::from_secs(1),
+            start.elapsed() < std::time::Duration::from_secs(5),
             "{:?}",
             start.elapsed()
         );
