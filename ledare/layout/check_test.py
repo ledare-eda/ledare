@@ -62,13 +62,12 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.signoff import (
-    answers_reading,
     hazard_fixtures,
     programs,
-    reading,
     verification_pb2,
 )
 from ledare.signoff.drc import drc_check
+from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
     calibration,
     mirror,
@@ -584,22 +583,12 @@ class CheckTest(unittest.TestCase):
                 path = Path(listed_dir) / f"{check}.binpb"
                 path.write_bytes(message.SerializeToString())
                 listed.append(f"--listed={check}|{path}")
-            printed = io.StringIO()
-            with (
-                mock.patch.dict(
-                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}
-                ),
-                contextlib.redirect_stdout(printed),
-            ):
-                code = answers_reading.main(
-                    [
-                        "drc",
-                        f"--report={report}",
-                        f"--files={files}",
-                        *listed,
-                    ]
-                )
-        return code, printed.getvalue()
+            code, printed = processes.run(
+                processes.ANSWERS,
+                ["drc", f"--report={report}", f"--files={files}", *listed],
+                outputs,
+            )
+        return code, printed
 
     def test_the_drc_action_and_its_test(self) -> None:
         """The action writes its report whether or not the layout passes,
@@ -1333,7 +1322,8 @@ ext2spice -o small.spice small
         report = symmetry_program.symmetry_report(
             self.pdk, spice, block.package, operating, spec_class=None
         )
-        summary = reading.symmetry_summary(report)
+        # The report itself, of each assertion that fails.
+        summary = text_format.MessageToString(report)
         (group,) = report.groups
         (drops,) = group.rules
         # On the gates' net and the sources'.
@@ -1448,19 +1438,16 @@ ext2spice -o small.spice small
             self.assertEqual(
                 (written.typical_state, written.no_operating_point), declares[spec]
             )
-            printed = io.StringIO()
-            with (
-                mock.patch.dict(
-                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}
-                ),
-                contextlib.redirect_stdout(printed),
-            ):
-                code = reading.main(["symmetry", f"--report={measured}", *listed])
+            code, printed = processes.run(
+                processes.READING,
+                ["symmetry", f"--report={measured}", *listed],
+                outputs,
+            )
             report = text_format.Parse(
                 (outputs / "symmetry_report.txtpb").read_text(),
                 verification_pb2.SymmetryReport(),
             )
-            return code, printed.getvalue(), report
+            return code, printed, report
 
         code, printed, report = symmetry("_MirrorSpec")
         self.assertEqual(code, 0, printed)

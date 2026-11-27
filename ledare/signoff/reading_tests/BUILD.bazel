@@ -231,3 +231,27 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# The tests' programs run as processes, as a block's test runs them, for
+# Ledare's tests that ran reading.py's or answers_reading.py's `main` in
+# process (processes.py; proposals/layout_in_rust.md, step 16i-15d).
+py_library(
+    name = "processes",
+    testonly = True,
+    srcs = ["processes.py"],
+    data = [
+        ":reading",
+        "//ledare/signoff/answers_tests:answers_reading",
+    ],
+    deps = ["//ledare/signoff:programs"],
+)
+
+py_test(
+    name = "processes_test",
+    size = "small",
+    srcs = ["processes_test.py"],
+    deps = [
+        ":processes",
+        "//ledare/signoff:verification_py_pb2",
+    ],
+)

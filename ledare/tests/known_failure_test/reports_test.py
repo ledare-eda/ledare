@@ -26,7 +26,7 @@ from pathlib import Path
 from unittest import mock
 
 from ledare import exceptions_pb2
-from ledare.signoff import answers_reading, reading
+from ledare.signoff.reading_tests import processes
 from ledare.spec import reading as spec_reading
 
 # As in mismatched_exceptions.txtpb: the block's shortfalls, which its tests
@@ -99,24 +99,29 @@ def _listed_args(
     return arguments
 
 
-def _run(main: Callable[[Sequence[str]], int], *argv: str) -> tuple[int, str]:
+def _run(main: Callable[[Sequence[str]], int] | str, *argv: str) -> tuple[int, str]:
     """What a test's main returns and prints, with its outputs in a
-    directory of their own."""
-    printed = io.StringIO()
+    directory of their own: of the tests' programs, `processes.READING` or
+    `processes.ANSWERS`, run as a process, as a block's test runs it; of the
+    spec test, its Python's `main`, in process."""
     outputs = tempfile.mkdtemp()
+    if isinstance(main, str):
+        code, printed = processes.run(main, list(argv), outputs)
+        return code, " ".join(printed.split())
+    said = io.StringIO()
     with (
         mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": outputs}),
-        contextlib.redirect_stdout(printed),
+        contextlib.redirect_stdout(said),
     ):
         code = main(list(argv))
-    return code, " ".join(printed.getvalue().split())
+    return code, " ".join(said.getvalue().split())
 
 
 class ReportsTest(unittest.TestCase):
     def test_drc(self) -> None:
         files = ARGS.drc.replace("_drc_report.binpb", "_drc_files")
         code, printed = _run(
-            answers_reading.main,
+            processes.ANSWERS,
             "drc",
             f"--report={ARGS.drc}",
             f"--files={files}",
@@ -127,7 +132,7 @@ class ReportsTest(unittest.TestCase):
     def test_matching(self) -> None:
         def test(*known: str) -> tuple[int, str]:
             return _run(
-                reading.main,
+                processes.READING,
                 "matching",
                 f"--report={ARGS.matching}",
                 *_listed_args(known=known),
@@ -164,7 +169,7 @@ class ReportsTest(unittest.TestCase):
 
         def test(*known: str, unchecked: str | None = _NO_DROPS) -> tuple[int, str]:
             return _run(
-                reading.main,
+                processes.READING,
                 "symmetry",
                 f"--report={ARGS.symmetry}",
                 *_listed_args(
@@ -227,7 +232,7 @@ class ReportsTest(unittest.TestCase):
             *, known: Sequence[str] = (), unchecked: Sequence[str] = ()
         ) -> tuple[int, str]:
             return _run(
-                reading.main,
+                processes.READING,
                 "electromigration",
                 f"--report={ARGS.electromigration}",
                 "--block=//ledare/tests/known_failure_test:mismatched",
@@ -257,7 +262,7 @@ class ReportsTest(unittest.TestCase):
             *, known: Sequence[str] = (), unchecked: Sequence[str] = ()
         ) -> tuple[int, str]:
             return _run(
-                reading.main,
+                processes.READING,
                 "voltages",
                 f"--report={ARGS.voltages}",
                 "--block=//ledare/tests/known_failure_test:mismatched",
@@ -300,7 +305,7 @@ class ReportsTest(unittest.TestCase):
                     check: str = check,
                 ) -> tuple[int, str]:
                     return _run(
-                        reading.main,
+                        processes.READING,
                         check,
                         f"--report={getattr(ARGS, check)}",
                         "--block=//ledare/tests/known_failure_test:mismatched",
@@ -325,7 +330,7 @@ class UnfinishedTest(unittest.TestCase):
         report = ARGS.unfinished_drc[pdk]
         files = report.replace("_drc_report.binpb", "_drc_files")
         return _run(
-            answers_reading.main,
+            processes.ANSWERS,
             "drc",
             f"--report={report}",
             f"--files={files}",

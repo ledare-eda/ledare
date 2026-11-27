@@ -8,9 +8,7 @@ text; and what the target lists for the check, both ways."""
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
 import tempfile
 import unittest
 from collections.abc import Collection, Mapping, Sequence
@@ -61,7 +59,7 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.schematic.testing import fragment
-from ledare.signoff import diagrams, programs, reading, verification_pb2
+from ledare.signoff import diagrams, programs, verification_pb2
 from ledare.signoff.matching import (
     matching_origins,
     matching_origins_pb2,
@@ -70,6 +68,7 @@ from ledare.signoff.matching import (
     matching_report_pb2,
     matching_rules,
 )
+from ledare.signoff.reading_tests import processes
 
 Level = Literal["minimal", "moderate", "precise"]
 
@@ -2430,10 +2429,10 @@ class MainTest(unittest.TestCase):
                 listed_path = Path(directory) / f"{check}.binpb"
                 listed_path.write_bytes(message.SerializeToString())
                 listed.append(f"--listed={check}|{listed_path}")
-            printed = io.StringIO()
-            with contextlib.redirect_stdout(printed):
-                code = reading.main(["matching", f"--report={report}", *listed])
-        return code, " ".join(printed.getvalue().split())
+            code, printed = processes.run(
+                processes.READING, ["matching", f"--report={report}", *listed]
+            )
+        return code, " ".join(printed.split())
 
     def test_what_the_block_lists_reaches_the_test(self) -> None:
         """The test passes where the block lists exactly the rules that fall
@@ -2455,7 +2454,7 @@ class MainTest(unittest.TestCase):
             empty = Path(directory) / "matching_report.binpb"
             empty.write_bytes(b"")
             with self.assertRaisesRegex(ValueError, "is no MatchingReport"):
-                reading.main(["matching", f"--report={empty}"])
+                processes.run(processes.READING, ["matching", f"--report={empty}"])
 
     def test_a_cell_of_another_blocks_code(self) -> None:
         """The pair, another block's code, placed as the cell that its own
@@ -2928,18 +2927,17 @@ class ReportTest(unittest.TestCase):
                     ],
                 ).SerializeToString()
             )
-            printed = io.StringIO()
-            with contextlib.redirect_stdout(printed):
-                code = reading.main(
-                    [
-                        "matching",
-                        f"--report={written}",
-                        f"--listed=matching|{listed_path}",
-                    ]
-                )
+            code, printed = processes.run(
+                processes.READING,
+                [
+                    "matching",
+                    f"--report={written}",
+                    f"--listed=matching|{listed_path}",
+                ],
+            )
         self.assertEqual(code, 1)
-        self.assertNotIn("no matched group", printed.getvalue())
-        self.assertIn("MB has 1 finger in the schematic", printed.getvalue())
+        self.assertNotIn("no matched group", printed)
+        self.assertIn("MB has 1 finger in the schematic", printed)
 
 
 def _waived(*members: str) -> circuit_pb2.Module:

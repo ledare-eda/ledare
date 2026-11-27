@@ -1584,18 +1584,18 @@ Each MR's hand-in bar, for its review's findings:
       none of the answers' code (not a Python copy held to the crate, Decided
       16). 15c, done: spec/reading.py's listing, the postlayout entries, by the
       `arguments` mode, which gives a check's listed entries, its declines and
-      its overrides as it gives the others. 15d: the tests that run a reader's
-      `main` in process, check_test.py, known_failure_test's reports_test.py,
-      electromigration_report_test.py and matching_test.py, run the programs as
-      processes. 15e: the hazards' tests run the answers program, and read what
-      falls short and fails from what it writes. 15f: the tests that call a
-      judge's functions move, package by package, to the crate's Rust tests
-      where they hold a verdict, or to the program where they hold the test's
-      words, each in the package of the code that it covers; the catalogue's,
-      done: deck_checks_test.py and `DescriptorTest`'s two of what a PDK leaves
-      unanswered, one Rust test of every PDK's whole catalogue on its decks
-      (signoff/pdk_catalogues_test.rs), and the two of the schema read the
-      hazards from hazards.py, which judges nothing. 15g: report_files.py's
+      its overrides as it gives the others. 15d, done: the tests that run a
+      reader's `main` in process, check_test.py, known_failure_test's
+      reports_test.py, electromigration_report_test.py and matching_test.py, run
+      the programs as processes. 15e: the hazards' tests run the answers
+      program, and read what falls short and fails from what it writes. 15f: the
+      tests that call a judge's functions move, package by package, to the
+      crate's Rust tests where they hold a verdict, or to the program where they
+      hold the test's words, each in the package of the code that it covers; the
+      catalogue's, done: deck_checks_test.py and `DescriptorTest`'s two of what
+      a PDK leaves unanswered, one Rust test of every PDK's whole catalogue on
+      its decks (signoff/pdk_catalogues_test.rs), and the two of the schema read
+      the hazards from hazards.py, which judges nothing. 15g: report_files.py's
       callers in a block's and a framework test read their files without it.
       Then, after table.py is deleted: 15h, reading.py, the symmetry verdict's
       binding and the program's Python; 15i, answers_reading.py, catalogue.py
