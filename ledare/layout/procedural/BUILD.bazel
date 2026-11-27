@@ -156,6 +156,27 @@ py_library(
     ],
 )
 
+# A procedural layout drawn by the build's steps in a test's process with
+# the test's edits of the program's data between them (edited_steps.py,
+# stick/edited_steps.py's `TestEdits`), its rows placed again from the host's
+# declarations as edited. Testonly, so that no block's build can depend on it.
+py_library(
+    name = "edited_steps",
+    testonly = True,
+    srcs = ["edited_steps.py"],
+    deps = [
+        ":script",
+        "//ledare/layout",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:edited_steps",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+    ],
+)
+
 # The descriptors of the parameters of ScriptLayout's test's schematics, as
 # a block on a script gets its code's (`name_parameters_descriptors`).
 descriptor_set(

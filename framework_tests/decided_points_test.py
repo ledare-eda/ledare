@@ -2,7 +2,9 @@
 (docs/proposals/done/lowering_objective.md, "The invariant"): its stick diagram,
 a parent's row of the inverters' cells joined by tracks over them, drawn on
 both PDKs in the test's process from the diagrams that its arguments give,
-the inverters' cells drawn first (ledare/layout/child_cells.py).
+by the build's steps, the drawing program's drawing among them, the
+inverters' cells drawn first (ledare/layout/child_cells.py), its lowering
+read from what the program wrote (`--drawn`, `DrawnLayout.lowered`).
 
 Every other block's lowering is held so where it is drawn already: each
 stick diagram's variants in their check tests (stick_layouts_check_test.py),
@@ -27,11 +29,7 @@ from blocks.buffer import buffer_parameters
 from blocks.buffer.buffer import buffer
 from blocks.inverter.inverter import inverter
 from ledare.layout import child_cells
-from ledare.layout.routing.derived_gaps import (
-    lowerings,
-    points_decided,
-    points_unlike,
-)
+from ledare.layout.routing.derived_gaps import points_decided, points_unlike
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 
@@ -57,22 +55,21 @@ class _Files:
 class DecidedPointsTest(unittest.TestCase):
     def test_the_buffer_draws_its_decide_passs_point(self) -> None:
         for pdk in _PDKS:
-            with self.subTest(pdk=pdk), lowerings() as drawn:
-                # The buffer by the Python's drawing step, by name, whose
-                # lowerings `lowerings` records, until "The tests of the
-                # Python drawing's own state" moves it
-                # (proposals/layout_in_rust.md); the inverters' cells by the
-                # program, as `child_cells.drawn` draws them.
+            with self.subTest(pdk=pdk):
+                # The buffer by the drawing program, and the inverters'
+                # cells, as `child_cells.drawn` draws them.
                 parameters = buffer_parameters.parameters(pdk)
                 rules = pdk_lib.load(pdk)
-                _Files.buffer.drawn_by_python(
-                    parameters,
-                    rules,
-                    child_cells.drawn(
-                        _Files.buffer.schematic(parameters, rules),
+                drawn = (
+                    _Files.buffer.drawn(
+                        parameters,
                         rules,
-                        [_Files.inverter],
-                    ),
+                        child_cells.drawn(
+                            _Files.buffer.schematic(parameters, rules),
+                            rules,
+                            [_Files.inverter],
+                        ),
+                    ).lowered,
                 )
                 # Its own lowering's decide pass solves, as its tracks'
                 # vias' cuts are open; the inverters' are drawn as cells.

@@ -713,9 +713,9 @@ py_test(
 # That the buffer's lowering draws each node at its decide pass's point,
 # the one block lowering that neither the stick diagrams' check tests nor
 # derived_gaps_test draws (decided_points_test.py says how the others are
-# held). Small: it draws the buffer once on each PDK, with its inverters'
-# cells, in the test's process, which buffer_layout_test does eleven times
-# in about three seconds.
+# held), read from what the drawing program wrote of its lowering. Small: it
+# draws the buffer once on each PDK, with its inverters' cells, in the test's
+# process, which buffer_layout_test does eleven times in about three seconds.
 py_test(
     name = "decided_points_test",
     size = "small",
@@ -979,12 +979,15 @@ py_binary(
 # current mirror's, the double tail's, the folded cascode's, the inverter's,
 # the mirror bank's, the OTA's, the power switch's and the preamplifier's
 # from their stick diagrams in the test's process, and the double tail's
-# procedural layout from its script, which its arguments give, drawn, then
-# again with the gaps that its lowerings reported pinned, with its rooms,
-# open orders and sides too, as reported, and with its rooms alone; and each
-# lowering of the first draw at its decide pass's wire length and bounded
-# edges, but the layouts that `LEVELS_UNLIKE` lists (none), which reads what
-# the draw lowers and adds no draw. It complements
+# procedural layout from its script, which its arguments give, drawn by the
+# drawing program, then again with the gaps that its lowering reported
+# pinned in the rows' declarations, with its rooms, open orders and sides
+# too, as reported, and with its rooms alone, each by the same steps with
+# the program's data edited between them (stick/ and procedural/'s
+# edited_steps, testonly); and the first drawing's lowering at its decide
+# pass's wire length and bounded edges, but the layouts that
+# `LEVELS_UNLIKE` lists (none), which reads what the program wrote of it
+# and adds no draw. It complements
 # //ledare/layout/stick/cases:derived_gaps_test, on Ledare's cases,
 # and //ledare/... doesn't run it. Large, in five shards, a group of layouts
 # each, balanced by the draws' times, the folded cascode a group of its own:
@@ -1017,6 +1020,7 @@ py_test(
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--script=double_tail:double_tail_procedural:$(rlocationpath //blocks/double_tail:double_tail_procedural_script):$(rlocationpath :double_tail_code_descriptors)",
         "--script-layout=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw)",
     ],
     data = _DOUBLE_TAIL_SCRIPT + [
         ":current_dac_code_descriptors",
@@ -1044,6 +1048,7 @@ py_test(
         "//blocks/preamp:preamp_diagram",
         "//blocks/resistor_preamp:resistor_preamp_diagram",
         "//blocks/strongarm:strongarm_diagram",
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -1087,9 +1092,12 @@ py_test(
         "//blocks/strongarm:strongarm_parameters",
         "//ledare/layout",
         "//ledare/layout:techniques",
+        "//ledare/layout/procedural:edited_steps",
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing:derived_gaps",
+        "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:edited_steps",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",

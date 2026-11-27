@@ -148,7 +148,10 @@ class DistancesMetTest(unittest.TestCase):
                 result = compared(derived, held, pdk)
                 self.assertTrue(result.same_cells, result.unlike)
                 self.assertEqual(result.stated_gaps, result.derived_gaps)
-                self.assertEqual(ways_taken(held), ways_taken(derived))
+                self.assertEqual(
+                    ways_taken(held.lowered_choices),
+                    ways_taken(derived.lowered_choices),
+                )
                 # Each order that it took is one that it took without the
                 # distances, of the same pair and relation, on the same
                 # layers or some of them: the distances' differences may

@@ -2,13 +2,16 @@
 drawing at stated gaps took an order that the drawing at derived gaps
 didn't (`Compared.same_orders`), on orders written by hand: a lowering may
 report one pair and relation more than once, on different layers, and each
-of its scopes counts, whatever the order of the records."""
+of its scopes counts, whatever the order of the records; and its
+`pinned_declarations`, which pins the gaps in the rows' declarations as
+`stated` pins them in the placement, on declarations written by hand."""
 
 from __future__ import annotations
 
 import unittest
 
-from ledare.layout.routing.derived_gaps import orders_within
+from ledare.layout.routing.derived_gaps import Gaps, orders_within, pinned_declarations
+from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
 from ledare.layout.statements import Ordered
 
 
@@ -43,6 +46,68 @@ class OrdersWithinTest(unittest.TestCase):
         self.assertFalse(orders_within([Ordered("b", "a", "below", ("m2",))], among))
         self.assertFalse(orders_within([Ordered("a", "b", "above", ("m2",))], among))
         self.assertTrue(orders_within([], among))
+
+
+def _declared(
+    *frames: list[StatedGap], between: list[StatedGap] | None = None
+) -> Declarations:
+    """Declarations of `frames`, each its rows' gaps as stated, its rows
+    left out, which `pinned_declarations` doesn't read; and the gaps between
+    the frames, `between`, where some are named. A frame of no name where
+    `between` is None, as `place_rows` declares its rows."""
+    out = Declarations()
+    for i, gaps in enumerate(frames):
+        frame = out.frames.add(name="" if between is None else f"f{i}")
+        frame.gaps.extend(gaps)
+    out.gaps.extend(between or [])
+    return out
+
+
+def _gaps(declared: Declarations) -> list[list[str]]:
+    """Each frame's gaps, then the frames', each as its oneof's text."""
+
+    def text(gaps: list[StatedGap]) -> list[str]:
+        return [
+            f"{g.WhichOneof('gap')}={getattr(g, g.WhichOneof('gap'))}" for g in gaps
+        ]
+
+    return [*(text(list(f.gaps)) for f in declared.frames), text(list(declared.gaps))]
+
+
+class PinnedDeclarationsTest(unittest.TestCase):
+    def test_one_frames_gaps_are_pinned_without_their_statements(self) -> None:
+        # Every gap pinned, the one stated at least too, and none names the
+        # statement that stated it, as `stated` gives the placement none.
+        declared = _declared(
+            [StatedGap(at_least=0), StatedGap(at_least=300, source="a.stk:3")]
+        )
+        pinned = pinned_declarations(declared, Gaps(((400, 500),), None, True))
+        self.assertEqual(_gaps(pinned), [["nm=400", "nm=500"], []])
+        self.assertEqual([g.source for g in pinned.frames[0].gaps], ["", ""])
+        self.assertEqual(_gaps(declared), [["at_least=0", "at_least=300"], []])
+
+    def test_frames_and_the_gaps_between_them_are_pinned(self) -> None:
+        declared = _declared([], [StatedGap(at_least=0)], between=[])
+        pinned = pinned_declarations(declared, Gaps(((), (700,)), (900,), True))
+        self.assertEqual(_gaps(pinned), [[], ["nm=700"], ["nm=900"]])
+
+    def test_only_one_gap_pinned_keeps_the_others_as_declared(self) -> None:
+        # Places count each frame's rows' gaps in turn, then the frames':
+        # the second frame's second gap is place 2, an omitted one auto.
+        declared = _declared([StatedGap(nm=100)], [StatedGap(at_least=50)], between=[])
+        pinned = pinned_declarations(
+            declared, Gaps(((400,), (600, 650)), (900,), True), only=2
+        )
+        self.assertEqual(
+            _gaps(pinned), [["nm=100"], ["at_least=50", "nm=650"], ["at_least=0"]]
+        )
+
+    def test_least_states_each_gap_at_least_its_value(self) -> None:
+        declared = _declared([StatedGap(nm=100), StatedGap(nm=200)])
+        pinned = pinned_declarations(
+            declared, Gaps(((400, 500),), None, True), least=True
+        )
+        self.assertEqual(_gaps(pinned), [["at_least=400", "at_least=500"], []])
 
 
 if __name__ == "__main__":

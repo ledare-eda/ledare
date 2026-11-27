@@ -9888,6 +9888,30 @@ their origins); and the children's cells written to files and read back as
 `--child-cells` (a copy of `child_cells.drawn`'s cells through bytes, which hold
 the same Libraries).
 
+**A test that changes what one of a drawing's steps hands the next edits the
+drawing program's data between the drawers' steps, by a testonly library, never
+by an input of the program's.** The tests that pinned a layout's derived gaps in
+the Python drawing's placement, and stated its lowering's choices on its
+`Layout`, pin the gaps in the rows' declarations before the rows are placed and
+put the choices before the `Expanded`'s statements (stick/edited_steps.py and
+procedural/edited_steps.py, `TestEdits`, `drawn_with_test_edits`, which run a
+drawer's steps for a layout without subcells, a script's rows placed again from
+the host's declarations), and read what the lowering drew and chose from
+`--drawn`; derived_gaps_test's 41 layouts drew their four drawings each the
+cells that the Python drew (proposals/layout_in_rust.md, "The tests of the
+Python drawing's own state"). Bazel's testonly keeps every block's build from
+the library, and the program reads the edited files as it reads the build's, so
+nothing that the build runs changes. The statements are the graph's, as a
+lowering's choices pinned are: one that the rows read too, as a net's single
+cuts, changes the rows that the program places past the `Expanded`'s pins, which
+the lowering refuses. *Rejected:* an input of the drawing program's that gives
+pinned gaps and statements (a test's input in the program that every block's
+build runs, whose binary would change and rerun every drawing); a hook in the
+drawers' own steps (code that no block's build uses in the drawers that they all
+run, which testonly can't keep from them); the pins written into a derived
+diagram (Stick states no order or side, nor a gap between bands without labels,
+diagram_choices.py says).
+
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the
 rows' errors by the diagram's line, and each failure of the lowering's whose

@@ -109,12 +109,12 @@ class ChoicesAloneTest(unittest.TestCase):
             f for f in fixture_goldens.fixtures(cls.family) if f.name == cls.name
         )
         cls.derived = cls.fixture.drawn(cls.pdk)
-        cls.pins = chosen(cls.derived)
+        cls.pins = chosen(cls.derived.lowered_choices)
         native = cls.derived.native_rows
         assert native is not None
         cls.gaps = pinned_gaps(cls.pins, native)
-        cls.ways = ways_taken(cls.derived)
-        cls.orders = orders_taken(cls.derived)
+        cls.ways = ways_taken(cls.derived.lowered_choices)
+        cls.orders = orders_taken(cls.derived.lowered_choices)
 
     def assert_drawn_alike(
         self,
@@ -136,8 +136,8 @@ class ChoicesAloneTest(unittest.TestCase):
         self.assertEqual(len(changed), 1, f"{what}: {changed}")
         result = compared(self.derived, alone, self.pdk)
         self.assertTrue(result.same_cells, f"{what} stated alone: {result.unlike}")
-        self.assertEqual(ways_taken(alone), self.ways, what)
-        self.assertEqual(orders_taken(alone), self.orders, what)
+        self.assertEqual(ways_taken(alone.lowered_choices), self.ways, what)
+        self.assertEqual(orders_taken(alone.lowered_choices), self.orders, what)
         return alone
 
     def stating(self, kind: str) -> None:

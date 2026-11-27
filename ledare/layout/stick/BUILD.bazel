@@ -423,6 +423,29 @@ rust_test(
     crate = ":stick_failures_rust",
 )
 
+# A diagram's layout drawn by the build's steps in a test's process with the
+# test's edits of the program's data between them, the rows' declarations
+# and the statements before the `Expanded`'s (edited_steps.py), for the tests
+# that patched the Python drawing's own placement (proposals/layout_in_rust.md,
+# "The tests of the Python drawing's own state"). Testonly, so that no
+# block's build can depend on it.
+py_library(
+    name = "edited_steps",
+    testonly = True,
+    srcs = ["edited_steps.py"],
+    deps = [
+        ":diagram",
+        "//ledare/layout",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+    ],
+)
+
 # A stick diagram's declarations and expansion steps on stick_layout's
 # command line, which take the place of stick_layout.py's
 # (proposals/layout_in_rust.md, step 8c): Stick's front end and expansion

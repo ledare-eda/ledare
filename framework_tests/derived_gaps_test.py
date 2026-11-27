@@ -9,28 +9,32 @@ rows is pinned, or at least a value, ...", "The lowering makes room for a
 second cut at every via ..."). This test holds the blocks' layouts whose
 rows' gaps derive to it (`LAYOUTS`): it draws each from its parameters
 library's parameters, as the layout action does, a block that draws from
-its stick diagram from the diagram that its arguments give, in the test's
-process as a tool draws it (ledare/layout/stick/diagram.py,
-`DiagramLayout`), whose rows the framework places by the same
-`place_rows` or `place_frames`, and a block that draws from its
-procedural layout from the host's outputs at the parameters, on rows that
-the test places by `place_rows` as the drawing step does (`_Script`),
-then again with the gaps
-that the first draw derived pinned in its `place_rows` or `place_frames`
-(ledare/layout/routing/derived_gaps.py), where its
-lowerings reported that they stood the rows, and again with the rooms of
-its vias' cuts and its open orders stated too as its lowerings reported
-them pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
+its stick diagram from the diagram that its arguments give, and a block
+that draws from its procedural layout from the script that they give, in
+the test's process as a tool draws it, by the build's steps, the drawing
+program's drawing among them (ledare/layout/stick/diagram.py's
+`DiagramLayout`, procedural/script_layout.py's `ScriptLayout`); then
+again with the gaps that the first drawing's lowering stood the rows at
+pinned in the rows' declarations (ledare/layout/routing/derived_gaps.py,
+`pinned_declarations`), and again with the rooms of its vias' cuts and
+its open orders and sides stated too as its lowering reported them
+pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
 `single_cuts` at the vias that the solve took one cut at, but at those
 that the block states itself, `order`, and `side`), and with those rooms
-alone stated, the gaps and the orders left to the
-lowering, and compares the cells,
-byte for byte as the action writes them, the gaps where each placed the
-rows, and the orders that the lowerings took. And it holds each lowering of
-the first draw to the wire length and the bounded edges' reach that its
+alone stated, the gaps and the orders left to the lowering, each by the
+same steps with the program's data edited between them
+(stick/edited_steps.py and procedural/edited_steps.py,
+`drawn_with_test_edits`, which places a script's rows again from the
+host's declarations); and compares the cells, byte for byte as the action
+writes them, the gaps where each placed the rows, and the orders that the
+lowerings took. And it holds the lowering of
+the first drawing to the wire length and the bounded edges' reach that its
 decide pass reached at its own point, but for the layouts that
 `LEVELS_UNLIKE` lists, which it holds to the list both ways, and each
-node to that pass's point, with no exception.
+node to that pass's point, with no exception, as the program writes what
+its lowering drew (`--drawn`, `DrawnLayout.lowered`). No layout here has
+subcells, whose lowerings the program writes nothing of beside the
+block's, and the edited drawings refuse them.
 
 It and the cases' derived_gaps_test, on Ledare's cases on Stick,
 complement each other, and `//ledare/...` doesn't run this one: an
@@ -43,6 +47,7 @@ the current DAC's cells on sky130A where no fixture's moved.
         [--script=<package>:<name>:<rlocation>:<rlocation> ...]
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
         --pdk-descriptors=<rlocation> --script-layout=<rlocation>
+        --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -57,21 +62,24 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.layout.layout import Layout
+from ledare.layout.procedural import edited_steps as script_edits
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.derived_gaps import (
+    Drawing,
     chosen,
     compared,
     levels_unlike,
-    lowerings,
     orders_taken,
+    pinned_declarations,
     pinned_gaps,
     points_decided,
     points_unlike,
-    stated,
     ways_taken,
 )
+from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
+from ledare.layout.stick import edited_steps as diagram_edits
+from ledare.layout.stick.edited_steps import TestEdits
 from ledare.pdk import pdk as pdk_lib
 from tools.python import sharded_unittest
 
@@ -134,10 +142,10 @@ def _scripts(package: str, *names: str, schematic: str) -> list[Target]:
 # preamplifier, the resistor-load preamplifier and the StrongARM
 # (`_diagrams`), the folded cascode in a group of its own, as its draws take
 # a group's time, inverter_x3 among the inverter's, the buffer's: their
-# rows are placed by `place_rows`, as a Python layout's are, which `stated`
-# pins the gaps in, and the test's arguments in BUILD.bazel give their
-# diagrams; and the double tail's procedural layout (`_scripts`), whose
-# script the arguments give, its rows placed alike (`_Script`). The
+# rows' declarations hold the gaps that `pinned_declarations` pins, and the
+# test's arguments in BUILD.bazel give their diagrams; and the double tail's
+# procedural layout (`_scripts`), whose script the arguments give, its
+# host's declarations pinned alike. The
 # buffer's and the
 # DAC comparator's own cells place their children's cells and no rows of
 # their own, which inverter_x3's and the StrongARM's entries cover. A new
@@ -220,9 +228,10 @@ def _runfile(rlocation: str) -> Path:
 
 class _Diagrams:
     """From the test's arguments: each block's stick diagram and the
-    descriptor set of its code's protos, by package, and Stick's
-    programs; and each block's procedural layout and its code's descriptor
-    set, by the block's name and with its package, and the host."""
+    descriptor set of its code's protos, by package, and Stick's programs
+    and the drawing program; and each block's procedural layout and its
+    code's descriptor set, by the block's name and with its package, and
+    the host."""
 
     files: dict[str, tuple[Path, Path]] = {}
     programs: diagram.Programs
@@ -230,64 +239,44 @@ class _Diagrams:
     host: Path
 
 
-@dataclass(frozen=True)
-class _Script:
-    """A block's procedural layout, drawn from what the host writes at the
-    parameters, as `ScriptLayout` draws it, but on rows that the drawing
-    step's placement places (`script_layout.placed`), by `place_rows`,
-    which `stated` pins the gaps in, and that the test doesn't hold to the
-    host's: the host places them at the gaps that the script gives, which
-    `stated` can't reach. The graph is the host's of the rows at those
-    gaps, which the double tail's script writes alike at any, as it reads
-    where its rows stand across alone."""
-
-    layout: script_layout.ScriptLayout
-
-    def draw(self, params: Message, pdk: pdk_lib.Pdk) -> Layout:
-        written = self.layout.written(params, pdk)
-        layout = Layout(self.layout.schematic(params, pdk), pdk)
-        native = script_layout.placed(
-            layout,
-            params,
-            written.declarations,
-            written.statements,
-            self.layout.script.block,
-        )
-        diagram.draw(layout, params, native, written.expanded, self.layout.script)
-        return layout
+Drawer = diagram.DiagramLayout | script_layout.ScriptLayout
 
 
-def _python(
-    generator: diagram.DiagramLayout | _Script, params: Message, pdk: pdk_lib.Pdk
-) -> Layout:
-    """`generator`'s layout drawn by the Python's drawing step, whose
-    placement `stated` patches and whose lowerings' choices `chosen` reads
-    (proposals/layout_in_rust.md, 7c-2a's follow-up)."""
-    if isinstance(generator, _Script):
-        return generator.draw(params, pdk)
-    return generator.drawn_by_python(params, pdk).layout
+def _edited(
+    drawer: Drawer, params: Message, pdk: pdk_lib.Pdk, edits: TestEdits
+) -> diagram.DrawnLayout:
+    """``drawer``'s layout drawn by the build's steps with ``edits`` of the
+    program's data between them (`drawn_with_test_edits`)."""
+    if isinstance(drawer, script_layout.ScriptLayout):
+        return script_edits.drawn_with_test_edits(drawer, params, pdk, edits)
+    return diagram_edits.drawn_with_test_edits(drawer, params, pdk, edits)
 
 
-def _drawer(target: Target) -> diagram.DiagramLayout | _Script:
+def _drawing(drawn: diagram.DrawnLayout) -> Drawing:
+    """``drawn`` as `compared` reads it: its cells, the rows that it drew
+    on and what its lowering chose."""
+    return Drawing(drawn.library, drawn.native_rows, (drawn.lowered.choices,))
+
+
+def _drawer(target: Target) -> Drawer:
     """What draws ``target``: its diagram or its procedural layout, drawn in
-    the test's process as a tool draws it. No block's layout is Python's
-    since the resistor-load preamplifier's port, the last picture's
-    (proposals/done/stick_blocks.md, step 5)."""
+    the test's process as a tool draws it, by the drawing program. No
+    block's layout is Python's since the resistor-load preamplifier's port,
+    the last picture's (proposals/done/stick_blocks.md, step 5)."""
     if target.script:
         package, file, descriptors = _Diagrams.scripts[target.script]
         processes = importlib.import_module(target.parameters).PROCESSES
-        return _Script(
-            script_layout.ScriptLayout(
-                diagram.schematic_generator(target.generator),
-                diagram.Diagram(
-                    file,
-                    descriptors,
-                    tuple(processes),
-                    f"//blocks/{package}:{target.script}",
-                    script=True,
-                ),
-                _Diagrams.host,
-            )
+        return script_layout.ScriptLayout(
+            diagram.schematic_generator(target.generator),
+            diagram.Diagram(
+                file,
+                descriptors,
+                tuple(processes),
+                f"//blocks/{package}:{target.script}",
+                script=True,
+            ),
+            _Diagrams.host,
+            draw_program=_Diagrams.programs.draw,
         )
     assert target.diagram, f"{target.name}: no diagram or script draws it"
     file, descriptors = _Diagrams.files[target.diagram]
@@ -316,12 +305,12 @@ class DerivedGapsTest(unittest.TestCase):
                 self._check(target)
 
     def _check(self, target: Target) -> None:
-        generator = _drawer(target)
+        drawer = _drawer(target)
         pdk = pdk_lib.load(target.pdk)
         params = importlib.import_module(target.parameters).parameters(target.pdk)
-        with lowerings() as drawn:
-            derived = _python(generator, params, pdk)
-        # Each lowering draws at its decide pass's wire length and bounded
+        derived = drawer.drawn(params, pdk)
+        drawn = (derived.lowered,)
+        # The lowering draws at its decide pass's wire length and bounded
         # edges' reach, but for the layouts that `LEVELS_UNLIKE` lists, each
         # with its differences; and the decide pass of a layout whose rows'
         # gaps derive solves.
@@ -346,17 +335,18 @@ class DerivedGapsTest(unittest.TestCase):
             "their decide passes' points",
         )
         native = derived.native_rows
-        assert native is not None, f"{target.name} places no native rows"
-        pins = chosen(derived)
+        pins = chosen((derived.lowered.choices,))
         derived_gaps = pinned_gaps(pins, native)
         self.assertTrue(
             derived_gaps.free,
             f"{target.name} pins every gap between its rows: take it out of LAYOUTS",
         )
-        with stated(derived_gaps) as changed:
-            pinned = _python(generator, params, pdk)
-        self.assertEqual(len(changed), 1, changed)
-        result = compared(derived, pinned, pdk.name)
+
+        def pinned_rows(declared: Declarations) -> Declarations:
+            return pinned_declarations(declared, derived_gaps)
+
+        pinned = _edited(drawer, params, pdk, TestEdits(declarations=pinned_rows))
+        result = compared(_drawing(derived), _drawing(pinned), pdk.name)
         # The gaps as stated stand where the derived ones did.
         self.assertEqual(result.stated_gaps, replace(derived_gaps, free=False))
         self.assertTrue(result.same_orders, "the solve took other orders")
@@ -386,29 +376,35 @@ class DerivedGapsTest(unittest.TestCase):
         # (proposals/done/lowering.md, "The lockfile", the invariant), the sides
         # among them, which the decide pass decides once
         # (docs/proposals/done/lowering_objective.md, step 3).
-        with stated(derived_gaps, pins.statements) as changed:
-            fixed = _python(generator, params, pdk)
-        self.assertEqual(len(changed), 1, changed)
-        result = compared(derived, fixed, pdk.name)
+        fixed = _edited(
+            drawer,
+            params,
+            pdk,
+            TestEdits(declarations=pinned_rows, statements=pins.statements),
+        )
+        result = compared(_drawing(derived), _drawing(fixed), pdk.name)
         self.assertTrue(
             result.same_cells,
             f"{target.name} draws other cells with its gaps and its vias' cuts "
             f"stated as chosen, {derived_gaps}: {result.unlike}",
         )
-        self.assertEqual(ways_taken(fixed), ways_taken(derived))
+        self.assertEqual(
+            ways_taken((fixed.lowered.choices,)), ways_taken((derived.lowered.choices,))
+        )
         # And with those rooms stated alone, the gaps and the orders left to
         # the lowering, as a block that pins its rooms does: the same cell,
         # by the same orders.
-        with stated(derived_gaps, pins.rooms, pin=False) as changed:
-            alone = _python(generator, params, pdk)
-        self.assertEqual(len(changed), 1, changed)
-        result = compared(derived, alone, pdk.name)
+        alone = _edited(drawer, params, pdk, TestEdits(statements=pins.rooms))
+        result = compared(_drawing(derived), _drawing(alone), pdk.name)
         self.assertTrue(
             result.same_cells,
             f"{target.name} draws other cells with its vias' cuts alone stated "
             f"as chosen: {result.unlike}",
         )
-        self.assertEqual(orders_taken(alone), orders_taken(derived))
+        self.assertEqual(
+            orders_taken((alone.lowered.choices,)),
+            orders_taken((derived.lowered.choices,)),
+        )
 
 
 class LevelsUnlikeTest(unittest.TestCase):
@@ -444,6 +440,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
     p.add_argument("--script-layout", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     for given in args.diagram:
         package, file, descriptors = given.split(":")
@@ -456,6 +453,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     sharded_unittest.main(argv=[argv[0], *rest])
 

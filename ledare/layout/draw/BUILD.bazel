@@ -550,9 +550,11 @@ filegroup(
 
 # The drawers in a test's process, a diagram's and a script's, drawing by
 # the program: what each does around it and reads back of its drawing, the
-# program's refusals in their words among it (drawers_test.py; moved from
-# stick/'s diagram_test and procedural/'s script_test at 7c-2b, as those may
-# not depend on the program).
+# program's refusals in their words among it, and its steps run with a
+# test's edits of the program's data between them (stick/ and procedural/'s
+# edited_steps) (drawers_test.py; moved from stick/'s diagram_test and
+# procedural/'s script_test at 7c-2b, as those may not depend on the
+# program).
 py_test(
     name = "drawers_test",
     size = "medium",
@@ -594,10 +596,15 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:errors",
         "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout:statements",
+        "//ledare/layout/procedural:edited_steps",
         "//ledare/layout/procedural:script",
         "//ledare/layout/procedural:script_fixtures",
+        "//ledare/layout/routing:derived_gaps",
+        "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:drawer_fixtures",
+        "//ledare/layout/stick:edited_steps",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",

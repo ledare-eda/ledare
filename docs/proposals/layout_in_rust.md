@@ -1898,14 +1898,19 @@ is an MR of its own, at the point that it names.
 
   - **derived_gaps.py and the tests that patch `Layout.finish`**:
     derived_gaps.py patches `Layout.place_rows`, `place_frames` and `state` and
-    reads `Layout.lowered_choices`, for framework_tests' derived_gaps_test and
-    decided_points_test, the stick cases' tests and fixture_goldens'
-    `Fixture.drawn`; the stick tests of current_dac, mirror_bank, miller_ota,
-    ota, ota_low_offset and resistor_preamp patch `Layout.finish`, add metal to
-    the drawn cell and finish it again; drawn_choices_test reads
-    `Layout.lowered_choices`, and script_layout_test's SplitGroupTest the
-    `Layout`'s recognised MOSFETs. Each becomes a fixture of the program's data,
-    or a Rust test in the crate that holds its check;
+    reads `Layout.lowered_choices`, for the stick cases' tests and
+    fixture_goldens' `Fixture.drawn`; framework_tests' derived_gaps_test and
+    decided_points_test read the program's data, done: their layouts drawn by
+    the program, the derived gaps pinned in the rows' declarations and the
+    choices stated before the `Expanded`'s statements by the drawers' steps with
+    a test's edits between them (stick/ and procedural/'s edited_steps,
+    testonly), and the lowering read from `--drawn`, all 41 layouts' four
+    drawings the cells that the Python drew; the stick tests of current_dac,
+    mirror_bank, miller_ota, ota, ota_low_offset and resistor_preamp patch
+    `Layout.finish`, add metal to the drawn cell and finish it again;
+    drawn_choices_test reads `Layout.lowered_choices`, and script_layout_test's
+    SplitGroupTest the `Layout`'s recognised MOSFETs. Each becomes a fixture of
+    the program's data, or a Rust test in the crate that holds its check;
   - **the inspection** (routing/inspection.py's `inspect`, the double tail's
     inspection and its procedural test), done: it reads the lowering's `Drawn`
     and the rows' message that the program writes (`DrawnLayout.lowered`,
