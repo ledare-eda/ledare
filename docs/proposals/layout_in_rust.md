@@ -2271,6 +2271,30 @@ is an MR of its own, at the point that it names.
   the pool; so the next MR that edits each names the crate's own in their place,
   or drops the line.
 
+- **The comments that name the deleted ties.py** (the network's first tests-move
+  MR, which deleted it, the crate's `tied`, `ordered`, `TIES` and `NOISE` its
+  only copy since): electromigration/measuring.rs's `tied` and `ordered`,
+  worst.rs's `TIES` and `NOISE`, and electromigration_reading_tests.rs's
+  `NOISE`; matching/wiring.rs's three; poly_currents/poly_currents.rs's two,
+  poly_currents_reading.rs's four and its tests' one; and symmetry/groups.rs's
+  `TIES`. `ordered`'s comment also names the poly checks as a caller that sorts
+  a NaN, where its two callers today, both in measuring.rs, pass only figures
+  over their limits, more than 1, none of them NaN, and poly_currents holds its
+  own. An edit of each reruns every report of its crate, so the next MR that
+  edits it names the crate's own in their place.
+
+- **The crate's `ordered` of a NaN** (electromigration/measuring.rs): given a
+  NaN it leaves positions out, `[NaN, 0.9]` ordering as `[]` and `[0.9, NaN]` as
+  `[0]`, another answer where it should refuse. No caller reaches it: its two
+  callers, both in measuring.rs, order places over their limits, whose key is
+  more than 1, which no NaN is. The fix: `ordered` refuses a NaN by name, not
+  Python's NaN order, as no caller orders one (`tied` answers a NaN, false, and
+  keeps that answer); and ties_test.py's
+  `test_a_nan_is_ordered_as_base_ordered_it`, deleted with ties.py in the
+  network's first tests-move MR, is ported then as a test of that refusal. An
+  edit of measuring.rs reruns every electromigration, poly and matching report,
+  so with the next MR that edits it.
+
 - **The rows' redrawing after the source taps' Python** (15j's sixth MR):
   ledare/layout/rows/redrawing.py, and the placement extension's functions that
   it alone calls (`shifted` among them), have no caller but mos_test.py since
