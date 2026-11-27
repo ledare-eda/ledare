@@ -41,13 +41,23 @@ export function binWidth(span) {
 // The marks of a sampled line's histogram, of its samples' `found` and its
 // cell at the condition, `cell`, scaled by `s`: the samples' mean always;
 // the report's estimate, bound and limit only where its value maps onto
-// the samples' axis (`found.ax`, results.rs's `sample_axis`): of a bare
-// mean where they are, of abs(mean) either side of 0, the bound on the
+// the samples' axis (`found.ax`, results.rs's `sample_axis`, with `found.mk`
+// holding them converted to `found.u` where the line's unit differs): of a
+// bare mean where they are, of abs(mean) either side of 0, the bound on the
 // mean's side, of a spread either side of the samples' mean, each limit
 // that the line has, lower and upper; of any other none, `drawn` false.
 export function sampleMarks(found, cell, s) {
   const mean = s(found.m);
   const spread = found.ax === "spread";
+  const mark = found.mk
+    ? {
+        v: found.mk[0],
+        est: found.mk[1] === null ? undefined : found.mk[1],
+        lo: found.mk[2],
+        hi: found.mk[3],
+        conf: cell.conf,
+      }
+    : cell;
   const marks = [];
   if (spread) {
     // Either side of the mean, labelled on the upper side.
@@ -56,14 +66,16 @@ export function sampleMarks(found, cell, s) {
       marks.push({ x: mean - width, label: "", cls, row });
       marks.push({ x: mean + width, label, cls, row, left: true });
     };
-    if (cell.est !== undefined) either(s(cell.est), "estimate", "ref", 1);
-    either(
-      s(cell.v),
-      cell.conf ? sig(cell.conf * 100) + "% bound" : "bound",
-      "refh",
-      2,
-    );
-    for (const bound of [cell.lo, cell.hi])
+    if (mark.est !== undefined && mark.est !== null)
+      either(s(mark.est), "estimate", "ref", 1);
+    if (mark.v !== undefined && mark.v !== null)
+      either(
+        s(mark.v),
+        mark.conf ? sig(mark.conf * 100) + "% bound" : "bound",
+        "refh",
+        2,
+      );
+    for (const bound of [mark.lo, mark.hi])
       if (bound !== null && bound !== undefined)
         either(s(bound), "limit", "lim", 3);
     return { marks, spread, drawn: true };
@@ -73,42 +85,66 @@ export function sampleMarks(found, cell, s) {
     return { marks, spread, drawn: false };
   const mirrored = found.ax === "abs";
   const sign = mirrored && mean < 0 ? -1 : 1;
-  marks.push({
-    x: sign * s(cell.v),
-    label: cell.conf ? sig(cell.conf * 100) + "% bound" : "bound",
-    cls: "refh",
-    row: 1,
-  });
-  for (const bound of [s(cell.lo), s(cell.hi)]) {
-    if (bound === null) continue;
-    marks.push({ x: bound, label: "limit", cls: "lim", row: 2 });
-    if (mirrored) marks.push({ x: -bound, label: "", cls: "lim", row: 2 });
+  if (mark.v !== undefined && mark.v !== null)
+    marks.push({
+      x: sign * s(mark.v),
+      label: mark.conf ? sig(mark.conf * 100) + "% bound" : "bound",
+      cls: "refh",
+      row: 1,
+    });
+  for (const bound of [mark.lo, mark.hi]) {
+    if (bound === null || bound === undefined) continue;
+    const x = s(bound);
+    marks.push({ x, label: "limit", cls: "lim", row: 2 });
+    if (mirrored) marks.push({ x: -x, label: "", cls: "lim", row: 2 });
   }
   return { marks, spread, drawn: true };
 }
 
 // How the line's figures stand on the samples' axis, of each form of its
 // value, `statistic` (`ax`, results.rs's `sample_axis`), for "how this is
-// read".
-export function readingOf(ax, statistic) {
+// read". Where `fromUnit` and `axisUnit` are given and differ, states the
+// conversion onto the samples' axis.
+export function readingOf(ax, statistic, fromUnit, axisUnit) {
+  const mapped =
+    fromUnit && axisUnit && fromUnit !== axisUnit
+      ? axisUnit === "°C"
+        ? "Its figures in " + fromUnit + " are converted to this axis. "
+        : "Its figures in " +
+          fromUnit +
+          " are converted to " +
+          axisUnit +
+          " on this axis. "
+      : "";
   if (ax === "mean")
     return (
       "The line judges " +
       statistic +
-      ", the samples' mean, so its estimate, bound and limit stand where they are on this axis. "
+      ", the samples' mean, so its estimate, bound and limit stand where they are on this axis. " +
+      mapped
     );
   if (ax === "abs")
     return (
       "The line judges " +
       statistic +
-      ", the mean's distance from 0: its bound stands on the mean's side of 0, and its limit either side of 0. "
+      ", the mean's distance from 0: its bound stands on the mean's side of 0, and its limit either side of 0. " +
+      mapped
     );
   if (ax === "spread")
     return (
       "The line judges " +
       statistic +
-      ", a distance from the mean: the lines stand at the mean, and either side of it at the estimate, the bound and the limit. "
+      ", a distance from the mean: the lines stand at the mean, and either side of it at the estimate, the bound and the limit. " +
+      mapped
     );
+  if (ax === "unmapped")
+    return fromUnit && axisUnit
+      ? "No line stands for the line's figures: they are in " +
+          fromUnit +
+          ", which does not convert onto this axis in " +
+          axisUnit +
+          "; they are the figures beside. "
+      : "No line stands for the line's figures: their unit does not map onto this axis; they are the figures beside. ";
   return (
     "No line stands for the line's figures: its value, " +
     statistic +
@@ -122,17 +158,31 @@ export function readingOf(ax, statistic) {
 export function samples(row, pick, found) {
   const cell = row.c.cells[pick];
   if (found.e) return [el("p", { class: "bad" }, found.e)];
+  if (found.nt) return [el("p", { class: "dim" }, found.nt)];
   if (!found.v.length || !measured(cell))
     return [el("p", { class: "dim" }, "No samples.")];
   // The samples in the unit that reads best for their range, by the
-  // page's own prefixes: mV, not ±6000 µV.
+  // page's own prefixes: mV, not ±6000 µV; units that take no SI prefix
+  // (dB, degrees, LSB, %, ppm, sq, 1) keep theirs.
   const [given, base] = unprefixed(found.u);
+  const prefixable =
+    base &&
+    base !== "1" &&
+    !/^(dB|°)|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(base);
+  const markV = found.mk ? found.mk[0] : cell.v;
   const largest =
-    Math.max(...found.v.map(Math.abs), Math.abs(cell.v)) * Math.pow(10, given);
-  const [power, symbol] =
-    base && !/^dB|^°/.test(base) ? prefixOf(largest) : [given, ""];
+    Math.max(
+      ...found.v.map(Math.abs),
+      found.ax &&
+        found.ax !== "unmapped" &&
+        markV !== null &&
+        markV !== undefined
+        ? Math.abs(markV)
+        : 0,
+    ) * Math.pow(10, given);
+  const [power, symbol] = prefixable ? prefixOf(largest) : [given, ""];
   const k = Math.pow(10, given - power);
-  const u = base && !/^dB|^°/.test(base) ? symbol + base : found.u;
+  const u = prefixable ? symbol + base : found.u;
   const s = (x) => (x === null || x === undefined ? x : x * k);
   const v = found.v.map(s);
   const { marks, spread } = sampleMarks(found, cell, s);
@@ -176,6 +226,11 @@ export function samples(row, pick, found) {
   const top = Math.max(...counts.filter(Boolean)) * 1.5;
   const statistic = found.s;
   const argument = /\(([^()]+)\)/.exec(statistic);
+  const note = cell.ev
+    ? "Samples of " + cell.ev + "."
+    : typeof cell.ek === "string"
+      ? "Samples at [" + cell.ek + "]."
+      : "";
   return [
     figure({
       panels: [
@@ -204,6 +259,7 @@ export function samples(row, pick, found) {
           })),
         },
       ],
+      notes: note ? [note] : [],
       caption: {
         open: !!quiet().read,
         text:
@@ -225,7 +281,12 @@ export function samples(row, pick, found) {
           " against " +
           (limitOf(cell, row.c.unit) || "its limit") +
           ". " +
-          readingOf(found.ax, statistic) +
+          readingOf(
+            found.ax,
+            statistic,
+            found.mk || found.ax === "unmapped" ? row.c.unit : "",
+            u,
+          ) +
           v.length +
           " Monte Carlo samples at " +
           conditionName(row.test, pick) +
@@ -248,6 +309,9 @@ export function sampleFigures(row, pick, found) {
     el(
       "tbody",
       {},
+      measured(cell) && typeof cell.ek === "string"
+        ? line("member", "[" + cell.ek + "]")
+        : null,
       line("samples", String(found.v.length)),
       line("mean", found.mt),
       line("σ", found.sdt),

@@ -3805,29 +3805,42 @@ drawn how is a row of swatches under it, and what an operating point is stands
 once, behind "About these values". A family of more than four faint curves is
 drawn in a group whose opacity caps what they add up to where they overlap, each
 curve fainter as they grow many, as the Miller OTA's 44 others at .32 each
-stacked to the ink's full strength. A statistic's histogram draws the report's
-estimate, bound and limit only where the line's value maps onto the samples'
-axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are, of
-`abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` either side of
-the samples' mean, each limit that the line has, lower and upper; of any other,
+stacked to the ink's full strength. A statistic's histogram stays in the unit of
+the statistic's samples (converting only by a positive linear scale to the
+line's unit, never through a logarithm, which would falsify the mean and make
+sigma infinite), and draws the report's estimate, bound and limit only where the
+line's value maps onto the samples' axis (results.rs, `sample_axis`): of a bare
+`mean(x)` where they are, of `abs(mean(x))` either side of 0, of `sigma(x)` and
+`k * sigma(x)` (resolving spec formulas in and around the statistic, including
+literal, value and keyed formulas) either side of the samples' mean, each limit
+that the line has, lower and upper, converting marks back from a level or
+difference unit where that is exact; of any other form or unconvertible unit,
 the raw distribution and the figures beside it, with a sentence of why no line
-is drawn; and its "how this is read" states the form's mapping; and a member's
-line of `each(...)` across a collection samples its own key's element, by the
-runner's crossing of the collection (`member_path`). A limit is converted
-against the axis of each panel and side that its own call's figure places its
-field on, and drawn in each; another call's figure is overlaid only where it has
-the same panels with the same axes in the same roles, each axis by its label,
-unit and scale, converted where only a prefix differs, the rest left out, which
-the figure says; both domains take everything drawn: the chosen curve, the faint
-ones, the other stage's dashed, the overlaid, and every finite limit, reference
-line and marker. A figure's continuous curve is thinned to at most 120 points
-(`figures.rs`): an evenly spaced sweep with no gaps keeps its shared stride
-across conditions whenever every dropped point stands within 1 % of the curve's
-finite y span of the straight line between its two kept neighbours (interpolated
-in log x on a logarithmic x axis, as the plot draws), which holds any marker on
-the curve within 1 % without depending on markers; else `along` keeps both ends,
-the curve's samples either side of each panel marker's x (or the sample at it),
-a non-finite sample in each gap between finite runs where they all fit the 120
+is drawn; and its "how this is read" states the form's mapping. A member's line
+of `each(...)` across a collection samples its own key's element, by the
+runner's crossing of the collection (`member_path`), and a line of `every(...)`
+over a statistic samples at each condition the element that the report judged
+(`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
+shows no samples where the report gives no key. Where a cell merges several
+runner conditions that the report records alike (`Condition.indices` holds more
+than one), or where the view cannot evaluate the judged samples' expression, the
+Samples tab shows no histogram and no sample figures with a plain sentence of
+why, never another condition's samples or a runner error that reads as a fault
+of the spec. A limit is converted against the axis of each panel and side that
+its own call's figure places its field on, and drawn in each; another call's
+figure is overlaid only where it has the same panels with the same axes in the
+same roles, each axis by its label, unit and scale, converted where only a
+prefix differs, the rest left out, which the figure says; both domains take
+everything drawn: the chosen curve, the faint ones, the other stage's dashed,
+the overlaid, and every finite limit, reference line and marker. A figure's
+continuous curve is thinned to at most 120 points (`figures.rs`): an evenly
+spaced sweep with no gaps keeps its shared stride across conditions whenever
+every dropped point stands within 1 % of the curve's finite y span of the
+straight line between its two kept neighbours (interpolated in log x on a
+logarithmic x axis, as the plot draws), which holds any marker on the curve
+within 1 % without depending on markers; else `along` keeps both ends, the
+curve's samples either side of each panel marker's x (or the sample at it), a
+non-finite sample in each gap between finite runs where they all fit the 120
 points after the pins, else a separating non-finite sample wherever two adjacent
 kept points would join across missing data, so thinning bridges no missing
 interval, the extremes of equal stretches along the curve's length, and

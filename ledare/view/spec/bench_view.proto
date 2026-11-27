@@ -433,6 +433,9 @@ message Samples {
   // Which of the report's figures of the line stand on the samples' axis
   // (results.rs, `sample_axis`): "mean", "abs", "spread", or none.
   string axis = 10;
+  // Why no histogram is shown, where the view cannot identify or evaluate
+  // the judged samples, rather than a simulation or extraction failure.
+  string note = 11;
 }
 
 // A figure as the view shows it: its value in its unit as the expression
