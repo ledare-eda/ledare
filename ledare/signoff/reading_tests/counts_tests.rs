@@ -517,3 +517,102 @@ fn the_mode_writes_its_keys() {
     let ended = crate::run(&argv(&["nothing".to_string()]));
     assert!(!String::from_utf8(ended.stderr).unwrap().contains("counts"));
 }
+
+/// The symmetry report's rules that the check measured and that fall
+/// short, by their groups and rules: none of a group that it didn't check,
+/// nor a rule that it didn't; and whether any measured rule compared two
+/// members, of those alone.
+#[test]
+fn the_symmetry_report_s_measured_rules_that_fall_short() {
+    use buffa::Message;
+    use symmetry_report_rust_proto::ledare::{GroupParasitics, MemberComparison, ParasiticRule};
+    let rule = |name: &str, compared: i64, short: usize, not_checked: &str| ParasiticRule {
+        rule: name.into(),
+        compared,
+        shortfalls: vec![MemberComparison::default(); short],
+        not_checked: not_checked.into(),
+        ..Default::default()
+    };
+    let report = SymmetryReport {
+        cell: "pair".into(),
+        groups: vec![
+            GroupParasitics {
+                group: "M3/M4".into(),
+                not_checked: "of resistors".into(),
+                rules: vec![rule("same coupling", 2, 1, "")],
+                ..Default::default()
+            },
+            GroupParasitics {
+                group: "M1/M2".into(),
+                rules: vec![
+                    rule("same coupling", 2, 1, ""),
+                    rule("same drops", 2, 1, "no operating point"),
+                    rule("same wiring", 0, 0, ""),
+                ],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let found = counted("symmetry", &report.encode_to_vec(), &none).unwrap();
+    assert_eq!(found.keys, ["M1/M2: same coupling"]);
+    assert!(found.compared);
+    // Of measured rules that compared none, none compared; a rule that the
+    // check didn't measure, which compared two, doesn't count.
+    let mut uncompared = report.clone();
+    uncompared.groups[1].rules[0] = rule("same coupling", 0, 0, "");
+    let found = counted("symmetry", &uncompared.encode_to_vec(), &none).unwrap();
+    assert_eq!((found.keys.len(), found.compared), (0, false));
+    // A rule that compared one member is compared, as Python's truth of the
+    // count.
+    let mut once = uncompared.clone();
+    once.groups[1].rules[2] = rule("same wiring", 1, 0, "");
+    let found = counted("symmetry", &once.encode_to_vec(), &none).unwrap();
+    assert_eq!((found.keys.len(), found.compared), (0, true));
+    // `keys` alone gives the same keys.
+    assert_eq!(
+        keys("symmetry", &report.encode_to_vec(), &none).unwrap(),
+        ["M1/M2: same coupling"]
+    );
+}
+
+/// The matching report's rules that its measured groups fall short of, by
+/// their groups and rules: none of a group that it didn't check, nor of a
+/// rule that a placed block's own cell falls short of, which its own test
+/// reports, nor of a rule that passes.
+#[test]
+fn the_matching_report_s_shortfalls() {
+    use buffa::Message;
+    use matching_report_rust_proto::ledare::{MatchingGroup, MatchingRule};
+    let rule = |name: &str, passed: bool, inner: bool| MatchingRule {
+        rule: name.into(),
+        passed,
+        inner,
+        ..Default::default()
+    };
+    let report = MatchingReport {
+        cell: "pair".into(),
+        groups: vec![
+            MatchingGroup {
+                name: "M5/M6".into(),
+                unchecked: "of instances".into(),
+                rules: vec![rule("dummies", false, false)],
+                ..Default::default()
+            },
+            MatchingGroup {
+                name: "M1/M2".into(),
+                rules: vec![
+                    rule("dummies", false, false),
+                    rule("unit devices", true, false),
+                    rule("same metal", false, true),
+                    rule("compactness", false, false),
+                ],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let found = counted("matching", &report.encode_to_vec(), &none).unwrap();
+    assert_eq!(found.keys, ["M1/M2: dummies", "M1/M2: compactness"]);
+    assert!(!found.compared);
+}

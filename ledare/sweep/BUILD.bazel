@@ -46,9 +46,13 @@ py_library(
 py_library(
     name = "sweep",
     srcs = ["sweep.py"],
-    # The tests' program, whose mode counts a check's shortfalls, which the
-    # `em` and `volts` columns count (`shortfalls` in sweep.py).
-    data = ["//ledare/signoff/reading_tests:reading"],
+    # The tests' programs, whose modes count a check's shortfalls, which the
+    # `em`, `volts`, `symmetry`, `matching` and `signoff` columns count
+    # (`counted` in sweep.py).
+    data = [
+        "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/reading_tests:reading",
+    ],
     deps = [
         "//ledare/signoff/reading_tests:shortfalls_py_pb2",
         "//ledare/signoff/electromigration:limits",
@@ -76,11 +80,8 @@ py_library(
         "//ledare/layout/fill",
         "//ledare/layout:gds",
         "//ledare/signoff/matching",
-        "//ledare/signoff/matching:matching_reading",
         "//ledare/signoff/symmetry:mirror",
         "//ledare/signoff/symmetry:operating_point",
-        "//ledare/signoff:answers_reading",
-        "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/layout:verified",
         "//ledare/signoff/electromigration",

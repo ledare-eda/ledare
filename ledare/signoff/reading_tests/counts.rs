@@ -23,7 +23,18 @@
 //!   cover (`high_voltage_wells`); a net whose poly is over its figure
 //!   (`poly_currents`, `narrow_poly`); a MOSFET's finding over its figure
 //!   (`hot_carriers`); and a diode forward-biased beyond its junction's
-//!   figure (`diode_bias`).
+//!   figure (`diode_bias`);
+//! - of its `symmetry` column, each parasitic rule of a matched group that
+//!   the check measured (`layout_reading::measured_rules`) and that falls
+//!   short, "M1/M2: same coupling", and whether any that it measured
+//!   compared two members (`Shortfalls.compared`);
+//! - of its `matching` column, each rule that a group that the check
+//!   measured falls short of (`matching_reading::shortfalls`), "M1/M2:
+//!   dummies".
+//!
+//! The sign-off report's, which the answers' code judges, the answers
+//! program counts (`answers_reading counts`), which this program doesn't
+//! carry.
 //!
 //! The report a file of its own, by its path, of its known fields alone, as
 //! Python's protobuf reads it, and the keys written to `--out` as a
@@ -39,11 +50,13 @@ use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use listing::Dict;
+use matching_report_rust_proto::ledare::MatchingReport;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use shortfalls_rust_proto::ledare::{BlockTransientFigures, Shortfalls};
+use symmetry_report_rust_proto::ledare::SymmetryReport;
 use tests_program::command::{Arguments, Option_, Program};
-use tests_program::files::{Raised, bytes_of};
+use tests_program::files::{Raised, bytes_of, words};
 use voltages_report_rust_proto::ledare::VoltagesReport;
 
 use crate::checks::DESCRIPTORS;
@@ -56,7 +69,7 @@ mod tests;
 pub const COMMAND: &str = "counts";
 
 /// The checks whose shortfalls the mode counts, by their keys.
-pub const CHECKS: [&str; 9] = [
+pub const CHECKS: [&str; 11] = [
     "electromigration",
     "voltages",
     "resistor_currents",
@@ -66,6 +79,8 @@ pub const CHECKS: [&str; 9] = [
     "narrow_poly",
     "hot_carriers",
     "diode_bias",
+    "symmetry",
+    "matching",
 ];
 
 /// The mode's parser, apart from reading.py's, whose commands and usage it
@@ -148,6 +163,59 @@ pub fn voltages(
     Ok(entries.into_iter().map(|entry| entry.key).collect())
 }
 
+/// The symmetry report's measured rules that fall short, each by its
+/// group and rule, and whether any that it measured compared two members.
+pub fn symmetry(report: &SymmetryReport) -> Shortfalls {
+    let mut found = Shortfalls::default();
+    for group in &report.groups {
+        for at in layout_reading::measured_rules(group) {
+            let rule = &group.rules[at];
+            found.compared |= rule.compared != 0;
+            if !rule.shortfalls.is_empty() {
+                found.keys.push(format!("{}: {}", group.group, rule.rule));
+            }
+        }
+    }
+    found
+}
+
+/// The matching report's rules that its measured groups fall short of,
+/// each by its group and rule (`matching_reading::item`).
+pub fn matching(report: &MatchingReport) -> Vec<String> {
+    report
+        .groups
+        .iter()
+        .filter(|group| group.unchecked.is_empty())
+        .flat_map(|group| {
+            matching_reading::shortfalls(group)
+                .into_iter()
+                .map(move |at| {
+                    words(&matching_reading::item(
+                        group.name.as_bytes(),
+                        group.rules[at].rule.as_bytes(),
+                    ))
+                })
+        })
+        .collect()
+}
+
+/// What a sweep counts of `check`'s report of `bytes` (`keys`), of the
+/// symmetry report its `compared` too.
+pub fn counted(
+    check: &str,
+    bytes: &[u8],
+    figures: &dyn Fn() -> Result<Dict<voltages_reading::TransientFigure>, Raised>,
+) -> Result<Shortfalls, Raised> {
+    if check == "symmetry" {
+        let report: SymmetryReport = decoded(bytes, "SymmetryReport")?;
+        return Ok(symmetry(&report));
+    }
+    Ok(Shortfalls {
+        keys: keys(check, bytes, figures)?,
+        ..Default::default()
+    })
+}
+
 /// The keys of `check`'s report of `bytes`, of the block's own figures for
 /// its devices' transients, `figures`, which only the voltages read, and
 /// read only of them.
@@ -157,6 +225,14 @@ pub fn keys(
     figures: &dyn Fn() -> Result<Dict<voltages_reading::TransientFigure>, Raised>,
 ) -> Result<Vec<String>, Raised> {
     Ok(match check {
+        "symmetry" => {
+            let report: SymmetryReport = decoded(bytes, "SymmetryReport")?;
+            symmetry(&report).keys
+        }
+        "matching" => {
+            let report: MatchingReport = decoded(bytes, "MatchingReport")?;
+            matching(&report)
+        }
         "electromigration" => {
             let report: ElectromigrationReport = decoded(bytes, "ElectromigrationReport")?;
             report
@@ -245,13 +321,8 @@ pub fn counts(args: &Arguments, _out: &mut dyn Write) -> Result<bool, Raised> {
         }
         figures_of(&bytes_of(Path::new(figured))?)
     };
-    let found = keys(args.one("--check"), &bytes, &figures)?;
+    let written = counted(args.one("--check"), &bytes, &figures)?.encode_to_vec();
     let out = Path::new(args.one("--out"));
-    let written = Shortfalls {
-        keys: found,
-        ..Default::default()
-    }
-    .encode_to_vec();
     std::fs::write(out, written).map_err(|error| Raised::from(python_os::os_error(&error, out)))?;
     Ok(true)
 }

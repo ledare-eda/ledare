@@ -87,12 +87,10 @@ from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ledare.schematic.schematic import Block as Circuit
 from ledare.schematic.schematic import Generator
 from ledare.signoff import (
-    answers_reading,
     measuring,
     pool_measuring,
     pool_program,
     pool_readings,
-    reading,
     report_pb2,
     verification_pb2,
 )
@@ -108,7 +106,7 @@ from ledare.signoff.electromigration.simulation import (
     simulated,
 )
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.signoff.matching import matching, matching_reading
+from ledare.signoff.matching import matching
 from ledare.signoff.pool import Given, Simulations
 from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.signoff.reading_tests import shortfalls_pb2
@@ -228,6 +226,11 @@ Figures = Mapping[str, listing_arguments.TransientFigure]
 # its path in the runfiles.
 READING = "_main/ledare/signoff/reading_tests/reading"
 
+# The tests' answers program, whose mode counts the sign-off report's
+# shortfalls (`answers_reading counts`, ledare/signoff/answers_tests/
+# counts.rs), whose code the program of the other checks doesn't carry.
+ANSWERS = "_main/ledare/signoff/answers_tests/answers_reading"
+
 
 def _code(text: str) -> bytes:
     """`text`'s code points, as the crates take a str."""
@@ -246,58 +249,79 @@ def shortfalls(check: str, report: Message, figures: Figures) -> list[str]:
     """The shortfalls of `report`, `check`'s, as the target's
     `known_violations` keys them, nothing listed, an entry each that the
     target would list to accept them all, as the tests' program gives them
-    of a file of the report (`reading counts`), run as a process, as the
-    build runs it (proposals/layout_in_rust.md, Decided 18): of the
-    voltages, each held to the block's own figure for its class's
-    transients on the sweep's process where `figures` gives one, as the
-    voltage test holds it. A SweepError of the program's error where it
-    fails, or of the signal or the status that stopped it."""
-    with tempfile.TemporaryDirectory(prefix="ledare_counts_") as directory:
-        written = Path(directory) / "report.binpb"
-        keys = Path(directory) / "shortfalls.binpb"
-        written.write_bytes(report.SerializeToString())
-        # The figures of the sweep's process, which hold whatever the report
-        # names, in a file, so that no reason's size or bytes can stop the
-        # program's launch; the mode reads them of the voltages alone.
-        figured = Path(directory) / "figures.binpb"
-        figured.write_bytes(
-            shortfalls_pb2.BlockTransientFigures(
-                figures=[
-                    shortfalls_pb2.BlockTransientFigure(
-                        device_class=_code(device_class),
-                        peak=figure.peak,
-                        duty=figure.duty,
-                        why=_code(figure.why),
-                    )
-                    for device_class, figure in figures.items()
-                ]
-            ).SerializeToString()
+    (`counted`): of the voltages, each held to the block's own figure for its
+    class's transients on the sweep's process where `figures` gives one, as
+    the voltage test holds it."""
+    return list(counted(READING, check, report, figures).keys)
+
+
+def counted(
+    program: str, check: str, report: Message, figures: Figures | None = None
+) -> shortfalls_pb2.Shortfalls:
+    """What `program`, a tests' program by its path in the runfiles
+    (`READING`, `ANSWERS`), counts of `report`, `check`'s, of a file of the
+    report (`counts`), run as a process, as the build runs it
+    (proposals/layout_in_rust.md, Decided 18), the block's own figures for
+    its devices' transients, `figures`, given to the tests' program of a
+    layout's checks. The program runs in the files' directory, which it names
+    them in, so that its command line is ASCII whatever the directory's name.
+    A SweepError of the program's error where it fails, of the signal or the
+    status that stopped it, its words as UTF-8 can show them, where it
+    couldn't run, or where it wrote no counts."""
+
+    def failed(said: str) -> SweepError:
+        return SweepError(
+            f"the shortfalls of {check}'s report couldn't be counted: {said}"
         )
-        done = subprocess.run(
-            [
-                str(_runfile(READING)),
+
+    with tempfile.TemporaryDirectory(prefix="ledare_counts_") as directory:
+        here = Path(directory)
+        (here / "report.binpb").write_bytes(report.SerializeToString())
+        try:
+            command = [
+                str(_runfile(program)),
                 "counts",
                 f"--check={check}",
-                f"--report={written}",
-                f"--out={keys}",
-                f"--figures={figured}",
-            ],
-            capture_output=True,
-            text=True,
-        )
-        if done.returncode != 0:
-            said = done.stderr.strip()
-            if done.returncode < 0:
-                said = (
-                    f"the tests' program was stopped by {_signal(-done.returncode)}"
-                    + (f": {said}" if said else "")
-                )
-            elif not said:
-                said = f"the tests' program exited with {done.returncode}"
-            raise SweepError(
-                f"the shortfalls of {check}'s report couldn't be counted: {said}"
+                "--report=report.binpb",
+                "--out=shortfalls.binpb",
+            ]
+        except FileNotFoundError as missing:
+            raise failed(f"the tests' program couldn't run: {missing}") from missing
+        if figures is not None:
+            # The figures of the sweep's process, which hold whatever the
+            # report names, in a file, so that no reason's size or bytes can
+            # stop the program's launch; the mode reads them of the voltages
+            # alone.
+            (here / "figures.binpb").write_bytes(
+                shortfalls_pb2.BlockTransientFigures(
+                    figures=[
+                        shortfalls_pb2.BlockTransientFigure(
+                            device_class=_code(device_class),
+                            peak=figure.peak,
+                            duty=figure.duty,
+                            why=_code(figure.why),
+                        )
+                        for device_class, figure in figures.items()
+                    ]
+                ).SerializeToString()
             )
-        return list(shortfalls_pb2.Shortfalls.FromString(keys.read_bytes()).keys)
+            command.append("--figures=figures.binpb")
+        try:
+            done = subprocess.run(command, capture_output=True, cwd=here)
+        except OSError as unrun:
+            raise failed(f"the tests' program couldn't run: {unrun}") from unrun
+        said = done.stderr.decode("utf-8", "replace").strip()
+        if done.returncode < 0:
+            raise failed(
+                f"the tests' program was stopped by {_signal(-done.returncode)}"
+                + (f": {said}" if said else "")
+            )
+        if done.returncode != 0:
+            raise failed(said or f"the tests' program exited with {done.returncode}")
+        keys = here / "shortfalls.binpb"
+        if not keys.exists():
+            raise failed("the tests' program exited with 0 and wrote no counts")
+        return shortfalls_pb2.Shortfalls.FromString(keys.read_bytes())
 
 
 @dataclass(frozen=True)
@@ -1514,9 +1538,10 @@ def _symmetry(report: verification_pb2.SymmetryReport) -> str:
     without an operating point); "-" if nothing was compared: no symmetric
     or mirrored pairs, and no rule of a group compared two members (groups
     of instances aren't compared yet)."""
-    measured = [
-        rule for group in report.groups for rule in reading.measured_rules(group)
-    ]
+    # The rules that the check measured that fall short, and whether any
+    # that it measured compared two members, as the tests' program counts
+    # them (`counted`).
+    measured = counted(READING, "symmetry", report)
     unchecked = sum(
         1
         for group in report.groups
@@ -1524,9 +1549,9 @@ def _symmetry(report: verification_pb2.SymmetryReport) -> str:
         for rule in group.rules
         if rule.not_checked
     )
-    if not report.symmetric and not unchecked and not any(r.compared for r in measured):
+    if not report.symmetric and not unchecked and not measured.compared:
         return "-"
-    short = sum(1 for rule in measured if rule.shortfalls)
+    short = len(measured.keys)
     parts = [f"{len(report.mismatches)} off"] if report.mismatches else []
     parts += [f"{short} short"] if short else []
     parts += [f"{unchecked} unchecked"] if unchecked else []
@@ -1544,7 +1569,7 @@ def _matching(report: verification_pb2.MatchingReport) -> str:
     checked = [group for group in report.groups if not group.unchecked]
     if not checked:
         return "-"
-    count = sum(len(matching_reading.shortfalls(group)) for group in checked)
+    count = len(counted(READING, "matching", report).keys)
     return str(count) if count else "ok"
 
 
@@ -1565,7 +1590,7 @@ def _electromigration(report: verification_pb2.ElectromigrationReport) -> str:
 
 def _signoff(report: report_pb2.SignoffReport) -> str:
     """How many items the sign-off checks of the cell and the circuit find
-    short (`answers_reading.falls_short`), as the target's
+    short, as the answers program counts them (`counted`), as the target's
     `known_violations` keys them, by hazard and item, "tap_distance: M3",
     once each wherever it falls short, the block's known shortfalls too:
     "ok" if none; "-" if no check ran, as the PDK answers each that the
@@ -1573,9 +1598,7 @@ def _signoff(report: report_pb2.SignoffReport) -> str:
     measure (`report.errors` says why)."""
     if report.errors:
         return "error"
-    count = len(
-        {(f.hazard, f.item) for f in report.findings if answers_reading.falls_short(f)}
-    )
+    count = len(counted(ANSWERS, "signoff", report).keys)
     if not count and not report.checked:
         return "-"
     return str(count) if count else "ok"
