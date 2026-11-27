@@ -283,8 +283,8 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
       input_directories: The front end's or the plan's directory,
         `subcells`, and, but at the deepest level, the level below's cells,
         `below`.
-      output_directories: The level's `work`, `cells` and `drawings`, and
-        a diagram's `choices`.
+      output_directories: The level's `work`, `cells`, `drawings` and
+        `lines`, and a diagram's `choices`.
       tools: Stick's programs and the rows' step, or the host and Stick's
         drawing step, by name.
       additional_inputs: The variant's files and the children's cells.
@@ -297,6 +297,7 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
     chain = json.decode(additional_params["chain"])
     below = _subcells_of(input_directories["subcells"], level + 1)
     below_cells = _cells_of(input_directories.get("below"))
+    lines = []
     for name, files in sorted(_subcells_of(input_directories["subcells"], level).items()):
         callees = sorted([f.removeprefix("call.") for f in files if f.startswith("call.")])
         missing = [c for c in callees if c not in below or c not in below_cells]
@@ -313,9 +314,19 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
             cells = [below_cells[c] for c in callees],
         )
         if chain["script"]:
-            _script_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs)
+            drawn = _script_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs)
         else:
-            _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs)
+            drawn = _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs)
+        lines.append((name, drawn))
+
+    # Each subcell's drawing's line and its outputs, after every subcell's
+    # steps, in a directory of the level's that only the layout's comparison
+    # reads (`_written_line`): so that a
+    # step's place among the expanded actions, by which Bazel keys it, is
+    # the same as before the lines were written, as a server that expanded
+    # the level without them would otherwise mistake one action for another.
+    for name, drawn in lines:
+        _written_line(template_ctx, tools, output_directories["lines"], name, drawn)
 
 def _called(subcell):
     """A `--callee` for each subcell that `subcell` calls.
@@ -345,6 +356,11 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
       output_directories: The level's directories.
       tools: Stick's programs and the rows' step, by name.
       additional_inputs: The variant's files and the children's cells.
+
+    Returns:
+      The drawing's command line, from its step on, `arguments`, and the
+      words of it that name its outputs, `outputs`, which the level writes
+      (`_written_line`).
     """
     name = subcell.name
     program = tools["stick_layout"]
@@ -400,21 +416,56 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
     # drawing reads level 1's `cells`: so that what a subcell chose
     # changes no input of the block's.
     choices = template_ctx.declare_file(name + "/choices.txtpb", directory = output_directories["choices"])
+    arguments = ["draw"] + common + chain["children"] + [
+        "--declarations=" + declarations.path,
+        "--statements=" + statements.path,
+        "--rows=" + rows.path,
+        "--expanded=" + expanded.path,
+        "--cells=" + cells.path,
+        "--drawing=" + drawing.path,
+        "--choices=" + choices.path,
+    ] + called
     template_ctx.run(
         executable = program,
         inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees, transitive = [variant, children]),
         outputs = [cells, drawing, choices],
-        arguments = ["draw"] + common + chain["children"] + [
-            "--declarations=" + declarations.path,
-            "--statements=" + statements.path,
-            "--rows=" + rows.path,
-            "--expanded=" + expanded.path,
-            "--cells=" + cells.path,
-            "--drawing=" + drawing.path,
-            "--choices=" + choices.path,
-        ] + called,
+        arguments = arguments,
         progress_message = "Drawing the subcell %s of %%{label} from its stick diagram" % name,
     )
+    return struct(
+        arguments = arguments,
+        outputs = ["--cells=" + cells.path, "--drawing=" + drawing.path, "--choices=" + choices.path],
+    )
+
+def _written_line(template_ctx, tools, lines, name, drawn):
+    """The actions that write a subcell's drawing's command line.
+
+    Its words, a word a line, into the level's `lines`, which no step reads,
+    at `<def>/draw_line.txt`, and the words of it that name the drawing's
+    outputs at `<def>/draw_outputs.txt`: what the layout's comparison of the
+    drawing program with the Python reads of the subcell's drawing
+    (ledare/layout/draw/draw_comparison.py), which holds the line to the
+    outputs, as the drawing's own line exists only once the template has
+    expanded.
+
+    Args:
+      template_ctx: The template's context.
+      tools: The level's programs, by name, the writer, `written_line`,
+        among them.
+      lines: The level's `lines` directory.
+      name: The subcell's def's name.
+      drawn: The drawing's command line, from its step on, `arguments`, and
+        the words of it that name its outputs, `outputs`.
+    """
+    for file, words in (("draw_line.txt", drawn.arguments), ("draw_outputs.txt", drawn.outputs)):
+        written = template_ctx.declare_file(name + "/" + file, directory = lines)
+        template_ctx.run(
+            executable = tools["written_line"],
+            inputs = depset([]),
+            outputs = [written],
+            arguments = [written.path] + words,
+            progress_message = "Writing the drawing's line of the subcell %s of %%{label}" % name,
+        )
 
 def _script_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs):
     """The host's run and the drawing of a script's subcell.
@@ -433,6 +484,11 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
       tools: The host and Stick's drawing step, by name.
       additional_inputs: The variant's files, the script among them, and
         the children's cells.
+
+    Returns:
+      The drawing's command line, from its step on, `arguments`, and the
+      words of it that name its outputs, `outputs`, which the level writes
+      (`_written_line`).
     """
     name = subcell.name
     variant = additional_inputs["variant"]
@@ -463,20 +519,25 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
     )
     cells = template_ctx.declare_file(name + "/cells.binpb", directory = output_directories["cells"])
     drawing = template_ctx.declare_file(name + "/drawing.binpb", directory = output_directories["drawings"])
+    arguments = ["draw"] + chain["draw"] + chain["children"] + [
+        "--part=" + part.path,
+        "--declarations=" + declarations.path,
+        "--statements=" + statements.path,
+        "--rows=" + rows.path,
+        "--expanded=" + expanded.path,
+        "--cells=" + cells.path,
+        "--drawing=" + drawing.path,
+    ] + called
     template_ctx.run(
         executable = tools["stick_layout"],
         inputs = depset([declarations, statements, rows, expanded, part] + subcell.parts + subcell.cells, transitive = [variant, children]),
         outputs = [cells, drawing],
-        arguments = ["draw"] + chain["draw"] + chain["children"] + [
-            "--part=" + part.path,
-            "--declarations=" + declarations.path,
-            "--statements=" + statements.path,
-            "--rows=" + rows.path,
-            "--expanded=" + expanded.path,
-            "--cells=" + cells.path,
-            "--drawing=" + drawing.path,
-        ] + called,
+        arguments = arguments,
         progress_message = "Drawing the subcell %s of %%{label} from its procedural layout" % name,
+    )
+    return struct(
+        arguments = arguments,
+        outputs = ["--cells=" + cells.path, "--drawing=" + drawing.path],
     )
 
 def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
@@ -511,11 +572,14 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
             cells = ctx.actions.declare_directory(prefix + "level_%d_cells" % level),
             drawings = ctx.actions.declare_directory(prefix + "level_%d_drawings" % level),
             choices = None if chain.script else ctx.actions.declare_directory(prefix + "level_%d_choices" % level),
+            # Each subcell's drawing's line, which only the layout's
+            # comparison reads (`_written_line`).
+            lines = ctx.actions.declare_directory(prefix + "level_%d_lines" % level),
         )
         inputs = {"subcells": subcells}
         if levels:
             inputs["below"] = levels[0].cells
-        outputs = {"cells": made.cells, "drawings": made.drawings, "work": made.work}
+        outputs = {"cells": made.cells, "drawings": made.drawings, "lines": made.lines, "work": made.work}
         if made.choices:
             outputs["choices"] = made.choices
         ctx.actions.map_directory(
@@ -654,6 +718,7 @@ def _stick_actions(ctx, info, pdk, made):
     declare = ctx.attr._stick_declarations[DefaultInfo].files_to_run
     expand = ctx.attr._stick_expand[DefaultInfo].files_to_run
     place_rows = ctx.attr._place_rows[DefaultInfo].files_to_run
+    written_line = ctx.attr._written_line[DefaultInfo].files_to_run
     ctx.actions.run(
         executable = program,
         tools = [declare],
@@ -682,7 +747,7 @@ def _stick_actions(ctx, info, pdk, made):
         diagram.subcell_depth,
         subcells,
         struct(script = False, common = common, rows = rows_variant, children = child_cells, diagram = diagram.file.path),
-        {"place_rows": place_rows, "stick_expand": expand, "stick_layout": program},
+        {"place_rows": place_rows, "stick_expand": expand, "stick_layout": program, "written_line": written_line},
         variant,
         cells,
     )
@@ -725,25 +790,28 @@ def _stick_actions(ctx, info, pdk, made):
         mnemonic = "LedareStickExpand",
         progress_message = "Expanding the stick diagram of %{label} on its rows",
     )
+    arguments = ["draw"] + common + placed + called + drawn_cells + [
+        "--rows=" + rows.path,
+        "--expanded=" + expanded.path,
+        "--gds=" + made.gds.path,
+        "--cells=" + made.cells.path,
+        "--drawing=" + made.drawing.path,
+        "--drawn-circuit=" + made.drawn_circuit.path,
+        "--circuit=" + ctx.outputs.circuit.path,
+        "--choices=" + choices.path,
+        "--drawn=" + lowered_drawn.path,
+        "--lowered-rows=" + lowered_rows.path,
+    ] + child_cells
+    inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows]
     ctx.actions.run(
         executable = program,
-        arguments = ["draw"] + common + placed + called + drawn_cells + [
-            "--rows=" + rows.path,
-            "--expanded=" + expanded.path,
-            "--gds=" + made.gds.path,
-            "--cells=" + made.cells.path,
-            "--drawing=" + made.drawing.path,
-            "--drawn-circuit=" + made.drawn_circuit.path,
-            "--circuit=" + ctx.outputs.circuit.path,
-            "--choices=" + choices.path,
-            "--drawn=" + lowered_drawn.path,
-            "--lowered-rows=" + lowered_rows.path,
-        ] + child_cells,
+        arguments = arguments,
         # Every subcell's cells, so that every subcell's chain runs, as an
         # expanded action runs only where an output that is asked for needs
         # it.
-        inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows],
+        inputs = inputs,
+        outputs = outputs,
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
@@ -764,7 +832,8 @@ def _stick_actions(ctx, info, pdk, made):
         source = source,
         statements = statements,
     )
-    return stick, [choices] + [made.choices for made in levels], view_inputs
+    compared = _compared(ctx, arguments, _outputs_of(arguments, outputs), inputs + [subcells], subcells, levels)
+    return stick, [choices] + [made.choices for made in levels], view_inputs, compared
 
 def _script_actions(ctx, info, pdk, made):
     """The actions that draw a block's layout from its procedural layout.
@@ -843,6 +912,7 @@ def _script_actions(ctx, info, pdk, made):
     ]
     host = ctx.attr._script_layout[DefaultInfo].files_to_run
     program = ctx.attr._stick_layout[DefaultInfo].files_to_run
+    written_line = ctx.attr._written_line[DefaultInfo].files_to_run
     hosted = [
         "--script=" + script.file.path,
         # The path that its errors name, the script's in the source
@@ -884,7 +954,7 @@ def _script_actions(ctx, info, pdk, made):
         script.subcell_depth,
         subcells,
         struct(script = True, host = hosted, draw = drawing, children = child_cells),
-        {"script_layout": host, "stick_layout": program},
+        {"script_layout": host, "stick_layout": program, "written_line": written_line},
         variant,
         cells,
     )
@@ -903,26 +973,29 @@ def _script_actions(ctx, info, pdk, made):
         mnemonic = "LedareScriptLayout",
         progress_message = "Evaluating the procedural layout of %{label}",
     )
+    arguments = ["draw"] + drawing + called + [
+        "--declarations=" + declarations.path,
+        "--statements=" + statements.path,
+        "--rows=" + rows.path,
+        "--expanded=" + expanded.path,
+        "--gds=" + made.gds.path,
+        "--cells=" + made.cells.path,
+        "--drawing=" + made.drawing.path,
+        "--drawn-circuit=" + made.drawn_circuit.path,
+        "--circuit=" + ctx.outputs.circuit.path,
+        "--drawn=" + lowered_drawn.path,
+        "--lowered-rows=" + lowered_rows.path,
+    ] + child_cells
+    inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows]
     ctx.actions.run(
         executable = program,
-        arguments = ["draw"] + drawing + called + [
-            "--declarations=" + declarations.path,
-            "--statements=" + statements.path,
-            "--rows=" + rows.path,
-            "--expanded=" + expanded.path,
-            "--gds=" + made.gds.path,
-            "--cells=" + made.cells.path,
-            "--drawing=" + made.drawing.path,
-            "--drawn-circuit=" + made.drawn_circuit.path,
-            "--circuit=" + ctx.outputs.circuit.path,
-            "--drawn=" + lowered_drawn.path,
-            "--lowered-rows=" + lowered_rows.path,
-        ] + child_cells,
+        arguments = arguments,
         # The script too, which it reads to place a conflict of the
         # lowering's at its lines, as a diagram's drawing reads the diagram;
         # and every subcell's cells, so that every subcell's chain runs.
-        inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows],
+        inputs = inputs,
+        outputs = outputs,
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
@@ -943,7 +1016,74 @@ def _script_actions(ctx, info, pdk, made):
         source = script.file,
         statements = statements,
     )
-    return files, view_inputs
+    return files, view_inputs, _compared(ctx, arguments, _outputs_of(arguments, outputs), inputs + [subcells], subcells, levels)
+
+def _outputs_of(arguments, outputs):
+    """The words of a drawing's command line that name its outputs.
+
+    Each of `outputs`, the Files that the drawing's action declares, named
+    by one word of `arguments`, `--<flag>=<path>`; failing where one is
+    named by none, as the layout's comparison holds the line to them.
+
+    Args:
+      arguments: The drawing's command line, from its step on.
+      outputs: The Files that its action declares.
+
+    Returns:
+      The words, in the order of `outputs`.
+    """
+    by_path = {word.partition("=")[2]: word for word in arguments if "=" in word}
+    missing = [f.path for f in outputs if f.path not in by_path]
+    if missing:
+        fail("the drawing's command line names none of its outputs %s" % ", ".join(missing))
+    return [by_path[f.path] for f in outputs]
+
+def _compared(ctx, arguments, outputs, inputs, plan, levels):
+    """What the layout's comparison of the drawing program reads.
+
+    The comparison of the drawing program with the Python, the layout's
+    `<name>_<pdk>_draw_comparison` (ledare.bzl, `_layout_targets`;
+    ledare/layout/draw/draw_comparison.py), reads the block's own drawing's
+    command line, which this writes, a word a line, and each subcell's, which
+    its level wrote into its `lines` (`_written_line`), and every file that
+    they read, which its runfiles hold. Its manifest names them, an entry a
+    line, each place by its path in the runfiles: the block's `line`; each
+    `output`, the word of the line that names a File that the drawing's
+    action declares, which the comparison holds the line to; the subcells'
+    `plan`, the front end's or the host's directory of them, by level, which
+    it holds the levels to, a line for each subcell; and each `level`, by
+    its number, its `lines`.
+
+    Args:
+      ctx: The rule's context.
+      arguments: The block's own drawing's command line, from its step on.
+      outputs: The words of it that name the drawing's outputs.
+      inputs: The Files that the block's drawing reads, and the subcells'
+        directory, of which each subcell's files are read.
+      plan: The front end's or the host's directory of the subcells.
+      levels: Each level's directories, as `_subcell_levels` gives them,
+        level 1's first.
+
+    Returns:
+      A struct of the manifest, `manifest`, and every File that the
+      comparison reads, `files`.
+    """
+    stem = ctx.label.name.removesuffix("_layout")
+    line = ctx.actions.declare_file(stem + "_draw_line.txt")
+    ctx.actions.write(line, "".join([word + "\n" for word in arguments]))
+    manifest = ctx.actions.declare_file(stem + "_draw_comparison.txt")
+    entries = ["line " + line.short_path]
+    entries += ["output " + word for word in outputs]
+    entries.append("plan " + plan.short_path)
+    entries += ["level %d %s" % (k + 1, made.lines.short_path) for k, made in enumerate(levels)]
+    ctx.actions.write(manifest, "".join([entry + "\n" for entry in entries]))
+    files = [line, manifest] + inputs + [
+        directory
+        for made in levels
+        for directory in (made.work, made.cells, made.drawings, made.choices, made.lines)
+        if directory != None
+    ]
+    return struct(manifest = manifest, files = files)
 
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -973,9 +1113,10 @@ def _block_layout_impl(ctx):
             drawing = ctx.actions.declare_file(stem + "_drawing.binpb"),
             drawn_circuit = drawn_circuit,
         )
-    stick, choices, stick_view = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [], None)
-    script, script_view = _script_actions(ctx, info, pdk, made) if info.layout_script else ([], None)
+    stick, choices, stick_view, stick_compared = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [], None, None)
+    script, script_view, script_compared = _script_actions(ctx, info, pdk, made) if info.layout_script else ([], None, None)
     view = stick_view or script_view
+    compared = stick_compared or script_compared
     if info.layout_edit:
         _edit_action(ctx, info, pdk, parameters_file, made, edited)
     _reference_netlist(ctx, drawn_circuit)
@@ -988,8 +1129,13 @@ def _block_layout_impl(ctx):
         # read, for framework_tests' round trip through the GDS crate.
         # `edit`: what the drawing wrote, which a fixture's edit read, for
         # the fixture's test of what it added (`layout_edit`); none without.
+        # `draw_comparison`: what the layout's comparison of the drawing
+        # program with the Python reads (`_compared`), and
+        # `draw_comparison_manifest` its manifest alone.
         OutputGroupInfo(
             choices = depset(choices),
+            draw_comparison = depset(compared.files),
+            draw_comparison_manifest = depset([compared.manifest]),
             edit = depset([made.gds, made.cells, made.drawing] if info.layout_edit else []),
             gds = depset([drawn, ctx.outputs.gds]),
             stick = depset(stick),
@@ -1136,6 +1282,9 @@ block_layout = rule(
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),
         "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "exec"),
         "_stick_layout": attr.label(default = "//ledare/layout/stick:stick_layout", executable = True, cfg = "exec"),
+        # What writes each subcell's drawing's line, for the layout's
+        # comparison of the drawing program (`_written_line`).
+        "_written_line": attr.label(default = "//ledare/layout/draw:written_line", executable = True, cfg = "exec"),
     },
 )
 

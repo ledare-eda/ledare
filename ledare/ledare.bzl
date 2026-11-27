@@ -4300,6 +4300,49 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         output_group = "choices",
     )
 
+    # The drawing program held to the Python's drawing step on the layout's
+    # own lines, the block's and each subcell's: every file that each
+    # writes, byte for byte, its exit status and its failure's words
+    # (ledare/layout/draw/draw_comparison.py; proposals/layout_in_rust.md,
+    # step 7). Manual, and `draw_comparison`, as it draws the layout twice
+    # again, the lowering solved once: `bazel test` of the targets that the
+    # tag finds runs them, `bazel test //...` none. Large, as a block's
+    # subcells' drawings run in it one after another.
+    native.filegroup(
+        name = name + "_draw_comparison_files",
+        testonly = True,
+        srcs = [layout],
+        output_group = "draw_comparison",
+        # Built only by the comparison, as `bazel build //...` builds none of
+        # its lines.
+        tags = ["manual"],
+        visibility = private,
+    )
+    native.filegroup(
+        name = name + "_draw_comparison_manifest",
+        testonly = True,
+        srcs = [layout],
+        output_group = "draw_comparison_manifest",
+        # Built only by the comparison, as `bazel build //...` builds none of
+        # its lines.
+        tags = ["manual"],
+        visibility = private,
+    )
+    py_test(
+        name = name + "_draw_comparison",
+        size = "large",
+        main_module = "ledare.layout.draw.draw_comparison",
+        args = ["$(rlocationpath :" + name + "_draw_comparison_manifest)"],
+        data = [
+            ":" + name + "_draw_comparison_files",
+            ":" + name + "_draw_comparison_manifest",
+        ],
+        deps = ["//ledare/layout/draw:draw_comparison_lib"],
+        env = SINGLE_CPU_ENV,
+        tags = ["manual", "draw_comparison"],
+        visibility = private,
+    )
+
     # What the host's action of a block drawn from its procedural layout
     # wrote, which `bazel build` of this shows: the rows' declarations, the
     # statements that they draw by, the rows placed and the `Expanded`, in

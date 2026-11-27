@@ -2514,8 +2514,10 @@ class LoweringTest(unittest.TestCase):
         unrunnable.chmod(0o644)
         with mock.patch.object(lowered, "program", return_value=str(unrunnable)):
             expected = draw_compare.python_lowered(argv, given)
+        # The stand-in's launcher, which runs it, made unrunnable as it
+        # gives the conflict.
         losing = draw_compare._STAND_IN.replace(  # noqa: SLF001
-            "sys.exit(code)", "os.chmod(__file__, 0o644)\nsys.exit(code)"
+            "sys.exit(code)", "os.chmod(launcher, 0o644)\nsys.exit(code)"
         )
         with mock.patch.object(draw_compare, "_STAND_IN", losing):
             found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, given)

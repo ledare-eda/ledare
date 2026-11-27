@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -612,25 +611,22 @@ py_test(
     ],
 )
 
-# The same comparison on the build's own command lines, of an aquery's
-# drawing actions and of an execution log's subcells' drawings, run in the
-# execution root (draw_comparison.py says how). Manual: it reads what a
-# build wrote, which no test may.
-py_binary(
-    name = "draw_comparison",
-    testonly = True,
-    srcs = ["draw_comparison.py"],
-    data = [":draw"],
-    env = {"DRAW": "$(rlocationpath :draw)"},
-    tags = ["manual"],
-    deps = [":draw_comparison_lib"],
-)
-
-# Its main, whose reading of an execution log a test holds.
+# The drawing program held to stick_layout.py's drawing on a layout's own
+# drawing steps, the block's and each subcell's, every file that each
+# writes byte for byte: the main of each layout's
+# `<name>_<pdk>_draw_comparison`, tagged manual and `draw_comparison`
+# (ledare.bzl, `_layout_targets`; proposals/layout_in_rust.md, step 7),
+# which reads the lines that the layout rule wrote from its runfiles.
 py_library(
     name = "draw_comparison_lib",
     testonly = True,
     srcs = ["draw_comparison.py"],
+    data = [":draw"],
+    visibility = [
+        "//blocks:__subpackages__",
+        "//framework_tests:__subpackages__",
+        "//ledare:__subpackages__",
+    ],
     deps = [
         ":draw_compare",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
@@ -638,12 +634,27 @@ py_library(
     ],
 )
 
-# The comparison's reading of an execution log, a part at a time.
+# Its reading of a layout's manifest and of each line's words, where the
+# runfiles hold the files that they name, a stale record refused; its
+# failing on a refusal alike; and the lowering's stand-in's command line.
 py_test(
     name = "draw_comparison_test",
     size = "small",
     srcs = ["draw_comparison_test.py"],
-    deps = [":draw_comparison_lib"],
+    deps = [
+        ":draw_compare",
+        ":draw_comparison_lib",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A command line written to a file, a word a line, which a subcell level's
+# template runs beside each subcell's drawing, so that the layout's
+# comparison reads the line that the drawing ran (ledare/layout/layout.bzl).
+rust_binary(
+    name = "written_line",
+    srcs = ["written_line.rs"],
+    visibility = ["//ledare/layout:__pkg__"],
 )
 
 # The lowering's failures' texts, plain and in a diagram's names, as the
