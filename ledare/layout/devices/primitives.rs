@@ -39,10 +39,26 @@ pub(crate) fn first_via(tech: &Tech) -> Result<&Cut> {
     cut_between(tech, "m1", above)
 }
 
+/// `a + b`, refused past 64 bits, which Python's ints would hold and no
+/// layout reaches: the rules' own refusal (`tech::Error::Overflow`).
+fn plus(a: i64, b: i64) -> Result<i64> {
+    a.checked_add(b).ok_or(Error::Tech(tech::Error::Overflow))
+}
+
+/// `a - b`, refused past 64 bits.
+fn minus(a: i64, b: i64) -> Result<i64> {
+    a.checked_sub(b).ok_or(Error::Tech(tech::Error::Overflow))
+}
+
+/// `a * b`, refused past 64 bits.
+fn times(a: i64, b: i64) -> Result<i64> {
+    a.checked_mul(b).ok_or(Error::Tech(tech::Error::Overflow))
+}
+
 /// How many cuts fit in a row `length` long (at least one).
 pub fn cut_count(tech: &Tech, cut: &str, length: i64) -> Result<i64> {
     let c = self::cut(tech, cut)?;
-    Ok(floor(length + c.space_nm, c.size_nm + c.space_nm)?.max(1))
+    Ok(floor(plus(length, c.space_nm)?, plus(c.size_nm, c.space_nm)?)?.max(1))
 }
 
 /// The space that a guard ring's column of `contact_rows` rows of contacts
@@ -84,6 +100,11 @@ pub fn ring_gap(tech: &Tech, contact_rows: i64) -> Result<i64> {
 /// which may fit fewer. Given `space`, the cuts keep it both ways, however
 /// many fit: a guard ring's column keeps an array's space where its cuts
 /// may join its tap rows' in one (`mos::tap_row`'s `array_across`).
+///
+/// Its arithmetic is exact within 64 bits and refuses past them, where a
+/// region's width, a count's span or a cut's place would pass them
+/// (`tech::Error::Overflow`), rather than panic. A region that holds in 64
+/// bits but is very wide gets a cut at every pitch of it, as Python's did.
 pub fn cuts(
     tech: &Tech,
     cut: &str,
@@ -93,19 +114,24 @@ pub fn cuts(
 ) -> Result<Vec<Shape>> {
     let c = self::cut(tech, cut)?;
     let size = c.size_nm;
+    // Each extent is read where Python read it, after the columns' count,
+    // so that a count that stops (a pitch of 0) stops before the height.
+    let overflow = || Error::Tech(tech::Error::Overflow);
+    let width = || region.checked_width().ok_or_else(overflow);
+    let height = || region.checked_height().ok_or_else(overflow);
     let fitting = |space: i64| -> Result<(i64, i64)> {
-        Ok((
-            floor(region.width() + space, size + space)?.max(1),
-            floor(region.height() + space, size + space)?.max(1),
-        ))
+        let pitch = plus(size, space)?;
+        let columns = floor(plus(width()?, space)?, pitch)?.max(1);
+        let rows = floor(plus(height()?, space)?, pitch)?.max(1);
+        Ok((columns, rows))
     };
     if let Some(space) = space {
         let (columns, rows) = fitting(space)?;
         return grid(tech, cut, region, net, size, space, columns, rows);
     }
     let mut space = c.space_nm;
-    let mut columns = cut_count(tech, cut, region.width())?;
-    let mut rows = cut_count(tech, cut, region.height())?;
+    let mut columns = cut_count(tech, cut, width()?)?;
+    let mut rows = cut_count(tech, cut, height()?)?;
     if c.array_space_nm != 0 && columns.min(rows) >= i64::from(c.array_cuts) {
         space = c.array_space_nm;
         (columns, rows) = fitting(space)?;
@@ -126,18 +152,18 @@ fn grid(
     columns: i64,
     rows: i64,
 ) -> Result<Vec<Shape>> {
-    let pitch = size + space;
-    let span_x = columns * size + (columns - 1) * space;
-    let span_y = rows * size + (rows - 1) * space;
-    let x0 = tech.snap_down(region.cx() - floor(span_x, 2)?)?;
-    let y0 = tech.snap_down(region.cy() - floor(span_y, 2)?)?;
+    let pitch = plus(size, space)?;
+    let span = |count: i64| plus(times(count, size)?, times(count - 1, space)?);
+    let x0 = tech.snap_down(minus(region.cx(), floor(span(columns)?, 2)?)?)?;
+    let y0 = tech.snap_down(minus(region.cy(), floor(span(rows)?, 2)?)?)?;
     let mut found = Vec::new();
     for i in 0..columns {
+        let x = plus(x0, times(i, pitch)?)?;
         for j in 0..rows {
-            let (x, y) = (x0 + i * pitch, y0 + j * pitch);
+            let y = plus(y0, times(j, pitch)?)?;
             found.push(Shape::new(
                 cut,
-                Rect::checked(x, y, x + size, y + size)?,
+                Rect::checked(x, y, plus(x, size)?, plus(y, size)?)?,
                 net,
             ));
         }

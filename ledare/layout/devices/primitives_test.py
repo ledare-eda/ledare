@@ -81,6 +81,21 @@ class CutsTest(unittest.TestCase):
         cuts = primitives.cuts(self.tech, "via1", Rect(0, 0, 20, 20), "n")
         self.assertEqual(cuts, [_cut(-20, -20)])
 
+    def test_arrays_past_64_bits_are_refused(self) -> None:
+        """A region whose width, or a cut's place in it, passes 64 bits is
+        refused as the rules refuse a length past them, where the crate
+        panicked."""
+        for region in (
+            Rect(-(2**63), 0, 2**63 - 1, 100),
+            Rect(2**63 - 21, 0, 2**63 - 1, 20),
+        ):
+            with self.subTest(region=region):
+                with self.assertRaises(OverflowError) as raised:
+                    primitives.cuts(self.tech, "via1", region, "n")
+                self.assertEqual(str(raised.exception), "a length past 64 bits")
+        with self.assertRaises(OverflowError):
+            primitives.cut_count(self.tech, "via1", 2**63 - 1)
+
 
 class EncloseTest(unittest.TestCase):
     def setUp(self) -> None:

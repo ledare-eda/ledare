@@ -2000,7 +2000,31 @@ is an MR of its own, at the point that it names.
 - **The contact arrays past 64 bits** (`devices/primitives.rs`'s `cuts`): its
   arithmetic panics past 64 bits, and it draws a cut at every pitch of a region
   that holds in 64 bits but is very wide, as base did (!1269). With the next MR
-  that changes the crate, or alone.
+  that changes the crate, or alone. Done: its sums and products are exact within
+  64 bits and refuse past them, as the rules refuse a length past them
+  (`tech::Error::Overflow`, Python's `OverflowError`), where they panicked. A
+  very wide region still gets a cut at every pitch, bounded by the devices'
+  sizes that a layout declares alone: the most cuts of one layer in any one cell
+  that the build draws is 10,171 (buck_stage's contacts on sky130A), and an
+  array of a million takes 0.7 s and 0.4 GB through Python, of nine million 6 s
+  and 3.2 GB, so that no refusal past a count is needed for what blocks draw.
+  Past the memory, a huge array is no refusal but an allocation's failure or the
+  process killed for its memory: a tap row from 0 to i64::MAX - 1000 asks for
+  about 2^63 nm over a pitch of cuts. The crate's divisions (`floor`, `ceil`)
+  refuse past 64 bits too, where they panicked at i64::MIN.
+
+- **The devices' crate's other sums past 64 bits,** which panic as base's did,
+  each before what !1461 made refuse, of a layout that no declaration reaches
+  (!1461's review): a tap row's fit (`mos.rs`'s `tap_row`, its inner span and
+  the columns' width: on gf180mcuD, from i64::MIN to i64::MAX with 4 rows of
+  contacts); a stack of vias (`primitives::via`: its squares centred, its
+  regions moved and grown, and their widths, for via1's region from i64::MIN to
+  i64::MAX, or sky130A's via at x = i64::MAX - 100); a row of cuts' regions
+  (`primitives::row_regions`, `cuts * size`:
+  `row_regions(tech, "m1", "m2", 2**62)`); and the pads' growth (`enclose` and
+  `at_least`, `grown` near i64::MAX). Each function's arithmetic in the checked
+  sums of primitives.rs, with a test at each edge, in one MR, as their fixes run
+  past the arrays' small one.
 
 - **The rows' crate's sums past 64 bits** (`rows/rings.rs`'s `standing`, and
   `Rect::grown` in the redraw), which panic at the 64-bit edges, as base's did

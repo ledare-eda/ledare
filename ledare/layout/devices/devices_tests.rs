@@ -42,6 +42,128 @@ fn division_floors_and_ceils_at_every_sign() {
     assert_eq!(ceil(7, 2), Ok(4));
     assert_eq!(ceil(-7, 2), Ok(-3));
     assert_eq!(floor(1, 0), Err(Error::Tech(tech::Error::NoGrid)));
+    // Past 64 bits, refused as the rules refuse a length past them, where
+    // the division and the negations panicked.
+    let past = Err(Error::Tech(tech::Error::Overflow));
+    assert_eq!(floor(i64::MIN, -1), past);
+    assert_eq!(floor(i64::MIN, 1), Ok(i64::MIN));
+    assert_eq!(ceil(i64::MIN, 1), past);
+    assert_eq!(ceil(i64::MIN + 1, 1), Ok(i64::MIN + 1));
+    assert_eq!(ceil(i64::MAX, -1), Ok(-i64::MAX));
+}
+
+/// A pitch of -1 (a space of -(size + 1)), which a descriptor may state,
+/// with a length or an extent and a space at i64::MIN: the counts' floor
+/// divides past 64 bits, and refuses, where it panicked (!1461's review).
+#[test]
+fn a_count_that_divides_past_64_bits_is_refused() {
+    let mut pdk = descriptor("sky130A");
+    let via = pdk
+        .layout
+        .get_or_insert_default()
+        .cuts
+        .iter_mut()
+        .find(|cut| cut.name == "via1")
+        .expect("sky130A has a via1");
+    let size = via.size_nm;
+    via.space_nm = -(size + 1);
+    let t = Tech::new(pdk).expect("the descriptor has layout rules");
+    let past = Error::Tech(tech::Error::Overflow);
+    assert_eq!(
+        primitives::cut_count(&t, "via1", i64::MIN + size + 1),
+        Err(past.clone())
+    );
+    let inverted = Rect::new(0, 0, i64::MIN + size + 1, 10);
+    let given = primitives::cuts(&t, "via1", &inverted, "n", Some(-(size + 1)));
+    assert_eq!(given.map(|cuts| cuts.len()), Err(past));
+}
+
+/// A pitch of 0 stops the columns' count, before the height is read: so a
+/// height past 64 bits is never reached, and the refusal is a division by
+/// zero, as Python's was (!1461's review's case, on gf180mcuD's via1).
+#[test]
+fn a_pitch_of_0_stops_before_the_height_is_read() {
+    let t = tech("gf180mcuD");
+    let size = primitives::cut_count(&t, "via1", 0).map(|_| ());
+    assert_eq!(size, Ok(()));
+    let region = Rect::new(-56549, i64::MIN + 26633, -56445, 317685944073812205);
+    let found = primitives::cuts(&t, "via1", &region, "n", Some(-260));
+    assert_eq!(
+        found.map(|cuts| cuts.len()),
+        Err(Error::Tech(tech::Error::NoGrid))
+    );
+}
+
+/// An array of cuts past 64 bits is refused as the rules refuse a length
+/// past them, where its arithmetic panicked: a region's width, the width
+/// with a space, a pitch, and a cut's place past either edge; and a region
+/// far out within them gets its array exactly, the origin's moved there.
+#[test]
+fn cut_arrays_refuse_past_64_bits_and_hold_within_them() {
+    let past: Result<usize> = Err(Error::Tech(tech::Error::Overflow));
+    for name in PDKS {
+        let t = tech(name);
+        let count = |region: Rect, space: Option<i64>| {
+            primitives::cuts(&t, "contact", &region, "n", space).map(|cuts| cuts.len())
+        };
+        let refused = [
+            (
+                "a width past 64 bits",
+                Rect::new(i64::MIN, 0, i64::MAX, 1000),
+                None,
+            ),
+            (
+                "the width and a space",
+                Rect::new(0, 0, i64::MAX, 1000),
+                None,
+            ),
+            ("a pitch", Rect::new(0, 0, 1000, 1000), Some(i64::MAX)),
+            (
+                "a cut past the top edge",
+                Rect::new(i64::MAX - 20, 0, i64::MAX, 20),
+                None,
+            ),
+            (
+                "a cut past the bottom edge",
+                Rect::new(i64::MIN, 0, i64::MIN + 20, 20),
+                None,
+            ),
+            (
+                "a row past the top edge",
+                Rect::new(0, i64::MAX - 20, 20, i64::MAX),
+                None,
+            ),
+        ];
+        for (what, region, space) in refused {
+            assert_eq!(count(region, space), past, "{name}: {what}");
+        }
+        assert_eq!(
+            primitives::cut_count(&t, "contact", i64::MAX),
+            Err(Error::Tech(tech::Error::Overflow)),
+            "{name}: a count's length"
+        );
+        // Far out within 64 bits, by a multiple of the grid.
+        let offset = 5 * (1 << 58);
+        let region = Rect::new(-1234, -567, 4321, 765);
+        let moved = Rect::new(
+            region.x0 + offset,
+            region.y0 - offset,
+            region.x1 + offset,
+            region.y1 - offset,
+        );
+        let at_origin = primitives::cuts(&t, "contact", &region, "n", None).unwrap();
+        let far = primitives::cuts(&t, "contact", &moved, "n", None).unwrap();
+        assert!(at_origin.len() > 1, "{name}");
+        let shifted: Vec<Rect> = at_origin
+            .iter()
+            .map(|cut| {
+                let r = cut.rect;
+                Rect::new(r.x0 + offset, r.y0 - offset, r.x1 + offset, r.y1 - offset)
+            })
+            .collect();
+        let found: Vec<Rect> = far.iter().map(|cut| cut.rect).collect();
+        assert_eq!(found, shifted, "{name}");
+    }
 }
 
 #[test]

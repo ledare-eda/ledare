@@ -497,7 +497,9 @@ float midpoints, the same for every edge within 2^52 nm of the origin, and
 spacing's messages write lengths in um as Python does at any length. The
 devices' crate is built with overflow checks: arithmetic past 64 bits, which
 Python's ints would hold and no layout reaches, panics rather than wraps, which
-Python raises as `PanicException`, a `BaseException`, not an `Exception`.
+Python raises as `PanicException`, a `BaseException`, not an `Exception`; the
+divisions (`floor`, `ceil`) and the arrays of cuts (`primitives::cuts`) refuse
+it instead, as the rules refuse a length past 64 bits, Python's `OverflowError`.
 `Rect`'s methods check their own, as rustc compiles a small method into the
 crate that calls it, with that crate's flags, where it wrapped. The rows'
 declarations (rows/declarations.py) hold a `Declarations` of `_placement`, made
