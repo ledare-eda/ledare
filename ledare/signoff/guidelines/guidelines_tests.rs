@@ -295,6 +295,8 @@ fn an_end_s_reasons() {
         ..Default::default()
     }];
     assert_eq!(stated_pad_why(&f, Some(&signoff)), "kept short");
+    // A stated reason is no measured blocker.
+    assert_eq!(measured_pad_blocker(&f, Some(&signoff)), "");
     // An end that another drawing's metal draws, which states nothing,
     // says no reason: none is stated, and none measured.
     signoff.end_pad_landings = vec![EndPadLanding {
@@ -345,8 +347,11 @@ fn ends_that_no_marker_flags() {
     far.cut = Some(cut("via1", rect(50, 50, 60, 60))).into();
     let mut drawn = end("top", "a");
     drawn.drawn = true;
+    // An end that the pass found already covered needs no marker.
+    let mut covered = end("top", "a");
+    covered.blocker = ALREADY_COVERED.into();
     let signoff = SignoffReport {
-        end_pads: vec![end("top", "a"), far, drawn, end("sub", "a")],
+        end_pads: vec![end("top", "a"), far, drawn, end("sub", "a"), covered],
         ..Default::default()
     };
     assert_eq!(unflagged_ends(&[f], &signoff, "top"), [1]);
