@@ -1,0 +1,1156 @@
+//! The matching test's lines, as table.py writes them (`matching_line`,
+//! `_matching_basis_lines`, `_waived`, `matching_left_out`): the Matching
+//! line, of the rules that intent requires, and, where the PDK's sign-off
+//! file names some of the check's rules or its non-minimum size as
+//! guidelines, the line of those, "Matching guidance" of several or
+//! "Matched pair size" of the size alone, in Guidelines. Each says the rules
+//! met, what the block accepts and why, the groups whose intents checked it,
+//! what the PDK's sources state no threshold for, and, of the guidance, the
+//! intent scope; and keeps each group and rule as an item.
+//!
+//! The report is taken as the matching test takes it: as the block takes
+//! Ledare's estimates (`matching_reading::as_taken`) and with the rules that
+//! it lists marked (`mark_known`), each set on the line's own copy of the
+//! report by the judging crate's `apply_taking` and `apply_known`, as
+//! matching_reading.py sets them on table.py's. A guideline's line gets its
+//! basis here, as `_matching_basis_lines` gives it, not in the hazard loop.
+
+use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use listing::{Dict, Entry, Taken};
+use matching_reading::{CHECK, apply_known, apply_taking, as_taken, mark_known, rules_of};
+use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport};
+use matching_rules::{DEFAULT_MAX_DIGITS, normal_name, three_digits};
+use python_format::format_g;
+use signoff_rust_proto::ledare::{Omission, Signoff, matched_sizes};
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Figure, Group, HeldEstimate, Item, LeftOut,
+    Line, Place, Purpose, Rating, Sentence, Source, estimate_note, held_estimate, left_out::Whose,
+    resting, sentence::Of,
+};
+
+use crate::accepts::{KNOWN_VIOLATION, listing};
+use crate::arguments::Block;
+use crate::estimates::{declined, estimate, given, held, meeting, rests_on, taken};
+use crate::inputs::Listed;
+use crate::words::{and, code, fails, join, line, note, qualified, sentence, words};
+
+#[cfg(test)]
+#[path = "matching_tests.rs"]
+mod tests;
+
+/// The matching rule that a group's waivers of the keep-off concern,
+/// GF180MCU's MP.10 (`_NO_UNRELATED`).
+const NO_UNRELATED: &str = "no unrelated conductors";
+
+/// The reader of Ledare's estimates whose listing the line's are
+/// (`matching_estimates_listing`), as `--estimate-reader` names it.
+const READER: &str = "matching";
+
+/// What a matching waiver's acceptance states (signoff_table.proto's
+/// `Acceptance.statement`).
+pub const WAIVER: &str = "waiver";
+
+/// An item of a drawing's conductors over or under a group, as its
+/// `quantity` names it.
+const CROSSING: &str = "crossing";
+
+/// The non-minimum size, as what the PDK's sources say of it is named.
+const SIZES: &str = "Non-minimum size";
+
+/// The rule that the non-minimum size is, and that an estimate holds.
+const SIZE_RULE: &str = "non-minimum size";
+
+/// What the guideline line adds of its scope (`_matching_basis_lines`).
+const SCOPE: &str =
+    "Intent scope: devices in matched groups; other devices are outside this guideline check";
+
+/// What the matching line says of a PDK's sources beside its rules
+/// (`matching_left_out`), each with whose reason it is: what they leave out
+/// (`left_out.matching`), the PDK's; and the non-minimum size by the PDK's
+/// answer (`matching.sizes`): why it isn't checked, the PDK's, or the
+/// multiple that it holds, from its source, the PDK's, or by Ledare's
+/// estimate that the report names, Ledare's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Omitted {
+    pub omission: Omission,
+    pub whose: Whose,
+}
+
+/// What the matching line says of the PDK's sources beside its rules
+/// (`matching_left_out`).
+pub fn matching_left_out(answers: &Signoff, estimated: &[EstimatedFigure]) -> Vec<Omitted> {
+    let mut found: Vec<Omitted> = answers
+        .left_out
+        .matching
+        .iter()
+        .map(|omission| Omitted {
+            omission: omission.clone(),
+            whose: Whose::PDK,
+        })
+        .collect();
+    let sizes = &answers.matching.sizes;
+    let omitted = |reason: String, whose: Whose| Omitted {
+        omission: Omission {
+            what: SIZES.to_string(),
+            reason,
+            guideline: sizes.guideline,
+            ..Omission::default()
+        },
+        whose,
+    };
+    match &sizes.answer {
+        Some(matched_sizes::Answer::Unchecked(unchecked)) => {
+            found.push(omitted(
+                format!("isn't checked: {}", unchecked.reason),
+                Whose::PDK,
+            ));
+        }
+        Some(matched_sizes::Answer::LeastMultiple(multiple)) => {
+            let (by, whose) = match estimated.iter().find(|e| e.field == "sizes") {
+                Some(e) => (format!("by {}", estimate(e)), Whose::LEDARE),
+                None => (
+                    format!("from {}", qualified(&sizes.source, sizes.guideline).0),
+                    Whose::PDK,
+                ),
+            };
+            found.push(omitted(
+                format!(
+                    "holds {} times each class's least L and W, {by}",
+                    format_g(*multiple)
+                ),
+                whose,
+            ));
+        }
+        None => {}
+    }
+    found
+}
+
+/// A matching waiver's words, of its structure: "Allows unrelated
+/// conductors over or under `M1/M2` in `first`'s own drawing (0.25 % of a
+/// member's area): its columns" (`_waived`). Its one item is the group, its
+/// `path` the drawing that the waiver is of, "" of the cell's own, and its
+/// `detail` the share of a member's area that the drawing's conductors
+/// cover, "" where they cover none. The drawing isn't named where it is the
+/// cell that holds the group, the group's own.
+pub fn waiver_words(acceptance: &Acceptance) -> Option<String> {
+    let [item] = acceptance.items.as_slice() else {
+        return None;
+    };
+    let name = &item.item;
+    let drawing = &item.path;
+    let where_ = if drawing == holder_of(name) {
+        String::new()
+    } else {
+        format!(" in {}", own(drawing))
+    };
+    let share = if item.detail.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", item.detail)
+    };
+    Some(format!(
+        "Allows unrelated conductors over or under {}{where_}{share}: {}",
+        code(name),
+        acceptance.why
+    ))
+}
+
+/// The cell that holds a group as its waivers name it: a placed block's
+/// path, "X1" of "X1:M1/M2"; "" of the block's own group.
+fn holder_of(name: &str) -> &str {
+    name.split_once(':').map_or("", |(path, _)| path)
+}
+
+/// A drawing in words: "`first`'s own drawing", "the cell's own drawing".
+fn own(drawing: &str) -> String {
+    if drawing.is_empty() {
+        "the cell's own drawing".to_string()
+    } else {
+        format!("{}'s own drawing", code(drawing))
+    }
+}
+
+/// The matching line's sentences of the waivers of `group`'s keep-off,
+/// where a drawing states one (`_waived`): each waiver with its reason and
+/// the share of a member's area that its own drawing's conductors cover
+/// there (`MatchingRule.crossings`), an acceptance; and each other
+/// drawing's conductors over or under the group, which no waiver covers.
+fn waived(group: &MatchingGroup) -> Vec<Sentence> {
+    let mut waivers: Dict<String> = Dict::new();
+    for waiver in &group.waivers {
+        waivers.set(waiver.drawing.as_bytes(), waiver.why.clone());
+    }
+    if waivers.is_empty() {
+        return Vec::new();
+    }
+    let mut shares: Dict<f64> = Dict::new();
+    for rule in &group.rules {
+        for crossing in &rule.crossings {
+            shares.set(crossing.drawing.as_bytes(), crossing.percent);
+        }
+    }
+    let mut drawings: Vec<&[u8]> = waivers
+        .items
+        .iter()
+        .map(|(d, _)| d.as_slice())
+        .chain(shares.items.iter().map(|(d, _)| d.as_slice()))
+        .collect();
+    drawings.sort();
+    drawings.dedup();
+    let units = format!("over or under {}", code(&group.name));
+    let mut found = Vec::new();
+    for drawing in drawings {
+        let text = String::from_utf8_lossy(drawing).into_owned();
+        let share = shares
+            .get(drawing)
+            .map(|percent| format!("{} % of a member's area", three_digits(*percent)));
+        match waivers.get(drawing) {
+            Some(why) => {
+                let acceptance = Acceptance {
+                    statement: WAIVER.to_string(),
+                    why: why.clone(),
+                    items: vec![AcceptedItem {
+                        item: group.name.clone(),
+                        path: text,
+                        detail: share.unwrap_or_default(),
+                        ..AcceptedItem::default()
+                    }],
+                    ..Acceptance::default()
+                };
+                let words = waiver_words(&acceptance).expect("one item");
+                found.push(sentence(words, acceptance));
+            }
+            None => {
+                let share = share.map_or_else(String::new, |share| format!(" ({share})"));
+                found.push(note(format!(
+                    "Unrelated conductors {units} in {}{share}, which no waiver covers",
+                    own(&text)
+                )));
+            }
+        }
+    }
+    found
+}
+
+/// What the PDK's sources say of the check, `<what> <reason>`, a sentence.
+fn left_sentence(omitted: &Omitted) -> Sentence {
+    let omission = &omitted.omission;
+    sentence(
+        format!("{} {}", omission.what, omission.reason),
+        LeftOut {
+            what: vec![omission.what.clone()],
+            why: omission.reason.clone(),
+            whose: omitted.whose.into(),
+            ..LeftOut::default()
+        },
+    )
+}
+
+/// A listed item, "M2/M1: dummies", as the report names its group's rule,
+/// "M1/M2: dummies": its group's name normalized as the test reads it
+/// (`matching_rules::normal_name`); None of one that isn't a group and a
+/// rule, or whose name `int` refuses a number of.
+fn normal_item(item: &[u8]) -> Option<Vec<u8>> {
+    let at = item.windows(2).rposition(|w| w == b": ")?;
+    let mut group = normal_name(&item[..at], DEFAULT_MAX_DIGITS).ok()?;
+    group.extend_from_slice(&item[at..]);
+    Some(group)
+}
+
+/// A rule's ratio to its figure, as signoff_table.proto's `Item.ratio`
+/// holds it: of the least that it may be (`least`), the figure's to the
+/// value, infinite of a value of 0 under a figure other than 0; else the
+/// value's to the figure. Of no figure, 0.
+fn ratio_of(held: bool, least: bool, value: f64, limit: f64) -> f64 {
+    match (held, least) {
+        (false, _) => 0.0,
+        (true, true) if value == 0.0 && limit != 0.0 => f64::INFINITY,
+        (true, true) => limit / value,
+        (true, false) => value / limit,
+    }
+}
+
+/// Whether a figure holds a rule of `quantity` whose report gives `limit`,
+/// where it applies (`unchecked` empty, its `inapplicable`): the
+/// non-minimum size always, whose limit is the multiple that it must reach
+/// (`matching_measures::non_minimum`'s `sizes.multiple`, or the block's own
+/// figure in its place, `matching_reading::as_taken`, which nothing
+/// requires to be above 0); every other rule where its limit isn't 0. The checks' rules
+/// of a limit of 0 (`matching_measures.rs` and `passives.rs`: unit
+/// devices, gate direction, same well, current direction, dummies, no MIM
+/// above) state none: each is passed on a count or a spread of none, or of
+/// one within 1e-9, not on a value against its limit, and a ratio to 0
+/// means nothing (`Item.held`, `SignoffFinding`'s convention).
+fn holds(quantity: &str, limit: f64, unchecked: &str) -> bool {
+    unchecked.is_empty() && (quantity == SIZE_RULE || limit != 0.0)
+}
+
+/// Each group's rules as items, "M1/M2: dummies" each, with what the
+/// report measured of it, and each drawing's conductors over or under it;
+/// a group that isn't checked an item of its own, with why. A figure holds
+/// a rule as `holds` says; its ratio is to that figure, the non-minimum
+/// size's a least's; and whether it is over is its test's verdict, which
+/// holds some rules within a tolerance of their figures. An accepted rule
+/// has the entry's why and its bound, `bounds` by the entry's item with its
+/// group normalized (`normal_item`), looked up by the report's item as the
+/// report names it: the test accepts a rule only where the listed group,
+/// normalized, is the report's group as written (`mark_known`), so that
+/// the two are one name wherever a rule is accepted. matching.py names
+/// every group so (`matching_rules.group_name`).
+fn items(report: &MatchingReport, bounds: &Dict<Option<f64>>) -> Vec<Item> {
+    let mut found = Vec::new();
+    for group in &report.groups {
+        if !group.unchecked.is_empty() {
+            found.push(Item {
+                item: group.name.clone(),
+                unchecked: group.unchecked.clone(),
+                ..Item::default()
+            });
+        }
+        for rule in &group.rules {
+            let item = format!("{}: {}", group.name, rule.rule);
+            let held = holds(&rule.rule, rule.limit, &rule.inapplicable);
+            let least = rule.rule == SIZE_RULE;
+            let at_most = if rule.known.is_empty() {
+                None
+            } else {
+                bounds.get(item.as_bytes()).copied().flatten()
+            };
+            found.push(Item {
+                item: item.clone(),
+                quantity: rule.rule.clone(),
+                held,
+                value: rule.value,
+                limit: rule.limit,
+                ratio: ratio_of(held, least, rule.value, rule.limit),
+                unit: rule.unit.clone(),
+                least,
+                over: !rule.passed,
+                accepted: rule.known.clone(),
+                at_most,
+                estimate: rule.estimate.clone(),
+                unchecked: rule.inapplicable.clone(),
+                detail: rule.detail.clone(),
+                ..Item::default()
+            });
+            for crossing in &rule.crossings {
+                found.push(Item {
+                    item: item.clone(),
+                    quantity: CROSSING.to_string(),
+                    value: crossing.percent,
+                    unit: "%".to_string(),
+                    places: vec![Place {
+                        cell: crossing.drawing.clone(),
+                        ..Place::default()
+                    }],
+                    ..Item::default()
+                });
+            }
+        }
+    }
+    found
+}
+
+/// The str of a refusal's code points, as the judging crate gives it.
+fn text(words: Vec<u8>) -> String {
+    String::from_utf8_lossy(&words).into_owned()
+}
+
+/// The matching test's line (`matching_line`): each matched group's
+/// geometric intents at its level, as the drawn cell meets them, with what
+/// its rules leave out of the PDK's sources, `omissions`, where they held a
+/// group. Refused where table.py raises: of a listed group's name that
+/// `int` refuses a number of, an entry that names no group and rule or a
+/// rule listed twice, and the block's own figure or decline of an estimate
+/// that it doesn't give or a reason (`_given`, `_declined`).
+pub fn matching_line(
+    report: &MatchingReport,
+    listed: &Listed,
+    block: &Block,
+    omissions: &[Omitted],
+) -> Result<Line, String> {
+    let mut estimated: Dict<EstimatedFigure> = Dict::new();
+    for e in &report.estimated {
+        estimated.set(e.estimate.as_bytes(), e.clone());
+    }
+    let mut limits: Dict<f64> = Dict::new();
+    for group in &report.groups {
+        for rule in &group.rules {
+            if !rule.estimate.is_empty() {
+                limits.set(rule.estimate.as_bytes(), rule.limit);
+            }
+        }
+    }
+    let taken = taken(listed, block, READER, &report.pdk, "");
+    let entries = listed.entries(CHECK);
+    let mut report = report.clone();
+    let mut taking: Vec<String> = Vec::new();
+    let mut bounds: Dict<Option<f64>> = Dict::new();
+    if report.error.is_empty() {
+        let (problems, groups) = as_taken(&report, &taken);
+        taking = problems.into_iter().map(text).collect();
+        apply_taking(&mut report, &groups)?;
+        let listed_rules: Vec<(Vec<u8>, Vec<u8>)> = entries
+            .items
+            .iter()
+            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .collect();
+        let rules = rules_of(&listed_rules, DEFAULT_MAX_DIGITS).map_err(text)?;
+        let known = mark_known(&report, &rules, DEFAULT_MAX_DIGITS);
+        apply_known(&mut report, &known).map_err(text)?;
+        // Each entry's bound, by its item as the report names it, which
+        // `rules_of` has read every one of.
+        for (item, entry) in &entries.items {
+            if let Some(normal) = normal_item(item) {
+                bounds.set(&normal, entry.at_most);
+            }
+        }
+    }
+    let mut problems = taking;
+    problems.extend(matching_reading::problems(&report));
+    // The estimates of which a group's rule falls short, as the block takes
+    // them.
+    let short: Vec<&str> = report
+        .groups
+        .iter()
+        .flat_map(|group| &group.rules)
+        .filter(|rule| !rule.estimate.is_empty() && !rule.passed)
+        .map(|rule| rule.estimate.as_str())
+        .collect();
+    let held_by: Vec<(&str, &EstimatedFigure)> = estimated
+        .items
+        .iter()
+        .map(|(_, e)| (SIZE_RULE, e))
+        .collect();
+    let mut given_sentences = Vec::new();
+    for (name, e) in &estimated.items {
+        if taken.overridden.contains(name) && e.held != 0 {
+            let limit = limits.get(name).copied().unwrap_or(0.0);
+            given_sentences.push(given(e, &taken, &[("", limit)], "times the least")?);
+        }
+    }
+    let mut declines = Vec::new();
+    for (name, e) in &estimated.items {
+        if taken.declined.contains(name) && e.held != 0 {
+            declines.push(declined(e, &taken)?);
+        }
+    }
+    let mut omissions: Vec<Omitted> = omissions.to_vec();
+    if !declines.is_empty() {
+        // The non-minimum size by Ledare's estimate, which the block
+        // declines: unchecked, with its reason.
+        omissions.retain(|o| o.omission.what != SIZES);
+        omissions.extend(declines.iter().map(|why| Omitted {
+            omission: Omission {
+                what: SIZES.to_string(),
+                reason: format!("isn't checked: {}", why.words),
+                ..Omission::default()
+            },
+            whose: Whose::BLOCK,
+        }));
+    }
+    let mut left: Vec<Sentence> = omissions.iter().map(left_sentence).collect();
+
+    let group_words: Vec<String> = report
+        .groups
+        .iter()
+        .map(|group| format!("{} ({})", code(&group.name), group.level))
+        .collect();
+    let by = by_of(&group_words);
+    let mut checked_by = CheckedBy {
+        groups: report
+            .groups
+            .iter()
+            .map(|group| Group {
+                name: group.name.clone(),
+                level: group.level.clone(),
+                ..Group::default()
+            })
+            .collect(),
+        ..CheckedBy::default()
+    };
+    for (name, e) in &estimated.items {
+        let mut found = held(e, SIZE_RULE, &taken);
+        found.ledares = vec![Figure {
+            name: String::new(),
+            value: limits.get(name).copied().unwrap_or(0.0),
+            ..Figure::default()
+        }];
+        found.unit = "times the least".to_string();
+        found.short = short.contains(&e.estimate.as_str());
+        checked_by.estimates.push(found);
+    }
+    let made = |sentences: Vec<Sentence>, rating: Rating| {
+        let (resting, rests) = rests_on(&held_by, &taken, rating, &short);
+        Line {
+            family: Family::MATCHING.into(),
+            key: "matching".to_string(),
+            resting,
+            rests_on: rests,
+            checked_by: checked_by.clone().into(),
+            items: items(&report, &bounds),
+            ..line("Matching", &by, sentences, rating)
+        }
+    };
+    // The groups whose units a drawing of the block allows other nets'
+    // conductors over or under, each waiver with its reason, said whether
+    // the line fails or not.
+    let waivers: Vec<Sentence> = report.groups.iter().flat_map(waived).collect();
+    if !problems.is_empty() {
+        let mut sentences = vec![fails(&problems)];
+        sentences.extend(waivers);
+        return Ok(made(sentences, Rating::NOT_OK));
+    }
+    if report.groups.is_empty() {
+        let mut found = made(vec![note("No matched group")], Rating::OK);
+        // table.py's line rests on nothing here.
+        found.resting.clear();
+        found.rests_on.clear();
+        return Ok(found);
+    }
+    let mut parts = listing(CHECK, listed, &Default::default(), false)?;
+    let mut inner: Vec<(String, Vec<String>)> = Vec::new();
+    for group in &report.groups {
+        let rules: Vec<&str> = group
+            .rules
+            .iter()
+            .filter(|rule| !rule.passed && rule.inner)
+            .map(|rule| rule.rule.as_str())
+            .collect();
+        if !rules.is_empty() {
+            let name = group.name.as_str();
+            let path = name.split_once(':').map_or(name, |(path, _)| path);
+            let holder = path.split_once('/').map_or(path, |(first, _)| first);
+            let words = format!("{} ({})", code(name), and(&rules));
+            match inner.iter_mut().find(|(h, _)| h == holder) {
+                Some((_, found)) => found.push(words),
+                None => inner.push((holder.to_string(), vec![words])),
+            }
+        }
+    }
+    parts.extend(inner.iter().map(|(holder, held)| {
+        let s = if held.len() == 1 { "s" } else { "" };
+        note(format!(
+            "{} fall{s} short as in {holder}'s cell by itself, which its block's own test checks",
+            and(held)
+        ))
+    }));
+    parts.extend(
+        report
+            .groups
+            .iter()
+            .filter(|group| !group.unchecked.is_empty())
+            .map(|group| {
+                sentence(
+                    format!("{} not checked: {}", code(&group.name), group.unchecked),
+                    LeftOut {
+                        what: vec![group.name.clone()],
+                        why: group.unchecked.clone(),
+                        whose: Whose::LEDARE.into(),
+                        ..LeftOut::default()
+                    },
+                )
+            }),
+    );
+    parts.extend(waivers);
+    // A shortfall that a placed block's own test checks is an issue of the
+    // cell too, which the child's listing accepts.
+    let issue = !entries.is_empty() || !inner.is_empty();
+    let mut rating = if issue { Rating::NOT_OK } else { Rating::OK };
+    let mut lead = if issue {
+        "Every other rule met"
+    } else {
+        "Every rule met"
+    };
+    // Unsupported only where nothing was found; Unchecked where the block
+    // declines an estimate that held a group, as it leaves that rule out.
+    if !issue
+        && report
+            .groups
+            .iter()
+            .all(|group| !group.unchecked.is_empty())
+    {
+        rating = Rating::UNSUPPORTED;
+        lead = "No group checked";
+        left.clear();
+    } else if rating == Rating::OK && !declines.is_empty() {
+        rating = Rating::UNCHECKED;
+    }
+    let mut meetings: Vec<Sentence> = estimated
+        .items
+        .iter()
+        .filter(|(name, e)| {
+            rating == Rating::NOT_OK
+                && e.held != 0
+                && !short.contains(&e.estimate.as_str())
+                && !taken.declined.contains(name)
+        })
+        .map(|(_, e)| meeting(e, SIZES, "group"))
+        .collect();
+    if !meetings.is_empty()
+        && let Some(size) = left.iter_mut().find(|s| s.words.starts_with(SIZES))
+    {
+        // The size's own sentence names the estimate: it says that every
+        // group meets it, in place of a sentence of its own.
+        let meets = "; every group that it holds meets it";
+        size.words.push_str(meets);
+        if let Some(Of::LeftOut(left_out)) = &mut size.of {
+            left_out.why.push_str(meets);
+        }
+        meetings.clear();
+    }
+    let mut sentences = vec![note(lead)];
+    sentences.extend(parts);
+    sentences.extend(given_sentences);
+    sentences.extend(left);
+    sentences.extend(meetings);
+    Ok(made(sentences, rating))
+}
+
+/// What checked the Matching line: "The geometric intents of `M1/M2`
+/// (precise) and `X1:M3/M4` (moderate)", or "The matched groups'
+/// geometric intents" of none.
+fn by_of(groups: &[String]) -> String {
+    if groups.is_empty() {
+        "The matched groups' geometric intents".to_string()
+    } else {
+        format!("The geometric intents of {}", and(groups))
+    }
+}
+
+/// The matching test's lines (`_matching_basis_lines`): the Matching line
+/// alone, where the PDK names none of the check's rules as a guideline and
+/// none of what its sources leave out is one; else that line of the rules
+/// that intent requires, and a line of the PDK's guidelines, of the rules
+/// that its sign-off file names (`matching.guideline_rules`) and the
+/// non-minimum size where its answer is a guideline's, in Guidelines:
+/// "Matching guidance" of several, "Matched pair size" of the size alone,
+/// what checked it the groups' intents, its sources and its purpose, its
+/// result the intent scope too, and its Not OK Not followed. Each line has
+/// the block's entries of its rules alone, a waiver of the keep-off the
+/// line of the rule that it waives, and the estimates the guidelines'.
+pub fn matching_lines(
+    report: &MatchingReport,
+    answers: &Signoff,
+    listed: &Listed,
+    block: &Block,
+) -> Result<Vec<Line>, String> {
+    let omissions = matching_left_out(answers, &report.estimated);
+    let sizes = &answers.matching.sizes;
+    let mut guide_rules: Vec<&str> = Vec::new();
+    for entry in &answers.matching.guideline_rules {
+        if !guide_rules.contains(&entry.name.as_str()) {
+            guide_rules.push(&entry.name);
+        }
+    }
+    if sizes.guideline && !guide_rules.contains(&SIZE_RULE) {
+        guide_rules.push(SIZE_RULE);
+    }
+    if guide_rules.is_empty() && !omissions.iter().any(|o| o.omission.guideline) {
+        return Ok(vec![matching_line(report, listed, block, &omissions)?]);
+    }
+    let is_guide = |rule: &str| guide_rules.contains(&rule);
+    let selected = |keep: bool| {
+        let mut separate = report.clone();
+        for group in &mut separate.groups {
+            group.rules.retain(|rule| is_guide(&rule.rule) == keep);
+            // A waiver of the keep-off goes with the rule that it waives, no
+            // unrelated conductors, on that rule's line alone.
+            if is_guide(NO_UNRELATED) != keep {
+                group.waivers.clear();
+            }
+        }
+        if keep {
+            separate.untested.clear();
+        } else {
+            separate.estimated.clear();
+        }
+        let mut mine = listed.clone();
+        if let Some(entries) = listed.listed_entries.get(CHECK.as_bytes()) {
+            let mut kept: Dict<Entry> = Dict::new();
+            for (item, entry) in &entries.items {
+                let rule = match item.windows(2).rposition(|w| w == b": ") {
+                    Some(at) => &item[at + 2..],
+                    None => &item[..],
+                };
+                if is_guide(&String::from_utf8_lossy(rule)) == keep {
+                    kept.set(item, entry.clone());
+                }
+            }
+            mine.listed_entries.set(CHECK.as_bytes(), kept);
+        }
+        if !keep {
+            mine.taken = Taken::default();
+        }
+        (separate, mine)
+    };
+    let (rules_report, rules_listed) = selected(false);
+    let (guide_report, guide_listed) = selected(true);
+    let of = |guideline: bool| -> Vec<Omitted> {
+        omissions
+            .iter()
+            .filter(|o| o.omission.guideline == guideline)
+            .cloned()
+            .collect()
+    };
+    let rule_line = matching_line(&rules_report, &rules_listed, block, &of(false))?;
+    let guide_line = matching_line(&guide_report, &guide_listed, block, &of(true))?;
+    let mut sources: Vec<&str> = answers
+        .matching
+        .guideline_rules
+        .iter()
+        .map(|entry| entry.source.as_str())
+        .collect();
+    if sizes.guideline && !sizes.source.is_empty() {
+        sources.push(&sizes.source);
+    }
+    sources.sort();
+    sources.dedup();
+    let basis = and(&sources);
+    let check = if guide_rules.len() > 1 {
+        "Matching guidance"
+    } else {
+        "Matched pair size"
+    };
+    let mut sentences = guide_line.sentences.clone();
+    sentences.push(note(SCOPE));
+    let result = join(&[guide_line.result.as_str(), SCOPE]);
+    let mut checked_by = guide_line
+        .checked_by
+        .as_option()
+        .cloned()
+        .unwrap_or_default();
+    checked_by.sources = sources
+        .iter()
+        .map(|source| Source {
+            words: (*source).to_string(),
+            guideline: true,
+            ..Source::default()
+        })
+        .collect();
+    checked_by.purposes = vec![Purpose {
+        words: "matching variation".to_string(),
+        ..Purpose::default()
+    }];
+    let rating = match guide_line.rating.as_known() {
+        Some(Rating::NOT_OK) => Rating::NOT_FOLLOWED.into(),
+        _ => guide_line.rating,
+    };
+    let guidance = Line {
+        key: "matching_guidance".to_string(),
+        check: check.to_string(),
+        by: format!("The matched groups' intents; {basis}; for matching variation"),
+        joined: join(&words(&sentences)) == result,
+        result,
+        sentences,
+        rating,
+        basis: Basis::GUIDELINE.into(),
+        checked_by: checked_by.into(),
+        ..guide_line
+    };
+    Ok(vec![rule_line, guidance])
+}
+
+/// What is inconsistent in a matching line's words and its structure, for
+/// the gate (gate.rs, `consistent`), of what its words or its other
+/// structure decide; nothing of another family's line:
+///
+/// - its acceptances: each of the exceptions file's or a waiver;
+///   a waiver's words its structure's (`waiver_words`), of one item, of a
+///   group that checked it, with none of the fields that it doesn't use;
+///   each entry of the exceptions file the why and the bound, by their
+///   bits, of every item of its name that is accepted, and of one at
+///   least; and, where the line doesn't fail, every accepted item named by
+///   an entry;
+/// - what it leaves out: each sentence's words its `what` and `why`, "<what>
+///   <why>" or a group's "`<group>` not checked: <why>", Ledare's, of a
+///   group that checked it; the block's that it declines Ledare's estimate
+///   of the sizes, of an estimate that it declines (`_declined`);
+/// - what checked it: the Matching line's words its groups', the guidance's
+///   its sources', each a guideline's, and its one purpose; of neither any
+///   other field;
+/// - Ledare's estimates: each holds the non-minimum size, Ledare's figure
+///   one in times the least, short where an item that it holds is over;
+///   each clause of what its rating rests on an estimate's that it holds,
+///   its words that estimate's (`_against`); each of its notes an
+///   estimate's, a figure that the block gives of one that it overrides,
+///   its words `_given`'s;
+/// - its items: each a group's that checked it, or its rule's; a figure
+///   holding a rule as `holds` says, its
+///   ratio by its bits that figure's, a least the non-minimum size's; a
+///   bound only of an accepted rule; a drawing's crossing a share in %, of
+///   one cell; none of the fields that the report doesn't give.
+///
+/// Left to the parity test's words: the items' order and any item deleted,
+/// whose report the line doesn't carry; the guidance line's groups, which
+/// its words don't name; and an estimate's basis, source and what the PDK
+/// leaves out, which only a sentence of Ledare's sizes names.
+pub fn problems_of_line(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
+    if line.family.as_known() != Some(Family::MATCHING) {
+        return found;
+    }
+    let by = line.checked_by.as_option().cloned().unwrap_or_default();
+    let group_named = |name: &str| by.groups.iter().any(|group| group.name == name);
+    let fails = line
+        .sentences
+        .iter()
+        .any(|s| matches!(s.of, Some(Of::Failure(_))));
+    let mut named: Vec<Vec<u8>> = Vec::new();
+    for sentence in &line.sentences {
+        match &sentence.of {
+            Some(Of::Acceptance(acceptance)) if acceptance.statement == WAIVER => {
+                if waiver_words(acceptance).as_deref() != Some(sentence.words.as_str()) {
+                    found.push("its waiver's words aren't its structure's".to_string());
+                }
+                let unused = acceptance.count != 0
+                    || acceptance.items.iter().any(|item| {
+                        item.at_most.is_some()
+                            || item.least
+                            || !item.bound_words.is_empty()
+                            || item.cuts != 0
+                            || !item.at.is_empty()
+                            || !item.devices.is_empty()
+                    });
+                if unused {
+                    found.push("its waiver has fields that a waiver doesn't use".to_string());
+                }
+                if !acceptance.items.iter().all(|item| group_named(&item.item)) {
+                    found.push("its waiver is of no group that checked it".to_string());
+                }
+            }
+            Some(Of::Acceptance(acceptance)) if acceptance.statement == KNOWN_VIOLATION => {
+                for accepted in &acceptance.items {
+                    let Some(normal) = normal_item(accepted.item.as_bytes()) else {
+                        found.push(format!(
+                            "it accepts `{}`, which isn't a group and a rule",
+                            accepted.item
+                        ));
+                        continue;
+                    };
+                    named.push(normal.clone());
+                    let of: Vec<&Item> = line
+                        .items
+                        .iter()
+                        .filter(|item| {
+                            item.quantity != CROSSING
+                                && item.item.as_bytes() == normal.as_slice()
+                                && !item.accepted.is_empty()
+                        })
+                        .collect();
+                    let alike = |item: &&Item| {
+                        item.accepted == acceptance.why
+                            && item.at_most.map(f64::to_bits) == accepted.at_most.map(f64::to_bits)
+                    };
+                    if of.is_empty() || !of.iter().all(alike) {
+                        found.push(format!(
+                            "its acceptance of `{}` isn't its items' why and bound",
+                            accepted.item
+                        ));
+                    }
+                }
+            }
+            Some(Of::Acceptance(acceptance)) => found.push(format!(
+                "its acceptance states {}, which a matching line doesn't",
+                acceptance.statement
+            )),
+            Some(Of::LeftOut(left_out)) => {
+                found.extend(left_out_problems(
+                    &sentence.words,
+                    left_out,
+                    &by,
+                    &group_named,
+                ));
+            }
+            Some(Of::Estimate(note)) => {
+                let held = by.estimates.iter().find(|e| e.estimate == note.estimate);
+                let said = held.and_then(|held| {
+                    let figure = EstimatedFigure {
+                        estimate: held.estimate.clone(),
+                        firmness: held.firmness.clone(),
+                        ..EstimatedFigure::default()
+                    };
+                    let taken = taken_of(held);
+                    match note.kind.as_known() {
+                        Some(estimate_note::Kind::GIVEN) => {
+                            let ledares: Vec<(&str, f64)> = held
+                                .ledares
+                                .iter()
+                                .map(|f| (f.name.as_str(), f.value))
+                                .collect();
+                            given(&figure, &taken, &ledares, &held.unit)
+                                .ok()
+                                .map(|s| s.words)
+                        }
+                        Some(estimate_note::Kind::MET) => {
+                            Some(meeting(&figure, SIZES, "group").words)
+                        }
+                        _ => None,
+                    }
+                });
+                if said.as_deref() != Some(sentence.words.as_str()) {
+                    found.push("its note of an estimate isn't the estimate's".to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    if !fails {
+        for item in &line.items {
+            if item.quantity != CROSSING
+                && !item.accepted.is_empty()
+                && !named.iter().any(|n| n.as_slice() == item.item.as_bytes())
+            {
+                found.push(format!("its item `{}` is accepted by no entry", item.item));
+            }
+        }
+    }
+    found.extend(by_problems(line, &by));
+    found.extend(estimate_problems(line, &by));
+    for item in &line.items {
+        found.extend(item_problems(item, &group_named));
+    }
+    found
+}
+
+/// What the block takes of `held`, as the line keeps it.
+fn taken_of(held: &HeldEstimate) -> Taken {
+    let mut taken = Taken::default();
+    let name = held.estimate.as_bytes();
+    match held.taken.as_known() {
+        Some(held_estimate::Taken::DECLINED) => taken.declined.set(name, held.why.clone().into()),
+        Some(held_estimate::Taken::OVERRIDDEN) => {
+            taken.overridden.set(name, held.why.clone().into());
+            let mut figures = Dict::new();
+            for figure in &held.blocks {
+                figures.set(figure.name.as_bytes(), figure.value);
+            }
+            taken.figures.set(name, figures);
+        }
+        _ => {}
+    }
+    taken
+}
+
+/// What is inconsistent in a sentence of what a matching line leaves out.
+fn left_out_problems(
+    words: &str,
+    left_out: &LeftOut,
+    by: &CheckedBy,
+    group_named: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut found = Vec::new();
+    let [what] = left_out.what.as_slice() else {
+        return vec!["what it leaves out isn't one thing".to_string()];
+    };
+    let whose = left_out.whose.as_known();
+    let group = format!("{} not checked: {}", code(what), left_out.why);
+    if words == group {
+        if whose != Some(Whose::LEDARE) || !group_named(what) {
+            found.push(format!(
+                "its group `{what}` not checked isn't Ledare's of a group"
+            ));
+        }
+        return found;
+    }
+    if words != format!("{what} {}", left_out.why) {
+        found.push("what it leaves out isn't its words".to_string());
+    }
+    match whose {
+        Some(Whose::PDK | Whose::LEDARE) => {}
+        Some(Whose::BLOCK) => {
+            let declines: Vec<String> = by
+                .estimates
+                .iter()
+                .filter(|e| e.taken.as_known() == Some(held_estimate::Taken::DECLINED))
+                .filter_map(|held| {
+                    let figure = EstimatedFigure {
+                        estimate: held.estimate.clone(),
+                        firmness: held.firmness.clone(),
+                        ..EstimatedFigure::default()
+                    };
+                    declined(&figure, &taken_of(held))
+                        .ok()
+                        .map(|s| format!("isn't checked: {}", s.words))
+                })
+                .collect();
+            if what != SIZES || !declines.contains(&left_out.why) {
+                found.push("what the block leaves out is no estimate that it declines".to_string());
+            }
+        }
+        _ => found.push("what it leaves out is nobody's".to_string()),
+    }
+    found
+}
+
+/// What is inconsistent in what checked a matching line, beside its words.
+fn by_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
+    let mut found = Vec::new();
+    let unused = !by.decks.is_empty()
+        || !by.kind.is_empty()
+        || !by.measured.is_empty()
+        || !by.states.is_empty()
+        || !by.activities.is_empty()
+        || !by.conditions.is_empty()
+        || !by.deck_guideline.is_empty()
+        || !by.inventory.is_empty()
+        || !line.part.is_empty();
+    if unused {
+        found.push("what checked it has fields that a matching line doesn't use".to_string());
+    }
+    match line.key.as_str() {
+        "matching" => {
+            let groups: Vec<String> = by
+                .groups
+                .iter()
+                .map(|group| format!("{} ({})", code(&group.name), group.level))
+                .collect();
+            if by_of(&groups) != line.by {
+                found.push("what checked it isn't its groups'".to_string());
+            }
+            if !by.sources.is_empty() || !by.purposes.is_empty() {
+                found.push("the Matching line names sources or purposes".to_string());
+            }
+        }
+        "matching_guidance" => {
+            let sources: Vec<&str> = by.sources.iter().map(|s| s.words.as_str()).collect();
+            let said = format!(
+                "The matched groups' intents; {}; for matching variation",
+                and(&sources)
+            );
+            if said != line.by || !by.sources.iter().all(|s| s.guideline) {
+                found.push("what checked it isn't its sources'".to_string());
+            }
+            let purpose = Purpose {
+                words: "matching variation".to_string(),
+                ..Purpose::default()
+            };
+            if by.purposes != [purpose] {
+                found.push("its purpose isn't matching variation".to_string());
+            }
+            if line.sentences.last().map(|s| s.words.as_str()) != Some(SCOPE) {
+                found.push("its last sentence isn't its intent scope".to_string());
+            }
+        }
+        key => found.push(format!("a matching line of no key of matching's: {key}")),
+    }
+    found
+}
+
+/// What is inconsistent in the estimates that held a matching line and in
+/// what its rating rests on of them.
+fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
+    let mut found = Vec::new();
+    for held in &by.estimates {
+        let one = matches!(held.ledares.as_slice(), [figure] if figure.name.is_empty());
+        if held.holds != SIZE_RULE || held.unit != "times the least" || !one {
+            found.push(format!("its estimate {} isn't of the sizes", held.estimate));
+        }
+        let short = line
+            .items
+            .iter()
+            .any(|item| item.quantity != CROSSING && item.estimate == held.estimate && item.over);
+        if held.short != short {
+            found.push(format!(
+                "its estimate {}'s shortfall isn't its items'",
+                held.estimate
+            ));
+        }
+    }
+    for rest in &line.rests_on {
+        let Some(held) = by.estimates.iter().find(|e| e.estimate == rest.estimate) else {
+            found.push(format!("it rests on {}, which held nothing", rest.estimate));
+            continue;
+        };
+        let against = match rest.kind.as_known() {
+            Some(resting::Kind::AGAINST_ESTIMATE)
+                if held.taken.as_known() == Some(held_estimate::Taken::AS_LEDARES) =>
+            {
+                format!("against {}", held.firmness)
+            }
+            Some(resting::Kind::AGAINST_OWN_FIGURE)
+                if held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN) =>
+            {
+                "against the block's own figure, in place of Ledare's estimate".to_string()
+            }
+            _ => String::new(),
+        };
+        let said = format!("{} {against}", rest.holds);
+        if against.is_empty() || rest.holds != held.holds || said.trim() != rest.words {
+            found.push(format!("what it rests on of {} isn't its", rest.estimate));
+        }
+    }
+    found
+}
+
+/// What is inconsistent in an item of a matching line.
+fn item_problems(item: &Item, group_named: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let at = &item.item;
+    let unused = !item.state.is_empty() || !item.condition.is_empty() || item.time_s.is_some();
+    let mut found = Vec::new();
+    if unused {
+        found.push(format!(
+            "its item `{at}` has fields that the report doesn't give"
+        ));
+    }
+    let rule_of = |quantity: &str| {
+        at.strip_suffix(quantity)
+            .and_then(|group| group.strip_suffix(": "))
+            .is_some_and(group_named)
+    };
+    if item.quantity == CROSSING {
+        let one_cell = matches!(item.places.as_slice(), [place]
+            if *place == Place { cell: place.cell.clone(), ..Place::default() });
+        let rest = item.held
+            || item.limit != 0.0
+            || item.ratio != 0.0
+            || item.least
+            || item.over
+            || !item.accepted.is_empty()
+            || item.at_most.is_some()
+            || !item.estimate.is_empty()
+            || !item.unchecked.is_empty()
+            || !item.detail.is_empty();
+        let ruled = at
+            .rsplit_once(": ")
+            .is_some_and(|(group, _)| group_named(group));
+        if !one_cell || rest || item.unit != "%" || !ruled {
+            found.push(format!("its crossing of `{at}` isn't a share of one cell"));
+        }
+        return found;
+    }
+    if item.quantity.is_empty() {
+        let bare = Item {
+            item: item.item.clone(),
+            unchecked: item.unchecked.clone(),
+            ..Item::default()
+        };
+        if *item != bare || item.unchecked.is_empty() || !group_named(at) {
+            found.push(format!("its item `{at}` isn't a group not checked"));
+        }
+        return found;
+    }
+    if !rule_of(&item.quantity) {
+        found.push(format!(
+            "its item `{at}` isn't a rule of a group that checked it"
+        ));
+    }
+    if !item.places.is_empty() {
+        found.push(format!(
+            "its item `{at}` has places, which the report doesn't give"
+        ));
+    }
+    let held = holds(&item.quantity, item.limit, &item.unchecked);
+    let least = item.quantity == SIZE_RULE;
+    let ratio = ratio_of(held, least, item.value, item.limit);
+    if item.held != held || item.least != least || item.ratio.to_bits() != ratio.to_bits() {
+        found.push(format!(
+            "its item `{at}`'s figure isn't its value's and limit's"
+        ));
+    }
+    if item.at_most.is_some() && item.accepted.is_empty() {
+        found.push(format!("its item `{at}` has a bound but no entry"));
+    }
+    found
+}

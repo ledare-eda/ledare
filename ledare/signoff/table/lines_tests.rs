@@ -89,7 +89,7 @@ fn named(slots: &[Slot]) -> Vec<String> {
 /// the drops, the gaps held equal, the hazards in the catalogue's order,
 /// the voltages' five rows in their place, the spec, the guideline deck's
 /// outputs, G13's and the rows' lines where the descriptor states their
-/// figures, and the spec-held guidelines. LVS is ported.
+/// figures, and the spec-held guidelines; the ported ones' families below.
 #[test]
 fn a_blocks_lines_in_order() {
     let mut on = inputs("SKY130A_ANSWERS");
@@ -105,8 +105,8 @@ fn a_blocks_lines_in_order() {
         [
             "DRC (ported)",
             "LVS (ported)",
-            "Matching",
-            "Matching guidance",
+            "Matching (ported)",
+            "Matched pair size (ported)",
             "Symmetry",
             "Drops",
             "Gaps held equal",
@@ -151,10 +151,12 @@ fn a_blocks_lines_in_order() {
     assert_eq!(found[at("Antenna (ported)")].family, Family::DECK);
     // Ported: LVS, MR 4's DRC, deck, gaps, G13's and the rows' lines, and
     // MR 5's sign-off report's hazards and those that the PDK answers
-    // unchecked but the pool checks', a guideline's through `as_guideline`.
+    // unchecked but the pool checks', a guideline's through `as_guideline`,
+    // and MR 6's matching lines.
     assert!(found.iter().filter(|s| s.ported()).all(|s| {
         [
             Family::LVS,
+            Family::MATCHING,
             Family::DRC,
             Family::DECK,
             Family::GAPS_ALIKE,

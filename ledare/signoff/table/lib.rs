@@ -67,6 +67,10 @@
 //! Its fifth MR, the lines of the hazards that the sign-off checks' action
 //! answers, and of those that the PDK answers unchecked (`signoff`).
 //!
+//! Its sixth MR, the matching test's lines, the Matching line and its
+//! guidance's, on the matching report as the block takes Ledare's
+//! estimates and lists its rules (`matching`).
+//!
 //! A judge's crate, tagged `judges`: no action's program may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); the table is a binary, which no action runs. Where its
@@ -82,6 +86,7 @@ pub mod gate;
 pub mod heading;
 pub mod inputs;
 pub mod lines;
+pub mod matching;
 pub mod python_round;
 pub mod relaxed;
 pub mod render;

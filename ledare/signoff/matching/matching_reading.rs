@@ -9,7 +9,9 @@
 //! until the tests' program is Rust (16i-15).
 //!
 //! What marks the report comes back as its marks, which the binding gives
-//! back for the Python's own message, as the Python marked it.
+//! back for the Python's own message, as the Python marked it, and which a
+//! caller in Rust, the sign-off table, sets on its own report by
+//! `apply_taking` and `apply_known`, as the Python sets them.
 //!
 //! `fill` is derived from CPython 3.12's Lib/textwrap.py
 //! (`TextWrapper._munge_whitespace`, `_split`, `_wrap_chunks`,
@@ -318,6 +320,91 @@ pub fn as_taken(report: &Report, taken: &Taken) -> (Vec<Bytes>, Vec<Taking>) {
     let mut seen = HashSet::new();
     problems.retain(|p| seen.insert(p.clone()));
     (problems, groups)
+}
+
+/// Python's IndexError's words of a list's index out of its range, as a
+/// message's repeated field raises it.
+pub const OUT_OF_RANGE: &str = "list index out of range";
+
+/// Sets `as_taken`'s takings, `groups`, one for each of `report`'s groups,
+/// on `report`, as matching_reading.py's `as_taken` sets them on its
+/// caller's message, group by group: each rule held to the block's own
+/// figure its detail, limit and verdict, in the changes' order; then the
+/// group's rules those kept, in their order, an index kept twice a rule
+/// twice; and its level met where it is recomputed. For a caller in Rust,
+/// the sign-off table, which keeps its own copy of the report; the binding
+/// gives the takings to the Python instead.
+///
+/// Refused where the Python raises, in its words, with what it set before
+/// it left set: a change's or a kept index past the group's rules, Python's
+/// IndexError (`OUT_OF_RANGE`), the group's changes before it set and its
+/// rules not yet replaced; and, after every pair of a group and its taking,
+/// takings of other than one a group, `zip(..., strict=True)`'s ValueError.
+pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), String> {
+    for (group, taking) in report.groups.iter_mut().zip(groups) {
+        for change in &taking.changes {
+            let rule = group
+                .rules
+                .get_mut(change.at)
+                .ok_or_else(|| OUT_OF_RANGE.to_string())?;
+            rule.detail = change.detail.clone();
+            rule.limit = change.limit;
+            rule.passed = change.passed;
+        }
+        let kept = taking
+            .kept
+            .iter()
+            .map(|&at| group.rules.get(at).cloned())
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| OUT_OF_RANGE.to_string())?;
+        group.rules = kept;
+        if let Some(meets) = &taking.meets {
+            group.meets = meets.clone();
+        }
+    }
+    match groups.len().cmp(&report.groups.len()) {
+        std::cmp::Ordering::Less => Err("zip() argument 2 is shorter than argument 1".to_string()),
+        std::cmp::Ordering::Greater => {
+            Err("zip() argument 2 is longer than argument 1".to_string())
+        }
+        std::cmp::Ordering::Equal => Ok(()),
+    }
+}
+
+/// Sets `mark_known`'s marks, `known`, on `report`, one at a time in their
+/// order, as matching_reading.py's `mark_known` sets them on its caller's
+/// message: an entry that names nothing measured appended to its
+/// `unknown`, a listed rule's why its `known`; then refused with the
+/// ValueError's words that `mark_known` gives after its marks, where it
+/// gives one. For a caller in Rust, the sign-off table; the binding gives
+/// the marks to the Python instead.
+///
+/// Refused at a mark where the Python raises there, the marks before it
+/// set: a group's or a rule's index past the report's, Python's IndexError
+/// (`OUT_OF_RANGE`); and words that aren't UTF-8, which no str of a report
+/// or a listing gives, where the Python's message would refuse the str.
+pub fn apply_known(report: &mut Report, known: &Known) -> Result<(), Bytes> {
+    let text = |words: &Bytes| {
+        String::from_utf8(words.clone())
+            .map_err(|_| cat(&[b"a mark's words aren't UTF-8: ", words]))
+    };
+    for mark in &known.marks {
+        match mark {
+            Mark::Unknown(words) => report.unknown.push(text(words)?),
+            Mark::Known(group, rule, why) => {
+                let rule = report
+                    .groups
+                    .get_mut(*group)
+                    .and_then(|group| group.rules.get_mut(*rule))
+                    .ok_or_else(|| OUT_OF_RANGE.as_bytes().to_vec())?;
+                rule.known = text(why)?;
+            }
+        }
+    }
+    match &known.error {
+        Some(words) => Err(words.clone()),
+        None => Ok(()),
+    }
 }
 
 /// Whether each kept rule of `group` passes, as `taking` holds it, by rule,
