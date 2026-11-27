@@ -758,15 +758,29 @@ These depend on no other step, start at once, and run beside Part A.
    failure in the diagram's names: 6e-1, each failure's text and `located` of
    it, of every failure that needs no room, done (`failure_words`, held to the
    Python on seeded failures of every class and on the build's own diagrams'
-   expansions), and 6e-2, a conflict's room, after 6c; 6f, the subcells. Four
-   decisions hold for it: it draws into the cells file's message, buffa's
-   `Geometry` (layout_library.md, "The drawing program draws into the cells
-   file's message, ...", 6b-1's); its records are buffa's, as protobuf writes
-   them deterministically, and a child's cells are written back as read, but for
-   one where the library's merge changes a shape's source (step 2's
-   `cell_records`); the cells drawn elsewhere are read and written on `gds/`, as
-   gdstk held them (step 2's, done); and it writes the drawn circuit as data, a
-   `.binpb`, whose SPICE an action of its own writes by ledare/sim's
+   expansions), and 6e-2, a conflict's room, after 6c; 6f, done, the subcells,
+   drawn by 6b-2's rows of cells, 6d-3's flatten and 6d-4's files: what of them
+   no build line reaches, measured by the program built with coverage over the
+   build's lines, draw_test and the crates' tests, held to the Python by
+   draw_test. On nested.stk and nested_turned.stk, through `finish`'s state and
+   as the normal command run whole, the build's snapshots among its flags: a
+   subcell's cells that the rows refuse, of a dummy of no MOSFET's or of nothing
+   drawn; a part that doesn't own a device that its drawing draws; the flatten's
+   moves past 64 bits of a turned record, a G13 finding, a G13 outcome, an end
+   pad and a nested scope, a scope turned by no quarter, and its join of dummies
+   past 32 bits; and a fill exclusion naming a subcell. On a child block of one
+   rectangle, as the normal command run whole alone, the snapshots among its
+   flags too: an instance placed twice, unowned or not placed; a paired subcell
+   among other cells; the flatten's instance named twice; a subcell placing a
+   child of nothing drawn; and the Drawing's placed subcell, which refuses after
+   the cells are written. Four decisions hold for it: it draws into the cells
+   file's message, buffa's `Geometry` (layout_library.md, "The drawing program
+   draws into the cells file's message, ...", 6b-1's); its records are buffa's,
+   as protobuf writes them deterministically, and a child's cells are written
+   back as read, but for one where the library's merge changes a shape's source
+   (step 2's `cell_records`); the cells drawn elsewhere are read and written on
+   `gds/`, as gdstk held them (step 2's, done); and it writes the drawn circuit
+   as data, a `.binpb`, whose SPICE an action of its own writes by ledare/sim's
    `spice_writer.subcircuits`, so that one writer of SPICE remains, which 6d
    records here and in step 7.
 

@@ -1318,6 +1318,174 @@ class DrawTest(unittest.TestCase):
             met["placed" if expected.placed is not None else "refused"] += 1
         self.assertGreater(min(met.values()), 5, met)
 
+    def test_an_instance_that_a_subcell_or_a_child_owns_is_refused_alike(
+        self,
+    ) -> None:
+        # A child block `unit`, of one rectangle, placed as `X1` by a subcell
+        # `held` of the block's or by the drawing itself, its rows of cells
+        # each case's: each refused alike, the normal command run whole by
+        # both on the Python's runs of the lowering, which no build line
+        # reaches (!1358's review; 6f). A paired subcell among other cells;
+        # an instance placed by the cell and by a subcell whose part owns
+        # it; one placed by a subcell's own drawing whose part doesn't own
+        # it; one owned and not placed; two subcells placing one instance,
+        # which the flatten names twice; a subcell's own drawing whose child
+        # places a subcell's cell, which the Drawing refuses after the cells
+        # are written; and a subcell placing a child of nothing drawn.
+        for kind, words in (
+            ("paired", b"stands among other cells"),
+            ("twice", b"is placed both"),
+            ("unowned", b"doesn't own it"),
+            ("unplaced", b"instance X1 is not placed"),
+            ("flatten", b"already has an instance X1"),
+            ("drawing", b"it places the subcell X1/leaf"),
+            ("empty child", b"its cell places 'X1', whose cell, 'unit', draws nothing"),
+        ):
+            with self.subTest(kind):
+                self.setUp()
+                expected, python = self.child_owned(kind)
+                self.assertEqual(expected.status, 1, expected)
+                self.assertIn(words, expected.stderr)
+                written = [f for f in draw_compare.WRITTEN if python[f] is not None]
+                self.assertEqual(written, ["--cells"] if kind == "drawing" else [])
+
+    def child_owned(self, kind: str) -> tuple[Outcome, dict[str, draw_compare.Left]]:
+        """The case `kind` of `test_an_instance_that_a_subcell_or_a_child_
+        owns_is_refused_alike` run whole by both, alike: the Python's
+        outcome and files."""
+        names = ("X1", "X2") if kind == "paired" else ("X1",)
+        parent = circuit_pb2.Module(name="top")
+        for name in names:
+            parent.netlist.instances.add(name=name, module="unit")
+        if kind == "paired":
+            parent.netlist.intents.add().symmetry.CopyFrom(
+                circuit_pb2.SymmetryPair(a="X1", b="X2")
+            )
+        unit = circuit_pb2.Module(name="unit")
+        unit.netlist.SetInParent()
+        leaf = circuit_pb2.Module(name="leaf")
+        leaf.netlist.SetInParent()
+        if kind == "drawing":
+            unit.netlist.instances.add(name="leaf", module="leaf")
+        if kind == "unplaced":
+            parent.netlist.instances.add(name="X2", module="unit")
+        package = circuit_pb2.Package(top="top", modules=[parent, unit, leaf])
+        self.circuit(package)
+        library = cell_pb2.Library(top="unit", pdk="sky130A")
+        geometry = library.cells.add(name="unit").geometry
+        if kind == "empty child":
+            geometry.SetInParent()
+        else:
+            geometry.shapes.add(layer="nplus").rect.CopyFrom(
+                cell_pb2.Rect(x1=1000, y1=1000)
+            )
+        if kind == "drawing":
+            geometry.placements.add(name="leaf", cell="leaf", x=2000)
+            marked = library.cells.add(name="leaf").geometry
+            marked.subcell = True
+            marked.shapes.add(layer="nplus").rect.CopyFrom(
+                cell_pb2.Rect(x1=1000, y1=1000)
+            )
+        child = self.work / "unit.cells"
+        child.write_bytes(library.SerializeToString())
+        child_arg = f"//test:unit|{child}"
+        given: list[str] = []
+        subcells = {
+            "flatten": ("held", "other"),
+            "paired": ("held",),
+            "twice": ("held",),
+            "empty child": ("held",),
+        }.get(kind, ())
+        for name in subcells:
+            part_at = self.work / "parts" / "level_1" / name
+            cell_at = self.work / "subcell_cells" / name
+            part_at.mkdir(parents=True)
+            cell_at.mkdir(parents=True)
+            part = part_pb2.Part(name=name, instances=["X1"])
+            (part_at / "part.binpb").write_bytes(part.SerializeToString())
+            cut = cell_pb2.Library(top=f"top/{name}", pdk="sky130A")
+            cut.cells.extend(library.cells)
+            cut_top = cut.cells.add(name=cut.top).geometry
+            cut_top.subcell = True
+            cut_top.placements.add(name="X1", cell="unit")
+            if kind == "empty child":
+                cut_top.shapes.add(layer="nplus").rect.CopyFrom(
+                    cell_pb2.Rect(x1=1000, y1=1000)
+                )
+            (cell_at / "cells.binpb").write_bytes(cut.SerializeToString())
+        if subcells:
+            given += [
+                f"--subcells={self.work / 'parts'}",
+                f"--subcell-cells={self.work / 'subcell_cells'}",
+            ]
+        current = None
+        if kind in ("unowned", "unplaced", "drawing"):
+            owned = {"unplaced": ["X1", "X2"], "drawing": ["X1"]}.get(kind, [])
+            current = part_pb2.Part(name="active", instances=owned)
+            part_path = self.work / "active.part"
+            part_path.write_bytes(current.SerializeToString())
+            given.append(f"--part={part_path}")
+        rows = {
+            "paired": ["held X2"],
+            "twice": ["held", "X1"],
+            "unowned": ["X1"],
+            "unplaced": ["X2"],
+            "flatten": ["held other"],
+            "drawing": ["X1"],
+            "empty child": ["held"],
+        }[kind]
+        declared = native.declarations(
+            [native.instances(row, name=f"row_{i}") for i, row in enumerate(rows)]
+        )
+        self.declare(declared)
+        # What the build's line carries besides: of a block's own drawing
+        # the choices, what the lowering drew and its rows; of a subcell's
+        # own the choices.
+        snapshots = [f"--choices={self.work / 'out_choices.txtpb'}"]
+        if current is None:
+            snapshots += [
+                f"--drawn={self.work / 'out_drawn.binpb'}",
+                f"--lowered-rows={self.work / 'out_lowered_rows.binpb'}",
+            ]
+        argv = self.line(
+            *given, f"--child-cells={child_arg}", *snapshots, block=current is None
+        )
+        if kind not in ("paired", "empty child"):
+            # The rows as the build's own step places them, which the two
+            # place again and hold to.
+            children = stick_layout.children_of([child_arg])
+            placed_subcells = (
+                diagram.subcells(self.work / "parts", self.work / "subcell_cells")
+                if subcells
+                else ()
+            )
+            parameters = diagram.parameters_of(
+                self.work / "descriptors.binpb",
+                "test.Params",
+                (self.work / "parameters.binpb").read_bytes(),
+            )
+            layout = Layout(
+                Block.of_package(package),
+                self.pdk(),
+                children,
+                placed_subcells,
+                current,
+            )
+            placed = diagram.place(
+                layout, parameters, declared, Statements(), "//blocks/b:b"
+            )
+            (self.work / "rows.binpb").write_bytes(diagram.rows_of(placed))
+        runs: dict[bytes, draw_compare.Ran] = {}
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        expected, python = draw_compare.python_written(argv, runs, into / "python")
+        found, rust = draw_compare.rust_written(
+            _runfile("DRAW"), argv, self.work, runs, into / "program"
+        )
+        self.assertEqual(
+            draw_compare.written_differences(expected, found, python, rust, argv), []
+        )
+        return expected, python
+
 
 # The drawn block's parameters on gf180mcuD, which ledare/layout/stick's
 # fixtures' diagrams draw.
@@ -1503,6 +1671,10 @@ class LoweringTest(unittest.TestCase):
             f"--drawing={work / 'out_drawing.binpb'}",
             f"--drawn-circuit={work / 'out_drawn_circuit.binpb'}",
             f"--circuit={work / 'out_circuit.binpb'}",
+            # What the build's line of a block's own drawing carries besides.
+            f"--choices={work / 'out_choices.txtpb'}",
+            f"--drawn={work / 'out_drawn.binpb'}",
+            f"--lowered-rows={work / 'out_lowered_rows.binpb'}",
         ]
         return [os.fsencode(word) for word in words], work / "level_1_cells"
 
@@ -1568,6 +1740,208 @@ class LoweringTest(unittest.TestCase):
         self.assertIn(
             "rotation must be a multiple of 90, not 1", expected.stderr.decode()
         )
+
+    def assertRefusedWholeAlike(self, argv: Argv) -> Outcome:  # noqa: N802
+        """`argv` drawn through `finish` alike (`assertCheckedAlike`), and
+        run whole by both, the normal command, each writing into a
+        directory of its own on the Python's runs of the lowering: alike,
+        outcome and files, refused, status 1, and no file written, as
+        every refusal before `generate.write` leaves none; the Python's
+        whole outcome."""
+        self.assertCheckedAlike(argv)
+        runs: dict[bytes, draw_compare.Ran] = {}
+        draw_compare.python_lowered(argv, runs)
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        expected, python = draw_compare.python_written(argv, runs, into / "python")
+        found, rust = draw_compare.rust_written(
+            _runfile("DRAW"), argv, self.work, runs, into / "program"
+        )
+        self.assertEqual(
+            draw_compare.written_differences(expected, found, python, rust, argv), []
+        )
+        self.assertEqual(expected.status, 1, expected)
+        self.assertEqual([f for f in python if python[f] is not None], [])
+        return expected
+
+    def test_a_subcells_cells_that_no_build_draws_are_refused_alike(self) -> None:
+        # nested.stk on gf180mcuD, `held`'s cells seeded as no build draws
+        # them, each refused alike where the rows of the block's own layout
+        # place `held`, which read its cells before its flatten would (6f):
+        # a dummy of no MOSFET's, which `Cell.dummy` refuses, and a cell of
+        # nothing drawn. The flatten's own refusals of them follow the rows'
+        # in both, so that neither reaches them. Each through `finish` and
+        # whole, writing no file.
+        argv, cells = self.subcells_line("nested", 2)
+        held = cells / "held" / "cells.binpb"
+        drawn_library = cell_pb2.Library.FromString(held.read_bytes())
+
+        def no_mosfet(geometry: Any) -> None:
+            geometry.dummies.add(name="dummy7")
+
+        def nothing(geometry: Any) -> None:
+            for field in ("shapes", "pins", "placements"):
+                geometry.ClearField(field)
+
+        for name, change, words in (
+            (
+                "no MOSFET",
+                no_mosfet,
+                b"dummy dummy7 of drawn_4904cf8cd96f/held is not a MOSFET",
+            ),
+            (
+                "nothing drawn",
+                nothing,
+                b"its cell, drawn_4904cf8cd96f/held, draws nothing",
+            ),
+        ):
+            with self.subTest(name):
+                library = cell_pb2.Library()
+                library.CopyFrom(drawn_library)
+                top = next(c for c in library.cells if c.name == library.top)
+                change(top.geometry)
+                held.write_bytes(library.SerializeToString(deterministic=True))
+                expected = self.assertRefusedWholeAlike(argv)
+                self.assertIn(
+                    b"the rows that its stick diagram declares can't be placed",
+                    expected.stderr,
+                )
+                self.assertIn(words, expected.stderr)
+
+    def test_a_subcells_device_that_its_part_doesnt_own_is_refused_alike(self) -> None:
+        # nested.stk on gf180mcuD, `single`'s own drawing, its part seeded
+        # without M1, which its rows draw: `finish`'s `fingers` refuses the
+        # device drawn that the subcell doesn't own, alike, through `finish`
+        # and whole (!1358's review; 6f).
+        argv, _ = self.subcells_line("nested", 2)
+        work = self.work
+        at = work / "subcells" / "level_2" / "single"
+        part_path = at / "part.binpb"
+        part = part_pb2.Part.FromString(part_path.read_bytes())
+        self.assertIn("M1", part.devices)
+        part.devices.remove("M1")
+        part_path.write_bytes(part.SerializeToString())
+        kept = (
+            b"--block=",
+            b"--variant=",
+            b"--pdk=",
+            b"--descriptors=",
+            b"--pdks=",
+            b"--parameters-text=",
+            b"--parameters=",
+            b"--circuit-in=",
+            b"--pdk-descriptor=",
+            b"--pdk-descriptors=",
+            b"--images=",
+        )
+        words = [
+            *(w for w in argv if w.startswith(kept)),
+            *_words(
+                f"--diagram={at / 'source.stk'}",
+                f"--part={part_path}",
+                f"--declarations={at / 'declarations.binpb'}",
+                f"--statements={at / 'rows_statements.binpb'}",
+                f"--rows={work / 'single_rows.binpb'}",
+                f"--expanded={work / 'single_expanded.binpb'}",
+                f"--cells={work / 'single_cells.binpb'}",
+                f"--drawing={work / 'single_drawing.binpb'}",
+                f"--choices={work / 'single_choices.txtpb'}",
+            ),
+        ]
+        line = [b"draw", *words]
+        expected = self.assertRefusedWholeAlike(line)
+        self.assertIn(
+            b"M1 is drawn, but the part of the subcell drawn_4904cf8cd96f/single "
+            b"doesn't own it",
+            expected.stderr,
+        )
+
+    def test_a_subcells_records_past_64_bits_are_refused_alike(self) -> None:
+        # nested_turned.stk on gf180mcuD, `held` placed turned a quarter, its
+        # cells seeded with each record at the edge of 64 bits, or of 32,
+        # which its flatten refuses alike, through `finish` and whole, as
+        # no build draws them (6f; !1358's review): a turned record, a G13
+        # finding's line, a G13 outcome's line and an end pad's cut, each of
+        # the whole 64-bit range, which the turn moves past it; `held`'s
+        # scope of `single` at the edges, and turned by no quarter; and two
+        # dummies of one kind, of 2^31 - 1 fingers and of 1, whose join is
+        # past 32 bits.
+        argv, cells = self.subcells_line("nested_turned", 2)
+        held = cells / "held" / "cells.binpb"
+        original = held.read_bytes()
+        least, most = -(1 << 63), (1 << 63) - 1
+
+        def whole(rect: Any) -> None:
+            rect.x0, rect.y0, rect.x1, rect.y1 = least, least, most, most
+
+        def turned(geometry: Any) -> None:
+            whole(geometry.turned.add(device="C9", rotation=90).plates.add())
+
+        def recorded(kind: str) -> Callable[[Any], None]:
+            def seeded(geometry: Any) -> None:
+                record = getattr(geometry, kind).add()
+                shape = record.cut if kind == "end_pad_outcomes" else record.line
+                shape.layer = "m1"
+                whole(shape.rect)
+
+            return seeded
+
+        def scope(geometry: Any) -> None:
+            geometry.subcells[0].x, geometry.subcells[0].y = most, least
+
+        def unturned(geometry: Any) -> None:
+            geometry.subcells[0].rotation = 1
+
+        def dummies(geometry: Any) -> None:
+            for fingers in ((1 << 31) - 1, 1):
+                geometry.dummies.add(name="dummy7").mosfet.CopyFrom(
+                    circuit_pb2.Mosfet(
+                        d="s", g="s", s="s", b="s", cell="nfet_03v3", fingers=fingers
+                    )
+                )
+
+        overflow = "a coordinate past the 64 bits that a Rect or a Transform holds"
+        for name, change, refused in (
+            ("turned", turned, None),
+            ("G13 finding", recorded("g13_lines"), None),
+            ("G13 outcome", recorded("g13_outcomes"), None),
+            ("end pad", recorded("end_pad_outcomes"), None),
+            ("scope", scope, None),
+            ("unturned scope", unturned, b"rotation must be a multiple of 90, not 1"),
+            ("dummies", dummies, b"Value out of range: 2147483648"),
+        ):
+            with self.subTest(name):
+                library = cell_pb2.Library.FromString(original)
+                top = next(c for c in library.cells if c.name == library.top)
+                change(top.geometry)
+                held.write_bytes(library.SerializeToString(deterministic=True))
+                expected = self.assertRefusedWholeAlike(argv)
+                if refused is None:
+                    # An OverflowError, which the step doesn't catch.
+                    self.assertEqual(
+                        expected.failed and expected.failed[0], "OverflowError"
+                    )
+                    self.assertEqual(expected.said, overflow)
+                else:
+                    self.assertIn(refused, expected.stderr)
+
+    def test_a_fill_exclusion_names_a_subcell_alike(self) -> None:
+        # nested.stk on gf180mcuD, its block's own layout keeping the fill out
+        # of `held`'s area by its name, which `exclude_fill` takes as a block
+        # of the layout's, a subcell: `finish` then refuses it alike, as
+        # `held` states no area of its own, through `finish` and whole,
+        # writing no file (6f).
+        argv, _ = self.subcells_line("nested", 2)
+        self.expansion(
+            lambda e: e.fill_exclusions.add(
+                members=["held"], why="Keep the fill out of the held transistor"
+            )
+        )
+        expected = self.assertCheckedAlike(argv)
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.terminal, "refuse")
+        self.assertIn(b"held states no area of its own", expected.placed.refusal)
+        expected = self.assertRefusedWholeAlike(argv)
+        self.assertIn(b"held states no area of its own", expected.stderr)
 
     def dac_line(self) -> tuple[Argv, Any]:
         """The `draw` step's command line of the rows' fixture's DAC
