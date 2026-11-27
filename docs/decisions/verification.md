@@ -2612,8 +2612,8 @@ limit, which is stricter for capacitors of many units: else a
 with no net that every member is on, as capacitors in series, has no coupling to
 compare, and asks for no units. The blocks' READMEs give what it measures of
 them: the voltage dividers and the resistor-load preamplifier meet it, and the
-CDAC falls short of the coupling on both PDKs, which its BUILD file lists, its
-drops unchecked, as its spec declares no DC state. *Rejected:* a transistor
+CDAC falls short of the coupling on both PDKs, which its exceptions file lists,
+its drops unchecked, as its spec declares no DC state. *Rejected:* a transistor
 group's comparison as it is, the members' potentials on the nets that they share
 (a divider's three units share no net, so it would compare nothing); comparing
 the nodes' potentials (a chain's are apart by design; MP.12's identical nodes

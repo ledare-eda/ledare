@@ -184,9 +184,10 @@ designer, and an order or a side has no statement.
 
 **Single cuts** are stated in the diagram (`single_cuts([...])`, or
 `cuts = "one"` on a join), not in the parameters, which the actions refuse for a
-block on a diagram: their reasons are its BUILD's `redundant_cuts` entries,
-which the sign-off table gives, as the diagram's statement gives none. A parent
-of the block lists them too, in its own BUILD, as its cells hold them.
+block on a diagram: their reasons are its exceptions file's `redundant_cuts`
+entries, which the sign-off table gives, as the diagram's statement gives none.
+A parent of the block lists them too, in its own exceptions file, as its cells
+hold them.
 
 **What fails** is reported at the diagram's places, and fails the action, so
 nothing that reads the layout builds. The front end's diagnostics and the

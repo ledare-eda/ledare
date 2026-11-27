@@ -468,13 +468,13 @@ fn stated_single_cuts_are_accepted_shortfalls() {
 }
 
 /// A block on a stick diagram states its single cuts there without a
-/// reason, which its BUILD's entry for each item gives: the line gives the
-/// entries' reasons, a sentence each, never the statement's. A block on a
-/// picture keeps its statement's
-/// (`test_a_diagrams_single_cuts_take_their_reasons_from_the_build`).
+/// reason, which its exceptions file's entry for each item gives: the line
+/// gives the entries' reasons, a sentence each, never the statement's. A
+/// block on a picture keeps its statement's
+/// (`test_a_diagrams_single_cuts_take_their_reasons_from_the_exceptions_file`).
 #[test]
-fn a_diagrams_single_cuts_take_their_reasons_from_the_build() {
-    let given = "the block's stick diagram states it; the block's BUILD gives the reason";
+fn a_diagrams_single_cuts_take_their_reasons_from_the_exceptions_file() {
+    let given = "the block's stick diagram states it; the block's exceptions file gives the reason";
     let found = single_cuts(vec![
         cut("d: via1", 1, given, &[]),
         cut("s: via1", 2, given, &[]),

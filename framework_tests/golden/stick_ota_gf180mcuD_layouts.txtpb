@@ -15,7 +15,7 @@
 entries {
   name: "ota gf180mcuD"
   drawn {
-    sha256: "aef50ebec6d14ae375c4ce9dc6f1d21d3748187a836bd277cc050fcf5a0f8d01"
+    sha256: "867ffe0e5632bd0c552e336e49d14089272a1f151182041ab7240d3dcdf5ffb8"
     shapes: 779
     pins: 6
     cells: 1
@@ -23,13 +23,13 @@ entries {
     description_sha256: "6f3e10086685d9e4d07432a4a1e6aa188880d243fa6ade3020ee2cd09d528af6"
     pins_sha256: "89711d569956b960329db3d4e1ad8009c0fc34431dfdbab4750123c4317e67c2"
     shapes_sha256: "39c565a7286feaf2acfb0a3880712bef20b4e8477284b218b52c589e5c99c5d0"
-    other_sha256: "db73f87a48e82526bb79c5e4e87b7c80a4f7b5f2871b68a8d0b75ee0ad85396a"
+    other_sha256: "840d237742cf965969d8df3eb58ac2530ffac94b2fa639a1055adcc6d5e6099f"
   }
 }
 entries {
   name: "ota_fast gf180mcuD"
   drawn {
-    sha256: "ed012919a781b557c82fb900c798e3246d4464828c2977e2add05d741dd8c428"
+    sha256: "94793e2fb5a91c360a5a8d029edd0db5d5e2cdc41381453fb7162eb0d2ce26c1"
     shapes: 756
     pins: 6
     cells: 1
@@ -37,6 +37,6 @@ entries {
     description_sha256: "f07bd3f3849ceafa6c051dbec2cf4b0a553cdd9fbaf32dd369d7623564784d9b"
     pins_sha256: "541d0ab47a34662fa877f8bcacace6aacb414a272b3fae458ef59acf65531252"
     shapes_sha256: "2ff9c007cc35809c9e220193d63357809d49d6366b11fe617847956a53f586fb"
-    other_sha256: "e225dc49804d438b72b99bdcc6d17ea9f66df75b2bf9f3b50dbb1da157cd83ce"
+    other_sha256: "be3f19492ff5620979878871eea1ad4754d074d894793c8038b86cbaa2401424"
   }
 }

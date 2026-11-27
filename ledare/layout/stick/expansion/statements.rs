@@ -27,11 +27,11 @@ use statements_rust_proto::ledare::{
 use stick_frontend::variant::{self, Coverage, StatementKind, Variant};
 
 /// The reason that a statement of single cuts gives, which the layout
-/// requires: a diagram writes none of its own, as the block's BUILD is to
-/// give it (decisions/routing.md, "A stick diagram states cuts in
+/// requires: a diagram writes none of its own, as the block's exceptions
+/// file is to give it (decisions/routing.md, "A stick diagram states cuts in
 /// the forms of today's statements, ...").
 pub const SINGLE_CUTS_WHY: &str =
-    "the block's stick diagram states it; the block's BUILD gives the reason";
+    "the block's stick diagram states it; the block's exceptions file gives the reason";
 
 /// The statements of `variant` that the rows draw by, in the order of the
 /// text, which the caller states before it places the rows: each

@@ -163,12 +163,12 @@ reports {
     stated {
       item: "vdd: via1"
       cuts: 1
-      why: "the block\'s stick diagram states it; the block\'s BUILD gives the reason"
+      why: "the block\'s stick diagram states it; the block\'s exceptions file gives the reason"
     }
     stated {
       item: "vdd: via2"
       cuts: 1
-      why: "the block\'s stick diagram states it; the block\'s BUILD gives the reason"
+      why: "the block\'s stick diagram states it; the block\'s exceptions file gives the reason"
     }
   }
 }

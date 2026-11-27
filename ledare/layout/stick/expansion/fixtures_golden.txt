@@ -3489,7 +3489,7 @@ orders:
   above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_tail, ground)
 statements:
   two cuts along x at [t_inp.inp/pair.inp.gate.1.via]
-  single cuts [tail] at [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [tail] at [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   pair.inp.gate.1: cuts.stk:9:44: one of `pair`'s gate straps of "inp"
   t_inp.inp/pair.inp.gate.1.via: cuts.stk:9:44: the via of the wire of "inp" on `t_inp` over one of `pair`'s gate straps of "inp"
@@ -3560,7 +3560,7 @@ withins:
   left_end(tail), c, right_end(tail)/c/bottom-t_tail: c/bottom-t_tail within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 statements:
-  single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   c.bottom: cuts_alike.stk:6:17: the end of `c` at the cell's bottom edge
   pair.tail.sd.4: cuts_alike.stk:15:29: one of `pair`'s contacts of "tail"
@@ -3648,7 +3648,7 @@ withins:
   left_end(tail), c, right_end(tail)/c/bottom-t_tail: c/bottom-t_tail within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 statements:
-  single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   c.bottom: cuts_shared.stk:6:17: the end of `c` at the cell's bottom edge
   pair.tail.sd.4: cuts_shared.stk:12:35: one of `pair`'s contacts of "tail"
@@ -9980,7 +9980,7 @@ correspondences:
     t_vss.vss/pair.vss.sd.6.via ~ t_vss.vss/pair.vss.sd.8.via
     t_vss.vss/pair.vss.sd.7.via ~ t_vss.vss/pair.vss.sd.7.via
 statements:
-  single cuts [vss] at [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.9.via]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [vss] at [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.9.via]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   c.top: part_axis.stk:6:17: the end of `c` at the cell's top edge
   pair.vss.sd.5: part_axis.stk:14:29: one of `pair`'s contacts of "vss" in its left half
@@ -10317,7 +10317,7 @@ orders:
   above(t_left, pair)/t_left.vss/vss_left-pair.vss.sd.5/row.pair: t_left.vss/vss_left-pair.vss.sd.5 above row.pair, own, labelled above(t_left, pair)
   above(t_right, pair)/t_right.vss/pair.vss.sd.7-pair.vss.sd.8/row.pair: t_right.vss/pair.vss.sd.7-pair.vss.sd.8 above row.pair, own, labelled above(t_right, pair)
 statements:
-  single cuts [vss] at [t_left.vss/pair.vss.sd.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [vss] at [t_left.vss/pair.vss.sd.6.via]: the block's stick diagram states it; the block's exceptions file gives the reason
   two cuts along y at [t_right.vss/pair.vss.sd.7.via, t_right.vss/pair.vss.sd.8.via]
 provenance:
   vss_left.top: part_cuts.stk:6:17: the end of `vss_left` at the cell's top edge
@@ -10401,7 +10401,7 @@ orders:
 withins:
   left_end(ground), trunk, right_end(ground)/trunk/bottom-t_tail: trunk/bottom-t_tail within row.ground, by its points, labelled left_end(ground), trunk, right_end(ground)
 statements:
-  single cuts [tail] at [t_tail.tail/pair.tail.sd.4.via]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [tail] at [t_tail.tail/pair.tail.sd.4.via]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   trunk.bottom: part_cuts_lowered.stk:6:17: the end of `trunk` at the cell's bottom edge
   pair.tail.sd.4: part_cuts_lowered.stk:14:25: one of `pair`'s contacts of "tail" in its left half
@@ -11697,7 +11697,7 @@ withins:
   right_end(ground)/strap.vss.ground-vss_right/ground: strap.vss.ground-vss_right/ground within native.ground.rail, at its right end on m1, labelled right_end(ground)
 statements:
   two cuts along x at [strap.vdd.top-vdd_right/top, vdd_right@strap.vdd.top-vdd_right]
-  single cuts [vss] at [strap.vss.vss_left-ground/ground]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [vss] at [strap.vss.vss_left-ground/ground]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   vss_left.bottom: rail_landing_cuts.stk:5:17: the end of `vss_left` at the cell's bottom edge
   vdd_right.top: rail_landing_cuts.stk:8:17: the end of `vdd_right` at the cell's top edge
@@ -12618,7 +12618,7 @@ provenance:
 
 == single_cuts.stk
 rows' statements:
-  single cuts [tail]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [tail]: the block's stick diagram states it; the block's exceptions file gives the reason
 nodes:
   pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
   via t_outn.outn/pair.outn.sd.2.via m1 to m2

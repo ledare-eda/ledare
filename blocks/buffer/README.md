@@ -378,5 +378,5 @@ README gives ([End pads](../inverter#end-pads)): the lowering gives every via of
 the buffer's own wires its end pads, where 8 of its 26 cuts without them were
 the buffer's own when its Python drew them. The redundant cuts' check finds none
 of the buffer's own vias with one cut: the single cuts that it accepts are its
-stages', which their own diagram states (`_SINGLE_CUT_DECLINES` in
-`BUILD.bazel`).
+stages', which their own diagram states, and `buffer_exceptions.txtpb` lists
+them with their counts and reasons.

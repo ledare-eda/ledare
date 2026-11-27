@@ -345,8 +345,8 @@ class Listed:
         default_factory=dict
     )
     # Whether the block, or a block that it places, draws from a stick
-    # diagram, which states its single cuts without a reason, as the BUILD
-    # gives them (`--diagram`).
+    # diagram, which states its single cuts without a reason, as the
+    # exceptions file gives them (`--diagram`).
     diagram: bool = False
     # Entries and opt-outs read from extracted `CheckExceptions` binaries
     # (`--listed`).

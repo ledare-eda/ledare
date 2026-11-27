@@ -1112,7 +1112,7 @@ its nets, the reason and the vias that it names, if any, marked
 before the script draws (procedural/host.rs, `parameters_statements`), as
 `layout.state(single_cuts(...))` would (lowering.md, "Single cuts"). A block on
 a stick diagram states them in its diagram instead, each item's reason in its
-BUILD, and its layout's actions refuse parameters of it that state any
+exceptions file, and its layout's actions refuse parameters of it that state any
 (routing.md, "A stick diagram states cuts in the forms of today's statements,
 ..."). A statement of vias, `at`, names them as the routing objects are named,
 which errors, explain and the lowering's report of the vias that it kept

@@ -76,7 +76,8 @@ layout(
         single_cuts(
             ["out", "x"],
             why = """
-                two cuts make the cells taller: BUILD.bazel's redundant_cuts declines say how much
+                two cuts make the cells taller: ota_exceptions.txtpb's redundant_cuts declines say
+                how much
             """,
         ),
     ],

@@ -15,7 +15,7 @@
 entries {
   name: "miller_ota sky130A"
   drawn {
-    sha256: "d2fd56e1a32b90f3c3907ea020ca83ebc849d9d8e34f59492faaa89fdbdb7536"
+    sha256: "d164971bea3ba0ee13b8d10eb1b4d3c3e37fdae4296ea9bc4e68e014b87ff403"
     shapes: 5863
     pins: 9
     cells: 1
@@ -23,6 +23,6 @@ entries {
     description_sha256: "87894e1920db48f5fc95f592a0c8bc68958bc1f9053805f8b60fc2a444b8036d"
     pins_sha256: "382257d93245351d8a8f336bed80e65281f3e5b14c4c0dd20226436100f5bc7b"
     shapes_sha256: "e023a50b5ebd5ecd76c48c61efde152b75960bf77559c3c80624597829c0cd50"
-    other_sha256: "d2beb7093a17540e702c77ea59ba6814bc4f80eb5752f98d026dd373cc2b9afa"
+    other_sha256: "e78941a9b9c1f7bd4f1f21b55c4b55b3d83caf32ba7c10df753364705b5d4a21"
   }
 }
