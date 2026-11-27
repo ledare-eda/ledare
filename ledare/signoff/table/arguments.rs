@@ -1,0 +1,337 @@
+//! The table's command line, as table.py's `parse` and `main` read it, with
+//! its files of arguments read in place (ledare/arguments.py's `expanded`):
+//! what the block is, what it takes of Ledare's estimates, and each
+//! process's reports and listings, which `_signoff_table_arguments` in
+//! ledare/ledare.bzl writes. The Rust table's own file adds what table.py
+//! finds by itself (proposals/signoff_table_in_rust.md, "Dependencies"):
+//!
+//! ```text
+//! --estimate=<name>|<pdk>,...|<answers>|<unit>  each estimate of a check's
+//!                                figures, as table.py's generated listings
+//!                                give it (`_ESTIMATED`), its name, its PDKs,
+//!                                the catalogue's field whose answer it
+//!                                fills and its figures' unit
+//! --estimate-reader=<reader>|<answers>,...
+//!                                each reader of those, by the fields that
+//!                                its estimates answer (`ESTIMATE_READERS`)
+//! --answers=<rlocation>          after --process: the PDK's answers of the
+//!                                table's set, a SignoffAnswers
+//! --descriptor=<rlocation>       after --process: the PDK's descriptor
+//! ```
+//!
+//! and gives each process's spec shards compiled to binary. Each refusal is
+//! table.py's ValueError's words, which its `main` prints, exiting 2.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use python_format::{repr, splitlines};
+
+#[cfg(test)]
+#[path = "arguments_tests.rs"]
+mod tests;
+
+/// How the program runs (`Options`): as `target`, its binary, printing the
+/// table, or writing it to `output`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Options {
+    pub target: String,
+    pub output: String,
+}
+
+/// An estimate of a check's figures (`--estimate`), as table.py's listings
+/// give it (ledare/pdk/estimates.py's `Listed`): the PDKs that have it, the
+/// field of the catalogue whose answer it fills, and its figures' unit, ""
+/// of a rule's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Estimate {
+    pub name: String,
+    pub pdks: Vec<String>,
+    pub answers: String,
+    pub unit: String,
+}
+
+/// What the table reads of a process (`Process`): each check's reports by
+/// its key (`--report`), in the order first named, each by its path in the
+/// runfiles; what the block lists there (`--listed`, `--listed-guidelines`);
+/// and, the Rust table's own, the PDK's answers and descriptor.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Process {
+    pub pdk: String,
+    pub reports: Vec<(String, Vec<String>)>,
+    pub listed: Vec<String>,
+    pub listed_guidelines: Vec<String>,
+    pub answers: Option<String>,
+    pub descriptor: Option<String>,
+}
+
+impl Process {
+    pub fn new(pdk: &str) -> Process {
+        Process {
+            pdk: pdk.to_string(),
+            ..Process::default()
+        }
+    }
+
+    /// The reports of `check`, none where it has none.
+    pub fn reports(&self, check: &str) -> &[String] {
+        self.reports
+            .iter()
+            .find(|(key, _)| key == check)
+            .map_or(&[], |(_, paths)| paths.as_slice())
+    }
+
+    /// Whether `check` names any report, an empty list too.
+    pub fn has(&self, check: &str) -> bool {
+        self.reports.iter().any(|(key, _)| key == check)
+    }
+
+    fn report(&mut self, check: &str, path: &str) {
+        match self.reports.iter_mut().find(|(key, _)| key == check) {
+            Some((_, paths)) => paths.push(path.to_string()),
+            None => self
+                .reports
+                .push((check.to_string(), vec![path.to_string()])),
+        }
+    }
+}
+
+/// What the table reads of a block or a variant (`Block`), and of each of
+/// its processes, in their order. The arguments of what it takes of
+/// Ledare's estimates are kept whole, as table.py keeps them, for the
+/// crate `listing` to read where table.py reads them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Block {
+    pub label: String,
+    pub layout: bool,
+    pub spec: bool,
+    pub diagram: bool,
+    pub checks: BTreeSet<String>,
+    pub unfinishing: BTreeSet<String>,
+    pub unsimulated: Vec<String>,
+    pub declined: Vec<String>,
+    pub overridden: Vec<String>,
+    pub figures: Vec<String>,
+    pub transient_figures: Vec<String>,
+    pub estimates: Vec<Estimate>,
+    pub readers: Vec<(String, Vec<String>)>,
+    pub processes: Vec<Process>,
+}
+
+impl Block {
+    /// The estimates that `reader` reads, in their names' order: those whose
+    /// answers are of its fields, as its generated listing gives them
+    /// (`<reader>_estimates_listing.ESTIMATES`).
+    pub fn read_by(&self, reader: &str) -> Vec<&Estimate> {
+        let Some((_, answers)) = self.readers.iter().find(|(name, _)| name == reader) else {
+            return Vec::new();
+        };
+        self.estimates
+            .iter()
+            .filter(|estimate| answers.contains(&estimate.answers))
+            .collect()
+    }
+
+    /// Every estimate that a reader reads, in their names' order: table.py's
+    /// `_ESTIMATED`, the readers' listings together.
+    pub fn read(&self) -> Vec<&Estimate> {
+        self.estimates
+            .iter()
+            .filter(|estimate| {
+                self.readers
+                    .iter()
+                    .any(|(_, answers)| answers.contains(&estimate.answers))
+            })
+            .collect()
+    }
+}
+
+/// The flags that name a process's file, which come after `--process`.
+const PROCESS_FLAGS: [&str; 5] = [
+    "--report",
+    "--listed",
+    "--listed-guidelines",
+    "--answers",
+    "--descriptor",
+];
+
+/// The options and the block that `argv` give, its files of arguments read
+/// already (`parse`): the ValueError's words of an argument that it doesn't
+/// take, of a process's line before any process, and of a listing of a
+/// check that `--check` doesn't name.
+pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
+    let mut options = Options::default();
+    let mut block = Block::default();
+    for argument in argv {
+        let (name, value) = argument.split_once('=').unwrap_or((argument, ""));
+        match argument.as_str() {
+            "--layout" => block.layout = true,
+            "--spec" => block.spec = true,
+            "--diagram" => block.diagram = true,
+            _ => match name {
+                "--target" => options.target = value.to_string(),
+                "--output" => options.output = value.to_string(),
+                "--block" => block.label = value.to_string(),
+                "--check" => {
+                    if value.is_empty() {
+                        return Err(format!("{argument} names no check"));
+                    }
+                    block.checks.insert(value.to_string());
+                }
+                "--unfinishing" => {
+                    block.unfinishing.insert(value.to_string());
+                }
+                "--unsimulated" => block.unsimulated.push(value.to_string()),
+                "--declined-estimate" => block.declined.push(value.to_string()),
+                "--estimate-override" => block.overridden.push(value.to_string()),
+                "--estimate-figure" => block.figures.push(value.to_string()),
+                "--transient-figure" => block.transient_figures.push(value.to_string()),
+                "--estimate" => block.estimates.push(estimate(argument, value)?),
+                "--estimate-reader" => {
+                    let (reader, answers) = value.split_once('|').ok_or_else(|| {
+                        format!("{argument} isn't --estimate-reader=<reader>|<answers>")
+                    })?;
+                    block.readers.push((reader.to_string(), listed(answers)));
+                }
+                "--process" => block.processes.push(Process::new(value)),
+                _ if PROCESS_FLAGS.contains(&name) => {
+                    let Some(process) = block.processes.last_mut() else {
+                        return Err(format!("{argument} names no process: give --process first"));
+                    };
+                    of_process(process, argument, name, value)?;
+                }
+                _ => return Err(format!("{argument}: no such argument")),
+            },
+        }
+    }
+    for process in &block.processes {
+        if process.listed.is_empty() {
+            continue;
+        }
+        if block.checks.is_empty() {
+            return Err("--listed requires --check=<check> to declare valid check keys".into());
+        }
+        for item in &process.listed {
+            let (check, rlocation) = item.split_once('|').unwrap_or((item, ""));
+            if !item.contains('|') || rlocation.is_empty() {
+                return Err(format!("--listed={item} isn't <check>|<rlocation>"));
+            }
+            if !block.checks.contains(check) {
+                let known: Vec<&str> = block.checks.iter().map(String::as_str).collect();
+                return Err(format!(
+                    "--listed={item} names {}, which isn't a known check: {}",
+                    repr(check),
+                    known.join(", ")
+                ));
+            }
+        }
+    }
+    Ok((options, block))
+}
+
+/// A process's file, of one of `PROCESS_FLAGS`.
+fn of_process(
+    process: &mut Process,
+    argument: &str,
+    name: &str,
+    value: &str,
+) -> Result<(), String> {
+    match name {
+        "--report" => {
+            let (check, path) = value.split_once('|').unwrap_or((value, ""));
+            if !value.contains('|') || path.is_empty() {
+                return Err(format!("{argument} isn't --report=<check>|<rlocation>"));
+            }
+            process.report(check, path);
+        }
+        "--listed" => process.listed.push(value.to_string()),
+        "--listed-guidelines" => process.listed_guidelines.push(value.to_string()),
+        _ => {
+            let given = if name == "--answers" {
+                &mut process.answers
+            } else {
+                &mut process.descriptor
+            };
+            if given.is_some() {
+                return Err(format!(
+                    "{argument}: {name} of {} is given already",
+                    process.pdk
+                ));
+            }
+            *given = Some(value.to_string());
+        }
+    }
+    Ok(())
+}
+
+/// An estimate of `--estimate=<name>|<pdk>,...|<answers>|<unit>`.
+fn estimate(argument: &str, value: &str) -> Result<Estimate, String> {
+    let parts: Vec<&str> = value.splitn(4, '|').collect();
+    let [name, pdks, answers, unit] = parts.as_slice() else {
+        return Err(format!(
+            "{argument} isn't --estimate=<name>|<pdk>,...|<answers>|<unit>"
+        ));
+    };
+    if name.is_empty() {
+        return Err(format!("{argument} names no estimate"));
+    }
+    Ok(Estimate {
+        name: name.to_string(),
+        pdks: listed(pdks),
+        answers: answers.to_string(),
+        unit: unit.to_string(),
+    })
+}
+
+/// The names of a comma-separated list, none of an empty one.
+fn listed(names: &str) -> Vec<String> {
+    names
+        .split(',')
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// `argv` with each `@<rlocation>` in it replaced by the arguments in that
+/// file, one a line, as ledare/arguments.py's `expanded` reads them, its
+/// lines split as `str.splitlines` splits them; `find` gives a file's path
+/// by its path in the runfiles, None where it is none. The words of a bare
+/// `@` and of a file that isn't there are the Python's.
+pub fn expanded(
+    argv: &[String],
+    find: &dyn Fn(&str) -> Option<PathBuf>,
+) -> Result<Vec<String>, String> {
+    let mut result = Vec::new();
+    for arg in argv {
+        if arg == "@" {
+            return Err("@ names no file of arguments: give its path, @<rlocation>".into());
+        }
+        let Some(rlocation) = arg.strip_prefix('@') else {
+            result.push(arg.clone());
+            continue;
+        };
+        let path = find(rlocation)
+            .filter(|path| path.exists())
+            .ok_or_else(|| format!("{rlocation} is not in the runfiles"))?;
+        let bytes = std::fs::read(&path).map_err(|error| python_os::os_error(&error, &path).1)?;
+        let text = String::from_utf8(bytes)
+            .map_err(|error| format!("{} isn't UTF-8: {error}", path.display()))?;
+        result.extend(splitlines(&text).into_iter().map(str::to_string));
+    }
+    Ok(result)
+}
+
+/// The options and the block of the program's command line, as table.py's
+/// `main` reads them before it renders: `argv` expanded (`expanded`) and
+/// parsed (`parse`), and refused without `--target`, each refusal the words
+/// that it prints, exiting 2.
+pub fn read_command(
+    argv: &[String],
+    find: &dyn Fn(&str) -> Option<PathBuf>,
+) -> Result<(Options, Block), String> {
+    let (options, block) = parse(&expanded(argv, find)?)?;
+    if options.target.is_empty() {
+        return Err("give --target".into());
+    }
+    Ok((options, block))
+}

@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_layout_edit", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
@@ -2581,6 +2582,23 @@ rendered_table_test(
     ],
     path = "ledare/tests/known_failure_test/mismatched_signoff.md",
     table = ":mismatched_signoff_table_launcher",
+)
+
+# The Rust sign-off table's inputs of the same block, read as its crate reads
+# them (ledare/signoff/table, proposals/signoff_table_in_rust.md, MR 1): its
+# file of arguments, which `_signoff_table_arguments` writes, with every
+# report, the spec's shards compiled, the answers of the table's set, the
+# descriptor, KLayout's rules and what the block lists.
+rust_test(
+    name = "mismatched_signoff_table_inputs_test",
+    size = "small",
+    srcs = ["mismatched_signoff_table_inputs_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [":mismatched_signoff_table_rust_arguments"],
+    env = {"ARGUMENTS": "$(rlocationpath :mismatched_signoff_table_rust_arguments)"},
+    deps = ["//ledare/signoff/table:signoff_table_rust"],
 )
 
 # A placed child's shortfall, which its own test checks, is the parent's

@@ -19,7 +19,7 @@ load(":block_attributes.bzl", "children_problem", "processes_of")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spec_arguments")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":users.bzl", "USERS")
 
@@ -6927,8 +6927,55 @@ def _draws_diagram(info):
         level = [child.info for found in level for child in found.children.values()]
     fail("a block's children are nested more than 100 deep")
 
+def _compiled_reports(ctx, check, reports):
+    """A spec check's reports, compiled to binary for a program that reads them.
+
+    Each shard's textproto, compiled by binary_proto's compiler of
+    `ledare.SpecReport` (`_report_compiler`, //ledare/spec:report_compiler),
+    as `binary_proto` runs it, `<label>_<check>_report_<shard>.binpb`: what
+    the sign-off table's Rust reads (proposals/signoff_table_in_rust.md, "The
+    spec's reports"), and the spec views'.
+
+    Args:
+      ctx: The rule's context, with `_report_compiler`.
+      check: The check, as the files' names say it.
+      reports: The check's shards' textprotos, in their order.
+
+    Returns:
+      The binaries, in the shards' order.
+    """
+    binaries = []
+    for index, text in enumerate(reports):
+        binary = ctx.actions.declare_file("%s_%s_report_%d.binpb" % (ctx.label.name, check, index))
+        ctx.actions.run(
+            executable = ctx.executable._report_compiler,
+            arguments = [
+                "--message=ledare.spec.spec_report_pb2.SpecReport",
+                "--source=" + text.short_path,
+                text.path,
+                binary.path,
+            ],
+            inputs = [text],
+            outputs = [binary],
+            mnemonic = "BinaryProto",
+            progress_message = "Compiling %{input}",
+        )
+        binaries.append(binary)
+    return binaries
+
+def _one_file(ctx, attribute, pdk):
+    """The one file of `attribute`'s label for `pdk`, of a string-keyed label dict."""
+    found = getattr(ctx.attr, attribute).get(pdk)
+    if not found:
+        fail("%s: %s names no file for %s" % (ctx.label, attribute, pdk))
+    files = found[DefaultInfo].files.to_list()
+    if len(files) != 1:
+        fail("%s: %s's %s is %d files, not one" % (ctx.label, attribute, pdk, len(files)))
+    return files[0]
+
 def _signoff_table_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
+    rust = ctx.attr.rust
     args = ["--block=" + info.block]
     if info.layout:
         args.append("--layout")
@@ -6942,12 +6989,36 @@ def _signoff_table_arguments_impl(ctx):
     args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
     args += estimate_figure_arguments(info.estimate_overrides, info.processes)
     args += transient_figure_arguments(info.transient_figures, info.processes)
+    if rust:
+        # Each estimate of a check's figures and each of its readers, which
+        # table.py reads of its generated listings (`_ESTIMATED`).
+        args += [
+            "--estimate=%s|%s|%s|%s" % (name, ",".join(estimate.pdks), estimate.answers, estimate.unit)
+            for name, estimate in sorted(ESTIMATES.items())
+            if estimate.fills == "signoff"
+        ]
+        args += [
+            "--estimate-reader=%s|%s" % (reader, ",".join(answers))
+            for reader, answers in sorted(ESTIMATE_READERS.items())
+        ]
     files = []
     for pdk in info.processes:
         args.append("--process=" + pdk)
+        if rust:
+            # The PDK's answers as the table's set fills them, and its
+            # descriptor, which table.py loads by the PDK's name.
+            for flag, attribute in (("--answers", "answers"), ("--descriptor", "descriptors")):
+                file = _one_file(ctx, attribute, pdk)
+                args.append("%s=%s" % (flag, _rlocationpath(ctx, file)))
+                files.append(file)
         for key, target in ctx.attr.reports.items():
             process, _, check = key.partition("|")
             if process != pdk:
+                continue
+            if rust and check in ("spec", "postlayout"):
+                found = _compiled_reports(ctx, pdk + "_" + check, target[DefaultInfo].files.to_list())
+                args += ["--report=%s|%s" % (check, _rlocationpath(ctx, file)) for file in found]
+                files += found
                 continue
             if LedareDrcInfo in target:
                 # With the directory of KLayout's report, whose rules that a
@@ -6988,16 +7059,35 @@ def _signoff_table_arguments_impl(ctx):
 # with why; then, on each of its processes, every check's report there, the
 # circuit that its layout drew and its extracted exceptions and guideline
 # declines, from its LedareBlockInfo. With the reports and extracted
-# exceptions in its runfiles.
+# exceptions in its runfiles. With `rust`, the Rust table's
+# (ledare/signoff/table, proposals/signoff_table_in_rust.md), a file of its
+# own, so that table.py's stays as it is: the same, but the spec's shards
+# compiled to binary (`_compiled_reports`), with each estimate of a check's
+# figures and each of their readers (`--estimate`, `--estimate-reader`),
+# and on each process the PDK's answers of the table's set and its
+# descriptor (`--answers`, `--descriptor`).
 _signoff_table_arguments = rule(
     implementation = _signoff_table_arguments_impl,
     attrs = {
+        # The Rust table's: each process's answers file of the table's set
+        # (`table` of ANSWERS in ledare/pdk/answers.bzl) and its compiled
+        # descriptor, by the PDK's name.
+        "answers": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "descriptors": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         # Every check's report, by "<pdk>|<check>": the checks of
         # `_TABLE_CHECKS`, `spec` (its shards) and `postlayout`; DRC's
         # with the directory of its files, as `drc_files`; and the
         # layout's circuit, as `circuit`.
         "reports": attr.string_keyed_label_dict(mandatory = True),
+        # Whether the file is the Rust table's.
+        "rust": attr.bool(default = False),
+        # binary_proto's compiler of a spec check's report.
+        "_report_compiler": attr.label(
+            default = "//ledare/spec:report_compiler",
+            executable = True,
+            cfg = "exec",
+        ),
     },
 )
 
@@ -7033,6 +7123,20 @@ def _signoff_table(name, block, processes, reports):
         testonly = True,
         block = block,
         reports = reports,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
+
+    # The Rust table's, which the crate signoff_table reads
+    # (proposals/signoff_table_in_rust.md); its binary comes with its MR 2.
+    _signoff_table_arguments(
+        name = binary + "_rust_arguments",
+        testonly = True,
+        block = block,
+        reports = reports,
+        rust = True,
+        answers = {pdk: "//ledare/pdk:%s_table_answers" % pdk for pdk in processes},
+        descriptors = {pdk: "//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in processes},
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )

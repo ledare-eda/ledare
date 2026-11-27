@@ -1,0 +1,471 @@
+//! What the table reads of each process, in table.py's order (`render`, its
+//! `lines(...)` call): what the block lists in its exceptions files
+//! (`listing.listed`); the PDK's descriptor and its answers, which table.py
+//! loads and fills itself (`pdk_lib.load`, `answers_of`) and the Rust table
+//! reads of the build's files, the answers of the table's set
+//! (proposals/signoff_table_in_rust.md, "The answers: a set of the table's
+//! own"); every check's report, the spec's shards and the circuit, and the
+//! rules that a KLayout deck checked (`read`); then what the block takes
+//! of Ledare's estimates there (`Listed`). The first refusal, in that order,
+//! is the one that table.py raised, in its words, but where it let an error
+//! through (a report that doesn't decode, KLayout's report that doesn't
+//! parse), whose words here say the same as the Python's traceback, and the
+//! Rust table's own files.
+//!
+//! A file is named by its path in the runfiles, which `find` locates, as
+//! table.py's `_located` does: an absolute path as it is; another where the
+//! runfiles have it, else as it is, from the working directory.
+
+use std::collections::{BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
+
+use buffa::{DecodeOptions, Message};
+use circuit_rust_proto::ledare::Package;
+use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
+use drc_report_rust_proto::ledare::DrcReport;
+use electromigration_report_rust_proto::ledare::ElectromigrationReport;
+use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
+use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
+use listing::{Dict, Entry, Failure, Taken, TransientFigure, Unread};
+use lvs_report_rust_proto::ledare::LvsReport;
+use matching_report_rust_proto::ledare::MatchingReport;
+use pdk_rust_proto::ledare::Pdk;
+use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
+use report_rust_proto::ledare::SignoffReport;
+use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
+use signoff_answers_rust_proto::ledare::SignoffAnswers;
+use signoff_rust_proto::ledare::Signoff;
+use spec_report_rust_proto::ledare::SpecReport;
+use symmetry_report_rust_proto::ledare::SymmetryReport;
+use voltages_report_rust_proto::ledare::VoltagesReport;
+
+use crate::arguments::{Block, Process};
+use crate::klayout::read_categories;
+use crate::spec_listing::unsimulated;
+
+#[cfg(test)]
+#[path = "inputs_tests.rs"]
+mod tests;
+
+/// A file's path by its path in the runfiles, None where they have none.
+pub type Find<'a> = dyn Fn(&str) -> Option<PathBuf> + 'a;
+
+/// The runfiles' locator of the program's files: a path by its path in the
+/// runfiles, where it is there.
+pub fn runfiles() -> impl Fn(&str) -> Option<PathBuf> {
+    let files = runfiles::Runfiles::create().ok();
+    move |rlocation: &str| {
+        files
+            .as_ref()?
+            .rlocation(rlocation)
+            .filter(|path| path.exists())
+    }
+}
+
+/// The file at `rlocation`, as table.py's `_located` takes it: an absolute
+/// path as it is; another where `find` finds it, else as it is.
+pub fn located(rlocation: &str, find: &Find<'_>) -> PathBuf {
+    let path = Path::new(rlocation);
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    find(rlocation).unwrap_or_else(|| path.to_path_buf())
+}
+
+/// What a block lists and takes on a process (`Listed`): its entries and
+/// opt-outs, by check, of its extracted `CheckExceptions`; the checks whose
+/// listed shortfall marks it unfinished; its `--unsimulated` lines, whole;
+/// why it declines or overrides each of Ledare's estimates that it does,
+/// by the estimate's name; what it takes of the estimates of a check's
+/// figures there; its own figures for its classes' transients there, by
+/// class; and whether it, or a block that it places, draws from a stick
+/// diagram.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Listed {
+    pub unfinishing: BTreeSet<String>,
+    pub unsimulated: Vec<String>,
+    pub estimates: Dict<Vec<u8>>,
+    pub taken: Taken,
+    pub transient_figures: Dict<TransientFigure>,
+    pub diagram: bool,
+    pub listed_entries: Dict<Dict<Entry>>,
+    pub listed_unchecked: Dict<String>,
+}
+
+impl Listed {
+    /// The block's entries of `check`, by item, none where it lists none.
+    pub fn entries(&self, check: &str) -> Dict<Entry> {
+        self.listed_entries
+            .get(check.as_bytes())
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Why the block's `unchecked` says that `check` has nothing to read;
+    /// "" where it doesn't name it.
+    pub fn why_unchecked(&self, check: &str) -> &str {
+        self.listed_unchecked
+            .get(check.as_bytes())
+            .map_or("", String::as_str)
+    }
+
+    /// What the block's spec checks leave out, by kind, with why
+    /// (`left_out`), or the refusal of its `--unsimulated` lines, where the
+    /// line that reads it reads it.
+    pub fn left_out(&self) -> Result<Vec<(String, String)>, String> {
+        unsimulated(&self.unsimulated)
+    }
+}
+
+/// A process's reports (`Reports`), each as its check's action wrote it;
+/// None, or none, of a check that the block doesn't have.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reports {
+    pub drc: Option<DrcReport>,
+    /// Every rule that a deck of DRC's action checked, of KLayout's report
+    /// in the action's files (`drc_files`), by which DRC's verdict tells a
+    /// listed rule that no longer fails from one that names none.
+    pub drc_rules: Vec<String>,
+    pub lvs: Option<LvsReport>,
+    pub signoff: Option<SignoffReport>,
+    pub matching: Option<MatchingReport>,
+    pub symmetry: Option<SymmetryReport>,
+    pub electromigration: Option<ElectromigrationReport>,
+    pub voltages: Option<VoltagesReport>,
+    pub resistor_currents: Option<ResistorCurrentsReport>,
+    pub preferred_resistor_currents: Option<ResistorCurrentsReport>,
+    pub high_voltage_wells: Option<HighVoltageWellsReport>,
+    pub poly_currents: Option<PolyCurrentsReport>,
+    pub narrow_poly: Option<PolyCurrentsReport>,
+    pub hot_carriers: Option<HotCarriersReport>,
+    pub diode_bias: Option<DiodeBiasReport>,
+    /// The spec's reports before and after layout, a shard each, in their
+    /// order, as the build compiled them to binary.
+    pub spec: Vec<SpecReport>,
+    pub postlayout: Vec<SpecReport>,
+    /// The circuit that the layout's action drew, by which the guidelines
+    /// that a spec's limit holds tell which blocks they are of.
+    pub circuit: Option<Package>,
+}
+
+/// What the table reads of one process.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProcessInputs {
+    pub pdk: String,
+    /// The PDK's descriptor.
+    pub descriptor: Pdk,
+    /// Its whole catalogue, filled from every estimate of a check's figures
+    /// as no block takes one (table.py's `answers_of`), and the catalogue's
+    /// bytes, which the crate `catalogue` reads its hazards of.
+    pub answers: Signoff,
+    pub answers_bytes: Vec<u8>,
+    pub reports: Reports,
+    pub listed: Listed,
+}
+
+/// `bytes` decoded as a `T`, as Python's protobuf reads them: within
+/// protobuf's 2 GiB, without buffa's budget of the memory that repeated
+/// fields expand into, which a report of every net can pass.
+fn decoded<T: Message>(bytes: &[u8]) -> Result<T, buffa::DecodeError> {
+    DecodeOptions::new()
+        .with_element_memory_limit(usize::MAX)
+        .decode_from_slice(bytes)
+}
+
+/// The bytes of the file at `path`, or the words of Python's OSError.
+fn bytes_of(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| python_os::os_error(&error, path).1)
+}
+
+/// The report of `name` at `rlocations`, one, as its action wrote it,
+/// binary; None for none (`_binary`). Refuses one that names no cell, as
+/// the tests do.
+fn binary<T: Message>(
+    name: &str,
+    rlocations: &[String],
+    cell: impl Fn(&T) -> &str,
+    find: &Find<'_>,
+) -> Result<Option<T>, String> {
+    let Some(rlocation) = rlocations.first() else {
+        return Ok(None);
+    };
+    if rlocations.len() != 1 {
+        return Err(format!(
+            "{} reports where a check writes one",
+            rlocations.len()
+        ));
+    }
+    let report: T = decoded(&bytes_of(&located(rlocation, find))?)
+        .map_err(|error| format!("{rlocation} is no {name}: {error}"))?;
+    if cell(&report).is_empty() {
+        return Err(format!("{rlocation} is no {name}: it names no cell"));
+    }
+    Ok(Some(report))
+}
+
+/// The spec's reports of `check`, each shard's binary, in their order.
+fn spec_reports(
+    process: &Process,
+    check: &str,
+    find: &Find<'_>,
+) -> Result<Vec<SpecReport>, String> {
+    process
+        .reports(check)
+        .iter()
+        .map(|rlocation| {
+            let path = located(rlocation, find);
+            reports::decoded(&bytes_of(&path)?)
+                .map_err(|error| format!("{}: {error}", path.display()))
+        })
+        .collect()
+}
+
+/// The circuit at `rlocations`, one, as the layout's action wrote it,
+/// binary; None for none (`_package`). Refuses one that names no top
+/// module.
+fn package(rlocations: &[String], find: &Find<'_>) -> Result<Option<Package>, String> {
+    let Some(rlocation) = rlocations.first() else {
+        return Ok(None);
+    };
+    if rlocations.len() != 1 {
+        return Err(format!(
+            "{} circuits where a layout writes one",
+            rlocations.len()
+        ));
+    }
+    let package: Package = decoded(&bytes_of(&located(rlocation, find))?)
+        .map_err(|error| format!("{rlocation} is no Package: {error}"))?;
+    if package.top.is_empty() {
+        return Err(format!("{rlocation} is no Package: it names no top module"));
+    }
+    Ok(Some(package))
+}
+
+/// The reports that `process` names (`read`), in table.py's order: DRC's,
+/// the rules of each KLayout report in DRC's files that is there, LVS's,
+/// the sign-off checks', matching's, symmetry's, electromigration's, the
+/// voltages', the resistor currents' and their guideline's, the poly
+/// currents' and narrow poly's, the hot carriers', the diode bias's, the
+/// high-voltage wells', the spec's before and after layout, and the
+/// circuit.
+pub fn read(process: &Process, find: &Find<'_>) -> Result<Reports, String> {
+    let paths = |check: &str| process.reports(check);
+    let lyrdbs: Vec<PathBuf> = paths("drc_files")
+        .iter()
+        .map(|rlocation| located(rlocation, find).join("drc.lyrdb"))
+        .collect();
+    let drc = binary::<DrcReport>("DrcReport", paths("drc"), |r| &r.cell, find)?;
+    let mut drc_rules = Vec::new();
+    for lyrdb in lyrdbs.iter().filter(|path| path.exists()) {
+        drc_rules.extend(read_categories(lyrdb)?);
+    }
+    Ok(Reports {
+        drc,
+        drc_rules,
+        lvs: binary("LvsReport", paths("lvs"), |r: &LvsReport| &r.cell, find)?,
+        signoff: binary(
+            "SignoffReport",
+            paths("signoff"),
+            |r: &SignoffReport| &r.cell,
+            find,
+        )?,
+        matching: binary(
+            "MatchingReport",
+            paths("matching"),
+            |r: &MatchingReport| &r.cell,
+            find,
+        )?,
+        symmetry: binary(
+            "SymmetryReport",
+            paths("symmetry"),
+            |r: &SymmetryReport| &r.cell,
+            find,
+        )?,
+        electromigration: binary(
+            "ElectromigrationReport",
+            paths("electromigration"),
+            |r: &ElectromigrationReport| &r.cell,
+            find,
+        )?,
+        voltages: binary(
+            "VoltagesReport",
+            paths("voltages"),
+            |r: &VoltagesReport| &r.cell,
+            find,
+        )?,
+        resistor_currents: binary(
+            "ResistorCurrentsReport",
+            paths("resistor_currents"),
+            |r: &ResistorCurrentsReport| &r.cell,
+            find,
+        )?,
+        preferred_resistor_currents: binary(
+            "ResistorCurrentsReport",
+            paths("preferred_resistor_currents"),
+            |r: &ResistorCurrentsReport| &r.cell,
+            find,
+        )?,
+        poly_currents: binary(
+            "PolyCurrentsReport",
+            paths("poly_currents"),
+            |r: &PolyCurrentsReport| &r.cell,
+            find,
+        )?,
+        narrow_poly: binary(
+            "PolyCurrentsReport",
+            paths("narrow_poly"),
+            |r: &PolyCurrentsReport| &r.cell,
+            find,
+        )?,
+        hot_carriers: binary(
+            "HotCarriersReport",
+            paths("hot_carriers"),
+            |r: &HotCarriersReport| &r.cell,
+            find,
+        )?,
+        diode_bias: binary(
+            "DiodeBiasReport",
+            paths("diode_bias"),
+            |r: &DiodeBiasReport| &r.cell,
+            find,
+        )?,
+        high_voltage_wells: binary(
+            "HighVoltageWellsReport",
+            paths("high_voltage_wells"),
+            |r: &HighVoltageWellsReport| &r.cell,
+            find,
+        )?,
+        spec: spec_reports(process, "spec", find)?,
+        postlayout: spec_reports(process, "postlayout", find)?,
+        circuit: package(paths("circuit"), find)?,
+    })
+}
+
+/// A listing's refusal in the words that listing.py raised.
+fn failure_words(failure: Failure<String>) -> String {
+    match failure {
+        Failure::Value(words)
+        | Failure::Unreadable { words, .. }
+        | Failure::Corrupt { words, .. } => String::from_utf8_lossy(&words).into_owned(),
+        Failure::Raised(words) => words,
+    }
+}
+
+/// What the block lists on `process`, by check, and why it opts out of
+/// each check that it does (`listing.listed`, `locate=_located`).
+fn listed(
+    block: &Block,
+    process: &Process,
+    find: &Find<'_>,
+) -> Result<(Dict<Dict<Entry>>, Dict<String>), String> {
+    if process.listed.is_empty() {
+        return Ok((Dict::new(), Dict::new()));
+    }
+    if block.checks.is_empty() {
+        return Err("--listed requires --check=<check> to declare valid check keys".into());
+    }
+    let arguments: Vec<&[u8]> = process.listed.iter().map(|a| a.as_bytes()).collect();
+    let checks: Vec<&str> = block.checks.iter().map(String::as_str).collect();
+    let mut reader = |rlocation: &[u8]| {
+        let path = located(&String::from_utf8_lossy(rlocation), find);
+        let words = path.to_string_lossy().into_owned().into_bytes();
+        std::fs::read(&path)
+            .map(|bytes| (words, bytes))
+            .map_err(|error| Unread {
+                cause: String::new(),
+                words: Some(python_os::os_error(&error, &path).1.into_bytes()),
+            })
+    };
+    listing::listed(&arguments, &checks, &mut reader).map_err(failure_words)
+}
+
+/// The Rust table's file of `process` given by `flag`, by its path.
+fn given<'a>(
+    process: &'a Process,
+    file: &'a Option<String>,
+    flag: &str,
+) -> Result<&'a str, String> {
+    file.as_deref().ok_or_else(|| {
+        format!(
+            "--process={} has no {flag}: the Rust table's file of arguments gives it",
+            process.pdk
+        )
+    })
+}
+
+/// What the table reads of `process` (`render`'s loop, up to its lines):
+/// what the block lists there, the PDK's descriptor and answers, every
+/// report, and what the block takes of Ledare's estimates, refused in that
+/// order.
+pub fn read_process(
+    block: &Block,
+    process: &Process,
+    find: &Find<'_>,
+) -> Result<ProcessInputs, String> {
+    let words = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+    let (listed_entries, listed_unchecked) = listed(block, process, find)?;
+
+    let rlocation = given(process, &process.descriptor, "--descriptor")?;
+    let descriptor: Pdk = decoded(&bytes_of(&located(rlocation, find))?)
+        .map_err(|error| format!("{rlocation} is no Pdk: {error}"))?;
+    if descriptor.name != process.pdk {
+        return Err(format!(
+            "{rlocation} is {}'s descriptor, not {}'s",
+            descriptor.name, process.pdk
+        ));
+    }
+    let rlocation = given(process, &process.answers, "--answers")?;
+    let filled: SignoffAnswers = decoded(&bytes_of(&located(rlocation, find))?)
+        .map_err(|error| format!("{rlocation} is no SignoffAnswers: {error}"))?;
+    let answers: Signoff = filled.answers.as_option().cloned().unwrap_or_default();
+    let answers_bytes = answers.encode_to_vec();
+
+    let reports = read(process, find)?;
+
+    let declined: Vec<&[u8]> = block.declined.iter().map(|a| a.as_bytes()).collect();
+    let overridden: Vec<&[u8]> = block.overridden.iter().map(|a| a.as_bytes()).collect();
+    let figures: Vec<&[u8]> = block.figures.iter().map(|a| a.as_bytes()).collect();
+    let transients: Vec<&[u8]> = block
+        .transient_figures
+        .iter()
+        .map(|a| a.as_bytes())
+        .collect();
+    let pdk = process.pdk.as_bytes();
+    let mut estimates = listing::declined(&declined).map_err(words)?;
+    if let Some(given) = listing::overridden(&overridden).map_err(words)?.get(pdk) {
+        for (name, why) in &given.items {
+            estimates.set(name, why.clone());
+        }
+    }
+    let names: HashSet<Vec<u8>> = block
+        .read()
+        .into_iter()
+        .filter(|estimate| estimate.pdks.contains(&process.pdk))
+        .map(|estimate| estimate.name.as_bytes().to_vec())
+        .collect();
+    let taken = listing::taken(&declined, &overridden, &figures, pdk)
+        .map_err(words)?
+        .of(&names);
+    let transient_figures = listing::transient_figures(&transients)
+        .map_err(words)?
+        .get(pdk)
+        .cloned()
+        .unwrap_or_default();
+    Ok(ProcessInputs {
+        pdk: process.pdk.clone(),
+        descriptor,
+        answers,
+        answers_bytes,
+        reports,
+        listed: Listed {
+            unfinishing: block.unfinishing.clone(),
+            unsimulated: block.unsimulated.clone(),
+            estimates,
+            taken,
+            transient_figures,
+            diagram: block.diagram,
+            listed_entries,
+            listed_unchecked,
+        },
+    })
+}

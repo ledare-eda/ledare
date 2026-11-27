@@ -54,6 +54,21 @@ _SETS: dict[str, tuple[bool, _Listing, bool]] = {
     "voltages": (False, VOLTAGES, False),
     "pool": (False, {}, True),
     "electromigration": (False, ELECTROMIGRATION, True),
+    # The sign-off table's: every reader's, as table.py's `answers_of` fills
+    # the catalogue from its `_ESTIMATED`.
+    "table": (
+        True,
+        {
+            **ELECTROMIGRATION,
+            **HOT_CARRIERS,
+            **MATCHING,
+            **NARROW_POLY,
+            **POLY_CURRENTS,
+            **SIGNOFF,
+            **VOLTAGES,
+        },
+        False,
+    ),
 }
 
 

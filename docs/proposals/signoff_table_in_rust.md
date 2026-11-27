@@ -1,0 +1,1308 @@
+# Proposal: the sign-off table in Rust
+
+Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MR 1, the proto
+and the inputs, built.
+
+The owner decided on 2026-11-26 to port the sign-off table to Rust now, ahead of
+a sign-off view under `ledare/view`, a sibling of the spec view (the unmerged
+branch `origin/t3/bench-view`, `ledare/view/spec`), with this requirement:
+
+> the table and data that this view program reads is protobuf, with no major
+> complex logic in the view program; the protobuf signoff data should (be made
+> to) have what this needs.
+
+So the end state is:
+
+1. A Rust crate, `signoff_table` in `ledare/signoff/table`, composes for one
+   process of a block the table's lines as one protobuf message (`ProcessTable`,
+   [The data's proto](#3-the-datas-proto)): each line's words as the markdown
+   has them today, beside the structure they were composed from, and every item
+   of the check, with what a layout view can show it by.
+2. A Rust binary renders the markdown from those messages, byte-identical to
+   `table.py`'s for every block, variant and fixture.
+3. `_signoff_table` in ledare/ledare.bzl runs the Rust binary; table.py and
+   table_test.py are deleted.
+4. Later, not part of this port: the view's Rust program reads the same messages
+   and only draws.
+
+Each claim below says how it is known: **(read)** from the code at `8c5643d32`,
+**(ran)** from a command run in this worktree, or **(inferred)**.
+
+## Decided
+
+1. **Additions only until the last MR.** Each MR adds line families to the crate
+   while table.py stays untouched and in use. A test of each table holds the
+   Rust binary's markdown to table.py's ([The gate](#5-the-gate)). The last MR
+   switches the macro and deletes the Python. The table is a binary that no
+   action depends on, so nothing forces a state where Python calls Rust, and
+   these MRs stay out of the Python that the layout_in_rust thread is changing.
+   The layout_in_rust thread confirmed this shape on 2026-11-27.
+2. **The table links the judging crates as libraries.** It isn't an action, so
+   "No action's program contains a test's judging code" (verification.md)
+   doesn't apply to it. Decided 18's "modes for the table" drop out, and the
+   judges' programs need no structured mode for it (layout_in_rust thread,
+   2026-11-27).
+3. **Words and structure side by side.** Each line keeps its words as they were
+   composed, beside the structure they were composed from. So the markdown can't
+   change, and the view needs no parsing. Each composing function builds a
+   sentence and its structure in one call, so the two can't drift; a test
+   re-renders the kinds of sentence whose words follow from their structure and
+   compares them with the stored words on every table
+   ([Words from structure](#words-from-structure)).
+4. **What the layout_in_rust thread ports, this port doesn't.** The rest of 16i,
+   in that thread's order: (a) 16g MR 4, the poly checks' measuring and program;
+   (b) the electromigration judge, signoff/electromigration/report.py; (c)
+   signoff/poly_currents/poly_currents_reading.py; (d) report_files.py. The
+   electromigration, poly current and narrow poly lines wait for (b) and (c) and
+   come last. The table needs nothing of report_files.py (read: table.py doesn't
+   import it; its `_binary`, table.py:4129, is its own).
+5. **ledare/pdk stays Python.** check_estimates.py, estimates.py, pdk.py and
+   signoff.py get no Rust form. The table reads what the build writes from them:
+   an answers file of its own set, the estimates' listing as arguments, and the
+   compiled descriptor ([Dependencies](#2-dependencies)).
+6. **The table's text in layout_in_rust.md is ours.** This commit edits Decided
+   18, 16i's entry and its 16i-15, "What stays Python", "Decisions to revise"
+   and the "Not chosen" entries that name the table, each pointing here; the
+   first MR carries them. 16i's entry also states what this port needs of that
+   thread's coming judges, the electromigration judge's crate and the poly
+   currents reading's: that each leaves its marks on a `&mut` report, or gives a
+   plain function that does, beside what its binding needs, with a test in its
+   package (agreed by that thread on 2026-11-27).
+7. **The data's figures are doubles with their reports' units, not
+   `ledare.Quantity`**, by the units decision's own scope, which MR 1 read
+   whole. decisions.md says "Every figure that a spec compares or a block is
+   given is a `ledare.Quantity` ... A new proto field of a figure, anywhere in
+   Ledare, is one", and its full entries are in decisions/specs.md, "Quantities
+   and units". The proposal that made the decision, proposals/done/units.md,
+   keeps reports' records out of it: "A report's measurement keeps its value,
+   its limit and its margins as doubles, of the one unit that the record states
+   beside them" ("The registry", its first paragraph), and its reasons are the
+   figures that specs compare and blocks are given, whose units nothing checked.
+   This data's figures are a report's records copied for a reader to see, which
+   no spec compares, no block is given and no loader reads, and their units are
+   the reports' own words, some of which are no unit of the registry ("mA per
+   µm", "times the least", "nA a square"). Every sign-off report proto since the
+   decision of 2026-11-18 keeps doubles so too: diode_bias_report.proto
+   (2026-11-18), readings.proto, symmetry_readings.proto and channels_part.proto
+   (2026-11-26), and poly_currents_report.proto's `judged_ma_per_um`
+   (2026-11-26). If the repo owner reads the decision as covering them, they
+   become `ledare.Quantity` of dimension `"any"` before MR 2 fills any of them,
+   which costs nothing now.
+8. **The spec's shards reach Rust in binary, compiled by
+   `//ledare/spec:report_compiler`, binary_proto's compiler of
+   `ledare.SpecReport`, in actions that `_compiled_reports` in ledare.bzl
+   writes**, the compiler and the action's code those of the spec view's branch,
+   `origin/t3/bench-view`, so that the views and the table share them
+   ([The spec's reports](#the-specs-reports)).
+
+## Where the code stands
+
+Measured at `8c5643d32` (ran: `scratch/signoff_table_plan/sizes.py`, an `ast`
+count; code lines exclude blank, comment and docstring lines):
+
+| File | Lines | Code lines | Definitions or cases |
+| -- | -: | -: | -: |
+| ledare/signoff/table.py | 4,332 | 3,279 | 127 top-level definitions |
+| ledare/signoff/table_test.py | 5,347 | 4,677 | 134 test cases in 13 classes |
+
+**Tables.** Main has 146 sign-off tables, not the 52 and 223 that the brief
+gives: 31 under `//blocks`, 113 under `//ledare` and 2 under `//framework_tests`
+(ran: `bazel query 'attr(tags, "ledare_table", //...)'`, 146
+`*_signoff_table_launcher` targets of 287 table launchers). verification.md's
+"52 sign-off tables" (line 5279) is an older count.
+
+**The table's own cost.** The Python table renders the inverter's, 92 rows on
+two PDKs, in 0.13 s warm, over five runs, and 6.3 s on the first, cold run (ran:
+`bazel run --script_path` of `//blocks/inverter:inverter_signoff_table`, every
+report a disk-cache hit, then the script timed).
+
+**Its fixtures' tests.** 17 `rendered_table_test`s, in ledare/tables and
+ledare/tests' variant_test, estimates_test, scheduling_test,
+transient_figures_test and known_failure_test, run the table's launcher and hold
+some of its lines (read: `git grep rendered_table_test(`). They run whichever
+binary the launcher names, so they hold the Rust one after the switch unchanged.
+
+## 1. Inventory
+
+Every top-level definition of table.py, grouped into families of lines and
+shared helpers (read; sizes ran). "Reads" names the inputs; "BUILD" means the
+block's LedareBlockInfo, as `_signoff_table_arguments` (ledare.bzl:6928) writes
+it into the arguments file.
+
+### Frame
+
+| Definitions | Lines / code | Reads |
+| -- | -: | -- |
+| `parse` (254), `Process`, `Block`, `Options`, `main` (4314) | 122 / 107 | the arguments file (`arguments.expanded`): `--block`, `--layout`, `--spec`, `--diagram`, `--check`, `--unfinishing` (from `CHECKS`), `--unsimulated`, `--declined-estimate`, `--estimate-override`, `--estimate-figure`, `--transient-figure` (BUILD), `--process`, `--report`, `--listed`, `--listed-guidelines` |
+| `Listed` (328) | 43 / 20 | the extracted `CheckExceptions` (`listing.listed`) and the BUILD's estimates and transient figures (`listing.taken`, `listing.transient_figures`, `spec_reading.unsimulated`) |
+| `Reports`, `read` (4143), `_binary`, `_package`, `_located`, `_Report` | 116 / 98 | every binary report, the circuit (`Package`), the spec's shards (text format, `spec_reading.read`), KLayout's `drc.lyrdb` (`klayout_report.read_klayout_categories`) |
+| `answers_of` (4223), `_ESTIMATED` | 15 / 12 | the PDK's descriptor and sign-off file, filled from every estimate of a check's figures (`check_estimates.filled`) |
+| `render` (4231), `_rated`, `_cell`, `_INTRO`, `_ESTIMATES_INTRO`, `_OWN_TRANSIENTS_INTRO` | 137 / 128 | the lines; the intro's two optional sentences by `_rests` and `_OWN_TRANSIENTS` in any line's resting |
+| `lines` (3447), `_MATCHING`, `_POSTLAYOUT` | 262 / 249 | assembles every family in order, maps guideline hazards' purposes (an inline dict, 3532), drops Unlisted lines, turns a guideline's Not OK into Not followed; reads the descriptor itself (`pdk_lib.load`, 3654) for G13's and the rows' figures |
+
+### Shared words and rating
+
+| Definitions | Lines / code | What |
+| -- | -: | -- |
+| `ratio` (475), `_worst` (579), `Worst`, `_at_worst`, `_named`, `_natural`, `_AT_FIGURE` | 85 / 56 | two significant figures; the worst ratio and every item at it, over first, in natural order; "which meets it within the tolerance ..." |
+| `_and`, `_code`, `_join`, `_fails`, `_failing`, `_qualified`, `_unit`, `_title`, `_TITLES`, `_purposes` | 53 / 41 | words |
+| `_accepts` (638), `_listing`, `_bound`, `_unfinished` | 65 / 51 | what the block accepts, by reason and bound; "Listing it marks the block unfinished" (reads `answers_reading.COUNTED`) |
+| `_opted_out`, `_absent`, `_hooks`, `_refusals`, `_WELL` | 43 / 25 | opt-outs, nothing at risk, the DC states and activities read, the spec's refusals |
+| `heading` (4043), `_rests`, `_AGAINST`, `_OWN_TRANSIENTS`, the rating constants, `Line` | 84 / 61 | each part's counts, "15 OK (2 against Ledare's estimates), 2 Not OK" |
+| `_estimate`, `_taken` (1567), `_against`, `_rests_on`, `_meeting`, `_declined`, `_given` | 93 / 64 | what a line rests on of Ledare's estimates, and what the block takes of them: reads each report's `estimated` and the BUILD's declines, overrides and figures, scoped by each reader's listing (`*_estimates_listing.ESTIMATES`) |
+
+### Families of lines
+
+| Family | Definitions | Lines / code | Reads |
+| -- | -- | -: | -- |
+| DRC, deck hazards, LVS | `drc_verdict` (789), `_rules_result`, `drc_line`, `deck_line`, `lvs_line`, `left_out`, `_deck`, `_TOOLS` | 124 / 100 | DrcReport, KLayout's categories, the answers' `left_out.drc` and each deck hazard's `DeckRules`, source and guideline; listing for `drc` and each decked hazard; LvsReport |
+| Matching | `matching_line` (991), `_matching_basis_lines`, `_waived`, `matching_left_out`, `_NO_UNRELATED` | 280 / 233 | MatchingReport; the answers' `left_out.matching`, `matching.sizes`, `matching.guideline_rules`; listing `matching`; the BUILD's estimates of the matching reader |
+| Symmetry, drops, gaps | `symmetry_lines` (1223), `_symmetry_line`, `_drops_line`, `_drops`, `_units_rest`, `gaps_alike_line` (1247) | 186 / 157 | SymmetryReport; listing `symmetry`, `drops` and `drops` unchecked; SignoffReport's `stated_gaps_alike` |
+| Electromigration | `electromigration_line` (1402) | 154 / 132 | ElectromigrationReport; the answers' `electromigration` source and guideline; listing and opt-out; the BUILD's estimates of the electromigration reader, with each estimate's unit |
+| Sign-off report hazards | `signoff_line` (1680), `_stated`, `_stated_enclosures`, `_NONE_HELD` | 150 / 114 | SignoffReport's findings, errors, checked, estimated, stated and stated_matched_cuts by hazard; the hazard's answer's source and guideline; listing; `--diagram`; the BUILD's estimates of the signoff reader, scoped to the hazard |
+| Voltages | `voltages_lines` (1923), `_voltages_line` (2129), `_own_transients`, `_voltage_part`, `_voltage_inventory`, `_VOLTAGE_PARTS` | 527 / 469 | VoltagesReport; the circuit (inventory); listing and opt-out; the BUILD's estimates of the voltages reader and transient figures |
+| Resistor currents and their guideline | `resistor_currents_line` (2371) | 69 / 60 | ResistorCurrentsReport (two reports); listing and opt-out |
+| Poly currents and narrow poly | `poly_currents_line` (2442) | 141 / 123 | PolyCurrentsReport (two); listing; the BUILD's estimates of the poly_currents and narrow_poly readers |
+| Hot carriers | `hot_carriers_line` (2585), `_aging_critical` | 118 / 97 | HotCarriersReport; listing; the hot_carriers reader's estimates |
+| Diode bias | `diode_bias_line` (2686) | 80 / 70 | DiodeBiasReport; listing; the voltages reader's estimates |
+| High-voltage wells | `high_voltage_wells_line` (2789) | 52 / 49 | HighVoltageWellsReport; listing |
+| Unanswered hazards | `_unanswered_line` (3065) | 27 / 21 | the answer's unchecked reason; listing; the hazard's own line, where it fails |
+| Spec | `spec_line` (2843), `_resting`, `_chosen`, `_stressed` | 214 / 160 | the spec's shards before and after layout (merged, summarized); listing `postlayout`; `--unsimulated`; the BUILD's reasons for declined and overridden estimates |
+| Spec-held guidelines | `spec_held_lines` (3393), `_resistor_size_line`, `_supply_wiring_line`, `_holding`, `_incomplete`, `_short`, `_held_by`, `_holds`, `_resistors`, `_supplies`, `_BEFORE`, `_AFTER` | 329 / 261 | the answers' `spec_held_guidelines`; the circuit; the descriptor's `simulation.mismatch_cells`; the spec's shards |
+| G13 and the rows | `_g13_line` (3744), `_rows_line` (3810), `_G13`, `_ROWS` | 124 / 111 | SignoffReport's `g13_lines` and `stated_least_rows`; the descriptor's `layout.relaxed_*_percent` and sources; guideline declines (`G13`) |
+| Package guidelines | `_package_guidelines` (3847) | 154 / 142 | DrcReport's `guidelines` (the DRC package's `Rule`s with places), the answers' `package_guidelines`, SignoffReport (statements, end-pad blockers), the extracted `GuidelineDeclines`; and in `lines`, the matched cuts' intent scope (`guidelines.scope`, 3617) |
+
+Sum of code lines: 3,211 in definitions, the rest imports and the module
+docstring.
+
+## 2. Dependencies
+
+Each module that table.py imports, what it uses of it (read: `grep` of
+`<module>.<name>` in table.py), and what Rust on main gives (read: each crate's
+`pub` items). "Binding" means the module is a Python wrapper over a crate;
+"apply" means the crate returns marks or events that the Python replays on its
+own message, which a Rust caller must apply itself (the layout_in_rust thread's
+note): a small function in that crate, added in this port's MR with a test in
+the crate's package. An edit of a judging crate reruns every test that links it:
+its binding's tests and each block's test of its check.
+
+| Module | Used | Rust on main | Missing for the table |
+| -- | -- | -- | -- |
+| `ledare.listing` | `listed`, `declined`, `overridden`, `taken`, `transient_figures`, `Entry`, `Taken.of`, `TransientFigure` | crate `listing` (ledare/listing.rs:290 `listed`, 435, 457, 498, 563 `taken`, `Taken::of`, 662 `transient_figures`, `Dict` keeps insertion order); binding | nothing |
+| `ledare.arguments` | `expanded` | none | port: ~20 lines, with `python_format::splitlines` |
+| `ledare.tables.table_file` | `write` | none | port: ~10 lines |
+| `answers_reading` | `drc_problems`, `drc_findings`, `DrcFinding`, `DRC`, `COUNTED`, `as_taken`, `falls_short`, `signoff_problems` | crate `answers_reading` (answers_reading.rs:194, 213, 485, 553, 720); binding | apply: `as_taken` returns `AsTaken` (changes and kept findings, 707), which the table must apply to its copy of the report |
+| `catalogue` | `hazards`, `decked`, `WHOLE` | crate `catalogue` (catalogue.rs:71 `read`, 101, 165, 62), on the catalogue's bytes as a `DynamicMessage` | nothing |
+| `pool_reading` | `opt_out_verdict` | crate `pool_reading` (pool_reading.rs:233), `first_upper` (319) | nothing |
+| `reading` | `symmetry_listing_of`, `parasitic_problems`, `rule_problems`, `drops_problems`, `SYMMETRY`, `DROPS` | crate `layout_reading` (layout_reading.rs:102, 163, 251, 447; 31, 32) | nothing (the table reads none of its marks) |
+| `matching_reading` | `as_taken`, `mark_known`, `rules_of`, `problems`, `CHECK` | crate `matching_reading` (266, 132, 70, 581) | apply: `as_taken`'s `Taking`s and `mark_known`'s marks |
+| `matching_rules.three_digits` | one call | crate `matching_rules::three_digits` (261) | nothing |
+| `mirror_rules.DROPS` | a constant | `layout_reading::DROPS` (36) | nothing; mirror_rules.py stays, its API untouched (16j MR 7 is asked to leave it) |
+| `voltages_reading` | `hold`, `judged`, `known_issues`, `coverage`, `figure_of`, `given_figure`, `cause`, `node_entry`, `percent`, `CHECK`, `READS`, `SUBJECT`, `KINDS` | crate `voltages_reading` (`hold` 547, `figure_of` 147, `given_figure` 188, `cause` 202; voltages_words.rs `percent` 169, `judged` 262, `node_entry` 296, `coverage` 329, `known_issues` 480) | `hold` mutates a copy and returns its events, dropping the copy: return the copy too; apply `known_issues`' marks; `KINDS` (two entries) is Python's alone: copy it into the crate |
+| `resistor_currents_reading` | `judge`, `KINDS`, `PREFERRED`, `CHECK` | crate (`judge` 204 on `&Report`, `kind` 55) | apply: `judge` returns `Marks` |
+| `high_voltage_wells_reading` | `judge`, `CHECK` | crate (`judge` 157 on `&Report`) | apply: `Marks` |
+| `hot_carriers_reading` | `judge`, `as_taken`, `findings`, `applied`, `CURRENT_FIELD`, `CHECK` | crate (`judge` 600 on `&mut Report`, which it marks as it records events; `findings` 178; `applied` 751) | verify that the marked `&mut Report` equals the Python's replay; likely nothing |
+| `diode_bias_reading` | `judge`, `as_taken`, `CHECK` | crate (`judge` 227 on `&mut Report` returning `Marks`, `as_taken` 126) | verify what the `&mut` call leaves; apply the rest |
+| `guidelines` | `grouped`, `places`, `stated_width_why`, `stated_pad_why`, `stated_fill_why`, `measured_pad_blocker`, `listed_declines`, `scope` | crate `guidelines` (156, 183, 219, 489, 521, 504, `declines` 615, `scope` 667) | `listed_declines`' file reading (~20 lines) |
+| `electromigration.report` | `as_taken`, `judge`, `judged_of`, `columns`, `item`, `wires_of`, `CHECK` | none: pure Python, 468 lines | the layout_in_rust thread's (b); ask for a `judge` that leaves its marks on a `&mut` report |
+| `poly_currents_reading` | `judge`, `as_taken`, `DROP_FIELD`, `NARROW`, `CHECK` | none: pure Python, 333 lines | the layout_in_rust thread's (c); the same ask |
+| `drc.klayout_report` | `read_klayout_categories` | none: 32 lines of `xml.etree` | ours: ~40 lines on `roxmltree`, which `@crates` pins already (MODULE.bazel:348) |
+| `spec.reading` | `merge`, `problems`, `expectations_of`, `describe_unsimulated`, `describe_condition`, `item`, `resting`, `unsimulated`, `read`, `POSTLAYOUT` | crate `reading` (//ledare/spec:reading_rust: `merges::merge` 130, `words::problems` 673, `describe_unsimulated` 585, `describe_condition` 138, `item` 661, `resting` 220, `UNSIMULATED` 32) | `unsimulated` and `expectations_of` parse arguments in Python (~30 lines): port; `read` parses text format, which no Rust here does (below) |
+| `spec.reports.summarize` | one call | crate `reports` (`summaries::summarize` 168, `decoded` 30) | nothing |
+| `pdk.check_estimates`, `pdk.estimates`, `pdk.pdk`, `pdk.signoff`, the seven `*_estimates_listing` | `filled`, `load`, `Listed`, `pdk.load`, `signoff.load` | no Rust form, by decision | read the build's files instead (below) |
+| `quantity.value_in` | the high-voltage well rule's `above` in V | crate `quantity` | nothing |
+| the `*_pb2` modules | messages and enum names | each has a `*_rust_proto` crate | enum value names (`GuidelinePurpose`, `Holds`): by the descriptors' reflection or a match with no `_` |
+
+### The answers: a set of the table's own
+
+table.py fills the whole catalogue from every estimate of a check's figures
+(`answers_of`, table.py:4223, over `_ESTIMATED`, the union of the seven readers'
+listings). The build's answers files (ledare/pdk/answers.bzl, step 14b) are
+scoped to their readers: `signoff` fills the catalogue from the signoff reader's
+estimates alone, `matching` from matching's, and so on; `voltages` and
+`electromigration` hold the descriptor's answers alone (read). None is the
+table's catalogue, and a hazard's answer depends on its estimate's fill: an
+estimate turns an `unchecked` answer into figures, which decides how the line is
+built (table.py:3549).
+
+So MR 1 adds a set to `ANSWERS`, `table`: the catalogue, filled from every
+estimate of a check's figures of the PDK in their names' order, as no block
+takes one, which is what `check_estimates.load` gives (it sorts the names,
+check_estimates.py:168). It needs `answers_inputs` to take every reader
+(`estimates_read_by` over every reader of `ESTIMATE_READERS`, or a sibling of
+it), and `answers_test.py` (which holds each file to the in-process fill) holds
+the new file to `answers_of` too. The table reads
+`//ledare/pdk:<pdk>_table_answers` (a `SignoffAnswers`), typed for the fields
+that it names and by `catalogue::read` for the hazards. Two new actions; nothing
+reruns (inferred: an added dict entry changes no other action's command line).
+
+### The rest of ledare/pdk's
+
+- **The estimates' listing.** `_taken` (table.py:1567) scopes what the block
+  takes by a reader's listing; `_given` reads an estimate's unit
+  (electromigration, table.py:1475). `_signoff_table_arguments` writes, for the
+  Rust binary alone, each estimate of a check's figures as
+  `--estimate=<name>|<pdks>|<answers>|<unit>` and each reader as
+  `--estimate-reader=<reader>|<answers,...>`, from `ESTIMATES` and
+  `ESTIMATE_READERS` in listing.bzl. An edit of `ESTIMATES` reruns the table
+  alone. No generated Rust listing.
+- **The descriptor.** `lines` reads `relaxed_*_percent` and their sources, and
+  `simulation.mismatch_cells` (table.py:3654, 3291), from
+  `_main/ledare/pdk/<pdk>.binpb` (pdk.py:282). The Rust binary reads the same
+  file, `//ledare/pdk:<pdk>_descriptor_binpb`, by `--descriptor=<pdk>|<path>`.
+  The relaxed figures are proto3 `optional` (pdk.proto:646, 670, 677, 713), so
+  `HasField` is an `Option`.
+
+### KLayout's report
+
+`read_klayout_categories` (klayout_report.py:27) reads `drc.lyrdb` in the DRC
+action's directory and gives every category's dotted path, sorted; the table
+passes them to `drc_problems` as the rules that a deck checked. A function of
+~40 lines in the crate, on `roxmltree`, with a test against the Python on every
+block's `drc.lyrdb` in MR 1's probe. It refuses a document type and a second
+byte order mark, where `roxmltree` and ElementTree read otherwise (a default
+`xmlns` attribute, an entity's `&#13;`; MR 1's review, 2026-11-27): none of the
+216 reports of the blocks and fixtures has a document type. Putting the
+categories in DrcReport instead would rerun every block's DRC adapter and change
+the DRC test's reading too, for no gain to the table.
+
+### The spec's reports
+
+The spec check writes each shard as text format, `<name>_<shard>.txtpb`
+(ledare/spec/report.bzl:46), and the table parses it with Python's
+`text_format.Parse` (spec/reading.py:322). No Rust reader of text format exists:
+ledare/spec/text_format.rs writes it only, ledare/exceptions/textproto.rs reads
+`Exceptions` alone, and buffa's `text` feature is off (read: MODULE.bazel pins
+`buffa` 0.9.2 with its default features), its generated types implementing text
+format only where the codegen enables it too (read: buffa 0.9.2's
+`src/text/mod.rs`). Turning both on would rebuild every Rust proto crate and so
+rerun every Rust program's actions (inferred).
+
+The spec view's branch solved this already: it compiles each report shard to
+binary with tools/proto's `binary_proto` (`report_compiler` in
+`origin/t3/bench-view`'s ledare/view/spec/BUILD.bazel, `_view_checks` in its
+ledare.bzl), which already compiles every PDK file. MR 1 brings that to main,
+the same code wherever the mechanism isn't the view's own:
+
+- the compiler, the same `py_binary` of `//tools/proto:binary_proto.py` with
+  `spec_report_py_pb2`, as `//ledare/spec:report_compiler`, in the package of
+  `SpecReport`, rather than ledare/view/spec, which main doesn't have;
+- the action, as `_compiled_reports(ctx, check, reports)` in ledare.bzl, the
+  loop of the branch's `_view_checks` with its arguments, mnemonic
+  (`BinaryProto`), progress message and outputs' names
+  (`<label>_<check>_report_<shard>.binpb`) as they are, which a rule with a
+  `_report_compiler` attribute calls: the Rust table's arguments' rule, with
+  `<pdk>_spec` and `<pdk>_postlayout` as its checks, as it names every
+  process's.
+
+Each rule compiles the shards that it reads, as the branch's views do, so the
+table's compile and a view's are two actions of the same block's shards; a
+target of a block's compiled shards that both read would save one, and is the
+view's to make if it wants it. New actions only; no spec check reruns. What the
+branch drops or changes when it rebases is in MR 1's description: its own
+`report_compiler`, its `_report_compiler`'s default, and optionally its loop,
+for a call of `_compiled_reports`.
+
+### The circuit
+
+`--report=circuit|...` is the layout action's `Package` (ledare.bzl:6963). The
+table walks it for the voltage rows' inventory, the resistors' classes and the
+top's supply ports (table.py:1893, 3151, 3174). `circuit_rust_proto` decodes it;
+the walks are ours.
+
+### If the crates had to run as processes
+
+Settled as linking. Had it been processes, the table would wait for 16i's Rust
+programs of reading.py and answers_reading.py, which don't exist yet, each judge
+would need a mode that writes its structured result, and the table would parse
+those results: another proto per judge and a mode MR per judge in the
+layout_in_rust thread.
+
+## 3. The data's proto
+
+`ledare/signoff/table/signoff_table.proto`, in the package of the crate that
+fills it, `package ledare.signoff.table`. proto3, as the framework's protos are
+(decisions.md, "Protobuf for Ledare's own data formats"). Each field's comment
+names the table.py functions whose Rust fills it. Lines and items keep their
+order, as repeated messages, not maps. A figure here is a plain `double` with
+its `unit`, where a report gives one, as the reports carry them (Decided 7).
+
+```proto
+// One process of a block's sign-off table, as the crate `signoff_table`
+// composes it from the checks' reports, the PDK's answers and what the block
+// lists, and the table's renderer writes it as markdown
+// (docs/proposals/signoff_table_in_rust.md). Each line keeps its words as
+// composed beside the structure that they were composed from, so that the
+// markdown is the words and a view reads the structure without parsing them.
+// Each field's comment names the functions of table.py whose port fills it,
+// family by family, as the port's MRs move them.
+//
+// Its figures are doubles, each with the unit that its report states beside
+// it, as the reports' own are, not `ledare.Quantity`: they are a report's
+// records, which proposals/done/units.md keeps so ("A report's measurement
+// keeps its value, its limit and its margins as doubles, of the one unit
+// that the record states beside them"), copied for a reader to see, which no
+// spec compares and no block is given (proposals/signoff_table_in_rust.md,
+// "Decided").
+syntax = "proto3";
+
+package ledare.signoff.table;
+
+// What the renderer reads: a block's or a variant's processes.
+message SignoffTable {
+  // The table's binary, "//blocks/inverter:inverter_signoff_table", which the
+  // first line names (`render`).
+  string target = 1;
+  // The block, "//blocks/inverter:inverter" (`render`, `--block`).
+  string block = 2;
+  // Each process, in the block's order (`render`).
+  repeated ProcessTable processes = 3;
+}
+
+// One process's table (`lines`, `heading`).
+message ProcessTable {
+  // "sky130A" (`--process`).
+  string pdk = 1;
+  // Rules, then Guidelines where a line is of them (`render`).
+  repeated Part parts = 2;
+}
+
+// Rules or guidelines: a heading and its lines.
+message Part {
+  Basis basis = 1;
+  // The heading's counts in words, after "## <pdk> <part>: ", "15 OK (2
+  // against Ledare's estimates), 2 Not OK"; "" where none (`heading`).
+  string summary = 2;
+  // The same counts, a rating each, in the heading's order (`heading`).
+  repeated Count counts = 3;
+  // Every listed line, in the table's order (`lines`); none Unlisted.
+  repeated Line lines = 4;
+}
+
+message Count {
+  Rating rating = 1;
+  int32 lines = 2;
+  // Of them, those against Ledare's estimates, and those with transients
+  // against the block's own figure (`heading`'s `against` and `own`).
+  int32 against_estimates = 3;
+  int32 own_transients = 4;
+}
+
+enum Basis {
+  BASIS_UNSPECIFIED = 0;
+  // In the Rules part (`Line.basis` "rule").
+  RULE = 1;
+  // In the Guidelines part: a guideline's answer, a guideline deck's output,
+  // G13's and the rows' figures, a spec-held guideline (`Line.basis`
+  // "guideline").
+  GUIDELINE = 2;
+}
+
+// A line's rating (table.py's OK, NOT_OK, NOT_FOLLOWED, UNCHECKED,
+// UNSUPPORTED; Unlisted lines aren't kept).
+enum Rating {
+  RATING_UNSPECIFIED = 0;
+  OK = 1;
+  NOT_OK = 2;
+  NOT_FOLLOWED = 3;
+  UNCHECKED = 4;
+  UNSUPPORTED = 5;
+}
+
+// Which kind of line it is, by the function that made it.
+enum Family {
+  FAMILY_UNSPECIFIED = 0;
+  LAYOUT = 1;              // `lines`, a block without a layout
+  DRC = 2;                 // `drc_line`
+  DECK = 3;                // `deck_line`, a hazard that a deck answers
+  LVS = 4;                 // `lvs_line`
+  MATCHING = 5;            // `matching_line`, `_matching_basis_lines`
+  SYMMETRY = 6;            // `_symmetry_line`
+  DROPS = 7;               // `_drops_line`
+  GAPS_ALIKE = 8;          // `gaps_alike_line`
+  SIGNOFF = 9;             // `signoff_line`
+  ELECTROMIGRATION = 10;   // `electromigration_line`
+  VOLTAGES = 11;           // `voltages_lines`, `_voltages_line`
+  RESISTOR_CURRENTS = 12;  // `resistor_currents_line`, both keys
+  POLY_CURRENTS = 13;      // `poly_currents_line`, both keys
+  HOT_CARRIERS = 14;       // `hot_carriers_line`
+  DIODE_BIAS = 15;         // `diode_bias_line`
+  HIGH_VOLTAGE_WELLS = 16; // `high_voltage_wells_line`
+  UNANSWERED = 17;         // `_unanswered_line`, and a hazard that the
+                           // descriptor doesn't answer (`lines`)
+  SPEC = 18;               // `spec_line`, and a block without a spec
+  PACKAGE_GUIDELINE = 19;  // `_package_guidelines`
+  G13 = 20;                // `_g13_line`
+  ROWS = 21;               // `_rows_line`
+  SPEC_HELD = 22;          // `_resistor_size_line`, `_supply_wiring_line`
+}
+
+message Line {
+  Family family = 1;
+  // The check's key: "drc", "lvs", "matching", "symmetry", "drops",
+  // "gaps_alike", a hazard's field ("tap_distance", "voltages",
+  // "preferred_resistor_currents"), "spec", a guideline deck's published ID
+  // ("DF.1b"), G13's kind ("g13", "g13_end_cap", "g13_enclosure",
+  // "g13_space"), the rows' layer ("rows_poly", "rows_diff"), a spec-held
+  // guideline's kind ("RESISTOR_SIZE"). Every line function.
+  string key = 2;
+  // A voltage row's part, "gate and channel" (`voltages_lines`); "".
+  string part = 3;
+  // The check in words, "Tap distance", "Voltages: junctions" (`_title`, each
+  // line function, `_matching_basis_lines`' rename, the package's titles).
+  string check = 4;
+  Basis basis = 5;
+  Rating rating = 6;
+  // What follows the rating, as composed: "V_GB against Ledare's rough
+  // estimate", "with Ledare's estimated resistor mismatch; before layout,
+  // ..."; "" for none (`_rests_on`, `resting` of `_voltages_line`,
+  // `_units_rest`, `_resting` and the netlists' words of `spec_line`).
+  string resting = 7;
+  // Its clauses, which "; " joins into `resting`.
+  repeated Resting rests_on = 8;
+  // Whether the heading counts it against Ledare's estimate: `_AGAINST` in
+  // `resting` (`heading`).
+  bool against_estimate = 9;
+  // Whether the heading counts it with transients against the block's own
+  // figure: `_OWN_TRANSIENTS` in `resting` (`heading`).
+  bool own_transients = 10;
+  // Whether it rests on an estimate or on the block's own figure in its
+  // place, which adds the introduction's sentence (`_rests`, `render`).
+  bool rests_on_figure = 11;
+  // The Result cell's words, as composed, before `_cell` (every line
+  // function; `lines` appends the matched cuts' intent scope).
+  string result = 12;
+  // Its parts in order, each a sentence's words and structure, which
+  // `_join` joins into `result` where `joined`.
+  repeated Sentence sentences = 13;
+  // Whether `result` is `_join` of `sentences`' words; not of a result made
+  // otherwise ("Unchecked, as its exceptions file lists: <why>", kept as it
+  // is, a final full stop too: `_opted_out`).
+  bool joined = 14;
+  // The "What checked it" cell's words, as composed, before `_cell`.
+  string by = 15;
+  CheckedBy checked_by = 16;
+  // Every item of the check that the line rates, in the report's order: not
+  // only those at the worst ratio.
+  repeated Item items = 17;
+}
+
+// A clause of what a line's rating rests on.
+message Resting {
+  string words = 1;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    AGAINST_ESTIMATE = 1;     // "<holds> against Ledare's rough estimate" (`_against`)
+    AGAINST_OWN_FIGURE = 2;   // "... against the block's own figure, in place of Ledare's estimate"
+    OWN_TRANSIENTS = 3;       // `_OWN_TRANSIENTS` (`_voltages_line`'s `resting`)
+    UNITS = 4;                // a passive group's units' spread (`_units_rest`)
+    MISMATCH = 5;             // the spec's mismatches of Ledare's choosing (`_resting`)
+    NETLIST = 6;              // a run's netlist, "before layout, without ..." (`spec_line`)
+  }
+  Kind kind = 2;
+  // What of the line it holds: "V_GB", "the 125 °C limits", "`contact`",
+  // "the width"; "" for the whole line (`_rests_on`'s `what`).
+  string holds = 3;
+  // The estimate's name, where one is (`EstimatedFigure.estimate`).
+  string estimate = 4;
+}
+
+// A part of a line's result.
+message Sentence {
+  // Its words, as composed, before `_join` strips them.
+  string words = 1;
+  oneof of {
+    // "Fails: <problem>; <problem>", the test's words (`_fails`, `_failing`).
+    Failure failure = 2;
+    // "Worst 0.88 of 6 µm, `M6`" (`_at_worst`; the least forms of
+    // `signoff_line` and narrow poly).
+    Worst worst = 3;
+    // "Accepts ...: <why>" (`_accepts`, `_stated`, `_stated_enclosures`,
+    // `_g13_line`, `_rows_line`, `_package_guidelines`, `_waived`'s waivers,
+    // the voltages' accepted statements).
+    Acceptance acceptance = 4;
+    // "Listing them marks the block unfinished: ..." (`_unfinished`), and the
+    // spec's "Leaving them out marks the block unfinished: ...".
+    Unfinishing unfinishing = 5;
+    // What the check left out, with why (`left_out`, `matching_left_out`,
+    // "`capm` unchecked: no source limits it", "Unchecked: <why>",
+    // `_refusals`, "Over the activity slewing, unchecked: ...", "`M1/M2` not
+    // checked: ...", `spec_reading.describe_unsimulated`).
+    LeftOut left_out = 6;
+    // An estimate that the line holds: met by every item where the line is
+    // Not OK for another reason (`_meeting`), declined (`_declined`), or
+    // given in its place by the block (`_given`).
+    EstimateNote estimate = 7;
+    // Any other sentence, words alone: a lead ("No violations", "Every rule
+    // met", "None falls short", "No diode"), and the families' own sentences
+    // (matching's inner shortfalls, the voltages' transients, the spec's
+    // chosen mismatches and stresses, the end pads' blockers, ...).
+    Note note = 8;
+  }
+}
+
+message Failure {
+  // Each problem, in the test's order (the judging crates' verdicts).
+  repeated string problems = 1;
+}
+
+message Worst {
+  // The ratio to two significant figures, "0.88", "1.0", "∞" (`ratio`); of a
+  // figure that is a least, the value's to it.
+  string ratio_words = 1;
+  // The ratio before rounding: the most, or of a least the least, of the
+  // items that decided it (`_worst`, `signoff_line`, `poly_currents_line`).
+  double ratio = 2;
+  // Whether the figure is the least that the value may be ("Worst 1.1 of at
+  // least 3 %"; `SignoffFinding.at_least`, narrow poly).
+  bool least = 3;
+  // The figure in words, without "at least ": "6 µm", "3.63 V", "its
+  // limit", "their figures", "its figure, 0.5 of its class's most V_DS".
+  string figure_words = 4;
+  // Where one figure holds every item at it, its value and unit; 0 and ""
+  // where the words say "their figures" or "its limit".
+  double figure = 5;
+  string unit = 6;
+  // Every item at the worst ratio, those over their figures first, each in
+  // natural order (`Worst.items`).
+  repeated string items = 7;
+  // Of them, those above their figure that meet it within the tolerance of
+  // the analysis that gave them (`Worst.within`).
+  repeated string within = 8;
+}
+
+message Acceptance {
+  // What the block states it with: "known_violation" (its exceptions file),
+  // "guideline_decline", "redundant_cuts" (single cuts that its cells or its
+  // parameters state), "no_matched_enclosures", "least_widths",
+  // "least_end_caps", "least_enclosures", "least_spaces", "no_end_pads",
+  // "no_notch_fill", "waiver" (a matching keep-off's), "forward_bias" (a
+  // stated junction's).
+  string statement = 1;
+  // Why, as the block gives it (its exceptions file, its BUILD or its
+  // cells' statement).
+  string why = 2;
+  // Each item that it accepts; none where it accepts a count alone.
+  repeated AcceptedItem items = 3;
+  // The count that it covers where it names no item: G13's "Accepts
+  // least_widths (36)", a guideline decline's unexplained findings.
+  int64 count = 4;
+}
+
+message AcceptedItem {
+  string item = 1;
+  // The bound of a known_violation, as listed (`listing.Entry.at_most`); unset
+  // where it states none.
+  optional double at_most = 2;
+  // Whether the bound is of a figure that is a least, so that it reads "at
+  // least <1/at_most> of the figure" (`_bound`).
+  bool least = 3;
+  // The bound in words, "at most 1.25", "at least 0.89 of the figure", "2 Us"
+  // (`_bound`); "".
+  string bound_words = 4;
+  // What the parenthesis adds otherwise: "2 violations" (`_rules_result`), a
+  // node and its cause, "193 cuts of 14 devices".
+  string detail = 5;
+  // Single cuts: how many, and the routing's vias that drew them
+  // (`StatedSingleCuts.cuts`, `.at`; `_stated`).
+  int64 cuts = 6;
+  repeated string at = 7;
+  // A statement of a placed block's, by its path (`StatedMatchedCuts.path`,
+  // `StatedLeastRows.path`), and its devices (`StatedMatchedCuts.devices`).
+  string path = 8;
+  repeated string devices = 9;
+}
+
+message Unfinishing {
+  // The check whose listing marks the block unfinished, or "unsimulated".
+  string check = 1;
+}
+
+message LeftOut {
+  // What is left out: layers, quantities, items, groups, "Density",
+  // "Non-minimum size", "No DC state", the activities.
+  repeated string what = 1;
+  // Why, as the report, the PDK's answer, the spec or the block says it.
+  string why = 2;
+  // Whose reason it is.
+  enum Whose {
+    WHOSE_UNSPECIFIED = 0;
+    PDK = 1;     // the PDK's answers (`Signoff.left_out`, an unchecked answer)
+    REPORT = 2;  // the check's report (no source limits it, no figure for it)
+    SPEC = 3;    // the spec refuses it (`_refusals`)
+    BLOCK = 4;   // the block declines it, or leaves it unsimulated
+    LEDARE = 5;  // Ledare can't check it yet (a group not compared)
+  }
+  Whose whose = 3;
+}
+
+message EstimateNote {
+  string estimate = 1;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    MET = 1;       // `_meeting`
+    DECLINED = 2;  // `_declined`
+    GIVEN = 3;     // `_given`
+  }
+  Kind kind = 2;
+}
+
+message Note {}
+
+// What checked the block, beside the words of `Line.by`.
+message CheckedBy {
+  // The decks that ran, with their options (`_deck`, `drc_line`,
+  // `deck_line`).
+  repeated Deck decks = 1;
+  // The figures' sources, each with whether it states them as a guideline
+  // (`_qualified`; the answers' and the reports' `source`, a voltage row's
+  // findings' `sources`).
+  repeated Source sources = 2;
+  // What kind of figures they are, "limits for a device's life", "model
+  // validity, not limits for a device's life" (`voltages_reading.KINDS`,
+  // `resistor_currents_reading.KINDS`); "" of a rule's.
+  string kind = 3;
+  // Each of Ledare's estimates that the check held, with what the block
+  // takes of it (`_estimate`, `_taken`, `_given`, `_declined`).
+  repeated HeldEstimate estimates = 4;
+  // What the check measured, "each resistor's current per µm of its width",
+  // "the use's highest supply, 3.63 V, against each class", "`V_GS`, `V_GD`,
+  // `V_GB` and `V_DS`" (each line function's `by`).
+  string measured = 5;
+  // The DC states, the activities and the conditions that it read
+  // (`_hooks`; each report's `states`, `activities`, `conditions`).
+  repeated string states = 6;
+  repeated string activities = 7;
+  string conditions = 8;
+  // A guideline's purposes, in words (`_purposes`, `lines`' inline map, the
+  // package's outputs' purposes).
+  repeated Purpose purposes = 9;
+  // The guideline deck's published ID, where the line is a deck output's
+  // ("DF.1b"; `_package_guidelines`).
+  string deck_guideline = 10;
+  // The matched or mirrored groups named, with their levels ("M1/M2",
+  // "precise"; `matching_line`, `_symmetry_line`, `_drops_line`).
+  repeated Group groups = 11;
+  // Where nothing is at risk, the count that found so, "Circuit inventory: no
+  // diode" (`_absent`).
+  string inventory = 12;
+}
+
+message Deck {
+  string tool = 1;   // "KLayout's", "Magic's", "the DRC package's" (`_TOOLS`)
+  string deck = 2;   // "sky130A_mr.drc"
+  repeated string options = 3;
+  // Of a deck that reports more than the hazard, how many of its rules
+  // report it (`deck_line`); 0.
+  int32 rules = 4;
+}
+
+message Source {
+  string words = 1;
+  bool guideline = 2;
+}
+
+message Purpose {
+  string words = 1;           // "manufacturing yield"
+  bool package_reading = 2;   // "(the DRC package's reading)" (`_purposes`)
+}
+
+message Group {
+  string name = 1;
+  string level = 2;
+}
+
+message HeldEstimate {
+  string estimate = 1;
+  // What it holds of the line (`Resting.holds`).
+  string holds = 2;
+  // Its words, as its report keeps them (`EstimatedFigure`): how far to
+  // trust it, its basis, its source and what the PDK leaves out.
+  string firmness = 3;
+  string basis = 4;
+  string source = 5;
+  string missing = 6;
+  enum Taken {
+    TAKEN_UNSPECIFIED = 0;
+    AS_LEDARES = 1;   // held as Ledare estimates it
+    DECLINED = 2;     // the block declines it (`declined_estimates`)
+    OVERRIDDEN = 3;   // the block gives its own figure (`estimate_overrides`)
+  }
+  Taken taken = 7;
+  // The block's reason, from its BUILD.bazel.
+  string why = 8;
+  // Ledare's figures and the block's in their place, by figure name, ""
+  // where it has one, in `unit` (`_given`).
+  repeated Figure ledares = 9;
+  repeated Figure blocks = 10;
+  string unit = 11;
+  // Whether an item that it holds falls short (`short` of each line
+  // function).
+  bool short = 12;
+}
+
+message Figure {
+  string name = 1;
+  double value = 2;
+}
+
+// One item of a check.
+message Item {
+  // As the block lists it, or the report names it: "vdd: m3", "M1: V_GB",
+  // "RZ", "n-well of M1", "DF.1b".
+  string item = 1;
+  // What of it was measured: a layer, a quantity, a rule's name.
+  string quantity = 2;
+  // Whether a figure holds it, so that value, limit and ratio mean something
+  // (0 of a rule that states none, `SignoffFinding`'s convention).
+  bool held = 3;
+  double value = 4;
+  double limit = 5;
+  // Its ratio to its figure, as its report gives it: above 1 falls short; of
+  // a figure that is a least, the figure's to the value (`at_least`).
+  double ratio = 6;
+  string unit = 7;
+  bool least = 8;
+  // Whether its test holds it over its figure, after what the block takes
+  // of the estimates (`over`, `falls_short`).
+  bool over = 9;
+  // Where and when it was worst.
+  string state = 10;
+  string condition = 11;
+  optional double time_s = 12;
+  // The entry that accepts it, and its bound (`known`, `at_most`).
+  string accepted = 13;
+  optional double at_most = 14;
+  // The estimate whose figure holds it.
+  string estimate = 15;
+  // Why no figure holds it (`unchecked`).
+  string unchecked = 16;
+  // Where it is, each place with its role in the finding where it has
+  // more than one: an antenna violation's gate and its antenna, a package
+  // guideline finding's several places.
+  repeated Place places = 17;
+  // What else the report gives of it, in words: "0.45 µm wide", "2 cuts",
+  // "193 cuts of 14 devices".
+  string detail = 18;
+}
+
+// What a layout view can show an item by, from the report's fields alone,
+// never parsed from an item's name.
+message Place {
+  // Devices, by their names in the circuit: a voltage finding's `device`, a
+  // hot carrier device, a resistor's or a diode's item, a symmetry
+  // comparison's members.
+  repeated string devices = 1;
+  // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes.
+  repeated string nets = 2;
+  string layer = 3;
+  // The placed cell that holds it, its instance path ("" for the block's
+  // own); `WireCurrent.instance`, `PolyRun.instance`, a finding's `cell`.
+  string cell = 4;
+  // A point in the top cell, in µm, where the report has one.
+  optional double x_um = 5;
+  optional double y_um = 6;
+  // A box in the top cell, in nm, where the report has one.
+  Box box_nm = 7;
+  // What this place is of the finding, where the finding has several, in
+  // the report's own word for it ("gate", "antenna"); "" where it has one.
+  string role = 8;
+}
+
+message Box {
+  int64 x0 = 1;
+  int64 y0 = 2;
+  int64 x1 = 3;
+  int64 y1 = 4;
+}
+```
+
+### What fills `items`, family by family
+
+From the reports' fields (read: each `*_report.proto`):
+
+| Family | Items | Place |
+| -- | -- | -- |
+| DRC | each failing rule (`DrcRule` name, description, violations) | none: DrcRule has no places (gap 4) |
+| Deck hazards | each failing rule of the hazard; each `AntennaViolation` (ratio, limit, figure) | antenna's `gate` and `antenna` rects |
+| Package guidelines | each finding (`drc.Rule.violations[].places`) | `Place.cell`, `rect`, `bounds_nm`; provenance in `detail` |
+| G13, rows, gaps | each `G13LineFinding`; each `StatedLeastRows`; each `StatedGapsAlike` gap with its width | G13's net, layer and line rect; the rows' and gaps' path |
+| Matching | each group's rules (rule, value, limit, unit, passed, estimate, detail), and each waiver crossing | the group's name; its members aren't in the report (gap 3) |
+| Symmetry, drops | each mismatch, mirror comparison and rule's worst and shortfalls (`MemberComparison`) | nets and members as devices |
+| Sign-off hazards | each `SignoffFinding`; each `StatedSingleCuts`; each `StatedMatchedCuts` | `x_um`, `y_um` where set; no device, net or layer field (gap 1); single cuts have no place (gap 1) |
+| Voltages | each `VoltageFinding` of `supplies`, `terminals`, `transients` (volts, limit, ratio, over, unchecked, estimate, time, causes) | `device` and the causes' nodes as nets; no coordinates (gap 2) |
+| Resistor currents | each `ResistorCurrentFinding` (ma per µm, limit, ratio, width) | the item, a resistor's name, as a device |
+| Poly currents | each `PolyNet` with its worst run | the net; the run's `x_um`, `y_um`, `instance` |
+| Electromigration | each layer's `worst` and each of its `over` (`WireCurrent`) | the net and layer; `x_um`, `y_um`, `instance`, `child` |
+| Hot carriers | each device's findings (drain, bidirectional, aging-critical) | the device |
+| Diode bias | each `DiodeFinding` | the item, a diode's name, as a device |
+| High-voltage wells | each `WellFinding` | the net; `x_um`, `y_um` |
+| Spec | none: the spec view shows its expectations, and the view links to it |  |
+| Spec-held | each limit that holds the guideline, by test and label, with when |  |
+
+### Checked against the mock
+
+The approved mock (`signoff_mock_A.html`, from `template.html`; `extract.py`
+shows the fields it read) shows, per line: the check, the rating and what
+follows it, the kind (rule, model validity, guideline), purposes, notes, the
+worst ratio with its figure, whether it is a least, its first item and how many
+more, every acceptance's items, bounds or single-cut counts and reason, left-out
+sentences, the DC states, activities and conditions, the guideline deck's ID,
+and the heading's counts; per item: its ratio, value, limit, unit, state,
+condition and a point (template.html:184-200, 228-310). Every one of these is a
+field above. The mock parsed most of them out of the markdown
+(extract.py:34-93); the proto carries them.
+
+What the mock shows, or would, that the reports can't give today:
+
+1. **A sign-off finding's device or net, and a single cut's place.**
+   `SignoffFinding` has `item` and optional `x_um`, `y_um`, but no device, net
+   or layer field (report.proto:242-294), and `StatedSingleCuts` has `item`,
+   `why`, `at` and its count alone (report.proto:219-230): "vss: li" and "inn:
+   via1" name a net only in words. Adding `device`, `net` and `layer` to both,
+   and each single cut's rectangle to the second (the cell records them,
+   `Cell.named_cuts`), reruns every block's and fixture's sign-off report action
+   and test once, as each of step 15's MRs did. **Leave it out of this port**;
+   an MR of its own when the view wants it (open question 3).
+2. **A voltage item's place.** `VoltageFinding` has `device` and its causes'
+   nodes (voltages_report.proto:124-204), no coordinates. The view selects a
+   device or a net by name. **Leave it out**: nothing to add.
+3. **A matched group's members.** `MatchingGroup` has `name`, `module` and
+   `level` (matching_report.proto:54-92); "M1/M2" is a composed name. Add
+   `repeated string members` in the MR that swaps matching's program to Rust
+   (16g, the layout_in_rust thread's), which reruns every matching report anyway
+   (open question 3).
+4. **A DRC rule's places.** The DRC package's report has each violation's places
+   (drc/report.proto:46-66); Ledare's adapter keeps the count alone
+   (drc_report.proto:69-78). Adding them reruns the adapter's actions alone
+   (verification.md, 15i: "an edit of the adapter reruns the adapter alone").
+   The mock shows none; leave it until the view wants it.
+
+### Words from structure
+
+Rendering the words from the structure alone is practical for: the heading's
+summary (from `counts`), the first cell (`check`, the rating's words,
+`resting`), `Failure` ("Fails: " and the problems joined by "; "), `Worst`
+(`_at_worst`), the acceptances of `_accepts`, `_stated`, `_stated_enclosures`,
+G13's, the rows' and the package guidelines' counts, `Unfinishing`, the
+`LeftOut`s of the form "<what> unchecked: <why>" and the PDK's omissions
+("<what> <reason>"), `_refusals`, `_hooks`, and DRC's decks. It isn't for the
+families' own sentences (matching's inner shortfalls and waivers, the voltages'
+transients and stated junctions, the spec's chosen mismatches and stresses, the
+end pads' blockers), which stay notes. Not a requirement: the words are stored.
+MR 2's consistency check re-renders the practical kinds from their structure on
+every table and compares them with the stored words.
+
+## 4. The MR split
+
+Sizes are lines of Rust, Starlark and proto that aren't tests, then tests
+(inferred: about 1.5 times the Python's code lines of a family, and 1.2 times
+its tests' lines, plus the items and the apply functions; a rough rule, not
+measured on the earlier ports). Each MR's gate is the parity test of every table
+on the families that it ports ([The gate](#5-the-gate)), plus its own.
+
+| MR | Scope | Size | After | Effort |
+| -- | -- | -- | -- | -- |
+| 1 | The proto and the inputs | 650 + 380 proto + 150 Starlark; 350 tests |  | xhigh |
+| 2 | The renderer, the lines' order and the gate | 830 + 80 Starlark; 350 tests | 1 | xhigh |
+| 3 | The shared words | 650; 600 tests | 1 | high |
+| 4 | DRC, deck hazards, LVS, package guidelines, G13, the rows, gaps | 650; 500 tests | 2, 3 | high |
+| 5 | The sign-off report's hazards, the unanswered ones, the guidelines' purposes | 450; 700 tests | 2, 3 | high |
+| 6 | Matching | 520; 600 tests | 2, 3 | high |
+| 7 | Symmetry and drops | 230; 180 tests | 2, 3 | medium |
+| 8 | The spec line | 320; 450 tests | 2, 3 | high |
+| 9 | The spec-held guidelines | 400; 450 tests | 8 | high |
+| 10 | Voltages: a row's words | 520; 500 tests | 2, 3 | xhigh |
+| 11 | Voltages: the rows' split | 420; 500 tests | 10 | xhigh |
+| 12 | Resistor currents, high-voltage wells, hot carriers, diode bias | 640; 450 tests | 2, 3 | high |
+| 13 | Electromigration, poly currents, narrow poly | 450; 300 tests | 3, and the layout_in_rust thread's (b) and (c) | high |
+| 14 | The switch | 180; deletes 9,679 lines of Python | all | high |
+
+About 7,500 lines that aren't tests, 380 of them proto and 310 Starlark, and
+5,900 of tests, against table.py's 4,332 and table_test.py's 5,347.
+
+**In parallel**: 2 and 3 after 1; then 4, 5, 6, 7, 8, 10 and 12 at once, 9 after
+8 and 11 after 10; 13 whenever its crates land; 14 last. Each family is a module
+of its own (`drc.rs`, `matching.rs`, `voltages.rs`, ...), and the dispatcher's
+switch from "unported" to its function is a line, so parallel MRs conflict in
+one line of the dispatcher and the gate's list of ported families.
+
+### MR 1: the proto and the inputs
+
+As built:
+
+- `ledare/signoff/table/`: `signoff_table.proto` and its Rust crate,
+  `signoff_table_rust_proto`, which nothing reads yet; and the crate
+  `signoff_table` (tagged `judges`, joining `//ledare:judges`): `arguments`, the
+  command line as table.py's `parse` and `main` read it, its files of arguments
+  read in place (`arguments.expanded`, split by `python_format::splitlines`),
+  and the Rust table's own arguments; `inputs`, what each process reads, in
+  table.py's order, what the block lists (the crate `listing`), the descriptor,
+  the answers of the table's set, every report, the spec's shards in binary, the
+  circuit and KLayout's rules, then what the block takes of Ledare's estimates
+  (`read_process`); `klayout`, KLayout's categories on `roxmltree`; and
+  `spec_listing`, `spec_reading.unsimulated` and `expectations_of`.
+- `//ledare/signoff/poly_currents:poly_currents_report_rust_proto`, the poly
+  report in Rust, which no crate had: in its own package, beside its
+  `py_proto_library`, where the layout_in_rust thread's 16g MR 4 will want it
+  too.
+- ledare/pdk/answers.bzl: every set's `readers` a list, the table's every reader
+  of `ESTIMATE_READERS`, which leaves every other set's action as it was;
+  `answers_test.py` holds the table's to `answers_of`'s union.
+- `//ledare/spec:report_compiler` and `_compiled_reports` (Decided 8).
+- `_signoff_table_arguments` with `rust`, written by `_signoff_table` as
+  `name_signoff_table_rust_arguments`: table.py's file, the spec's shards
+  compiled to binary in their places, with `--estimate`, `--estimate-reader`
+  and, after each `--process`, `--answers` and `--descriptor`. One file the Rust
+  table reads whole, so that MR 14 deletes table.py's and keeps it; and
+  table.py's file and binary stay as they are (its `parse` refuses an argument
+  that it doesn't know, table.py:308), as no line of the rule's Python path
+  changes. Its `DefaultInfo` holds the file alone, its inputs in its runfiles,
+  so that `$(rlocationpath)` names it, as MR 2's launcher will.
+- A test of the crate on a fixture's real inputs, the mismatched block's
+  (`//ledare/tests/known_failure_test:mismatched_signoff_table_inputs_test`),
+  which holds the rule and the crate to each other until MR 2's parity tests do.
+- layout_in_rust.md's edits (Decided 6).
+- Gate, as run: the crate's Rust tests, ParseTest's 2 cases and MainTest's 3
+  argument cases among them, its case of a block that names no check reaching
+  the listing as `read_process`; `answers_test`; and the probe
+  (scratch/signoff_table_plan/probe.py and dump.rs), which reads every table's
+  Rust arguments through the crate and compares each field with table.py's own
+  reading of its Python arguments, on all 146 tables: the two files alike but
+  the spec's shards and the Rust table's own arguments, the block, every listed
+  entry and opt-out, the estimates' reasons, what the block takes, its transient
+  figures, every report decoded (compared by Python's `==` of the message),
+  every spec shard (the compiled binary against `text_format.Parse` of the
+  text), KLayout's rules and the answers against `answers_of`; and the two
+  parsers on 13 mutations of each table's arguments, on two seeds, the words of
+  each refusal compared. A deliberate difference in the dump fails it.
+- Reruns: the two answers actions and the spec shards' compiles, new;
+  answers_test; every block's `name_judging_imports_test` and
+  `judging_imports_found_test`, analysis alone, as `//ledare:judges` changes.
+
+### MR 2: the renderer, the lines' order and the gate
+
+- `render` (intro, headings, cells, `_rated`), the binary
+  `name_signoff_table_rust` and its launcher, `--data=<path>` writing the
+  `SignoffTable` as binary for the view.
+- `lines`' order and every line's family and check name, Unlisted ones too, so
+  that the gate can tell a Python row of an unported family from one of a ported
+  family; the trivial lines (Layout, Spec without a spec, LVS, "Unanswered by
+  the PDK's descriptor").
+- The gate: a parity test per table (`name_signoff_table_parity_test` in
+  `_signoff_table`) and its comparator; the consistency check of the data.
+- Gate: MainTest's 5 rendering cases; the comparator's own tests, a deliberate
+  difference shown failing; every table's parity test passing on the trivial
+  lines.
+- Reruns: 146 new parity tests, once.
+- What MR 1 found for it:
+  - One binary serves every table, `//ledare/signoff/table:signoff_table`, which
+    `ledare_table` wraps with
+    `@$(rlocationpath :name_signoff_table_rust_arguments)` and that file as
+    `data`; a target of a block's own that `bazel run` starts is MR 14's, when
+    it replaces table.py's.
+  - `main` reads its arguments with `std::env::args_os`, as Python's `argv` may
+    hold what isn't UTF-8, and refuses that, where `args` would panic; its exit
+    statuses are table.py's: 2 of `arguments::read_command`'s refusals, 1 of the
+    rest.
+  - It composes each process's lines before it reads the next process, as
+    `render` reads each process inside its loop, so that the first refusal is
+    table.py's; and it reads `Listed::left_out` where table.py's lines read it,
+    lazily.
+  - The parity tests' first run builds every table's reports: on this machine MR
+    1's probe built them in 10 minutes, about 10,000 actions run and 17,800 from
+    the disk cache.
+  - scratch/signoff_table_plan/probe.py's comparisons of the inputs, and its
+    aspect that builds a target's runfiles, are there to reuse.
+
+### MR 3: the shared words
+
+`ratio` with a port of Python's `round` (no crate has it:
+[Parity hazards](#7-parity-hazards)), `_worst`, `_at_worst`, `_named`, natural
+order, `_accepts`, `_listing`, `_bound`, `_unfinished`, `_opted_out`, `_absent`,
+`_hooks`, `_refusals`, `_qualified`, `_title`, `_unit`, `_purposes`, the
+estimates' words, the heading's counts. Gate: RatioTest, PurposesTest, the
+heading's, the worst's three, the listing's two and "a check that fails" as Rust
+tests; a probe of `ratio` against Python's on every ratio of every report and on
+values that expose rounding (halves, powers of ten, subnormals, ∞). Reruns: the
+crate's tests and the parity tests. What MR 1 left it: `_taken`'s listing of a
+reader is `Block::read_by(reader)`, its hazard's filter each `Estimate`'s
+`answers`, and `render`'s `taken.of` is done already (`Listed::taken`); the
+listings' strs are the crate `listing`'s bytes, a str's code points, so the
+words that they give are `String::from_utf8_lossy` of what is always UTF-8 here,
+every input being protobuf's or a file of arguments read as UTF-8.
+
+### MRs 4 to 13: the families
+
+Each: the family's functions, its items, its Rust tests ported from
+table_test.py's cases ([Tests](#6-tests)), its switch in the dispatcher and the
+gate's list. Where it applies a judging crate's marks, the apply function and
+its test go in that crate, gated by a probe of the Rust-applied report against
+the Python's replay on every block's report and on mutations of them (the
+layout_in_rust thread's G4). Those MRs rerun that crate's tests and each block's
+test of its check:
+
+| MR | Judging crates edited | Reruns besides the crate's and the parity tests |
+| -- | -- | -- |
+| 4 | none |  |
+| 5 | `answers_reading` (`as_taken`'s apply) | answers_reading's binding's tests; each block's DRC and sign-off tests |
+| 6 | `matching_reading` (`Taking`, `mark_known`) | each block's matching test |
+| 7, 8, 9 | none |  |
+| 10, 11 | `voltages_reading` (`hold`'s copy, `known_issues`' marks, `KINDS`) | each block's voltage test, and the diode bias's |
+| 12 | `resistor_currents_reading`, `high_voltage_wells_reading`, `diode_bias_reading` (marks); `hot_carriers_reading` verified | those checks' tests |
+| 13 | none, if (b) and (c) give judges that mark a `&mut` report |  |
+
+**If (b) and (c) haven't landed when MR 12 has**: the table can't render those
+lines, as no Python may remain. Wait while MRs 1 to 12 land; if neither crate
+has started by then, take them over, which the layout_in_rust thread offers, as
+two 16i MRs in that thread's method (a crate behind a binding, gates G1 and G4),
+each about 700 and 500 lines of Rust with tests, xhigh, then MR 13.
+
+### MR 14: the switch
+
+- The parity test compares whole files on every table: the headings and the
+  introduction too ([The gate](#5-the-gate)); it passes before the switch.
+- `_signoff_table` runs the Rust binary (`name_signoff_table`, and its
+  launcher); the second arguments file merges into the first.
+- Deleted: table.py, table_test.py, `//ledare/signoff:table` and its place in
+  `//ledare:judges`, the parity tests and their comparator.
+- Docs ([Docs and decisions](#8-docs-and-decisions-to-change)).
+- Gate: the whole-file parity on all 146 tables at the MR's base; every
+  `rendered_table_test` passing on the Rust binary; G2
+  (`bazel run //blocks:tables` and the fixtures' render at base and head,
+  `diff -r` empty); the MR description's audit of each deleted case and where it
+  is held now.
+- Reruns: the 146 table binaries, the 17 rendered_table_tests, the judges'
+  analysis tests.
+
+## 5. The gate
+
+**A parity test per table**, generated by `_signoff_table` beside the binary
+(`name_signoff_table_parity_test`), so that every block, variant and fixture has
+one and a new one gets one. It runs table.py's launcher and the Rust launcher on
+the same arguments into two directories, as `rendered_table_test` runs a
+launcher (ledare/tables/rendered.py), and compares. A test, not an action:
+table.py is tagged `judges`, which no action's program may contain, and
+verification.md rejected "an action that renders the table".
+
+**While families are missing**: the Rust launcher also writes, with
+`--gate=<path>`, every line that it classified, of each process and part, in
+order, with its family, its check's words and whether its family is ported, and
+the row where it is. The comparator walks table.py's rows of each process and
+part: a row whose check is of an unported family is skipped; any other must be
+the next ported row of the Rust's, byte for byte; a ported Rust row left over
+fails (a line that the Rust lists and the Python doesn't). A row's check is
+found by the Rust's check words, `"<check>: "` before the rating, never by
+parsing the Python's. Headings and the introduction are compared once every
+family is ported (MR 14), as their counts and sentences read every line. Each
+run prints how many rows it compared of how many, so that a reviewer sees the
+coverage grow. table.py stays untouched: the partial mode is the Rust's and the
+comparator's alone.
+
+**The consistency check**: the Rust launcher's `--data` output, decoded, holds
+`result` equal to `_join` of its sentences' words where `joined`, `resting` to
+its clauses joined, each re-renderable sentence to its words, every worst item
+among `items`, and each heading's counts to its lines.
+
+**What it costs**: the Python table takes 0.13 s warm on the inverter, 6.3 s
+cold (ran, above); the Rust one less (inferred). So the 146 tests are a CPU
+minute or two warm, at most about fifteen cold (inferred), against 10,096 s of a
+full test run (verification.md:5279). Each MR that edits the crate reruns all
+146; their reports are cached. Cheap enough to stay in the suite until MR 14.
+
+**Beside it**, each MR runs what the layout_in_rust thread's MRs ran: G1, every
+test that reaches a touched file compared at base and head, for the judging
+crates' edits; G4, the probe, for each apply function and for `ratio`; and G2,
+the tables rendered at base and head, at MR 14 alone, where the parity test
+already holds every table before.
+
+## 6. Tests
+
+table_test.py's 134 cases build reports in Python and hold the lines' words
+(read). They are tests of plain data, so each becomes a Rust test in the crate,
+in the family's MR, its made-up reports built as buffa messages by a test module
+of the crate's (`_reports`, `_estimated_reports`, `_electromigration_reports`,
+`_hot_carriers_report`, `_diode_bias_report`, `_poly_report`, `_held_reports`:
+about 500 lines of Python, ~600 of Rust), and the PDKs' answers read from the
+table answers files as data. None needs a new fixture: none draws. The 17
+`rendered_table_test`s hold the binary on real fixtures (a block without a
+layout or a spec, an unfinished one, a variant elsewhere, estimates,
+transients), and stay as they are. table_test.py runs until MR 14, so every case
+is held twice until then; MR 14's description audits each deleted case against
+its Rust test, as 15j's and 16j's did.
+
+By family (ran: `scratch/signoff_table_plan/tests_by_family.py`, corrected by
+hand where a case's words named another family's):
+
+| Family | Cases | Classes | MR |
+| -- | -: | -- | -- |
+| Frame: arguments, printing, writing | 10 | ParseTest 2, MainTest 8 | 1, 2 |
+| Shared words, rating, heading, whole table | 15 | RatioTest, PurposesTest, LinesTest 11, TwoPdksTest 2 | 3, 14 |
+| DRC, deck, LVS | 1 | LinesTest | 4 |
+| Package guidelines, G13, rows | 12 | PackageGuidelineTextTest | 4 |
+| Symmetry, drops, gaps | 5 | LinesTest 3, PackageGuidelineTextTest 2 | 7, 4 |
+| Matching | 9 | LinesTest | 6 |
+| Sign-off report hazards | 16 | LinesTest 10, EstimatesTest 6 | 5 |
+| Unanswered hazards | 2 | LinesTest | 5 |
+| Voltages | 19 | LinesTest | 10, 11 |
+| Resistor currents, high-voltage wells | 2 | LinesTest | 12 |
+| Hot carriers | 9 | HotCarriersTest | 12 |
+| Diode bias | 5 | DiodeBiasTest | 12 |
+| Electromigration | 4 | LinesTest 1, ElectromigrationEstimatesTest 3 | 13 |
+| Poly currents, narrow poly | 6 | PolyLinesTest | 13 |
+| Spec | 8 | LinesTest | 8 |
+| Spec-held guidelines | 11 | SpecHeldTest | 9 |
+| **All** | **134** |  |  |
+
+Of the whole-table cases, "a block that passes", "each line is rated", "what
+nothing could check" and "guidelines rate Not followed" read every family; they
+move in MR 14, or in the last family MR before it. "A check with nothing that it
+holds" covers every pool check's absent line; it moves with MR 12, its
+electromigration and poly parts with MR 13.
+
+## 7. Parity hazards
+
+Each place where Python's behaviour shapes the words, and what holds it in Rust
+(read, unless marked):
+
+| Hazard | Where in table.py | Rust |
+| -- | -- | -- |
+| `format(x, "g")`, `".3g"`, `".4g"`, `".Nf"` | everywhere a figure is written | `python_format::format_g`, `format_general`, `format_fixed` (//ledare/layout:python_format_rust) |
+| `round(x, n)`, `n` possibly negative, then `".Nf"` | `ratio` (482) | none: a port, the exact decimal of the double rounded half to even at `n` and read back correctly rounded, as CPython's dtoa mode 3; MR 3, with its probe |
+| `math.floor(math.log10(x))` | `ratio` | `f64::log10` calls the platform's libm as CPython does (inferred); the probe covers powers of ten |
+| `round(at_most)` to an int | `_bound` (631) | `f64::round_ties_even`; a NaN or ∞ refused, as Python raises |
+| `max()`, `min()` of floats that may be NaN | `_own_transients` (1849, 1851), `signoff_line`'s least (1769), narrow poly (2538), the spec's cap (2935) | a helper with Python's rule: the first, replaced only where strictly greater (or less); `_worst` drops NaN first |
+| int / int | `gaps_alike_line` (1267, 1271) | `python_format::true_divide` |
+| `sorted()` of str | throughout | `str`'s order is code points', as Python's; no surrogate can reach the table (below) |
+| `sorted()` by a float key that may be NaN | `_accepts` (661) | `voltages_reading::python_sort` (CPython's list sort, a module of that crate, not a crate of its own) |
+| natural order: `re.split(r"(\d+)")`, `isdigit`, `int` | `_natural` (567) | `signoff_items::natural` with its table of Python's Unicode digits (items.rs:135), held to `_natural` by a test; a part that `isdigit` counts but `\d` doesn't ("²"), or past `int`'s 4,300 digits, raises in Python: refused |
+| `sorted(set, key=_natural)`, whose ties keep the set's order | `signoff_line` (1771), `_own_transients` (1850, 1853), `_voltages_line` (2307) | Python's order of tied items ("M1" and "M01") is the set's, which `PYTHONHASHSEED` varies, so table.py isn't deterministic there today (inferred from CPython's str hash); Rust breaks the tie by the strings, a departure where Python had no answer |
+| dict order, `dict.fromkeys` | throughout | `listing::Dict`, and vectors in insertion order |
+| set iteration | `limits_at`, `limits` (single member alone), the voltages' `by_entry` and `affected` (each part's list independent of the order) | none of the table's words depend on it (read, every set) |
+| whitespace: `str.split()`, `strip()` | `_cell` (4114), `_join` (564), `_given`'s `.strip()` | `python_format::is_space` (Python's `str.isspace`) |
+| `str.splitlines()` of the arguments file | `arguments.expanded` | `python_format::splitlines`: a reason with U+2028 splits there |
+| `str.upper()` of the first character | `_declined` (1636), poly and hot carriers' `by` (2500, 2637), symmetry's `by` (1309) | `pool_reading::first_upper` |
+| `str.capitalize()` | `_title` (777) | of a hazard's field name, ASCII by protoc; a non-ASCII key refused |
+| enum names | `GuidelinePurpose.Name`, `Holds.Name` | a match on the generated enum with no `_`, as decisions.md asks of kinds; an unknown value refused, as Python raises |
+| protobuf: invalid UTF-8, unknown fields | every report | buffa refuses invalid UTF-8 as Python's upb does; unknown fields are skipped by both; reports decode with `reports::decoded`'s limits where large |
+| text format | the spec's shards | compiled to binary by Python's protobuf (above), so the Rust reads binary |
+| surrogates | argv, the arguments file | the file is read as strict UTF-8 by both, and every report string is valid UTF-8, so none reaches the table (inferred); the crates' `&[u8]` code points take a str's `as_bytes()` |
+| recursion | `_voltage_inventory`, `_resistors` (walk the circuit) | a loop refusing 300 levels deep, as the sign-off walks do (16h-1), where Python refuses near 1,000: a refusal in a band that no circuit nests. They walk a shared module once per use, exponential in depth; Rust memoizes each module's result, not its visit, so that `_resistors`' last write wins as in Python's order |
+| errors | `main` (4314) | exit 2 for arguments, 1 for the rest, as Python's; words kept where MainTest holds them; elsewhere a departure is a refusal, never another answer |
+
+## 8. Docs and decisions to change
+
+- **docs/proposals/layout_in_rust.md** (this commit): Decided 18, which keeps
+  the table Python and gives it modes; "What stays Python"; the "Not chosen"
+  entries "The sign-off table ported with the judges" and "The checks' and
+  judges' Python bindings kept for the sweep and the table"; 16i's entry, whose
+  modes and bindings name the table, and whose 16i-15 now waits on the sweep and
+  the tests alone; "Decisions to revise", for "Ledare renders every block's and
+  variant's sign-off table, ...". Each points here.
+- **docs/decisions/verification.md** (MR 14):
+  - "Ledare renders every block's and variant's sign-off table, ..."
+    (5236-5308): table.py on a file of arguments, `signoff.load`, "the functions
+    that the test calls: signoff/answers_reading.py's, ...". It becomes: a Rust
+    binary of the crate `signoff_table`, which links the judging crates and
+    composes each process's lines as `ProcessTable` (signoff_table.proto), from
+    the table answers file, and renders them; the count of tables (52) to 146.
+  - "A line of the sign-off table is rated ..." (5399): "`lines`
+    (ledare/signoff/table.py) rates every line" names the crate's function.
+  - "No action's program contains a test's judging code" (133-188): "the
+    sign-off table's" library tagged `judges` becomes the crate.
+  - A new entry in "The sign-off table", recorded in MR 1 with the proto, done:
+    "The sign-off table is data: each process's lines a `ProcessTable` ...",
+    with its figures' doubles (Decided 7) and the rejected alternatives; MR 14
+    drops its sentence that table.py renders every table until then.
+- **docs/decisions/pdks_and_tools.md**, "A check's figure that the PDK leaves
+  out is filled from Ledare's estimate ..." (MR 1, done): the table reads a set
+  of its own, every estimate of a check's figures.
+- **docs/decisions/routing.md:8374** (MR 14): "(`--diagram`,
+  ledare/signoff/table.py)" names the crate.
+- **docs/writing_a_block.md:2430** (MR 14): "(ledare/signoff/table.py)" names
+  the crate. "Sign-off tables" and "Rendering the tables" are otherwise
+  unchanged: the commands and the words stay.
+- **ledare/BUILD.bazel**, `//ledare:judges` (309-360): MR 1 adds
+  `//ledare/signoff/table:signoff_table_rust`, MR 14 removes
+  `//ledare/signoff:table`. Two lines, as the layout_in_rust thread's next
+  crates add entries there too.
+- **ledare/dependency_test.bzl**: names no table (read); no change. The crate's
+  `judges` tag keeps it out of every action's program through the existing
+  `name_judging_imports_test`. MR 2 adds a `no_target_test` that the table's
+  binary links no measuring crate, as the judges' have.
+- **ledare/ledare.bzl** (MR 14): `_signoff_table`'s docstring (7002-7026), the
+  arguments rule's comment (6981-6989) and `ledare_block`'s docstring (2685).
+- **Comments that name signoff/table.py**: ledare/pdk/signoff.proto:171 and 201,
+  ledare/spec/holds.proto:8, ledare/spec/reports.py:7,
+  signoff/resistor_currents/resistor_currents_reading.py:55 and
+  signoff/voltages/voltages_reading.py:60. An edit of signoff.proto reruns every
+  check that reads it, so each is renamed by the next MR that edits its file, as
+  layout_in_rust.md's follow-ups do.
+
+## 9. Risks and open questions
+
+01. **The proto is the view's contract, and the view isn't designed beyond the
+    mock.** If the view needs something else, the proto grows; fields are added
+    with the MR whose family fills them. The repo owner, away when MR 1 was
+    built, let the port proceed on it (2026-11-27).
+02. **The view as an action.** Settled by the repo owner on 2026-11-26: "No
+    action's program contains a test's judging code" gains an exception for a
+    manual view target that nothing else builds, with a narrow exemption in the
+    dependency test (ledare/dependency_test.bzl). It is a later MR of the
+    view's, not this port's.
+03. **The reports' places** (gaps 1 to 4 above): parked for the view's work (the
+    repo owner's coordinator, 2026-11-27). Gap 3 is the layout_in_rust thread's
+    16g; gaps 1 and 4 each an MR that reruns one check's actions.
+04. **The spec's shards in binary.** Settled in MR 1 (Decided 8): main has the
+    branch's compiler and action, so that its rebase drops its own compiler and
+    points at main's. Each rule compiles its own copy of a block's shards; a
+    shared target would save the second compile, which is the view's to make if
+    it wants it.
+05. **(b) and (c)** of the layout_in_rust thread: MR 13 waits for them, or this
+    port takes them over (above). Agreed with that thread on 2026-11-27, and
+    stated in layout_in_rust.md's 16i: their judges leave their marks on a
+    `&mut` report, or give a plain function that does, with a test in each
+    crate's package, so that MR 13 needs nothing added to them.
+06. **The judging crates' apply functions** (MRs 5, 6, 10 to 12) are edits of
+    the layout_in_rust thread's crates, rerunning each block's tests of those
+    checks. None of that thread's next MRs touches them (its answer of
+    2026-11-27); each such MR names the crate edit in its title. The
+    alternative, applying the marks in the table's crate, reruns nothing but
+    writes each replay a second time beside the binding's.
+07. **Natural order's ties**, where table.py isn't deterministic (above): the
+    Rust picks an order. If a block's table has such a tie, its parity test
+    can't hold byte identity there; none was found (not searched: MR 3's probe
+    counts them on every report).
+08. **The python\_\* crates move** to ledare/layout/compat/ in step 9's MRs 5
+    and 6, without aliases: the crate's BUILD labels follow.
+09. **Quantities.** Decided in MR 1 by the decision's own scope (Decided 7), for
+    the repo owner to confirm: if the rule covers this data, its figures become
+    `ledare.Quantity` of dimension `"any"` before MR 2 fills them.
+10. **Gate cost** if a table's reports aren't cached: the parity test depends on
+    every report, as the binary does; it adds no simulation to a full test run,
+    whose tests build the same reports (inferred).
+
+## Not chosen
+
+- **The table kept in Python, running the judges' programs as processes**
+  (Decided 18 until this port). The owner wants its data as protobuf for a view,
+  and the programs don't exist yet; linking needs no modes.
+- **Each MR switching its families from Python to Rust**, Python calling the
+  crate. It would edit table.py in every MR, beside the layout_in_rust thread's
+  edits of the modules that it imports, for no gain: nothing depends on the
+  table.
+- **The words rendered from the structure alone.** Practical for half the
+  sentences; the rest would each need a structure that only the table reads, and
+  a slip would move the markdown.
+- **The table's answers composed from the readers' files**, each hazard's answer
+  from its reader's. It works only while each estimate has one reader, and puts
+  a rule of the fill's into the table.
+- **A generated Rust listing of the estimates.** The arguments carry it, and an
+  edit of `ESTIMATES` reruns the table alone either way.
+- **KLayout's categories added to DrcReport.** It reruns every adapter action
+  and changes the DRC test's reading, for 40 lines of reading here.
+- **buffa's text format turned on.** It rebuilds every Rust proto crate, so
+  every Rust program's actions rerun.
+- **A golden of each fixture's whole data message.** Every change of a figure
+  would move it, as verification.md rejected for the tables; the consistency
+  check holds the data to the words instead.
