@@ -8,7 +8,9 @@
 //! sign, whole (`_Py_dg_strtod`). A number past a double's range is an
 //! infinity, and one below it nought, as CPython rounds them. A crate of its
 //! own, of Python's digits and spaces (`signoff_items`, `python_format`), for
-//! the tests' judges that read a value of an argument (ledare/listing.py).
+//! the tests' judges that read a value of an argument (ledare/listing.py) and
+//! LVS's program, which reads the values that Magic writes
+//! (signoff/lvs/lvs.rs).
 
 /// `float(text)`, or None where Python refuses it, with "could not convert
 /// string to float: <repr>" (`refusal`).

@@ -41,6 +41,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::fmt;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use cell_rust_proto::ledare::{Cell, Geometry, Library as Cells, cell};
@@ -1424,12 +1425,13 @@ impl Run<'_> {
         let result = workdir.join("filled.gds");
         let words = format!("{}'s fill of {}", self.pdk.name, self.cell);
         let before = if let Some(klayout) = klayout(self.spec) {
-            let mut variables: BTreeMap<String, String> = (klayout.variables.iter())
-                .map(|v| (v.name.clone(), v.value.clone()))
+            // The paths' bytes as they are, as Python gave KLayout them.
+            let mut variables: BTreeMap<String, OsString> = (klayout.variables.iter())
+                .map(|v| (v.name.clone(), OsString::from(&v.value)))
                 .collect();
-            variables.insert("input".to_string(), source.display().to_string());
-            variables.insert("output".to_string(), result.display().to_string());
-            variables.insert("threads".to_string(), "1".to_string());
+            variables.insert("input".to_string(), source.clone().into_os_string());
+            variables.insert("output".to_string(), result.clone().into_os_string());
+            variables.insert("threads".to_string(), OsString::from("1"));
             let script = eda::pathlib(self.places.pdk_root.join(&klayout.script).as_os_str());
             eda::run_klayout(
                 &self.tools.klayout,
@@ -1442,25 +1444,27 @@ impl Run<'_> {
             .map_err(|failure| tool_failure(failure, &words))?;
             keys(&flat(&alone, "ledare_fill_run", Some(&layers))?, &layers)
         } else {
-            let quoted = |value: &str| eda::tcl_string(value).map_err(failed);
-            let script = format!(
-                "drc off\ncrashbackups stop\nlocking disable\ntech unlock *\nscalegrid 1 2\nsnap \
-                 internal\ngds rescale false\ngds drccheck no\n{}\nflatten -nolabels \
-                 ledare_fill_flat\nload ledare_fill_flat\ncif ostyle {}\ngds write {}\n",
-                eda::load_top_cell(&source).map_err(failed)?,
-                quoted(
-                    &magic(self.spec)
-                        .map(|m| m.style.clone())
-                        .unwrap_or_default()
-                )?,
-                quoted(&result.display().to_string())?,
-            );
-            let tech = self.tech.display().to_string();
+            // The script as Python wrote it, the paths' bytes as they are.
+            let quoted = |value: &[u8]| eda::tcl_string(value).map_err(failed);
+            let style = magic(self.spec)
+                .map(|m| m.style.clone())
+                .unwrap_or_default();
+            let script = [
+                &b"drc off\ncrashbackups stop\nlocking disable\ntech unlock *\nscalegrid 1 2\nsnap \
+                  internal\ngds rescale false\ngds drccheck no\n"[..],
+                &eda::load_top_cell(&source).map_err(failed)?,
+                b"\nflatten -nolabels ledare_fill_flat\nload ledare_fill_flat\ncif ostyle ",
+                &quoted(style.as_bytes())?,
+                b"\ngds write ",
+                &quoted(result.as_os_str().as_bytes())?,
+                b"\n",
+            ]
+            .concat();
             eda::run_magic_with_tech(
                 &self.tools.magic,
                 &self.places.runfiles,
                 &self.places.pdk_root,
-                &tech,
+                self.tech,
                 &script,
                 workdir,
             )

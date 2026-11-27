@@ -8,7 +8,7 @@ it turns (cell.proto's `Geometry.turned`). Magic reads a MIM capacitor's
 width along x, so it reads such a capacitor's width and length swapped:
 
 * LVS compares each cell in its own frame, a placed cell by itself
-  (signoff/lvs/lvs_check.py), so its reference states each capacitor that
+  (signoff/lvs/lvs.rs), so its reference states each capacitor that
   the cell itself turns a quarter swapped (`swap`, which dummies.py's
   `drawn` applies to each module by `by_module`), whatever turns the
   placements above it give it.

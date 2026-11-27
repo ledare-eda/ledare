@@ -63,9 +63,9 @@ fn klayout_runs_its_script_with_its_variables_in_their_order() {
     let at = directory("klayout");
     let tool = fake(&at, 0);
     let workdir = at.join("run");
-    let variables: BTreeMap<String, String> = [("output", "o.gds"), ("input", "i.gds")]
+    let variables: BTreeMap<String, OsString> = [("output", "o.gds"), ("input", "i.gds")]
         .into_iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, v)| (k.to_string(), OsString::from(v)))
         .collect();
     run_klayout(
         &tool,
@@ -104,8 +104,8 @@ fn magic_runs_its_script_with_the_pdks_tech_file_alone() {
         &tool,
         &runfiles(),
         Path::new("/pdk"),
-        "sky/m.tech",
-        "load x",
+        Path::new("sky/m.tech"),
+        b"load x",
         &workdir,
     )
     .expect("ran");
@@ -128,6 +128,185 @@ fn magic_runs_its_script_with_the_pdks_tech_file_alone() {
         std::fs::read_to_string(workdir.join("script.tcl")).unwrap(),
         "load x\nquit -noprompt\n"
     );
+}
+
+#[test]
+fn magic_runs_its_script_with_the_pdks_rc_file() {
+    let at = directory("magic_rc");
+    let tool = fake(&at, 0);
+    let workdir = at.join("run");
+    let marked = run_magic(
+        &tool,
+        &runfiles(),
+        Path::new("/pdk"),
+        "sky/magicrc",
+        b"load x",
+        &workdir,
+    )
+    .expect("ran");
+    assert_eq!(marked, ["one", "two"]);
+    let canonical = std::fs::canonicalize(&workdir).unwrap();
+    assert_eq!(
+        seen(&at),
+        [
+            "-dnull".to_string(),
+            "-noconsole".to_string(),
+            "-rcfile".to_string(),
+            "/pdk/sky/magicrc".to_string(),
+            "script.tcl".to_string(),
+            canonical.display().to_string(),
+            "/pdk UTC /r".to_string(),
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(workdir.join("magic.log")).unwrap(),
+        "LEDARE one\nother\nLEDARE two\nerror\n"
+    );
+    let failed = run_magic(
+        &fake(&at, 1),
+        &runfiles(),
+        Path::new("/pdk"),
+        "rc",
+        b"",
+        &workdir,
+    );
+    assert_eq!(
+        failed,
+        Err(Failure::Tool(ToolError(format!(
+            "magic failed; see {}",
+            workdir.join("magic.log").display()
+        ))))
+    );
+}
+
+#[test]
+fn the_loaded_cell_is_the_one_that_magic_printed() {
+    let lines = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    let gds = Path::new("/w/c.gds");
+    assert_eq!(
+        loaded_cell(&lines(&["other", "CELL top"]), gds),
+        Ok("top".to_string())
+    );
+    assert_eq!(
+        loaded_cell(&lines(&["TOPS a b", "CELL a"]), gds),
+        Err(ToolError(
+            "/w/c.gds must have one top cell, not 'a b'".to_string()
+        ))
+    );
+    assert_eq!(
+        loaded_cell(&lines(&["TOPS it's"]), gds),
+        Err(ToolError(
+            "/w/c.gds must have one top cell, not \"it's\"".to_string()
+        ))
+    );
+    assert_eq!(
+        loaded_cell(&lines(&["CELLS x"]), gds),
+        Err(ToolError("magic did not read /w/c.gds".to_string()))
+    );
+}
+
+/// A netgen that writes `report` as its report, the last of its arguments,
+/// and exits with `status` (`tool`).
+fn netgen(at: &Path, report: &str, status: i32) -> PathBuf {
+    std::fs::write(at.join("written"), report).unwrap();
+    tool(
+        at,
+        &format!(
+            "for last in \"$@\"; do :; done; cat {} > \"$last\"",
+            at.join("written").display()
+        ),
+        status,
+    )
+}
+
+fn compared(netgen: &Path, workdir: &Path) -> Result<Lvs, Failure> {
+    lvs(
+        netgen,
+        &runfiles(),
+        Path::new("/pdk"),
+        "sky/setup.tcl",
+        (Path::new("/w/extracted.spice"), "top"),
+        (Path::new("/s/ref.spice"), "top"),
+        workdir,
+    )
+}
+
+#[test]
+fn netgen_compares_the_two_subcircuits_with_the_pdks_setup() {
+    let at = directory("netgen");
+    let workdir = at.join("run");
+    let tool = netgen(
+        &at,
+        "Final result: Netlists do not match.\nmore\nFinal result:  Circuits match uniquely. \n",
+        0,
+    );
+    let found = compared(&tool, &workdir).expect("compared");
+    assert_eq!(
+        found,
+        Lvs {
+            netlists_match: true,
+            properties_match: true,
+            result: "Circuits match uniquely.".to_string(),
+        }
+    );
+    let canonical = std::fs::canonicalize(&workdir).unwrap();
+    assert_eq!(
+        seen(&at),
+        [
+            "-batch".to_string(),
+            "lvs".to_string(),
+            "/w/extracted.spice top".to_string(),
+            "/s/ref.spice top".to_string(),
+            "/pdk/sky/setup.tcl".to_string(),
+            workdir.join("lvs.report").display().to_string(),
+            canonical.display().to_string(),
+            "/pdk UTC /r".to_string(),
+        ]
+    );
+    assert!(workdir.join("netgen.log").exists());
+    // Property errors, and a result that isn't a unique match.
+    let tool = netgen(
+        &at,
+        "Property errors were found.\r\nFinal result: Circuits match uniquely.\r\n",
+        0,
+    );
+    assert_eq!(
+        compared(&tool, &workdir),
+        Ok(Lvs {
+            netlists_match: true,
+            properties_match: false,
+            result: "Circuits match uniquely.".to_string(),
+        })
+    );
+    let tool = netgen(&at, "Final result: Netlists do not match.", 0);
+    assert_eq!(
+        compared(&tool, &workdir).map(|found| (found.netlists_match, found.result)),
+        Ok((false, "Netlists do not match.".to_string()))
+    );
+    // A result that isn't at a line's start is none.
+    let tool = netgen(&at, "  Final result: Circuits match uniquely.\n", 0);
+    assert_eq!(
+        compared(&tool, &workdir),
+        Err(Failure::Tool(ToolError(format!(
+            "netgen gave no result; see {}",
+            workdir.join("lvs.report").display()
+        ))))
+    );
+}
+
+#[test]
+fn a_netgen_that_fails_or_writes_no_report_names_its_log() {
+    let at = directory("netgen_failing");
+    let workdir = at.join("run");
+    let failed = Err(Failure::Tool(ToolError(format!(
+        "netgen failed; see {}",
+        workdir.join("netgen.log").display()
+    ))));
+    let tool = netgen(&at, "Final result: Circuits match uniquely.\n", 2);
+    assert_eq!(compared(&tool, &workdir), failed);
+    let tool = self::tool(&at, "", 0);
+    let _ = std::fs::remove_file(workdir.join("lvs.report"));
+    assert_eq!(compared(&tool, &workdir), failed);
 }
 
 #[test]
@@ -154,8 +333,8 @@ fn a_tool_that_fails_names_its_log() {
         &tool,
         &runfiles(),
         Path::new("/pdk"),
-        "t.tech",
-        "",
+        Path::new("t.tech"),
+        b"",
         &workdir,
     );
     assert_eq!(
@@ -241,8 +420,8 @@ fn a_tools_output_is_read_as_python_read_it() {
         &tool,
         &runfiles(),
         Path::new("/pdk"),
-        "t.tech",
-        "",
+        Path::new("t.tech"),
+        b"",
         &workdir,
     )
     .expect("ran");
@@ -285,8 +464,8 @@ fn output_that_isnt_utf8_is_pythons_unicode_decode_error() {
         &tool,
         &runfiles(),
         Path::new("/pdk"),
-        "t.tech",
-        "",
+        Path::new("t.tech"),
+        b"",
         &workdir,
     );
     assert_eq!(
@@ -439,15 +618,140 @@ fn a_path_is_kept_as_pathlib_keeps_it() {
 
 #[test]
 fn tcl_words_are_eda_pys() {
-    assert_eq!(tcl_string("/a b/c.gds"), Ok("{/a b/c.gds}".to_string()));
-    assert!(tcl_string("a{b").is_err());
-    assert!(tcl_string("a\nb").is_err());
+    assert_eq!(tcl_string(b"/a b/c.gds"), Ok(b"{/a b/c.gds}".to_vec()));
+    assert_eq!(
+        tcl_string(b"a{b"),
+        Err("cannot quote 'a{b' for Tcl".to_string())
+    );
+    assert_eq!(
+        tcl_string(b"a\nb"),
+        Err("cannot quote 'a\\nb' for Tcl".to_string())
+    );
+    // A path's bytes as they are, which Python's repr names as its str.
+    assert_eq!(tcl_string(b"/a\xff"), Ok(b"{/a\xff}".to_vec()));
+    assert_eq!(
+        tcl_string(b"{\xff"),
+        Err("cannot quote '{\\udcff' for Tcl".to_string())
+    );
     let script = load_top_cell(Path::new("/w/cell.gds")).expect("quoted");
     assert_eq!(
-        script,
+        String::from_utf8(script).unwrap(),
         "\ngds read {/w/cell.gds}\nset tops {}\nforeach name [cellname list top] {\n    if \
          {$name != \"(UNNAMED)\"} { lappend tops $name }\n}\nif {[llength $tops] != 1} {\n    \
          puts \"LEDARE TOPS $tops\"\n    quit -noprompt\n}\nset cell [lindex $tops 0]\nload \
          $cell\nputs \"LEDARE CELL $cell\"\n"
     );
+}
+
+#[test]
+fn a_paths_bytes_are_written_as_pythons_stderr_writes_its_str() {
+    assert_eq!(
+        fs_str(OsStr::from_bytes(b"/w/bad-\xff.gds")),
+        "/w/bad-\\udcff.gds"
+    );
+    assert_eq!(fs_str(OsStr::new("/w/é.gds")), "/w/é.gds");
+}
+
+#[test]
+fn a_script_that_isnt_utf8_is_pythons_unicode_encode_error_and_runs_nothing() {
+    // Each answer is Python's, of the str of the bytes (`os.fsdecode`).
+    assert_eq!(
+        unencodable(b"\ngds read {/w/bad-\xff.gds}\n"),
+        Some(Raised {
+            class: "UnicodeEncodeError",
+            words: "'utf-8' codec can't encode character '\\udcff' in position 18: surrogates \
+                    not allowed"
+                .to_string(),
+        })
+    );
+    assert_eq!(
+        unencodable(b"\ngds read {/w/\xc3\xa9-\xff\xfe.gds}\n").map(|raised| raised.words),
+        Some(
+            "'utf-8' codec can't encode characters in position 16-17: surrogates not allowed"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        unencodable(b"ab\xe2\x82").map(|raised| raised.words),
+        Some(
+            "'utf-8' codec can't encode characters in position 2-3: surrogates not allowed"
+                .to_string()
+        )
+    );
+    assert_eq!(unencodable("é".as_bytes()), None);
+    let at = directory("unencodable");
+    let tool = fake(&at, 0);
+    let script = load_top_cell(Path::new(OsStr::from_bytes(b"/w/bad-\xff.gds"))).expect("quoted");
+    let failed = run_magic(
+        &tool,
+        &runfiles(),
+        Path::new("/pdk"),
+        "rc",
+        &script,
+        &at.join("run"),
+    );
+    assert!(matches!(
+        failed,
+        Err(Failure::Raised(Raised {
+            class: "UnicodeEncodeError",
+            ..
+        }))
+    ));
+    assert!(!at.join("seen").exists(), "the tool didn't run");
+}
+
+#[test]
+fn netgen_is_given_a_paths_bytes() {
+    let at = directory("netgen_bytes");
+    let tool = netgen(&at, "Final result: Circuits match uniquely.\n", 0);
+    let layout = at.join(OsStr::from_bytes(b"bad-\xff.spice"));
+    lvs(
+        &tool,
+        &runfiles(),
+        Path::new("/pdk"),
+        "setup.tcl",
+        (&layout, "top"),
+        (Path::new("/s/ref.spice"), "top"),
+        &at.join("run"),
+    )
+    .expect("compared");
+    let seen = std::fs::read(at.join("seen")).unwrap();
+    let wanted = [layout.as_os_str().as_bytes(), b" top\n"].concat();
+    assert!(seen.windows(wanted.len()).any(|w| w == wanted));
+    assert_eq!(
+        loaded_cell(&[], Path::new(OsStr::from_bytes(b"/w/bad-\xff.gds"))),
+        Err(ToolError(
+            "magic did not read /w/bad-\\udcff.gds".to_string()
+        ))
+    );
+}
+
+#[test]
+fn a_path_is_resolved_as_pythons_resolve_resolves_it() {
+    // Each answer is Python 3.12's `Path.resolve()`'s, of the same tree.
+    let made = directory("resolve");
+    let root = std::fs::canonicalize(&made).unwrap();
+    std::fs::create_dir_all(root.join("d")).unwrap();
+    let link =
+        |target: &str, name: &str| std::os::unix::fs::symlink(target, root.join(name)).unwrap();
+    link("d/../missing", "dangling");
+    link("self", "self");
+    link("d", "dir");
+    link("loopb", "loopa");
+    link("loopa", "loopb");
+    let at = |path: &str| resolve(&root.join(path));
+    assert_eq!(at("dangling"), Ok(root.join("missing")));
+    assert_eq!(at("dir/../dangling"), Ok(root.join("missing")));
+    assert_eq!(at("dir/x/../y"), Ok(root.join("d/y")));
+    assert_eq!(at("./dir//"), Ok(root.join("d")));
+    assert_eq!(at("d/../../resolve/dangling"), Ok(root.join("missing")));
+    for looped in ["self", "loopa/z"] {
+        assert_eq!(
+            at(looped),
+            Err(Raised {
+                class: "RuntimeError",
+                words: format!("Symlink loop from '{}'", root.join(looped).display()),
+            })
+        );
+    }
 }

@@ -91,6 +91,36 @@ class RaisedTest(unittest.TestCase):
                         found.object[found.start], expected.object[expected.start]
                     )
 
+    def test_an_encode_error_of_its_fields(self) -> None:
+        """A UnicodeEncodeError of one character, of each width of its
+        escape, and of several, of its codec, its place and its reason, of
+        a stand-in str that holds the character that its words name: its
+        str() and its fields the Python's, as LVS's program writes one of a
+        path whose bytes aren't UTF-8."""
+        for text, codec in (
+            ("ab\udcff", "utf-8"),
+            ("ab\udce2\udc82c", "utf-8"),
+            ("aé", "ascii"),
+            ("a€", "latin-1"),
+            ("a\U0001f600", "latin-1"),
+        ):
+            with self.assertRaises(UnicodeEncodeError) as python:
+                text.encode(codec)
+            expected = python.exception
+            with self.subTest(words=str(expected)):
+                found = programs.raised(f"UnicodeEncodeError: {expected}")
+                self.assertIs(type(found), UnicodeEncodeError)
+                assert isinstance(found, UnicodeEncodeError)
+                self.assertEqual(str(found), str(expected))
+                self.assertEqual(
+                    (found.encoding, found.start, found.end, found.reason),
+                    (expected.encoding, expected.start, expected.end, expected.reason),
+                )
+                if found.end == found.start + 1:
+                    self.assertEqual(
+                        found.object[found.start], expected.object[expected.start]
+                    )
+
     def test_a_class_whose_constructor_takes_more(self) -> None:
         """UnicodeTranslateError takes four arguments, of words that name
         none of them: made bare, its args the words."""

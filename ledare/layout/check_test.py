@@ -67,6 +67,7 @@ from ledare.signoff import (
     verification_pb2,
 )
 from ledare.signoff.drc import drc_check
+from ledare.signoff.lvs import lvs_check, lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
     calibration,
@@ -438,20 +439,14 @@ class CheckTest(unittest.TestCase):
         gds.write(cell, self.tech, path)
         return path
 
-    def _lvs(self, reference: str) -> eda.Lvs:
-        cell, extracted = eda.extract(
-            self.magic, self.pdk, self.gds, self.directory / "ext"
-        )
-        self.assertEqual(cell, self.block.name)
+    def _lvs(self, reference: str) -> lvs_report_pb2.LvsReport:
         spice = self.directory / "reference.spice"
         spice.write_text(reference)
-        return eda.lvs(
-            self.netgen,
-            self.pdk,
-            (extracted, cell),
-            (spice, cell),
-            self.directory / "lvs",
+        report = lvs_check.lvs_report(
+            self.magic, self.netgen, self.pdk, self.gds, spice, self.directory / "lvs"
         )
+        self.assertEqual(report.cell, self.block.name)
+        return report
 
     def _reference(self, block: Block) -> str:
         text = spice_writer.subcircuits(block.package, self.pdk.descriptor)
@@ -1068,21 +1063,14 @@ ext2spice -o small.spice small
             sorted(cell.name for cell in gdstk.read_gds(str(gds)).cells),
             sorted([block.name, *modules]),
         )
-        cell, layout_netlist = eda.extract(
-            self.magic, self.pdk, gds, self.directory / "ext"
-        )
-        self.assertEqual(cell, block.name)
         reference = self.directory / "chain_reference.spice"
         reference.write_text(
             spice_writer.subcircuits(block.package, self.pdk.descriptor)
         )
-        result = eda.lvs(
-            self.netgen,
-            self.pdk,
-            (layout_netlist, cell),
-            (reference, cell),
-            self.directory / "lvs",
+        result = lvs_check.lvs_report(
+            self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
+        self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
         self.assertTrue(result.properties_match)
         report = (self.directory / "lvs" / "lvs.report").read_text()
@@ -1101,11 +1089,12 @@ ext2spice -o small.spice small
                 wrong.name, block.name
             )
         )
-        result = eda.lvs(
+        result = lvs_check.lvs_report(
+            self.magic,
             self.netgen,
             self.pdk,
-            (layout_netlist, cell),
-            (reference, cell),
+            gds,
+            reference,
             self.directory / "lvs_wrong",
         )
         self.assertFalse(result.netlists_match, result.result)
@@ -1249,20 +1238,14 @@ ext2spice -o small.spice small
         stages' own x, and mid."""
         block = chain(testing.parameters(self.pdk.name), self.pdk)
         gds = self._write(self._chain_cell(), "chains.gds")
-        cell, layout_netlist = eda.extract(
-            self.magic, self.pdk, gds, self.directory / "ext"
-        )
         reference = self.directory / "chains_reference.spice"
         reference.write_text(
             spice_writer.subcircuits(block.package, self.pdk.descriptor)
         )
-        result = eda.lvs(
-            self.netgen,
-            self.pdk,
-            (layout_netlist, cell),
-            (reference, block.name),
-            self.directory / "lvs",
+        result = lvs_check.lvs_report(
+            self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
+        self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
         # names.check: each transistor is on the nets the schematic names.
         spice = extraction.extract_parasitics(
@@ -1281,20 +1264,14 @@ ext2spice -o small.spice small
         is millivolts of offset."""
         block = _pair(self.pdk)
         gds = self._write(_pair_layout(block, self.pdk), "pair.gds")
-        cell, layout_netlist = eda.extract(
-            self.magic, self.pdk, gds, self.directory / "ext"
-        )
         reference = self.directory / "pair_reference.spice"
         reference.write_text(
             spice_writer.subcircuits(block.package, self.pdk.descriptor)
         )
-        result = eda.lvs(
-            self.netgen,
-            self.pdk,
-            (layout_netlist, cell),
-            (reference, block.name),
-            self.directory / "lvs",
+        result = lvs_check.lvs_report(
+            self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
+        self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
         self.assertTrue(result.properties_match)
 

@@ -2246,7 +2246,7 @@ rules {
       answer: "Has: pdk.py rejects other requested widths; `device_sizes` holds each poly_high resistor of the circuit to the 0.35 um that the class allows; LVS compares the extracted resistor class and dimensions with the schematic"
       refs { file: "ledare/pdk/pdk.py" }
       refs { check: "device_sizes" }
-      refs { file: "ledare/signoff/lvs/lvs.py" }
+      refs { file: "ledare/signoff/lvs/lvs.rs" }
     }
     outcome {
       answer: "Has: a resistor of another width is a finding of `device_sizes`, which a block lists only as unfinished"

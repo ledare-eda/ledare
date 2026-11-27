@@ -180,15 +180,15 @@ so that every other deck is as it was. A diode's area and perimeter are in µm²
 and µm on SKY130, at which ngspice, which takes them as they are, gives its
 junction its models' capacitance; SKY130's Magic writes them 1e12 and 1e6 times
 that, its tech file's "bizarre units", which LVS and the extraction divide out
-(`extracted_area_factor`, eda.py's `in_netlist_units`): at Magic's units a 10 µm
-square diode leaked 0.2 A at 1 V of reverse bias. conformance_test.py holds each
-class's polarity and its junction capacitance, within 10 %, to its models'.
-*Rejected:* SKY130's diodes at Magic's units throughout, which netgen compares
-equal and ngspice simulates at 1e12 times the junction; GF180MCU's diode corners
-tied to its MOSFET corners or to a passive corner's capacitance letter, a
-pairing that GF doesn't make; its diodes' section in every deck (a deck of every
-circuit without a diode would change); a diode as a terminal of another class's
-device.
+(`extracted_area_factor`, signoff/lvs/lvs.rs's `in_netlist_units`): at Magic's
+units a 10 µm square diode leaked 0.2 A at 1 V of reverse bias.
+conformance_test.py holds each class's polarity and its junction capacitance,
+within 10 %, to its models'. *Rejected:* SKY130's diodes at Magic's units
+throughout, which netgen compares equal and ngspice simulates at 1e12 times the
+junction; GF180MCU's diode corners tied to its MOSFET corners or to a passive
+corner's capacitance letter, a pairing that GF doesn't make; its diodes' section
+in every deck (a deck of every circuit without a diode would change); a diode as
+a terminal of another class's device.
 
 **Mixed corners are named NMOS first.** "fs" is a fast NMOS with a slow PMOS on
 every PDK. SKY130 names its corner sections the other way around, so its

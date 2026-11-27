@@ -10,7 +10,7 @@ are `upper` turned 90, `wrap` turned 270 and `wrap/capped` turned 270 too.
 Magic reads a MIM capacitor's width along x, so it reads C1, 5 um wide and
 8 um long, as 8 by 5, and C2 as 5 by 8: the netlist that LVS compares the
 layout with states them so, and LVS matches, properties too, Ledare's own
-comparison of the MIM capacitors' sizes included (signoff/lvs/mim_sizes.py),
+comparison of the MIM capacitors' sizes included (signoff/lvs/lvs.rs),
 which netgen, taking them for black boxes, doesn't compare. The extraction
 that post-layout simulation reads gives each its own 5 by 8 back
 (layout/turned.py). The resistor, which Magic reads along its strip

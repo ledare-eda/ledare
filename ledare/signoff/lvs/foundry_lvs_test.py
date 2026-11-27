@@ -1,5 +1,5 @@
 """Tests that the PDK's own LVS deck, KLayout's, and Ledare's LVS, Magic's
-and netgen's (lvs_check.py), recognise the devices that Ledare draws, as
+and netgen's (lvs.rs, through lvs_check.py), recognise the devices that Ledare draws, as
 the PDK's rules of device recognition say: each fixture of the PDK's
 (<pdk>_foundry_lvs.txtpb, its messages foundry_lvs.proto's), a circuit of
 Ledare's own and its layout, matches in both, the deck extracting each of

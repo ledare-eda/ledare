@@ -148,8 +148,8 @@ signoff/resistor_currents/resistor_currents_reading.py,
 signoff/high_voltage_wells/high_voltage_wells_reading.py and
 signoff/pool_reading.py, which the four share, libraries that no action's
 program depends on: DRC's actions run the DRC package's `//drc:check` and the
-adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs.py, the sign-off checks'
-Rust program signoff/program, the symmetry check's
+adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, the sign-off
+checks' Rust program signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's
 signoff/electromigration/electromigration_report.rs, the voltage check's
@@ -500,7 +500,7 @@ report, as `ChosenMismatch`'s, reruns no layout and no check of one (!322), and
 block code carries neither, as it carries no spec library. Each check's program
 loads its own report alone and holds no other check's code: DRC's actions run
 the DRC package's `//drc:check` and the adapter signoff/drc/adapt.rs, LVS's
-signoff/lvs/lvs.py, through signoff/lvs/lvs_check.py, the symmetry check's
+signoff/lvs/lvs_main.rs, of its crate signoff/lvs/lvs.rs, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's its package's
 signoff/electromigration/electromigration_report.rs, the voltage check's
@@ -1081,10 +1081,10 @@ test's from what the block lists for the checks that it reads (`--listed` and
 in their runfiles; the tests, py_tests of ledare/signoff/answers_reading.py and
 signoff/reading.py, get `@<its path in the runfiles>`. The tools that the
 actions run (the DRC package's `//drc:check`, signoff/drc/adapt.rs's
-`drc_adapt`, signoff/lvs/lvs.py, extract.py, Magic, KLayout, netgen) are the
-rules' own attributes, alike on every process, and carry the files of the PDKs
-that they read, so no PDK's files come with the block or reach what depends on
-it. What is chosen when BUILD files load stays there: whether the block has a
+`drc_adapt`, signoff/lvs/lvs_main.rs, extract.py, Magic, KLayout, netgen) are
+the rules' own attributes, alike on every process, and carry the files of the
+PDKs that they read, so no PDK's files come with the block or reach what depends
+on it. What is chosen when BUILD files load stays there: whether the block has a
 layout, which decides whether these targets exist; the targets' names and their
 outputs', which other targets name as files (the spec check after layout and the
 render; the symmetry check names the layout and the extraction, below); the
@@ -1374,33 +1374,33 @@ re-exporting the readers through eda.py (callers would still load the tool
 runners).
 
 **LVS's program runs Magic and netgen alone, and the extraction's what extracts
-with parasitics: eda.py runs the tools, extraction.py extracts and names the
-nets, and verified.py runs LVS and the extraction together, for a sweep and
-tests.** eda.py runs batch Magic, Magic's extraction for LVS and netgen, and
-imports neither gdstk nor numpy; extraction.py flattens the GDS with gdstk,
-extracts it with parasitics and names its nets (`extract_parasitics`);
-signoff/lvs/lvs_check.py writes LVS's report (`lvs_report`); and verified.py
-runs both (`extract_verified`) with the schematic, the SPICE writer and the
-dummies, which neither action uses. The extraction's program reads the dummies
-that the cells report through reported_dummies.py (`of_library`), which needs
-neither the cells' code nor the SPICE writer that dummies.py imports
-(sim/spice_writer.py, which the netlister writes its modules with). So LVS's
-program (signoff/lvs/lvs.py) carries neither gdstk, numpy, the schematic and its
-drawing's parser, the SPICE writer nor the cells' code, and the extraction's
-(extract.py) neither the SPICE writer nor the cells' code: an edit of the
-netlister, the mismatch or the cells' code reruns no LVS or extraction action,
-and one of the schematic's code no LVS, and each starts faster (the merge
-request that made the change measured them). `//ledare/layout:lvs_imports_test`
-and `:extract_imports_test` hold it at analysis, and `:drc_imports_test` that
-DRC's program carries neither gdstk nor numpy, which it no longer needs to find
-the top cell (`runner.top_cells`, drc), nor the DRC package's ledger, whose
-classifications the package's runner reads from a table compiled from it.
-*Rejected:* the imports deferred into the functions that use them (the runfiles,
-every action's inputs, would keep the modules, so an edit of them would still
-rerun every LVS and extraction); eda.py re-exporting `extract_parasitics` (LVS's
-program would carry gdstk again); `extract_verified` beside `lvs_report` in
-signoff/lvs/lvs_check.py, as it was (LVS's program carried the schematic and the
-extraction).
+with parasitics: LVS's program runs the tools, extraction.py extracts and names
+the nets, and verified.py runs LVS and the extraction together, for a sweep and
+tests.** LVS's program (signoff/lvs/lvs_main.rs, of the crate
+signoff/lvs/lvs.rs) runs batch Magic, Magic's extraction for LVS and netgen
+(eda.rs) and compares the MIM capacitors' sizes; extraction.py flattens the GDS
+with gdstk, extracts it with parasitics, running Magic by eda.py, and names its
+nets (`extract_parasitics`); signoff/lvs/lvs_check.py runs LVS's program as a
+process (`lvs_report`); and verified.py runs both (`extract_verified`) with the
+schematic, the SPICE writer and the dummies, which neither action uses. The
+extraction's program reads the dummies that the cells report through
+reported_dummies.py (`of_library`), which needs neither the cells' code nor the
+SPICE writer that dummies.py imports (sim/spice_writer.py, which the netlister
+writes its modules with). So LVS's program carries neither gdstk, numpy, the
+schematic and its drawing's parser, the SPICE writer nor the cells' code, and
+the extraction's (extract.py) neither the SPICE writer nor the cells' code: an
+edit of the netlister, the mismatch or the cells' code reruns no LVS or
+extraction action, and one of the schematic's code no LVS, and each starts
+faster (the merge request that made the change measured them).
+`//ledare/layout:lvs_imports_test` and `:extract_imports_test` hold it at
+analysis, and `:drc_imports_test` that DRC's program carries neither gdstk nor
+numpy, which it no longer needs to find the top cell (`runner.top_cells`, drc),
+nor the DRC package's ledger, whose classifications the package's runner reads
+from a table compiled from it. *Rejected:* the imports deferred into the
+functions that use them (the runfiles, every action's inputs, would keep the
+modules, so an edit of them would still rerun every LVS and extraction);
+`extract_verified` beside `lvs_report` in signoff/lvs/lvs_check.py, as it was
+(LVS's program carried the schematic and the extraction).
 
 **Post-layout netlists of hierarchical layouts are extracted flat.** The cells
 are flattened (`extraction._flat`) before extraction with resistance, so that
@@ -1709,26 +1709,27 @@ which fails with Magic's default.
 **A diode that Magic extracts is taken at the area and perimeter that the
 schematic's netlists write, by the PDK's factors and a patch of ext2spice's flat
 perimeter without its scale, so that LVS compares them and post-layout
-simulation simulates the junction.** eda.py's `in_netlist_units` divides out
-what Magic multiplies a diode's area and perimeter by beyond the netlists' units
-(`DiodeSpice`, SKY130's 1e12 and 1e6), in LVS's netlist and the extraction's.
-ext2spice's flat writer, which the extraction with parasitics uses with
-`ext2spice scale off`, wrote a perimeter that the tech file gives no factor,
-GF180MCU's diodes' `p=pj`, at 1e-12 of its length in microns rather than 1e-6
-(ext2spice.c, spcWriteParams, its case 'p': "pj=4p" for 4 µm). LVS's netlist,
-also without the scale, is hierarchical, which ext2hier.c's spcHierWriteParams
-writes, at 1e-6, so it was right; tools/magic/ext2spice_diode_perimeter.patch
-gives the flat writer 1e-6 too. The DRC package records the defect as an
-upstream finding, gf180-magic-ext2spice-diode-perimeter, unreported while its
-upstream reports wait, with the patch as its workaround. Names' check reads D
-devices beside X and M. passives_check_test holds each class's diodes to the
-schematic's sizes, flat and hierarchical, with the scale and without it, and two
-in blocks of their own, flat, in the extraction's. *Rejected:* correcting the
-perimeter in Python, by 1e6 where it is below half that of a square of the
-diode's area (a reader that guesses from plausibility, where the tool can be
-fixed); the extraction with the scale (it rescales every other device, above);
-the schematic at Magic's units (ngspice would simulate them, "A PDK's junction
-diodes are device classes ...", pdks_and_tools.md).
+simulation simulates the junction.** signoff/lvs/lvs.rs's `in_netlist_units` and
+eda.py's `extracted_in_netlist_units` divide out what Magic multiplies a diode's
+area and perimeter by beyond the netlists' units (`DiodeSpice`, SKY130's 1e12
+and 1e6), in LVS's netlist and the extraction's. ext2spice's flat writer, which
+the extraction with parasitics uses with `ext2spice scale off`, wrote a
+perimeter that the tech file gives no factor, GF180MCU's diodes' `p=pj`, at
+1e-12 of its length in microns rather than 1e-6 (ext2spice.c, spcWriteParams,
+its case 'p': "pj=4p" for 4 µm). LVS's netlist, also without the scale, is
+hierarchical, which ext2hier.c's spcHierWriteParams writes, at 1e-6, so it was
+right; tools/magic/ext2spice_diode_perimeter.patch gives the flat writer 1e-6
+too. The DRC package records the defect as an upstream finding,
+gf180-magic-ext2spice-diode-perimeter, unreported while its upstream reports
+wait, with the patch as its workaround. Names' check reads D devices beside X
+and M. passives_check_test holds each class's diodes to the schematic's sizes,
+flat and hierarchical, with the scale and without it, and two in blocks of their
+own, flat, in the extraction's. *Rejected:* correcting the perimeter in Python,
+by 1e6 where it is below half that of a square of the diode's area (a reader
+that guesses from plausibility, where the tool can be fixed); the extraction
+with the scale (it rescales every other device, above); the schematic at Magic's
+units (ngspice would simulate them, "A PDK's junction diodes are device classes
+...", pdks_and_tools.md).
 
 **The extracted subcircuit is renamed `<module>_extracted`.** Magic names it
 after the top cell, which is the schematic module's name, so a netlist with both

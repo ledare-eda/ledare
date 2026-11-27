@@ -1413,8 +1413,8 @@ whatever their turn. So:
   turn it. No simulation reads that netlist.
 - netgen's setups take the MIM cells for black boxes, on both PDKs ("... are
   black boxes" in its report), so its verdict says nothing of their sizes. LVS
-  compares them itself (signoff/lvs/mim_sizes.py), capacitor by capacitor: in
-  each subcircuit of the reference, the MIM capacitors by class, the nets of
+  compares them itself (signoff/lvs/lvs.rs's `unlike`), capacitor by capacitor:
+  in each subcircuit of the reference, the MIM capacitors by class, the nets of
   their terminals a and b, and their width and length, counted by their `m`, as
   the reference states them and as Magic extracted the cell of its name, whose
   nets the cell's labels name as the schematic's (gds.py). A difference fails

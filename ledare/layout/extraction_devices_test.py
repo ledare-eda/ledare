@@ -22,7 +22,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import devices
-from ledare.layout import eda, extraction, gds, names
+from ledare.layout import extraction, gds, names
 from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
 from ledare.layout.layout import Layout
@@ -30,6 +30,7 @@ from ledare.layout.stick.cases import case_drawing, script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
+from ledare.signoff.lvs import lvs_check
 
 PDK = ""
 MAGIC = ""
@@ -199,7 +200,9 @@ class ExtractionDevicesTest(unittest.TestCase):
             with self.subTest(fixture=name):
                 path = self.directory / f"{name}.gds"
                 gds.write(draw(), self.tech, path)
-                _, lvs = eda.extract(self.magic, self.pdk, path, self.directory / name)
+                lvs = lvs_check.extract(
+                    self.magic, self.pdk, path, self.directory / name
+                )
                 pex = extraction.extract_parasitics(
                     self.magic, self.pdk, path, self.directory / f"{name}_pex"
                 )

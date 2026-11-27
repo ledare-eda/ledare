@@ -1,5 +1,5 @@
 // The report of LVS of a block's layout against its schematic, which its
-// build action writes (`<block>_<pdk>_lvs_report`, ledare/signoff/lvs/lvs.py)
+// build action writes (`<block>_<pdk>_lvs_report`, ledare/signoff/lvs/lvs_main.rs)
 // and the LVS test and the spec checks after layout read: in a file of its
 // own, which every spec check's runner and every layout generator load, so
 // that a change to another check's report reruns none of them
@@ -27,7 +27,7 @@ message LvsReport {
   // The MIM capacitors whose widths and lengths differ between the
   // layout, as Magic extracts each cell in its own frame, and the
   // schematic, in each subcircuit, which Ledare compares itself, as
-  // netgen's setups take the MIM cells for black boxes (mim_sizes.py):
+  // netgen's setups take the MIM cells for black boxes (lvs.rs's `unlike`):
   // each makes `properties_match` false.
   repeated string unlike_sizes = 7;
 }
