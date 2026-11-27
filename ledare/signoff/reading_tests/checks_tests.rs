@@ -583,6 +583,148 @@ fn the_symmetry_test_marks_what_it_lists() {
     );
 }
 
+/// The `known` marks of a written symmetry report, each by the entry that
+/// holds it, its parasitic's quantity or its rule's name.
+fn marks_of(written: &str) -> Vec<(String, String)> {
+    let value = |line: &str, field: &str| {
+        line.trim()
+            .strip_prefix(field)
+            .map(|rest| rest.trim_matches('"').to_string())
+    };
+    let mut by = String::new();
+    let mut marks = Vec::new();
+    for line in written.lines() {
+        if let Some(label) = value(line, "quantity: ").or_else(|| value(line, "rule: ")) {
+            by = label;
+        } else if let Some(known) = value(line, "known: ") {
+            marks.push((by.clone(), known));
+        }
+    }
+    marks
+}
+
+/// The symmetry test's listing files, as mirror_test.py's `test_the_arguments`
+/// held listing.py's reading of them: both files read in one call, a rule's
+/// group named in its members' order, M9 before M10, a placed group's
+/// path kept, each with its why, of any characters, "|" and "$" among them,
+/// and the drops' opt-out; each why marked on its own entry; a group listed
+/// twice in two orders of its members refused; and a file of another check
+/// refused.
+#[test]
+fn the_symmetry_test_reads_its_listing_files() {
+    use buffa::Message;
+    let at = directory("symmetry_listing");
+    let path = at.join("report.binpb");
+    std::fs::write(&path, symmetry_report().encode_to_vec()).unwrap();
+    let report = format!("--report={}", path.display());
+    let run = |listed: &[String]| {
+        let mut given = vec![report.clone()];
+        given.extend(listed.iter().map(|file| format!("--listed={file}")));
+        symmetry(&command_line("symmetry", &given), &at, &mut Vec::new())
+    };
+    // Both files, as the program reads them (`symmetry`).
+    let listed = [
+        listing_file(
+            &at,
+            "symmetry",
+            &[
+                (
+                    "M10/M9: same coupling",
+                    "the reference is centre units | all",
+                ),
+                ("capacitance between M1.d and vss", "it's $ wired"),
+            ],
+            None,
+        ),
+        listing_file(
+            &at,
+            "drops",
+            &[("X1:M2/M1", "a placed block's")],
+            Some("clocked"),
+        ),
+    ];
+    let names: Vec<&str> = listed.iter().map(String::as_str).collect();
+    let (entries, unchecked) = listing::listed(
+        &coded(&names),
+        &[layout_reading::SYMMETRY, layout_reading::DROPS_CHECK],
+        &mut reader(),
+    )
+    .map_err(listing_failure)
+    .unwrap();
+    let pairs = |check: &str| -> Vec<(Bytes, Bytes)> {
+        entries
+            .get(check.as_bytes())
+            .unwrap()
+            .items
+            .iter()
+            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .collect()
+    };
+    let found = layout_reading::listing_of(&pairs("symmetry"), &pairs("drops"), 4300).unwrap();
+    let bytes = |text: &str| text.as_bytes().to_vec();
+    assert_eq!(
+        found.parasitics,
+        [(
+            bytes("capacitance between M1.d and vss"),
+            bytes("it's $ wired")
+        )]
+    );
+    assert_eq!(
+        found.rules,
+        [(
+            (bytes("M9/M10"), bytes("same coupling")),
+            bytes("the reference is centre units | all")
+        )]
+    );
+    assert_eq!(
+        found.drops,
+        [(bytes("X1:M1/M2"), bytes("a placed block's"))]
+    );
+    assert_eq!(unchecked.get(b"drops").map(String::as_str), Some("clocked"));
+    // Each why marked on its own entry, the parasitic's and the rule's.
+    let entries = listing_file(
+        &at,
+        "symmetry",
+        &[
+            ("capacitance between M1.d and vss", "it's $ wired"),
+            (
+                "M2/M1: same coupling",
+                "the reference is centre units | all",
+            ),
+        ],
+        None,
+    );
+    assert_eq!(run(&[entries]), Ok(true));
+    let written = std::fs::read_to_string(at.join("symmetry_report.txtpb")).unwrap();
+    assert_eq!(
+        marks_of(&written),
+        [
+            (
+                "capacitance between M1.d and vss".to_string(),
+                "it\\'s $ wired".to_string()
+            ),
+            (
+                "same coupling".to_string(),
+                "the reference is centre units | all".to_string()
+            ),
+        ],
+        "{written}"
+    );
+    let twice = listing_file(&at, "drops", &[("M1/M2", "a"), ("M2/M1", "b")], None);
+    assert_eq!(
+        run(&[twice]),
+        Err(Raised::new("ValueError", "drops lists M1/M2 twice"))
+    );
+    let other = listing_file(&at, "matching", &[("M1/M2: dummies", "why")], None);
+    let refused = run(&[other]).unwrap_err();
+    assert_eq!(refused.class, "ValueError");
+    assert!(
+        refused.words.contains("names 'matching'"),
+        "{}",
+        refused.words
+    );
+}
+
 /// A matching report of a pair that falls short of its dummies, which an
 /// estimate holds.
 fn matching_report() -> MatchingReport {

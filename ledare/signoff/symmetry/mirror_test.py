@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import math
+import os
 import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 from unittest import mock
 
 from google.protobuf import text_format
@@ -34,7 +35,8 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import reading, verification_pb2
+from ledare.signoff import verification_pb2
+from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
     calibration,
     group_comparisons,
@@ -50,6 +52,76 @@ from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
 Level = Literal["minimal", "moderate", "precise"]
+
+
+class _Judged(NamedTuple):
+    """The symmetry test of a report, as a block's test judges it: its
+    status, its summary's lines, the problems that fail it, each a line,
+    and the report as it wrote it, marked by what the target lists."""
+
+    status: int
+    summary: list[str]
+    problems: list[str]
+    report: verification_pb2.SymmetryReport
+
+
+def _judged(
+    report: verification_pb2.SymmetryReport,
+    drops: Mapping[str, str] | None = None,
+    rules: Mapping[tuple[str, str], str] | None = None,
+    no_drops: str = "",
+) -> _Judged:
+    """The symmetry test of `report`, the tests' program run on it as a
+    block's test runs it (processes.py), by what the target lists: under
+    `drops`, each group by its name with why, and the drops' opt-out,
+    `no_drops`, where it is given; under `symmetry`, each group's rule,
+    "M1/M2: same coupling", with why."""
+    directory = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+    path = directory / "symmetry_report.binpb"
+    path.write_bytes(report.SerializeToString())
+    listed: list[str] = []
+    for check, items, unchecked in (
+        (
+            "symmetry",
+            {f"{group}: {rule}": why for (group, rule), why in (rules or {}).items()},
+            "",
+        ),
+        ("drops", dict(drops or {}), no_drops),
+    ):
+        if not items and not unchecked:
+            continue
+        message = exceptions_pb2.CheckExceptions(check=check)
+        for name, why in items.items():
+            message.items.add(name=name, why=why)
+        if unchecked:
+            message.unchecked_why = unchecked
+        listing = directory / f"{check}.binpb"
+        listing.write_bytes(message.SerializeToString())
+        listed.append(f"--listed={check}|{listing}")
+    outputs = directory / "outputs"
+    outputs.mkdir()
+    status, printed = processes.run(
+        processes.READING, ["symmetry", f"--report={path}", *listed], outputs
+    )
+    # "Report: <path>", the summary, and the problems after their heading.
+    _, _, said = printed.partition("\n")
+    summary, _, failed = said.partition("\n\nThe symmetry check fails:\n")
+    written = text_format.Parse(
+        (outputs / "symmetry_report.txtpb").read_text(),
+        verification_pb2.SymmetryReport(),
+    )
+    return _Judged(
+        status,
+        summary.splitlines(),
+        [line.removeprefix("  ") for line in failed.splitlines()],
+        written,
+    )
+
+
+def _summary(report: verification_pb2.SymmetryReport) -> list[str]:
+    """The lines of the symmetry test's summary of `report`, of a target
+    that lists nothing."""
+    return _judged(report).summary
 
 
 def _pair(pdk: pdk_lib.Pdk, intent: ParasiticSymmetry = ParasiticSymmetry()) -> Block:
@@ -607,7 +679,7 @@ class SymmetryReportTest(unittest.TestCase):
         self.assertAlmostEqual(capacitance.mirror_value, 1.012)
         self.assertAlmostEqual(capacitance.limit, 0.01 + 0.01 * 1.012)
         self.assertEqual(
-            reading.symmetry_summary(report).splitlines()[-1],
+            _summary(report)[-1],
             "  The nearest its limit, capacitance between o1 and vss: 1 fF, and "
             "capacitance between o2 and vss: 1.012 fF, 0.012 fF apart (limit "
             "0.0201 fF)",
@@ -624,7 +696,7 @@ class SymmetryReportTest(unittest.TestCase):
         self.assertEqual(list(report.unmirrored), ["out", "x"])
         self.assertEqual((report.compared, len(report.mismatches)), (3, 1))
         self.assertEqual(
-            reading.symmetry_summary(report).splitlines(),
+            _summary(report),
             [
                 f"Symmetry of {ota.name} on gf180mcuD: 1 of 3 parasitics differ "
                 "from their mirror images'",
@@ -1570,26 +1642,15 @@ class PassiveGroupsTest(unittest.TestCase):
 
     def test_capacitors_coupled_unalike(self) -> None:
         """b1's wiring couples 0.3 fF to the top plate, 0.2 fF more than
-        b2's per unit, past the 0.043 fF limit."""
+        b2's per unit, past the 0.043 fF limit, as the test's summary says it
+        of the same array (`test_the_report_and_its_summary`)."""
         coupling = self._coupling((0.3, 0.2))
         (shortfall,) = coupling.shortfalls
         self.assertAlmostEqual(shortfall.value - shortfall.other_value, 0.2)
-        self.assertEqual(
-            reading._describe(
-                symmetry_report_pb2.MemberComparison(
-                    net=shortfall.net,
-                    member=shortfall.member,
-                    value=shortfall.value,
-                    other=shortfall.other,
-                    other_value=shortfall.other_value,
-                    limit=shortfall.limit,
-                    unit=shortfall.unit,
-                ),
-                passive=True,
-            ),
-            "C1's other end 0.3 fF and C2's 0.1 fF per unit to top, 0.2 fF apart "
-            "(limit 0.0433 fF)",
-        )
+        self.assertEqual(shortfall.net, "top")
+        self.assertAlmostEqual(shortfall.value, 0.3)
+        self.assertAlmostEqual(shortfall.other_value, 0.1)
+        self.assertAlmostEqual(shortfall.limit, 0.1 * 0.01 * 50 * math.sqrt(0.75))
 
     def test_capacitors_drops(self) -> None:
         """A capacitor carries no DC current: its drops are its nets'
@@ -1635,7 +1696,7 @@ class PassiveGroupsTest(unittest.TestCase):
         self.assertAlmostEqual(coupling.unit_spread, 0.01)
         self.assertTrue(coupling.passive)
         self.assertEqual(
-            reading.symmetry_summary(report).splitlines()[-1],
+            _summary(report)[-1],
             "    same coupling: falls short in 1 of 1 comparisons; the worst, C1's "
             "other end 0.3 fF and C2's 0.1 fF per unit to top, 0.2 fF apart (limit "
             "0.0433 fF); two units at least 1 % apart at one sigma (95 %), with "
@@ -1813,13 +1874,9 @@ class GroupReportTest(unittest.TestCase):
             self.operating,
             spec_class=_BiasedSpec,
         )
-
-        self.assertEqual(
-            reading.drops_problems(
-                report, {"M2/M1": "the output is far from the pin"}, ""
-            ),
-            [],
-        )
+        judged = _judged(report, {"M2/M1": "the output is far from the pin"})
+        self.assertEqual(judged.problems, [])
+        report = judged.report
         self.assertFalse(report.symmetric)
         (group,) = report.groups
         (rule,) = group.rules
@@ -1833,7 +1890,7 @@ class GroupReportTest(unittest.TestCase):
         self.assertAlmostEqual(rule.unit_sigma, 5e-3)
         name = self.block.name
         self.assertEqual(
-            reading.symmetry_summary(report).splitlines(),
+            judged.summary,
             [
                 f"{name} has no symmetric or mirrored pairs, so no mirror images to "
                 "compare",
@@ -1858,7 +1915,7 @@ class GroupReportTest(unittest.TestCase):
         report = symmetry_program.symmetry_report(
             self.pdk, spice, bank.package, operating, spec_class=None
         )
-        lines = reading.symmetry_summary(report).splitlines()
+        lines = _summary(report)
         self.assertIn(
             f"Matched groups of {bank.name} on gf180mcuD: 0 of the 2 compared fall "
             "short of their declared electrical intents",
@@ -1893,7 +1950,7 @@ class GroupReportTest(unittest.TestCase):
             spec_class=None,
         )
         self.assertEqual(
-            reading.symmetry_summary(report).splitlines()[-1],
+            _summary(report)[-1],
             "    same coupling: nothing to compare, no net that the members "
             "share has two that it compares",
         )
@@ -1917,12 +1974,7 @@ class GroupReportTest(unittest.TestCase):
             rules: dict[tuple[str, str], str] | None = None,
             no_drops: str = "",
         ) -> list[str]:
-            return reading.symmetry_problems(
-                report,
-                reading.SymmetryListing(
-                    rules=rules or {}, drops=drops or {}, no_drops=no_drops
-                ),
-            )
+            return _judged(report, drops, rules, no_drops).problems
 
         self.assertEqual(problems(report, {"M1/M2": ""}), [])
         # The item as known_violations takes it, the group, which an author
@@ -2031,7 +2083,7 @@ class GroupReportTest(unittest.TestCase):
 
         clocked = report(_ClockedSpec)
         self.assertEqual(
-            reading.drops_problems(clocked, {}, ""),
+            _judged(clocked).problems,
             [
                 "the block's spec declares no DC state (no_operating_point='it is "
                 "clocked'), so the drops of M1/M2 have nothing to read: its target "
@@ -2039,10 +2091,11 @@ class GroupReportTest(unittest.TestCase):
                 '"drops" target: "<target>" why: "<why>" }'
             ],
         )
-        self.assertEqual(reading.drops_problems(clocked, {}, "a clocked mirror"), [])
-        self.assertEqual(clocked.drops_unchecked, "a clocked mirror")
+        opted = _judged(clocked, no_drops="a clocked mirror")
+        self.assertEqual(opted.problems, [])
+        self.assertEqual(opted.report.drops_unchecked, "a clocked mirror")
         self.assertEqual(
-            reading.symmetry_summary(clocked).splitlines()[1:],
+            opted.summary[1:],
             [
                 f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
                 "  M1/M2 (moderate):",
@@ -2050,13 +2103,13 @@ class GroupReportTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            reading.drops_problems(report(_ClockedSpec), {"M1/M2": "x"}, "y"),
+            _judged(report(_ClockedSpec), {"M1/M2": "x"}, no_drops="y").problems,
             [
                 "known_violations lists M1/M2 for drops, but unchecked says that "
                 "the drops have nothing to read"
             ],
         )
-        (problem,) = reading.drops_problems(report(None), {}, "")
+        (problem,) = _judged(report(None)).problems
         self.assertTrue(
             problem.startswith(
                 "the block has no spec, which would declare its DC states, so the "
@@ -2064,11 +2117,11 @@ class GroupReportTest(unittest.TestCase):
             ),
             problem,
         )
-        self.assertEqual(reading.drops_problems(report(None), {}, "no spec yet"), [])
+        self.assertEqual(_judged(report(None), no_drops="no spec yet").problems, [])
         # A group that asks for no drops leaves the opt-out nothing to name.
         minimal = _mirror(self.pdk, level="minimal")
         self.assertEqual(
-            reading.drops_problems(report(_ClockedSpec, minimal), {}, "clocked"),
+            _judged(report(_ClockedSpec, minimal), no_drops="clocked").problems,
             [
                 "unchecked names drops ('clocked'), but no matched group of "
                 f"{minimal.name} asks for the same drops: remove it from the "
@@ -2076,89 +2129,12 @@ class GroupReportTest(unittest.TestCase):
                 "it, narrow its entry's `target` to them"
             ],
         )
-        self.assertEqual(
-            reading.drops_problems(report(_ClockedSpec, minimal), {}, ""), []
-        )
+        self.assertEqual(_judged(report(_ClockedSpec, minimal)).problems, [])
 
-    def test_the_arguments(self) -> None:
-        """`--listed` binaries of the symmetry test's checks, each item a group
-        in any order of its members, M9 before M10, and the drops' opt-out; a
-        group listed twice in two orders is refused."""
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-
-            def write(name: str, message: exceptions_pb2.CheckExceptions) -> str:
-                path = root / f"{name}.binpb"
-                path.write_bytes(message.SerializeToString())
-                return f"{message.check}|{path}"
-
-            symmetry_listed = write(
-                "symmetry",
-                exceptions_pb2.CheckExceptions(
-                    check="symmetry",
-                    items=[
-                        exceptions_pb2.ExtractedItem(
-                            name="M10/M9: same coupling",
-                            why="the reference is centre units | all",
-                        ),
-                        exceptions_pb2.ExtractedItem(
-                            name="capacitance between M1.d and vss",
-                            why="it's $ wired",
-                        ),
-                    ],
-                ),
-            )
-            drops_listed = write(
-                "drops",
-                exceptions_pb2.CheckExceptions(
-                    check="drops",
-                    items=[
-                        exceptions_pb2.ExtractedItem(
-                            name="X1:M2/M1",
-                            why="a placed block's",
-                        )
-                    ],
-                    unchecked_why="clocked",
-                ),
-            )
-            self.assertEqual(
-                reading.symmetry_listing([symmetry_listed, drops_listed]),
-                reading.SymmetryListing(
-                    parasitics={"capacitance between M1.d and vss": "it's $ wired"},
-                    rules={
-                        (
-                            "M9/M10",
-                            "same coupling",
-                        ): "the reference is centre units | all"
-                    },
-                    drops={"X1:M1/M2": "a placed block's"},
-                    no_drops="clocked",
-                ),
-            )
-            self.assertEqual(mirror_rules.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
-            dup_drops = write(
-                "dup_drops",
-                exceptions_pb2.CheckExceptions(
-                    check="drops",
-                    items=[
-                        exceptions_pb2.ExtractedItem(name="M1/M2", why="a"),
-                        exceptions_pb2.ExtractedItem(name="M2/M1", why="b"),
-                    ],
-                ),
-            )
-            with self.assertRaisesRegex(ValueError, "drops lists M1/M2 twice"):
-                reading.symmetry_listing([dup_drops])
-            wrong_check = write(
-                "matching",
-                exceptions_pb2.CheckExceptions(
-                    check="matching",
-                    items=[
-                        exceptions_pb2.ExtractedItem(name="M1/M2: dummies", why="why")
-                    ],
-                ),
-            )
-            with self.assertRaisesRegex(ValueError, "names 'matching'"):
-                reading.symmetry_listing([wrong_check])
+    def test_a_group_s_name(self) -> None:
+        """A group is named by its members in their order, M9 before M10,
+        as a target lists it in any order of them."""
+        self.assertEqual(mirror_rules.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
 
 
 class SymmetryProgramTest(unittest.TestCase):
