@@ -10,9 +10,11 @@ through measuring.py."""
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from collections.abc import Iterator, Sequence
@@ -83,6 +85,30 @@ Given = bytes | tuple[int, str]
 def _error(words: str) -> tuple[int, str]:
     """An error's outcome: status 1 and its line, as a traceback ends it."""
     return (1, f"{words}\n")
+
+
+def _takes_undecodable_names(directory: bytes) -> bool:
+    """Whether the file system takes, in `directory`, a name that holds a
+    byte of no UTF-8, found by making one. Linux's file systems take any
+    bytes, so there a refusal fails the test rather than skipping its case,
+    which a skip's pass would hide. Elsewhere a refusal is the name's
+    encoding only where an ASCII name in the same place is made and the
+    other is refused with EPERM, as APFS refuses it, or EILSEQ, as a file
+    system that holds names to UTF-8 does; any other error is raised."""
+    plain = directory + b"/probe-ascii"
+    os.mkdir(plain)
+    os.rmdir(plain)
+    undecodable = directory + b"/probe-\xff"
+    try:
+        os.mkdir(undecodable)
+    except OSError as refused:
+        if sys.platform.startswith("linux"):
+            raise
+        if refused.errno in (errno.EPERM, errno.EILSEQ):
+            return False
+        raise
+    os.rmdir(undecodable)
+    return True
 
 
 def _decoded(manifest: bytes) -> str:
@@ -648,6 +674,14 @@ class ProgramTest(unittest.TestCase):
             ),
         ):
             with self.subTest(label):
+                if label == "undecodable" and not _takes_undecodable_names(
+                    os.fsencode(self.where)
+                ):
+                    self.skipTest(
+                        "the file system refuses a name that isn't UTF-8, as "
+                        "APFS does, where Linux's take any bytes, and takes an "
+                        "ASCII one"
+                    )
                 self.assertEqual(self._given(line(), report), expected)
 
 

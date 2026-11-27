@@ -239,10 +239,14 @@ pyo3_module(
 # The checks' parts against gf180mcuD's figures, on a resistor with
 # currents made up for it, measured by their program run as a process, and
 # the program as its actions run it on the inverter of Ledare's
-# electromigration tests, simulated in process. Small: a few seconds.
+# electromigration tests, simulated in process.
 py_test(
     name = "poly_currents_test",
-    size = "small",
+    # Medium, for headroom: 1.6 s to 1.9 s on an x86-64 Linux machine and
+    # 8.2 s on an Apple-silicon Mac, but over small's 60 s once on that Mac
+    # under load, where it timed out and passed on the next run
+    # (2026-11-27).
+    size = "medium",
     srcs = ["poly_currents_test.py"],
     deps = [
         ":narrow_poly_program",

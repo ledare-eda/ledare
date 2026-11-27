@@ -561,7 +561,11 @@ py_library(
 # a made inverter's rows and seeded changes to them.
 py_test(
     name = "draw_test",
-    size = "small",
+    # Medium, as it runs near small's 60 s: 38.6 s on an x86-64 Linux
+    # machine and 54.3 s beside other tests there, 55.9 s on an idle
+    # Apple-silicon Mac, and over 60 s on a loaded one, where it timed out
+    # (2026-11-27).
+    size = "medium",
     srcs = ["draw_test.py"],
     data = [
         ":draw",
