@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib
 import itertools
 import math
+import platform
 import struct
 import unittest
 
@@ -39,6 +40,13 @@ AVX512 = bool(_FEATURES.get("AVX512_SKX"))
 # their operands in another order. A sum of one NaN, its argmax and its
 # element-wise maximum are the same on each.
 AVX2 = bool(_FEATURES.get("AVX2"))
+
+# Whether NumPy runs its x86 loops here, whose element-wise maximum numpy.rs
+# reproduces on every machine, as the reports' bits are the build's on any
+# CPU. Elsewhere, as on arm64, whose NEON maximum gives +0.0 of either
+# order of two zeros where x86 keeps the second, the test holds numpy.rs to
+# x86's (`_x86_maximum`) and not to the machine's NumPy.
+X86 = bool(_FEATURES.get("SSE2"))
 
 # NaNs of each sign, quiet and signaling, whose payloads tell them apart.
 PAYLOADS = (
@@ -73,6 +81,19 @@ def _bits(value: float) -> int:
 
 def _nan(bits: int) -> float:
     return struct.unpack("<d", struct.pack("<Q", bits))[0]
+
+
+def _x86_maximum(a: float, b: float) -> float:
+    """NumPy's element-wise maximum of two doubles as its x86 loops give it,
+    `(a > b || isnan(a)) ? a : b`: the second of two equal, so -0.0 of
+    (0.0, -0.0), and a NaN of the first, else of the second, as it is."""
+    return a if a > b or math.isnan(a) else b
+
+
+def _maximum_of(a: float, b: float, numpy: float) -> float:
+    """What numpy.rs's maximum of `a` and `b` must be: x86 NumPy's, which
+    is `numpy`, the machine's NumPy's, where the machine is x86."""
+    return numpy if X86 else _x86_maximum(a, b)
 
 
 def _waveforms(rng: np.random.Generator, n: int) -> list[np.ndarray]:
@@ -163,23 +184,49 @@ class NumpyTest(unittest.TestCase):
         other[::3] = -0.0
         for a, b in [(0.0, -0.0), (-0.0, 0.0), *zip([0.0] * 64, other.tolist())]:
             self.assertEqual(
-                _bits(_numpy.maximum(a, b)), _bits(float(np.maximum(a, b)))
+                _bits(_numpy.maximum(a, b)),
+                _bits(_maximum_of(a, b, float(np.maximum(a, b)))),
             )
         pairs = (0.0, -0.0, 1.0, 5e-324, math.inf, -math.inf, *map(_nan, PAYLOADS))
         for a, b in itertools.product(pairs, pairs):
+            numpy = float(np.maximum(np.array([a]), np.array([b]))[0])
             self.assertEqual(
-                _bits(_numpy.maximum(a, b)),
-                _bits(float(np.maximum(np.array([a]), np.array([b]))[0])),
+                _bits(_numpy.maximum(a, b)), _bits(_maximum_of(a, b, numpy))
             )
         for a in _waveforms(rng, 40)[-1].tolist():
             for b in (0.0, -0.0, _nan(0x7FF8000000000123), 1.0):
+                numpy = float(np.maximum(np.array([a]), np.array([b]))[0])
                 self.assertEqual(
-                    _bits(_numpy.maximum(a, b)),
-                    _bits(float(np.maximum(np.array([a]), np.array([b]))[0])),
+                    _bits(_numpy.maximum(a, b)), _bits(_maximum_of(a, b, numpy))
                 )
         self.assertGreater(checked, 700)
         self.assertIsNone(_numpy.max([]))
         self.assertIsNone(_numpy.argmax([]))
+
+    def test_x86_s_maximum_is_numpy_s(self) -> None:
+        """`_x86_maximum`, which the test holds numpy.rs to off x86, is the
+        machine's NumPy's element-wise maximum where the machine is x86, of
+        zeros of either sign, infinities, the least subnormal and NaNs of
+        each payload, in each order."""
+        if not X86:
+            self.skipTest("NumPy's maximum is its x86 loops' on x86 alone")
+        pairs = (0.0, -0.0, 1.0, 5e-324, math.inf, -math.inf, *map(_nan, PAYLOADS))
+        for a, b in itertools.product(pairs, pairs):
+            for numpy in (
+                float(np.maximum(a, b)),
+                float(np.maximum(np.array([a]), np.array([b]))[0]),
+            ):
+                self.assertEqual(_bits(_x86_maximum(a, b)), _bits(numpy), (a, b))
+
+    def test_an_x86_machine_is_held_to_its_numpy(self) -> None:
+        """On an x86-64 machine, `X86` holds, so that numpy.rs is held to the
+        machine's NumPy there and `_x86_maximum` to it in turn: a guard that
+        took x86 for another machine would hold both to `_x86_maximum`
+        alone, and skip the test of it, passing on nothing (!1372's
+        review)."""
+        if platform.machine().lower() not in ("x86_64", "amd64"):
+            self.skipTest("the machine isn't x86-64")
+        self.assertTrue(X86)
 
 
 if __name__ == "__main__":
