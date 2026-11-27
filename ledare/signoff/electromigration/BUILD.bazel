@@ -239,6 +239,35 @@ rust_library(
     ],
 )
 
+# Where the devices' currents enter their nets, a cell's regions, its
+# capacitors' plates and the cell read flat, of the fixtures' cells and of
+# cells drawn here: the cases of entering_test.py and shapes_test.py, of
+# the crates' public functions in a test of its own, so that it reruns no
+# report.
+rust_test(
+    name = "entering_cases_rust_test",
+    size = "small",
+    srcs = ["entering_cases_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":check_rust",
+        ":network_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/cells:tree_fingers_rust",
+        "@crates//:buffa",
+    ],
+)
+
 rust_test(
     name = "check_rust_test",
     # Small: 28 s at a load near 20, measuring the drawn cells unoptimized
@@ -894,13 +923,21 @@ _POOLED = {
 # The cells drawn, with their circuits and descriptors, that the crate's
 # tests measure at currents of their own (check_tests.rs): two capacitors
 # on one bottom plate, the chain's stages oriented every way, two levels of
-# chains, the inverter drawn on sky130A, and a capacitor's plates; and a
-# poly resistor, whose heads the poly checks' tests measure
-# (poly_currents_tests.rs).
+# chains, the inverter drawn on sky130A, and a capacitor's plates; a poly
+# resistor, whose heads the poly checks' tests measure
+# (poly_currents_tests.rs); and the cells whose currents' inlets the
+# crate's entering cases find (entering_cases_tests.rs): a resistor whose
+# body is on vss, a parent of passives, a placed finger, a placed diode
+# and protection diodes, with a diode's circuit alone.
 _DRAWN = [
+    "body_resistor",
     "capacitors",
     "chains",
+    "diode_parent",
+    "passives_parent",
+    "placed_finger",
     "plates",
+    "protection",
     "resistor",
 ] + [
     "oriented_%d%s" % (rotation, mirrored)
@@ -911,8 +948,10 @@ _DRAWN = [
 check_fixtures(
     name = "fixtures",
     check = "electromigration",
-    # The circuits whose differential pairs the Rust test finds.
+    # The circuits alone: those whose differential pairs check_tests.rs
+    # finds, and the diode's, which entering_cases_tests.rs draws no cell of.
     circuits = {
+        "diode": ["gf180mcuD"],
         "one_sided": ["gf180mcuD"],
         "placed_pair": ["gf180mcuD"],
     },
