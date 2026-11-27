@@ -1453,6 +1453,7 @@ fn a_bound_of_every_double() {
 /// the whole gate.
 #[test]
 fn the_contract_on_edge_inputs() {
+    let bounded = std::cell::Cell::new(0);
     for known in [
         vec!["postlayout|spread: ratio_3sigma|1.5|"],
         vec![
@@ -1476,8 +1477,10 @@ fn the_contract_on_edge_inputs() {
                 "{}",
                 line.result
             );
+            bounded.set(bounded.get() + crate::gate::bounds_are_held(line));
         }
     }
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// The items' contract on names and reasons that a sentence's words could

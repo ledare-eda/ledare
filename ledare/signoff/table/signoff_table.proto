@@ -277,6 +277,49 @@ message Acceptance {
   int64 count = 4;
 }
 
+// What an entry's bound (`at_most`) bounds, by the check whose entry it is
+// (ledare/listing.bzl's `CHECKS`, a check's `figure`, and
+// ledare/exceptions's `COUNTED`), so that a view knows it of any family:
+// whether to mark it on the strip of the items' shares, beside them, or to
+// say it as a count. The exceptions file's validation gives each kind its
+// bounds: a ratio's is a finite number above 1, a count's a positive whole
+// number, and of any other check it refuses one. What a view says of an
+// item's acceptance is `accepted_by` and `over`, as its check's test judged
+// it, never a comparison of its ratio with its bound.
+enum Bound {
+  // No bound: `at_most` is unset.
+  BOUND_UNSPECIFIED = 0;
+  // The item's ratio to its check's figure: `at_most` is a share on
+  // `Item.ratio`'s axis and in its direction (how much of its figure the
+  // item uses, past 1 falling short; of a figure that is a least, the
+  // figure's to the value, as `Item.ratio` is), the place on the strip of
+  // the items' shares where a view marks the bound. Each check's test
+  // compares with it the ratio of the record that it judges: refused where
+  // that is above it, and of the voltages' node entries where it isn't at
+  // most it, a NaN among them. That record is the item's own but where a
+  // test judges another of its name: of electromigration, a layer's worst
+  // alone, so that another wire over its limit may lie beyond the bound; a
+  // record that a report repeats, of which a test holds the last; and a NaN
+  // ratio, which only the voltages' node entries refuse. So an accepted
+  // item's ratio may lie beyond its bound. The words of a least turn it
+  // over, "at least 0.89 of the figure" of 1.12; a view never does.
+  RATIO = 1;
+  // The exact count of what the check counts (`counts`, one of them, whose
+  // plural adds "s"), which the entry pins: of the Us of
+  // `u_shaped_diffusion`, of a net's stated single cuts of `redundant_cuts`.
+  // Not a share, and no upper bound: the test fails the item unless it
+  // counts exactly so.
+  COUNT = 2;
+  // A bound of a check that holds no figure and counts nothing, which the
+  // exceptions file's validation refuses, so that no listing that it
+  // passes gives one: the table words it as the entry gives it, "at most
+  // 2". A bound that a listing gives against the validation, its test may
+  // read all the same: the sign-off hazards' test compares any finding's
+  // ratio with its entry's bound (a `well_bias` finding of ratio 2 fails
+  // at 1.5 and passes at 2), and the others read none.
+  UNREAD = 3;
+}
+
 message AcceptedItem {
   string item = 1;
   // The bound of a known_violation, as listed (`listing.Entry.at_most`); unset
@@ -306,6 +349,12 @@ message AcceptedItem {
   // voltage finding's `stated`), which the row's words don't say
   // (`voltages_line`); "" else.
   string why = 10;
+  // What `at_most` bounds, of its acceptance's check (`Bound`): unspecified
+  // exactly where `at_most` is unset.
+  Bound bound = 11;
+  // Of a count (`Bound.COUNT`), what it counts, one of them as the words
+  // name it, "U", "stated single cut", whose plural adds "s"; "" else.
+  string counts = 12;
 }
 
 message Unfinishing {
@@ -355,9 +404,10 @@ message EstimateNote {
 // A sentence of the line's own words. Of a guideline that only a limit of
 // the spec holds (the spec-held lines, spec_held.rs), what the note says,
 // of which its words are made (`spec_held::note_words`), so that the gate
-// makes them again of it and a view reads it, never a note's words; of
-// every other line's note, nothing: `kind` unspecified and every field
-// empty. Each kind uses the fields that it names below, of the counts that
+// makes them again of it and a view reads it, never a note's words; of a
+// voltage row, its stale statements of forward bias alone
+// (STALE_FORWARD_BIAS); of every other line's note, nothing: `kind`
+// unspecified and every field empty. Each kind uses the fields that it names below, of the counts that
 // it names, and leaves the others empty; a stage is "before layout" or
 // "after layout", of the line's stages (the supply wiring's, after layout
 // alone), but a MIXED note's, which names each stage that evaluates its
@@ -401,6 +451,12 @@ message Note {
     // "None: it has no spec, which would state the limit that holds it",
     // of no field. Unchecked.
     NO_SPEC = 8;
+    // Of a voltage row, not a spec-held line's: "`M5: forward V_DB` stated
+    // forward-biased, for which the bench gives no evidence, accepted:
+    // <why>": one of `items`, the stated item, and `why`, the reason of the
+    // entry that accepts the statement, "" of none (`voltages::
+    // stale_words`). It rates its row Not OK.
+    STALE_FORWARD_BIAS = 9;
   }
   Kind kind = 1;
   // The expectations that it names, as items name them ("spread:
@@ -641,6 +697,27 @@ message Item {
   // "redundant_cuts", whose entry pins a count of single cuts, alone; unset
   // where the entry states none, or nothing accepts it.
   optional double at_most = 14;
+  // What `at_most` bounds, of its line's check (`Bound`): unspecified
+  // exactly where `at_most` is unset. Of a ratio, `at_most` is the share
+  // that the item may use, on `ratio`'s axis and in its direction, which a
+  // view marks on the strip beside the item's own.
+  Bound bound = 24;
+  // The bound in the words of the sentence that accepts it, exactly as its
+  // acceptance's item states it (`AcceptedItem.bound_words`: "at most
+  // 1.25", "at least 0.89 of the figure", "2 Us"), wherever the sentence
+  // states a bound; "" where none of the line does (a line that fails, an
+  // acceptance whose words state no bound, as of single cuts, of a spec's
+  // expectation).
+  string bound_words = 25;
+  // Of a count (`Bound.COUNT`), what it counts, one of them as the words
+  // name it, "U", "stated single cut", whose plural adds "s"; "" else.
+  string counts = 26;
+  // Of an item that an acceptance of items accepts (`acceptance`), its
+  // item there, by its index in `Acceptance.items`: the first within that
+  // sentence that names it, as `accepts::accepts_item` matches it; unset
+  // where no sentence accepts it, and where its acceptance counts what it
+  // accepts rather than naming it.
+  optional uint32 accepted_item = 27;
   // The estimate whose figure holds it.
   string estimate = 15;
   // Why no figure holds it (`unchecked`).

@@ -527,3 +527,90 @@ fn the_kept_rules_of_every_field() {
         )?])
     });
 }
+
+/// Every double of the diode bias's findings that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = Report;
+    fn each(r: &mut R, set: impl Fn(&mut DiodeFinding)) {
+        for f in &mut r.findings {
+            set(f);
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a finding's volts",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.volts = v)),
+        ),
+        (
+            "a finding's figure",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.limit_v = v)),
+        ),
+        (
+            "a finding's ratio",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.ratio = v)),
+        ),
+        (
+            "a finding's beyond",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.beyond_v = v)),
+        ),
+        (
+            "a finding's time",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.time_s = Some(v))),
+        ),
+    ];
+    let composed = holds_of_every_double(&diode_bias_report(), &fields, |report| {
+        Ok(vec![diode_bias_line(
+            report,
+            &block(),
+            &listed(&[], &[], Taken::default()),
+        )?])
+    });
+    assert!(composed.iter().any(|(_, n)| *n > 0), "{composed:?}");
+}
+
+/// An item flipped over its figure, accepted by nothing, on a line that its
+/// test doesn't fail, which its test would fail: refused by the whole gate,
+/// the words left alone (the bound branch's re-check, `pool_shared::
+/// problems`). Of a line that fails, its failure's words are its test's,
+/// of items that no structure names, and the flip passes.
+#[test]
+fn an_unaccepted_item_over_fails_its_line() {
+    let refused = |line: &Line| {
+        let fails = line.sentences.iter().any(|s| {
+            matches!(
+                s.of,
+                Some(signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Failure(_))
+            )
+        });
+        assert_eq!(crate::gate::consistent_line(line), Vec::<String>::new());
+        let mut flipped = 0;
+        for (at, item) in line.items.iter().enumerate() {
+            if item.over || !item.accepted_by.is_empty() {
+                continue;
+            }
+            let found = crate::gate::consistent_changed(line, |l| l.items[at].over = true);
+            assert_eq!(!found.is_empty(), !fails, "`{}`: {found:?}", item.item);
+            flipped += 1;
+        }
+        flipped
+    };
+    let mut within = diode_bias_report();
+    for f in &mut within.findings {
+        f.over = false;
+    }
+    let line =
+        diode_bias_line(&within, &block(), &listed(&[], &[], Taken::default())).expect("a line");
+    assert!(!line.result.starts_with("Fails: "), "{}", line.result);
+    assert!(refused(&line) > 0);
+    let line = diode_bias_line(
+        &diode_bias_report(),
+        &block(),
+        &listed(&[], &[], Taken::default()),
+    )
+    .expect("a line");
+    assert!(refused(&line) > 0);
+}

@@ -433,7 +433,8 @@ fn the_items_contract() {
 /// gate.
 #[test]
 fn the_contract_on_edge_inputs() {
-    for bound in ["nan", "-0", "0", "inf", ""] {
+    let bounded = std::cell::Cell::new(0);
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1", ""] {
         let mut failing = report(vec![
             rule("M1.1", "width", 1),
             rule("M1.10", "space", 2),
@@ -473,8 +474,10 @@ fn the_contract_on_edge_inputs() {
                 "{bound}: {}",
                 line.result
             );
+            bounded.set(bounded.get() + crate::gate::bounds_are_held(line));
         }
     }
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// The items' contract on names and reasons that a sentence's words could

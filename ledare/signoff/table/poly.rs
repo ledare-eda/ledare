@@ -113,7 +113,7 @@ fn net_item(net: &PolyNet, narrow: bool, entries: &Dict<Entry>, figure: &str) ->
     };
     Item {
         item: net.item.clone(),
-        held: !narrow || net.ratio > 0.0,
+        held: figure_holds(narrow, net.ratio),
         value,
         limit: net.limit,
         ratio: net.ratio,
@@ -440,6 +440,13 @@ pub fn poly_currents_line(
     Ok(made(line(&name, &by, parts, rating), rests))
 }
 
+/// Whether a figure holds a net's run: every current's; a narrow run's
+/// where its ratio is above 0, as the narrow check gives none of a run
+/// that it doesn't hold; of the composer and of the gate.
+fn figure_holds(narrow: bool, ratio: f64) -> bool {
+    !narrow || ratio > 0.0
+}
+
 /// What is inconsistent in a poly check's line, beside what every line
 /// holds (gate.rs, `consistent`), of what its words or its other structure
 /// decide:
@@ -485,7 +492,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         if !item.quantity.is_empty()
             || item.least != narrow
             || item.unit != unit
-            || item.held != (!narrow || item.ratio > 0.0)
+            || item.held != figure_holds(narrow, item.ratio)
             || !item.unchecked.is_empty()
             || item.time_s.is_some()
         {

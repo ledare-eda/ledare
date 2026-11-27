@@ -784,3 +784,152 @@ fn the_kept_rules_of_every_field() {
         });
     }
 }
+
+/// The first bounded item of `line` as the dispatcher takes it: what its
+/// bound bounds, its words and what it counts.
+fn bounded_item(
+    line: &Line,
+) -> (
+    Option<signoff_table_rust_proto::ledare::signoff::table::Bound>,
+    String,
+    String,
+) {
+    let linked = crate::accepts::link(line.clone());
+    let item = linked
+        .items
+        .iter()
+        .find(|i| i.at_most.is_some())
+        .expect("a bounded item");
+    eprintln!(
+        "BOUNDEX {} `{}`: {:?} {:?} {:?} {:?}",
+        line.check, item.item, item.at_most, item.bound, item.bound_words, item.counts
+    );
+    (
+        item.bound.as_known(),
+        item.bound_words.clone(),
+        item.counts.clone(),
+    )
+}
+
+/// What a narrow poly entry's bound bounds (`Item.bound`): the ratio, of
+/// every bound, the gate holding each of its bound's fields.
+#[test]
+fn what_a_bound_bounds() {
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1", "2"] {
+        let entry = format!("narrow_poly|vdd|{bound}|w");
+        // A bound whose words table.py refuses, a NaN's count, refuses
+        // the line.
+        let Ok(line) = poly_currents_line(
+            &poly_report(NARROW, 1.8, true, 0.36, true, 2.0),
+            &listed(&[entry.as_str()], &[], Default::default()),
+            &block("//t"),
+            NARROW,
+        ) else {
+            continue;
+        };
+        assert!(crate::gate::bounds_are_held(&line) > 0, "{bound}");
+        bounded_item(&line);
+    }
+}
+
+/// A narrow poly entry's bound of 2: a share of the figure, the ratio of
+/// the figure to the narrowest width, which its words turn over.
+#[test]
+fn a_narrow_runs_bound_in_words() {
+    let line = line_of(
+        &poly_report(NARROW, 1.8, true, 0.36, true, 2.0),
+        &listed(&["narrow_poly|vdd|2|w"], &[], Default::default()),
+        NARROW,
+    );
+    assert_eq!(
+        bounded_item(&line),
+        (
+            Some(signoff_table_rust_proto::ledare::signoff::table::Bound::RATIO),
+            "at least 0.50 of the figure".to_string(),
+            String::new()
+        )
+    );
+}
+
+/// Every double of the poly report's nets and runs that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = PolyCurrentsReport;
+    fn net(r: &mut R, set: impl Fn(&mut PolyNet)) {
+        for n in &mut r.nets {
+            set(n);
+        }
+    }
+    fn run(r: &mut R, set: impl Fn(&mut PolyRun)) {
+        for n in &mut r.nets {
+            for run in &mut n.runs {
+                set(run);
+            }
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a net's figure",
+            Box::new(|r: &mut R, v: f64| net(r, |n| n.limit = v)),
+        ),
+        (
+            "a net's ratio",
+            Box::new(|r: &mut R, v: f64| net(r, |n| n.ratio = v)),
+        ),
+        (
+            "a net's mark",
+            Box::new(|r: &mut R, v: f64| net(r, |n| n.at_most = v)),
+        ),
+        (
+            "a run's current",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.ma = v)),
+        ),
+        (
+            "a run's current per um",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.ma_per_um = v)),
+        ),
+        (
+            "a run's width",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.width_um = v)),
+        ),
+        (
+            "a run's narrowest",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.narrowest_um = v)),
+        ),
+        (
+            "a run's x",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.x_um = v)),
+        ),
+        (
+            "a run's y",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.y_um = v)),
+        ),
+        (
+            "a run's ratio",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.ratio = v)),
+        ),
+        (
+            "a run's drop",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.drop_mv = v)),
+        ),
+        (
+            "a run's judged current",
+            Box::new(|r: &mut R, v: f64| run(r, |x| x.judged_ma_per_um = Some(v))),
+        ),
+    ];
+    for (check, estimated) in [(NARROW, true), (CHECK, false), (CHECK, true)] {
+        let base = poly_report(check, 1.8, true, 0.36, estimated, 2.0);
+        let composed = holds_of_every_double(&base, &fields, |report| {
+            Ok(vec![poly_currents_line(
+                report,
+                &listed(&[&format!("{check}|vdd|2|w")], &[], Default::default()),
+                &block("//t"),
+                check,
+            )?])
+        });
+        assert!(composed.iter().any(|(_, n)| *n > 0), "{composed:?}");
+    }
+}

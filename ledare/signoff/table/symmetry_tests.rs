@@ -1429,6 +1429,7 @@ fn a_state_named_as_its_words_begin() {
 /// passes the whole gate.
 #[test]
 fn the_contract_on_edge_inputs() {
+    let bounded = std::cell::Cell::new(0);
     let mut passing = 0;
     for special in [f64::NAN, -0.0, 0.0, f64::INFINITY] {
         let comparison = MemberComparison {
@@ -1454,7 +1455,7 @@ fn the_contract_on_edge_inputs() {
             ..report.groups[0].clone()
         };
         report.groups = vec![group("M1/M2"), group("M1/M2"), group("M1/M22")];
-        for bound in ["nan", "-0", "0", "inf", ""] {
+        for bound in ["nan", "-0", "0", "inf", "-inf", "1", ""] {
             let known = [
                 format!("symmetry|M2/M1: same coupling|{bound}|"),
                 format!("symmetry|M1/M22: same coupling|{bound}|why"),
@@ -1473,10 +1474,12 @@ fn the_contract_on_edge_inputs() {
                     "{special} {bound}: {}",
                     line.result
                 );
+                bounded.set(bounded.get() + crate::gate::bounds_are_held(line));
             }
         }
     }
     assert!(passing > 0, "no line that doesn't fail");
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// The items' contract on names and reasons that a sentence's words could
@@ -1538,4 +1541,74 @@ fn the_contract_on_hostile_names() {
         }
     }
     assert!(passing > 200, "{passing} lines that don't fail");
+}
+
+/// Every double of the symmetry report's comparisons that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = SymmetryReport;
+    fn each(r: &mut R, set: impl Fn(&mut MemberComparison)) {
+        for g in &mut r.groups {
+            for rule in &mut g.rules {
+                if rule.worst.is_set() {
+                    set(rule.worst.get_or_insert_default());
+                }
+                for c in &mut rule.shortfalls {
+                    set(c);
+                }
+            }
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a value",
+            Box::new(|r: &mut R, v: f64| each(r, |c| c.value = v)),
+        ),
+        (
+            "its other value",
+            Box::new(|r: &mut R, v: f64| each(r, |c| c.other_value = v)),
+        ),
+        (
+            "a limit",
+            Box::new(|r: &mut R, v: f64| each(r, |c| c.limit = v)),
+        ),
+    ];
+    let comparison = MemberComparison {
+        net: "s".into(),
+        member: "M1".into(),
+        other: "M2".into(),
+        value: 2.0,
+        other_value: 1.0,
+        limit: 0.5,
+        unit: "V".into(),
+        ..MemberComparison::default()
+    };
+    let mut base = toy();
+    base.groups[0].rules = vec![
+        ParasiticRule {
+            compared: 1,
+            worst: MessageField::some(comparison.clone()),
+            shortfalls: vec![comparison.clone()],
+            ..rule("same drops")
+        },
+        ParasiticRule {
+            compared: 1,
+            worst: MessageField::some(comparison.clone()),
+            shortfalls: vec![comparison],
+            ..rule("same coupling")
+        },
+    ];
+    for known in [
+        vec![],
+        vec!["symmetry|M1/M2: same coupling||w", "drops|M1/M2||w"],
+    ] {
+        let composed = holds_of_every_double(&base, &fields, |report| {
+            let (symmetry, drops) = symmetry_lines(report, &listed(&known, &[]))?;
+            Ok(vec![symmetry, drops])
+        });
+        assert!(composed.iter().all(|(_, n)| *n > 0), "{composed:?}");
+    }
 }

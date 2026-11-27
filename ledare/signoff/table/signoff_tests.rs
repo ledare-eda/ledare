@@ -1630,6 +1630,7 @@ fn the_items_contract() {
 /// Each composed line passes the whole gate.
 #[test]
 fn the_contract_on_edge_inputs() {
+    let bounded = std::cell::Cell::new(0);
     let holds = |line: &Line, what: &str| {
         assert_eq!(
             crate::gate::consistent_line(line),
@@ -1637,6 +1638,7 @@ fn the_contract_on_edge_inputs() {
             "{what}: {}",
             line.result
         );
+        bounded.set(bounded.get() + crate::gate::bounds_are_held(line));
     };
     for special in [f64::NAN, -0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY] {
         let mut found = report("sky130A", &["matched_cuts"]);
@@ -1673,7 +1675,7 @@ fn the_contract_on_edge_inputs() {
             holds(&line, &format!("{special}"));
         }
     }
-    for bound in ["nan", "-0", "0", "inf"] {
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1"] {
         let found = single_cuts(vec![
             cut("vdd: via2", 2, "room", &[]),
             cut("vdd: via", 1, "", &[]),
@@ -1693,6 +1695,7 @@ fn the_contract_on_edge_inputs() {
             holds(&line, &format!("{bound} {diagram}"));
         }
     }
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// A finding that passes against a figure of NaN, its worst "Worst 0.50 of
@@ -1857,4 +1860,176 @@ fn the_kept_rules_of_every_field() {
         .map(|hazard| estimated_line(hazard, report, Taken::default()))
         .collect())
     });
+}
+
+/// The first bounded item of `line` as the dispatcher takes it: what its
+/// bound bounds, its words and what it counts.
+fn bounded_item(
+    line: &Line,
+) -> (
+    Option<signoff_table_rust_proto::ledare::signoff::table::Bound>,
+    String,
+    String,
+) {
+    let linked = crate::accepts::link(line.clone());
+    let item = linked
+        .items
+        .iter()
+        .find(|i| i.at_most.is_some())
+        .expect("a bounded item");
+    eprintln!(
+        "BOUNDEX {} `{}`: {:?} {:?} {:?} {:?}",
+        line.check, item.item, item.at_most, item.bound, item.bound_words, item.counts
+    );
+    (
+        item.bound.as_known(),
+        item.bound_words.clone(),
+        item.counts.clone(),
+    )
+}
+
+/// What an entry's bound bounds of the sign-off hazards (`Item.bound`): a
+/// count of Us of the U-shaped diffusion, of stated single cuts of the
+/// redundant cuts, the ratio of the matched cuts, of every bound, the gate
+/// holding each of its bound's fields.
+#[test]
+fn what_a_bound_bounds() {
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1", "2"] {
+        let mut us = report("gf180mcuD", &["u_shaped_diffusion"]);
+        us.findings
+            .push(finding("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, ""));
+        let mut cuts = report("sky130A", &["matched_cuts"]);
+        cuts.findings
+            .push(finding("matched_cuts", "M1: mcon", 0.06, 0.12, "um"));
+        let single = single_cuts(vec![cut("vdd: via", 2, "room", &[])]);
+        for (pdk, hazard, found, item) in [
+            ("gf180mcuD", "u_shaped_diffusion", &us, "M7/MD7"),
+            ("sky130A", "matched_cuts", &cuts, "M1: mcon"),
+            ("gf180mcuD", "redundant_cuts", &single, "vdd: via"),
+        ] {
+            let entry = format!("{hazard}|{item}|{bound}|why");
+            let Ok(line) = signoff_line(
+                hazard,
+                &answer(pdk, hazard).1,
+                answer(pdk, hazard).2,
+                found,
+                &listed(&[entry.as_str()], false, Taken::default()),
+                &block(),
+            ) else {
+                continue;
+            };
+            assert!(crate::gate::bounds_are_held(&line) > 0, "{hazard} {bound}");
+            bounded_item(&line);
+        }
+    }
+}
+
+/// The counts that the sign-off hazards' entries pin: two Us of a U-shaped
+/// diffusion, in their words, and a statement's single cuts, which its
+/// words don't say.
+#[test]
+fn a_counts_bound_in_words() {
+    let mut us = report("gf180mcuD", &["u_shaped_diffusion"]);
+    us.findings
+        .push(finding("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, ""));
+    let line = line_of(
+        "gf180mcuD",
+        "u_shaped_diffusion",
+        &us,
+        &listed(
+            &["u_shaped_diffusion|M7/MD7|2|why"],
+            false,
+            Taken::default(),
+        ),
+    );
+    assert_eq!(
+        bounded_item(&line),
+        (
+            Some(signoff_table_rust_proto::ledare::signoff::table::Bound::COUNT),
+            "2 Us".to_string(),
+            "U".to_string()
+        )
+    );
+    let single = single_cuts(vec![cut("vdd: via", 2, "room", &[])]);
+    let line = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &single,
+        &listed(&["redundant_cuts|vdd: via|2|why"], false, Taken::default()),
+    );
+    assert_eq!(
+        bounded_item(&line),
+        (
+            Some(signoff_table_rust_proto::ledare::signoff::table::Bound::COUNT),
+            String::new(),
+            "stated single cut".to_string()
+        )
+    );
+}
+
+/// Every double of a sign-off hazard's findings that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = SignoffReport;
+    fn each(r: &mut R, set: impl Fn(&mut SignoffFinding)) {
+        for f in &mut r.findings {
+            set(f);
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a finding's value",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.value = v)),
+        ),
+        (
+            "a finding's figure",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.limit = v)),
+        ),
+        (
+            "a finding's ratio",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.ratio = v)),
+        ),
+        (
+            "a finding's x",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.x_um = Some(v))),
+        ),
+        (
+            "a finding's y",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.y_um = Some(v))),
+        ),
+    ];
+    let mut cuts = report("sky130A", &["matched_cuts"]);
+    cuts.findings
+        .push(finding("matched_cuts", "M1: mcon", 0.06, 0.12, "um"));
+    let mut taps = report("gf180mcuD", &["tap_contacts"]);
+    taps.findings.push(SignoffFinding {
+        at_least: true,
+        ratio: 3.0 / 9.6,
+        ..finding("tap_contacts", "n-well of M2", 9.6, 3.0, "%")
+    });
+    for (pdk, hazard, base, known) in [
+        ("sky130A", "matched_cuts", &cuts, vec![]),
+        (
+            "sky130A",
+            "matched_cuts",
+            &cuts,
+            vec!["matched_cuts|M1: mcon|2|thin"],
+        ),
+        ("gf180mcuD", "tap_contacts", &taps, vec![]),
+    ] {
+        let composed = holds_of_every_double(base, &fields, |report| {
+            Ok(vec![signoff_line(
+                hazard,
+                &answer(pdk, hazard).1,
+                answer(pdk, hazard).2,
+                report,
+                &listed(&known, false, Taken::default()),
+                &block(),
+            )?])
+        });
+        assert!(composed.iter().any(|(_, n)| *n > 0), "{composed:?}");
+    }
 }

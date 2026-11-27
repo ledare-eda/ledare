@@ -1102,6 +1102,7 @@ fn each_wire_once_and_each_layer_held() {
 /// line passes the whole gate.
 #[test]
 fn the_contract_on_edge_inputs() {
+    let bounded = std::cell::Cell::new(0);
     let mut passing = 0;
     for special in [f64::NAN, -0.0, f64::INFINITY] {
         let wire = |ratio: f64| WireCurrent {
@@ -1139,7 +1140,7 @@ fn the_contract_on_edge_inputs() {
             nets: vec![net("vdd"), net("vdd"), net("vdd2")],
             ..ElectromigrationReport::default()
         };
-        for bound in ["nan", "-0", "0", "inf", "2"] {
+        for bound in ["nan", "-0", "0", "inf", "-inf", "1", "2"] {
             let known = [
                 format!("electromigration|vdd: m1|{bound}|"),
                 format!("electromigration|vdd2: m1|{bound}|why"),
@@ -1153,9 +1154,11 @@ fn the_contract_on_edge_inputs() {
                 "{special} {bound}: {}",
                 line.result
             );
+            bounded.set(bounded.get() + crate::gate::bounds_are_held(&line));
         }
     }
     assert!(passing > 0, "no line that doesn't fail");
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// The items' contract on names and reasons that a sentence's words could
@@ -1313,4 +1316,124 @@ fn the_kept_rules_of_every_field() {
             &block(BLOCK),
         )?])
     });
+}
+
+/// Every double of the electromigration report's wires, the worst and those over its limit, that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = ElectromigrationReport;
+    fn each(r: &mut R, set: impl Fn(&mut WireCurrent)) {
+        for net in &mut r.nets {
+            for layer in &mut net.layers {
+                set(layer.worst.get_or_insert_default());
+                for wire in &mut layer.over {
+                    set(wire);
+                }
+            }
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a wire's current",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.value_ma = v)),
+        ),
+        (
+            "a wire's limit",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.limit_ma = v)),
+        ),
+        (
+            "a wire's ratio",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.ratio = v)),
+        ),
+        (
+            "a wire's judged current",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.judged_value_ma = Some(v))),
+        ),
+        (
+            "a wire's judged limit",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.judged_limit_ma = Some(v))),
+        ),
+        (
+            "a wire's judged ratio",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.judged_ratio = Some(v))),
+        ),
+        (
+            "a wire's x",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.x_um = v)),
+        ),
+        (
+            "a wire's y",
+            Box::new(|r: &mut R, v: f64| each(r, |w| w.y_um = v)),
+        ),
+    ];
+    let (_, answers) = sky130a();
+    for base in [report(), estimated_report(), over_report()] {
+        let composed = holds_of_every_double(&base, &fields, |report| {
+            Ok(vec![electromigration_line(
+                report,
+                &answers.electromigration.source,
+                false,
+                &listed(&[], &[], Taken::default()),
+                &block(BLOCK),
+            )?])
+        });
+        assert!(composed.iter().any(|(_, n)| *n > 0), "{composed:?}");
+    }
+}
+
+/// A layer whose worst, 1.25 of its limit, an entry accepts at 2, beside
+/// another wire over its limit at 3 (the bound branch's review): the test
+/// judges the worst alone, so the other wire's item is accepted beyond its
+/// bound, as table.py renders it, and the line passes the whole gate
+/// (signoff_table.proto's `Bound.RATIO`).
+#[test]
+fn another_wire_beyond_the_bound() {
+    let wire = |ratio: f64, x: f64| WireCurrent {
+        value_ma: ratio,
+        limit_ma: 1.0,
+        ratio,
+        x_um: x,
+        state: "idle".into(),
+        figure: "average".into(),
+        ..WireCurrent::default()
+    };
+    let report = ElectromigrationReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        declared: vec!["the DC state idle".into()],
+        states: vec!["idle".into()],
+        conditions: "tt".into(),
+        no_activity: "DC".into(),
+        nets: vec![NetCurrent {
+            net: "vdd".into(),
+            layers: vec![LayerCurrent {
+                layer: "m1".into(),
+                worst: wire(1.25, 0.0).into(),
+                over: vec![wire(1.25, 0.0), wire(3.0, 1.0)],
+                ..LayerCurrent::default()
+            }],
+            ..NetCurrent::default()
+        }],
+        ..ElectromigrationReport::default()
+    };
+    let line = line_of(
+        &report,
+        &listed(&["electromigration|vdd: m1|2|w"], &[], Taken::default()),
+    );
+    assert!(
+        line.result.contains("Accepts `vdd: m1` (at most 2): w"),
+        "{}",
+        line.result
+    );
+    let beyond: Vec<f64> = line
+        .items
+        .iter()
+        .filter(|i| i.at_most.is_some() && i.ratio > 2.0)
+        .map(|i| i.ratio)
+        .collect();
+    assert_eq!(beyond, [3.0]);
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
 }

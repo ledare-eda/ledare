@@ -270,3 +270,61 @@ fn a_bound_is_of_a_least_where_its_words_say_so() {
         ("Accepts `M1` (at most 2): w".to_string(), false)
     );
 }
+
+/// What each check's entries bound (`bound_of`) is ledare/listing.bzl's
+/// `CHECKS`' and the exceptions file's validation's: a ratio of each check
+/// whose `figure` is True, a count of each that ledare/exceptions's
+/// `COUNTED` pins, its noun one of what it counts there, and nothing that a
+/// test reads of every other check that listing.bzl names.
+#[test]
+fn what_each_check_bounds_is_the_listings() {
+    let rlocation = std::env::var("LISTING_BZL").expect("set");
+    let path = runfiles::Runfiles::create()
+        .expect("the test's runfiles")
+        .rlocation(&rlocation)
+        .expect("in the runfiles");
+    let text = std::fs::read_to_string(path).expect("read");
+    let checks = &text[text.find("CHECKS = {").expect("CHECKS")..];
+    let checks = &checks[..checks.find("\n}\n").expect("its end")];
+    // Each check, `    "name": struct(`, and its `figure = ...`.
+    let mut found: Vec<(String, bool)> = Vec::new();
+    for line in checks.lines() {
+        let line = line.trim_start_matches(' ');
+        if let Some(name) = line
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix("\": struct("))
+        {
+            found.push((name.to_string(), false));
+        } else if line == "figure = True," {
+            found.last_mut().expect("a check").1 = true;
+        }
+    }
+    assert!(found.len() > 20, "{found:?}");
+    let figures: Vec<&str> = found
+        .iter()
+        .filter(|(_, f)| *f)
+        .map(|(n, _)| n.as_str())
+        .collect();
+    assert_eq!(figures, FIGURE_CHECKS);
+    let counted: Vec<(&str, String)> = ledare_exceptions::COUNTED
+        .iter()
+        .map(|(check, noun)| (*check, noun.to_string()))
+        .collect();
+    let ours: Vec<(&str, String)> = COUNTS
+        .iter()
+        .map(|(check, noun)| (*check, format!("{noun}s")))
+        .collect();
+    assert_eq!(ours, counted);
+    for (check, figure) in &found {
+        let (bound, counts) = bound_of(check);
+        let expected = if COUNTS.iter().any(|(c, _)| c == check) {
+            Bound::COUNT
+        } else if *figure {
+            Bound::RATIO
+        } else {
+            Bound::UNREAD
+        };
+        assert_eq!(bound, expected, "{check}");
+        assert_eq!(counts.is_empty(), expected != Bound::COUNT, "{check}");
+    }
+}

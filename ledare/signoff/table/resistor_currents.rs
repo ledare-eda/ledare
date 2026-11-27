@@ -63,7 +63,13 @@ const INVENTORY: &str = "Circuit inventory: no resistor";
 /// Whether a figure holds `finding`: one that the PDK gives (`unchecked`
 /// "") and isn't nought, as table.py's `held` reads `limit_ma_per_um`.
 fn is_held(finding: &Finding) -> bool {
-    finding.unchecked.is_empty() && finding.limit_ma_per_um != 0.0
+    figure_holds(&finding.unchecked, finding.limit_ma_per_um)
+}
+
+/// Whether a figure holds a resistor's load, of why none does, `unchecked`,
+/// and its figure, `limit`; of the composer and of the gate.
+fn figure_holds(unchecked: &str, limit: f64) -> bool {
+    unchecked.is_empty() && limit != 0.0
 }
 
 /// A resistor's width, as its item's detail says it.
@@ -304,7 +310,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         let places = item.places == device(&item.item);
         let fine = item.quantity.is_empty()
             && match item.role.as_str() {
-                STATE => item.held == (item.unchecked.is_empty() && item.limit != 0.0),
+                STATE => item.held == figure_holds(&item.unchecked, item.limit),
                 PEAK => {
                     !item.held
                         && !item.over

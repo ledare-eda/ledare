@@ -484,9 +484,12 @@ fn a_peak_is_never_over() {
 /// composed line passes the whole gate.
 #[test]
 fn the_contract_on_edge_inputs() {
-    for bound in ["nan", "-0", "0", "inf"] {
-        for why in ["steered", ""] {
-            let entry = format!("resistor_currents|R1|{bound}|{why}");
+    let bounded = std::cell::Cell::new(0);
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1"] {
+        // R1, over its figure; R3, which no figure holds, its bound of an
+        // item not held.
+        for (item, why) in [("R1", "steered"), ("R1", ""), ("R3", "steered")] {
+            let entry = format!("resistor_currents|{item}|{bound}|{why}");
             let line = line_of(&measured(), &[entry.as_str()], CHECK);
             assert_eq!(
                 crate::gate::consistent_line(&line),
@@ -494,8 +497,10 @@ fn the_contract_on_edge_inputs() {
                 "{bound} {why:?}: {}",
                 line.result
             );
+            bounded.set(bounded.get() + crate::gate::bounds_are_held(&line));
         }
     }
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// The items' contract on names and reasons that a sentence's words could
@@ -603,4 +608,86 @@ fn the_kept_rules_of_every_field() {
             Ok(vec![as_listed("sky130A", check, line)])
         });
     }
+}
+
+/// Every double of the resistors' loads and their peaks that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = Report;
+    fn each(r: &mut R, set: impl Fn(&mut Finding)) {
+        for f in r.resistors.iter_mut().chain(&mut r.transients) {
+            set(f);
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a width",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.width_um = v)),
+        ),
+        (
+            "a current",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.ma = v)),
+        ),
+        (
+            "a current per um",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.ma_per_um = v)),
+        ),
+        (
+            "a figure",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.limit_ma_per_um = v)),
+        ),
+        (
+            "a ratio",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.ratio = v)),
+        ),
+        (
+            "a mark",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.at_most = v)),
+        ),
+    ];
+    for known in [vec![], vec!["resistor_currents|R1|2|steered"]] {
+        let composed = holds_of_every_double(&measured(), &fields, |report| {
+            Ok(vec![resistor_currents_line(
+                report,
+                &block(),
+                &listed(&known, &[], Taken::default()),
+                CHECK,
+            )?])
+        });
+        assert!(composed.iter().all(|(_, n)| *n > 0), "{composed:?}");
+    }
+}
+
+/// An item flipped over its figure, accepted by nothing, on a line that its
+/// test doesn't fail, which its test would fail: refused by the whole gate,
+/// the words left alone (the bound branch's re-check, `pool_shared::
+/// problems`). Of a line that fails, its failure's words are its test's,
+/// of items that no structure names, and the flip passes.
+#[test]
+fn an_unaccepted_item_over_fails_its_line() {
+    let refused = |line: &Line| {
+        let fails = line.sentences.iter().any(|s| {
+            matches!(
+                s.of,
+                Some(signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Failure(_))
+            )
+        });
+        assert_eq!(crate::gate::consistent_line(line), Vec::<String>::new());
+        let mut flipped = 0;
+        for (at, item) in line.items.iter().enumerate() {
+            // A peak is never over, which its own rule holds of any line.
+            if item.over || !item.accepted_by.is_empty() || item.role == PEAK {
+                continue;
+            }
+            let found = crate::gate::consistent_changed(line, |l| l.items[at].over = true);
+            assert_eq!(!found.is_empty(), !fails, "`{}`: {found:?}", item.item);
+            flipped += 1;
+        }
+        flipped
+    };
+    assert!(refused(&line_of(&measured(), &["resistor_currents|R1|2|w"], CHECK)) > 0);
+    assert!(refused(&line_of(&measured(), &[], CHECK)) > 0);
 }

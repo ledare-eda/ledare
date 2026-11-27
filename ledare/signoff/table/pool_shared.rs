@@ -448,13 +448,41 @@ pub fn checked_by(line: &Line) -> CheckedBy {
 /// `hot_carriers::problems`, `diode_bias::problems`); none of a line of
 /// another family.
 pub fn problems(line: &Line) -> Vec<String> {
-    match line.family.as_known() {
+    let mut found = match line.family.as_known() {
         Some(Family::RESISTOR_CURRENTS) => crate::resistor_currents::problems(line),
         Some(Family::HIGH_VOLTAGE_WELLS) => crate::high_voltage_wells::problems(line),
         Some(Family::HOT_CARRIERS) => crate::hot_carriers::problems(line),
         Some(Family::DIODE_BIAS) => crate::diode_bias::problems(line),
         _ => Vec::new(),
+    };
+    if matches!(
+        line.family.as_known(),
+        Some(Family::RESISTOR_CURRENTS | Family::HOT_CARRIERS | Family::DIODE_BIAS)
+    ) && judged(line)
+        && line
+            .items
+            .iter()
+            .any(|i| i.over && i.accepted_by.is_empty())
+    {
+        found.push("an item is over its figure and accepted by nothing, on a line that its test doesn't fail".to_string());
     }
+    found
+}
+
+/// Whether `line`'s test judged its items and didn't fail it: no failure,
+/// no opt-out of its check, nothing at risk counted absent. Of such a line
+/// the resistor currents', the hot carriers' and the diode bias's tests
+/// fail every finding over its figure that the exceptions file doesn't
+/// accept (and the diode bias's every one), so none is over unaccepted.
+fn judged(line: &Line) -> bool {
+    line.checked_by
+        .as_option()
+        .is_none_or(|by| by.inventory.is_empty())
+        && !line.sentences.iter().any(|s| match &s.of {
+            Some(Says::Failure(_)) => true,
+            Some(Says::LeftOut(left_out)) => left_out.what == [line.key.clone()],
+            _ => false,
+        })
 }
 
 #[cfg(test)]

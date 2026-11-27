@@ -1382,16 +1382,11 @@ fn a_row_s_structure_mutated_without_its_words_fails() {
     assert_eq!(inconsistent(&line), Vec::<String>::new());
     line.items[other].over = true;
     says(&line, "its worst isn't its items'");
-    // `held` and `over` are of the figure.
+    // `held` is of the figure (`figure_holds`); `over` is the report's
+    // own, as the composer and the voltage check's test take it.
     let mut line = junctions.clone();
     line.items[other].held = false;
     says(&line, "an item is held where no figure holds it");
-    let mut line = junctions.clone();
-    line.items[other].over = true;
-    says(
-        &line,
-        "an item is over a figure that doesn't hold it, or within it",
-    );
     let mut line = junctions.clone();
     for item in &mut line.items {
         if item.item == "M5: forward V_DB" && item.at_most.is_some() {
@@ -2599,7 +2594,8 @@ fn a_repeated_estimated_key_keeps_its_last_figure() {
 /// passes the whole gate.
 #[test]
 fn the_contract_on_edge_inputs() {
-    for bound in ["nan", "-0", "0", "inf", "1.5"] {
+    let bounded = std::cell::Cell::new(0);
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1", "1.5"] {
         let mut report = toy();
         let kicked = |item: &str| Finding {
             item: item.into(),
@@ -2637,7 +2633,9 @@ fn the_contract_on_edge_inputs() {
             "{bound}: {}",
             line.result
         );
+        bounded.set(bounded.get() + crate::gate::bounds_are_held(&line));
     }
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// The items' contract on names and reasons that a sentence's words could
@@ -2762,4 +2760,226 @@ fn the_kept_rules_of_every_field() {
     holds_of_every_field(&estimated_toy(), &fields, |report| {
         Ok(split(report, &listed(&[], Taken::default())))
     });
+}
+
+/// The gate-words review's line: a transient of a NaN ratio over its
+/// figure, which its own entry accepts at 2, as table.py words it, through
+/// the whole gate, which takes its `over` as its report's.
+#[test]
+fn a_transient_of_a_nan_ratio() {
+    let mut report = toy();
+    report.transients.push(Finding {
+        item: "M3: V_DS".into(),
+        device: "M3".into(),
+        quantity: "V_DS".into(),
+        volts: 2.1,
+        limit_v: 1.95,
+        ratio: f64::NAN,
+        over: true,
+        time_s: Some(1e-9),
+        ..Finding::default()
+    });
+    let line = voltage_row(
+        &report,
+        &listed(&["M3: V_DS|2|w"], Taken::default()),
+        "gate and channel",
+    );
+    assert!(
+        line.result.contains("Accepts `M3: V_DS` (at most 2): w"),
+        "{}",
+        line.result
+    );
+    assert_eq!(
+        crate::gate::consistent_line(&line),
+        Vec::<String>::new(),
+        "{}",
+        line.result
+    );
+}
+
+/// Every double of the voltage findings that the gate reads, each set
+/// alone to NaN, -0, 0 and both infinities (`gate::SPECIAL`), of an item
+/// that its own entry accepts, of one that a node's entry accepts by its
+/// cause, of a junction that the block states forward-biased, and of
+/// transients that the block's own figure holds: each row that the
+/// composer makes passes the whole gate.
+#[test]
+fn the_rows_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = (Report, Listed);
+    fn each(r: &mut R, set: impl Fn(&mut Finding)) {
+        for finding in
+            r.0.supplies
+                .iter_mut()
+                .chain(&mut r.0.terminals)
+                .chain(&mut r.0.transients)
+        {
+            set(finding);
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a finding's volts",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.volts = v)),
+        ),
+        (
+            "a finding's figure",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.limit_v = v)),
+        ),
+        (
+            "a finding's ratio",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.ratio = v)),
+        ),
+        (
+            "a finding's beyond",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.beyond_v = v)),
+        ),
+        (
+            "a finding's mark",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.at_most = v)),
+        ),
+        (
+            "a finding's time",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.time_s = Some(v))),
+        ),
+        (
+            "a cause's volts",
+            Box::new(|r: &mut R, v: f64| {
+                each(r, |f| {
+                    for c in &mut f.causes {
+                        c.volts = v;
+                        c.beyond_v = v;
+                    }
+                })
+            }),
+        ),
+    ];
+    let mut own = toy();
+    over(&mut own, &["M9: V_DS"]);
+    let mut node = toy();
+    node.transients.push(Finding {
+        item: "M3: V_DS".into(),
+        quantity: "V_DS".into(),
+        volts: 2.1,
+        limit_v: 1.95,
+        ratio: 1.077,
+        over: true,
+        time_s: Some(1e-9),
+        causes: vec![VoltageCause {
+            node: "x".into(),
+            beyond_v: 0.15,
+            volts: 2.1,
+            ..VoltageCause::default()
+        }],
+        ..Finding::default()
+    });
+    let figure = core_figure(1.1, 0.05, "the models a little past them");
+    let bases = [
+        (own, listed(&["M9: V_DS|2|kicked"], Taken::default())),
+        (node, listed(&["x: overshoot|2|"], Taken::default())),
+        (
+            kicked(0.02, true),
+            listed_with(&["M5: forward V_DB|1.6|a"], Taken::default(), &figure),
+        ),
+    ];
+    for base in &bases {
+        let composed = holds_of_every_double(base, &fields, |(report, listed)| {
+            Ok(listed_rows(report, listed))
+        });
+        assert!(composed.iter().all(|(_, n)| *n > 0), "{composed:?}");
+    }
+}
+
+/// What a voltage row's words decide of its items' `over`, each judged
+/// item's flipped both ways, the words left alone: on a row that its test
+/// doesn't fail, an item over and accepted by nothing, which its test would
+/// fail, and a rating that isn't what its rated items over their figures
+/// and its stale statements say (`row_over`), are refused, of every row of
+/// a passing report, of one whose shortfall an entry accepts, of rows of a
+/// junction stated forward-biased and of transients that the block's own
+/// figure holds. An item that the block's own figure for its class's
+/// transients accepts is held not over by its acceptance's rule; one that a
+/// statement of forward bias accepts, no word names over or not; and every
+/// item of a row that fails passes either way, whose failure's words are
+/// its test's, of items that no structure names.
+#[test]
+fn a_row_s_over_is_its_words() {
+    let mut accepted = toy();
+    over(&mut accepted, &["M9: V_DS"]);
+    let mut failing = toy();
+    over(&mut failing, &["M9: V_DS"]);
+    let figure = core_figure(1.1, 0.05, "the models a little past them");
+    let cases = [
+        (
+            "passing",
+            listed_rows(&toy(), &listed(&[], Taken::default())),
+        ),
+        (
+            "accepted",
+            listed_rows(&accepted, &listed(&["M9: V_DS|2|kicked"], Taken::default())),
+        ),
+        (
+            "failing",
+            listed_rows(&failing, &listed(&[], Taken::default())),
+        ),
+        (
+            "stated and own figure",
+            rows(&kicked(0.02, true), &["M5: forward V_DB|1.6|a"], &figure),
+        ),
+    ];
+    let mut refused = 0;
+    for (case, found) in &cases {
+        for line in found {
+            assert_eq!(
+                crate::gate::consistent_line(line),
+                Vec::<String>::new(),
+                "{case}"
+            );
+            let fails = line
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_))));
+            let judged: Vec<String> = judged_items(&line.items)
+                .iter()
+                .map(|i| i.item.clone())
+                .collect();
+            for (at, item) in line.items.iter().enumerate() {
+                if !judged.contains(&item.item)
+                    || !std::ptr::eq(
+                        judged_items(&line.items)
+                            .into_iter()
+                            .find(|i| i.item == item.item)
+                            .expect("judged"),
+                        item,
+                    )
+                {
+                    continue;
+                }
+                let found =
+                    crate::gate::consistent_changed(line, |l| l.items[at].over = !l.items[at].over);
+                let decided =
+                    !fails && item.accepted_by != FORWARD_BIAS && item.accepted_by != OWN_FIGURE;
+                if decided {
+                    assert!(
+                        !found.is_empty(),
+                        "{case} {} `{}` over {}",
+                        line.part,
+                        item.item,
+                        item.over
+                    );
+                    refused += 1;
+                } else if fails {
+                    // A failing row's words are its test's, of items that no
+                    // structure names.
+                    assert!(
+                        found.is_empty(),
+                        "{case} {} `{}`: {found:?}",
+                        line.part,
+                        item.item
+                    );
+                }
+            }
+        }
+    }
+    assert!(refused > 5, "{refused}");
 }

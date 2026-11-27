@@ -138,7 +138,7 @@ fn wire_item(
         item: name,
         quantity: wire.figure.clone(),
         role: role.to_string(),
-        held: limit != 0.0,
+        held: figure_holds(limit),
         value,
         limit,
         ratio,
@@ -163,6 +163,12 @@ fn wire_item(
         detail: describe(wire, &layer.layer),
         ..Item::default()
     }
+}
+
+/// Whether a limit holds a wire's current: one that a source gives, as
+/// table.py's items say it; of the composer and of the gate.
+fn figure_holds(limit: f64) -> bool {
+    limit != 0.0
 }
 
 /// Every item of `report`, as its test marked it, in its order, one item a
@@ -736,7 +742,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             }
             _ => say("an item's role is no wire's"),
         }
-        if item.held != (item.limit != 0.0) {
+        if item.held != figure_holds(item.limit) {
             say("an item's held isn't its limit's");
         }
         if item.least || (item.unit != PER_UM && item.unit != A_CUT) || item.time_s.is_some() {

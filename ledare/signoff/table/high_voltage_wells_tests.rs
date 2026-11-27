@@ -388,3 +388,63 @@ fn the_kept_rules_of_every_field() {
         });
     }
 }
+
+/// The first bounded item of `line` as the dispatcher takes it: what its
+/// bound bounds, its words and what it counts.
+fn bounded_item(
+    line: &Line,
+) -> (
+    Option<signoff_table_rust_proto::ledare::signoff::table::Bound>,
+    String,
+    String,
+) {
+    let linked = crate::accepts::link(line.clone());
+    let item = linked
+        .items
+        .iter()
+        .find(|i| i.at_most.is_some())
+        .expect("a bounded item");
+    eprintln!(
+        "BOUNDEX {} `{}`: {:?} {:?} {:?} {:?}",
+        line.check, item.item, item.at_most, item.bound, item.bound_words, item.counts
+    );
+    (
+        item.bound.as_known(),
+        item.bound_words.clone(),
+        item.counts.clone(),
+    )
+}
+
+/// What a high-voltage well entry's bound bounds (`Item.bound`): nothing
+/// that its test reads, as the check holds no figure, of every bound, the
+/// gate holding each of its bound's fields.
+#[test]
+fn what_a_bound_bounds() {
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1", "2"] {
+        let entry = format!("high_voltage_wells|vdd|{bound}|a test's");
+        let line = line_of(
+            &report_of(vec![well("vdd", true, true)], 1.8, "V"),
+            &[entry.as_str()],
+        );
+        assert!(crate::gate::bounds_are_held(&line) > 0, "{bound}");
+        bounded_item(&line);
+    }
+}
+
+/// A high-voltage well entry's bound of 2: of a check that holds no figure,
+/// which no test reads, worded as the entry gives it.
+#[test]
+fn a_wells_bound_in_words() {
+    let line = line_of(
+        &report_of(vec![well("vdd", true, true)], 1.8, "V"),
+        &["high_voltage_wells|vdd|2|a test's"],
+    );
+    assert_eq!(
+        bounded_item(&line),
+        (
+            Some(signoff_table_rust_proto::ledare::signoff::table::Bound::UNREAD),
+            "at most 2".to_string(),
+            String::new()
+        )
+    );
+}
