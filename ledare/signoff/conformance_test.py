@@ -12,8 +12,9 @@ layout tests run:
 - by a deck: every rule that the answer names must be one that the deck
   checks, where its report lists them (a KLayout deck's every category);
   the deck must report one of them, or, a deck of the hazard alone, any
-  violation (`reported`); and the fixture must break no other rule, so
-  that it is the hazard that the rule caught;
+  violation, as the DRC test lists them under the hazard's key
+  (`attributed`); and the fixture must break no other rule, so that it is
+  the hazard that the rule caught;
 - by Ledare's check: the sign-off report must have a finding of the hazard
   that falls short; and so where Ledare estimates what the PDK leaves out,
   as sky130A's well bias, tap contacts, |V_GB| and matched sizes,
@@ -65,16 +66,19 @@ Run for each PDK: conformance_test.py <pdk>.
 from __future__ import annotations
 
 import math
+import os
+import re
 import sys
 import tempfile
 import unittest
-from collections.abc import Collection
+from collections import Counter
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from python.runfiles import runfiles
 
-from ledare import listing
 from ledare.layout import gds
 from ledare.layout.tech import Tech
 from ledare.pdk import (
@@ -95,11 +99,10 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
 from ledare.signoff import (
-    answers_reading,
-    catalogue,
     fixtures,
     hazard_fixtures,
     pool_readings,
+    programs,
     report_pb2,
     verification_pb2,
 )
@@ -112,26 +115,274 @@ from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.matching import matching_program
 from ledare.signoff.poly_currents import poly_currents, poly_currents_report_pb2
+from ledare.signoff.reading_tests import processes, shortfalls_pb2
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
-from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
+from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import Condition
 
 PDK = ""
 
 
-def reported(
-    answer: pdk_pb2.DeckRules, drc: verification_pb2.DrcReport
-) -> list[verification_pb2.DrcRule]:
-    """The rules of `drc` that `answer` claims for its hazard and that found
-    violations: those of the deck that it names (`DrcDeck.kind`) that it
-    names by their names (`DrcRule.name`), or every one of a deck of the
-    hazard alone (`catalogue.WHOLE`). None where the deck didn't run."""
-    return [
-        rule
+def _directory() -> Path:
+    """A new directory of the test's, for a program's files."""
+    return Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+
+
+# The DRC test's words of a violating rule that the target doesn't list:
+# its item, its count, its deck, the key that lists it and the PDK
+# (answers_reading.rs's `drc_problems`).
+_UNLISTED = re.compile(
+    r"(?P<item>.+?) fails, (?P<count>\d+) violation\(s\) of (?P<deck>.+), which "
+    r"known_violations doesn't list for (?P<key>\w+) on (?P<pdk>\S+)"
+)
+
+
+def _item(rule: verification_pb2.DrcRule) -> str:
+    """A rule as the DRC test names it, by its name in its deck's report, or
+    Magic's description where it has none (answers_reading.rs's
+    `drc_item`)."""
+    return rule.name or rule.description
+
+
+def _deck(deck: verification_pb2.DrcDeck) -> str:
+    """A deck that ran, as the DRC test words it: its kind's name and its
+    file or style (answers_reading.rs's `deck_words`)."""
+    return f"{pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()} {deck.deck}"
+
+
+def attributed(
+    drc: verification_pb2.DrcReport, files: Path
+) -> list[tuple[str, str, str]]:
+    """Each rule that `drc`, DRC's report of the files `files`, found
+    violating, by its deck and its item, with the key that the DRC test
+    lists it under: the hazard whose answer, the PDK's, claims it, or
+    `drc`. The answers program's DRC test (`answers_reading drc`) run on the
+    report as a block's DRC test runs it (processes.py), of a target that
+    lists nothing, so that each violating rule fails it under its key. Each
+    violating rule of the report is held to be attributed once, by its deck,
+    its item and its count, and the test's status to its problems."""
+    directory = _directory()
+    given = directory / "drc_report.binpb"
+    given.write_bytes(drc.SerializeToString())
+    outputs = directory / "outputs"
+    outputs.mkdir()
+    status, printed = processes.run(
+        processes.ANSWERS, ["drc", f"--report={given}", f"--files={files}"], outputs
+    )
+    _, _, failing = printed.partition("\nThe DRC check fails:\n")
+    problems = [line.removeprefix("  ") for line in failing.splitlines()]
+    found: list[tuple[str, str, str, int]] = []
+    for problem in problems:
+        unlisted = _UNLISTED.fullmatch(problem)
+        if unlisted is not None:
+            found.append(
+                (
+                    unlisted["deck"],
+                    unlisted["item"],
+                    unlisted["key"],
+                    int(unlisted["count"]),
+                )
+            )
+    violating = Counter(
+        (_deck(deck), _item(rule), rule.violations)
         for deck in drc.decks
         for rule in deck.rules
-        if rule.violations and catalogue.claims(answer, deck.kind, rule.name)
-    ]
+        if rule.violations
+    )
+    assert Counter((d, i, n) for d, i, _, n in found) == violating, (found, printed)
+    # The test fails where it prints problems, and passes where it prints none.
+    assert status == (1 if problems else 0), (status, printed)
+    return [(d, i, key) for d, i, key, _ in found]
+
+
+def falls_short(finding: report_pb2.SignoffFinding) -> bool:
+    """Whether `finding` falls short as the sign-off test judges it: the
+    answers program's count of the shortfalls of a report of it alone
+    (`answers_reading counts --check=signoff`), as a sweep counts them,
+    its key, "<hazard>: <item>", or none."""
+    directory = _directory()
+    report = directory / "report.binpb"
+    report.write_bytes(report_pb2.SignoffReport(findings=[finding]).SerializeToString())
+    out = directory / "shortfalls.binpb"
+    status, printed = processes.run(
+        processes.ANSWERS,
+        ["counts", "--check=signoff", f"--report={report}", f"--out={out}"],
+        directory,
+    )
+    assert (status, printed) == (0, ""), (status, printed)
+    keys = list(shortfalls_pb2.Shortfalls.FromString(out.read_bytes()).keys)
+    assert keys in ([], [f"{finding.hazard}: {finding.item}"]), keys
+    return bool(keys)
+
+
+# The voltage test's problems with the voltage fixture's timed findings,
+# held to the target's own figure for its transients, by PDK: each junction
+# that the fixture forward-biases past its figure, which no figure of the
+# target's holds, and nothing else (`test_the_voltage_check_finds_its_fixture`).
+_FORWARD_BIASED = {
+    "gf180mcuD": [
+        (
+            "MN0: forward V_DB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MN0: forward V_DB, 0.34 V, 1.13 of 0.3 V; MN0: forward V_SB "
+            "at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a "
+            "period, 234 ps, MN0: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        ),
+        (
+            "MN0: forward V_SB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MN0: forward V_SB, 0.34 V, 1.13 of 0.3 V; MN0: forward V_SB "
+            "at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 12 % of a "
+            "period, 234 ps, MN0: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        ),
+        (
+            "MN1: forward V_DB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MN1: forward V_DB, 0.01 V, inf of 0 V; MN1: forward V_SB at "
+            "tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a "
+            "period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        ),
+        (
+            "MN1: forward V_SB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MN1: forward V_SB, 0.01 V, inf of 0 V; MN1: forward V_SB at "
+            "tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a "
+            "period, 2 ns, MN1: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        ),
+        (
+            "MP0: forward V_DB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MP0: forward V_DB, 4.003 V, 40 of 0.1 V; MP0: V_DS at tt, 90 "
+            "°C, vdd 7.27 V, 1 ns into its period; past it for 97 % of a period, "
+            "1.95 ns, MP0: V_DS at tt, 90 °C, vdd 7.27 V"
+        ),
+        (
+            "MP0: forward V_SB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MP0: forward V_SB, 0.12 V, 1.2 of 0.1 V; MP0: forward V_SB "
+            "at tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 17 % of a "
+            "period, 332 ps, MP0: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        ),
+        (
+            "MP1: forward V_DB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MP1: forward V_DB, 7.27 V, inf of 0 V; MP1: V_DS at tt, 90 "
+            "°C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a period, 2 "
+            "ns, MP1: V_DS at tt, 90 °C, vdd 7.27 V"
+        ),
+        (
+            "MP1: forward V_SB is forward-biased past its figure, which GF180MCU's "
+            "14.3 asks a block to state (ForwardBiased), marking its diffusion and "
+            "ringing it, and which no entry of the exceptions file waives on "
+            "gf180mcuD: MP1: forward V_SB, 0.01 V, inf of 0 V; MP1: forward V_SB at "
+            "tt, 90 °C, vdd 7.27 V, 1 ns into its period; past it for 100 % of a "
+            "period, 2 ns, MP1: forward V_SB at tt, 90 °C, vdd 7.27 V"
+        ),
+    ],
+    "sky130A": [
+        (
+            "MN0: forward V_SB is over its figure, which no node puts there and "
+            "known_violations doesn't list on sky130A: MN0: forward V_SB, 0.34 V, "
+            "1.13 of 0.3 V; MN0: forward V_SB at tt, 90 °C, vdd 6.06 V, 1 ns into "
+            "its period; past it for 12 % of a period, 234 ps, MN0: forward V_SB at "
+            "tt, 90 °C, vdd 6.06 V"
+        ),
+        (
+            "MN0: forward V_DB is over its figure, which no node puts there and "
+            "known_violations doesn't list on sky130A: MN0: forward V_DB, 0.34 V, "
+            "1.13 of 0.3 V; MN0: forward V_SB at tt, 90 °C, vdd 6.06 V, 1 ns into "
+            "its period; past it for 12 % of a period, 234 ps, MN0: forward V_SB at "
+            "tt, 90 °C, vdd 6.06 V"
+        ),
+        (
+            "MN1: forward V_SB is over its figure, which no node puts there and "
+            "known_violations doesn't list on sky130A: MN1: forward V_SB, 0.01 V, "
+            "inf of 0 V; MN1: forward V_SB at tt, 90 °C, vdd 6.06 V, 1 ns into its "
+            "period; past it for 100 % of a period, 2 ns, MN1: forward V_SB at tt, "
+            "90 °C, vdd 6.06 V"
+        ),
+        (
+            "MN1: forward V_DB is over its figure, which dn1 puts there by NMOS "
+            "forward bias, which known_violations doesn't list on sky130A: MN1: "
+            "forward V_DB, 0.01 V, inf of 0 V; MN1: forward V_SB at tt, 90 °C, vdd "
+            "6.06 V, 1 ns into its period; past it for 100 % of a period, 2 ns, MN1: "
+            "forward V_SB at tt, 90 °C, vdd 6.06 V"
+        ),
+        (
+            "MP0: forward V_SB is over its figure, which no node puts there and "
+            "known_violations doesn't list on sky130A: MP0: forward V_SB, 0.12 V, "
+            "1.2 of 0.1 V; MP0: forward V_SB at tt, 90 °C, vdd 6.06 V, 1 ns into its "
+            "period; past it for 17 % of a period, 332 ps, MP0: forward V_SB at tt, "
+            "90 °C, vdd 6.06 V"
+        ),
+        (
+            "MP0: forward V_DB is over its figure, which no node puts there and "
+            "known_violations doesn't list on sky130A: MP0: forward V_DB, 2.155 V, "
+            "21.5 of 0.1 V; MP0: V_DS at tt, 90 °C, vdd 6.06 V, 1 ns into its "
+            "period; past it for 95 % of a period, 1.91 ns, MP0: V_DS at tt, 90 °C, "
+            "vdd 6.06 V"
+        ),
+        (
+            "MP1: forward V_SB is over its figure, which no node puts there and "
+            "known_violations doesn't list on sky130A: MP1: forward V_SB, 0.01 V, "
+            "inf of 0 V; MP1: forward V_SB at tt, 90 °C, vdd 6.06 V, 1 ns into its "
+            "period; past it for 100 % of a period, 2 ns, MP1: forward V_SB at tt, "
+            "90 °C, vdd 6.06 V"
+        ),
+        (
+            "MP1: forward V_DB is over its figure, which dp1 puts there by PMOS "
+            "forward bias, which known_violations doesn't list on sky130A: MP1: "
+            "forward V_DB, 12.11 V, inf of 0 V; MP1: V_DS at tt, 90 °C, vdd 6.06 V, "
+            "1 ns into its period; past it for 100 % of a period, 2 ns, MP1: V_DS at "
+            "tt, 90 °C, vdd 6.06 V"
+        ),
+    ],
+}
+
+
+def voltage_problems(
+    report: voltages_report_pb2.VoltagesReport, peak: float, duty: float
+) -> list[str]:
+    """What fails the voltage test (`reading voltages`) of `report`, run as a
+    block's test runs it (processes.py), of a target that lists nothing and
+    gives its own figure for the transients of each class of the report's
+    findings, `peak` and `duty`, with why: each problem a line, what is
+    wrong with the target's figures, and each finding over its figure after
+    they hold it, among them."""
+    directory = _directory()
+    given = directory / "voltages_report.binpb"
+    given.write_bytes(report.SerializeToString())
+    outputs = directory / "outputs"
+    outputs.mkdir()
+    classes = dict.fromkeys(
+        f.device_class
+        for f in [*report.supplies, *report.terminals, *report.transients]
+    )
+    status, printed = processes.run(
+        processes.READING,
+        [
+            "voltages",
+            f"--report={given}",
+            "--block=//t:fixture",
+            *(
+                f"--transient-figure={report.pdk}|{c}|{peak!r}|{duty!r}|a test's"
+                for c in classes
+            ),
+        ],
+        outputs,
+    )
+    _, _, failing = printed.partition("\nThe voltage check fails:\n")
+    found = [line.removeprefix("  ") for line in failing.split("\n\n")[0].splitlines()]
+    # The test fails where it prints problems, and passes where it prints none.
+    assert status == (1 if found else 0), (status, printed)
+    return found
 
 
 def begun(
@@ -159,25 +410,28 @@ def problems(
     drc: verification_pb2.DrcReport,
     signoff: report_pb2.SignoffReport,
     checked: Collection[str] | None = None,
+    keys: Sequence[tuple[str, str, str]] = (),
 ) -> list[str]:
     """Why the fixture of `hazard`, of which DRC reported `drc` and the
     sign-off checks `signoff`, isn't caught as `answer`, the descriptor's
     answer to the hazard, says: none where it is. `checked` is every rule
     of the deck that the answer names, by name, where its report lists them
-    (a KLayout deck's categories)."""
+    (a KLayout deck's categories); `keys`, each rule that DRC found
+    violating, by its deck and its item, with the key that the DRC test
+    lists it under (`attributed`)."""
     kind = answer.WhichOneof("answer")
     if kind == "deck":
         deck = pdk_pb2.DeckRules.Deck.Name(answer.deck.deck)
         unknown = [
             r for r in answer.deck.rules if checked is not None and r not in checked
         ]
-        found = reported(answer.deck, drc)
-        caught = {(answer.deck.deck, r.name, r.description) for r in found}
+        keyed = {(deck, item): key for deck, item, key in keys}
+        found = [item for _, item, key in keys if key == hazard]
         stray = sorted(
             rule.description
             for ran in drc.decks
             for rule in ran.rules
-            if rule.violations and (ran.kind, rule.name, rule.description) not in caught
+            if rule.violations and keyed.get((_deck(ran), _item(rule))) != hazard
         )
         named = ", ".join(answer.deck.rules) or "its rules"
         return [
@@ -191,9 +445,7 @@ def problems(
         )
         return [] if listed in signoff.unchecked else ["it isn't reported unchecked"]
     falling_short = [
-        f
-        for f in signoff.findings
-        if f.hazard == hazard and answers_reading.falls_short(f)
+        f for f in signoff.findings if f.hazard == hazard and falls_short(f)
     ]
     return [] if falling_short else ["Ledare's check finds nothing that falls short"]
 
@@ -211,7 +463,10 @@ def _fixture_file(name: str) -> bytes:
 
 class ProblemsTest(unittest.TestCase):
     """`problems`, on reports made up for it: whether this suite would
-    catch a deck's renamed rule, a stray violation, a hazard unreported."""
+    catch a deck's renamed rule, a hazard unreported, a finding that doesn't
+    fall short. Which rules an answer claims is the DRC test's
+    (`attributed`), whose rule the catalogue crate's tests hold
+    (catalogue_tests.rs, `an_answer_claims_its_rules_of_its_deck`)."""
 
     def setUp(self) -> None:
         self.klayout = signoff_pb2.Hazard(
@@ -233,25 +488,112 @@ class ProblemsTest(unittest.TestCase):
         )
         self.signoff = report_pb2.SignoffReport(cell="fixture")
 
-    def test_a_named_rule_of_the_named_deck_catches_it(self) -> None:
-        self.assertEqual(problems("antenna", self.klayout, self.drc, self.signoff), [])
+    def test_the_hazards_rules_and_another_keys(self) -> None:
+        """A.1 under the hazard's key catches it; under another's, the deck
+        reports none of the hazard's rules, and A.1 is stray."""
+        caught = [("klayout_drc ", "A.1", "antenna")]
+        self.assertEqual(
+            problems("antenna", self.klayout, self.drc, self.signoff, keys=caught), []
+        )
+        self.assertEqual(
+            problems(
+                "antenna",
+                self.klayout,
+                self.drc,
+                self.signoff,
+                keys=[("klayout_drc ", "A.1", "drc")],
+            ),
+            [
+                "KLAYOUT_DRC reports none of A.1",
+                "it breaks other rules too: A.1: the ratio",
+            ],
+        )
+        # A deck of the hazard alone names no rules.
+        alone = signoff_pb2.Hazard(
+            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_ANTENNA)
+        )
+        self.assertEqual(
+            problems("antenna", alone, self.drc, self.signoff, keys=caught),
+            [],
+        )
+        self.assertEqual(
+            problems(
+                "antenna",
+                alone,
+                self.drc,
+                self.signoff,
+                keys=[("klayout_drc ", "A.1", "drc")],
+            ),
+            [
+                "MAGIC_ANTENNA reports none of its rules",
+                "it breaks other rules too: A.1: the ratio",
+            ],
+        )
 
-    def test_a_rule_renamed_or_of_another_deck_doesnt(self) -> None:
-        renamed = signoff_pb2.Hazard()
-        renamed.CopyFrom(self.klayout)
-        renamed.deck.rules[:] = ["ANT.1"]
-        magic = signoff_pb2.Hazard()
-        magic.CopyFrom(self.klayout)
-        magic.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
-        for answer, deck in ((renamed, "KLAYOUT_DRC"), (magic, "MAGIC_DRC")):
-            named = ", ".join(answer.deck.rules)
-            self.assertEqual(
-                problems("antenna", answer, self.drc, self.signoff),
-                [
-                    f"{deck} reports none of {named}",
-                    "it breaks other rules too: A.1: the ratio",
-                ],
-            )
+    def test_a_rule_of_the_same_name_in_another_deck_is_stray(self) -> None:
+        """Magic's A.1, which the DRC test lists under DRC's key, beside
+        KLayout's, the hazard's: each by its own deck."""
+        self.drc.decks[0].rules.add(
+            name="A.1", description="A.1: the ratio", violations=1
+        )
+        keys = [("magic_drc ", "A.1", "drc"), ("klayout_drc ", "A.1", "antenna")]
+        self.assertEqual(
+            problems("antenna", self.klayout, self.drc, self.signoff, keys=keys),
+            ["it breaks other rules too: A.1: the ratio"],
+        )
+
+    def test_a_drc_test_that_passes_what_it_prints_fails_is_refused(self) -> None:
+        """The DRC test's words of an unlisted violation, printed by a
+        program that exits 0: no attribution is read of a test that
+        passed."""
+        drc = verification_pb2.DrcReport(
+            cell="fixture",
+            decks=[
+                verification_pb2.DrcDeck(
+                    kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    rules=[verification_pb2.DrcRule(name="A.1", violations=1)],
+                )
+            ],
+        )
+        stand_in = _directory() / "passing.sh"
+        stand_in.write_text(
+            "#!/bin/sh\ncat <<'END'\n\nThe DRC check fails:\n"
+            "  A.1 fails, 1 violation(s) of klayout_drc , which known_violations "
+            "doesn't list for drc on gf180mcuD\nEND\nexit 0\n"
+        )
+        stand_in.chmod(0o755)
+        with mock.patch.object(programs, "located", return_value=stand_in):
+            with self.assertRaises(AssertionError):
+                attributed(drc, _directory())
+
+    def test_a_violation_that_the_drc_test_leaves_unattributed_is_refused(
+        self,
+    ) -> None:
+        """A.1 of two decks, of which the DRC test's words attribute one: the
+        other's violation is no attribution's, so none is read."""
+        drc = verification_pb2.DrcReport(
+            cell="fixture",
+            decks=[
+                verification_pb2.DrcDeck(
+                    kind=kind,
+                    rules=[verification_pb2.DrcRule(name="A.1", violations=1)],
+                )
+                for kind in (
+                    pdk_pb2.DeckRules.MAGIC_DRC,
+                    pdk_pb2.DeckRules.KLAYOUT_DRC,
+                )
+            ],
+        )
+        stand_in = _directory() / "one.sh"
+        stand_in.write_text(
+            "#!/bin/sh\ncat <<'END'\n\nThe DRC check fails:\n"
+            "  A.1 fails, 1 violation(s) of klayout_drc , which known_violations "
+            "doesn't list for antenna on gf180mcuD\nEND\nexit 1\n"
+        )
+        stand_in.chmod(0o755)
+        with mock.patch.object(programs, "located", return_value=stand_in):
+            with self.assertRaises(AssertionError):
+                attributed(drc, _directory())
 
     def test_every_named_rule_is_one_that_the_deck_checks(self) -> None:
         """A rule that the fixture doesn't break must still be one of the
@@ -259,41 +601,18 @@ class ProblemsTest(unittest.TestCase):
         both = signoff_pb2.Hazard()
         both.CopyFrom(self.klayout)
         both.deck.rules.append("A.2")
+        caught = [("klayout_drc ", "A.1", "antenna")]
         self.assertEqual(
-            problems("antenna", both, self.drc, self.signoff, ["A.1", "A.2"]), []
+            problems(
+                "antenna", both, self.drc, self.signoff, ["A.1", "A.2"], keys=caught
+            ),
+            [],
         )
         self.assertEqual(
-            problems("antenna", both, self.drc, self.signoff, ["A.1", "B.2"]),
+            problems(
+                "antenna", both, self.drc, self.signoff, ["A.1", "B.2"], keys=caught
+            ),
             ["KLAYOUT_DRC checks no A.2"],
-        )
-
-    def test_a_rule_of_the_same_name_in_another_deck_is_stray(self) -> None:
-        self.drc.decks[0].rules.add(
-            name="A.1", description="A.1: the ratio", violations=1
-        )
-        self.assertEqual(
-            problems("antenna", self.klayout, self.drc, self.signoff),
-            ["it breaks other rules too: A.1: the ratio"],
-        )
-
-    def test_any_violation_of_a_deck_of_the_hazard_alone_catches_it(self) -> None:
-        alone = signoff_pb2.Hazard(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_ANTENNA)
-        )
-        self.drc.decks.add(
-            kind=pdk_pb2.DeckRules.MAGIC_ANTENNA,
-            rules=[verification_pb2.DrcRule(description="at metal1", violations=2)],
-        )
-        self.assertEqual(
-            problems("antenna", alone, self.drc, self.signoff),
-            ["it breaks other rules too: A.1: the ratio"],
-        )
-        del self.drc.decks[1]
-        self.assertEqual(problems("antenna", alone, self.drc, self.signoff), [])
-        del self.drc.decks[1]
-        self.assertEqual(
-            problems("antenna", alone, self.drc, self.signoff),
-            ["MAGIC_ANTENNA reports none of its rules"],
         )
 
     def test_an_unchecked_hazard_is_reported_with_its_reason(self) -> None:
@@ -499,7 +818,7 @@ class ConformanceTest(unittest.TestCase):
         found = {
             f.item: f.value
             for f in signoff.findings
-            if f.hazard == "contact_coverage" and answers_reading.falls_short(f)
+            if f.hazard == "contact_coverage" and falls_short(f)
         }
         answer = self.answers.contact_coverage
         if answer.WhichOneof("answer") != "limits":
@@ -689,8 +1008,11 @@ class ConformanceTest(unittest.TestCase):
                     if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
                     else None
                 )
+                # The rules that the DRC test lists under the hazard's key,
+                # as the PDK's answer claims them.
+                keys = attributed(drc, workdir)
                 self.assertEqual(
-                    problems(hazard, answer, drc, signoff, checked), [], drc
+                    problems(hazard, answer, drc, signoff, checked, keys), [], drc
                 )
 
     def test_a_diode_repairs_the_antenna_fixture(self) -> None:
@@ -715,9 +1037,47 @@ class ConformanceTest(unittest.TestCase):
                 )
                 self.assertEqual(drc.violations, 0, drc)
 
+    def test_the_drc_test_attributes_a_rule_of_each_deck_apart(self) -> None:
+        """A rule of one name in two decks, the deck that the antenna's
+        answer names and another: the DRC test lists the answer's deck's
+        under the hazard's key and the other's under DRC's, each attributed
+        by its deck."""
+        answer = self.answers.antenna
+        if answer.WhichOneof("answer") != "deck" or not answer.deck.rules:
+            self.skipTest(f"{self.pdk.name} answers the antenna by no named rule")
+        rule = answer.deck.rules[0]
+        other = (
+            pdk_pb2.DeckRules.MAGIC_DRC
+            if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
+            else pdk_pb2.DeckRules.KLAYOUT_DRC
+        )
+        drc = verification_pb2.DrcReport(
+            cell="fixture",
+            pdk=self.pdk.name,
+            violations=2,
+            decks=[
+                verification_pb2.DrcDeck(
+                    kind=kind,
+                    rules=[
+                        verification_pb2.DrcRule(
+                            name=rule, description=f"{rule}: a test's", violations=1
+                        )
+                    ],
+                )
+                for kind in (other, answer.deck.deck)
+            ],
+        )
+        self.assertEqual(
+            attributed(drc, _directory()),
+            [
+                (_deck(drc.decks[0]), rule, "drc"),
+                (_deck(drc.decks[1]), rule, "antenna"),
+            ],
+        )
+
     def test_every_hazard_that_a_deck_answers_has_a_fixture(self) -> None:
         """A deck's answer is a claim that only this suite checks."""
-        for hazard, answer in catalogue.hazards(self.answers):
+        for hazard, answer in hazards(self.answers):
             if answer is not None and answer.WhichOneof("answer") == "deck":
                 with self.subTest(hazard=hazard):
                     self.assertIn(hazard, hazard_fixtures.FIXTURES)
@@ -786,24 +1146,19 @@ class ConformanceTest(unittest.TestCase):
                 with self.subTest(item=finding.item):
                     self.assertGreater(finding.past.fraction, 0)
                     self.assertLessEqual(finding.past.fraction, 1)
-            held = voltages_reading.hold(
-                voltages_report_pb2.VoltagesReport(
-                    pdk=self.pdk.name, transients=transients
-                ),
-                listing.Taken({}, {}, {}),
-                {
-                    f.device_class: listing.TransientFigure(1e6, 1.0, "a test's")
-                    for f in transients
-                },
-            )
-            self.assertEqual(held.figure_problems, ())
+            # No figure of the target's is refused, and none of the fixture's
+            # transients stays over its figure once the target's holds it but
+            # each junction that it forward-biases past its figure, which the
+            # target's figure doesn't hold: no overshoot.
+            # The measured report of its timed findings alone, which the
+            # target's figures hold.
+            timed = voltages_report_pb2.VoltagesReport()
+            timed.CopyFrom(measured)
+            for field in ("supplies", "terminals", "transients"):
+                timed.ClearField(field)
+            timed.transients.extend(transients)
             self.assertEqual(
-                [
-                    f.item
-                    for f in held.report.transients
-                    if f.over and voltages_reading.cause(f) == "overshoot"
-                ],
-                [],
+                voltage_problems(timed, 1e6, 1.0), _FORWARD_BIASED[self.pdk.name]
             )
             signoff.findings.extend(
                 report_pb2.SignoffFinding(

@@ -1640,15 +1640,20 @@ Each MR's hand-in bar, for its review's findings:
       drawn by a fixture generator (guidelines/end_pads_fixtures.py), the
       sign-off program's reports of them read by the DMF.5 marker's reader in
       the crate's Rust test (end_pads_fixtures_test.rs), and their records held
-      whole by a golden test of records alone. 15g, done: report_files.py's
-      callers in a block's and a framework test read their files without it.
-      Then, after table.py is deleted: 15h, reading.py, the symmetry verdict's
-      binding and the program's Python; 15i, answers_reading.py, catalogue.py
-      and guidelines.py and their bindings; 15j, every `*_reading.py`,
-      electromigration/report.py and pool_reading.py and their bindings; 15k,
-      last, listing.py and report_files.py and theirs. Each MR's gates: every
-      check test's verdict and words the same, the tables the same, and of 15b a
-      sweep's columns.
+      whole by a golden test of records alone; the conformance suite's, done:
+      each fixture's DRC report judged by the answers program's DRC test, the
+      rules that it lists under the hazard's key the answer's (`attributed`),
+      the falling short of a finding by its counts mode, and the voltage fixture
+      held by the tests' program, each as a block's test runs it (processes.py),
+      the unit cases of the claim itself the catalogue crate's. 15g, done:
+      report_files.py's callers in a block's and a framework test read their
+      files without it. Then, after table.py is deleted: 15h, reading.py, the
+      symmetry verdict's binding and the program's Python; 15i,
+      answers_reading.py, catalogue.py and guidelines.py and their bindings;
+      15j, every `*_reading.py`, electromigration/report.py and pool_reading.py
+      and their bindings; 15k, last, listing.py and report_files.py and theirs.
+      Each MR's gates: every check test's verdict and words the same, the tables
+      the same, and of 15b a sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
