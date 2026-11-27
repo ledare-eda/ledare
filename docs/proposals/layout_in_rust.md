@@ -110,7 +110,15 @@ step 1's to measure.
     electromigration check's terminals, the hot carriers' channels, the symmetry
     calibration) are written against ledare/spec's API as measurement types are.
     A check's Rust reads what the pool gave as data, a file of what it reads,
-    which the pool's Python writes (step 16c), its schema sign-off's.
+    which the pool's Python writes (step 16c), its schema sign-off's. A planner
+    that needs what the check's measurement will use asks the check's program,
+    as a sweep runs it: the symmetry planner's calibration runs the symmetry
+    check's program, its matched groups' comparison alone, to find which spreads
+    its comparison asks for (16j), so that one comparison, the crate's, decides
+    both, the planning still Python. *Rejected:* the comparison in Python beside
+    the crate's (two implementations, held alike only by hand); the crate called
+    through a binding (Decided 6; 16i-15 deletes them); a test that holds a
+    Python copy to the crate.
 17. The answers that a check reads, the PDK's filled with Ledare's estimates as
     its program fills them today, are files of the build, which ledare/pdk's
     Python writes (check_estimates.py's `filled`), scoped to their readers as
@@ -1282,8 +1290,8 @@ Each MR's hand-in bar, for its review's findings:
       comparisons, limits and shortfalls mirror.py's, its sums Python's
       compensated `sum`, the exact figures (capacitances, the calibration's, the
       limits) the same bits and the solved within 16h-2's tolerance, no verdict
-      changed on any block's readings (`//ledare/signoff/symmetry:gate`, which
-      states each check's least margin, of every comparison and of the solved).
+      changed on any block's readings (16h's gate, deleted in 16j, which stated
+      each check's least margin, of every comparison and of the solved ones).
       16h-4, done: the report a Rust program, symmetry_report.rs, one for every
       block and PDK, which the action gives the PDK's descriptor; check.py's
       report path deleted; a sweep and the tests run the program as a process
@@ -1417,17 +1425,23 @@ Each MR's hand-in bar, for its review's findings:
       `ERRORS` again. The symmetry pairs' MR moved the tests of mirror.py's
       `compare` to the check's program, as a sweep runs it, of the same
       netlists, and deleted `compare` and the types and helpers that it alone
-      used. `compare_groups` stays, the symmetry planner's (Decided 16), with
-      what it uses of mirror.py, and so does 16h's gate of the groups, which
-      holds the crate's groups and `symmetric` to mirror.py's, the only check
-      that holds the two alike, until the planner asks the check's program what
-      the comparison uses; its half of the pairs went with `compare`. The
-      symmetry groups' first MR moved the tests of `compare_groups` to the
-      check's program, of readings built in process with each case's operating
-      point and units, every member comparison read of the gate's Rust lines
+      used. `compare_groups` stayed, the symmetry planner's, with what it used
+      of mirror.py, and so did 16h's gate of the groups, which held the crate's
+      groups and `symmetric` to mirror.py's, the only check that held the two
+      alike, until the planner asked the check's program what the comparison
+      uses; its half of the pairs went with `compare`. The symmetry groups'
+      first MR moved the tests of `compare_groups` to the check's program, of
+      readings built in process with each case's operating point and units,
+      every member comparison read of the gate's Rust lines
       (group_comparisons.py), each rule's shortfalls and figures the report's;
       the case of mirror images of other sizes, which reached the comparison
-      only past the circuit's refusal, holds the refusal.
+      only past the circuit's refusal, holds the refusal. The symmetry groups'
+      second MR made the planner's calibration ask the check's program what the
+      comparison uses (Decided 16), of its matched groups' comparison alone, so
+      that the pairs' refusals stay the report's, every block's calibration
+      plans the bytes that `compare_groups` planned, and deleted
+      `compare_groups`, 16h's gate and what of mirror.py only they used, the
+      tests' reader of the crate's lines staying (group_lines.rs).
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1568,18 +1582,19 @@ is an MR of its own, at the point that it names.
   and narrow poly's reports and arguments, which their Python programs import,
   and of sar_adc.bzl the analysis of the blocks that load it, so the next MR
   that edits each names the crate in its place.
-- **The comments that name mirror.py's deleted `compare`** (16j's symmetry pairs
-  MR): signoff/symmetry/compare.rs's, compare_tests.rs's, symmetry.rs's and
-  report.rs's; and two that point at what no longer applies (!1370's review):
-  compare_tests.rs's rounding fixture
-  (`a_comparison_at_its_limit_is_decided_by_the_solver_s_rounding`) says that
-  16h's gate guards the pairs' verdicts on every block, which it no longer
-  compares, where what applies is each MR's that edits the crate, every block's
-  symmetry reports held to main's bytes; and symmetry_report.proto's
-  `MirrorComparison.limit` names mirror.py for the pairs' limit, which is
-  compare.rs's `check`, of its `CAPACITANCE_TOLERANCE` and
-  `RESISTANCE_TOLERANCE`. An edit of the crate or the proto reruns every block's
-  symmetry report, so the next MR that edits each names the crate in its place.
+- **The comments that name mirror.py's deleted `compare` and `compare_groups`**
+  (16j's symmetry MRs): signoff/symmetry/compare.rs's, compare_tests.rs's,
+  symmetry.rs's, report.rs's, groups.rs's, calibration.rs's and
+  calibration_asked.proto's, and ledare/signoff/table.py's; and two that point
+  at what no longer applies (!1370's review): compare_tests.rs's rounding
+  fixture (`a_comparison_at_its_limit_is_decided_by_the_solver_s_rounding`) says
+  that 16h's gate guards the pairs' verdicts on every block, where what applies
+  is each MR's that edits the crate, every block's symmetry reports held to
+  main's bytes; and symmetry_report.proto's `MirrorComparison.limit` names
+  mirror.py for the pairs' limit, which is compare.rs's `check`, of its
+  `CAPACITANCE_TOLERANCE` and `RESISTANCE_TOLERANCE`. An edit of the crate or
+  the protos reruns every block's symmetry report, and table.py is the sign-off
+  table's port's, so the next MR that edits each names the crate in its place.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

@@ -473,10 +473,11 @@ pool's planner carries the edited code, as each planner is a program apart from
 its report's (proposals/layout_in_rust.md, step 16b; "The symmetry, matching and
 electromigration checks' simulations, reports and arguments are rules ..."). An
 edit of code or a message that only the report's program carries reruns no
-planning (each planner's `plan_imports_test` names what it doesn't carry); one
-of code that both carry, as the pool's benches
-(signoff/electromigration/simulation.py) or the comparison of the matched groups
-that the symmetry planner's calibration runs (signoff/symmetry/mirror.py),
+planning (the electromigration and hot carrier planners' `plan_imports_test`
+names what each doesn't carry); one of code that both carry, as the pool's
+benches (signoff/electromigration/simulation.py) or the symmetry check's
+program, which its planner's calibration runs to ask what the comparison uses
+("The symmetry calibration is planned by the group comparison itself, ..."),
 reruns the planning too, which writes the same requests where the edit leaves
 them, so that no simulation reruns. When one program planned and reported, a
 field added to the symmetry report reran the current mirror's symmetry pools'
@@ -1081,33 +1082,32 @@ gives the PDK's descriptor, which reads the readings and the circuit, the
 netlist as the readings' cards, and carries none of the block's code, the
 calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
 so that Bazel keys it on its readings' bytes (proposals/layout_in_rust.md, step
-16h); and the planner holds neither the report's program nor its report's
-message (`plan_imports_test`). The planner's calibration runs the comparison of
-the matched groups in Python (signoff/symmetry/mirror.py's `compare_groups`),
-its comparisons thrown away, to find which simulations the report's comparisons,
-the crate `signoff_symmetry`'s, will ask for, which the gate of step 16h holds
-to the same. The electromigration check's pool and the hot carrier check's are
-planned alike, by `name_<pdk>_electromigration_plan_tool`
-(electromigration/plan.py) and `name_<pdk>_hot_carriers_plan_tool`
-(hot_carriers/hot_carriers_plan.py), apart from their reports' programs,
-`name_<pdk>_<check>_tool`, as are the programs of the pool's other checks; and
-the matching check's program, `name_<pdk>_matching_tool`,
-signoff/matching/matching.py with the block, all its code, as it finds the
-block's schematic generator through its layout's reference, and its PDK's
-descriptor. The report rules (`_symmetry_readings` and `_symmetry_report`,
-`_matching_report`, `_pool_readings` and `_pool_report`) give their actions the
-files by their paths, from the same providers and the pools, and nothing that
-the block lists ("A check's action measures, and its test judges by what the
-block lists"). The matching report's arguments include, as `--cells`, the cells
-that the layout action drew, from the layout's LedareLayoutInfo, which the
-action reads; as `--tested`, the cells that the layout actions of the blocks
-that it places, at any depth, drew at their targets' parameters, from the
-children in its LedareBlockInfo (`_tested_cells`), which the action reads rather
-than drawing those blocks again (see "A placed block's groups are measured in
-the parent"); and, as `--other`, the declared generator and sources' modules of
-each block that the block depends on but its own, which the `_depended_on`
-aspect gathers from their LedareBlockInfo, as the children test's do (see "A
-cell placed that another block's code made ...").
+16h). The planner's calibration runs the report's program, its matched groups'
+comparison alone, its comparisons thrown away, to find which simulations the
+comparisons of the crate `signoff_symmetry` will ask for ("The symmetry
+calibration is planned by the group comparison itself, ..."), so that the
+planner carries the report's program, which no other check's planner does. The
+electromigration check's pool and the hot carrier check's are planned alike, by
+`name_<pdk>_electromigration_plan_tool` (electromigration/plan.py) and
+`name_<pdk>_hot_carriers_plan_tool` (hot_carriers/hot_carriers_plan.py), apart
+from their reports' programs, `name_<pdk>_<check>_tool`, as are the programs of
+the pool's other checks; and the matching check's program,
+`name_<pdk>_matching_tool`, signoff/matching/matching.py with the block, all its
+code, as it finds the block's schematic generator through its layout's
+reference, and its PDK's descriptor. The report rules (`_symmetry_readings` and
+`_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
+give their actions the files by their paths, from the same providers and the
+pools, and nothing that the block lists ("A check's action measures, and its
+test judges by what the block lists"). The matching report's arguments include,
+as `--cells`, the cells that the layout action drew, from the layout's
+LedareLayoutInfo, which the action reads; as `--tested`, the cells that the
+layout actions of the blocks that it places, at any depth, drew at their
+targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
+which the action reads rather than drawing those blocks again (see "A placed
+block's groups are measured in the parent"); and, as `--other`, the declared
+generator and sources' modules of each block that the block depends on but its
+own, which the `_depended_on` aspect gathers from their LedareBlockInfo, as the
+children test's do (see "A cell placed that another block's code made ...").
 `name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
 `name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
 the report, and the target's extracted exception binaries for the checks that
@@ -2546,19 +2546,39 @@ does to a weight); the units without Ledare's estimates (GF180MCU's poly_high
 would have no spread, and no limit); a check of their own for passives (the
 symmetry test has the networks, the calibration and the listing).
 
-**The symmetry calibration is planned by the group comparison itself, and
-reduced only from complete populations.** Which units and currents per finger
-need a sigma (above), and which units of resistors and capacitors a spread, is
-found by running `mirror.compare_groups` at the operating point's currents with
-callbacks that record each request and return a placeholder
+**The symmetry calibration is planned by the group comparison itself, the
+check's own, and reduced only from complete populations.** Which units and
+currents per finger need a sigma (above), and which units of resistors and
+capacitors a spread, is found by running the check's program, its matched
+groups' comparison alone (`--plan`, signoff/symmetry/symmetry_program.py's
+`planned`), at the operating point's currents, its calibration asked request by
+request of callbacks that record each request and return a placeholder
 (signoff/symmetry/calibration.py's `plan`): the requests depend on the devices,
 the currents and the extracted connectivity, never on sigma, so the comparison's
-own rules for members that are off or in parallel choose them. `collect` checks
-that the plan is bound to this PDK, circuit and extracted netlist and that every
-sample of every request is there, once, before computing each sigma from all of
-them in sample order. *Rejected:* a second group selector (it can drift from the
-comparison); combining partial deviations or omitting samples (changes the
-limits).
+own rules for members that are off or in parallel choose them, and the planner
+asks what the report's comparison, the crate's, will ask, there being one
+comparison (proposals/layout_in_rust.md, Decided 16). The planner refuses what
+the groups' comparison refuses, and no more, as when it compared the groups in
+Python: the symmetry intents' refusal and the pairs' comparison's, which the
+report makes before the groups', are the report's, so that of a drain cut from
+its pin the pool simulates the spread that the groups ask for and the report
+says why the pairs can't be compared (mirror_test.py's `PlannerTest`). One
+process is run for each request; on the block that asks the most, the folded
+cascode on gf180mcuD, its seven runs take 75 ms of the stage's 1.3 s. The
+planner carries the report's program, so that an edit of the crate reruns every
+block's symmetry planning, which writes the same requests where the edit leaves
+them. `collect` checks that the plan is bound to this PDK, circuit and extracted
+netlist and that every sample of every request is there, once, before computing
+each sigma from all of them in sample order. *Rejected:* a second group selector
+(it can drift from the comparison); combining partial deviations or omitting
+samples (changes the limits); the comparison in Python
+(signoff/symmetry/mirror.py's `compare_groups`, the planner's until 16j's
+symmetry groups' second MR: two implementations of one thing, which only a gate
+run by hand held alike); the crate called through a binding (a binding is a
+scaffold, Decided 6, which 16i-15 deletes); a test that holds a Python copy to
+the crate (a copy kept to be held); a mode of the program that answers every
+request at once (seven runs cost 75 ms); the whole report at planning (the
+pairs' refusals fail the planning, where the report said why).
 
 **In-process symmetry calibrations start sessions before siblings only when
 parallel and the population fits the simulator cache; otherwise they preserve

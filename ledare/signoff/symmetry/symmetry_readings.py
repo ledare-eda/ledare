@@ -8,7 +8,7 @@ units then of their callables. What the spec says of its typical DC state
 (`typical_state`, `no_operating_point`) and why the drops go unchecked
 without one (`without`); the netlist as `external_spice.parse` gives it
 (`spice`); and what the calibration was reduced to (`calibrated`), as the
-operating point and the units that `mirror.compare_groups` takes
+operating point and the units that the check's program asks for
 (`operating`, `units`). How each part is written from the Python values is
 here too (`netlist_part`, `calibration_part`), so that a file and an
 in-process reading are one encoding, and the calibration's own reduction
@@ -28,15 +28,15 @@ from ledare.signoff.symmetry import mirror
 from ledare.signoff.symmetry.symmetry_readings_pb2 import SymmetryReadings as Message
 from ledare.spec.spec import Spec, no_operating_point_reason, typical_state
 
-# The spread of two of a passive group's units, by device, as
-# `mirror.compare_groups` takes it.
+# The spread of two of a passive group's units, by device, as the check's
+# program asks for it.
 Units = Callable[[circuit_pb2.Device], mirror.PassiveUnit]
 
 
 def drops_unchecked(spec: bool, no_operating_point: str | None) -> str:
     """Why the drops of a block's matched groups go unchecked where no
-    operating point was measured, `without` of `mirror.compare_groups`:
-    the block has no spec (`spec` false), its spec refuses DC states, for
+    operating point was measured, as the check's program reads it of the
+    readings: the block has no spec (`spec` false), its spec refuses DC states, for
     `no_operating_point`, or it declares them and none was measured
     (operating_point.py's `unchecked_drops`)."""
     if not spec:
@@ -195,7 +195,7 @@ class SymmetryReadings:
     """The symmetry check's readings, `message`, as the readings action
     wrote them, or, given `operating` and `units`, as a sweep or a test
     builds them in process, whose operating point and units are those,
-    simulated where `mirror.compare_groups` asks for them."""
+    simulated where the check's program asks for them."""
 
     def __init__(
         self,

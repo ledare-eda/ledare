@@ -1,17 +1,16 @@
 """Every member comparison of the matched groups' comparison, the crate's
 (groups.rs), for the tests (proposals/layout_in_rust.md, step 16j): the
 check's report keeps a rule's shortfalls alone, so that the comparisons
-that pass are read of gate.rs's lines, of the readings and the
+that pass are read of group_lines.rs's lines, of the readings and the
 calibration that the report's program took, built in process of a test's
 netlist, operating point and units, and asked as a sweep asks them
 (symmetry_program.py's `symmetry_report`). Each rule's shortfalls are the
 report's, which the lines must give too, and so are its other figures, so
 that a test holds the check's own verdict.
 
-`groups` stands where mirror.py's `compare_groups` stood in the tests: its
-`Group`, `Rule` and `Member` are what mirror.py's `GroupComparison`,
-`RuleComparison` and `MemberComparison` held of it, which the crate
-compares as it did (16h-3b)."""
+`groups` stands where mirror.py's deleted `compare_groups` stood in the
+tests: its `Group`, `Rule` and `Member` are what that module's
+`GroupComparison`, `RuleComparison` and `MemberComparison` held."""
 
 from __future__ import annotations
 
@@ -32,8 +31,8 @@ from ledare.signoff.symmetry import mirror, symmetry_program, symmetry_report_pb
 from ledare.signoff.symmetry.symmetry_readings import Units
 from ledare.spec.spec import Spec
 
-# gate.rs, in the runfiles.
-LINES = "_main/ledare/signoff/symmetry/gate_rust"
+# group_lines.rs, in the runfiles.
+LINES = "_main/ledare/signoff/symmetry/group_lines"
 
 
 @dataclass(frozen=True)
@@ -97,19 +96,19 @@ def _unhexed(text: str) -> str:
 
 
 def _figure(text: str) -> float:
-    """A figure of gate.rs's line, `~` and its bits."""
+    """A figure of group_lines.rs's line, `~` and its bits."""
     assert text.startswith("~"), text
     value: float = struct.unpack(">d", bytes.fromhex(text[1:]))[0]
     return value
 
 
 def _parsed(lines: list[str]) -> list[Group]:
-    """gate.rs's lines, past its `SYMMETRIC` line, as groups."""
+    """group_lines.rs's lines as groups."""
     groups: list[Group] = []
-    for line in lines[1:]:
+    for line in lines:
         words = line.split(" ")
         if words[0] == "ERR":
-            raise RuntimeError(f"gate.rs: {words[1]}: {_unhexed(words[2])}")
+            raise RuntimeError(f"group_lines.rs: {words[1]}: {_unhexed(words[2])}")
         if words[0] == "G":
             groups.append(
                 Group(_unhexed(words[1]), _unhexed(words[2]), [], _unhexed(words[3]))
@@ -207,11 +206,11 @@ def _lines(
     readings: bytes,
     asked: symmetry_program.Asked | None,
 ) -> list[str]:
-    """gate.rs's lines of `readings`, at the calibration that `asked`
+    """group_lines.rs's lines of `readings`, at the calibration that `asked`
     answers, where it gives one."""
     files = runfiles.Create()
     program = files.Rlocation(LINES) if files is not None else None
-    assert program is not None, "gate.rs is in the runfiles"
+    assert program is not None, "group_lines.rs is in the runfiles"
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
         written = Path(directory) / "readings.binpb"
         written.write_bytes(readings)
@@ -235,6 +234,50 @@ def _lines(
             check=True,
         )
     return done.stdout.splitlines()
+
+
+@dataclass(frozen=True)
+class FlatMirror:
+    """The crate's mirror images of the nets and devices of a circuit's top
+    module's flat netlist, by their flat names, and the nets that have none
+    (compare.rs's `flat_mirror`), which mirror.py's deleted `flat_mirror`
+    gave in Python."""
+
+    nets: dict[str, str]
+    devices: dict[str, str]
+    unmirrored: frozenset[str]
+
+
+def flat_mirror(package: circuit_pb2.Package) -> FlatMirror:
+    """The crate's flat mirror of `package`'s top module, its mirrored pairs
+    pairs too, of group_lines.rs's `--flat-mirror` lines."""
+    files = runfiles.Create()
+    program = files.Rlocation(LINES) if files is not None else None
+    assert program is not None, "group_lines.rs is in the runfiles"
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
+        circuit = Path(directory) / "circuit.binpb"
+        circuit.write_bytes(package.SerializeToString())
+        done = subprocess.run(
+            [program, "--flat-mirror", str(circuit)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    nets: dict[str, str] = {}
+    devices: dict[str, str] = {}
+    unmirrored: set[str] = set()
+    for line in done.stdout.splitlines():
+        words = line.split(" ")
+        if words[0] == "ERR":
+            raise RuntimeError(f"group_lines.rs: {words[1]}: {_unhexed(words[2])}")
+        if words[0] == "N":
+            nets[_unhexed(words[1])] = _unhexed(words[2])
+        elif words[0] == "D":
+            devices[_unhexed(words[1])] = _unhexed(words[2])
+        else:
+            assert words[0] == "U", line
+            unmirrored.add(_unhexed(words[1]))
+    return FlatMirror(nets, devices, frozenset(unmirrored))
 
 
 def comparison_alone(
@@ -263,7 +306,7 @@ def groups(
     `symmetry_report` compares them, at `operating` and with `units`, which
     the program asks its calibration of, of a block of the spec
     `spec_class`, None for one without a spec: every comparison of each
-    rule, of gate.rs's lines, each rule's shortfalls the report's."""
+    rule, of group_lines.rs's lines, each rule's shortfalls the report's."""
     readings = symmetry_program._readings(pdk, spice, schematic, operating, spec_class)
     asked: symmetry_program.Asked | None = None
     if operating is None and units is None:

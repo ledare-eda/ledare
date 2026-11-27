@@ -650,7 +650,8 @@ def passive_units(
     samples: int = SAMPLES,
 ) -> Callable[[circuit_pb2.Device], mirror.PassiveUnit]:
     """The spread of two units of a group of resistors or capacitors, as
-    `mirror.compare_groups` takes it, simulated when asked for, once for
+    the check's program asks for it (symmetry_program.py), simulated when
+    asked for, once for
     each unit, at the nominal condition, dealing `estimated` but those that
     the block declines, by its own figures where it gives them."""
     condition = next(iter(nominal.resolve(pdk)))
@@ -674,7 +675,8 @@ def passive_units(
 
 def unchecked_drops(spec_class: type[Spec] | None) -> str:
     """Why the drops of a block's matched groups go unchecked where no
-    operating point was measured, `without` of `mirror.compare_groups`:
+    operating point was measured, as the readings record it for the
+    check's program (symmetry_readings.py's `drops_unchecked`):
     the block has no spec (`spec_class` None), its spec refuses DC states,
     with its reason, or it declares them and none was measured, which the
     symmetry test and the sweep never leave so, as they measure the typical

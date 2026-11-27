@@ -29,6 +29,15 @@
 //! in its order, and no other: no simulation of the calibration starts
 //! before the comparison asks for it. An answer that answers no request,
 //! and one that the comparison doesn't take, are refused (RuntimeError).
+//!
+//!     symmetry_report report ... --calibration=<path> --asked=<path> --plan
+//!
+//! (the symmetry planner's, calibration.py's `plan`): the matched groups'
+//! comparison alone, its calibration asked so, and a report of the groups
+//! and nothing else (the crate's `report::planned`), so that the planner
+//! asks what the groups' comparison asks and refuses what it refuses, as
+//! when the planner compared them in Python, and the symmetry intents' and
+//! the pairs' refusals are the report's.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -42,7 +51,7 @@ use calibration_asked_rust_proto::ledare::CalibrationAsked;
 use calibration_asked_rust_proto::ledare::calibration_asked::{Request, request};
 use circuit_rust_proto::ledare::Package;
 use python_format::repr;
-use python_os::fs_words;
+use python_os::{fs_repr, fs_words};
 use signoff_pool_program::{Arguments, DEFERRED, descriptor, failed, message, write};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
@@ -50,11 +59,11 @@ use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
 
 const USAGE: &str = "usage: symmetry_report report --circuit CIRCUIT --pdk PDK --descriptor \
                      DESCRIPTOR --readings READINGS --report REPORT [--calibration CALIBRATION \
-                     --asked ASKED]";
+                     --asked ASKED [--plan]]";
 
 /// The command line's files and the PDK's name; and, of readings built in
-/// process, the calibration's answers so far and where its next requests
-/// go.
+/// process, the calibration's answers so far, where its next requests go,
+/// and whether the planner asks them (`--plan`).
 #[derive(Debug, Default, PartialEq)]
 struct Given {
     circuit: PathBuf,
@@ -64,6 +73,7 @@ struct Given {
     report: PathBuf,
     calibration: Option<PathBuf>,
     asked: Option<PathBuf>,
+    plan: bool,
 }
 
 /// Whether `value`, the token after an option, is an option itself, as
@@ -96,6 +106,17 @@ fn arguments(argv: &[OsString]) -> Result<Given, String> {
     let mut seen: Vec<&'static str> = Vec::new();
     while let Some(argument) = given.next() {
         let bytes = argument.as_bytes();
+        // A flag, which takes no value, as argparse's `store_true`.
+        if bytes == b"--plan" {
+            found.plan = true;
+            continue;
+        }
+        if let Some(value) = bytes.strip_prefix(b"--plan=") {
+            return Err(format!(
+                "argument --plan: ignored explicit argument {}",
+                fs_repr(value)
+            ));
+        }
         let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
             Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
             None => {
@@ -163,6 +184,9 @@ fn arguments(argv: &[OsString]) -> Result<Given, String> {
     }
     if found.calibration.is_some() != found.asked.is_some() {
         return Err("--calibration and --asked go together".to_string());
+    }
+    if found.plan && found.calibration.is_none() {
+        return Err("--plan asks the calibration: it goes with --calibration".to_string());
     }
     Ok(found)
 }
@@ -277,13 +301,19 @@ fn report(given: &Given) -> Result<Ended, String> {
         }
         _ => None,
     };
-    let found = signoff_symmetry::report::report(
-        &package,
-        &pdk.name,
-        &extracted_cells(&pdk),
-        &readings,
-        in_process.as_ref().map(|(given, _)| given),
-    );
+    let cells = extracted_cells(&pdk);
+    let found = match &in_process {
+        Some((asking, _)) if given.plan => {
+            signoff_symmetry::report::planned(&package, &pdk.name, &cells, &readings, asking)
+        }
+        _ => signoff_symmetry::report::report(
+            &package,
+            &pdk.name,
+            &cells,
+            &readings,
+            in_process.as_ref().map(|(given, _)| given),
+        ),
+    };
     if let Some((in_process, asked)) = &in_process {
         if let Some(past) = in_process.asking.asked() {
             // The comparison stopped at it: it is asked for.
@@ -375,6 +405,30 @@ mod tests {
                 "--asked=a",
             ])),
             Err("--calibration and --asked go together".to_string())
+        );
+    }
+
+    #[test]
+    fn the_planner_s_flag_goes_with_its_calibration() {
+        let files = [
+            "report",
+            "--circuit=c",
+            "--pdk=p",
+            "--descriptor=d",
+            "--readings=r",
+            "--report=o",
+        ];
+        let asked = [&files[..], &["--calibration=k", "--asked=a"]].concat();
+        let found = arguments(&argv(&[&asked[..], &["--plan"]].concat())).unwrap();
+        assert!(found.plan);
+        assert!(!arguments(&argv(&asked)).unwrap().plan);
+        assert_eq!(
+            arguments(&argv(&[&files[..], &["--plan"]].concat())),
+            Err("--plan asks the calibration: it goes with --calibration".to_string())
+        );
+        assert_eq!(
+            arguments(&argv(&[&asked[..], &["--plan=yes"]].concat())),
+            Err("argument --plan: ignored explicit argument 'yes'".to_string())
         );
     }
 }

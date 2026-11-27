@@ -199,59 +199,40 @@ pub fn groups(package: &Package) -> Result<Vec<&MatchGroup>, Raised> {
         .collect())
 }
 
-/// A part of a name, as mirror_rules.py's `_natural` splits it: a run of
-/// decimal digits, compared as the number it is, or a run of anything else.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Natural {
-    /// Before any number of the same place, as Python's (-1, part) is.
-    Text(String),
-    /// A number by its digits' count without leading zeros, then its
-    /// digits, so that any length of it compares as `int` does.
-    Number(usize, String),
+/// `name`'s key, by its letters and numbers, as mirror_rules.py's
+/// `_natural` keys it, `[(int(part), "") if part.isdigit() else (-1, part)
+/// for part in re.split(r"(\d+)", name) if part]`, of Python's digits
+/// (`signoff_items::natural`, `Unicode`): the part that its `int(part)`
+/// refuses a ValueError, in Python's words (`not_an_int`), the first in
+/// the name's order.
+fn natural(name: &str) -> Result<Vec<signoff_items::NamePart>, Raised> {
+    signoff_items::natural(name, &signoff_items::Unicode)
+        .map_err(|signoff_items::NotAnInt(part)| Raised::new("ValueError", not_an_int(&part)))
 }
 
-/// The most digits that Python's `int` converts of a string, its default
-/// `sys.get_int_max_str_digits()`.
-const INT_MAX_STR_DIGITS: usize = 4300;
-
-/// `name`'s key, by its letters and numbers (`_natural`): a ValueError, in
-/// Python's words, of a number longer than `int` converts, leading zeros
-/// counted, as `int(part)` raises it.
-fn natural(name: &str) -> Result<Vec<(i8, Natural)>, Raised> {
+/// The words of Python's `int` of `part`, which it refuses
+/// (`signoff_items::NotAnInt`): a run of decimal digits longer than its
+/// default limit (`DEFAULT_MAX_DIGITS`), leading zeros counted, or a run of
+/// other characters that `str.isdigit` reads as digits, "²", which `re`'s
+/// `\d` doesn't split as decimal ones.
+fn not_an_int(part: &str) -> String {
     use signoff_items::Digits;
-    let mut parts: Vec<(bool, String)> = Vec::new();
-    for c in name.chars() {
-        let digit = signoff_items::Unicode.decimal(c);
-        let numeric = digit.is_some();
-        let c = digit.map_or(c, |d| char::from(b'0' + d));
-        match parts.last_mut() {
-            Some((kind, part)) if *kind == numeric => part.push(c),
-            _ => parts.push((numeric, c.to_string())),
-        }
+    let decimal = part.chars().all(|c| {
+        c.is_ascii_digit() || (!c.is_ascii() && signoff_items::Unicode.decimal(c).is_some())
+    });
+    if decimal {
+        format!(
+            "Exceeds the limit ({} digits) for integer string conversion: value has {} \
+             digits; use sys.set_int_max_str_digits() to increase the limit",
+            signoff_items::DEFAULT_MAX_DIGITS,
+            part.chars().count()
+        )
+    } else {
+        // CPython renders the part's `repr` at most 200 characters long
+        // (`%.200R`), its closing quote dropped past them.
+        let shown: String = python_format::repr(part).chars().take(200).collect();
+        format!("invalid literal for int() with base 10: {shown}")
     }
-    parts
-        .into_iter()
-        .map(|(numeric, part)| {
-            if numeric {
-                // Each digit is one ASCII byte now.
-                if part.len() > INT_MAX_STR_DIGITS {
-                    return Err(Raised::new(
-                        "ValueError",
-                        format!(
-                            "Exceeds the limit ({INT_MAX_STR_DIGITS} digits) for integer \
-                             string conversion: value has {} digits; use \
-                             sys.set_int_max_str_digits() to increase the limit",
-                            part.len()
-                        ),
-                    ));
-                }
-                let digits = part.trim_start_matches('0').to_string();
-                Ok((0, Natural::Number(digits.len(), digits)))
-            } else {
-                Ok((-1, Natural::Text(part)))
-            }
-        })
-        .collect()
 }
 
 /// A matched group's name: its members joined by "/", in the order of their
