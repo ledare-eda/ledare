@@ -141,19 +141,19 @@ buffa_rust_library(
 
 # The matching check's same wiring, each member's wiring to the nets that
 # a group's members share, by the electromigration check's network of a
-# net's drawn metal.
+# net's drawn metal, which the crate measures (wiring.rs) through
+# matching's extension.
 py_library(
     name = "matching_wiring",
     srcs = ["matching_wiring.py"],
     deps = [
+        ":matching_extension",
         ":matching_report_py_pb2",
-        ":matching_rules",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:names",
+        "//ledare/signoff:cell_tree",
         "//ledare/signoff/electromigration:network",
-        "@pypi//numpy",
-        "@pypi//scipy",
     ],
 )
 
@@ -168,6 +168,8 @@ rust_library(
         "matching_measures_tests.rs",
         "passives.rs",
         "python_numbers.rs",
+        "wiring.rs",
+        "wiring_tests.rs",
     ],
     crate_name = "matching_measures",
     crate_root = "matching_measures.rs",
@@ -177,8 +179,10 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:python_hypot_rust",
+        "//ledare/layout:tech_rust",
         "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff/electromigration:network_rust",
         "@crates//:num-bigint",
         "@crates//:num-traits",
     ],
@@ -191,6 +195,14 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_measures_rust",
+    # The same wiring's tests read gf180mcuD's rules (wiring_tests.rs).
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # matching's own extension, `_matching`, of the crate, which
@@ -204,7 +216,11 @@ pyo3_module(
     deps = [
         ":matching_measures_rust",
         "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff/electromigration:network_rust",
+        "@crates//:buffa",
     ],
 )
 

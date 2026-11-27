@@ -63,7 +63,10 @@ rust_library(
     ],
     crate_name = "em_network",
     crate_root = "network.rs",
-    visibility = ["//ledare/signoff/poly_currents:__pkg__"],
+    visibility = [
+        "//ledare/signoff/matching:__pkg__",
+        "//ledare/signoff/poly_currents:__pkg__",
+    ],
     deps = [
         ":electromigration_report_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
