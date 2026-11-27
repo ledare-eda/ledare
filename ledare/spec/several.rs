@@ -21,6 +21,7 @@
 //! statement with two faults, the one that spec.py named is named.
 
 use std::any::Any;
+use std::collections::HashSet;
 use std::fmt;
 
 use buffa::EnumValue;
@@ -196,10 +197,13 @@ impl Every {
                 })
                 .collect();
             return match conditions {
-                Some(conditions) => Ok(Every {
-                    keys,
-                    values: Several::Conditions(conditions),
-                }),
+                Some(conditions) => {
+                    unique_keys(&keys)?;
+                    Ok(Every {
+                        keys,
+                        values: Several::Conditions(conditions),
+                    })
+                }
                 None => Err(Fault::Type(
                     "every: the values are all conditions, or none is".to_string(),
                 )),
@@ -221,11 +225,26 @@ impl Every {
                     .to_string(),
             ));
         }
+        unique_keys(&keys)?;
         Ok(Every {
             keys,
             values: Several::Given(given),
         })
     }
+}
+
+/// Refuses duplicate keys in `every`, so every member is named by a key of
+/// its own (`Every.members`). A spec's own paths give unique keys or refuse
+/// duplicate names already; this refuses them of a caller of the crate too,
+/// where two values under one key were held and the worse recorded before.
+fn unique_keys(keys: &[String]) -> Result<(), Fault> {
+    let mut seen = HashSet::with_capacity(keys.len());
+    for key in keys {
+        if !seen.insert(key.as_str()) {
+            return Err(Error(format!("every: duplicate key {key:?}")).into());
+        }
+    }
+    Ok(())
 }
 
 /// Values that expectations hold to their limits one by one, each a

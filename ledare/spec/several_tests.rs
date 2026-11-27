@@ -180,6 +180,19 @@ fn every_is_of_conditions_or_of_values_and_names_a_refused_one_by_its_key() {
         "every: the values are all statistics of Monte Carlo samples (`sigma`, `mean`), or none \
          is"
     );
+    // Duplicate keys are refused for both values and conditions.
+    assert_eq!(
+        of_value(Every::new(names(&["a", "a"]), 0, vec![v(1.0), v(2.0)])),
+        "every: duplicate key \"a\""
+    );
+    assert_eq!(
+        of_value(Every::new(
+            names(&["c", "c"]),
+            0,
+            vec![Offered::Condition(true), Offered::Condition(false)]
+        )),
+        "every: duplicate key \"c\""
+    );
 }
 
 #[test]
@@ -253,6 +266,16 @@ fn an_expectation_holds_values_and_refuses_conditions_and_what_was_refused() {
             measured.every.count
         ),
         (3.0, "1", 3)
+    );
+    let members: Vec<(&str, f64, Option<f64>)> = measured
+        .every
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(
+        members,
+        [("0", 1.0, None), ("1", 3.0, None), ("2", 2.0, None)]
     );
 }
 
@@ -464,6 +487,16 @@ fn a_functional_check_takes_conditions() {
             several.every.count
         ),
         (0.0, "2", 3)
+    );
+    let members: Vec<(&str, f64, Option<f64>)> = several
+        .every
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(
+        members,
+        [("1", 1.0, None), ("2", 0.0, None), ("3", 0.0, None)]
     );
     assert_eq!(
         of_type(functional("correct", Checked::Every(every(vec![v(1.0)])))),

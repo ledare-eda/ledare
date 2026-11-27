@@ -5,7 +5,7 @@
 //! where it raised.
 
 use buffa::{EnumValue, MessageField};
-use measurement_rust_proto::ledare::{Every, NamedQuantity, Range, Sampled};
+use measurement_rust_proto::ledare::{Every, EveryMember, NamedQuantity, Range, Sampled};
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::{CappedTest, ChosenStress, SupplyCap, TestError};
 
@@ -65,6 +65,25 @@ fn a_value_is_its_six_digits_with_its_unit() {
         count: 8,
         ..Default::default()
     });
+    assert_eq!(
+        describe_value(&statistic),
+        "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the worst of 8, at [3])"
+    );
+    // Populated `every.members` leaves the wording unchanged.
+    statistic.every.as_option_mut().unwrap().members = vec![
+        EveryMember {
+            key: "0".to_owned(),
+            value: 0.0,
+            estimate: Some(0.0),
+            ..Default::default()
+        },
+        EveryMember {
+            key: "3".to_owned(),
+            value: 0.0169,
+            estimate: Some(0.014_07),
+            ..Default::default()
+        },
+    ];
     assert_eq!(
         describe_value(&statistic),
         "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the worst of 8, at [3])"

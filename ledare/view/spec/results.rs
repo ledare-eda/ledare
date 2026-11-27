@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use buffa::DecodeOptions;
+use buffa::{DecodeOptions, Message as _};
 use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldKind, SingularKind};
 use measurement_rust_proto::ledare::{Condition as Recorded, Limit, Measurement, limit};
@@ -29,6 +29,13 @@ use spec_report_rust_proto::ledare::spec_report::Netlist;
 
 use crate::fill::{Filler, Of, significant};
 use crate::proto;
+
+/// Whether two measurements are one record of the report: equal where each,
+/// encoded again, gives the same bytes. That tells +0 from -0 and takes two
+/// NaN of the same bits for equal, where `==` on their doubles does neither.
+fn same_record(a: &Measurement, b: &Measurement) -> bool {
+    a.encode_to_vec() == b.encode_to_vec()
+}
 
 /// What a check gives the view: its reports' shards, binary `SpecReport`s,
 /// its pool's extractions, a binary `Responses`, and where its pool's
@@ -900,13 +907,14 @@ impl Filler<'_> {
                 // The line's measurements by the condition that each is of,
                 // in any order, from any shard; of one condition, each that
                 // differs from the others once, as repeats of one condition
-                // are equal in every field.
+                // are equal in every field; equal as `same_record` has it,
+                // so that members that differ in the sign of a zero stay two.
                 let mut by_condition: Vec<Vec<&Measurement>> = vec![Vec::new(); conditions.len()];
                 for measurement in &measurements {
                     match measurement.condition.as_option().and_then(at) {
                         Some(i) => {
                             let of = &mut by_condition[i as usize];
-                            if !of.iter().any(|m| **m == **measurement) {
+                            if !of.iter().any(|m| same_record(m, measurement)) {
                                 of.push(measurement);
                             }
                         }

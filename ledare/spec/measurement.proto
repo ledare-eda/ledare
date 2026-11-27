@@ -97,8 +97,9 @@ message Measurement {
   // the sign-off table finds it, never by its label.
   Holds holds = 11;
 
-  // For an expectation of every one of several values (`spec.every`),
-  // which of them `value` is: the one nearest failing its limit.
+  // For an expectation of every one of several values (`every`), which of
+  // them `value` is (the one nearest failing its limit) and every member's
+  // key and value.
   Every every = 12;
 
   // Set where the measurement records no relative margin: of a quantity
@@ -119,12 +120,33 @@ message Measurement {
 }
 
 // Which of several values, every one of which an expectation holds to its
-// limit, the measurement records.
+// limit, the measurement records, and every member's key and value.
 message Every {
-  // Its key, or its position from `spec.every`'s `start`: "3", "outb".
+  // Its key, or its position in the whole list (or from `start`): "3", "outb".
   string key = 1;
   // How many values the expectation held to the limit.
   int32 count = 2;
+  // Every value that the expectation held to the limit, in the runner's
+  // order of the keys, each in `Measurement.unit`. The member whose key is
+  // `key` has `Measurement.value` as its value and, for a statistic of
+  // Monte Carlo samples, `Sampled.estimate` as its estimate; a report
+  // written with members has `count` of them, with unique keys. A report
+  // written before members were kept has none.
+  repeated EveryMember members = 3;
+}
+
+// One value of several that an expectation holds to its limit (`Every`).
+message EveryMember {
+  // Its key, or its position in the whole list (or from `start`): "3", "outb".
+  string key = 1;
+  // The value held to the limit, in `Measurement.unit`: for a statistic of
+  // Monte Carlo samples, its one-sided confidence bound towards the limit
+  // that applies, as `Measurement.value` is for the judged member.
+  double value = 2;
+  // For a statistic of Monte Carlo samples, its point estimate, in
+  // `Measurement.unit`, as `Sampled.estimate` is for the judged member;
+  // unset for plain figures and functional checks.
+  optional double estimate = 3;
 }
 
 // A statistic that Monte Carlo samples estimate, such as a 3-sigma offset.

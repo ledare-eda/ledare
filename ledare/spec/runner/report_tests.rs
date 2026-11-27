@@ -629,6 +629,175 @@ fn each_and_every_read_across_a_collection_by_its_keys_in_its_order() {
         .expect("the measurement");
     assert_eq!((error.value, error.unit.as_str()), (9.0, "V"));
     assert_eq!((error.every.key.as_str(), error.every.count), ("2", 2));
+    let members: Vec<(&str, f64, Option<f64>)> = error
+        .every
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(members, [("1", 6.0, None), ("2", 9.0, None)]);
+}
+
+#[test]
+fn every_keeps_all_members_in_a_reports_shard_including_statistics() {
+    let pool = pool();
+    let check_invariants = |measurement: &Measurement| {
+        let every = measurement.every.as_option().expect("an every measurement");
+        assert_eq!(
+            usize::try_from(every.count).expect("non-negative count"),
+            every.members.len()
+        );
+        let mut seen = std::collections::BTreeSet::new();
+        for member in &every.members {
+            assert!(
+                seen.insert(member.key.as_str()),
+                "duplicate {:?}",
+                member.key
+            );
+        }
+        let judged = every
+            .members
+            .iter()
+            .find(|m| m.key == every.key)
+            .expect("judged member");
+        assert_eq!(judged.value.to_bits(), measurement.value.to_bits());
+        match measurement.sampled.as_option() {
+            Some(sampled) => {
+                assert_eq!(
+                    judged.estimate.map(f64::to_bits),
+                    Some(sampled.estimate.to_bits())
+                );
+                assert!(every.members.iter().all(|m| m.estimate.is_some()));
+            }
+            None => assert!(every.members.iter().all(|m| m.estimate.is_none())),
+        }
+    };
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
+            concat!(
+                r#"at_most(every(3 * sigma(gains.errors[1:])), q("20 V"), label = "errors_3sigma"),"#,
+                "\n",
+                r#"at_most(every(abs(mean(gains.levels) - q("2 V"))), q("5 V"), label = "levels_mean"),"#,
+                "\n",
+                r#"at_most(every(3 * sigma(gains.errors * 0)), q("1 V"), label = "unspread_all"),"#,
+            ),
+        ),
+        &extracted(&pool, &gains()),
+    );
+    // `errors_3sigma` and `levels_mean` succeed and record before `unspread_all`
+    // refuses the judged unspread member and stops the test with a TestError.
+    let spread_m = found
+        .measurements
+        .iter()
+        .find(|m| m.label == "errors_3sigma")
+        .expect("errors_3sigma");
+    check_invariants(spread_m);
+    let keys: Vec<&str> = spread_m
+        .every
+        .members
+        .iter()
+        .map(|m| m.key.as_str())
+        .collect();
+    assert_eq!(keys, ["1", "2"]);
+    assert_eq!(spread_m.every.key, "2");
+    // The summary's worst keeps the same members too.
+    let spread_summary = found
+        .expectations
+        .iter()
+        .find(|s| s.label == "errors_3sigma")
+        .expect("errors_3sigma summary");
+    assert_eq!(spread_summary.worst.every, spread_m.every);
+    // Expected statistic values from the core directly.
+    for (idx, scale) in [(0, 2.0), (1, 3.0)] {
+        let xs: Vec<Quantity> = [4.5, 5.25, 6.0]
+            .into_iter()
+            .map(|g| q(g * scale, "V"))
+            .collect();
+        let est = sigma(&xs, None).unwrap().scaled(3.0).unwrap().0;
+        let member = &spread_m.every.members[idx];
+        assert_eq!(member.value.to_bits(), est.upper.to_bits());
+        assert_eq!(
+            member.estimate.map(f64::to_bits),
+            Some(est.estimate.to_bits())
+        );
+    }
+
+    // Map keys sorted: ibias (gain/2), ref (gain/4), tail (gain).
+    let mean_m = found
+        .measurements
+        .iter()
+        .find(|m| m.label == "levels_mean")
+        .expect("levels_mean");
+    check_invariants(mean_m);
+    let keys: Vec<&str> = mean_m
+        .every
+        .members
+        .iter()
+        .map(|m| m.key.as_str())
+        .collect();
+    assert_eq!(keys, ["ibias", "ref", "tail"]);
+    assert_eq!(mean_m.every.key, "tail");
+    for (idx, scale) in [(0, 0.5), (1, 0.25), (2, 1.0)] {
+        let xs: Vec<Quantity> = [4.5, 5.25, 6.0]
+            .into_iter()
+            .map(|g| q(g * scale, "V"))
+            .collect();
+        let est = mean(&xs, None)
+            .unwrap()
+            .minus(&q(2.0, "V"))
+            .unwrap()
+            .absolute()
+            .unwrap()
+            .0;
+        let member = &mean_m.every.members[idx];
+        assert_eq!(member.value.to_bits(), est.upper.to_bits());
+        assert_eq!(
+            member.estimate.map(f64::to_bits),
+            Some(est.estimate.to_bits())
+        );
+    }
+
+    // `unspread_all` refused its judged member: no measurement recorded, TestError written.
+    assert!(found.measurements.iter().all(|m| m.label != "unspread_all"));
+    assert!(
+        found.errors.iter().any(|e| e
+            .message
+            .contains("unspread_all[0]: its 3 samples don't spread")),
+        "{:?}",
+        found.errors
+    );
+
+    // An errored member (missing map key in one sample) writes no measurement.
+    let mut responses = extracted(&pool, &gains());
+    responses.responses.retain(|r| r.id != "mismatch/0/gains/1");
+    responses.responses.push(result_without(
+        &pool,
+        "mismatch/0/gains/1",
+        Some(5.25),
+        Some("ref"),
+    ));
+    let missing = simple_report(
+        &TESTS.replace(
+            r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
+            r#"at_most(every(3 * sigma(gains.levels)), q("20 V"), label = "levels_3sigma"),"#,
+        ),
+        &responses,
+    );
+    assert!(
+        missing
+            .measurements
+            .iter()
+            .all(|m| m.label != "levels_3sigma")
+    );
+    assert!(
+        missing
+            .errors
+            .iter()
+            .any(|e| e.message.contains("differ in their keys")),
+        "{:?}",
+        missing.errors
+    );
 }
 
 #[test]
@@ -647,18 +816,18 @@ fn is_true_records_its_conditions_as_expect_true_does() {
             &extracted(&pool, &gains()),
         )
     };
-    for (expectation, (value, passed, key, count)) in [
+    for (expectation, (value, passed, key, count, expected_members)) in [
         (
             r#"is_true(every(gain.steps.settled), label = "settled"),"#,
-            (0.0, false, "1", 2),
+            (0.0, false, "1", 2, vec![("0", 1.0), ("1", 0.0)]),
         ),
         (
             r#"is_true(every(gain.steps[:1].settled), label = "settled"),"#,
-            (1.0, true, "0", 1),
+            (1.0, true, "0", 1, vec![("0", 1.0)]),
         ),
         (
             r#"is_true(gain.steps[0].settled, label = "settled"),"#,
-            (1.0, true, "", 0),
+            (1.0, true, "", 0, vec![]),
         ),
     ] {
         let found = report(expectation);
@@ -678,6 +847,16 @@ fn is_true_records_its_conditions_as_expect_true_does() {
             (value, "", passed, key, count),
             "{expectation}"
         );
+        let members: Vec<(&str, f64)> = settled
+            .every
+            .members
+            .iter()
+            .map(|m| {
+                assert!(m.estimate.is_none());
+                (m.key.as_str(), m.value)
+            })
+            .collect();
+        assert_eq!(members, expected_members, "{expectation}");
     }
 }
 
@@ -818,6 +997,20 @@ fn sum_adds_the_layouts_coupling_into_a_net_as_pythons_sum_does() {
     assert_eq!(found.errors, Vec::new());
     let every = &found.measurements[0];
     assert_eq!((every.value, every.every.key.as_str()), (1e16, "outa"));
+    let members: Vec<(&str, f64, Option<f64>)> = every
+        .every
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(
+        members,
+        [
+            ("outa", 1e16, None),
+            ("outb", 1.0, None),
+            ("outc", -1.0, None)
+        ]
+    );
     // A net that isn't sensitive, a block that carries no coupling, an
     // aggressor that couples nothing, and a sum of none.
     for (expectation, block, why) in [

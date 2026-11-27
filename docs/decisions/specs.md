@@ -790,17 +790,23 @@ random pairs on macOS); the gradients' sizes passed with each reduction
 (planning and reduction would each hold them).
 
 **A test holds several values to one limit by stating it of every one of them
-(`every`), and the limit picks the one that the report records.** A requirement
-that every cycle decides in time, or that every code's spread is within a
-budget, bounds each of the values, and which of them is the worst is the
-limit's: the largest under `at_most`, the smallest under `at_least`, the one
-nearest an end under a range. So an expectation's value is `every(...)` of a
-path across a collection, a map's named by its keys and a list's by their
-positions in the whole list (`every(cycles.cycles[1:].energy)`), and it records
-the one with the least margin, a value that isn't a number before any, with its
-key and how many there are (`Measurement.every`), which the runner's messages
-and the datasheet show (`the worst of 8, at [3]`). Statistics of Monte Carlo
-samples are each checked by their bound, and `is_true` takes `every` of
+(`every`), and the limit picks the one that the report records while keeping
+every member's value.** A requirement that every cycle decides in time, or that
+every code's spread is within a budget, bounds each of the values, and which of
+them is the worst is the limit's: the largest under `at_most`, the smallest
+under `at_least`, the one nearest an end under a range. So an expectation's
+value is `every(...)` of a path across a collection, a map's named by its keys
+and a list's by their positions in the whole list
+(`every(cycles.cycles[1:].energy)`), and it records the one with the least
+margin, a value that isn't a number before any, with its key, how many there
+are, and every member's key and value in `Measurement.unit` — and for a
+statistic of Monte Carlo samples, its point estimate alongside its bound towards
+the limit — in the runner's order of the keys (`Measurement.every`,
+`Every.members`), so that the report is the one source of truth for readers that
+show the spread across members while the runner's messages and the datasheet
+keep showing the judged member (`the worst of 8, at [3]`); the members' keys are
+unique, and the crate refuses two values under one key. Statistics of Monte
+Carlo samples are each checked by their bound, and `is_true` takes `every` of
 conditions. How a test reduces a measurement's values is the spec's, not the
 bench's: a measurement returns them, such as each clock cycle's decision, and
 the test states which of them a requirement covers, such as the cycles after the
@@ -813,7 +819,8 @@ limit already states, and the report loses which value it was); the worst by the
 estimate, or by the value before its bound (a statistic of fewer samples can be
 nearer failing with a smaller estimate); a measurement of each value, `each` (a
 requirement that covers the values alike would be as many rows of the report and
-the tables).
+the tables); a view computing the members again from the samples (a second
+evaluation of the expression that could drift from the check's).
 
 **Values that the report names apart are expectations of `each`, a measurement a
 key, never a loop of expectations.** A requirement on each output's ratio, each

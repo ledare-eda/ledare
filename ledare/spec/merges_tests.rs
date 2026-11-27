@@ -4,7 +4,7 @@
 //! reach.
 
 use lvs_report_rust_proto::ledare::LvsReport;
-use measurement_rust_proto::ledare::Condition;
+use measurement_rust_proto::ledare::{Condition, Every, EveryMember};
 use spec_report_rust_proto::ledare::TestError;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 
@@ -269,5 +269,51 @@ fn no_shards_merge_to_no_reports() {
     assert_eq!(
         combined("t", "x", &[]).unwrap_err().to_string(),
         "min() iterable argument is empty"
+    );
+}
+
+#[test]
+fn a_merge_keeps_every_members_and_reads_legacy_every_without_members() {
+    let mut with_members = gain("ss", 1.0, None);
+    with_members.every = MessageField::some(Every {
+        key: "1".to_owned(),
+        count: 2,
+        members: vec![
+            EveryMember {
+                key: "0".to_owned(),
+                value: 43.0,
+                estimate: Some(42.0),
+                ..Default::default()
+            },
+            EveryMember {
+                key: "1".to_owned(),
+                value: 41.0,
+                estimate: Some(40.5),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    // An older report whose `Every` has no `members` merges cleanly alongside.
+    let mut legacy = gain("tt", 2.0, None);
+    legacy.every = MessageField::some(Every {
+        key: "0".to_owned(),
+        count: 2,
+        ..Default::default()
+    });
+    let merged = merged_one(&[
+        shard(vec![with_members.clone()]),
+        shard(vec![legacy.clone()]),
+    ]);
+    assert_eq!(merged.measurements.len(), 2);
+    assert_eq!(merged.measurements[0].every, with_members.every);
+    assert_eq!(merged.measurements[1].every, legacy.every);
+    assert!(merged.measurements[1].every.members.is_empty());
+    assert_eq!(merged.expectations[0].worst.every, with_members.every);
+    // Summaries alone also preserve every.members from the worse shard.
+    let from_summaries = merged_one(&[alone(vec![legacy]), alone(vec![with_members.clone()])]);
+    assert_eq!(
+        from_summaries.expectations[0].worst.every,
+        with_members.every
     );
 }
