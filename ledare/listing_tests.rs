@@ -235,18 +235,3 @@ fn transient_figures_are_by_pdk_then_class() {
         b"--transient-figure names io on gf twice"
     );
 }
-
-#[test]
-fn names_sort_by_their_code_points() {
-    let mut names: Vec<&[u8]> = vec![b"\x80", "\u{e9}".as_bytes(), b"b", "\u{1F600}".as_bytes()];
-    names.sort_by_key(|n| code_points(n));
-    assert_eq!(
-        names,
-        [
-            &b"b"[..],
-            "\u{e9}".as_bytes(),
-            b"\x80",
-            "\u{1F600}".as_bytes()
-        ]
-    );
-}

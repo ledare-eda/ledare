@@ -1309,7 +1309,16 @@ Each MR's hand-in bar, for its review's findings:
       wiring.rs, through matching's extension, the cell crossing as network.py's
       `crossed` reads it, every verdict and word as the Python's but the noise
       of a mirrored pair's spread, its members' wiring within 2.2e-10 of the
-      Python's.
+      Python's. Matching's program, in three MRs: the origins (6a, done), each
+      block's `matching_origins` action, so that the report's imports no block's
+      code; the cell read in Rust (6b-1, done), the crate `matching_cell`; the
+      report and its program (6b-2): first the program,
+      signoff/matching/matching_report.rs over the crate `matching_check`
+      (report.rs), one for every block and PDK, which the action gives the PDK's
+      descriptor and sign-off file, every block's matching report Python's bytes
+      (6b-2a); then its callers, the sweep and the tests, running it as a
+      process, and the Python's measuring and matching's extension deleted
+      (6b-2b).
     - **16h. The symmetry check,** its resistor networks from the readings'
       cards, solved by 16a's crate, its calibration from the readings; its
       figures within its MR's tolerance. Its report's program carries no Python
@@ -1740,7 +1749,24 @@ is an MR of its own, at the point that it names.
   40,000, in placed cells of a thousand each, as base's was, and base slower
   (!1319's review). The electromigration check's inlets read the fingers where
   base did. A spatial index of the diffusion, its candidates given to `run` in
-  the cell's order; with 16g's next MR or alone.
+  the cell's order; with 16g's next MR or alone. Within one cell, each finger
+  reads the cell's whole too, where `recognised` finds its device (fingers.rs's
+  `finger` and `beside_at`): each finger scans every diffusion region of its
+  cell for the regions beside it, and sorts the module's MOSFETs again and
+  filters them by its gate and ends, so that one cell of 2,500, 10,000 and
+  40,000 one-finger devices takes 0.17, 3.0 and 80 s. Of 5,000, by callgrind,
+  the regions' scan is 45 % of the work and the MOSFETs' sort and filter, with
+  their comparisons, about 43 %; counting each device's fingers in one pass,
+  which scanned every finger for each device, leaves 2.8 and 70 s of 10,000 and
+  40,000 (16g's 6b-1 re-check). The MOSFETs sorted once and found by their gate
+  and ends, and the regions and the gates' poly by a spatial index, their
+  candidates in the cell's order; with the index of the runs. And across cells:
+  for each cell placed, `recognised` finds its module among every module and
+  copies its MOSFETs, so that a parent of distinct placed cells takes the square
+  of their number: the matching check's program on 1,000, 3,000 and 10,000
+  distinct tested siblings, each a minimal pair, 0.79, 9.3 and 217 s, 84 % of
+  it, by callgrind at 2,000, in the fingers' recognition (!1430's re-check). The
+  modules found by name once.
 
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
   `measure`, `limit` and `Measured` have no caller but taps_test.py, and its

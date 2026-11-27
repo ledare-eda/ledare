@@ -157,7 +157,7 @@ class Measured:
         contacts: Collection[str] = (),
         groups: Sequence[Asked] | None = None,
     ) -> None:
-        _one_cell_per_name(cell)
+        one_cell_per_name(cell)
         try:
             library = cell._library_bytes(tech.pdk.name if tech is not None else "")
         except KeyError as error:
@@ -204,7 +204,7 @@ def _drawn(cell: Cell) -> tuple[object, ...]:
     )
 
 
-def _one_cell_per_name(top: Cell) -> None:
+def one_cell_per_name(top: Cell) -> None:
     """Refuses two cells of one name in `top`'s hierarchy that draw alike
     but in another order, which the cells' library, holding one cell of a
     name by its fingerprint, would read as the first's (a ValueError): no

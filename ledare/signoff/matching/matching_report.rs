@@ -1,0 +1,394 @@
+//! The matching check's program, of a block's
+//! `:<block>_<pdk>_matching_report` action (ledare/ledare.bzl), which
+//! matching.py's `report` command was (proposals/layout_in_rust.md, step
+//! 16g):
+//!
+//!     matching_report report --pdk=<pdk> --descriptor=<path>
+//!         --signoff=<path> --cells=<path> --circuit=<path>
+//!         [--tested=<path> ...] [--origins=<path>] --answers=<path>
+//!         --report=<path>
+//!
+//! It reads the PDK's descriptor and its sign-off file, which its action
+//! gives, so that the program, which every block's action of every PDK
+//! runs, carries none; the cells that the block's layout action drew and
+//! the circuit beside them, of whose top module the cells must be; each
+//! `--tested`, the cells that a placed block's own layout action drew,
+//! which its own matching test checks; `--origins`, whose code each module
+//! that the block places is (matching_origins.proto); and `--answers`, the
+//! PDK's catalogue filled from Ledare's estimates of the check's figures,
+//! whose `matching.sizes` the non-minimum size holds the groups to. It
+//! writes the report that the crate `matching_check` makes (report.rs),
+//! binary, whether or not the layout passes, as matching.py wrote it.
+//!
+//! Without `--origins` and `--tested`, as a sweep runs it, which doesn't
+//! read which cells blocks' tests draw, nor whose code the modules are,
+//! every shortfall is the block's and no cell is untested.
+//!
+//! What it fails with it writes to stderr, `<class>: <words>`, the class by
+//! its traceback's name, and exits 1, for ledare/signoff/programs.py to
+//! raise again; a command line that it doesn't read, its usage, exiting 2.
+
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::PathBuf;
+
+use buffa::Message;
+use cell_tree::Tree;
+use circuit_rust_proto::ledare::Package;
+use matching_check::{Fault, Given, line, report, sizes_of};
+use matching_origins_rust_proto::ledare::MatchingOrigins;
+use pdk_rust_proto::ledare::Pdk;
+use python_os::fs_words;
+use quantity_rust_proto::ledare::Quantity;
+use signoff_answers_rust_proto::ledare::SignoffAnswers;
+use signoff_pool_program::{decoded, failed, read, refused_cells, write};
+use signoff_readings::{Class, Raised};
+use signoff_rust_proto::ledare::Signoff;
+use signoff_rust_proto::ledare::matched_sizes::Answer;
+
+const USAGE: &str = "usage: matching_report report --pdk PDK --descriptor DESCRIPTOR --signoff \
+                     SIGNOFF --cells CELLS --circuit CIRCUIT [--tested TESTED] [--origins \
+                     ORIGINS] --answers ANSWERS --report REPORT";
+
+/// The command line's files and the PDK's name.
+#[derive(Debug, Default, PartialEq)]
+struct Arguments {
+    pdk: String,
+    descriptor: PathBuf,
+    signoff: PathBuf,
+    cells: PathBuf,
+    circuit: PathBuf,
+    tested: Vec<PathBuf>,
+    origins: Option<PathBuf>,
+    answers: PathBuf,
+    report: PathBuf,
+}
+
+/// Whether `value`, the token after an option, is an option itself, as
+/// argparse takes it: one that begins with "-", but "-" alone and a
+/// negative number.
+fn optional(value: &[u8]) -> bool {
+    let negative = value.len() > 1
+        && value[1..].iter().all(|b| b.is_ascii_digit() || *b == b'.')
+        && value[1..].iter().filter(|b| **b == b'.').count() <= 1
+        && value[1..].iter().any(u8::is_ascii_digit);
+    value.first() == Some(&b'-') && value.len() > 1 && !negative
+}
+
+/// The `report` command's options of `argv`, each `--name=value` or
+/// `--name value`; a path any bytes, as argparse took them, and the PDK's
+/// name words. Why not, in argparse's words.
+fn arguments(argv: &[OsString]) -> Result<Arguments, String> {
+    let mut given = argv.iter();
+    match given.next().map(|a| a.to_str()) {
+        Some(Some("report")) => {}
+        Some(other) => {
+            return Err(format!(
+                "argument command: invalid choice: {} (choose from 'report')",
+                python_format::repr(other.unwrap_or("\u{fffd}"))
+            ));
+        }
+        None => return Err("the following arguments are required: command".to_string()),
+    }
+    let mut found = Arguments::default();
+    let mut seen: Vec<&'static str> = Vec::new();
+    while let Some(argument) = given.next() {
+        let bytes = argument.as_bytes();
+        let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
+            Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
+            None => {
+                let value = given
+                    .next()
+                    .filter(|value| !optional(value.as_bytes()))
+                    .ok_or_else(|| {
+                        format!("argument {}: expected one argument", fs_words(bytes))
+                    })?;
+                (bytes, value.clone())
+            }
+        };
+        let option: &'static str = match name {
+            b"--pdk" => {
+                found.pdk = value
+                    .into_string()
+                    .map_err(|_| "argument --pdk: not UTF-8".to_string())?;
+                "--pdk"
+            }
+            b"--descriptor" => {
+                found.descriptor = PathBuf::from(value);
+                "--descriptor"
+            }
+            b"--signoff" => {
+                found.signoff = PathBuf::from(value);
+                "--signoff"
+            }
+            b"--cells" => {
+                found.cells = PathBuf::from(value);
+                "--cells"
+            }
+            b"--circuit" => {
+                found.circuit = PathBuf::from(value);
+                "--circuit"
+            }
+            b"--tested" => {
+                found.tested.push(PathBuf::from(value));
+                "--tested"
+            }
+            b"--origins" => {
+                found.origins = Some(PathBuf::from(value));
+                "--origins"
+            }
+            b"--answers" => {
+                found.answers = PathBuf::from(value);
+                "--answers"
+            }
+            b"--report" => {
+                found.report = PathBuf::from(value);
+                "--report"
+            }
+            other => return Err(format!("unrecognized arguments: {}", fs_words(other))),
+        };
+        seen.push(option);
+    }
+    let missing: Vec<&str> = [
+        "--pdk",
+        "--descriptor",
+        "--signoff",
+        "--cells",
+        "--circuit",
+        "--answers",
+        "--report",
+    ]
+    .into_iter()
+    .filter(|name| !seen.contains(name))
+    .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "the following arguments are required: {}",
+            missing.join(", ")
+        ));
+    }
+    Ok(found)
+}
+
+fn main() {
+    let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let given = match arguments(&argv) {
+        Ok(given) => given,
+        Err(usage) => {
+            eprintln!("{USAGE}");
+            eprintln!("matching_report: error: {usage}");
+            std::process::exit(2);
+        }
+    };
+    if let Err(line) = run(&given) {
+        eprintln!("{line}");
+        std::process::exit(1);
+    }
+}
+
+/// What the program failed with, as the last line of Python's traceback.
+fn raised(raised: Raised) -> String {
+    failed(&raised)
+}
+
+/// The file at `path`, decoded as `M`, or the line of what the Python
+/// raised reading it.
+fn message<M: Message + buffa::MessageName>(path: &std::path::Path) -> Result<M, String> {
+    decoded(&read(path).map_err(raised)?).map_err(raised)
+}
+
+/// The PDK's descriptor, compiled from ledare/pdk/<name>.txtpb, as its
+/// action gives it: of the PDK that `--pdk` names, else the
+/// FileNotFoundError of pdk.py's `load`, which found no descriptor of that
+/// name.
+fn descriptor(given: &Arguments) -> Result<Pdk, String> {
+    let unknown = || {
+        line(
+            "FileNotFoundError",
+            &format!(
+                "_main/ledare/pdk/{}.binpb is not in the runfiles; is the PDK a dependency?",
+                given.pdk
+            ),
+        )
+    };
+    let bytes = match read(&given.descriptor) {
+        Err(error) if error.class == Class::Os("FileNotFoundError") => return Err(unknown()),
+        bytes => bytes.map_err(raised)?,
+    };
+    let found: Pdk = decoded(&bytes).map_err(raised)?;
+    if found.name != given.pdk {
+        return Err(unknown());
+    }
+    Ok(found)
+}
+
+/// The cells at `path`, read as `from_library` made them.
+fn cells(path: &std::path::Path) -> Result<Tree, String> {
+    let bytes = read(path).map_err(raised)?;
+    let library = Tree::decoded(&bytes).map_err(|r| raised(refused_cells(r)))?;
+    Tree::of(library, bytes).map_err(|r| raised(refused_cells(r)))
+}
+
+/// Poly's typical resistance per square on the PDK, in ohms, by which the
+/// same wiring meshes a net's poly: its sign-off file's
+/// (`Signoff.poly_resistance`), the file taken whole as signoff.py's
+/// `load` took it; None where it gives none (matching.py's `poly_ohms`).
+fn poly_ohms(pdk: &Pdk, path: &std::path::Path) -> Result<Option<f64>, Fault> {
+    let signoff: Signoff = message(path).map_err(Fault::Raised)?;
+    signoff_file::whole(pdk, &signoff).map_err(|r| Fault::Raised(raised(r)))?;
+    let given = signoff
+        .poly_resistance
+        .as_option()
+        .cloned()
+        .unwrap_or_default();
+    if given.layer != "poly" || !given.typical.is_set() {
+        return Ok(None);
+    }
+    let unset = Quantity::default();
+    let ohms = quantity::value_in(given.typical.as_option().unwrap_or(&unset), "ohm").map_err(
+        |error| Fault::Raised(raised(Raised::new(Class::QuantityError, error.to_string()))),
+    )?;
+    Ok((ohms > 0.0).then_some(ohms))
+}
+
+/// The report that the action writes of `given`'s files, as matching.py's
+/// `measure` read them: the descriptor, the cells, the circuit, the
+/// answers, the PDK's rules, the tested cells and the origins, in its
+/// order.
+fn run(given: &Arguments) -> Result<(), String> {
+    let pdk = descriptor(given)?;
+    let tree = cells(&given.cells)?;
+    let package: Package = message(&given.circuit)?;
+    if tree.name(0) != package.top {
+        return Err(line(
+            "ValueError",
+            &format!(
+                "the cells are of {}, not of {}'s top module, {}",
+                tree.name(0),
+                fs_words(given.circuit.as_os_str().as_bytes()),
+                package.top
+            ),
+        ));
+    }
+    let answers: SignoffAnswers = message(&given.answers)?;
+    let filled = answers.answers.as_option().cloned().unwrap_or_default();
+    let matching = filled.matching.as_option().cloned().unwrap_or_default();
+    let multiple = match matching.sizes.as_option().and_then(|s| s.answer.as_ref()) {
+        Some(Answer::LeastMultiple(multiple)) => Some(*multiple),
+        _ => None,
+    };
+    let sizes = sizes_of(&pdk, multiple);
+    let estimated = (answers.fills.iter())
+        .filter(|fill| fill.hazard == "matching")
+        .cloned()
+        .collect();
+    // The PDK's rules, as the Python made its Tech before it read the
+    // tested cells.
+    if let Err(error) = tech::Tech::new(pdk.clone()) {
+        return Err(match error {
+            tech::Error::Rules(words) => line("ledare.layout.tech.TechError", &words),
+            tech::Error::NoGrid => line("ZeroDivisionError", &error.to_string()),
+            tech::Error::Overflow => line("OverflowError", &error.to_string()),
+            tech::Error::NoStep => line("IndexError", &error.to_string()),
+        });
+    }
+    let tested = tested(given, &tree, &pdk)?;
+    let foreign = match &given.origins {
+        None => None,
+        Some(path) => {
+            let found: MatchingOrigins = message(path)?;
+            Some(
+                (found.foreign.iter())
+                    .map(|entry| (entry.module.clone(), entry.whose.clone()))
+                    .collect::<HashMap<String, String>>(),
+            )
+        }
+    };
+    let made = Given {
+        package: &package,
+        pdk: &pdk,
+        sizes,
+        estimated,
+        tested,
+        foreign,
+    };
+    let found = report(&tree, &made, || poly_ohms(&pdk, &given.signoff))?;
+    write(&given.report, &found.encode_to_vec()).map_err(raised)
+}
+
+/// The fingerprints of the cells placed in `tree`, at any depth, that their
+/// blocks' own matching tests check, of those that `--tested` names
+/// (matching.py's `tested_cells`): each the cells that a child's layout
+/// action drew on the PDK, read rather than drawn again, a ValueError of
+/// cells drawn on another PDK; only a block placed here is read.
+fn tested(given: &Arguments, tree: &Tree, pdk: &Pdk) -> Result<HashSet<String>, String> {
+    let top = tree.name(0);
+    let placed: HashSet<&str> = (0..tree.cells().len())
+        .map(|at| tree.name(at))
+        .filter(|&name| name != top)
+        .collect();
+    let mut found = HashSet::new();
+    for path in &given.tested {
+        let bytes = read(path).map_err(raised)?;
+        let library = Tree::decoded(&bytes).map_err(|r| raised(refused_cells(r)))?;
+        if library.pdk != pdk.name {
+            return Err(line(
+                "ValueError",
+                &format!(
+                    "{} has the cells of {} on {}, not on {}",
+                    fs_words(path.as_os_str().as_bytes()),
+                    library.top,
+                    library.pdk,
+                    pdk.name
+                ),
+            ));
+        }
+        if placed.contains(library.top.as_str()) {
+            let cell = Tree::of(library, bytes).map_err(|r| raised(refused_cells(r)))?;
+            let prints = matching_check::fingerprints(&cell).map_err(|fault| match fault {
+                Fault::Raised(line) | Fault::Reported(line) => line,
+            })?;
+            found.insert(prints[0].clone());
+        }
+    }
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn argv(words: &[&str]) -> Vec<OsString> {
+        words.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn its_command_line_is_read_as_argparse_read_it() {
+        let found = arguments(&argv(&[
+            "report",
+            "--pdk=gf180mcuD",
+            "--descriptor",
+            "d.binpb",
+            "--signoff=s.binpb",
+            "--cells=c.binpb",
+            "--circuit=p.binpb",
+            "--tested=a.binpb",
+            "--tested=b.binpb",
+            "--answers=a",
+            "--report=r",
+        ]))
+        .unwrap();
+        assert_eq!(found.pdk, "gf180mcuD");
+        assert_eq!(found.descriptor, PathBuf::from("d.binpb"));
+        assert_eq!(found.tested.len(), 2);
+        assert_eq!(found.origins, None);
+        assert_eq!(
+            arguments(&argv(&["report", "--pdk=p"])).unwrap_err(),
+            "the following arguments are required: --descriptor, --signoff, --cells, \
+             --circuit, --answers, --report"
+        );
+        assert!(arguments(&argv(&["other"])).is_err());
+        assert!(arguments(&argv(&["report", "--cells"])).is_err());
+    }
+}

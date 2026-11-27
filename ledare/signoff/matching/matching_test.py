@@ -12,7 +12,7 @@ import copy
 import io
 import tempfile
 import unittest
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 from unittest import mock
@@ -27,6 +27,7 @@ from ledare.layout.cell import (
     CellError,
     Shape,
     SubcellScope,
+    from_library,
 )
 from ledare.layout.fingers import FingerError, fingers
 from ledare.layout.geometry import Rect, Transform
@@ -34,9 +35,10 @@ from ledare.layout.layout import Instance, Layout
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech, TechError
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import answers_files, pdk_pb2
+from ledare.pdk import answers_files, check_estimates, estimates_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk.matching_estimates_listing import ESTIMATES
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import (
     ParasiticSymmetry,
@@ -58,13 +60,15 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.schematic.testing import fragment
-from ledare.signoff import diagrams, reading, verification_pb2
+from ledare.signoff import diagrams, programs, reading, verification_pb2
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.matching import (
     _matching,
     matching,
     matching_measures,
     matching_origins,
+    matching_origins_pb2,
+    matching_program,
     matching_reading,
     matching_rules,
     matching_wiring,
@@ -1202,6 +1206,34 @@ class ShapesTest(unittest.TestCase):
             matching.Sizes.of(sky130, signoff_lib.load(sky130).matching.sizes)
         )
 
+    def test_the_program_holds_the_answers_sizes(self) -> None:
+        """The program holds the non-minimum size to the answers' multiple
+        and names the estimates that filled it, as the Python's report does:
+        on gf180mcuD, its sign-off file's; on sky130A, Ledare's estimate."""
+        for name in PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                block = _shapes_pair(pdk, level="moderate")
+                cell = _two(block)
+                cell.freeze()
+                estimated = check_estimates.load(
+                    pdk, ESTIMATES, estimates_pb2.PdkEstimate
+                )
+                filled = check_estimates.filled(signoff_lib.load(pdk), estimated)
+                sizes, fills = matching.checked_sizes(pdk, filled)
+                python = matching.report(
+                    cell, block.package, name, sizes=sizes, estimated=fills
+                )
+                program = matching_program.report(
+                    cell, block.package, pdk, filled=filled
+                )
+                self.assertEqual(
+                    program.SerializeToString(deterministic=True),
+                    python.SerializeToString(deterministic=True),
+                )
+                (group,) = program.groups
+                self.assertIn(matching.NON_MINIMUM, [r.rule for r in group.rules])
+
     def test_a_rule_that_the_pdk_doesn_t_measure_isn_t_asked(self) -> None:
         """Where the PDK states no multiple of the least, as sky130A, the
         non-minimum size isn't measured, and a group that meets every other
@@ -1732,6 +1764,134 @@ class PlacedTest(unittest.TestCase):
         other_cell.freeze()
         parent, cell = _parent("parent", [(self.child, self.cell), (other, other_cell)])
         return other, parent, cell
+
+    def test_the_program_reports_as_the_python(self) -> None:
+        """The check's Rust program, which the action runs, run as a process
+        on the files that the action reads (matching_program.py), writes
+        the report that the Python writes, byte for byte: of a placed block
+        whose cell its own test checks, of one of another block's code that
+        no test checks, and of the parent's own unit cell."""
+        other, parent, cell = self._beside_another()
+        theirs = {self.child.name: "made by blocks.pair.pair:pair, the code of //p"}
+        for tested, foreign in (
+            ([self.cell], theirs),
+            ([], theirs),
+            (
+                [self.cell],
+                {**theirs, other.name: "made by blocks.o:o, the code of //o"},
+            ),
+            ([], None),
+        ):
+            with self.subTest(tested=len(tested), foreign=foreign):
+                python = matching.report(
+                    cell, parent.package, "gf180mcuD", tested, foreign
+                )
+                program = matching_program.report(
+                    cell, parent.package, self.pdk, tested, foreign
+                )
+                self.assertEqual(
+                    program.SerializeToString(deterministic=True),
+                    python.SerializeToString(deterministic=True),
+                )
+
+    def test_the_program_reads_a_librarys_bytes_as_the_python(self) -> None:
+        """The program reads the cells' library as the Python read the cell
+        that `from_library` made of it: a field that cell.proto doesn't name,
+        of a placed cell's message or of its shape, changes no fingerprint,
+        so that the cell that its own test checks is still that cell; a
+        shape's source that cell.proto doesn't name is refused, as writing
+        the cell's library refused it; an instance whose name holds "/" is a
+        path's head that no instance is, a KeyError; and a cell that places
+        itself is refused as the library is read, a RecursionError."""
+        block = _shapes_pair(self.pdk, "minimal")
+        child = _two(block, gap=20000)
+        child.freeze()
+        parent, cell = _parent("probe", [(block, child)])
+        tested = child.library(self.pdk.name).SerializeToString()
+        theirs = {child.name: "other_block"}
+
+        def outcome(call: Callable[[], verification_pb2.MatchingReport]) -> object:
+            try:
+                return call().SerializeToString(deterministic=True)
+            except Exception as error:  # noqa: BLE001 - compared as it was raised.
+                return (type(error), str(error))
+
+        def placed(library: cell_pb2.Library) -> cell_pb2.Cell:
+            return next(c for c in library.cells if c.name == child.name)
+
+        def renamed(library: cell_pb2.Library) -> None:
+            top = next(c for c in library.cells if c.name == cell.name)
+            top.geometry.placements[0].name = "X1/1"
+
+        for label, edit in (
+            (
+                "unknown field in the placed cell",
+                lambda c: placed(c).MergeFromString(b"\xa0\x06\x01"),
+            ),
+            (
+                "unknown field in its first shape",
+                lambda c: placed(c).geometry.shapes[0].MergeFromString(b"\xa0\x06\x01"),
+            ),
+            (
+                "unknown shape source",
+                lambda c: setattr(placed(c).geometry.shapes[0], "source", 99),
+            ),
+            ("an instance named X1/1", renamed),
+            (
+                "a placed cell that places itself",
+                lambda c: placed(c).geometry.placements.add(name="X", cell=child.name),
+            ),
+        ):
+            with self.subTest(label):
+                library = cell.library(self.pdk.name)
+                edit(library)
+                python = outcome(
+                    lambda: matching.report(
+                        from_library(library),
+                        parent.package,
+                        self.pdk.name,
+                        [child],
+                        theirs,
+                    )
+                )
+                program = outcome(
+                    lambda: verification_pb2.MatchingReport.FromString(
+                        programs.run(
+                            matching_program.PROGRAM,
+                            [
+                                "report",
+                                f"--pdk={self.pdk.name}",
+                                "--descriptor={descriptor}",
+                                "--signoff={signoff}",
+                                "--cells={cells}",
+                                "--circuit={circuit}",
+                                "--tested={tested}",
+                                "--origins={origins}",
+                                "--answers={answers}",
+                                "--report={report}",
+                            ],
+                            {
+                                "descriptor": self.pdk.descriptor.SerializeToString(),
+                                "signoff": signoff_lib.file_of(
+                                    self.pdk
+                                ).SerializeToString(),
+                                "cells": library.SerializeToString(),
+                                "circuit": parent.package.SerializeToString(),
+                                "tested": tested,
+                                "origins": matching_origins_pb2.MatchingOrigins(
+                                    foreign=[
+                                        matching_origins_pb2.ForeignModule(
+                                            module=child.name, whose="other_block"
+                                        )
+                                    ]
+                                ).SerializeToString(),
+                                "answers": b"",
+                            },
+                            ["report"],
+                        )["report"]
+                    )
+                )
+                self.assertEqual(program, python)
 
     def test_a_cell_of_the_parents_own_code(self) -> None:
         """A cell that no test of its own checks, of a module of the parent's

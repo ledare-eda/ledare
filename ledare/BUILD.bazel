@@ -254,6 +254,7 @@ rust_library(
     deps = [
         ":exceptions_rust_proto",
         ":python_float_rust",
+        ":python_str_rust",
         "//ledare/layout:python_format_rust",
         "@crates//:buffa",
     ],
@@ -277,6 +278,28 @@ pyo3_module(
     tags = ["judges"],
     visibility = ["//visibility:private"],
     deps = [":listing_rust"],
+)
+
+# A Python str as the crates read it, its code points, its text and its
+# `repr`, the crate `python_str` (python_str.rs), which judges nothing: a
+# judge's crate, `listing`, and a check's rules that a judge shares with
+# the check's program, `matching_rules`, read names alike through it.
+rust_library(
+    name = "python_str_rust",
+    srcs = [
+        "python_str.rs",
+        "python_str_tests.rs",
+    ],
+    crate_name = "python_str",
+    crate_root = "python_str.rs",
+    deps = ["//ledare/layout:python_format_rust"],
+)
+
+rust_test(
+    name = "python_str_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":python_str_rust",
 )
 
 # Python's `float` of a str, the crate `python_float` (python_float.rs),
@@ -353,7 +376,6 @@ judging_libraries(
         "//ledare/signoff/matching:matching_reading",
         "//ledare/signoff/matching:matching_reading_extension",
         "//ledare/signoff/matching:matching_reading_rust",
-        "//ledare/signoff/matching:matching_rules_rust",
         "//ledare/signoff/poly_currents:poly_currents_reading",
         "//ledare/signoff/poly_currents:poly_currents_reading_extension",
         "//ledare/signoff/poly_currents:poly_currents_reading_rust",
