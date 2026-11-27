@@ -1569,7 +1569,13 @@ Each MR's hand-in bar, for its review's findings:
       accept to the tests' program (reading_tests/checks_tests.rs); and of a
       child named by its parameters to pool_readings.py's own
       (readings_test.py); report_test.py keeps its binding's cases until
-      report.py's binding goes.
+      report.py's binding goes. Its ninth (16i-14b's second) moved
+      check_test.py's judging of the fixtures' reports, and of reports of its
+      own, to the judge's crate's tests, and simulation_test.py's to the tests'
+      program, run as a process on its report; check_test.py keeps what reads
+      the fixtures' inputs, their reports and `measure_target`; and deleted
+      testing.py's `check`, `check_inverter` and `Placed`, which judged in
+      process.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or

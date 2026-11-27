@@ -3,26 +3,17 @@ ledare/sweep, share: the inverter of Ledare's own, its specs and its chain,
 their currents, a cell without a net's pins, two capacitors on one bottom
 plate and estimates of Ledare's own of gf180mcuD's limits, a column above
 its hottest and the MIM top plate's figures (inverters.py, a library of its
-own that judges nothing, given here too); cells of wires and contacted
-diffusion of their own, and the inverter's check."""
+own that judges nothing, given here too); and cells of wires and contacted
+diffusion of their own. It judges nothing: the tests that judged the
+inverter's check in process through it judge its reports by the judge's
+crate or the tests' program (16i-14b)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from typing import Any
-
-from ledare import units_pb2
-from ledare.child import Child
-from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
-from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.check import measure_target
-from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.inverters import GF180 as GF180
 from ledare.signoff.electromigration.inverters import LOAD_F as LOAD_F
 from ledare.signoff.electromigration.inverters import PERIOD_S as PERIOD_S
@@ -58,10 +49,6 @@ from ledare.signoff.electromigration.inverters import (
     two_capacitors as two_capacitors,
 )
 from ledare.signoff.electromigration.inverters import without_pins as without_pins
-from ledare.signoff.electromigration.report import Known, judge
-from ledare.signoff.electromigration.testing_pb2 import Use
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec
 
 # A milliampere, in amperes.
 TECH = Tech(GF180)
@@ -145,87 +132,3 @@ def layer_of(
     """What `report` gives of `net`'s `layer`."""
     found = next(n for n in report.nets if n.net == net)
     return next(m for m in found.layers if m.layer == layer)
-
-
-def _alike(
-    spec: Spec[units_pb2.Length, Use], conditions: Sequence[Condition]
-) -> dict[At, Measured]:
-    """0.1 mA through the inverter at every condition."""
-    return {
-        At("midway", condition.describe()): through_inverter(0.1 * MA)
-        for condition in conditions
-    }
-
-
-@dataclass(frozen=True)
-class Placed:
-    """A child that a parent places, as the parent's check reads it: the
-    child (ledare/child.py), and what its own target's
-    `known_violations` lists for the check on the process, by the net as
-    the child names it and the layer."""
-
-    child: Child
-    known: Mapping[tuple[str, str], Known]
-
-
-def check(
-    cell: Cell,
-    package: circuit_pb2.Package,
-    tech: Tech,
-    spec: Spec[Any, Any] | None,
-    target: str,
-    no_check: str,
-    known: Mapping[tuple[str, str], Known],
-    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
-    children: Sequence[Placed] = (),
-) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
-    """The electromigration check of `cell`, the layout of `package`, by
-    `target`, whose block's spec is `spec` (None for a block without one),
-    on `tech`'s PDK, as its action measures it, its readings built in
-    process (signoff/pool_readings.py's `of_spec`)
-    (`measure_target`) and its test judges it (`judge`), in one process: its
-    report and what fails it. `simulate` gives each DC state's currents and
-    each activity's at each condition; `children` are the children with
-    what their own targets list."""
-    readings = pool_readings.of_spec(
-        spec,
-        target,
-        tech.name,
-        "electromigration",
-        currents=simulate,
-        children=[p.child for p in children],
-    )
-    report = measure_target(cell, package, tech, readings, target)
-    problems = judge(
-        report, target, no_check, known, {p.child.target: p.known for p in children}
-    )
-    return report, problems
-
-
-def check_inverter(
-    spec: Spec[units_pb2.Length, Use] | None,
-    no_check: str = "",
-    known: Mapping[tuple[str, str], Known] | None = None,
-    tech: Tech = TECH,
-    simulate: Callable[
-        [Spec[units_pb2.Length, Use], Sequence[Condition]],
-        Mapping[At, Measured],
-    ] = _alike,
-    without: str = "",
-) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
-    """The check of the inverter's layout, its currents at each condition
-    those that `simulate` gives; without the pins of the net `without`, if
-    any."""
-    cell, package = drawn_inverter()
-    if without:
-        cell = without_pins(cell, without)
-    return check(
-        cell,
-        package,
-        tech,
-        spec,
-        "//t:inverter",
-        no_check,
-        known or {},
-        simulate,
-    )

@@ -2458,6 +2458,7 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/electromigration:testing",
     ],
 )
@@ -2498,6 +2499,7 @@ py_library(
             ":fixtures",
             ":hazard_fixtures",
             ":hazards",
+            ":pool_readings",
             ":report_py_pb2",
             ":signoff",
             ":verification_py_pb2",
