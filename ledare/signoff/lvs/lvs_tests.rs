@@ -240,25 +240,6 @@ fn sizes_and_counts_are_read_as_the_python_read_them() {
     );
 }
 
-#[test]
-fn a_number_is_external_spices() {
-    assert_eq!(number("5"), Ok(5.0));
-    assert_eq!(number("8u"), Ok(8.0 * 1e-6));
-    assert_eq!(number("1.5e+3p"), Ok(1.5e3 * 1e-12));
-    // Unicode's digits, as Python's `\d` and `float` read them.
-    assert_eq!(number("\u{0665}"), Ok(5.0));
-    for refused in ["", "x", "1.", "1e5", "-1", "1n", "1234567890123456789012"] {
-        assert_eq!(
-            number(refused),
-            Err(Raised {
-                class: SPICE_ERROR,
-                words: format!("{} isn't a number", python_format::repr(refused)),
-            }),
-            "{refused}"
-        );
-    }
-}
-
 /// sky130A's descriptor, whose diodes Magic extracts at 1e12 times their
 /// area and 1e6 times their perimeter.
 fn diodes() -> Pdk {

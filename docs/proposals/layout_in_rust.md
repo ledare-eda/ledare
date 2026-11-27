@@ -1055,12 +1055,17 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       that doesn't match, a size that differs, MIM capacitors swapped and a cell
       that Magic didn't extract. netgen's report names no path, so it runs in a
       temporary directory, as before.
-    - **11b: external SPICE in Rust,** a crate in ledare/circuit beside
-      `circuit`: external_spice.py's grammar, its parsing of Magic's netlists
-      (`generated`), its vocabulary, `number` and the text that it writes, held
-      to the Python by a parity test on every block's extracted netlist and on
-      mutations of them. The Python stays for the circuit's callers. LVS's
-      `number`, a copy of signoff/symmetry/cards.rs's, moves to it.
+    - **11b, done: external SPICE in Rust,** the crate `external_spice` in
+      ledare/circuit beside `circuit`: external_spice.py's grammar, its parsing
+      of Magic's netlists (`generated`), its vocabulary, `number` and the text
+      that it writes. Its probe program and external_spice_parity.py hold it to
+      the Python, a text and its mutations parsed by both, with and without
+      Magic's made-up names, and its values read by both: a test on fixtures of
+      each PDK, and an aspect on every block's extracted netlist
+      (layout/external_spice_parity.bzl), whose 217 gave 50,415 cases and 50,396
+      values the same. The Python stays for the circuit's callers. LVS reads its
+      numbers by the crate, in place of its copy of signoff/symmetry/cards.rs's
+      `number`.
     - **11c-1: the extraction beside the Python,** a crate and program in
       `extraction/`: the flattening through `gds/`, both of Magic's runs, the
       readers of `.ext` and `.res.ext`, the nets' names (signoff/symmetry's
@@ -2273,6 +2278,12 @@ is an MR of its own, at the point that it names.
   placement extension reruns every block's layout, so the next MR that edits it
   removes them, mos_test's drawing again of a planned row moving to the rows'
   crate's tests.
+
+- **External SPICE's `number`, read twice** (11b): signoff/symmetry/cards.rs
+  reads a value as external_spice.py's `number` does, a copy of the crate
+  `external_spice`'s, which the parity holds to the Python; cards.rs takes the
+  crate's with the next MR that reruns the symmetry reports, so that no report
+  reruns for it alone.
 
 - **Python's `float` of a str, read twice** (16i-1): pool_program.rs's
   `python_float`, of the temperature in a check's error that no limits cover,

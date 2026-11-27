@@ -1,0 +1,10 @@
+* ledare: extracted from the GDS with sha256 01
+* NGSPICE file created from pair.ext - technology: gf180mcuD
+
+.subckt pair a b vss
+X0 a.t0 b vss vss nfet_03v3 ad=0.44p pd=2.88u as=0.44p ps=2.88u w=1u l=0.28u
+X1 a b cap_mim_2f0_m4m5_noshield c_width=8u c_length=5u
+D0 vss a diode_nd2ps_03v3 pj=4u area=1p
+C0 a b 2.5p
+R0 a a.t0 12.5
+.ends

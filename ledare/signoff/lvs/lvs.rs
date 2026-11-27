@@ -341,89 +341,6 @@ fn diode_line(line: &str, spice: &DiodeSpice) -> Result<String, Raised> {
     Ok(written)
 }
 
-/// The most digits of a number (external_spice.py's `_DIGITS`).
-const DIGITS: usize = 21;
-
-/// external_spice.py's `SpiceError`, which `number` raises.
-const SPICE_ERROR: &str = "ledare.circuit.external_spice.SpiceError";
-
-/// `chars` of one or more decimal digits, Unicode's as Python's `\d` reads
-/// them, from `at`: where they end.
-fn digits(chars: &[char], at: usize) -> usize {
-    use signoff_items::Digits;
-    let mut end = at;
-    while end < chars.len() && signoff_items::Unicode.decimal(chars[end]).is_some() {
-        end += 1;
-    }
-    end
-}
-
-/// `value`, a number of the grammar, as Ledare reads it: its digits and its
-/// exponent as Python reads them, times the power of ten that its suffix
-/// gives (external_spice.py's `number`, of the power nought): of what isn't
-/// one, its SpiceError. The same reading as signoff/symmetry/cards.rs's,
-/// until the external SPICE crate (step 11b) holds one for both.
-fn number(value: &str) -> Result<f64, Raised> {
-    let refused = || Raised {
-        class: SPICE_ERROR,
-        words: format!("{} isn't a number", python_format::repr(value)),
-    };
-    // `(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|u)?`, the whole of it.
-    let chars: Vec<char> = value.chars().collect();
-    let whole = digits(&chars, 0);
-    if whole == 0 {
-        return Err(refused());
-    }
-    let mut at = whole;
-    let mut fraction = 0;
-    if chars.get(at) == Some(&'.') {
-        let end = digits(&chars, at + 1);
-        if end > at + 1 {
-            fraction = end - at - 1;
-            at = end;
-        }
-    }
-    if chars.get(at) == Some(&'e') && matches!(chars.get(at + 1), Some('+' | '-')) {
-        let end = digits(&chars, at + 2);
-        // One or two digits, the exponent's.
-        if end > at + 2 {
-            at = (at + 2) + (end - at - 2).min(2);
-        }
-    }
-    let suffix = match chars.get(at) {
-        Some(c @ ('f' | 'p' | 'u')) => {
-            at += 1;
-            Some(*c)
-        }
-        _ => None,
-    };
-    if at != chars.len() || whole + fraction > DIGITS {
-        return Err(refused());
-    }
-    let power = match suffix {
-        None => 0,
-        Some('u') => -6,
-        Some('p') => -12,
-        _ => -15,
-    };
-    // The mantissa, its digits as ASCII, as Python's `float` reads any
-    // decimal digit.
-    let mantissa: String = chars[..chars.len() - usize::from(suffix.is_some())]
-        .iter()
-        .map(|&c| {
-            use signoff_items::Digits;
-            match signoff_items::Unicode.decimal(c) {
-                Some(digit) => char::from(b'0' + digit),
-                None => c,
-            }
-        })
-        .collect();
-    let mantissa: f64 = mantissa.parse().map_err(|_| refused())?;
-    // `float(f"1e{power}")`, the scale as Python reads it.
-    let scale: f64 = format!("1e{power}").parse().map_err(|_| refused())?;
-    Ok(mantissa * scale)
-}
-
 /// A length of a capacitor's, in nm, as Python's `round` gives an int of
 /// a float: the float rounded half to even, which holds the int exactly;
 /// -1 where the netlist's value isn't a number.
@@ -477,10 +394,10 @@ type Size = (Nm, Nm);
 type Counts = BTreeMap<Size, BigInt>;
 
 /// A length as a netlist in units of `unit_m` metres writes it, read as
-/// ngspice reads a parameter (`number`), in nm; -1 where it isn't one,
+/// ngspice reads a parameter (external_spice's `number`), in nm; -1 where it isn't one,
 /// which no capacitor's length is (mim_sizes.py's `_nm`).
 fn nm(value: &str, unit_m: f64) -> Result<Nm, Raised> {
-    match number(value) {
+    match external_spice::number(value, 0) {
         Ok(read) => Ok(Nm(rounded(read * unit_m * 1e9)?)),
         Err(_) => Ok(Nm(-1.0)),
     }
@@ -489,7 +406,7 @@ fn nm(value: &str, unit_m: f64) -> Result<Nm, Raised> {
 /// A card's `m`, how many devices it stands for: 1 where it isn't a
 /// number (mim_sizes.py's `_count`).
 fn count(value: &str) -> Result<BigInt, Raised> {
-    match number(value) {
+    match external_spice::number(value, 0) {
         Ok(read) => Ok(whole(rounded(read)?)),
         Err(_) => Ok(BigInt::from(1)),
     }

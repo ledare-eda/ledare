@@ -1,8 +1,9 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -32,6 +33,107 @@ py_library(
     name = "external_spice",
     srcs = ["external_spice.py"],
     deps = ["//ledare/pdk:pdk_py_pb2"],
+)
+
+# The grammar in Rust (external_spice.rs, proposals/layout_in_rust.md, step
+# 11b), which the extraction in Rust reads Magic's netlist by and writes
+# its text with; held to the Python by the parity test and aspect.
+rust_library(
+    name = "external_spice_rust",
+    srcs = [
+        "external_spice.rs",
+        "external_spice_tests.rs",
+    ],
+    crate_name = "external_spice",
+    crate_root = "external_spice.rs",
+    deps = [
+        "//ledare:python_float_rust",
+        "//ledare:python_format_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# Small: its tests took 0.0 s in a run of their own, the 8,000 pins' header
+# among them in milliseconds.
+rust_test(
+    name = "external_spice_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":external_spice_rust",
+)
+
+# What the parity compares: texts and values, and what each language made
+# of them.
+proto_library(
+    name = "external_spice_probe_proto",
+    srcs = ["external_spice_probe.proto"],
+)
+
+py_proto_library(
+    name = "external_spice_probe_py_pb2",
+    deps = [":external_spice_probe_proto"],
+)
+
+buffa_rust_library(
+    name = "external_spice_probe_rust_proto",
+    proto = ":external_spice_probe_proto",
+)
+
+# What the crate makes of the probe's texts and values.
+rust_binary(
+    name = "external_spice_probe",
+    srcs = ["external_spice_probe.rs"],
+    deps = [
+        ":external_spice_probe_rust_proto",
+        ":external_spice_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The parity of the crate with external_spice.py, of a text and mutations of
+# it, which the test runs on fixtures and the aspect on every block's
+# extracted netlist (//ledare/layout:external_spice_parity.bzl). The aspect
+# is applied by hand, as a gate of an MR that changes either grammar, not by
+# every build: it parses each netlist some 470 times in each language, 2.5
+# minutes over the 217 at 7 jobs with one mode, the largest netlist's
+# 2,980 lines alone 2 minutes, and no block's action needs it.
+py_library(
+    name = "external_spice_parity",
+    srcs = ["external_spice_parity.py"],
+    data = [":external_spice_probe"],
+    deps = [
+        ":external_spice",
+        ":external_spice_probe_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "external_spice_parity_program",
+    srcs = ["external_spice_parity.py"],
+    main = "external_spice_parity.py",
+    deps = [":external_spice_parity"],
+)
+
+# Small: it took 0.2 s at d073f5130 with its cases in one mode, and stays
+# within seconds with each in both and the line ends' files end to end.
+py_test(
+    name = "external_spice_parity_test",
+    size = "small",
+    srcs = ["external_spice_parity_test.py"],
+    data = glob(["testdata/*.spice"]),
+    deps = [
+        ":external_spice_parity",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 py_test(
