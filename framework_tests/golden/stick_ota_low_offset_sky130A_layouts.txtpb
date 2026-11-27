@@ -15,7 +15,7 @@
 entries {
   name: "ota_low_offset sky130A"
   drawn {
-    sha256: "47d2dd8a4098e93f156ac908c87410fbae015bd9009dac8c6a555e1c82a8befa"
+    sha256: "ae6da7bce854a740028324a7ab0e87472d7b7741f0c349b5c989500a13de5c38"
     shapes: 9897
     pins: 6
     cells: 1
@@ -23,6 +23,6 @@ entries {
     description_sha256: "23e47d458b631b858906e51ee1ef63da1be8e98ec9a0b4c13edad6d25f2e04ec"
     pins_sha256: "029f2a7ce8adf48d7f2694f1f3b664f9e39eb03425b5dd7c0366a37b286f0ae3"
     shapes_sha256: "2838d7d14850863d39ca1f67d813a6ae3ac0a1bc169765c4457220812b35dbbc"
-    other_sha256: "dcc9ce86e3d6f0e2eb7475d6e268d6ba23fd6f893dcb4a8c3e53fac7be6aba5e"
+    other_sha256: "cb3fe0d44b97a64ccc65c4e5d1fa3d355db1e2f60c5025be523fe3bee585268a"
   }
 }

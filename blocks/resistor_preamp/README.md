@@ -572,9 +572,9 @@ together and has no dummy strips at its ends, so R1/R2 falls short of the
 interdigitation, its centroids 0.60 of the row's extent apart, and of the
 dummies; its strips, 0.35 µm wide, the one width of SKY130's five of res_high_po
 that the descriptor offers, fall short of the non-minimum size by Ledare's
-estimate, twice it. Its BUILD file lists each, with why. The electrical symmetry
-and MOS-gradient checks remain enabled. R1/R2's separate declaration has the
-model-coverage limitation described above.
+estimate, twice it. Its exceptions file lists each, with why. The electrical
+symmetry and MOS-gradient checks remain enabled. R1/R2's separate declaration
+has the model-coverage limitation described above.
 
 ## Electromigration
 

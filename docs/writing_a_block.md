@@ -1060,8 +1060,8 @@ layout(
   `leave_open("m3", "m4", why = ...)` leaves those layers to a parent, its own
   fill drawing none there, as the buffer routes over it (see
   [Fill](layout.md#fill)); `single_cuts` keeps one cut at the vias of those
-  nets, whose reasons the BUILD gives. [stick_format.md](stick_format.md)
-  defines every word.
+  nets, whose reasons the exceptions file gives.
+  [stick_format.md](stick_format.md) defines every word.
 
 The lowering sizes and places the wires by the PDK's rules on the placed rows,
 and a diagram that it can't draw fails at the diagram's places.

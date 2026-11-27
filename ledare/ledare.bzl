@@ -7621,8 +7621,9 @@ def _package_check_suites():
 def _draws_diagram(info):
     """Whether a block, or one that it places at any depth, has a diagram.
 
-    A diagram's cells state single cuts without a reason, as the BUILD
-    gives it: the sign-off table then gives the BUILD's reason.
+    A diagram's cells state single cuts without a reason, as the exceptions
+    file gives it: the sign-off table then gives the exceptions file's
+    reason.
 
     Args:
       info: The block's LedareBlockInfo.

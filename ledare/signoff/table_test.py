@@ -1340,18 +1340,19 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(cuts.status, table.NOT_OK)
 
-    def test_a_diagrams_single_cuts_take_their_reasons_from_the_build(
+    def test_a_diagrams_single_cuts_take_their_reasons_from_the_exceptions_file(
         self,
     ) -> None:
         """A block on a stick diagram states its single cuts there without
-        a reason, which its BUILD's entry for each item gives
+        a reason, which its exceptions file's entry for each item gives
         (decisions/routing.md, "A stick diagram states cuts in the
         forms of today's statements, ..."): the line gives the entries'
         reasons, a sentence each, never the statement's, which only says
         where the reason is. A block on a picture keeps its statement's."""
         answer = signoff_lib.load(pdk_lib.load("gf180mcuD")).redundant_cuts
         given = (
-            "the block's stick diagram states it; the block's BUILD gives the reason"
+            "the block's stick diagram states it; "
+            "the block's exceptions file gives the reason"
         )
         found = report_pb2.SignoffReport(
             cell="toy",

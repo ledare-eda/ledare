@@ -1058,7 +1058,7 @@ statements:
   spaced [clk] from [tail] times 3
   no end pads of [inn, inp, tail] on [m3] at [inn_end, inp_end, tail_pair_end, tail_tail_end]: inp's, the tail's and inn's m3 lines end between the inputs' pins, 1.18 um apart, with no room for their end pads
   no end pads of [M1.d, M10.d] on [m2] at [m10d_trunk@t_M1_d_M10_d_pair, m1d_trunk@t_M1_d_M10_d_pair, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via]: M1's and M10's drain collectors' ends stand over the tail's collector, whose second cuts need their rooms with the pair at the least from vss2
-  single cuts [clkb] at [t_clkb_pmos.clkb/pmos.clkb.gate.5.via, t_clkb_pmos.clkb/pmos.clkb.gate.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [clkb] at [t_clkb_pmos.clkb/pmos.clkb.gate.5.via, t_clkb_pmos.clkb/pmos.clkb.gate.6.via]: the block's stick diagram states it; the block's exceptions file gives the reason
 abut: top, bottom, left, right
 pins at:
   inp at -590 nm

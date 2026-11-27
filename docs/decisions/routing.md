@@ -8353,43 +8353,43 @@ already, a latch's capacitances out of their mirror images among them, and the
 chain the double tail's into two holes of m4 under m4.7's least area).
 
 **A stick diagram states cuts in the forms of today's statements, and its single
-cuts with no reason of their own: the block's BUILD gives the reason.**
-`cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail or strap of
-its joins with columns, and a strap's of its landings on rails,
+cuts with no reason of their own: the block's exceptions file gives the
+reason.** `cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail
+or strap of its joins with columns, and a strap's of its landings on rails,
 `single_cuts(nets)` and `cut_choices`, each under a formula where it is some
 variants'. A strap's landing on a rail states its own as a join with a column
 does, `via(rail, cuts = )` among the strap's joins, labelled only where
 `no_end_pads`' `at` names it, the bare rail without `cuts`; the expansion names
 the landing's via (run.rs, `rail_landing`) by that join, and the front end
 compares its `cuts` with its image's at the rail's other end, as a column's. A
-block on Stick has no `single_cuts` in its parameters, where a block drawn in
-Python states them there (blocks.md, "A block's parameters state the nets whose
-connections keep single cuts, ..."), and its layout's actions refuse parameters
-that state any, which its port edits: its BUILD lists each net and cut layer
-that keeps single cuts, with its count and a reason, under `redundant_cuts`,
-which the sign-off reads, so the reason is written once. The expansion gives the
-statement a fixed reason, which says that, and the sign-off table of a block
-drawn from a diagram, or of one that places such a block at any depth, gives
-each stated item's reason from the block's entry for it, which it reads in the
-block's exceptions file as extracted for the check (`name_exceptions`), as the
-sign-off test does, where `--diagram` tells it to (ledare/signoff/table.py), a
-flag that reaches the table and the sign-off view's manual data action
-(`name_<pdk>_signoff_data`) alone, so that an edit of a reason reruns no check's
-action (verification.md, "The sign-off table ..."). A variant that the diagram's
-author didn't foresee, which needs another via at one cut, needs the diagram
-edited, or gets what the solve leaves. *Rejected:* a reason on each statement
-(written twice, beside the BUILD's); `cuts(1, nets=)` (its `1` is its only
-value); for a strap's landing on a rail, a word of its own,
-`landing(rail, cuts = )` (a strap's joins read `via(rail)` as the rail already,
-and `via` is the word for a join's own via), the strap's or the rail's `cuts`
-alone (neither tells the landing from a column's via, and a block may state one
-room at a landing and another at the strap's column via, as the voltage
-divider's gf180mcuD diagram states `two_x` at its body landing while its
-column's via chooses), and a rail's `cuts` reaching the straps that land on it
-(it says what the rail joins, and a landing is the strap's join); the table
-matching the expansion's fixed reason (a string kept in step between Rust and
-Python); the BUILD's reasons written into the layout (an edit of a reason would
-rerun the layout's actions).
+block on Stick has no `single_cuts` in its parameters, where a block on a
+procedural layout states them there (blocks.md, "A block's parameters state the
+nets whose connections keep single cuts, ..."), and its layout's actions refuse
+parameters that state any, which its port edits: its exceptions file lists each
+net and cut layer that keeps single cuts, with its count and a reason, in
+`guideline_decline` entries of `redundant_cuts`, which the sign-off reads, so
+the reason is written once. The expansion gives the statement a fixed reason,
+which says that, and the sign-off table of a block drawn from a diagram, or of
+one that places such a block at any depth, gives each stated item's reason from
+the block's entry for it, which it reads in the block's exceptions file as
+extracted for the check (`name_exceptions`), as the sign-off test does, where
+`--diagram` tells it to (ledare/signoff/table.py), a flag that reaches the table
+and the sign-off view's manual data action (`name_<pdk>_signoff_data`) alone, so
+that an edit of a reason reruns no check's action (verification.md, "The
+sign-off table ..."). A variant that the diagram's author didn't foresee, which
+needs another via at one cut, needs the diagram edited, or gets what the solve
+leaves. *Rejected:* a reason on each statement (written twice, beside the
+exceptions file's); `cuts(1, nets=)` (its `1` is its only value); for a strap's
+landing on a rail, a word of its own, `landing(rail, cuts = )` (a strap's joins
+read `via(rail)` as the rail already, and `via` is the word for a join's own
+via), the strap's or the rail's `cuts` alone (neither tells the landing from a
+column's via, and a block may state one room at a landing and another at the
+strap's column via, as the voltage divider's gf180mcuD diagram states `two_x` at
+its body landing while its column's via chooses), and a rail's `cuts` reaching
+the straps that land on it (it says what the rail joins, and a landing is the
+strap's join); the table matching the expansion's fixed reason (a string kept in
+step between Rust and Python); the exceptions file's reasons written into the
+layout (an edit of a reason would rerun the layout's actions).
 
 **A stick diagram's `no_end_pads` names the vias that it releases by the labels
 of joins, `at = [a, b]`, as the layout's `no_end_pads(..., at=)` names the

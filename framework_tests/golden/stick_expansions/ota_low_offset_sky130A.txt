@@ -1107,8 +1107,8 @@ withins:
 statements:
   cleared [load1, vdd_load, load2]
   cleared [pair1, vss_pair, pair2]
-  single cuts [x] at [X@x1]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [out] at [O@out1]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [x] at [X@x1]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [out] at [O@out1]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   load1.vdd.sd.5: ota_low_offset.stk:35:21: one of `load1`'s contacts of "vdd"
   vdd/load1.vdd.sd.5: ota_low_offset.stk:35:21: the pin of `vdd` where one of `load1`'s contacts of "vdd" is strapped to it

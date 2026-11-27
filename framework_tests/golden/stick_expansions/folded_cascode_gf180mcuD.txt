@@ -5991,12 +5991,12 @@ statements:
   allow unrelated conductors [M1, M2]: the ports' straps over the cell's height stand near the axis, ibias's, vdd's and vss's over the input pair's gates, the supplies' 0.90 um wide; vss's strap fits between none of their gates, and standing the straps beside the rows would make the cell wider, with pins that no parent asks for there
   allow unrelated conductors [M3, M4]: the columns of bp, the inputs, out, vdd and x stand near the axis and cross the sinks' rows over their gates, and f1's and f2's m2 collectors along the upper sink row reach over its gates' ends; standing them beside the rows would make the cell wider, with pins that no parent asks for there
   allow unrelated conductors [M9, M10]: the ports' straps over the cell's height stand near the axis, ibias's and vss's over the mirror's gates, vss's 0.90 um wide, which fits between none of them; standing the straps beside the rows would make the cell wider, with pins that no parent asks for there
-  single cuts [p1] at [casp.p1/pcas.p1.sd.16.via]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [p2] at [casp.p2/pcas.p2.sd.17.via]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [ibias] at [ibias_left@bias, ibias_right@bias]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [f1] at [f1_left@t_f1_f2_sink1, f1_right@t_f2_f1_sink1, t_f2_f1_sink1.f1/sink1.f1.sd.5.via, t_f2_f1_sink1.f1/sink1.f1.sd.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [f2] at [f2_left@t_f2_f1_sink1, f2_right@t_f1_f2_sink1, t_f2_f1_sink1.f2/sink1.f2.sd.7.via, t_f2_f1_sink1.f2/sink1.f2.sd.8.via]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [tail] at [tail2.tail/quad2.tail.sd.18.via, tail2.tail/quad2.tail.sd.26.via]: the block's stick diagram states it; the block's BUILD gives the reason
+  single cuts [p1] at [casp.p1/pcas.p1.sd.16.via]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [p2] at [casp.p2/pcas.p2.sd.17.via]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [ibias] at [ibias_left@bias, ibias_right@bias]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [f1] at [f1_left@t_f1_f2_sink1, f1_right@t_f2_f1_sink1, t_f2_f1_sink1.f1/sink1.f1.sd.5.via, t_f2_f1_sink1.f1/sink1.f1.sd.6.via]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [f2] at [f2_left@t_f2_f1_sink1, f2_right@t_f1_f2_sink1, t_f2_f1_sink1.f2/sink1.f2.sd.7.via, t_f2_f1_sink1.f2/sink1.f2.sd.8.via]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [tail] at [tail2.tail/quad2.tail.sd.18.via, tail2.tail/quad2.tail.sd.26.via]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
   inn_pin.top: folded_cascode.stk:29:17: the end of `inn_pin` at the cell's top edge
   inn_pin.bottom: folded_cascode.stk:29:17: the end of `inn_pin` at the cell's bottom edge
