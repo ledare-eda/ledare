@@ -184,6 +184,40 @@ class SelectorsTest(unittest.TestCase):
         )
 
 
+class MadeTest(unittest.TestCase):
+    """The golden of sign-off reports by the package's hazards and records."""
+
+    def _made(self, *flags: str) -> report_golden_pb2.ReportGoldens:
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        report = report_pb2.SignoffReport(cell="probe", pdk="gf180mcuD")
+        report.findings.add(hazard="tap_distance", item="MN")
+        report.checked.append("tap_distance")
+        report.end_pads.add(cell="probe", metal="m1", blocker="no room")
+        path = directory / "report.binpb"
+        path.write_bytes(report.SerializeToString())
+        args = report_goldens.parser().parse_args(
+            [
+                f"--source={SOURCE}",
+                f"--target={TARGET}",
+                f"--report=probe_gf180mcuD={path}",
+                *flags,
+            ]
+        )
+        return report_goldens.made(args.report, args.hazard, args.record, args.message)
+
+    def test_a_package_of_records_alone(self) -> None:
+        """A package of no hazard's checks keeps the records that it names,
+        and no hazard's findings."""
+        (golden,) = self._made("--record=end_pads").reports
+        self.assertEqual([e.blocker for e in golden.report.end_pads], ["no room"])
+        self.assertEqual(list(golden.report.findings), [])
+        self.assertEqual(list(golden.report.checked), [])
+
+    def test_neither_hazards_nor_records_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "hazards, --hazard, or its records"):
+            self._made()
+
+
 RESISTORS = "resistor_currents=ledare.ResistorCurrentsReport"
 WELLS = "high_voltage_wells=ledare.HighVoltageWellsReport"
 

@@ -1960,28 +1960,6 @@ py_library(
     ],
 )
 
-# The end pads that the report records, read by the DMF.5 markers' reader.
-# Small: each case runs the sign-off program on a cell of a few cuts.
-py_test(
-    name = "excepted_end_pads_test",
-    size = "small",
-    srcs = ["excepted_end_pads_test.py"],
-    deps = [
-        ":estimated",
-        ":measuring",
-        ":report_py_pb2",
-        "//drc:report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/signoff/guidelines",
-    ],
-)
-
 py_test(
     name = "gaps_alike_test",
     size = "small",

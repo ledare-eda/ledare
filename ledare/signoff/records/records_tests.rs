@@ -2,8 +2,8 @@
 //! findings and the cuts excepted from their end pads, which
 //! g13_findings_test.py and excepted_end_pads_test.py held through main.py,
 //! the end pads that a block's outcome and its statement record, and the
-//! work that many placements and many ends cost. excepted_end_pads_test.py
-//! keeps the cases that a guideline's reader reads, through the binding.
+//! work that many placements and many ends cost. The cases that a
+//! guideline's reader reads are guidelines/end_pads_fixtures_test.rs'.
 
 use buffa::Message;
 use cell_rust_proto::ledare::{
@@ -195,7 +195,7 @@ fn a_finding_is_recorded_once() {
 
 // An m2 line of `link` over two via1 cuts, the routing's via `va` having
 // drawn the left one and no via that a statement names the right one
-// (excepted_end_pads_test.py).
+// (as excepted_end_pads_test.py drew it).
 fn line() -> ShapeMessage {
     shape("m2", rect(0, 0, 2000, 280), "link")
 }

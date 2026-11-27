@@ -285,12 +285,16 @@ def made(
 ) -> report_golden_pb2.ReportGoldens:
     """Of the reports given as `<name>=<rlocation>`, in their order: without
     `messages`, sign-off reports, the part of each that the checks of
-    `hazards` write, with `records`; with them, each named
+    `hazards` write, with `records`, of which a package of no hazard's
+    checks keeps the records alone; with them, each named
     `<fixture>:<hazard>`, of the type that `messages` gives its hazard
     (`typed`), whole, of no hazards or records."""
     fields = typed(messages)
-    if not fields and not hazards:
-        raise ValueError("a golden test needs its package's hazards, --hazard")
+    if not fields and not hazards and not records:
+        raise ValueError(
+            "a golden test needs its package's hazards, --hazard, or its records, "
+            "--record"
+        )
     if fields and (hazards or records):
         raise ValueError(
             "a pool check's report is held whole, of no --hazard or --record: "

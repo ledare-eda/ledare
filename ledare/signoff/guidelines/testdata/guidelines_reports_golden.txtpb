@@ -1,0 +1,1568 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/guidelines:guidelines_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/guidelines:guidelines_reports_golden_test -- --update
+reports {
+  name: "perpendicular_drawn_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      drawn: true
+      along: "y"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      statement_why: "the subcell\'s measured coupling"
+      along: "x"
+      scope: "first"
+    }
+    stated_no_end_pads {
+      cell: "top"
+      net: "n"
+      metal: "m1"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      why: "the subcell\'s measured coupling"
+      scope: "first"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "first"
+    }
+  }
+}
+reports {
+  name: "perpendicular_blocked_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      blocker: "metal or cut spacing, or abutment"
+      along: "y"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      statement_why: "the subcell\'s measured coupling"
+      along: "x"
+      scope: "first"
+    }
+    stated_no_end_pads {
+      cell: "top"
+      net: "n"
+      metal: "m1"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      why: "the subcell\'s measured coupling"
+      scope: "first"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "first"
+    }
+  }
+}
+reports {
+  name: "perpendicular_bare_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      statement_why: "the subcell\'s measured coupling"
+      along: "x"
+      scope: "first"
+    }
+    stated_no_end_pads {
+      cell: "top"
+      net: "n"
+      metal: "m1"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      why: "the subcell\'s measured coupling"
+      scope: "first"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "first"
+    }
+  }
+}
+reports {
+  name: "perpendicular_unjudged_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    stated_no_end_pads {
+      cell: "top"
+      net: "n"
+      metal: "m1"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      why: "the subcell\'s measured coupling"
+      scope: "first"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "first"
+    }
+  }
+}
+reports {
+  name: "perpendicular_unjudged_unlanded_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    stated_no_end_pads {
+      cell: "top"
+      net: "n"
+      metal: "m1"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      why: "the subcell\'s measured coupling"
+      scope: "first"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 5100
+          y0: 2640
+          x1: 5360
+          y1: 2900
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "first"
+    }
+  }
+}
+reports {
+  name: "contact_poly_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    stated_no_end_pads {
+      cell: "top"
+      net: "g"
+      metal: "poly"
+      cut {
+        layer: "contact"
+        net: "g"
+        rect {
+          x0: -110
+          y0: -110
+          x1: 110
+          y1: 110
+        }
+      }
+      why: "gate head"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "contact"
+        net: "g"
+        rect {
+          x0: -110
+          y0: -110
+          x1: 110
+          y1: 110
+        }
+      }
+      metal: "poly"
+      along: "x"
+    }
+  }
+}
+reports {
+  name: "two_ends_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      drawn: true
+      along: "x"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+  }
+}
+reports {
+  name: "block_statement_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    stated_no_end_pads {
+      cell: "block"
+      net: "n"
+      metal: "m1"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      why: "the block\'s"
+    }
+    stated_no_end_pads {
+      cell: "top"
+      net: "n"
+      metal: "m1"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      why: "the block\'s"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+  }
+}
+reports {
+  name: "unjudged_end_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "unjudged_end_alone_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "covered_undirected_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "cell boundary"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+  }
+}
+reports {
+  name: "covered_along_x_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "cell boundary"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+  }
+}
+reports {
+  name: "covered_undirected_beside_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "cell boundary"
+      along: "x"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "cell boundary"
+      along: "x"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "covered_along_x_beside_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "cell boundary"
+      along: "x"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "cell boundary"
+      along: "x"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "y"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "changed_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "changed_alone_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "rail_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "rail_strip_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "parents_via_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "held_flattened_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+      scope: "held"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "held_loaded_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+      scope: "held"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "held_block_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "held"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+    }
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+      scope: "held"
+    }
+    end_pad_landings {
+      cell: "held"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "held/X1"
+    }
+  }
+}
+reports {
+  name: "nested_flattened_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+      scope: "outer/held"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "nested_loaded_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "metal spacing"
+      along: "x"
+      scope: "outer/held"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "nested_strip_top_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+  }
+}
+reports {
+  name: "nested_strip_outer_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "X1"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+      scope: "outer"
+    }
+  }
+}
+reports {
+  name: "undirected_gf180mcuD"
+  report {
+    cell: "top"
+    pdk: "gf180mcuD"
+    end_pads {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      blocker: "no room"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "block"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "x"
+    }
+    end_pad_landings {
+      cell: "top"
+      cut {
+        layer: "via1"
+        net: "n"
+        rect {
+          x0: 100
+          y0: 100
+          x1: 360
+          y1: 360
+        }
+      }
+      metal: "m1"
+      along: "y"
+      scope: "X1"
+    }
+  }
+}
