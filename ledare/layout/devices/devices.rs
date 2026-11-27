@@ -14,7 +14,9 @@
 //! drawing reads), and shapes, cuts, terminals and the entries of what
 //! Python kept in a dict come in Python's order. Arithmetic past 64 bits,
 //! which no layout reaches, panics, as the crate is built with overflow
-//! checks, rather than wrapping.
+//! checks, rather than wrapping; but the divisions (`floor`, `ceil`) and
+//! the arrays of cuts (`primitives::cuts`, `cut_count`) refuse it, as the
+//! rules refuse a length past 64 bits (`tech::Error::Overflow`).
 
 use std::fmt;
 
@@ -121,7 +123,9 @@ pub fn floor(a: i64, b: i64) -> Result<i64> {
     if b == 0 {
         return Err(Error::Tech(tech::Error::NoGrid));
     }
-    let quotient = a / b;
+    // Past 64 bits only at i64::MIN by -1, which the rules refuse as a
+    // length past them, as tech.rs' `floor_div` does.
+    let quotient = a.checked_div(b).ok_or(Error::Tech(tech::Error::Overflow))?;
     Ok(if (a % b != 0) && ((a < 0) != (b < 0)) {
         quotient - 1
     } else {
@@ -131,7 +135,9 @@ pub fn floor(a: i64, b: i64) -> Result<i64> {
 
 /// `a` divided by `b`, rounded up: Python's `-(-a // b)`.
 pub fn ceil(a: i64, b: i64) -> Result<i64> {
-    Ok(-floor(-a, b)?)
+    let overflow = || Error::Tech(tech::Error::Overflow);
+    let negated = a.checked_neg().ok_or_else(overflow)?;
+    floor(negated, b)?.checked_neg().ok_or_else(overflow)
 }
 
 /// The least of `values`, as Python's `min` of an iterable: an error for
