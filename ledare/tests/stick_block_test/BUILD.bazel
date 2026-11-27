@@ -1095,7 +1095,7 @@ ledare_block(
 )
 
 # What the build drew of `matched` on each process, its layout actions'
-# cells, and its layout's reference, as its profiler's arguments give it,
+# cells, and its layout's reference, as `matched_gf180mcuD_layout_reference` gives it,
 # which ledare/layout's generate_test reads: the matching report of the
 # cells that an action drew is that of the layout drawn in a test's process,
 # its group and its rules.
@@ -1103,7 +1103,7 @@ _MATCHED_PDKS = ("gf180mcuD", "sky130A")
 
 genrule(
     name = "matched_built",
-    srcs = [":matched_%s_cells.binpb" % pdk for pdk in _MATCHED_PDKS] + [":matched_gf180mcuD_profile_arguments"],
+    srcs = [":matched_%s_cells.binpb" % pdk for pdk in _MATCHED_PDKS] + [":matched_gf180mcuD_layout_reference"],
     outs = ["matched_built.py"],
     cmd = " && ".join([
         "echo '\"\"\"The runfiles paths of the cells that the build drew of matched, and its layout.\"\"\"' > $@",
@@ -1113,14 +1113,14 @@ genrule(
         for pdk in _MATCHED_PDKS
     ] + [
         "echo '}' >> $@",
-        "echo \"LAYOUT = '$$(sed -n 's/^--layout=//p' $(execpath :matched_gf180mcuD_profile_arguments))'\" >> $@",
+        "echo \"LAYOUT = '$$(sed -n 's/^--layout=//p' $(execpath :matched_gf180mcuD_layout_reference))'\" >> $@",
     ]),
 )
 
 py_library(
     name = "matched_testing",
     srcs = [":matched_built"],
-    data = [":matched_%s_cells.binpb" % pdk for pdk in _MATCHED_PDKS] + [":matched_gf180mcuD_profile_arguments"],
+    data = [":matched_%s_cells.binpb" % pdk for pdk in _MATCHED_PDKS] + [":matched_gf180mcuD_layout_reference"],
     visibility = ["//ledare/layout:__pkg__"],
 )
 

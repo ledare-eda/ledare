@@ -231,7 +231,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Fixture]:
     netlist.add("MP", core.pmos(w=1_000, l=280), d="y", g="a", s="vdd", b="vdd")
     netlist.add("MN", core.nmos(w=1_000, l=280), d="y", g="a", s="vss", b="vss")
     block = netlist.build("inverter", PORTS)
-    cells = diagrams.of_block(block, "inverter.stk", pdk).cell.library(pdk.name)
+    cells = diagrams.of_block(block, "inverter.stk", pdk).library(pdk.name)
     return block, Fixture(cells, block.package, pdk)
 
 

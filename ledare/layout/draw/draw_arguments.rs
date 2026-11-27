@@ -108,9 +108,11 @@ const FLAGS: [&str; 37] = [
 /// The program's own flags, which no `stick_layout` step takes: where it
 /// writes what it read, the drawing's state once its rows are placed, once
 /// what its lowering drew is applied, and once `finish`'s checks ran, for
-/// the tests that hold them to the Python's. Each given whole alone: no
-/// abbreviation matches it, as none matched it in the Python's parser.
-const OWN: [&str; 4] = ["--read", "--placed", "--lowered", "--checked"];
+/// the tests that hold them to the Python's; and where it writes its
+/// failure, each part apart, for a caller in a tool's process
+/// (draw_failure.proto). Each given whole alone: no abbreviation matches
+/// it, as none matched it in the Python's parser.
+const OWN: [&str; 5] = ["--read", "--placed", "--lowered", "--checked", "--failure"];
 
 /// The step's choices, in the parser's order.
 const STEPS: [&str; 3] = ["declarations", "expand", "draw"];

@@ -69,8 +69,12 @@ depth that the reference gives (`drawn_with_subcells`).
 
 from __future__ import annotations
 
+import ast
+import builtins
 import hashlib
 import importlib
+import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -80,13 +84,14 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from google.protobuf import descriptor_pb2, message_factory
-from google.protobuf.message import Message
+from google.protobuf import descriptor_pb2, message_factory, text_format
+from google.protobuf.message import DecodeError, Message
 
 from ledare import units
 from ledare.layout import abutment, cell_pb2
-from ledare.layout.cell import Cell, Edge
+from ledare.layout.cell import Cell, Edge, from_library
 from ledare.layout.child_cells import ChildCells
+from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
@@ -98,7 +103,12 @@ from ledare.layout.layout import (
 )
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.graph_messages import graph_of_message
-from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
+from ledare.layout.routing.lowered import (
+    DrawnGraph,
+    ProgramError,
+    apply_lowering,
+    objects_of,
+)
 from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
 from ledare.layout.routing.lowering.messages import choices_message
 from ledare.layout.routing.lowering.metric import (
@@ -163,11 +173,15 @@ class Programs:
     """Stick's programs and what they read beside a diagram, by their
     paths, as the build gives them: the front end's `stick_declarations`,
     the expansion's `stick_expand`, and pdk.proto's descriptor set, by
-    which the front end reads a PDK's layers."""
+    which the front end reads a PDK's layers; and the drawing program,
+    `draw` (ledare/layout/draw), which the build's drawing actions run, and
+    a drawer in a tool's process too (`DiagramLayout.__call__`), None where
+    only the front end and the expansion run."""
 
     declarations: Path
     expand: Path
     pdk_descriptors: Path
+    draw: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -1686,6 +1700,346 @@ def drawn_with_subcells(
     return Drawn(layout, lowered, (*choices, chosen(layout, expanded, own)))
 
 
+class DrawingRefused(LayoutError):
+    """The drawing program's refusal of a layout drawn in a tool's process
+    (`run_drawing`): its words, as the build's drawing action prints them
+    after the banner that names the step, which stick_layout.py's `main`
+    prints in the same words."""
+
+
+def run_drawing(program: Path, line: Sequence[str]) -> None:
+    """The drawing program, `program`, run on `line`, a `draw` step's
+    command line from the step on, as the build's drawing actions run it
+    (ledare/layout/layout.bzl): what it prints written to this process's
+    output, as the Python's step printed it. Where it fails, what the
+    Python's drawing raised of the same failure, from the record that it
+    writes of it, each part apart (`--failure`, draw_failure.proto; Sol's
+    review of !1379), never from its words: its refusal, a DrawingRefused of
+    its words; an error that the step didn't catch, its class's (`_raised`);
+    its SystemExit of a line that it refuses, a RuntimeError of its words;
+    and a signal that stops it, or a failure of no record, of an empty one,
+    of one that doesn't decode or of one of no kind, a RuntimeError of its
+    status and its own words, unread, as a fault of Ledare's, a signal named
+    as lowered.py names one that stops the lowering's program (Sol's second
+    re-check of !1379)."""
+    with tempfile.TemporaryDirectory() as directory:
+        written = Path(directory) / "failure.binpb"
+        ran = subprocess.run(
+            [str(program), *line, f"--failure={written}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ran.stdout:
+            sys.stdout.write(ran.stdout)
+        if ran.returncode == 0:
+            return
+        said = ran.stderr.rstrip("\n")
+        if ran.returncode < 0:
+            raise RuntimeError(
+                f"the drawing was stopped by {_signal_name(-ran.returncode)}: {said}"
+            )
+        failure = _record(written)
+    if failure is None:
+        raise RuntimeError(f"{program.name} exited {ran.returncode}: {said}")
+    if failure.kind == DrawFailure.REFUSED:
+        raise DrawingRefused(failure.words)
+    if failure.kind == DrawFailure.RAISED:
+        raise _raised(failure)
+    raise RuntimeError(failure.words)
+
+
+def _record(written: Path) -> DrawFailure | None:
+    """The drawing program's record of its failure at `written`, or None
+    where it wrote none, an empty one, one that doesn't decode or one of no
+    kind that a caller raises: a fault of Ledare's, never the decoding's
+    error."""
+    try:
+        failure = DrawFailure.FromString(written.read_bytes())
+    except (FileNotFoundError, DecodeError):
+        return None
+    if failure.kind not in (DrawFailure.REFUSED, DrawFailure.RAISED, DrawFailure.EXIT):
+        return None
+    return failure
+
+
+def _raised(failure: DrawFailure) -> Exception:
+    """The error that the Python's step didn't catch, of the program's
+    record of it: an OSError's own class (FileNotFoundError, ...) of its
+    errno, strerror and filename, as `open` raised it; lowered.py's
+    ProgramError, of the lowering's program stopped or failing; a protobuf
+    DecodeError; a KeyError of the key that its words give the repr of;
+    another class of the builtins, of its words; and a RuntimeError naming
+    the class, where it names one, and the words, of any other."""
+    kind, words = failure.error_class, failure.words
+    found = getattr(builtins, kind, None) if kind else None
+    if isinstance(found, type) and issubclass(found, OSError):
+        if failure.HasField("errno"):
+            return found(failure.errno, failure.strerror, os.fsdecode(failure.filename))
+        return found(words)
+    if kind == "ProgramError":
+        return ProgramError(words)
+    if kind == "DecodeError":
+        return DecodeError(words)
+    if kind == "KeyError":
+        try:
+            return KeyError(ast.literal_eval(words))
+        except (ValueError, SyntaxError):
+            return KeyError(words)
+    if isinstance(found, type) and issubclass(found, Exception):
+        return found(words)
+    return RuntimeError(f"{kind}: {words}" if kind else words)
+
+
+def _signal_name(number: int) -> str:
+    """The signal's name, or its number where it has none, as lowered.py
+    names one."""
+    try:
+        return signal.Signals(number).name
+    except ValueError:
+        return str(number)
+
+
+def parameters_text(variant: Variant, parameters: Message, path: Path) -> Path:
+    """The variant's parameters as text, written to `path`, with the header
+    that names their message, as the build writes every block's parameters
+    (ledare/merged_parameters.py, `write`), for a step that reads the
+    message's name from it (`--parameters-text`)."""
+    path.write_text(
+        f"# proto-message: {variant.message}\n"
+        + text_format.MessageToString(parameters)
+    )
+    return path
+
+
+def drawing_variant(
+    diagram: Diagram, variant: Variant, text: Path, programs: Programs | None = None
+) -> list[str]:
+    """The words of a `draw` step's command line that give the variant, as
+    layout.bzl's actions give them (`_stick_actions`' `common`,
+    `_script_actions`' `drawing`), but the diagram's or the script's own:
+    the block's label and its name, the PDK, the descriptors, the PDKs, the
+    parameters as text, `text`, and in binary, the circuit and the PDK's
+    descriptor, and of a diagram, Stick's PDKs' descriptor set and the nets'
+    images, from `programs`."""
+    given = [
+        f"--block={diagram.block}",
+        f"--variant={diagram.block.rpartition(':')[2]}",
+        f"--pdk={variant.pdk}",
+    ]
+    if diagram.script:
+        return [
+            *given,
+            f"--script={diagram.path}",
+            f"--descriptors={diagram.descriptors}",
+            f"--pdks={','.join(diagram.pdks)}",
+            f"--parameters-text={text}",
+            f"--parameters={variant.parameters}",
+            f"--circuit-in={variant.circuit}",
+            f"--pdk-descriptor={variant.descriptor}",
+        ]
+    assert programs is not None
+    return [
+        *given,
+        f"--descriptors={diagram.descriptors}",
+        f"--pdks={','.join(diagram.pdks)}",
+        f"--pdk-descriptors={programs.pdk_descriptors}",
+        f"--parameters-text={text}",
+        f"--parameters={variant.parameters}",
+        f"--circuit-in={variant.circuit}",
+        f"--images={variant.images}",
+        f"--pdk-descriptor={variant.descriptor}",
+    ]
+
+
+def children_given(children: ChildCells | None, work: Path) -> list[str]:
+    """The `--child-cells` of `children`, as the build gives a drawing its
+    children's cells, each "<target>|<path>": each child's Library written
+    into `work`, under the target that its source names, "<target>'s
+    layout", or its source whole where it names none, as a child drawn in
+    this process (`child_cells.drawn`). A LayoutError, naming it, for a
+    `work` whose path holds a `|`: the program splits the argument at its
+    last `|`, as a target may hold one and no path that the build gives
+    does (Sol's re-check of !1379)."""
+    if "|" in str(work):
+        raise LayoutError(
+            f"{work}: a child's cells are written here for the drawing program, "
+            "whose `--child-cells` holds no path with a `|`, as no path that the "
+            "build gives holds one: draw in a directory whose path holds none"
+        )
+    given: list[str] = []
+    for k, child in enumerate(children or ()):
+        path = work / f"child_{k}_cells.binpb"
+        path.write_bytes(child.library.SerializeToString(deterministic=True))
+        given.append(f"--child-cells={child.source.removesuffix("'s layout")}|{path}")
+    return given
+
+
+def block_outputs(work: Path, choices: bool = True) -> list[str]:
+    """The words of the block's own drawing that name what it writes, each
+    a file of `work`, in the order that layout.bzl gives them: the GDS, the
+    cells, the Drawing, the circuit as drawn and the circuit, what the
+    lowering chose, of a diagram (`choices`), and what it drew and the rows
+    that it drew on."""
+    return [
+        f"--gds={work / 'drawn.gds'}",
+        f"--cells={work / 'cells.binpb'}",
+        f"--drawing={work / 'drawing.binpb'}",
+        f"--drawn-circuit={work / 'drawn_circuit.binpb'}",
+        f"--circuit={work / 'circuit_drawn.binpb'}",
+        *([f"--choices={work / 'choices.txtpb'}"] if choices else []),
+        f"--drawn={work / 'drawn.binpb'}",
+        f"--lowered-rows={work / 'lowered_rows.binpb'}",
+    ]
+
+
+def drawn_library(
+    programs: Programs,
+    diagram: Diagram,
+    variant: Variant,
+    block: Block,
+    pdk: Pdk,
+    children: ChildCells | None,
+    parameters: Message,
+    work: Path,
+    subcell_depth: int = 1,
+) -> cell_pb2.Library:
+    """The cells' Library of `block` on `pdk` drawn from `diagram` in
+    `variant`, given `children`, in `work`, by the build's steps: as
+    `drawn_with_subcells` draws it, each subcell's level by level and then
+    the block's own, but each drawing the drawing program's
+    (`programs.draw`, `run_drawing`) on the command line that the build's
+    action gives it (ledare/layout/layout.bzl, `_diagram_subcell` and
+    `_stick_actions`), the rows that it is given placed here, as the
+    expansion reads them. A LayoutError where `programs` has no drawing
+    program."""
+    if programs.draw is None:
+        raise LayoutError(
+            f"{diagram.block}: a stick diagram is drawn in a tool's process by the "
+            "drawing program, which these programs lack: give `draw`, "
+            "//ledare/layout/draw:draw, as the block's reference does"
+        )
+    given = Subcells(work / "subcells", work / "parts", work / "source")
+    declared, statements = work / "declarations.binpb", work / "statements.binpb"
+    declarations(programs, diagram, variant, declared, statements, subcell_depth, given)
+    written = levels(given.directory, subcell_depth)
+    variant_words = drawing_variant(
+        diagram,
+        variant,
+        parameters_text(variant, parameters, work / "parameters.txtpb"),
+        programs,
+    )
+    child_words = children_given(children, work)
+    for level in range(len(written), 0, -1):
+        below = work / f"level_{level + 1}_cells"
+        for at in written[level - 1]:
+            parts = [
+                given.directory / f"level_{level + 1}" / name / "part.binpb"
+                for name in callees_of(at)
+            ]
+            called = [
+                placement_pb2.Subcell(
+                    part=part_pb2.Part.FromString(path.read_bytes()),
+                    cells=cell_pb2.Library.FromString(
+                        (below / path.parent.name / "cells.binpb").read_bytes()
+                    ),
+                )
+                for path in parts
+            ]
+            part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
+            layout = Layout(block, pdk, children, called, part=part)
+            native = place(
+                layout,
+                parameters,
+                Declarations.FromString((at / "declarations.binpb").read_bytes()),
+                Statements.FromString((at / "rows_statements.binpb").read_bytes()),
+                diagram.block,
+                part.name,
+            )
+            rows = work / f"{part.name}_rows.binpb"
+            rows.write_bytes(rows_of(native))
+            own = Diagram(
+                at / "source.stk",
+                diagram.descriptors,
+                diagram.pdks,
+                diagram.block,
+                subcell=part.name,
+            )
+            expanded = work / f"{part.name}_expanded.binpb"
+            expand(
+                programs,
+                own,
+                variant,
+                rows,
+                expanded,
+                part=at / "part.binpb",
+                callees=parts,
+            )
+            out = {
+                kind: work / f"level_{level}_{kind}" / at.name
+                for kind in ("cells", "drawings", "choices")
+            }
+            for directory in out.values():
+                directory.mkdir(parents=True)
+            run_drawing(
+                programs.draw,
+                [
+                    "draw",
+                    *variant_words,
+                    f"--diagram={own.path}",
+                    f"--part={at / 'part.binpb'}",
+                    *child_words,
+                    f"--declarations={at / 'declarations.binpb'}",
+                    f"--statements={at / 'rows_statements.binpb'}",
+                    f"--rows={rows}",
+                    f"--expanded={expanded}",
+                    f"--cells={out['cells'] / 'cells.binpb'}",
+                    f"--drawing={out['drawings'] / 'drawing.binpb'}",
+                    f"--choices={out['choices'] / 'choices.txtpb'}",
+                    *(
+                        f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
+                        for path in parts
+                    ),
+                ],
+            )
+    level_one = work / "level_1_cells"
+    level_one.mkdir(exist_ok=True)
+    layout = Layout(block, pdk, children, subcells(given.parts, level_one))
+    own = Diagram(
+        derived_source(given.source), diagram.descriptors, diagram.pdks, diagram.block
+    )
+    native = place(
+        layout,
+        parameters,
+        Declarations.FromString(declared.read_bytes()),
+        Statements.FromString(statements.read_bytes()),
+        diagram.block,
+    )
+    rows = work / "rows.binpb"
+    rows.write_bytes(rows_of(native))
+    expanded = work / "expanded.binpb"
+    expand(programs, own, variant, rows, expanded, subcells=given.parts)
+    drawn = work / "drawn"
+    drawn.mkdir()
+    run_drawing(
+        programs.draw,
+        [
+            "draw",
+            *variant_words,
+            f"--diagram={given.source}",
+            f"--declarations={declared}",
+            f"--statements={statements}",
+            f"--subcells={given.parts}",
+            f"--subcell-cells={level_one}",
+            f"--rows={rows}",
+            f"--expanded={expanded}",
+            *block_outputs(drawn),
+            *child_words,
+        ],
+    )
+    return cell_pb2.Library.FromString((drawn / "cells.binpb").read_bytes())
+
+
 def callees_of(at: Path) -> list[str]:
     """The subcells that the subcell whose files the front end wrote in `at`
     calls, each named by its marker, `call.<callee>`, sorted, as a
@@ -1808,6 +2162,7 @@ _FIELDS = (
     "declarations",
     "expand",
     "pdk_descriptors",
+    "draw",
     "subcell_depth",
 )
 
@@ -1818,13 +2173,16 @@ class DiagramLayout:
     test's process (`child_cells.Drawer`): `schematic`, the block's
     schematic generator, `diagram`, `programs` and the block's
     `subcell_depth`. It draws the variant's files from the schematic and
-    the parameters, runs the build's steps on them, each subcell's chain
-    and then the block's (`drawn_with_subcells`), and finishes. A diagram
-    that places blocks, in its rows of cells, is given their cells
-    (`child_cells.drawn`, which draws them first in the process): its
-    `Layout` is made with them, and its rows of cells find each by its
-    module, as the build's draw step finds the cells that its children's
-    layout actions drew (stick_layout.py), so the two draw one cell. Cells
+    the parameters and runs the build's steps on them, each subcell's chain
+    and then the block's: its cell (`__call__`) by the drawing program, as
+    the build's actions draw it (`drawn_library`), and its `Layout`
+    (`draw`, `drawn`) by the Python's step, until the tests that read it
+    move (`drawn_with_subcells`; proposals/layout_in_rust.md, 7c-2a). A
+    diagram that places blocks, in its rows of cells, is given their cells
+    (`child_cells.drawn`, which draws them first in the process), which the
+    drawing program is given as the build's actions are (`--child-cells`)
+    and the `Layout` is made with, its rows of cells finding each by its
+    module, so that the two draw one cell. Cells
     are cached by the parameters, the Pdk's identity and the children's
     cells, so that a copy of a PDK's descriptor, as a test draws with, is a
     PDK of its own, whose cells its own rules draw."""
@@ -1857,8 +2215,9 @@ class DiagramLayout:
         "module:function", its label, its diagram's and its descriptor
         set's paths, its PDKs, joined by commas, Stick's programs' and
         pdk.proto's descriptor set's paths, each path found by `locate`, as
-        a test's runfiles find their rlocation paths, and its
-        `subcell_depth`, the levels of its subcells; and `edited=true` where
+        a test's runfiles find their rlocation paths, the drawing program's
+        path, found so too, and its `subcell_depth`, the levels of its
+        subcells; and `edited=true` where
         a fixture's own program edits what its layout drew. A ValueError
         where it isn't one."""
         if not reference.startswith(PREFIX):
@@ -1893,6 +2252,7 @@ class DiagramLayout:
                 locate(given["declarations"]),
                 locate(given["expand"]),
                 locate(given["pdk_descriptors"]),
+                locate(given["draw"]),
             ),
             int(given["subcell_depth"]),
             edited,
@@ -1901,10 +2261,11 @@ class DiagramLayout:
     def __call__(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Cell:
-        """The cell drawn from `parameters` on `pdk`, given `children`, as
-        `draw` draws it, once for each set of children's cells, which a
-        parent's cell is drawn from too: every call is checked as `draw`
-        checks it, a drawn cell or not."""
+        """The cell drawn from `parameters` on `pdk`, given `children`, by
+        the drawing program, as the build's actions draw it (`library`),
+        once for each set of children's cells, which a parent's cell is
+        drawn from too: every call is checked as `draw` checks it, a drawn
+        cell or not."""
         self._refuse_edited(pdk)
         self._check(self.schematic(parameters, pdk), children)
         key = (
@@ -1914,9 +2275,34 @@ class DiagramLayout:
         )
         entry = self._cache.get(key)
         if entry is None:
-            entry = (pdk, self.draw(parameters, pdk, children).cell)
+            entry = (pdk, from_library(self.library(parameters, pdk, children)))
             self._cache[key] = entry
         return entry[1]
+
+    def library(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> cell_pb2.Library:
+        """The cells' Library drawn afresh from the diagram at `parameters`
+        on `pdk`, given `children`, by the build's steps, the drawing
+        program's drawings among them (`drawn_library`): its subcells
+        first, level by level, then the block."""
+        self._refuse_edited(pdk)
+        block = self.schematic(parameters, pdk)
+        self._check(block, children)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = variant_files(block, pdk, parameters, work, self.schematic.name)
+            return drawn_library(
+                self.programs,
+                self.diagram,
+                variant,
+                block,
+                pdk,
+                children,
+                parameters,
+                work,
+                self.subcell_depth,
+            )
 
     def draw(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
@@ -2012,7 +2398,10 @@ def missing_children(block: Block, children: ChildCells | None) -> list[str]:
 def children_digest(children: ChildCells | None) -> bytes:
     """What of `children` a parent's cell is drawn from, for its cache: the
     SHA-256 of their Libraries' bytes, in a fixed order, however they were
-    given."""
+    given. Not their sources: the drawing program names a child by its
+    source, its `--child-cells` target, only in its refusals' words and in
+    what it read, never in a cell that it draws, so two sources of one
+    Library draw one cell (Sol's review of !1379)."""
     libraries = sorted(
         c.library.SerializeToString(deterministic=True) for c in children or ()
     )

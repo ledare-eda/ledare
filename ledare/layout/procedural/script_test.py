@@ -43,6 +43,8 @@ scripts of drawing/:
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import shlex
 import sys
 import tempfile
 import unittest
@@ -51,6 +53,7 @@ from typing import Any
 
 from python.runfiles import runfiles
 
+from ledare.layout import cell_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.layout_test_pb2 import Pinned, Stated
@@ -456,9 +459,36 @@ class DrawTest(unittest.TestCase):
         )
 
     def test_the_cell_is_drawn_once(self) -> None:
+        # The drawing program a stand-in that writes the cell that the
+        # Python draws (`_stand_in`): the cache is the drawer's, whatever the
+        # program draws.
         layout = _layout("transistor")
         pdk = _gf180()
+        library = layout.draw(Stated(), pdk).cell.library(pdk.name)
+        layout = dataclasses.replace(
+            layout,
+            draw_program=_stand_in(
+                library, Path(self.enterContext(tempfile.TemporaryDirectory()))
+            ),
+        )
         self.assertIs(layout(Stated(), pdk), layout(Stated(), pdk))
+
+
+def _stand_in(library: cell_pb2.Library, directory: Path) -> Path:
+    """A stand-in for the drawing program, in `directory`, that writes
+    `library` as the cells of every drawing that it is given (`--cells`),
+    for a test of what a drawer does around the program, as its cache."""
+    cells = directory / "stand_in_cells.binpb"
+    cells.write_bytes(library.SerializeToString(deterministic=True))
+    program = directory / "draw"
+    program.write_text(
+        "#!/bin/sh\n"
+        'for word in "$@"; do\n'
+        f'  case "$word" in --cells=*) cp {shlex.quote(str(cells))} "${{word#--cells=}}";; esac\n'
+        "done\n"
+    )
+    program.chmod(0o755)
+    return program
 
 
 class ReferenceTest(unittest.TestCase):
@@ -466,7 +496,7 @@ class ReferenceTest(unittest.TestCase):
         reference = (
             "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
             "block=//blocks/x:x;script=x.stk.star;descriptors=p.binpb;"
-            "pdks=gf180mcuD,sky130A;host=script_layout;subcell_depth=2"
+            "pdks=gf180mcuD,sky130A;host=script_layout;draw=drw;subcell_depth=2"
         )
         found = script_layout.ScriptLayout.of(reference, lambda p: Path("/r") / p)
         self.assertIs(found.schematic, drawn)
@@ -481,6 +511,7 @@ class ReferenceTest(unittest.TestCase):
             ),
         )
         self.assertEqual(found.host, Path("/r/script_layout"))
+        self.assertEqual(found.draw_program, Path("/r/drw"))
         self.assertEqual(found.name, "//blocks/x:x's x.stk.star")
         # The block's depth, which its subcells' drawing in a process is
         # drawn at, as the build's.
@@ -492,7 +523,7 @@ class ReferenceTest(unittest.TestCase):
                 "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
                 "block=b;script=s;host=h;subcell_depth=1"
             )
-        with self.assertRaisesRegex(ValueError, "lacks subcell_depth"):
+        with self.assertRaisesRegex(ValueError, "lacks draw, subcell_depth"):
             script_layout.ScriptLayout.of(
                 "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
                 "block=b;script=s;descriptors=d;pdks=p;host=h"
@@ -500,7 +531,7 @@ class ReferenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "subcell_depth=two is no number"):
             script_layout.ScriptLayout.of(
                 "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
-                "block=b;script=s;descriptors=d;pdks=p;host=h;subcell_depth=two"
+                "block=b;script=s;descriptors=d;pdks=p;host=h;draw=w;subcell_depth=two"
             )
         with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):
             script_layout.ScriptLayout.of("script:colour=red")

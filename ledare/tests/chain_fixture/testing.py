@@ -7,8 +7,9 @@ at others (`draw`).
 
 The files' paths in the runfiles and the layouts' references are those
 that the build gives them (`built_files`, BUILD.bazel): each reference the
-one that it writes for the block's profiler, which names the diagram, its
-descriptors and Stick's programs."""
+one that it writes of the block's layout (`<name>_<pdk>_layout_reference`),
+which names the diagram, its descriptors, Stick's programs and the drawing
+program."""
 
 from __future__ import annotations
 

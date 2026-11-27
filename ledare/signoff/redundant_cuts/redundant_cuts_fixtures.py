@@ -280,7 +280,7 @@ def _inverter_block(pdk: pdk_lib.Pdk) -> Block:
 def _inverter(name: str) -> Fixture:
     pdk = pdk_lib.load(name)
     block = _inverter_block(pdk)
-    cell = diagrams.of_block(block, "inverter.stk", pdk).cell
+    cell = diagrams.of_block(block, "inverter.stk", pdk)
     return Fixture(cell.library(pdk.name), block.package, pdk)
 
 

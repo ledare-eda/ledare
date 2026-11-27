@@ -15,7 +15,7 @@ inverter's, in the test's process, as a sweep draws them.
     buffer_layout_test --buffer-diagram=<rlocation>
         --inverter-diagram=<rlocation> --descriptors=<rlocation>
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation>
+        --pdk-descriptors=<rlocation> --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -168,11 +168,13 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     programs = diagram.Programs(
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     # The buffer's descriptors hold the inverter's parameters too, which
     # its own fields are, and type both diagrams.

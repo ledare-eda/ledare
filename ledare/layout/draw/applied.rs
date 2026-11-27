@@ -7,11 +7,12 @@
 //! says of its rows of cells, each `meet` checked on the drawn cell (`met`).
 
 use std::collections::HashMap;
+use std::os::unix::ffi::OsStrExt;
 
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, OpenLayers, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
-use draw_inputs::{Failure, Inputs};
+use draw_inputs::{Failure, Inputs, os_unread, raised};
 use draw_rows::{Drawing, Object};
 use draw_state::Record;
 use draw_state::apply::{Apply, CellWrites};
@@ -327,12 +328,10 @@ impl Apply for Applying<'_> {
     /// stated that its graph held, each where none found is it or equals
     /// it, and the cuts that its named vias drew, in turn, as `took_found`.
     fn found(&mut self) -> Result<(), Failure> {
-        self.drawing.own.count_lowering().map_err(|_| {
-            Failure::Unread(format!(
-                "{}: OverflowError: lowerings past 64 bits",
-                self.name
-            ))
-        })?;
+        self.drawing
+            .own
+            .count_lowering()
+            .map_err(|_| raised(self.name, "OverflowError", "lowerings past 64 bits"))?;
         self.drawing
             .own
             .vias_found
@@ -364,10 +363,11 @@ impl Apply for Applying<'_> {
                 i128::from(r.y1) - by,
             ];
             if let Some(past) = edges.iter().find(|e| i64::try_from(**e).is_err()) {
-                return Err(Failure::Unread(format!(
-                    "{}: OverflowError: {past}: an edge past the 64 bits that a Rect holds",
-                    self.name
-                )));
+                return Err(raised(
+                    self.name,
+                    "OverflowError",
+                    format!("{past}: an edge past the 64 bits that a Rect holds"),
+                ));
             }
             let [x0, y0, x1, y1] = edges.map(|e| e as i64);
             let pad = Rect::checked(x0, y0, x1, y1)
@@ -384,10 +384,8 @@ impl Apply for Applying<'_> {
 fn tech_failure(name: &str, error: tech::Error) -> Failure {
     match error {
         tech::Error::Rules(words) => Failure::Refused(words),
-        tech::Error::NoGrid => {
-            Failure::Unread(format!("{name}: ZeroDivisionError: integer modulo by zero"))
-        }
-        other => Failure::Unread(format!("{name}: OverflowError: {other:?}")),
+        tech::Error::NoGrid => raised(name, "ZeroDivisionError", "integer modulo by zero"),
+        other => raised(name, "OverflowError", format!("{other:?}")),
     }
 }
 
@@ -395,7 +393,7 @@ fn tech_failure(name: &str, error: tech::Error) -> Failure {
 /// `Shape.transformed` and `Cell.bbox` raised it (`cell_tree::Overflow`), a
 /// traceback naming `name`.
 fn overflow(name: &str) -> Failure {
-    Failure::Unread(format!("{name}: OverflowError: {}", cell_tree::Overflow))
+    raised(name, "OverflowError", cell_tree::Overflow.to_string())
 }
 
 /// The rows placed again as `moved` in the drawing in place of those that
@@ -789,7 +787,7 @@ fn cells(
         for name in &contacts {
             let instance = placing
                 .instance(name)
-                .ok_or_else(|| Failure::Unread(format!("StopIteration: {name}")))?
+                .ok_or_else(|| raised("", "StopIteration", name.as_str()))?
                 .to_string();
             // `NativeRows.contact`'s RowsError, a ValueError, which the
             // step says after its banner.
@@ -972,12 +970,8 @@ fn met(
     if expanded.meets.is_empty() {
         return Ok(());
     }
-    let text = std::fs::read(python_text::path(said.path)).map_err(|error| {
-        Failure::Unread(format!(
-            "{}: OSError: {error}",
-            python_text::printed_os(said.path)
-        ))
-    })?;
+    let text = std::fs::read(python_text::path(said.path))
+        .map_err(|error| os_unread(said.path, said.path, &error))?;
     let flat = flat_shapes(drawing, said.block)?;
     let pins_of = pins(rows);
     for meet in &expanded.meets {
@@ -985,13 +979,7 @@ fn met(
             pins_of
                 .get(name.as_str())
                 .map(|s| (name.clone(), (*s).clone()))
-                .ok_or_else(|| {
-                    Failure::Unread(format!(
-                        "{}: KeyError: {}",
-                        said.block,
-                        python_format::repr(name)
-                    ))
-                })
+                .ok_or_else(|| raised(said.block, "KeyError", python_format::repr(name)))
         };
         let a: Vec<(String, Shape)> = meet.a.iter().map(pin_of).collect::<Result<_, _>>()?;
         let b: Vec<(String, Shape)> = meet.b.iter().map(pin_of).collect::<Result<_, _>>()?;
@@ -1013,14 +1001,8 @@ fn met(
             }
         }
         let place = || -> Result<String, Failure> {
-            failure_words::located_at(said.name, &text, meet.start as usize).map_err(|raised| {
-                Failure::Unread(format!(
-                    "{}: {}: {}",
-                    python_text::printed_os(said.path),
-                    raised.class,
-                    raised.words
-                ))
-            })
+            failure_words::located_at(said.name, &text, meet.start as usize)
+                .map_err(|error| raised(said.path.as_bytes(), error.class, error.words))
         };
         if !wrong.is_empty() {
             return Err(Failure::Refused(format!(

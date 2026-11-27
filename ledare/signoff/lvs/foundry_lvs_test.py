@@ -132,7 +132,7 @@ class FoundryLvsTest(unittest.TestCase):
         block = netlist.build(
             "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
         )
-        return block, diagrams.of_block(block, "inverter.stk", self.pdk).cell
+        return block, diagrams.of_block(block, "inverter.stk", self.pdk)
 
     def _resistors(self, p: foundry_lvs_pb2.Resistors) -> tuple[Block, Cell]:
         """Resistors side by side over their substrate tap, as the PDK's

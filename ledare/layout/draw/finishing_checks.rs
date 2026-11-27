@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use cell_tree::Tree;
-use draw_inputs::Failure;
+use draw_inputs::{Failure, Raised, raised};
 use draw_rows::Object;
 use geometry::{Rect, Transform};
 use placement_rust_proto::ledare::rows::{DeclaredRow, Placed as PlacedRows, declared_row};
@@ -114,10 +114,11 @@ impl RowsView {
         let mut at: HashMap<(String, Rect, String), usize> = HashMap::new();
         for o in &rows.owners {
             let Some(shape) = usize::try_from(o.shape).ok().and_then(|k| shapes.get(k)) else {
-                return Err(Stop::Failed(Failure::Unread(format!(
-                    "the rows' owners: IndexError: {}",
-                    o.shape
-                ))));
+                return Err(Stop::Failed(raised(
+                    "the rows' owners",
+                    "IndexError",
+                    o.shape.to_string(),
+                )));
             };
             match at.get(shape) {
                 Some(&k) => owners[k].1 = o.row.clone(),
@@ -192,7 +193,11 @@ impl Finishing<'_, '_> {
     /// An error of `class` that the step didn't catch, a traceback naming
     /// the layout, with `words`.
     pub(crate) fn raised(&self, class: &str, words: &str) -> Stop {
-        Stop::Failed(Failure::Unread(format!("{}: {class}: {words}", self.name)))
+        Stop::Failed(Failure::Raised(Box::new(Raised::new(
+            self.name.as_bytes(),
+            class,
+            words,
+        ))))
     }
 
     /// A walk of the cells that stopped, as the Python's stopped.

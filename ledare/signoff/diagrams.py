@@ -44,8 +44,9 @@ from ledare.schematic.schematic import Block, Generator
 # runfiles.
 PACKAGE = "//ledare/signoff"
 _RUNFILES = "_main/ledare/signoff"
-# Stick's programs' place in the runfiles.
+# Stick's programs' place in the runfiles, and the drawing program's.
 _STICK = "_main/ledare/layout/stick"
+_DRAW = "_main/ledare/layout/draw/draw"
 
 # The PDKs that the diagrams are typed on.
 PDKS = ("gf180mcuD", "sky130A")
@@ -60,11 +61,13 @@ def _runfile(rlocation: str) -> Path:
 
 
 def _programs() -> diagram.Programs:
-    """Stick's programs, as the build gives a block's drawing step them."""
+    """Stick's programs and the drawing program, as the build gives a
+    block's steps them."""
     return diagram.Programs(
         _runfile(f"{_STICK}/expansion/stick_declarations"),
         _runfile(f"{_STICK}/expansion/stick_expand"),
         _runfile(f"{_STICK}/frontend/pdk_descriptors.binpb"),
+        _runfile(_DRAW),
     )
 
 
@@ -95,6 +98,7 @@ def reference(generator: str, name: str, located: bool = False) -> str:
         "declarations": f"{_STICK}/expansion/stick_declarations",
         "expand": f"{_STICK}/expansion/stick_expand",
         "pdk_descriptors": f"{_STICK}/frontend/pdk_descriptors.binpb",
+        "draw": _DRAW,
         "subcell_depth": "1",
     }
     if located:
@@ -104,6 +108,7 @@ def reference(generator: str, name: str, located: bool = False) -> str:
             "declarations",
             "expand",
             "pdk_descriptors",
+            "draw",
         ):
             fields[key] = str(_runfile(fields[key]))
     return diagram.PREFIX + ";".join(f"{k}={v}" for k, v in fields.items())
@@ -177,13 +182,14 @@ def rows(
 
 def of_block(
     block: Block, name: str, pdk: Pdk, children: ChildCells | None = None
-) -> Layout:
-    """`block`, a schematic that a fixture built from the PDK's figures,
-    drawn on `pdk` from the diagram `name` and finished, given `children`:
-    the block as a generator of no parameters, as a tool draws a block's
-    diagram at its parameters."""
+) -> Cell:
+    """The cell of `block`, a schematic that a fixture built from the PDK's
+    figures, drawn on `pdk` from the diagram `name` and finished, given
+    `children`, by the drawing program, as the build's actions draw it
+    (`DiagramLayout.__call__`): the block as a generator of no parameters,
+    as a tool draws a block's diagram at its parameters."""
     schematic = Generator(block.name, NoParameters, lambda _p, _pdk: block)
-    return drawn(schematic, name, NoParameters(), pdk, children)
+    return layout(schematic, name)(NoParameters(), pdk, children)
 
 
 @dataclass(frozen=True)

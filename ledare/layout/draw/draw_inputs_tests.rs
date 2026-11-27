@@ -49,12 +49,12 @@ fn a_directory_given_as_the_diagram_is_read_as_its_one_derived_source() {
     assert_eq!(diagram_of(at.as_os_str()), Ok(at.join("layout")));
     std::fs::write(at.join("other"), b"").expect("written");
     assert_eq!(
-        diagram_of(at.as_os_str()),
-        Err(Failure::Unread(format!(
+        diagram_of(at.as_os_str()).map_err(|failure| failure.said()),
+        Err(format!(
             "{0}: ValueError: {0}: the block's own layout's derived source is its one file, not \
              2",
             at.display()
-        )))
+        ))
     );
     let file = at.join("block.stk");
     assert_eq!(diagram_of(file.as_os_str()), Ok(file.clone()));
@@ -88,12 +88,28 @@ fn a_childs_cells_of_no_target_or_no_path_are_refused_in_the_pythons_words() {
     std::fs::write(at.join("empty.binpb"), b"").expect("written");
     let empty = os(format!("//e:e|{}", at.join("empty.binpb").display()));
     assert_eq!(children_of(&[empty]).expect("read").len(), 1);
+    let missing = children_of(&[os(format!("//m:m|{}", at.join("missing").display()))]).err();
     assert_eq!(
-        children_of(&[os(format!("//m:m|{}", at.join("missing").display()))]).err(),
-        Some(Failure::Unread(format!(
+        missing.as_ref().map(Failure::said),
+        Some(format!(
             "{0}: FileNotFoundError: [Errno 2] No such file or directory: '{0}'",
             at.join("missing").display()
-        )))
+        ))
+    );
+    // Each part apart, as a caller in a tool's process raises it again
+    // (draw_failure.proto; Sol's review of !1379).
+    let Some(Failure::Raised(raised)) = missing else {
+        panic!("a missing file is raised");
+    };
+    assert_eq!(raised.class, "FileNotFoundError");
+    assert_eq!(raised.errno, Some(2));
+    assert_eq!(
+        raised.strerror.as_deref(),
+        Some("No such file or directory")
+    );
+    assert_eq!(
+        raised.filename.as_deref(),
+        Some(at.join("missing").as_os_str().as_encoded_bytes())
     );
 }
 

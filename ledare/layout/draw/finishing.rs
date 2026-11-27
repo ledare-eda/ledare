@@ -19,7 +19,7 @@ use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Placement, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, Module, device, intent, module, port};
-use draw_inputs::{Failure, Inputs};
+use draw_inputs::{Failure, Inputs, raised};
 use draw_rows::{Drawing, Object};
 use finish_order::{Fact, Finish, Step};
 use geometry::{Rect, Transform};
@@ -530,10 +530,11 @@ impl Finishing<'_, '_> {
                 "{}: two different cells are named {name}",
                 self.name
             )))),
-            Err(words) => Err(Stop::Failed(Failure::Unread(format!(
-                "{}: {words}",
-                self.name
-            )))),
+            Err(words) => Err(Stop::Failed(raised(
+                self.name.as_str(),
+                "ValueError",
+                words,
+            ))),
         }
     }
 
@@ -673,10 +674,11 @@ impl Finishing<'_, '_> {
     fn off_grid(&self) -> Result<Vec<String>, Stop> {
         let grid = self.inputs.tech.grid();
         if grid == 0 {
-            return Err(Stop::Failed(Failure::Unread(format!(
-                "{}: ZeroDivisionError: integer modulo by zero",
-                self.name
-            ))));
+            return Err(Stop::Failed(raised(
+                self.name.as_str(),
+                "ZeroDivisionError",
+                "integer modulo by zero",
+            )));
         }
         let off = |values: &[i64]| values.iter().any(|v| v.rem_euclid(grid) != 0);
         let cell = &self.drawing.cell;
@@ -959,10 +961,11 @@ impl Finishing<'_, '_> {
             }
         }
         Rect::bounding(boxes).ok_or_else(|| {
-            Stop::Failed(Failure::Unread(format!(
-                "{}: ValueError: an empty cell has no box",
-                self.name
-            )))
+            Stop::Failed(raised(
+                self.name.as_str(),
+                "ValueError",
+                "an empty cell has no box",
+            ))
         })
     }
 }
@@ -970,10 +973,11 @@ impl Finishing<'_, '_> {
 /// A cell placed past the 64 bits of a coordinate in the layout `name`, as
 /// the Python's `Shape.transformed` raised it.
 pub(crate) fn overflow_in(name: &str) -> Stop {
-    Stop::Failed(Failure::Unread(format!(
-        "{name}: OverflowError: {}",
-        cell_tree::Overflow
-    )))
+    Stop::Failed(raised(
+        name,
+        "OverflowError",
+        cell_tree::Overflow.to_string(),
+    ))
 }
 
 /// How many fingers of `device` a layout draws (`_fingers`); for a resistor

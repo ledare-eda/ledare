@@ -697,7 +697,8 @@ type Met = Option<(usize, usize)>;
 /// places, `placed`, each its tree and its instance's name, the name of a
 /// cell that two different cells have, the first that the walk of
 /// `Cell.cells` meets, depth first in the instances' order; None where
-/// each name is one cell's.
+/// each name is one cell's; and of a cell that can't be fingerprinted, the
+/// words of the ValueError that cell.py raised of it.
 pub fn different(
     top: &str,
     geometry: &Geometry,
@@ -765,7 +766,7 @@ fn fingerprint(
     children.sort_by(|a, b| a.0.cmp(&b.0));
     let held: Vec<&str> = children.iter().map(|(_, f)| f.as_str()).collect();
     let found = cell_library::fingerprint(&message, &held)
-        .map_err(|_| "ValueError: a cell's message is malformed".to_string())?;
+        .map_err(|_| "a cell's message is malformed".to_string())?;
     known.insert(cell, found.clone());
     Ok(found)
 }

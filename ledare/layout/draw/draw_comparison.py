@@ -91,7 +91,13 @@ def mapped(line: list[str], found: runfiles.Runfiles) -> list[str]:
         if not equals:
             words.append(located(word, found))
         elif flag in _BARRED and "|" in value:
-            first, _, second = value.partition("|")
+            # A child's at its last `|`, as the programs split it, its target
+            # a label that may hold one; a callee's at its first, its two
+            # paths.
+            if flag == "--child-cells":
+                first, _, second = value.rpartition("|")
+            else:
+                first, _, second = value.partition("|")
             words.append(f"{flag}={located(first, found)}|{located(second, found)}")
         else:
             words.append(f"{flag}={located(value, found)}")

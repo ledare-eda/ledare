@@ -2517,22 +2517,42 @@ See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for zooming in.
 
 ## Profiling a layout
 
-Each block or variant with a layout has a manual profiling target:
+A layout is drawn by the drawing program, `//ledare/layout/draw:draw`, a Rust
+program, so profile it as one, with `perf record` on the drawing action's
+command line, which `bazel aquery` prints. On a cached build too: the layout's
+inputs fetched into the execution root, the program built optimized with its
+runfiles, and the action's outputs, which are Bazel's and read-only, moved to a
+directory of their own:
 
 ```sh
-bazel run //blocks/inverter:inverter_gf180mcuD_profile -- \
-  --limit=30 --sort=cumulative --output=scratch/inverter.prof
+layout=//blocks/inverter:inverter_gf180mcuD_layout
+bazel build --remote_download_outputs=all "$layout"
+bazel build -c opt --build_runfile_links //ledare/layout/draw:draw
+program="$(bazel info -c opt bazel-bin)/ledare/layout/draw/draw"
+out="$(mktemp -d)"
+bazel aquery --output=jsonproto "mnemonic(\"LedareLayout\", $layout)" | python3 -c '
+import json, sys
+writes = ("--gds", "--cells", "--drawing", "--drawn-circuit", "--circuit",
+          "--choices", "--drawn", "--lowered-rows")
+for word in json.load(sys.stdin)["actions"][0]["arguments"][1:]:
+    flag, _, value = word.partition("=")
+    print(f"{flag}={sys.argv[1]}/{value.rsplit(chr(47), 1)[-1]}" if flag in writes else word)
+' "$out" > "$out/arguments"
+cd "$(bazel info execution_root)"
+xargs -d '\n' -a "$out/arguments" \
+  perf record --call-graph dwarf -o "$out/perf.data" -- "$program"
+perf report -i "$out/perf.data"
 ```
 
-It profiles a fresh drawing at the target's built parameters, including
-schematic generation and finish checks. A parent places the cells that its
-children's layout actions drew, as its own action does, and doesn't draw them.
-Imports, parameter parsing and reading the children's cells happen before
-profiling; no DRC, extraction or simulation runs. `--sort` accepts `cumulative`,
-`time` or `calls`; `--output` is optional and writes cProfile statistics for
-Python's `pstats`. Statistics are printed even if drawing fails. The reusable
-implementation is `ledare/layout/profile.py`; each project's targets only
-configure it.
+`perf` unwinds the stacks by their DWARF records (`--call-graph dwarf`), as an
+optimized build may leave out the frame pointers that `-g` alone follows. It
+records a user's process only where `kernel.perf_event_paranoid` is 2 or less
+(`sudo sysctl kernel.perf_event_paranoid=1`). Each solve of the lowering runs in
+a process of its own, the lowering's program, which `perf` follows as a child. A
+subcell's drawing is an action of its level's (`LedareSubcellsLevel<k>`), whose
+command line an execution log holds. The cProfile target that profiled the
+Python drawing, `<name>_<pdk>_profile`, went with it
+(proposals/layout_in_rust.md, step 7).
 
 ## Changing what layout code draws
 
