@@ -21,17 +21,35 @@
 //! rectangle from its lower left, anticlockwise; the cells added after the
 //! drawn ones, bottom up. The marks that the PDK's layer table doesn't define
 //! (`stripped`) leave every cell's but the top's. The rest of the GDS is as
-//! drawn, every structure's dates and the library's those that gdstk wrote,
-//! so that the file is the one that fill.py's gdstk wrote, which every
-//! check reads (`gds`, which writes a library as gdstk held it).
+//! drawn, as gdstk read it and wrote it again (`as_gdstk_wrote`), every
+//! structure's dates and the library's those that gdstk wrote, so that the
+//! file is the one that fill.py's gdstk wrote, which every check reads
+//! (`gds`, which writes a library as gdstk held it). A cell's box is
+//! gdstk's: of its polygons, its labels' positions and what it places, an
+//! array's of its cell's box at its corners (`bounding_box`).
+//!
+//! What the fill doesn't read as fill.py did, it refuses, each in its own
+//! words, none of which a layout that Ledare draws reaches: a drawn GDS of
+//! another unit than 1 nm, or with a path, or an array that gdstk wrote
+//! otherwise, which cell_gds writes only of a cell drawn elsewhere, which
+//! nothing but tests makes; a placement magnified, turned off the
+//! quarters, or arrayed at a pitch of a fraction of a unit, a path, and
+//! output of another unit than 1 nm, of the generators, whose fill is boxes
+//! placed whole at 1 nm; a polygon of fewer than 3 vertices, or of more
+//! than the 199 that gdstk writes as one; a cell that places itself; and a
+//! fill layer's edge that takes a box past 64 bits.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use cell_rust_proto::ledare::{Cell, Geometry, Library as Cells, cell};
 use circuit_rust_proto::ledare::{Package, module};
-use gds::{Boundary, Element, ElementKind, Library, Point, Reference, Structure};
+use gds::{
+    Boundary, Element, ElementKind, Library, Point, Real, Reference, Structure, Text, Transform,
+    Units,
+};
 use pdk_rust_proto::ledare::{
     Fill, FillLayer, FillMark, KlayoutFill, MagicFill, Pdk, fill as generator,
 };
@@ -96,6 +114,38 @@ impl std::error::Error for FillError {}
 
 fn failed(words: impl Into<String>) -> FillError {
     FillError(words.into())
+}
+
+/// Why a fill failed: a FillError, or what Python raised running a
+/// generator, which fill.py let through (`eda::Raised`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    Fill(FillError),
+    Raised(eda::Raised),
+}
+
+impl From<FillError> for Failure {
+    fn from(error: FillError) -> Failure {
+        Failure::Fill(error)
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Failure::Fill(error) => write!(f, "FillError: {error}"),
+            Failure::Raised(raised) => raised.fmt(f),
+        }
+    }
+}
+
+/// A generator's failure, `failure`, of the run that `words` names: a
+/// tool's, as a FillError; what Python raised, as it raised it.
+fn tool_failure(failure: eda::Failure, words: &str) -> Failure {
+    match failure {
+        eda::Failure::Tool(error) => Failure::Fill(failed(format!("{words} failed: {error}"))),
+        eda::Failure::Raised(raised) => Failure::Raised(raised),
+    }
 }
 
 /// A cell's geometry, a default one's of a cell drawn elsewhere, as a
@@ -189,12 +239,14 @@ pub fn plans(
     Ok(found)
 }
 
-/// Where the fill writes a run's files, and the PDK's root, which its
-/// scripts and tech file are under.
+/// Where the fill writes a run's files, the PDK's root, which its scripts
+/// and tech file are under, and the runfiles' variables that a generator
+/// runs with (`eda::Runfiles::variables`).
 #[derive(Debug, Clone)]
 pub struct Places {
     pub workdir: PathBuf,
     pub pdk_root: PathBuf,
+    pub runfiles: Vec<(OsString, OsString)>,
 }
 
 /// `drawn`, a block's GDS as its layout drew it, of the file `name`, with
@@ -209,18 +261,16 @@ pub fn fill(
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
-) -> Result<Vec<u8>, FillError> {
+) -> Result<Vec<u8>, Failure> {
     let spec: &Fill = &pdk.verification.fill;
     if klayout(spec).is_none() && magic(spec).is_none() {
-        return Err(failed(format!(
-            "{}'s descriptor names no fill generator",
-            pdk.name
-        )));
+        return Err(failed(format!("{}'s descriptor names no fill generator", pdk.name)).into());
     }
-    let mut library = gds::read(drawn).map_err(|error| failed(format!("{name}: {error}")))?;
+    let read = gds::read(drawn).map_err(|error| failed(format!("{name}: {error}")))?;
+    let mut library = as_gdstk_wrote(read, name)?;
     let tops: Vec<String> = library.tops().iter().map(|s| s.name.clone()).collect();
     let [top] = &tops[..] else {
-        return Err(failed(format!("{name} must have one top cell")));
+        return Err(failed(format!("{name} must have one top cell")).into());
     };
     let top = top.clone();
     std::fs::create_dir_all(&places.workdir)
@@ -234,7 +284,7 @@ pub fn fill(
         .map(String::as_str)
         .filter(|cell| *cell != top)
         .collect();
-    let order = bottom_up(&library, &top, &blocks);
+    let order = bottom_up(&library, &top, &blocks, name)?;
     let mut holders: Vec<usize> = Vec::new();
     for (k, cell) in order.iter().enumerate() {
         let plan = planned.get(cell).cloned().unwrap_or_default();
@@ -253,7 +303,7 @@ pub fn fill(
                 pdk,
                 spec,
                 tools,
-                pdk_root: &places.pdk_root,
+                places,
                 tech: &tech,
             };
             let filled = run.filled(&library, &places.workdir.join(k.to_string()))?;
@@ -302,9 +352,236 @@ pub fn fill(
     for structure in &mut library.structures {
         structure.dates = DATES;
     }
-    library
+    Ok(library
         .write()
-        .map_err(|error| failed(format!("{name}: {error}")))
+        .map_err(|error| failed(format!("{name}: {error}")))?)
+}
+
+/// The most vertices that gdstk writes of a polygon as one, which it cuts
+/// into pieces past (`write_gds`'s `max_points`).
+const MOST: usize = 199;
+
+/// The units that gdstk writes of a library at 1 µm and 1 nm: the database
+/// unit in user units, then in metres (gds.py's `UNIT` and `PRECISION`).
+fn units() -> Units {
+    let real = |value: f64| Real::from_f64(value).expect("a GDS real holds a unit");
+    Units {
+        user_units_per_database_unit: real(1e-9 / 1e-6),
+        metres_per_database_unit: real(1e-9),
+    }
+}
+
+/// `drawn`, a GDS of the file `name`, as fill.py's gdstk read it at 1 µm
+/// and wrote it again at its database unit, of 1 nm, as
+/// ledare/layout/cell_gds_externals.rs gives gdstk's reading: version 600,
+/// none of the library's optional records, gdstk's units, no structure's
+/// class; and in each structure its polygons, a box's too, each its
+/// vertices but a last that repeats its first, closed again, then its
+/// labels, each its anchor but not its font, nor its path's type or width,
+/// then its references, each of its transform its reflection, its
+/// magnification and its angle turned into radians and back, but its
+/// absolute bits; no node; and no element's ELFLAGS or PLEX, its properties
+/// as gdstk held them. Refused where its unit isn't 1 nm, where it holds a
+/// path, or an array that gdstk wrote otherwise (`gdstk_kept`), or a
+/// polygon that gdstk dropped or cut.
+fn as_gdstk_wrote(mut drawn: Library, name: &str) -> Result<Library, FillError> {
+    let metres = drawn.units.metres_per_database_unit.to_f64();
+    if metres != 1e-9 {
+        return Err(failed(format!(
+            "{name} is of {metres} m a unit, where the fill reads a GDS of 1 nm, as Ledare \
+             writes one"
+        )));
+    }
+    drawn.version = 600;
+    drawn.options.clear();
+    drawn.units = units();
+    for structure in &mut drawn.structures {
+        structure.class = None;
+        let mut polygons = Vec::new();
+        let mut labels = Vec::new();
+        let mut references = Vec::new();
+        for element in std::mem::take(&mut structure.elements) {
+            let held = |kind| Element {
+                kind,
+                flags: None,
+                plex: None,
+                properties: held_properties(&element.properties),
+            };
+            match &element.kind {
+                ElementKind::Node(_) => {}
+                ElementKind::Boundary(b) => polygons.push(held(polygon(
+                    &structure.name,
+                    b.layer,
+                    b.datatype,
+                    &b.points,
+                )?)),
+                ElementKind::Box(b) => polygons.push(held(polygon(
+                    &structure.name,
+                    b.layer,
+                    b.box_type,
+                    &b.points,
+                )?)),
+                ElementKind::Path(_) => return Err(holds_a_path(&structure.name)),
+                ElementKind::Text(text) => labels.push(held(ElementKind::Text(Text {
+                    presentation: Some(text.presentation.unwrap_or(0) & 0x000F),
+                    path_type: None,
+                    width: None,
+                    transform: text.transform.as_ref().map(held_transform),
+                    ..text.clone()
+                }))),
+                ElementKind::Reference(reference) => {
+                    if let Some(array) = reference.array
+                        && !gdstk_kept(reference, array)
+                    {
+                        return Err(failed(format!(
+                            "{} places {} in an array of {} by {}, which gdstk wrote otherwise, \
+                             and the fill doesn't",
+                            structure.name, reference.structure, array.columns, array.rows
+                        )));
+                    }
+                    references.push(held(ElementKind::Reference(Reference {
+                        transform: reference.transform.as_ref().map(held_transform),
+                        ..reference.clone()
+                    })));
+                }
+            }
+        }
+        structure.elements = polygons;
+        structure.elements.extend(labels);
+        structure.elements.extend(references);
+    }
+    Ok(drawn)
+}
+
+/// How near ±1 the dot of an array's vector, normalized, and an axis must
+/// be for the vector to lie along the axis, as gdstk judged it
+/// (`GDSTK_REFERENCE_REPETITION_TOLERANCE`).
+const ALONG: f64 = 1e-12;
+
+/// Whether gdstk wrote `reference`, of the array `array`, as the file has
+/// it, as ledare/layout/cell_gds_externals.rs gives gdstk's reading and
+/// writing of an array (`references`): of a column and a row at least, its
+/// vectors as gdstk read them, which took a column end of y 0 and a row
+/// end of x 0 of an array unturned and unreflected as lying along the axes,
+/// whatever its origin, lying along the placed cell's axes, the x axis
+/// turned by its angle, so that gdstk wrote it as an array, its points,
+/// each rounded, where the file has them. Where it did, the vectors are
+/// the format's.
+fn gdstk_kept(reference: &Reference, array: gds::Array) -> bool {
+    use std::f64::consts::PI;
+    if array.columns < 1 || array.rows < 1 {
+        return false;
+    }
+    let (ox, oy) = (f64::from(reference.origin.x), f64::from(reference.origin.y));
+    let (columns, rows) = (f64::from(array.columns), f64::from(array.rows));
+    let (x2, y2) = (
+        f64::from(array.columns_end.x),
+        f64::from(array.columns_end.y),
+    );
+    let (x3, y3) = (f64::from(array.rows_end.x), f64::from(array.rows_end.y));
+    let angle = (reference.transform)
+        .and_then(|transform| transform.angle)
+        .map_or(0.0, Real::to_f64);
+    let reflected = reference
+        .transform
+        .is_some_and(|transform| transform.reflected());
+    let (v1, v2) = if angle == 0.0 && !reflected && y2 == 0.0 && x3 == 0.0 {
+        (((x2 - ox) / columns, 0.0), (0.0, (y3 - oy) / rows))
+    } else {
+        (
+            ((x2 - ox) / columns, (y2 - oy) / columns),
+            ((x3 - ox) / rows, (y3 - oy) / rows),
+        )
+    };
+    let normalized = |(x, y): (f64, f64)| {
+        let length = (x * x + y * y).sqrt();
+        if length > 0.0 {
+            ((x / length, y / length), length)
+        } else {
+            ((x, y), length)
+        }
+    };
+    let along = |(unit, length): ((f64, f64), f64), axis: (f64, f64)| {
+        length == 0.0 || ((unit.0 * axis.0 + unit.1 * axis.1).abs() - 1.0).abs() < ALONG
+    };
+    let turn = (PI / 180.0) * angle;
+    let (sa, ca) = (turn.sin(), turn.cos());
+    let (x, y) = ((ca, sa), (-sa, ca));
+    let (n1, n2) = (normalized(v1), normalized(v2));
+    let lying = (along(n1, x) && along(n2, y)) || (along(n1, y) && along(n2, x));
+    lying
+        && (ox + columns * v1.0).round() == x2
+        && (oy + columns * v1.1).round() == y2
+        && (ox + rows * v2.0).round() == x3
+        && (oy + rows * v2.1).round() == y3
+}
+
+/// The FillError of a path in the structure `name`.
+fn holds_a_path(name: &str) -> FillError {
+    failed(format!("{name} holds a path, which the fill doesn't read"))
+}
+
+/// The polygon of `points` on `layer` and `datatype`, of the structure
+/// `name`, as gdstk held it: its vertices, but a last point that repeats
+/// its first, then its first again; refused where it has fewer than 3, or
+/// more than gdstk writes as one (`MOST`).
+fn polygon(
+    name: &str,
+    layer: u16,
+    datatype: u16,
+    points: &[Point],
+) -> Result<ElementKind, FillError> {
+    let mut vertices = points.to_vec();
+    if vertices.len() > 1 && vertices.first() == vertices.last() {
+        vertices.pop();
+    }
+    if vertices.len() < 3 || vertices.len() > MOST {
+        return Err(failed(format!(
+            "{name} holds a polygon on {layer}/{datatype} of {} vertices, where gdstk writes \
+             one of 3 to {MOST}",
+            vertices.len()
+        )));
+    }
+    let first = vertices[0];
+    vertices.push(first);
+    Ok(ElementKind::Boundary(Boundary {
+        layer,
+        datatype,
+        points: vertices,
+    }))
+}
+
+/// An element's properties as gdstk held them: of an attribute given more
+/// than once, its last value in the place of its first; in the reverse of
+/// that order.
+fn held_properties(properties: &[gds::Property]) -> Vec<gds::Property> {
+    let mut held: Vec<gds::Property> = Vec::with_capacity(properties.len());
+    let mut at: HashMap<i16, usize> = HashMap::new();
+    for property in properties {
+        match at.get(&property.attribute) {
+            Some(&known) => held[known].value.clone_from(&property.value),
+            None => {
+                at.insert(property.attribute, held.len());
+                held.push(property.clone());
+            }
+        }
+    }
+    held.reverse();
+    held
+}
+
+/// A label's or a reference's transform as gdstk held it: its reflection
+/// but not its absolute bits, its magnification, and its angle turned into
+/// gdstk's radians and back, `angle * (π / 180) * (180 / π)`.
+fn held_transform(transform: &Transform) -> Transform {
+    use std::f64::consts::PI;
+    Transform {
+        flags: transform.flags & Transform::REFLECTED,
+        magnification: transform.magnification,
+        angle: (transform.angle).map(|angle| {
+            Real::from_f64(angle.to_f64() * (PI / 180.0) * (180.0 / PI)).unwrap_or(angle)
+        }),
+    }
 }
 
 /// The points of the rectangle from (x0, y0) to (x1, y1), from its lower
@@ -327,9 +604,17 @@ fn coordinate(value: i64) -> Result<i32, FillError> {
     })
 }
 
-/// The boundary of `key`'s polygon, closed, as gdstk writes a polygon.
+/// The boundary of `key`'s polygon, closed, as gdstk writes a polygon;
+/// refused of more vertices than gdstk writes as one (`MOST`).
 fn boundary(key: &Key) -> Result<Element, FillError> {
     let (layer, datatype, points) = key;
+    if points.len() > MOST {
+        return Err(failed(format!(
+            "a polygon on {layer}/{datatype} of {} vertices, more than the {MOST} that gdstk \
+             writes as one, which the fill doesn't cut",
+            points.len()
+        )));
+    }
     let mut written = (points.iter())
         .map(|&(x, y)| {
             Ok(Point {
@@ -529,44 +814,101 @@ pub fn magic_tech(
     Ok(path)
 }
 
-/// The cells of `blocks` under `top`, deepest first, those of a depth by
-/// name, and then `top`: each cell's blocks come before it (fill.py's
-/// `_bottom_up`).
-pub fn bottom_up(library: &Library, top: &str, blocks: &BTreeSet<&str>) -> Vec<String> {
+/// Each structure's that `library` has, of those that each structure of
+/// `library` places, in its elements' order, each once.
+fn placed(library: &Library) -> Vec<Vec<usize>> {
     let indices = library.indices();
-    let mut depth: HashMap<String, usize> = HashMap::new();
-    // Walked with a stack of its own, a frame each reference, each
-    // structure's references in their order, as the Python's recursion
-    // walked them.
-    let mut stack: Vec<(usize, usize, usize)> = Vec::new();
-    if let Some(&at) = indices.get(top) {
-        stack.push((at, 0, 0));
-    }
-    while let Some(frame) = stack.last_mut() {
-        let (at, next, level) = *frame;
-        let references: Vec<&str> = (library.structures[at].elements.iter())
-            .filter_map(|e| match &e.kind {
-                ElementKind::Reference(r) => Some(r.structure.as_str()),
-                _ => None,
-            })
-            .collect();
-        let Some(&child) = references.get(next) else {
+    (library.structures.iter())
+        .map(|structure| {
+            let mut found: Vec<usize> = Vec::new();
+            for element in &structure.elements {
+                if let ElementKind::Reference(r) = &element.kind
+                    && let Some(&child) = indices.get(r.structure.as_str())
+                    && !found.contains(&child)
+                {
+                    found.push(child);
+                }
+            }
+            found
+        })
+        .collect()
+}
+
+/// The structures under `root` that `children` gives, each after those
+/// that it places, each once; refused where one places itself, at any
+/// depth, as the GDS `name` then has no bottom. A stack of its own, not a
+/// call for each level.
+fn walked(
+    library: &Library,
+    children: &[Vec<usize>],
+    root: usize,
+    name: &str,
+) -> Result<Vec<usize>, FillError> {
+    // Each structure met: whether it is still being walked.
+    let mut open: HashMap<usize, bool> = HashMap::from([(root, true)]);
+    let mut order = Vec::new();
+    let mut stack: Vec<(usize, usize)> = vec![(root, 0)];
+    while let Some((at, next)) = stack.last_mut() {
+        let Some(&child) = children[*at].get(*next) else {
+            open.insert(*at, false);
+            order.push(*at);
             stack.pop();
             continue;
         };
-        frame.1 += 1;
-        let Some(&child_at) = indices.get(child) else {
-            continue;
-        };
-        if blocks.contains(child) && depth.get(child).is_none_or(|&d| d < level + 1) {
-            depth.insert(child.to_string(), level + 1);
+        *next += 1;
+        match open.get(&child) {
+            Some(true) => {
+                return Err(failed(format!(
+                    "{name} has a cell that places itself: {}",
+                    library.structures[child].name
+                )));
+            }
+            Some(false) => {}
+            None => {
+                open.insert(child, true);
+                stack.push((child, 0));
+            }
         }
-        stack.push((child_at, 0, level + 1));
     }
-    let mut order: Vec<String> = depth.keys().cloned().collect();
-    order.sort_by(|a, b| depth[b].cmp(&depth[a]).then_with(|| a.cmp(b)));
+    Ok(order)
+}
+
+/// The cells of `blocks` under `top`, deepest first, those of a depth by
+/// name, and then `top`: each cell's blocks come before it, a cell's depth
+/// its longest way down from `top`, as fill.py's `_bottom_up` found it of
+/// every way down. Refused where a cell of the GDS `name` places itself.
+pub fn bottom_up(
+    library: &Library,
+    top: &str,
+    blocks: &BTreeSet<&str>,
+    name: &str,
+) -> Result<Vec<String>, FillError> {
+    let mut order: Vec<String> = Vec::new();
+    if let Some(&root) = library.indices().get(top) {
+        let children = placed(library);
+        let walk = walked(library, &children, root, name)?;
+        // The longest way down to each, the walk's reverse placing each
+        // after every cell that places it.
+        let mut depth: HashMap<usize, usize> = HashMap::from([(root, 0)]);
+        for &at in walk.iter().rev() {
+            let Some(&level) = depth.get(&at) else {
+                continue;
+            };
+            for &child in &children[at] {
+                let deeper = depth.entry(child).or_insert(level + 1);
+                *deeper = (*deeper).max(level + 1);
+            }
+        }
+        let mut found: Vec<(usize, &str)> = (depth.iter())
+            .filter(|&(&at, _)| at != root)
+            .map(|(&at, &level)| (level, library.structures[at].name.as_str()))
+            .filter(|(_, cell)| blocks.contains(cell))
+            .collect();
+        found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+        order.extend(found.into_iter().map(|(_, cell)| cell.to_string()));
+    }
     order.push(top.to_string());
-    order
+    Ok(order)
 }
 
 /// A placement's transform of a point in nanometres: a reflection about
@@ -617,43 +959,107 @@ impl Turn {
 /// A placement: its turn, and where it puts the placed cell's origin.
 type Placed = (Turn, (i64, i64));
 
-/// The placements of a reference, each its turn and its offset: one of an
-/// SREF; of an AREF, each column of each row, its pitches the file's points'
-/// steps, which must be whole units.
-fn placements(reference: &Reference, cell: &str) -> Result<Vec<Placed>, FillError> {
-    let turn = Turn::of(reference.transform.as_ref(), cell)?;
-    let origin = (i64::from(reference.origin.x), i64::from(reference.origin.y));
-    let Some(array) = reference.array else {
-        return Ok(vec![(turn, origin)]);
-    };
-    let columns = i64::from(array.columns);
-    let rows = i64::from(array.rows);
-    let step = |end: Point, count: i64| -> Result<(i64, i64), FillError> {
-        let dx = i64::from(end.x) - origin.0;
-        let dy = i64::from(end.y) - origin.1;
-        if count <= 0 || dx % count != 0 || dy % count != 0 {
-            return Err(failed(format!(
-                "{cell} places an array of {} by {} whose pitch isn't a whole unit",
-                array.columns, array.rows
-            )));
-        }
-        Ok((dx / count, dy / count))
-    };
-    let column = step(array.columns_end, columns)?;
-    let row = step(array.rows_end, rows)?;
-    let mut found = Vec::new();
-    for r in 0..rows {
-        for c in 0..columns {
-            found.push((
+/// A reference's lattice: its turn, where it puts its first placement, and
+/// of an AREF its grid.
+struct Lattice {
+    turn: Turn,
+    origin: (i64, i64),
+    grid: Option<Grid>,
+}
+
+/// An AREF's columns and rows, and its steps from one column to the next
+/// and from one row to the next.
+struct Grid {
+    columns: i64,
+    rows: i64,
+    column: (i64, i64),
+    row: (i64, i64),
+}
+
+impl Lattice {
+    /// The lattice of `reference`, of the structure `cell`: its pitches the
+    /// file's points' steps, which must be whole units.
+    fn of(reference: &Reference, cell: &str) -> Result<Lattice, FillError> {
+        let turn = Turn::of(reference.transform.as_ref(), cell)?;
+        let origin = (i64::from(reference.origin.x), i64::from(reference.origin.y));
+        let Some(array) = reference.array else {
+            return Ok(Lattice {
                 turn,
-                (
-                    origin.0 + c * column.0 + r * row.0,
-                    origin.1 + c * column.1 + r * row.1,
-                ),
-            ));
+                origin,
+                grid: None,
+            });
+        };
+        let step = |end: Point, count: i64| -> Result<(i64, i64), FillError> {
+            let dx = i64::from(end.x) - origin.0;
+            let dy = i64::from(end.y) - origin.1;
+            if count <= 0 || dx % count != 0 || dy % count != 0 {
+                return Err(failed(format!(
+                    "{cell} places an array of {} by {} whose pitch isn't a whole unit",
+                    array.columns, array.rows
+                )));
+            }
+            Ok((dx / count, dy / count))
+        };
+        let (columns, rows) = (i64::from(array.columns), i64::from(array.rows));
+        Ok(Lattice {
+            turn,
+            origin,
+            grid: Some(Grid {
+                columns,
+                rows,
+                column: step(array.columns_end, columns)?,
+                row: step(array.rows_end, rows)?,
+            }),
+        })
+    }
+
+    /// The placement of column `c` of row `r`.
+    fn at(&self, c: i64, r: i64) -> Placed {
+        let (column, row) = self
+            .grid
+            .as_ref()
+            .map_or(((0, 0), (0, 0)), |g| (g.column, g.row));
+        (
+            self.turn,
+            (
+                self.origin.0 + c * column.0 + r * row.0,
+                self.origin.1 + c * column.1 + r * row.1,
+            ),
+        )
+    }
+}
+
+/// The placements of a reference, each its turn and its offset: one of an
+/// SREF; of an AREF, each column of each row (`Lattice`).
+fn placements(reference: &Reference, cell: &str) -> Result<Vec<Placed>, FillError> {
+    let lattice = Lattice::of(reference, cell)?;
+    let Some(grid) = &lattice.grid else {
+        return Ok(vec![lattice.at(0, 0)]);
+    };
+    let mut found = Vec::new();
+    for r in 0..grid.rows {
+        for c in 0..grid.columns {
+            found.push(lattice.at(c, r));
         }
     }
     Ok(found)
+}
+
+/// The placements of a reference's corners: one of an SREF; of an AREF,
+/// the first and last columns of its first and last rows, beyond whose
+/// boxes no placement's reaches (`Lattice`).
+fn corners(reference: &Reference, cell: &str) -> Result<Vec<Placed>, FillError> {
+    let lattice = Lattice::of(reference, cell)?;
+    let Some(grid) = &lattice.grid else {
+        return Ok(vec![lattice.at(0, 0)]);
+    };
+    let (last_column, last_row) = (grid.columns - 1, grid.rows - 1);
+    Ok(vec![
+        lattice.at(0, 0),
+        lattice.at(last_column, 0),
+        lattice.at(0, last_row),
+        lattice.at(last_column, last_row),
+    ])
 }
 
 /// A boundary's points without the one that closes it, as gdstk reads a
@@ -668,10 +1074,15 @@ fn open_points(points: &[Point]) -> Vec<(i64, i64)> {
     found
 }
 
-/// Every polygon under the structure `name` of `library`, where it lands, a
-/// box's as a polygon on its box type, as gdstk's `get_polygons` gives them;
-/// a FillError of a path, which the fill doesn't read.
-pub fn flat(library: &Library, name: &str) -> Result<Vec<Polygon>, FillError> {
+/// Every polygon under the structure `name` of `library` on `layers`,
+/// where it lands, a box's as a polygon on its box type, as gdstk's
+/// `get_polygons` gives them; a FillError of a path, which the fill doesn't
+/// read, and of a structure that places itself.
+pub fn flat(
+    library: &Library,
+    name: &str,
+    layers: &BTreeSet<(u16, u16)>,
+) -> Result<Vec<Polygon>, FillError> {
     let indices = library.indices();
     let mut found = Vec::new();
     let mut stack: Vec<(usize, Vec<Placed>)> = Vec::new();
@@ -681,6 +1092,13 @@ pub fn flat(library: &Library, name: &str) -> Result<Vec<Polygon>, FillError> {
     stack.push((at, Vec::new()));
     while let Some((at, chain)) = stack.pop() {
         let structure = &library.structures[at];
+        // A way down longer than the structures are many passes one twice.
+        if chain.len() > library.structures.len() {
+            return Err(failed(format!(
+                "{name} has a cell that places itself: {}",
+                structure.name
+            )));
+        }
         let place = |point: (i64, i64)| -> (i64, i64) {
             chain.iter().rev().fold(point, |p, (turn, (dx, dy))| {
                 let (x, y) = turn.apply(p);
@@ -689,22 +1107,19 @@ pub fn flat(library: &Library, name: &str) -> Result<Vec<Polygon>, FillError> {
         };
         for element in &structure.elements {
             match &element.kind {
-                ElementKind::Boundary(b) => found.push((
-                    b.layer,
-                    b.datatype,
-                    open_points(&b.points).into_iter().map(place).collect(),
-                )),
-                ElementKind::Box(b) => found.push((
+                ElementKind::Boundary(b) if layers.contains(&(b.layer, b.datatype)) => {
+                    found.push((
+                        b.layer,
+                        b.datatype,
+                        open_points(&b.points).into_iter().map(place).collect(),
+                    ))
+                }
+                ElementKind::Box(b) if layers.contains(&(b.layer, b.box_type)) => found.push((
                     b.layer,
                     b.box_type,
                     open_points(&b.points).into_iter().map(place).collect(),
                 )),
-                ElementKind::Path(_) => {
-                    return Err(failed(format!(
-                        "{} holds a path, which the fill doesn't read",
-                        structure.name
-                    )));
-                }
+                ElementKind::Path(_) => return Err(holds_a_path(&structure.name)),
                 ElementKind::Reference(reference) => {
                     let Some(&child) = indices.get(reference.structure.as_str()) else {
                         continue;
@@ -715,21 +1130,56 @@ pub fn flat(library: &Library, name: &str) -> Result<Vec<Polygon>, FillError> {
                         stack.push((child, deeper));
                     }
                 }
-                ElementKind::Text(_) | ElementKind::Node(_) => {}
+                _ => {}
             }
         }
     }
     Ok(found)
 }
 
-/// The box of the polygons and placements under the structure `name`, as
-/// gdstk's `bounding_box` gives it: none of a cell of nothing.
+/// The box of the polygons, the labels' positions and the placements under
+/// the structure `name`, as gdstk's `bounding_box` gives it: each
+/// structure's box once, a placement's that of its structure's box turned
+/// and moved, an array's at its corners (`corners`); none of a cell of
+/// nothing. Refused where a structure places itself, or holds a path.
 pub fn bounding_box(library: &Library, name: &str) -> Result<Option<BoxNm>, FillError> {
-    Ok(extent(
-        flat(library, name)?
-            .iter()
-            .flat_map(|(_, _, points)| points.iter().copied()),
-    ))
+    let indices = library.indices();
+    let Some(&root) = indices.get(name) else {
+        return Err(failed(format!("the GDS has no cell {name}")));
+    };
+    let children = placed(library);
+    let mut boxes: HashMap<usize, Option<BoxNm>> = HashMap::new();
+    for at in walked(library, &children, root, name)? {
+        let structure = &library.structures[at];
+        let mut found: Vec<(i64, i64)> = Vec::new();
+        for element in &structure.elements {
+            match &element.kind {
+                ElementKind::Boundary(b) => found.extend(open_points(&b.points)),
+                ElementKind::Box(b) => found.extend(open_points(&b.points)),
+                ElementKind::Text(text) => {
+                    found.push((i64::from(text.position.x), i64::from(text.position.y)));
+                }
+                ElementKind::Path(_) => return Err(holds_a_path(&structure.name)),
+                ElementKind::Reference(reference) => {
+                    let Some(&child) = indices.get(reference.structure.as_str()) else {
+                        continue;
+                    };
+                    let Some(Some((x0, y0, x1, y1))) = boxes.get(&child).copied() else {
+                        continue;
+                    };
+                    for (turn, (dx, dy)) in corners(reference, &structure.name)? {
+                        for point in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)] {
+                            let (x, y) = turn.apply(point);
+                            found.push((x + dx, y + dy));
+                        }
+                    }
+                }
+                ElementKind::Node(_) => {}
+            }
+        }
+        boxes.insert(at, extent(found.into_iter()));
+    }
+    Ok(boxes.get(&root).copied().flatten())
 }
 
 /// The box of `points`, none of none.
@@ -791,30 +1241,43 @@ struct Run<'r> {
     pdk: &'r Pdk,
     spec: &'r Fill,
     tools: &'r Tools,
-    pdk_root: &'r Path,
+    places: &'r Places,
     tech: &'r Path,
 }
 
 impl Run<'_> {
     /// The block's own fill, as its plan says.
-    fn filled(&self, library: &Library, workdir: &Path) -> Result<BTreeSet<Key>, FillError> {
+    fn filled(&self, library: &Library, workdir: &Path) -> Result<BTreeSet<Key>, Failure> {
         let (x0, y0, x1, y1) = self.box_nm;
         if !self.plan.mirrored {
-            let whole = |f: &FillLayer| {
-                (
-                    x0 + f.edge_nm,
-                    y0 + f.edge_nm,
-                    x1 - f.edge_nm,
-                    y1 - f.edge_nm,
-                )
-            };
+            let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
             return self.generated(library, workdir, &whole, &[], None);
         }
         Err(failed(format!(
             "{}'s fill is mirrored, which fill.py fills and this doesn't yet \
              (proposals/layout_in_rust.md, step 10a-2)",
             self.cell
-        )))
+        ))
+        .into())
+    }
+
+    /// `(x0, y0, x1, y1)` less the fill layer `f`'s edge at each side,
+    /// where the fill layer may fill; refused where the edge takes it past
+    /// 64 bits.
+    fn within(&self, f: &FillLayer, (x0, y0, x1, y1): BoxNm) -> Result<BoxNm, FillError> {
+        let edge = f.edge_nm;
+        match (
+            x0.checked_add(edge),
+            y0.checked_add(edge),
+            x1.checked_sub(edge),
+            y1.checked_sub(edge),
+        ) {
+            (Some(a), Some(b), Some(c), Some(d)) => Ok((a, b, c, d)),
+            _ => Err(failed(format!(
+                "{}'s fill layer {} has an edge of {edge} nm, which takes {}'s box past 64 bits",
+                self.pdk.name, f.layer, self.cell
+            ))),
+        }
     }
 
     /// The squares that the PDK's generator draws over the cell with
@@ -825,10 +1288,10 @@ impl Run<'_> {
         &self,
         library: &Library,
         workdir: &Path,
-        allowed: &dyn Fn(&FillLayer) -> BoxNm,
+        allowed: &dyn Fn(&FillLayer) -> Result<BoxNm, FillError>,
         extra: &[Polygon],
         exclude: Option<BoxNm>,
-    ) -> Result<BTreeSet<Key>, FillError> {
+    ) -> Result<BTreeSet<Key>, Failure> {
         std::fs::create_dir_all(workdir)
             .map_err(|error| failed(format!("{}: {error}", workdir.display())))?;
         let cell_box = bounding_box(library, self.cell)?;
@@ -860,7 +1323,9 @@ impl Run<'_> {
         );
         let mut blocked: BTreeMap<(u16, u16), Vec<BoxNm>> = BTreeMap::new();
         for layer in &self.spec.layers {
-            let region = (!self.plan.open.contains(&layer.layer)).then(|| allowed(layer));
+            let region = (!self.plan.open.contains(&layer.layer))
+                .then(|| allowed(layer))
+                .transpose()?;
             let mut boxes = outside(frame, region);
             boxes.extend(exclude);
             blocked
@@ -920,16 +1385,17 @@ impl Run<'_> {
             variables.insert("input".to_string(), source.display().to_string());
             variables.insert("output".to_string(), result.display().to_string());
             variables.insert("threads".to_string(), "1".to_string());
-            let script = self.pdk_root.join(&klayout.script);
+            let script = eda::pathlib(self.places.pdk_root.join(&klayout.script).as_os_str());
             eda::run_klayout(
                 &self.tools.klayout,
-                self.pdk_root,
+                &self.places.runfiles,
+                &self.places.pdk_root,
                 &script,
                 &variables,
                 workdir,
             )
-            .map_err(|error| failed(format!("{words} failed: {error}")))?;
-            keys(&flat(&alone, "ledare_fill_run")?, &layers)
+            .map_err(|failure| tool_failure(failure, &words))?;
+            keys(&flat(&alone, "ledare_fill_run", &layers)?, &layers)
         } else {
             let quoted = |value: &str| eda::tcl_string(value).map_err(failed);
             let script = format!(
@@ -945,16 +1411,20 @@ impl Run<'_> {
                 quoted(&result.display().to_string())?,
             );
             let tech = self.tech.display().to_string();
-            eda::run_magic_with_tech(&self.tools.magic, self.pdk_root, &tech, &script, workdir)
-                .map_err(|error| failed(format!("{words} failed: {error}")))?;
+            eda::run_magic_with_tech(
+                &self.tools.magic,
+                &self.places.runfiles,
+                &self.places.pdk_root,
+                &tech,
+                &script,
+                workdir,
+            )
+            .map_err(|failure| tool_failure(failure, &words))?;
             // The style writes the fill alone.
             BTreeSet::new()
         };
         if !result.exists() {
-            return Err(failed(format!(
-                "{words} wrote nothing; see {}",
-                workdir.display()
-            )));
+            return Err(failed(format!("{words} wrote nothing; see {}", workdir.display())).into());
         }
         let written = std::fs::read(&result)
             .map_err(|error| failed(format!("{}: {error}", result.display())))?;
@@ -963,16 +1433,14 @@ impl Run<'_> {
         if nanometre != 1e-9 {
             return Err(failed(format!(
                 "{words} wrote a GDS of {nanometre} m a unit, not 1 nm"
-            )));
+            ))
+            .into());
         }
         let tops: Vec<String> = filled.tops().iter().map(|s| s.name.clone()).collect();
         let [top] = &tops[..] else {
-            return Err(failed(format!(
-                "{words} wrote {} top cells, not one",
-                tops.len()
-            )));
+            return Err(failed(format!("{words} wrote {} top cells, not one", tops.len())).into());
         };
-        let found = keys(&flat(&filled, top)?, &layers);
+        let found = keys(&flat(&filled, top, &layers)?, &layers);
         Ok(found.difference(&before).cloned().collect())
     }
 }

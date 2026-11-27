@@ -901,19 +901,27 @@ Detailed into its MRs once Part A's step 7 is in. In order:
 
 10. **The fill,** which writes GDS, through `gds/`, and reads the block's
     exclusions, as the drawn GDS holds them. In two:
-    - **10a: the fill in Rust beside fill.py,** switched nowhere, in two. 10a-1:
-      ledare/layout/fill's crate `fill` and `:fill_program`, of fill_layout.py's
-      arguments: each block's plan, its marks, the Magic tech file's copy, the
-      bottom-up order, the PDKs' generators run by the tools' runners in Rust
-      beside eda.py (the crate `eda`; pdks_and_tools.md, "Tools get the runfiles
-      environment, ..."), what each wrote read back as gdstk read it, and the
-      library written by `gds/` as gdstk wrote it, a mirrored block refused.
-      fill_parity.bzl, an aspect, runs it beside each layout's fill action and
-      holds its GDS to fill.py's bytes. 10a-2: a mirrored block's images and the
-      rings that they would hide as regions of rectangles, the parity holding
-      all 217 layouts that draw to fill.py's bytes. One departure: a mirrored
-      block's shape on a boundary layer that isn't rectilinear is refused, where
-      gdstk offset it, which none of the 217 has.
+    - **10a: the fill in Rust beside fill.py,** switched nowhere, in three.
+      10a-1: ledare/layout/fill's crate `fill` and `:fill_program`, of
+      fill_layout.py's arguments: each block's plan, its marks, the Magic tech
+      file's copy, the bottom-up order, the PDKs' generators run by the tools'
+      runners in Rust beside eda.py (the crate `eda`; pdks_and_tools.md, "Tools
+      get the runfiles environment, ..."), what each wrote read back as gdstk
+      read it, and the library written by `gds/` as gdstk wrote it, a mirrored
+      block refused. fill_parity.bzl, an aspect, runs it beside each layout's
+      fill action and holds its GDS to fill.py's bytes. 10a-1b, its review's
+      fixes: Python's answer where it gave another, the drawn GDS written as
+      gdstk read and wrote it, a cell's box of its labels too, an array's of its
+      corners, the cells ordered in one walk, the tools' runfiles and errors
+      Python's; and a refusal in its own words where no layout reaches what the
+      fill doesn't read as fill.py did: a drawn GDS of another unit than 1 nm,
+      with a path or an array that gdstk wrote otherwise, a polygon that gdstk
+      dropped or cut, a placement magnified, a fractional pitch, a cell that
+      places itself. 10a-2: a mirrored block's images and the rings that they
+      would hide as regions of rectangles, the parity holding all 217 layouts
+      that draw to fill.py's bytes. One departure: a mirrored block's shape on a
+      boundary layer that isn't rectilinear is refused, where gdstk offset it,
+      which none of the 217 has.
     - **10b: the switch.** The layout's fill action, the sweep, which runs it as
       a process, and the known failure's test run the program; fill.py,
       fill_layout.py and eda.py's runners of the fill are deleted. Gate: every

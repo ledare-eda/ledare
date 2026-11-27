@@ -71,8 +71,14 @@ rust_binary(
         "//ledare/layout:eda_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
+)
+
+# The program's arguments, each read as the system gave it.
+rust_test(
+    name = "fill_program_test",
+    size = "small",
+    crate = ":fill_program",
 )
 
 # What a block's own fill is called in its GDS, which extraction reads

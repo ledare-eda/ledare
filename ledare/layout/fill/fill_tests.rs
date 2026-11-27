@@ -57,6 +57,11 @@ fn structure(name: &str, elements: Vec<Element>) -> Structure {
     }
 }
 
+/// The layer 1/0, which the tests' squares are on.
+fn ones() -> BTreeSet<(u16, u16)> {
+    BTreeSet::from([(1, 0)])
+}
+
 /// A library of `structures` at 1 nm, as Ledare writes one.
 fn library(structures: Vec<Structure>) -> Library {
     Library {
@@ -190,10 +195,16 @@ fn blocks_are_filled_deepest_first_then_by_name() {
         structure("D", vec![square(1, 0, 0, 0, 1, 1)]),
     ]);
     let blocks: BTreeSet<&str> = ["B", "C", "D"].into_iter().collect();
-    assert_eq!(bottom_up(&library, "A", &blocks), ["C", "D", "B", "A"]);
+    assert_eq!(
+        bottom_up(&library, "A", &blocks, "a.gds").unwrap(),
+        ["C", "D", "B", "A"]
+    );
     // A cell that isn't a block is none of the order, though it is placed.
     let only: BTreeSet<&str> = ["B"].into_iter().collect();
-    assert_eq!(bottom_up(&library, "A", &only), ["B", "A"]);
+    assert_eq!(
+        bottom_up(&library, "A", &only, "a.gds").unwrap(),
+        ["B", "A"]
+    );
 }
 
 #[test]
@@ -216,7 +227,7 @@ fn placements_turn_reflect_and_repeat_as_gds_means_them() {
         structure("A", vec![placed("C", 10, 20, Some(turned)), arrayed]),
         structure("C", vec![square(1, 0, 0, 0, 2, 1)]),
     ]);
-    let mut found: Vec<Vec<(i64, i64)>> = flat(&drawn, "A")
+    let mut found: Vec<Vec<(i64, i64)>> = flat(&drawn, "A", &ones())
         .unwrap()
         .into_iter()
         .map(|(_, _, points)| canonical(&points))
@@ -249,7 +260,8 @@ fn a_placement_magnified_or_turned_off_the_quarters_is_refused() {
         structure("A", vec![placed("C", 0, 0, Some(magnified))]),
         structure("C", vec![square(1, 0, 0, 0, 2, 1)]),
     ]);
-    assert!(flat(&library, "A").is_err());
+    assert!(flat(&library, "A", &ones()).is_err());
+    assert!(bounding_box(&library, "A").is_err());
 }
 
 /// The circuit of `cells`' top, `t`, with a symmetric pair where `pair`.
@@ -441,6 +453,7 @@ fn a_fill_holds_the_generators_squares_and_the_marks_after_the_drawn_cells() {
     let places = Places {
         workdir: at.join("work"),
         pdk_root: at.clone(),
+        runfiles: Vec::new(),
     };
     let bytes = fill(
         &drawn.write().unwrap(),
@@ -547,14 +560,15 @@ fn a_pdk_without_a_generator_and_a_layout_of_two_tops_are_refused() {
     let places = Places {
         workdir: at.join("work"),
         pdk_root: at.clone(),
+        runfiles: Vec::new(),
     };
     let drawn = library(vec![structure("a", vec![]), structure("b", vec![])]);
     let bytes = drawn.write().unwrap();
     assert_eq!(
         fill(&bytes, "x.gds", &pdk, &tools, &BTreeMap::new(), &places),
-        Err(FillError(
+        Err(Failure::Fill(FillError(
             "none's descriptor names no fill generator".to_string()
-        ))
+        )))
     );
     let with_fill = Pdk {
         verification: pdk_rust_proto::ledare::Verification {
@@ -573,7 +587,9 @@ fn a_pdk_without_a_generator_and_a_layout_of_two_tops_are_refused() {
             &BTreeMap::new(),
             &places
         ),
-        Err(FillError("x.gds must have one top cell".to_string()))
+        Err(Failure::Fill(FillError(
+            "x.gds must have one top cell".to_string()
+        )))
     );
 }
 
@@ -607,6 +623,7 @@ fn a_mirrored_block_waits_for_its_port() {
     let places = Places {
         workdir: at.join("work"),
         pdk_root: at.clone(),
+        runfiles: Vec::new(),
     };
     assert_eq!(
         fill(
@@ -617,10 +634,434 @@ fn a_mirrored_block_waits_for_its_port() {
             &planned,
             &places
         ),
-        Err(FillError(
+        Err(Failure::Fill(FillError(
             "t's fill is mirrored, which fill.py fills and this doesn't yet \
              (proposals/layout_in_rust.md, step 10a-2)"
                 .to_string()
+        )))
+    );
+}
+
+/// `drawn`, its top `t` alone a block, filled on a PDK of the tests' fill
+/// (`spec`), its marks a kept one and a stripped one, by a fake KLayout
+/// that writes `generated` (`fake_klayout`), or by `klayout` where given,
+/// in a new directory `name`.
+fn filled_by(
+    name: &str,
+    drawn: &[u8],
+    generated: &Library,
+    klayout: Option<PathBuf>,
+    edge_nm: i64,
+) -> Result<Vec<u8>, Failure> {
+    let at = directory(name);
+    let filled_gds = at.join("generated.gds");
+    std::fs::write(&filled_gds, generated.write().unwrap()).unwrap();
+    let tool = klayout.unwrap_or_else(|| fake_klayout(&at, &filled_gds));
+    let mut fill_spec = spec(vec![
+        mark("Metal1_BLK", 34, &["m1"], false),
+        mark("COMP_BLK", 22, &[], true),
+    ]);
+    fill_spec.layers[0].edge_nm = edge_nm;
+    let pdk = Pdk {
+        name: "gf180mcuD".to_string(),
+        verification: pdk_rust_proto::ledare::Verification {
+            fill: fill_spec.into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let planned = BTreeMap::from([("t".to_string(), Plan::default())]);
+    let tools = Tools {
+        klayout: tool,
+        magic: PathBuf::from("/no/magic"),
+    };
+    let places = Places {
+        workdir: at.join("work"),
+        pdk_root: at.clone(),
+        runfiles: Vec::new(),
+    };
+    fill(drawn, "t.gds", &pdk, &tools, &planned, &places)
+}
+
+/// What a generator writes of nothing: its runner, empty.
+fn nothing() -> Library {
+    library(vec![structure("ledare_fill_run", vec![])])
+}
+
+fn label(x: i32, y: i32) -> Element {
+    element(ElementKind::Text(Text {
+        layer: 255,
+        text_type: 255,
+        presentation: Some(0),
+        path_type: None,
+        width: None,
+        transform: None,
+        position: Point { x, y },
+        string: "only".to_string(),
+    }))
+}
+
+/// The boundaries of the structure `name` of the GDS `bytes`.
+fn boundaries(bytes: &[u8], name: &str) -> Vec<(u16, u16, Vec<Point>)> {
+    let written = gds::read(bytes).unwrap();
+    (written
+        .structures
+        .iter()
+        .find(|s| s.name == name)
+        .unwrap()
+        .elements
+        .iter())
+    .filter_map(|e| match &e.kind {
+        ElementKind::Boundary(b) => Some((b.layer, b.datatype, b.points.clone())),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn a_cells_box_takes_its_labels_as_gdstks_does() {
+    // A label alone, and one beyond the cell's shapes, of a placed cell.
+    let alone = library(vec![structure("t", vec![label(15_000, 20_000)])]);
+    assert_eq!(
+        bounding_box(&alone, "t").unwrap(),
+        Some((15_000, 20_000, 15_000, 20_000))
+    );
+    let turned = gds::Transform {
+        flags: 0,
+        magnification: None,
+        angle: Some(gds::Real::from_f64(90.0).unwrap()),
+    };
+    let placing = library(vec![
+        structure("c", vec![square(1, 0, 0, 0, 10, 10), label(30, 5)]),
+        structure("t", vec![placed("c", 100, 0, Some(turned))]),
+    ]);
+    // (x, y) turned to (-y, x), at (100, 0).
+    assert_eq!(bounding_box(&placing, "t").unwrap(), Some((90, 0, 100, 30)));
+    // A top of a label alone is filled, and marked at its point, as
+    // fill.py marked it.
+    let bytes = filled_by("label", &alone.write().unwrap(), &nothing(), None, 100).unwrap();
+    let point = |x, y| Point { x, y };
+    let at_point = vec![point(15_000, 20_000); 5];
+    assert_eq!(
+        boundaries(&bytes, "t_fill"),
+        [(34, 5, at_point.clone()), (22, 5, at_point)]
+    );
+}
+
+#[test]
+fn an_arrays_box_is_its_corners_not_its_placements() {
+    // A billion placements, bounded as their corners bound them.
+    let mut arrayed = placed("c", 0, 0, None);
+    if let ElementKind::Reference(r) = &mut arrayed.kind {
+        r.array = Some(gds::Array {
+            columns: i16::MAX,
+            rows: i16::MAX,
+            columns_end: Point {
+                x: 20 * i32::from(i16::MAX),
+                y: 0,
+            },
+            rows_end: Point {
+                x: 0,
+                y: 30 * i32::from(i16::MAX),
+            },
+        });
+    }
+    let drawn = library(vec![
+        structure("c", vec![square(1, 0, 0, 0, 15, 15)]),
+        structure("t", vec![arrayed]),
+    ]);
+    let last = |pitch: i64| pitch * (i64::from(i16::MAX) - 1) + 15;
+    assert_eq!(
+        bounding_box(&drawn, "t").unwrap(),
+        Some((0, 0, last(20), last(30)))
+    );
+}
+
+#[test]
+fn a_drawn_gds_of_another_unit_than_1_nm_is_refused() {
+    let mut drawn = library(vec![structure("t", vec![square(1, 0, 0, 0, 10, 10)])]);
+    drawn.units = gds::Units {
+        user_units_per_database_unit: gds::Real::from_f64(2e-3).unwrap(),
+        metres_per_database_unit: gds::Real::from_f64(2e-9).unwrap(),
+    };
+    assert_eq!(
+        filled_by("units", &drawn.write().unwrap(), &nothing(), None, 100),
+        Err(Failure::Fill(FillError(
+            "t.gds is of 0.000000002 m a unit, where the fill reads a GDS of 1 nm, as Ledare \
+             writes one"
+                .to_string()
+        )))
+    );
+}
+
+#[test]
+fn the_drawn_gds_is_written_as_gdstk_wrote_it() {
+    let mut drawn = library(vec![structure("t", vec![])]);
+    drawn.version = 5;
+    drawn.options = vec![gds::Record {
+        record_type: 0x22,
+        data_type: 2,
+        payload: vec![0, 3],
+    }];
+    let property = |attribute: i16, value: &str| gds::Property {
+        attribute,
+        value: value.to_string(),
+    };
+    let mut flagged = square(1, 0, 0, 0, 10, 10);
+    flagged.flags = Some(2);
+    flagged.plex = Some(7);
+    flagged.properties = vec![property(1, "a"), property(2, "b"), property(1, "c")];
+    let open = element(ElementKind::Boundary(Boundary {
+        layer: 1,
+        datatype: 0,
+        points: [(0, 0), (5, 0), (5, 5)]
+            .into_iter()
+            .map(|(x, y)| Point { x, y })
+            .collect(),
+    }));
+    let boxed = element(ElementKind::Box(gds::BoxElement {
+        layer: 2,
+        box_type: 3,
+        points: [(0, 0), (4, 0), (4, 4), (0, 4), (0, 0)]
+            .into_iter()
+            .map(|(x, y)| Point { x, y })
+            .collect(),
+    }));
+    let node = element(ElementKind::Node(gds::Node {
+        layer: 4,
+        node_type: 0,
+        points: vec![Point { x: 0, y: 0 }],
+    }));
+    let mut fonted = label(1, 2);
+    if let ElementKind::Text(text) = &mut fonted.kind {
+        text.presentation = Some(0x0025);
+        text.path_type = Some(1);
+        text.width = Some(10);
+        text.transform = Some(gds::Transform {
+            flags: gds::Transform::REFLECTED | gds::Transform::ABSOLUTE_ANGLE,
+            magnification: None,
+            angle: None,
+        });
+    }
+    drawn.structures[0].class = Some(1);
+    drawn.structures[0].elements =
+        vec![placed("c", 0, 0, None), fonted, flagged, node, open, boxed];
+    drawn.structures.insert(0, structure("c", vec![]));
+    let written = as_gdstk_wrote(drawn, "t.gds").unwrap();
+    assert_eq!((written.version, written.options.len()), (600, 0));
+    assert_eq!(written.units, units());
+    let t = &written.structures[1];
+    assert_eq!(t.class, None);
+    let closed = |p: &[(i32, i32)]| {
+        p.iter()
+            .chain(p.first())
+            .map(|&(x, y)| Point { x, y })
+            .collect::<Vec<_>>()
+    };
+    let mut kept = square(1, 0, 0, 0, 10, 10);
+    kept.properties = vec![property(2, "b"), property(1, "c")];
+    let mut text = label(1, 2);
+    if let ElementKind::Text(held) = &mut text.kind {
+        held.presentation = Some(0x0005);
+        held.transform = Some(gds::Transform {
+            flags: gds::Transform::REFLECTED,
+            magnification: None,
+            angle: None,
+        });
+    }
+    // Its polygons, then its labels, then its references.
+    assert_eq!(
+        t.elements,
+        [
+            kept,
+            element(ElementKind::Boundary(Boundary {
+                layer: 1,
+                datatype: 0,
+                points: closed(&[(0, 0), (5, 0), (5, 5)]),
+            })),
+            element(ElementKind::Boundary(Boundary {
+                layer: 2,
+                datatype: 3,
+                points: closed(&[(0, 0), (4, 0), (4, 4), (0, 4)]),
+            })),
+            text,
+            placed("c", 0, 0, None),
+        ]
+    );
+}
+
+#[test]
+fn what_gdstk_wrote_otherwise_is_refused() {
+    let refused = |elements: Vec<Element>| {
+        as_gdstk_wrote(library(vec![structure("t", elements)]), "t.gds").map(|_| ())
+    };
+    let path = element(ElementKind::Path(gds::Path {
+        layer: 254,
+        datatype: 0,
+        path_type: None,
+        width: Some(500),
+        begin_extension: None,
+        end_extension: None,
+        points: vec![Point { x: 0, y: 0 }, Point { x: 10, y: 0 }],
+    }));
+    assert_eq!(
+        refused(vec![square(1, 0, 0, 0, 1, 1), path]),
+        Err(FillError(
+            "t holds a path, which the fill doesn't read".to_string()
         ))
+    );
+    let array = |origin: (i32, i32), columns_end: (i32, i32), rows_end: (i32, i32), angle| {
+        let mut arrayed = placed("c", origin.0, origin.1, None);
+        if let ElementKind::Reference(r) = &mut arrayed.kind {
+            r.transform = (angle != 0.0).then(|| gds::Transform {
+                flags: 0,
+                magnification: None,
+                angle: Some(gds::Real::from_f64(angle).unwrap()),
+            });
+            r.array = Some(gds::Array {
+                columns: 2,
+                rows: 2,
+                columns_end: Point {
+                    x: columns_end.0,
+                    y: columns_end.1,
+                },
+                rows_end: Point {
+                    x: rows_end.0,
+                    y: rows_end.1,
+                },
+            });
+        }
+        arrayed
+    };
+    // Along the axes, and turned with them: written as the file has them.
+    assert!(refused(vec![array((0, 0), (20, 0), (0, 20), 0.0)]).is_ok());
+    assert!(refused(vec![array((5, 5), (25, 5), (5, 25), 90.0)]).is_ok());
+    // A column end of y 0 and a row end of x 0 off the origin, which gdstk
+    // read along the axes; and vectors along neither axis, whose placements
+    // gdstk wrote each a reference.
+    for otherwise in [
+        array((5, 5), (25, 0), (0, 25), 0.0),
+        array((0, 0), (20, 20), (-20, 20), 0.0),
+    ] {
+        assert_eq!(
+            refused(vec![otherwise]),
+            Err(FillError(
+                "t places c in an array of 2 by 2, which gdstk wrote otherwise, and the fill \
+                 doesn't"
+                    .to_string()
+            ))
+        );
+    }
+    let polygon = |count: i32| {
+        element(ElementKind::Boundary(Boundary {
+            layer: 1,
+            datatype: 0,
+            points: (0..count).map(|k| Point { x: k, y: k % 2 }).collect(),
+        }))
+    };
+    for (count, vertices) in [(2, 2), (200, 200)] {
+        assert_eq!(
+            refused(vec![polygon(count)]),
+            Err(FillError(format!(
+                "t holds a polygon on 1/0 of {vertices} vertices, where gdstk writes one of 3 to \
+                 199"
+            )))
+        );
+    }
+    assert!(refused(vec![polygon(199)]).is_ok());
+}
+
+#[test]
+fn a_generated_polygon_that_gdstk_cut_is_refused() {
+    let drawn = library(vec![structure("t", vec![square(34, 0, 0, 0, 3000, 2000)])]);
+    let many: Vec<(i32, i32)> = (0..198)
+        .map(|k| (500 + k, 500))
+        .chain([(697, 700), (500, 700)])
+        .collect();
+    let generated = library(vec![structure(
+        "ledare_fill_run",
+        vec![element(ElementKind::Boundary(Boundary {
+            layer: 34,
+            datatype: 4,
+            points: many
+                .iter()
+                .chain(many.first())
+                .map(|&(x, y)| Point { x, y })
+                .collect(),
+        }))],
+    )]);
+    assert_eq!(
+        filled_by("cut", &drawn.write().unwrap(), &generated, None, 100),
+        Err(Failure::Fill(FillError(
+            "a polygon on 34/4 of 200 vertices, more than the 199 that gdstk writes as one, \
+             which the fill doesn't cut"
+                .to_string()
+        )))
+    );
+}
+
+#[test]
+fn a_cell_that_places_itself_is_refused() {
+    let looped = library(vec![
+        structure(
+            "t",
+            vec![square(1, 0, 0, 0, 1, 1), placed("loop", 0, 0, None)],
+        ),
+        structure("loop", vec![placed("loop", 0, 0, None)]),
+    ]);
+    let refusal = FillError("t.gds has a cell that places itself: loop".to_string());
+    assert_eq!(
+        bottom_up(&looped, "t", &BTreeSet::from(["loop"]), "t.gds"),
+        Err(refusal.clone())
+    );
+    assert_eq!(
+        bounding_box(&looped, "t"),
+        Err(FillError(
+            "t has a cell that places itself: loop".to_string()
+        ))
+    );
+    assert!(flat(&looped, "t", &ones()).is_err());
+    assert_eq!(
+        filled_by("loop", &looped.write().unwrap(), &nothing(), None, 100),
+        Err(Failure::Fill(refusal))
+    );
+}
+
+#[test]
+fn an_edge_past_64_bits_is_refused() {
+    let drawn = library(vec![structure(
+        "t",
+        vec![square(1, 0, 1000, 1000, 16_000, 16_000)],
+    )]);
+    assert_eq!(
+        filled_by("edge", &drawn.write().unwrap(), &nothing(), None, i64::MAX),
+        Err(Failure::Fill(FillError(
+            "gf180mcuD's fill layer m1 has an edge of 9223372036854775807 nm, which takes t's \
+             box past 64 bits"
+                .to_string()
+        )))
+    );
+}
+
+#[test]
+fn a_generator_that_cant_be_started_is_what_python_raised() {
+    let drawn = library(vec![structure("t", vec![square(1, 0, 0, 0, 10, 10)])]);
+    let missing = directory("unstarted").join("klayout");
+    assert_eq!(
+        filled_by(
+            "unstarted",
+            &drawn.write().unwrap(),
+            &nothing(),
+            Some(missing.clone()),
+            100
+        ),
+        Err(Failure::Raised(eda::Raised {
+            class: "FileNotFoundError",
+            words: format!(
+                "[Errno 2] No such file or directory: '{}'",
+                missing.display()
+            ),
+        }))
     );
 }
