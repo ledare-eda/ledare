@@ -6,12 +6,9 @@ never draw it: the copy's descriptor is the variant's (`variant_files`),
 which Stick's programs read, and its `Pdk` the layout's, whose rows hold
 the distance. So the dummies' `two` is refused at 500 nm, which its row's
 far end doesn't meet, and draws at the tests' own 15 um on sky130A, as at
-the descriptor's figure, which its one row meets either way. By the
-Python's drawing step, by name (`drawn_by_python`), as its comparison reads
-`Fixture.drawn`, the Python's drawing that derived_gaps.py patches, and its
-refusal is the rows' placement in the process, which a drawer runs alike,
-until "The tests of the Python drawing's own state"
-(proposals/layout_in_rust.md) moves it."""
+the descriptor's figure, which its one row meets either way. Each by the
+drawing program, as the build's actions draw (`Fixture.drawn`), its refusal
+the rows' placement in the process, which the drawer runs before it."""
 
 from __future__ import annotations
 
@@ -33,7 +30,7 @@ class TapDistanceTest(unittest.TestCase):
         with self.assertRaisesRegex(
             diagram.DiagramError, r"tap rows that reach it.*sky130A allows 0.5 um"
         ) as refused:
-            two.layout().drawn_by_python(two.parameters, near)
+            two.layout().drawn(two.parameters, near)
         self.assertEqual(refused.exception.stage, "placement")
         at = dataclasses.replace(two, at_fixture_tap_distance=True)
         self.assertIs(at.pdk("sky130A"), fixture_pdk("sky130A"))

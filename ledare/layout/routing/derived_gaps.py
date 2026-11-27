@@ -43,7 +43,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from itertools import accumulate
-from typing import Any
+from typing import Any, Protocol
 from unittest import mock
 
 from ledare.layout import cell_pb2
@@ -261,12 +261,22 @@ def discovered(*also: tuple[object, str]) -> Iterator[list[tuple[str, object]]]:
     said: list[tuple[str, object]] = []
     with lowerings(*also) as drawn:
         yield said
+    said.extend(discovery_of(drawn))
+
+
+def discovery_of(drawn: Sequence[Drawn | DrawnGraph]) -> list[tuple[str, object]]:
+    """What ``drawn``'s lowerings found in their discovery problems, as
+    `discovered` lists it: the drawing program's lowering's (a drawer's
+    `DrawnLayout.lowered`), or the Python's (`lowerings`) until its tests
+    move."""
+    said: list[tuple[str, object]] = []
     for lowering in drawn:
         for f in lowering.discovery.passes:
             if f.clusters is not None:
                 said.append(("arrays", f.clusters))
             if f.candidates is not None:
                 said.append(("orders", f.candidates))
+    return said
 
 
 def candidates_found(said: Sequence[tuple[str, object]]) -> int:
@@ -468,6 +478,20 @@ class Compared:
     unlike: str
 
 
+class ProgramDrawing(Protocol):
+    """What `Drawing.of_program` reads of a drawer's `DrawnLayout`
+    (stick/diagram.py), which this package's layer may not name."""
+
+    @property
+    def library(self) -> cell_pb2.Library: ...
+
+    @property
+    def native_rows(self) -> NativeRows: ...
+
+    @property
+    def lowered(self) -> Drawn: ...
+
+
 @dataclass(frozen=True)
 class Drawing:
     """A drawing as `compared` reads it: its cells' Library, as the build
@@ -479,6 +503,13 @@ class Drawing:
     library: cell_pb2.Library
     native: NativeRows
     lowered_choices: tuple[Choices, ...]
+
+    @staticmethod
+    def of_program(drawn: ProgramDrawing) -> Drawing:
+        """``drawn``'s, a drawer's `DrawnLayout`, read back from what the
+        drawing program wrote: its block's own lowering's choices, as it
+        draws no subcells that a test compares."""
+        return Drawing(drawn.library, drawn.native_rows, (drawn.lowered.choices,))
 
     @staticmethod
     def of_layout(layout: Layout, pdk: str) -> Drawing:

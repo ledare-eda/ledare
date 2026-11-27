@@ -252,12 +252,6 @@ def _edited(
     return diagram_edits.drawn_with_test_edits(drawer, params, pdk, edits)
 
 
-def _drawing(drawn: diagram.DrawnLayout) -> Drawing:
-    """``drawn`` as `compared` reads it: its cells, the rows that it drew
-    on and what its lowering chose."""
-    return Drawing(drawn.library, drawn.native_rows, (drawn.lowered.choices,))
-
-
 def _drawer(target: Target) -> Drawer:
     """What draws ``target``: its diagram or its procedural layout, drawn in
     the test's process as a tool draws it, by the drawing program. No
@@ -346,7 +340,9 @@ class DerivedGapsTest(unittest.TestCase):
             return pinned_declarations(declared, derived_gaps)
 
         pinned = _edited(drawer, params, pdk, TestEdits(declarations=pinned_rows))
-        result = compared(_drawing(derived), _drawing(pinned), pdk.name)
+        result = compared(
+            Drawing.of_program(derived), Drawing.of_program(pinned), pdk.name
+        )
         # The gaps as stated stand where the derived ones did.
         self.assertEqual(result.stated_gaps, replace(derived_gaps, free=False))
         self.assertTrue(result.same_orders, "the solve took other orders")
@@ -382,7 +378,9 @@ class DerivedGapsTest(unittest.TestCase):
             pdk,
             TestEdits(declarations=pinned_rows, statements=pins.statements),
         )
-        result = compared(_drawing(derived), _drawing(fixed), pdk.name)
+        result = compared(
+            Drawing.of_program(derived), Drawing.of_program(fixed), pdk.name
+        )
         self.assertTrue(
             result.same_cells,
             f"{target.name} draws other cells with its gaps and its vias' cuts "
@@ -395,7 +393,9 @@ class DerivedGapsTest(unittest.TestCase):
         # the lowering, as a block that pins its rooms does: the same cell,
         # by the same orders.
         alone = _edited(drawer, params, pdk, TestEdits(statements=pins.rooms))
-        result = compared(_drawing(derived), _drawing(alone), pdk.name)
+        result = compared(
+            Drawing.of_program(derived), Drawing.of_program(alone), pdk.name
+        )
         self.assertTrue(
             result.same_cells,
             f"{target.name} draws other cells with its vias' cuts alone stated "

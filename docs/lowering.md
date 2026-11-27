@@ -1542,7 +1542,9 @@ each, whole, into `<dir>`, a new directory outside the source tree. It records
 each request where the caller's side hands it to the program
 (routing/lowered.py's `result_of`). It draws no block: no block's layout of
 Python's lowers since the last picture's port, and a block's lowerings are its
-layout actions'.
+layout actions'. Nor does it record a case that a test draws by the drawing
+program, as the cases' tests do: the drawing program runs `lower` as its own
+process.
 
 ## Blocks that show it
 

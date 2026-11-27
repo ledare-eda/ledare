@@ -540,12 +540,19 @@ rust_binary(
 # that no library or binary there, a directory that the layering doesn't
 # list, can take it, as the build refuses a target that isn't test-only one
 # that is (Sol's review of !1415; ledare/tests/script_layout_test's
-# draws_untested_test holds it).
+# draws_untested_test holds it); and for the stick cases' tests, which run
+# it as a process on the cases, as data, linking nothing of draw/'s, which
+# stick/cases' draw_dependency_test holds: no target there but a test
+# depends on it, nor on any other target of draw/, through any attribute
+# (proposals/layout_in_rust.md, "Its rules", 4).
 filegroup(
     name = "draw_for_tests",
     testonly = True,
     srcs = [":draw"],
-    visibility = ["//ledare/tests:__subpackages__"],
+    visibility = [
+        "//ledare/layout/stick/cases:__pkg__",
+        "//ledare/tests:__subpackages__",
+    ],
 )
 
 # The drawers in a test's process, a diagram's and a script's, drawing by

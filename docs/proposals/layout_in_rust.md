@@ -366,7 +366,11 @@ GDS view, the `.lyp`'s reader and the render, beside Ledare's other views
    the code.
 4. **Test data is `testdata/`,** in the package that reads it. Fixture code that
    several packages share is that package's `testing/`. `stick/cases`, a package
-   of tests, and the fixture packages under `ledare/tests` stay.
+   of tests, and the fixture packages under `ledare/tests` stay. stick/cases'
+   tests may run the drawing program as a process, a test-only data dependency
+   (`draw_for_tests`), but nothing of it depends on any other target of draw/,
+   through any attribute, a link or a build's tool, but through the core
+   extension (step 7c-1's text), which its `draw_dependency_test` holds.
 5. **A crate stays one file with its tests beside it,** as today. Only the
    directories change.
 
@@ -1987,20 +1991,28 @@ is an MR of its own, at the point that it names.
   go:
 
   - **derived_gaps.py and the tests that patch `Layout.finish`**:
-    derived_gaps.py patches `Layout.place_rows`, `place_frames` and `state` and
-    reads `Layout.lowered_choices`, for the stick cases' tests and
-    fixture_goldens' `Fixture.drawn`; framework_tests' derived_gaps_test and
+    derived_gaps.py patched `Layout.place_rows`, `place_frames` and `state` and
+    read `Layout.lowered_choices`; framework_tests' derived_gaps_test and
     decided_points_test read the program's data, done: their layouts drawn by
     the program, the derived gaps pinned in the rows' declarations and the
     choices stated before the `Expanded`'s statements by the drawers' steps with
     a test's edits between them (stick/ and procedural/'s edited_steps,
     testonly), and the lowering read from `--drawn`, all 41 layouts' four
-    drawings the cells that the Python drew; the stick tests of current_dac,
-    mirror_bank, miller_ota, ota, ota_low_offset and resistor_preamp patch
-    `Layout.finish`, add metal to the drawn cell and finish it again;
-    drawn_choices_test reads `Layout.lowered_choices`, and script_layout_test's
-    SplitGroupTest the `Layout`'s recognised MOSFETs. Each becomes a fixture of
-    the program's data, or a Rust test in the crate that holds its check;
+    drawings the cells that the Python drew; and so do the stick cases' tests,
+    done: fixture_goldens' `Fixture.drawn` draws by the program, which
+    stick/cases' tests take as a test-only data dependency ("Its rules", 4), and
+    its derived_gaps_test, choices_alone_test, distances_met_test (its distances
+    added to the `Expanded`'s graph) and tap_distance_test read its data, as the
+    check tests' cells and the families' goldens do; shapes_before_test, which
+    patches the snapshot that the lowering reads and its first request, stays on
+    the Python's (`Fixture.drawn_by_python`) until it becomes a test of the
+    lowering's crate, on its requests, and room_test until the conflicts' rooms
+    below; the stick tests of current_dac, mirror_bank, miller_ota, ota,
+    ota_low_offset and resistor_preamp patch `Layout.finish`, add metal to the
+    drawn cell and finish it again; drawn_choices_test reads
+    `Layout.lowered_choices`, and script_layout_test's SplitGroupTest the
+    `Layout`'s recognised MOSFETs. Each becomes a fixture of the program's data,
+    or a Rust test in the crate that holds its check;
   - **the inspection** (routing/inspection.py's `inspect`, the double tail's
     inspection and its procedural test), done: it reads the lowering's `Drawn`
     and the rows' message that the program writes (`DrawnLayout.lowered`,
@@ -2027,17 +2039,19 @@ is an MR of its own, at the point that it names.
   - **The lowering's and the cases' tests on the Python `Layout`**, which 7c-2b
     left as they are:
     - **The files:** stick/expansion's cells_drawn, strap_span_drawn,
-      strap_wide_drawn, meets, subcells_rows and lowered; stick/cases' widths,
-      room and tap_distance; and diagram_test's cases of the drawing's
-      transaction, of a subcell's own drawing and of its request.
+      strap_wide_drawn, meets, subcells_rows and lowered; stick/cases' widths
+      and room, and its check tests' renaming cases, ten families' (the frames'
+      reversed names among them), which lower a case again with its objects'
+      names reversed (`Fixture.renaming`, routing/renaming.py's `fingerprints`);
+      and diagram_test's cases of the drawing's transaction, of a subcell's own
+      drawing and of its request.
     - **What each reads that only the Python holds:** a ConstraintError's `room`
       and the lowered graph (room, widths); placing the rows again, snapshots
       and requests (meets, subcells_rows, diagram_test's subcells' cases); the
       transaction (cells_drawn, diagram_test's); `lowered.routed`
-      (strap_span_drawn, strap_wide_drawn); `Fixture.drawn`, which
-      derived_gaps.py patches (tap_distance); and lowered.py itself
-      (lowered_test, which lowers through it, and so moves no earlier than step
-      17, which deletes it).
+      (strap_span_drawn, strap_wide_drawn); and lowered.py itself (lowered_test
+      and the renaming cases, which lower through it, on rows that the Python
+      places again, and so move no earlier than step 17, which deletes it).
     - **Where each goes:** a Rust test in the crate that holds its check, the
       lowering's application, the rows' placement or `finish`, or a fixture of
       the program's data.

@@ -19,34 +19,43 @@ at its own point, but for the cases that `LEVELS_UNLIKE` lists, which it
 holds to the list both ways, and draws each node at that pass's point,
 with no exception.
 
-It imports derived_gaps.py from ledare/layout/routing. Its arguments give the
-diagrams and Stick's programs (fixture_goldens.configured).
+Each case is drawn by the drawing program (`Fixture.drawn`), and drawn
+again with its rows' gaps pinned in their declarations or its choices
+stated before its `Expanded`'s statements, by the same steps with the
+program's data edited between them (`Fixture.edited`); what its lowering
+drew and found is read from what the program wrote (`--drawn`,
+`DrawnLayout.lowered`). It imports derived_gaps.py from
+ledare/layout/routing. Its arguments give the diagrams, Stick's programs
+and the drawing program (fixture_goldens.configured).
 """
 
 from __future__ import annotations
 
 import sys
 import unittest
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 
-from ledare.layout.layout import Layout
 from ledare.layout.routing.derived_gaps import (
+    Drawing,
+    Gaps,
     candidates_found,
     chosen,
     compared,
-    discovered,
+    discovery_of,
     levels_unlike,
-    lowerings,
     orders_taken,
+    pinned_declarations,
     pinned_gaps,
     points_decided,
     points_unlike,
-    stated,
     vias_held,
     ways_taken,
 )
+from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
+from ledare.layout.stick.edited_steps import TestEdits
 from tools.python import sharded_unittest
 
 
@@ -62,7 +71,9 @@ class DerivedGapsTest(unittest.TestCase):
     # And its PDK, where it draws on one alone; every one of the case's
     # where None.
     pdk: str | None = None
-    baselines: dict[tuple[str, str], tuple[Layout, list[tuple[str, object]]]]
+    baselines: dict[
+        tuple[str, str], tuple[diagram.DrawnLayout, list[tuple[str, object]]]
+    ]
     # Each baseline's drawings' levels that differ from their decide
     # passes' (`levels_unlike`), and how many of its lowerings' decide
     # passes solved.
@@ -73,15 +84,15 @@ class DerivedGapsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        # Only the unchanged baseline is shared. Draws under stated() must
-        # run afresh, even for the same fixture and PDK.
+        # Only the unchanged baseline is shared. Edited draws run afresh,
+        # even for the same fixture and PDK.
         cls.baselines = {}
         cls.levels = {}
         cls.points = {}
         for fixture, pdk in _drawn(cls.family, cls.case, cls.pdk):
-            with discovered() as found, lowerings() as drawn:
-                derived = fixture.drawn(pdk)
-            cls.baselines[fixture.name, pdk] = derived, found
+            derived = fixture.drawn(pdk)
+            drawn = (derived.lowered,)
+            cls.baselines[fixture.name, pdk] = derived, discovery_of(drawn)
             cls.levels[fixture.name, pdk] = (
                 levels_unlike(drawn),
                 sum(d.decided is not None for d in drawn),
@@ -146,32 +157,37 @@ class DerivedGapsTest(unittest.TestCase):
                 continue
             checked += 1
             with self.subTest(fixture=fixture.name, pdk=pdk):
-                pins = chosen(derived.lowered_choices)
+                pins = chosen((derived.lowered.choices,))
                 gaps = pinned_gaps(pins, native)
-                with stated(gaps) as changed, discovered() as found_pinned:
-                    pinned = fixture.drawn(pdk)
-                self.assertEqual(len(changed), 1, changed)
-                result = compared(derived, pinned, pdk)
+                pinned = fixture.edited(pdk, TestEdits(declarations=_pinning(gaps)))
+                result = compared(
+                    Drawing.of_program(derived), Drawing.of_program(pinned), pdk
+                )
                 self.assertEqual(result.stated_gaps, replace(gaps, free=False))
                 self.assertTrue(result.same_orders)
                 self.assertTrue(result.same_cells, f"at {gaps}: {result.unlike}")
                 # The discovery is the statements' to leave alone.
-                self.assertEqual(found_pinned, found)
+                self.assertEqual(discovery_of((pinned.lowered,)), found)
                 listed += candidates_found(found)
-                with stated(gaps, least=True), discovered() as found_least:
-                    fixture.drawn(pdk)
-                self.assertEqual(found_least, found)
-                with stated(gaps, pins.statements):
-                    fixed = fixture.drawn(pdk)
-                result = compared(derived, fixed, pdk)
+                least = fixture.edited(
+                    pdk, TestEdits(declarations=_pinning(gaps, least=True))
+                )
+                self.assertEqual(discovery_of((least.lowered,)), found)
+                fixed = fixture.edited(
+                    pdk,
+                    TestEdits(declarations=_pinning(gaps), statements=pins.statements),
+                )
+                result = compared(
+                    Drawing.of_program(derived), Drawing.of_program(fixed), pdk
+                )
                 self.assertTrue(result.same_orders)
                 self.assertTrue(
                     result.same_cells,
                     f"with the cuts stated too, at {gaps}: {result.unlike}",
                 )
                 self.assertEqual(
-                    ways_taken(fixed.lowered_choices),
-                    ways_taken(derived.lowered_choices),
+                    ways_taken((fixed.lowered.choices,)),
+                    ways_taken((derived.lowered.choices,)),
                 )
         # Each family has fixtures whose rows leave a gap to the lowering,
         # and what it compares of their discoveries is not empty, so that a
@@ -197,10 +213,11 @@ class DerivedGapsTest(unittest.TestCase):
                 derived, found = self.baselines[fixture.name, pdk]
                 native = derived.native_rows
                 assert native is not None
-                gaps = pinned_gaps(chosen(derived.lowered_choices), native)
-                with stated(gaps, least=True), discovered() as freed:
-                    fixture.drawn(pdk)
-                self.assertEqual(freed, found)
+                gaps = pinned_gaps(chosen((derived.lowered.choices,)), native)
+                freed = fixture.edited(
+                    pdk, TestEdits(declarations=_pinning(gaps, least=True))
+                )
+                self.assertEqual(discovery_of((freed.lowered,)), found)
                 held += vias_held(found)
         self.assertGreater(held, 0)
 
@@ -215,22 +232,33 @@ class DerivedGapsTest(unittest.TestCase):
         # the statements, ...").
         for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             derived, _ = self.baselines[fixture.name, pdk]
-            native = derived.native_rows
-            pins = chosen(derived.lowered_choices)
-            if native is None or not pins.rooms:
+            pins = chosen((derived.lowered.choices,))
+            if not pins.rooms:
                 continue
             with self.subTest(fixture=fixture.name, pdk=pdk):
-                gaps = pinned_gaps(pins, native)
-                with stated(gaps, pins.rooms, pin=False):
-                    alone = fixture.drawn(pdk)
-                result = compared(derived, alone, pdk)
+                alone = fixture.edited(pdk, TestEdits(statements=pins.rooms))
+                result = compared(
+                    Drawing.of_program(derived), Drawing.of_program(alone), pdk
+                )
                 self.assertTrue(
                     result.same_cells, f"with the cuts stated: {result.unlike}"
                 )
                 self.assertEqual(
-                    orders_taken(alone.lowered_choices),
-                    orders_taken(derived.lowered_choices),
+                    orders_taken((alone.lowered.choices,)),
+                    orders_taken((derived.lowered.choices,)),
                 )
+
+
+def _pinning(
+    gaps: Gaps, *, least: bool = False
+) -> Callable[[Declarations], Declarations]:
+    """The edit of a case's rows' declarations that pins ``gaps`` in them,
+    or with ``least`` states each at least its value (`pinned_declarations`)."""
+
+    def pinned(declared: Declarations) -> Declarations:
+        return pinned_declarations(declared, gaps, least=least)
+
+    return pinned
 
 
 def _drawn(

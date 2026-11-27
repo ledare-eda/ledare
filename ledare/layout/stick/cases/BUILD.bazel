@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load(":draw_dependency.bzl", "draw_dependency_tests")
 
 # Ledare's cases on Stick: the pictures' fixture families as stick diagrams,
 # drawn in a test's process as a tool draws a block's diagram
@@ -53,7 +54,11 @@ filegroup(
 # What a test that draws a case is given, by its arguments, as
 # //framework_tests:derived_gaps_test is given a block's diagram: each
 # diagram, the cases' descriptor set and Stick's programs, the front end's
-# check among them, each by its rlocation path (fixture_goldens.configured).
+# check among them, and the drawing program, by which a case is drawn as the
+# build's actions draw (`Fixture.drawn`), each by its rlocation path
+# (fixture_goldens.configured). The drawing program is a test-only data
+# dependency, run as a process, which links nothing of draw/'s
+# (draw_dependency_tests, last).
 _STICK_ARGS = [
     "--diagram=$(rlocationpath %s)" % f
     for f in glob(["*.stk"])
@@ -63,15 +68,21 @@ _STICK_ARGS = [
     "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
     "--stick-check=$(rlocationpath //ledare/layout/stick/frontend:stick_check)",
     "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
 ]
 
-_STICK_DATA = glob(["*.stk"]) + [
+# The files of `_STICK_ARGS` but the drawing program, which the cases'
+# tests as a library (`tests`) carry, as no target of the package but a test
+# carries the program: the recorder that runs it passes its own.
+_STICK_FILES = glob(["*.stk"]) + [
     ":cases_descriptors",
     "//ledare/layout/stick:stick_declarations",
     "//ledare/layout/stick:stick_expand",
     "//ledare/layout/stick/frontend:pdk_descriptors",
     "//ledare/layout/stick/frontend:stick_check",
 ]
+
+_STICK_DATA = _STICK_FILES + ["//ledare/layout/draw:draw_for_tests"]
 
 # The capacitors' schematics, ledare/layout/capacitor_case.py's and those
 # moved from the pictures' capacitor_cases.py.
@@ -225,6 +236,7 @@ py_library(
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:edited_steps",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
@@ -361,6 +373,9 @@ py_test(
         ":fixture_goldens",
         "//ledare/layout",
         "//ledare/layout/routing:derived_gaps",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:edited_steps",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
@@ -387,8 +402,13 @@ py_test(
     shard_count = 4,
     deps = [
         ":fixture_goldens",
+        "//ledare/layout:choices",
         "//ledare/layout/routing",
         "//ledare/layout/routing:derived_gaps",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:edited_steps",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
@@ -657,6 +677,9 @@ py_library(
         "//ledare/layout:techniques",
         "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/routing:pins",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:edited_steps",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
@@ -690,6 +713,9 @@ py_library(
             "//ledare/layout:techniques",
             "//ledare/layout/routing:derived_gaps",
             "//ledare/layout/routing:pins",
+            "//ledare/layout/rows:placement_py_pb2",
+            "//ledare/layout/stick:diagram",
+            "//ledare/layout/stick:edited_steps",
             "//ledare/pdk:gf180mcuD",
             "//ledare/pdk:sky130A",
             "//tools/python:sharded_unittest",
@@ -719,6 +745,7 @@ py_test(
         ":fixture_goldens",
         "//ledare/layout",
         "//ledare/layout/routing:pins",
+        "//ledare/layout/stick:diagram",
         "//tools/python:sharded_unittest",
     ],
 )
@@ -1274,13 +1301,14 @@ py_test(
 
 # The cases' tests as a library, which the corpus's recorder
 # (//framework_tests:lowering_requests_record) runs in its process to record
-# their requests, given the diagrams and Stick's programs as its arguments;
-# nothing else depends on it.
+# their requests, given the diagrams, Stick's programs and the drawing
+# program as its arguments, the drawing program its own; nothing else
+# depends on it.
 py_library(
     name = "tests",
     testonly = True,
     srcs = glob(["*_test.py"]),
-    data = _STICK_DATA + glob(["*_golden.txtpb"]) + [
+    data = _STICK_FILES + glob(["*_golden.txtpb"]) + [
         "//ledare/layout/routing/lowering/program:lower",
         "//tools/magic",
         "//tools/netgen",
@@ -1345,3 +1373,11 @@ py_library(
         "@rules_python//python/runfiles",
     ],
 )
+
+# That the package's targets keep its exception to the layering: no target
+# that isn't a test depends on anything of ledare/layout/draw, through any
+# attribute, a link or a build's tool among them, and its tests on the
+# drawing program alone, by `draw_for_tests`, which they run as a process
+# (proposals/layout_in_rust.md, "Its rules", 4). Last, so that it reads
+# every target defined above.
+draw_dependency_tests(name = "draw_dependency_test")
