@@ -1,9 +1,11 @@
-"""Tests measure.py: a cell's currents measured, on cells of its own on
+"""Tests measure.py: a cell's currents measured, of cells drawn on
 gf180mcuD and sky130A, with currents given rather than simulated: the
-worst of every state at every condition, a block of blocks measured flat,
-an activity's currents over its period, and what the network can't carry
-as drawn; and the balance that it holds currents to, and the units of its
-figures."""
+inverter's, two capacitors' that the floor leaves out of a piece without a
+pin, a block of blocks measured flat, an activity's currents over its
+period; the report's header that it writes, its DC states and activities
+named once in their order; and the rules that it reads. The cases of cells
+of its own and what enters their regions are the crate's
+(measuring_tests.rs)."""
 
 from __future__ import annotations
 
@@ -28,7 +30,6 @@ from ledare.schematic.schematic import Netlist, generator, ground, inp, out, sup
 from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Entering, Waveforms
-from ledare.signoff.electromigration.figures import over_period
 from ledare.signoff.electromigration.inlets import inlets
 from ledare.signoff.electromigration.measure import measure, measure_entering
 from ledare.signoff.electromigration.report import known_problems, summary
@@ -45,12 +46,9 @@ from ledare.signoff.electromigration.testing import (
     drawn_inverter,
     inverter_layout,
     layer_of,
-    loop,
-    split,
     through_chain,
     through_inverter,
     wired,
-    without_pins,
 )
 
 # A current at a DC state, or at each time of a period.
@@ -60,27 +58,6 @@ _Amperes = TypeVar("_Amperes", float, npt.NDArray[np.float64])
 def _state(amperes: Mapping[int, float]) -> Entering:
     """What enters each region at a state, each one device's current."""
     return Entering(dict(amperes), {r: abs(a) for r, a in amperes.items()})
-
-
-def _measured(
-    cell: Cell,
-    states: Mapping[str, Mapping[int, float]],
-    conditions: Mapping[str, Mapping[str, Mapping[int, float]]] | None = None,
-) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
-    """`cell` measured at 125 °C, with `states` entering its regions at the
-    typical corner and the nominal supply, and at the `conditions` given,
-    each the states there."""
-    found = {At(name, TT): _state(amperes) for name, amperes in states.items()}
-    for condition, at in (conditions or {}).items():
-        found |= {At(name, condition): _state(a) for name, a in at.items()}
-    return measure_entering(cell, TECH, 125, found)
-
-
-def _contactless(cell: Cell, at: At, found: Entering) -> list[str]:
-    """The problems of what enters diffusion, a tap or poly that no contact
-    joins to metal, at `at`, of what enters `cell`'s regions, `found`."""
-    _, problems = measure_entering(cell, TECH, 125, {at: found})
-    return [p for p in problems if p.endswith("which no contact joins to metal")]
 
 
 def _cycle(times: Sequence[float], into_y: Sequence[float]) -> Waveforms:
@@ -167,111 +144,6 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(known_problems(report, {}), [])
         self.assertIn("0 wires and 0 cuts over their limits", summary(report))
 
-    def test_the_worst_set_of_resistances(self) -> None:
-        """A loop of a 0.3 um m1 path and a 0.8 um m2 path, which a via1
-        joins at either end: at the high resistances, the vias' rise most
-        and push the current into the m1 path, whose worst the report names
-        high; the m2 path's is at the typical ones; the contact, in series
-        with both, carries the same at every set, which names typical."""
-        cell = Cell("sets")
-        region = loop(cell, 300, 800, "m2")
-        report, problems = _measured(cell, {"on": {region: MA}})
-        self.assertEqual(problems, [])
-        m1 = layer_of(report, "a", "m1")
-        self.assertEqual(m1.worst.resistances, "high")
-        self.assertEqual(m1.worst.width_um, 0.3)
-        self.assertGreater(m1.worst.value_ma * 0.3, 0.75)
-        self.assertEqual(layer_of(report, "a", "m2").worst.resistances, "typical")
-        contact = layer_of(report, "a", "contact")
-        self.assertEqual(contact.worst.resistances, "typical")
-        self.assertAlmostEqual(contact.worst.value_ma, 1.0)
-
-    def test_the_worst_of_every_state_and_condition(self) -> None:
-        """Wire by wire, the worst of every state at every condition, named
-        with both: a's m1 at the typical corner and the nominal supply in
-        one state, b's at the fast corner and the highest supply in
-        another; c's, alike everywhere, as a resistor's current is at every
-        corner, names the first state at the typical corner."""
-        cell = Cell("conditions")
-        regions = {}
-        for k, net in enumerate("abc"):
-            y = 5000 * k
-            regions[net] = diffusion(cell, net, Rect.centered(1000, y + 200, 360, 360))
-            cell.add("m1", Rect(0, y, 10000, y + 400), net)
-            cell.pin(net, "m1", Rect(9600, y, 10000, y + 400))
-        a, b, c = (regions[net] for net in "abc")
-        ff = "ff, 125 °C, vdd 3.63 V"
-        report, problems = _measured(
-            cell,
-            {
-                "idle": {a: MA, b: 0.1 * MA, c: 0.2 * MA},
-                "loaded": {a: 0.5 * MA, b: 0.2 * MA, c: 0.2 * MA},
-            },
-            {
-                ff: {
-                    "idle": {a: 0.8 * MA, b: 0.1 * MA, c: 0.2 * MA},
-                    "loaded": {a: 0.4 * MA, b: 0.3 * MA, c: 0.2 * MA},
-                }
-            },
-        )
-        self.assertEqual(problems, [])
-        self.assertEqual(list(report.states), ["idle", "loaded"])
-        for net, state, condition, amperes in (
-            ("a", "idle", TT, 1.0),
-            ("b", "loaded", ff, 0.3),
-            ("c", "idle", TT, 0.2),
-        ):
-            with self.subTest(net=net):
-                worst = layer_of(report, net, "m1").worst
-                self.assertEqual((worst.state, worst.condition), (state, condition))
-                self.assertAlmostEqual(worst.value_ma, amperes / 0.4, places=3)
-                contact = layer_of(report, net, "contact").worst
-                self.assertEqual((contact.state, contact.condition), (state, condition))
-                carried = next(n.amperes for n in report.nets if n.net == net)
-                self.assertAlmostEqual(carried / MA, amperes)
-        self.assertIn(f"; loaded at {ff}, typical resistances", summary(report))
-
-    def test_a_piece_of_metal_without_a_pin(self) -> None:
-        """Two contacts on a's metal, which no pin leads out of: what enters
-        one leaves through the other ("no pin"); the currents into it
-        balance within 0.1 % of their sizes at each state, held to that
-        state's own, or the test fails."""
-        cell = Cell("pinless")
-        first = diffusion(cell, "a", Rect(0, 0, 400, 400))
-        second = diffusion(cell, "a", Rect(19600, 0, 20000, 400))
-        cell.add("m1", Rect(0, 0, 20000, 400), "a")
-        report, problems = _measured(
-            cell,
-            {
-                "on": {first: MA, second: -MA},
-                "near": {first: MA, second: -0.9995 * MA},
-            },
-        )
-        self.assertEqual(problems, [])
-        m1 = layer_of(report, "a", "m1")
-        self.assertAlmostEqual(m1.worst.value_ma, 2.5, places=3)
-        self.assertEqual(
-            m1.worst.exit,
-            "no pin, so what enters it leaves through its other terminals",
-        )
-        _, problems = _measured(
-            cell,
-            {
-                "off": {first: MA, second: -0.99 * MA},
-                "big": {first: 10 * MA, second: -10 * MA},
-                "small": {first: 1e-6, second: -0.99e-6},
-            },
-        )
-        self.assertEqual(
-            problems,
-            [
-                f"off at {TT}: 10 uA enters a piece of a's metal that no pin "
-                "leads out of",
-                f"small at {TT}: 0.01 uA enters a piece of a's metal that no pin "
-                "leads out of",
-            ],
-        )
-
     def test_what_the_floor_leaves_out_of_a_piece_without_a_pin(self) -> None:
         """On b's bottom plate, which no pin leads out of, C1 lets in 1.2 pA
         and C2, which draws less than 1 pA, would let out 0.4 pA: with C2's
@@ -329,65 +201,6 @@ class MeasureTest(unittest.TestCase):
             ],
         )
 
-    def test_what_the_floor_left_out_of_a_piece_by_its_share(self) -> None:
-        """What the floor left out is tolerated on a piece by the piece's
-        share of each region, and at each time on its own: the left piece of
-        `split`, which no pin leads out of, takes half of the diffusion's
-        2.2 pA and 2.6 pA, 1.1 pA and 1.3 pA, beside half of the 0.8 pA and
-        0.4 pA left out of it, 0.4 pA and 0.2 pA, so that 1.1 pA could be 0.7
-        pA with every current and balances, and 1.3 pA couldn't be under 1.1
-        pA and fails; at two DC states, and at two times of a period."""
-        cell = Cell("split")
-        region = split(cell)
-        into, out = np.array([2.2e-12, 2.6e-12]), np.array([8e-13, 4e-13])
-        states = {
-            At(name, TT): Entering(
-                {region: float(a)}, {region: float(a)}, None, {region: float(q)}
-            )
-            for name, a, q in zip(("early", "late"), into, out)
-        }
-        _, problems = measure_entering(cell, TECH, 125, states)
-        self.assertEqual(
-            problems,
-            [
-                f"late at {TT}: 1.3e-06 uA enters a piece of a's metal that no pin "
-                "leads out of"
-            ],
-        )
-        times = np.array([0.0, 1e-9])
-        _, problems = measure_entering(
-            cell,
-            TECH,
-            125,
-            {
-                At("cycling", TT): Entering(
-                    {region: into}, {region: into}, times, {region: out}
-                )
-            },
-        )
-        self.assertEqual(
-            problems,
-            [
-                f"cycling at {TT}: 1.3e-06 uA enters a piece of a's metal that no "
-                "pin leads out of, at its worst time"
-            ],
-        )
-        # The first sample alone, at each time of a period, balances.
-        _, problems = measure_entering(
-            cell,
-            TECH,
-            125,
-            {
-                At("cycling", TT): Entering(
-                    {region: np.full(2, into[0])},
-                    {region: np.full(2, into[0])},
-                    times,
-                    {region: np.full(2, out[0])},
-                )
-            },
-        )
-        self.assertEqual(problems, [])
-
     def test_a_current_that_isnt_finite(self) -> None:
         """A passive's current that isn't finite at a DC state or at any
         time, as a simulation that didn't converge gives, fails, rather than
@@ -412,76 +225,6 @@ class MeasureTest(unittest.TestCase):
                 f"C2's current into its a is nan{at}, not a finite current",
             ):
                 measure(cell, package, TECH, 125, {At("on", TT): measured})
-
-    def test_what_isnt_reported(self) -> None:
-        """A net that carries less than 1 pA, leakage."""
-        cell = Cell("leaky")
-        region = diffusion(cell, "a", Rect(0, 0, 400, 400))
-        cell.add("m1", Rect(0, 0, 5000, 400), "a")
-        cell.pin("a", "m1", Rect(4600, 0, 5000, 400))
-        report, _ = _measured(cell, {"on": {region: 5e-13}})
-        self.assertEqual(list(report.nets), [])
-        report, _ = _measured(cell, {"on": {region: 5e-12}})
-        self.assertEqual([net.net for net in report.nets], ["a"])
-
-    def test_a_rail_is_one_wire(self) -> None:
-        """A 0.3 um rail that ten 0.4 um stubs feed, 0.15 mA each, and that
-        turns up at its end to a pin: from its second stub on, the rail is
-        over its limit, but for the cross-sections across a stub's end and
-        the rail, 2.3 um long, and so is the arm that turns up; they are two
-        wires, the rail and the arm, however many shapes their
-        cross-sections cross."""
-        cell = Cell("rail")
-        cell.add("m1", Rect(0, 0, 22000, 300), "a")
-        cell.add("m1", Rect(21700, 0, 22000, 10000), "a")
-        cell.pin("a", "m1", Rect(21700, 9000, 22000, 10000))
-        regions = []
-        for x in range(1000, 21000, 2000):
-            cell.add("m1", Rect(x, -2000, x + 400, 300), "a")
-            regions.append(
-                diffusion(cell, "a", Rect.centered(x + 200, -1700, 360, 360))
-            )
-        report, problems = _measured(cell, {"on": dict.fromkeys(regions, 0.15 * MA)})
-        self.assertEqual(problems, [])
-        m1 = layer_of(report, "a", "m1")
-        # The rail's worst is across it, at its middle's height; the arm's
-        # across the arm, at its middle's place along x.
-        self.assertEqual(
-            sorted((w.x_um == 21.85, w.y_um == 0.15) for w in m1.over),
-            [(False, True), (True, False)],
-        )
-        self.assertAlmostEqual(m1.worst.value_ma, 1.5 / 0.3, places=3)
-        self.assertIn("m1: ", summary(report))
-        self.assertIn("; 2 wires over the limit", summary(report))
-        self.assertIn("2 wires and 0 cuts over their limits", summary(report))
-
-    def test_cuts_that_meet_at_a_corner_on_a_pad(self) -> None:
-        """Two via1s, left and right, and two via2s, below and above, alternate
-        corner to corner on an m2 pad, as at the preamplifier's vss landing
-        on gf180mcuD: the current crosses the pad from each via1 to the
-        via2s, half of the 0.1 mA that the rail below brings across the
-        0.8 um pad at the via2s' sides, at every size of the mesh. A cut
-        joins only the cells under it, as its edges are grid lines, so no
-        cell that straddles two cuts' corners joins them past the pad."""
-        cell = Cell("landing")
-        region = diffusion(cell, "a", Rect.centered(-4000, 400, 360, 360))
-        cell.add("m1", Rect(-4500, 150, 1020, 650), "a")
-        cell.add("m2", Rect(0, 0, 1020, 800), "a")
-        for x in (120, 640):
-            cell.add("via1", Rect(x, 270, x + 260, 530), "a")
-        for y in (10, 530):
-            cell.add("via2", Rect(380, y, 640, y + 260), "a")
-        cell.add("m3", Rect(370, -50, 650, 10000), "a")
-        cell.pin("a", "m3", Rect(370, 9000, 650, 10000))
-        for size in (1.0, 0.5):
-            with self.subTest(size=size):
-                report, problems = measure_entering(
-                    cell, TECH, 125, {At("on", TT): _state({region: 0.1 * MA})}, size
-                )
-                self.assertEqual(problems, [])
-                m2 = layer_of(report, "a", "m2").worst
-                self.assertAlmostEqual(m2.value_ma, 0.05 / 0.8, places=9)
-                self.assertEqual(m2.width_um, 0.8)
 
     def test_a_cooler_junction_takes_a_hotter_column(self) -> None:
         cell, package = drawn_inverter()
@@ -587,182 +330,6 @@ class ActivityTest(unittest.TestCase):
     """An activity's currents, each wire held over its period to the
     figures that the PDK limits."""
 
-    def test_repeated_currents_keep_the_total_and_first_condition(self) -> None:
-        """Two regions with the same waveform both contribute to what the
-        net carries, and equal periods at later conditions keep the first
-        one's name on the worst wire and contact."""
-        cell = Cell("repeated")
-        regions = [
-            diffusion(cell, "a", Rect.centered(x, 200, 360, 360)) for x in (1000, 3000)
-        ]
-        cell.add("m1", Rect(0, 0, 10000, 400), "a")
-        cell.pin("a", "m1", Rect(9600, 0, 10000, 400))
-        times = np.array([0.0, 0.25, 0.75, 1.0])
-        into = np.array([0.0, 0.8, 0.8, 0.0]) * MA
-        states = {
-            At(name, condition): Entering(
-                {region: into.copy() for region in regions},
-                {region: np.abs(into) for region in regions},
-                times.copy(),
-            )
-            for name, condition in (("first", TT), ("second", "ff, 125 °C, vdd 3.63 V"))
-        }
-        report, problems = measure_entering(cell, TECH, 125, states)
-        self.assertEqual(problems, [])
-        self.assertEqual(list(report.activities), ["first", "second"])
-        (net,) = report.nets
-        self.assertAlmostEqual(net.amperes / MA, 1.2)
-        for layer, expected in (("m1", 3.0), ("contact", 0.6)):
-            worst = layer_of(report, "a", layer).worst
-            self.assertEqual((worst.state, worst.condition), ("first", TT))
-            self.assertAlmostEqual(worst.value_ma, expected, places=6)
-
-    def test_several_activities_each_its_own(self) -> None:
-        """Three activities through one wire, each with its own times and
-        currents, measured together, each in turn carrying the most: the
-        worst names it, at what it gives alone, so that each activity's
-        figures are its own."""
-        cell = Cell("wire")
-        wired(
-            cell,
-            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
-            [Rect(19000, 0, 20000, 400)],
-        )
-        steps = {"first": 5, "second": 7, "third": 4}
-        for largest in steps:
-            with self.subTest(largest=largest):
-                states = {}
-                for k, (name, count) in enumerate(steps.items()):
-                    times = np.linspace(0.0, 1.0, count)
-                    peak = 3.0 if name == largest else 1.0 + k / 2
-                    into = peak * MA * np.sin(np.pi * times)
-                    states[At(name, TT)] = Entering({0: into}, {0: np.abs(into)}, times)
-                report, problems = measure_entering(cell, TECH, 125, states)
-                self.assertEqual(problems, [])
-                worst = layer_of(report, "a", "m1").worst
-                alone, _ = measure_entering(
-                    cell, TECH, 125, {At(largest, TT): states[At(largest, TT)]}
-                )
-                self.assertEqual(worst.state, largest)
-                self.assertAlmostEqual(
-                    worst.value_ma, layer_of(alone, "a", "m1").worst.value_ma, places=12
-                )
-
-    def test_a_wire_whose_current_reverses(self) -> None:
-        """On gf180mcuD, 0.9 mA in for 0.4 of the period and 0.45 mA out
-        for as long, through a 0.4 um wire to its pin: held to the
-        bidirectional limit, 1.0 mA per um, by its average in the direction
-        with the higher peak, 0.36 mA, 0.9 mA per um, rather than to the
-        steady limit, 0.67, by its time average, 0.18 mA, 0.45 mA per um;
-        and its contact alike, against 0.28 mA a cut."""
-        cell = Cell("wire")
-        wired(
-            cell,
-            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
-            [Rect(19000, 0, 20000, 400)],
-        )
-        times = np.array([0.0, 0.1, 0.4, 0.5, 0.6, 0.9, 1.0])
-        into = np.array([0, 0.9, 0.9, 0, -0.45, -0.45, 0]) * MA
-        report, problems = measure_entering(
-            cell,
-            TECH,
-            125,
-            {At("cycling", TT): Entering({0: into}, {0: np.abs(into)}, times)},
-        )
-        self.assertEqual(problems, [])
-        (net,) = report.nets
-        # What it carries, on average over the period, either way.
-        self.assertAlmostEqual(net.amperes / MA, 0.54)
-        m1 = layer_of(report, "a", "m1").worst
-        self.assertEqual((m1.figure, m1.limit_ma), ("bidirectional", 1.0))
-        self.assertAlmostEqual(m1.value_ma, 0.9, places=6)
-        self.assertAlmostEqual(m1.ratio, 0.9, places=6)
-        contact = layer_of(report, "a", "contact").worst
-        self.assertEqual((contact.figure, contact.limit_ma), ("bidirectional", 0.28))
-        self.assertAlmostEqual(contact.value_ma, 0.36, places=6)
-        self.assertIn(
-            "0.9 mA per um averaged over the direction with the higher peak, m1 "
-            "0.4 um wide",
-            summary(report),
-        )
-
-    def test_a_current_mostly_one_way_is_held_by_its_average(self) -> None:
-        """On gf180mcuD, 1 mA in for half the period and 0.1 mA out for the
-        other half, through the 0.4 um wire: its time average, 0.45 mA,
-        1.12 mA per um, 1.68 of the steady limit, binds, where the
-        manual's rule for a current that reverses, its average in the
-        direction with the higher peak, 0.5 mA, 1.25 mA per um, against the
-        bidirectional limit, would hold it to 1.25 of that: the check holds
-        a current to both, stricter by up to the two limits' ratio, 1.5."""
-        cell = Cell("wire")
-        wired(
-            cell,
-            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
-            [Rect(19000, 0, 20000, 400)],
-        )
-        times = np.array([0.0, 0.5, 0.5, 1.0])
-        into = np.array([1.0, 1.0, -0.1, -0.1]) * MA
-        report, problems = measure_entering(
-            cell,
-            TECH,
-            125,
-            {At("pulsed", TT): Entering({0: into}, {0: np.abs(into)}, times)},
-        )
-        self.assertEqual(problems, [])
-        m1 = layer_of(report, "a", "m1")
-        self.assertEqual((m1.worst.figure, m1.worst.limit_ma), ("average", 0.67))
-        self.assertAlmostEqual(m1.worst.value_ma, 1.125, places=6)
-        self.assertAlmostEqual(m1.worst.ratio, 1.125 / 0.67, places=6)
-        self.assertEqual(len(m1.over), 1)
-        figures = over_period(np.array([[1.0]]), into[None, :], times)
-        np.testing.assert_allclose(figures[0] / MA, [0.45, 0.5, 0.5, np.sqrt(0.505)])
-
-    def test_currents_that_dont_balance_at_some_time(self) -> None:
-        """Over an activity, what enters diffusion that no contact joins to
-        metal, and what enters a piece of metal that no pin leads out of,
-        balance at each time of the period, not on average: a current in
-        and out again within the period fails, named at its worst time."""
-        cell = Cell("wire")
-        wired(
-            cell,
-            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
-            [Rect(19000, 0, 20000, 400)],
-        )
-        loose = len(cell.shapes)
-        cell.add("diff", Rect(0, 5000, 400, 5400), "b")
-        times = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
-        swing = np.array([0.0, 1.0, 0.0, -1.0, 0.0]) * MA
-        report, problems = measure_entering(
-            cell,
-            TECH,
-            125,
-            {
-                At("swinging", TT): Entering(
-                    {0: swing, loose: swing},
-                    {0: np.abs(swing), loose: np.abs(swing)},
-                    times,
-                )
-            },
-        )
-        (problem,) = problems
-        self.assertEqual(
-            problem,
-            f"swinging at {TT}: 1000 uA enters b's diff at {Rect(0, 5000, 400, 5400)}, "
-            "which no contact joins to metal",
-        )
-        report, problems = measure_entering(
-            without_pins(cell, "a"),
-            TECH,
-            125,
-            {At("swinging", TT): Entering({0: swing}, {0: np.abs(swing)}, times)},
-        )
-        (problem,) = problems
-        self.assertEqual(
-            problem,
-            f"swinging at {TT}: 1000 uA enters a piece of a's metal that no pin "
-            "leads out of, at its worst time",
-        )
-
     def test_an_output_that_charges_and_discharges(self) -> None:
         """On gf180mcuD, y's current reverses between its pin and the
         drains, where both halves of the period pass; but each drain's
@@ -836,6 +403,55 @@ class ActivityTest(unittest.TestCase):
         self.assertIn("rms", figures)
 
 
+class HeaderTest(unittest.TestCase):
+    """What measure.py writes of the report's header beside the crate's
+    nets, whose figures of the same cells are the crate's
+    (measuring_tests.rs): its DC states and its activities, each named
+    once, in the order first given."""
+
+    def test_the_states_and_activities_by_their_first_entries(self) -> None:
+        """Two DC states at two conditions, four entries, named once each in
+        their order; two activities, the second at a later condition, in
+        the order given."""
+        cell = Cell("conditions")
+        regions = {}
+        for k, net in enumerate("abc"):
+            y = 5000 * k
+            regions[net] = diffusion(cell, net, Rect.centered(1000, y + 200, 360, 360))
+            cell.add("m1", Rect(0, y, 10000, y + 400), net)
+            cell.pin(net, "m1", Rect(9600, y, 10000, y + 400))
+        a, b, c = (regions[net] for net in "abc")
+        ff = "ff, 125 °C, vdd 3.63 V"
+        held = {
+            At("idle", TT): _state({a: MA, b: 0.1 * MA, c: 0.2 * MA}),
+            At("loaded", TT): _state({a: 0.5 * MA, b: 0.2 * MA, c: 0.2 * MA}),
+            At("idle", ff): _state({a: 0.8 * MA, b: 0.1 * MA, c: 0.2 * MA}),
+            At("loaded", ff): _state({a: 0.4 * MA, b: 0.3 * MA, c: 0.2 * MA}),
+        }
+        report, problems = measure_entering(cell, TECH, 125, held)
+        self.assertEqual(problems, [])
+        self.assertEqual(list(report.states), ["idle", "loaded"])
+        cell = Cell("repeated")
+        regions_of = [
+            diffusion(cell, "a", Rect.centered(x, 200, 360, 360)) for x in (1000, 3000)
+        ]
+        cell.add("m1", Rect(0, 0, 10000, 400), "a")
+        cell.pin("a", "m1", Rect(9600, 0, 10000, 400))
+        times = np.array([0.0, 0.25, 0.75, 1.0])
+        into = np.array([0.0, 0.8, 0.8, 0.0]) * MA
+        periods = {
+            At(name, condition): Entering(
+                {region: into.copy() for region in regions_of},
+                {region: np.abs(into) for region in regions_of},
+                times.copy(),
+            )
+            for name, condition in (("first", TT), ("second", ff))
+        }
+        report, problems = measure_entering(cell, TECH, 125, periods)
+        self.assertEqual(problems, [])
+        self.assertEqual(list(report.activities), ["first", "second"])
+
+
 class RulesTest(unittest.TestCase):
     """The rules that the measuring holds a cell to."""
 
@@ -867,108 +483,6 @@ class RulesTest(unittest.TestCase):
         wired(cell, [Rect(0, 0, 5000, 400)], [Rect(4600, 0, 5000, 400)])
         report, _ = measure_entering(cell, tech, 125, {At("on", TT): _state({0: MA})})
         self.assertEqual(report.limits_c, 125)
-
-
-class PartsTest(unittest.TestCase):
-    """What the measurement holds currents that don't balance to: the
-    crate's balance (measuring_tests.rs) of what enters a region that no
-    contact joins."""
-
-    def test_current_into_diffusion_that_no_contact_joins(self) -> None:
-        """What enters diffusion that no contact joins to metal fails unless
-        it adds up to nothing, as series devices' currents into the
-        diffusion between them do; contacted diffusion carries it away."""
-        cell = Cell("loose")
-        wired(cell, [Rect(0, 0, 400, 400), Rect(0, 0, 5000, 400)], [])
-        loose = len(cell.shapes)
-        cell.add("diff", Rect(0, 5000, 400, 5400), "b")
-        at = At("on", TT)
-        found = Entering({0: MA, loose: MA}, {0: MA, loose: MA})
-        self.assertEqual(
-            _contactless(cell, at, found),
-            [
-                f"on at {TT}: 1000 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
-                "which no contact joins to metal"
-            ],
-        )
-        series = Entering({0: MA, loose: 0.0}, {0: MA, loose: 2 * MA})
-        self.assertEqual(_contactless(cell, at, series), [])
-
-    def test_a_constant_current_over_a_period_of_no_time(self) -> None:
-        """A current into diffusion that no contact joins, constant over an
-        activity's period of no time, is one value, as NumPy broadcasts it
-        against the others, and fails as it would at a DC state."""
-        cell = Cell("loose")
-        cell.add("diff", Rect(0, 5000, 400, 5400), "b")
-        at = At("on", TT)
-        found = Entering({0: MA}, {0: MA}, np.array([]))
-        self.assertEqual(
-            _contactless(cell, at, found),
-            [
-                f"on at {TT}: 1000 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
-                "which no contact joins to metal"
-            ],
-        )
-
-    def test_what_the_floor_leaves_out_of_diffusion_that_no_contact_joins(
-        self,
-    ) -> None:
-        """Diffusion that no contact joins to metal, where a device lets in
-        1.2 pA and a passive that the floor left out would let out 0.4 pA,
-        balances, at a DC state and at each time of a period; at 5 pA, more
-        than the passive could explain, it fails."""
-        cell = Cell("loose")
-        wired(cell, [Rect(0, 0, 400, 400), Rect(0, 0, 5000, 400)], [])
-        loose = len(cell.shapes)
-        cell.add("diff", Rect(0, 5000, 400, 5400), "b")
-        at = At("on", TT)
-
-        def entering(
-            amperes: float, period: npt.NDArray[np.float64] | None
-        ) -> Entering:
-            """`amperes` into the loose diffusion, beside the 0.4 pA left
-            out, at a DC state, or at each time of `period`."""
-            into = amperes if period is None else np.full(len(period), amperes)
-            out = 4e-13 if period is None else np.full(len(period), 4e-13)
-            return Entering(
-                {0: MA, loose: into}, {0: MA, loose: into}, period, {loose: out}
-            )
-
-        for period in (None, np.array([0.0, 1.0])):
-            self.assertEqual(_contactless(cell, at, entering(1.2e-12, period)), [])
-            self.assertEqual(
-                _contactless(cell, at, entering(5e-12, period)),
-                [
-                    f"on at {TT}: 5e-06 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
-                    "which no contact joins to metal"
-                ],
-            )
-        # Each time beside its own: 1.1 pA beside 0.4 pA balances, 1.3 pA
-        # beside 0.2 pA doesn't, as it would beside the period's 0.4 pA.
-        times = np.array([0.0, 1.0])
-        into = np.array([1.1e-12, 1.3e-12])
-        cycling = Entering(
-            {0: MA, loose: into},
-            {0: MA, loose: into},
-            times,
-            {loose: np.array([4e-13, 2e-13])},
-        )
-        self.assertEqual(
-            _contactless(cell, at, cycling),
-            [
-                f"on at {TT}: 1.3e-06 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
-                "which no contact joins to metal"
-            ],
-        )
-        # The first sample alone, at each time of a period, balances.
-        first = np.full(2, into[0])
-        alone = Entering(
-            {0: MA, loose: first},
-            {0: MA, loose: first},
-            times,
-            {loose: np.full(2, 4e-13)},
-        )
-        self.assertEqual(_contactless(cell, at, alone), [])
 
 
 if __name__ == "__main__":
