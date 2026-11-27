@@ -3,6 +3,7 @@
 // the height's animation, and the opened row brought into view.
 
 import { results, root, win } from "./context.mjs";
+import { setCaptionOpen } from "../../common/figure/js/figure.mjs";
 import { refit } from "./fit.mjs";
 import { R, detailEl, detailHold } from "./state.mjs";
 import { wholeSoon } from "./whole_pixels.mjs";
@@ -217,6 +218,83 @@ export function placeDetail(wrap, line) {
 // A test's facts under its heading, animated open and closed.
 export function slideFacts(wrap, open) {
   slide(wrap, open, { instant: wrap._open === undefined });
+}
+
+// The detail moves to the next line with that line's fold-out state.
+export function slideMore(wrap, open, line) {
+  const instant = wrap._line !== line;
+  wrap._line = line;
+  slide(wrap, open, { instant });
+}
+
+const folding = new WeakMap();
+export function finishFoldouts(pane) {
+  for (const details of pane.querySelectorAll("details"))
+    folding.get(details)?.finish();
+}
+
+// The rest panel can also open from a link. A matching animation is
+// already taking it to the requested state.
+export function showDetails(details, open) {
+  const moving = folding.get(details);
+  if (moving?.open === open) return;
+  moving?.finish();
+  details.open = open;
+}
+
+// Animate a summary's click and return the intended state immediately.
+// A click while it moves turns it round from where it stands.
+export function toggleDetails(details, event) {
+  event.preventDefault();
+  const was = folding.get(details);
+  const open = was ? !was.open : !details.open;
+  if (still()) {
+    showDetails(details, open);
+    if (details.matches("details.howread")) setCaptionOpen(details, open);
+    return open;
+  }
+  if (was) was.stop();
+  const style = details.style;
+  const height = () => details.getBoundingClientRect().height;
+  const from = height();
+  style.transition = "none";
+  style.height = "";
+  // Where it goes: its height open, or closed, as its own rules give it.
+  details.open = open;
+  details.classList.toggle("closing", !open);
+  const to = height();
+  details.open = true;
+  style.boxSizing = "border-box";
+  style.overflow = "clip";
+  style.height = from + "px";
+  void details.offsetHeight;
+  style.transition = "height " + DURATION + "ms ease-out";
+  style.height = to + "px";
+  let timer = null;
+  const stop = () => {
+    win.clearTimeout(timer);
+    details.removeEventListener("transitionend", ended);
+    folding.delete(details);
+  };
+  const finish = () => {
+    stop();
+    style.transition = "";
+    style.height = "";
+    style.overflow = "";
+    style.boxSizing = "";
+    details.classList.remove("closing");
+    details.open = open;
+    if (details.matches("details.howread")) setCaptionOpen(details, open);
+    wholeSoon();
+  };
+  function ended(e) {
+    if (e.target === details && e.propertyName === "height") finish();
+  }
+  details.addEventListener("transitionend", ended);
+  timer = win.setTimeout(finish, DURATION + 80);
+  folding.set(details, { open, stop, finish });
+  if (details.matches("details.howread")) setCaptionOpen(details, open, finish);
+  return open;
 }
 
 // The row that the reader opened and the top of its detail brought into

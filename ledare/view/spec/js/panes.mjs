@@ -2,6 +2,7 @@
 
 import { STAGES, stages, win } from "./context.mjs";
 import { samplesOf } from "./data.mjs";
+import { finishFoldouts } from "./detail.mjs";
 import { fillIn } from "./dom.mjs";
 import { fillSlots, letGo } from "./embedded.mjs";
 import {
@@ -64,14 +65,18 @@ export function saidOf() {
 }
 // A tab's pane, made of the chosen line where the tab is shown; its old
 // views let go.
+const paneLines = new WeakMap();
 export function fillPane(target, name) {
   const shown = tabShown() === name;
   const row = chosenRow();
+  finishFoldouts(target);
   letGo(target);
-  if (!shown || !row) {
-    fillIn(target);
-    return;
-  }
+  const line = shown && row ? row.key : null;
+  // A figure host keeps its own caption state on redraw. A new line
+  // needs a new host with that line's saved state.
+  if (line !== paneLines.get(target)) fillIn(target);
+  paneLines.set(target, line);
+  if (line === null) return;
   const pick = pickOf(row);
   if (name === "curve") fillIn(target, curveTab(row, pick));
   else if (name === "across") fillIn(target, across(row, pick));

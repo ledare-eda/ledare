@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  FIGURES,
   button,
   cells,
   chosen,
@@ -17,6 +18,62 @@ import {
   viewOf,
   wrapOf,
 } from "./testing.mjs";
+
+test("a caption's intended close survives a tab change and cannot close another line's caption", async () => {
+  const dom = await load(specView("a", "response/gain", false, FIGURES), "", {
+    motion: "no-preference",
+  });
+  const root = viewOf(dom.window.document, "a");
+  const caption = () =>
+    pane(root).querySelector(".rdetail:not(.frozen) .howread");
+  const summary = () => caption().querySelector("summary");
+  const line = (key) => row(root, key).querySelector(".disc");
+  const gain = line("response/gain");
+  const high = line("response/high");
+  await click(dom, summary());
+  await click(dom, summary());
+  const closing = caption();
+  assert.ok(closing.classList.contains("closing"));
+  assert.equal(closing.parentElement.ledareFigure.open, false);
+  await click(dom, button(root, "tab", "how"));
+  assert.ok(!closing.isConnected);
+  assert.equal(closing.style.height, "");
+  await click(dom, button(root, "tab", "curve"));
+  assert.ok(!caption().open);
+
+  await click(dom, high);
+  await click(dom, summary());
+  await click(dom, gain);
+  assert.ok(!caption().open);
+  await click(dom, summary());
+  await click(dom, summary());
+  const old = caption();
+  await click(dom, high);
+  const next = caption();
+  assert.notEqual(next, old);
+  assert.ok(!old.open && next.open);
+  assert.equal(old.style.transition, "");
+});
+
+test("moving the live detail snaps more to the next line's saved state", async () => {
+  const dom = await load(specView("a", "sweep/level", false), "", {
+    motion: "no-preference",
+  });
+  const root = viewOf(dom.window.document, "a");
+  const more = () => pane(root).querySelector(".rdetail:not(.frozen) .moreb");
+  const wrap = () =>
+    pane(root).querySelector(".rdetail:not(.frozen) .dmore").parentElement;
+  await click(dom, more());
+  assert.match(wrap().style.transition, /180ms/);
+  await click(dom, row(root, "response/gain").querySelector(".disc"));
+  assert.equal(more().getAttribute("aria-expanded"), "false");
+  assert.ok(wrap().classList.contains("shut"));
+  assert.equal(wrap().style.height, "");
+  await click(dom, row(root, "sweep/level").querySelector(".disc"));
+  assert.equal(more().getAttribute("aria-expanded"), "true");
+  assert.ok(!wrap().classList.contains("shut"));
+  assert.equal(wrap().style.transition, "");
+});
 
 test("a line's detail opens in a row under its own, one at a time: another opened closes it, a click on the open one closes it", async () => {
   const dom = await load(specView("a", "", false));
@@ -57,6 +114,13 @@ test("a line's detail opens in a row under its own, one at a time: another opene
   await click(dom, cells(gain)[0]);
   assert.equal(chosen(root), null);
   assert.ok(gain.classList.contains("focus"));
+  // The click gave the row's disclosure the browser's focus, which its
+  // marker shows by; taken away, as by a click elsewhere, the row keeps
+  // no marker's state of its own to show.
+  const disc = gain.querySelector("button.disc");
+  assert.ok(root.activeElement === disc);
+  disc.blur();
+  assert.equal(root.activeElement, null);
   assert.ok(root.querySelector(".dhold > .rdetail") === detail);
   assert.equal(pane(root).querySelectorAll(".frozen").length, 0);
 });
@@ -152,6 +216,39 @@ test("opening and closing animate the rows' heights, and nothing moves where the
       pane(root).querySelector("tr.facts.open .fwrap").style.transition,
       /180ms/,
     );
+    // And the open detail's "more".
+    await click(dom, pane(root).querySelector(".rdetail button.moreb"));
+    assert.match(
+      pane(root).querySelector(".rdetail .dmore").parentElement.style
+        .transition,
+      /180ms/,
+    );
+    // A disclosure of the page opens before its height grows, and stays
+    // open while it shrinks, closed only once it has.
+    const rest = pane(root).querySelector("details.rnotes");
+    const summary = rest.querySelector("summary");
+    const settled = () => new Promise((r) => dom.window.setTimeout(r, 300));
+    assert.ok(!rest.open);
+    await click(dom, summary);
+    assert.ok(rest.open);
+    assert.match(rest.style.transition, /height 180ms ease-out/);
+    await settled();
+    assert.ok(rest.open);
+    assert.equal(rest.style.height, "");
+    assert.equal(rest.style.transition, "");
+    await click(dom, summary);
+    assert.ok(rest.open && rest.classList.contains("closing"));
+    assert.match(rest.style.transition, /height 180ms ease-out/);
+    await settled();
+    assert.ok(!rest.open && !rest.classList.contains("closing"));
+    assert.equal(rest.style.height, "");
+    // A click while it closes turns it round: open at the end.
+    await click(dom, summary);
+    await settled();
+    await click(dom, summary);
+    await click(dom, summary);
+    await settled();
+    assert.ok(rest.open && !rest.classList.contains("closing"));
   }
   {
     const dom = await load(specView("a", "", false), "", { motion: "reduce" });
@@ -164,5 +261,11 @@ test("opening and closing animate the rows' heights, and nothing moves where the
     }
     assert.equal(pane(root).querySelectorAll(".frozen").length, 0);
     assert.ok(wrapOf(root, "response/gain").classList.contains("shut"));
+    // A disclosure is the browser's own there, at once.
+    const rest = pane(root).querySelector("details.rnotes");
+    await click(dom, rest.querySelector("summary"));
+    assert.ok(rest.open);
+    assert.equal(rest.style.transition, "");
+    assert.equal(rest.style.height, "");
   }
 });

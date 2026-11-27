@@ -1,17 +1,21 @@
 // Text that fits its line: the claim's and the readout's shorter forms.
 
-import { listen } from "./context.mjs";
+import { listen, win } from "./context.mjs";
 import { el, fillIn } from "./dom.mjs";
 import { R, detailEl } from "./state.mjs";
 
 // `el` showing the first of `forms` that it shows whole, else the last;
-// each form a string or the nodes to fill it with.
+// each form a string or the nodes to fill it with. A hidden element
+// has no measurement yet.
 export function fitForms(el, forms) {
   for (let i = 0; i < forms.length; i++) {
     const form = forms[i];
     if (typeof form === "string") el.textContent = form;
     else fillIn(el, form);
-    if (!(el.scrollWidth > el.clientWidth)) return i;
+    const room = el.clientWidth;
+    const width = el.scrollWidth;
+    if (!room && !width) return null;
+    if (width <= room) return i;
   }
   return forms.length - 1;
 }
@@ -65,8 +69,8 @@ export function readoutForms(r) {
   ];
 }
 
-// The open detail's claim and readout fitted again: where it moves into
-// its row and where the page's width changes.
+// The open detail's claim and readout fitted again once it has a width,
+// and whenever the space available to it changes.
 export function refit() {
   if (!detailEl || !R.fitClaim) return;
   const claim = detailEl.querySelector("code.claim");
@@ -74,6 +78,18 @@ export function refit() {
   if (claim) R.fitClaim(claim);
   if (readout) R.fitReadout(readout);
 }
+
+export function followDetail() {
+  if (!detailEl || typeof win.ResizeObserver !== "function") return;
+  let width = 0;
+  new win.ResizeObserver(() => {
+    const next = detailEl.clientWidth;
+    if (next === width) return;
+    width = next;
+    if (width) refit();
+  }).observe(detailEl);
+}
+
 // The page's width followed by the open detail's claim and readout.
 export function listenWidth() {
   listen("resize", () => refit());

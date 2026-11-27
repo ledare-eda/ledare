@@ -27,9 +27,11 @@ test('a line\'s detail says its claim on one line and the rest behind "more", wh
   const root = viewOf(dom.window.document, "a");
   const more = () => pane(root).querySelector(".rdetail button.moreb");
   const body = () => pane(root).querySelector(".rdetail .dmore");
+  // Shut in the wrap that animates it open and closed.
+  const shut = () => body().parentElement.classList.contains("shut");
   assert.equal(more().textContent, "more");
   assert.equal(more().getAttribute("aria-expanded"), "false");
-  assert.equal(body().style.display, "none");
+  assert.ok(shut());
   // Behind it: what measures the line and its test's facts, in the spec's
   // order as tightest first.
   assert.ok(
@@ -44,18 +46,18 @@ test('a line\'s detail says its claim on one line and the rest behind "more", wh
   assert.ok(body().textContent.includes("gain := bench().gain"));
   await click(dom, more());
   assert.equal(more().getAttribute("aria-expanded"), "true");
-  assert.notEqual(body().style.display, "none");
+  assert.ok(!shut());
   // Another line: its own, closed; back: open, as it was left.
   await click(dom, cells(row(root, "sweep/level"))[0]);
-  assert.equal(body().style.display, "none");
+  assert.ok(shut());
   assert.equal(
     body().querySelector(".tabout h5").textContent,
     "About the test sweep",
   );
   await click(dom, cells(row(root, "response/gain"))[0]);
-  assert.notEqual(body().style.display, "none");
+  assert.ok(!shut());
   await click(dom, button(root, "sort", "tight"));
-  assert.notEqual(body().style.display, "none");
+  assert.ok(!shut());
 });
 
 test('behind "more", where a line\'s limit comes from, down to the requirement that its formula reads', async () => {

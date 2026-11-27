@@ -279,12 +279,13 @@ test("a line of different quantities shows its evaluations in their own units, n
   };
   const dom = await load(specView("a", "grid/x", false, data));
   const root = viewOf(dom.window.document, "a");
-  const cellsOf = cells(row(root, "grid/x"));
+  const mixed = row(root, "grid/x");
   assert.equal(
-    cellsOf[cellsOf.length - 2].textContent,
+    mixed.querySelector(".judged").textContent,
     "✕ 2 evaluations of different quantities",
   );
-  assert.equal(row(root, "grid/x").querySelectorAll(".strip .dot").length, 0);
+  assert.equal(mixed.querySelector(".unit").textContent, "");
+  assert.equal(mixed.querySelectorAll(".strip .dot").length, 0);
   // The detail says why, and lists each in its own unit.
   assert.ok(
     pane(root)

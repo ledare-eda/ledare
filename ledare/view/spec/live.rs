@@ -82,6 +82,7 @@ pub fn live() -> Markup {
                             th.scale x-show="stages.length" aria-label="values at each condition" {}
                             th.n x-show="stages.length" { "Worst" }
                             th.n x-show="stages.length" { "Margin" }
+                            th x-show="stages.length" aria-label="Unit" {}
                         }
                     }
                     // A body of each test's heading and each line, so that a
@@ -156,7 +157,8 @@ fn heading() -> Markup {
 /// worst value and its margin. The chevron is the row's disclosure, a
 /// button that holds the keyboard's focus as the arrows move it from row
 /// to row, its `aria-expanded` the detail's, so that assistive technology
-/// follows; the focus marker is the keyboard's and the last click's.
+/// follows; the focus marker shows while the row holds the browser's
+/// focus, which the arrows or a click on the row give it.
 fn line_row() -> Markup {
     html! {
         tr.row x-bind:class="{ open: item.key === sel, focus: item.key === focus, first: item.first }"
@@ -164,25 +166,20 @@ fn line_row() -> Markup {
             td.chev {
                 button.disc type="button" x-bind:aria-expanded="String(item.key === sel)"
                     x-bind:aria-label="item.key" x-bind:tabindex="item.key === focus ? 0 : -1" {
-                // A chevron of 1 px steps on whole pixels, centred in its
-                // 7 px square, so that a quarter turn keeps it on them.
+                // A chevron of two smooth strokes, centred in its 7 px
+                // square, so that a quarter turn keeps it in place.
                 svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" {
-                    rect x="1" y="0" width="2" height="1" {}
-                    rect x="2" y="1" width="2" height="1" {}
-                    rect x="3" y="2" width="2" height="1" {}
-                    rect x="4" y="3" width="2" height="1" {}
-                    rect x="3" y="4" width="2" height="1" {}
-                    rect x="2" y="5" width="2" height="1" {}
-                    rect x="1" y="6" width="2" height="1" {}
+                    path d="M2.25 1L4.75 3.5L2.25 6" {}
                 }
                 }
             }
             td.test x-show="widths().test" x-effect="testCell($el, item.row)" {}
             td.line x-effect="nameCell($el, item.row)" {}
-            td x-text="limitText(item.row)" x-bind:data-tip="limitTip(item.row)" {}
+            td x-text="tableText(item.row).limit" x-bind:data-tip="limitTip(item.row)" {}
             td.stripcell x-show="stages.length" x-effect="stripCell($el, item.row)" {}
             td.n.judged x-show="stages.length" x-effect="valueCell($el, item.row)" {}
             td.n x-show="stages.length" x-effect="marginCell($el, item.row)" {}
+            td.unit x-show="stages.length" x-text="tableText(item.row).unit" {}
         }
     }
 }
@@ -223,25 +220,28 @@ fn detail() -> Markup {
                 code.claim x-bind:title="claimText()" x-effect="fitClaim($el)" {}
                 button.moreb type="button" x-bind:aria-expanded="String(more)"
                     x-on:click="more = !more" {
-                    // A disclosure's triangle, drawn on whole pixels.
+                    // A disclosure's triangle.
                     svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
-                        path d="M0 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z" {}
+                        path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
                     }
                     "more"
                 }
             }
-            div.dmore x-show="more" {
-                p.full { code x-text="claimText()" {} }
-                p x-show="measuredText()" x-text="measuredText()" {}
-                div.whence x-show="hasLimit()" {
-                    h5 { "Where the limit comes from" }
-                    div x-effect="limitAccount($el)" {}
+            // Animated open and closed, as a test's facts are.
+            div.fwrap x-effect="slideMore($el, more, sel)" {
+                div.dmore {
+                    p.full x-show="cut" { code x-text="claimText()" {} }
+                    p x-show="measuredText()" x-text="measuredText()" {}
+                    div.whence x-show="hasLimit()" {
+                        h5 { "Where the limit comes from" }
+                        div x-effect="limitAccount($el)" {}
+                    }
+                    div.tabout x-show="chosen()" {
+                        h5 x-text="'About the test ' + chosenTest()" {}
+                        template x-if="chosen()" { (facts("chosenTest()")) }
+                    }
+                    p x-show="said().remarks" x-text="said().remarks" {}
                 }
-                div.tabout x-show="chosen()" {
-                    h5 x-text="'About the test ' + chosenTest()" {}
-                    template x-if="chosen()" { (facts("chosenTest()")) }
-                }
-                p x-show="said().remarks" x-text="said().remarks" {}
             }
             p.dim x-show="said().note" x-text="said().note" {}
             // Of the chosen condition, that its test states it more than
@@ -413,11 +413,11 @@ fn schematic() -> Markup {
 /// line reads, and what sign-off assumes.
 fn rest() -> Markup {
     html! {
-        details.rnotes.inspector x-show="problems().count || files" x-bind:open="rest" {
+        details.rnotes.inspector x-show="problems().count || files" x-effect="showRest($el, rest)" {
             summary.head {
-                // A disclosure's triangle, drawn on whole pixels.
+                // A disclosure's triangle.
                 svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
-                    path d="M0 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z" {}
+                    path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
                 }
                 span.title x-text="problems().restName" {}
                 span.count x-text="problems().count" {}
@@ -446,7 +446,7 @@ fn rest() -> Markup {
 /// its host to provide Alpine.
 pub fn fallback(view: &BenchView) -> Markup {
     let check = view.extracted.as_option().or(view.schematic.as_option());
-    let mut rows: Vec<(String, String, String, String, String)> = Vec::new();
+    let mut rows = Vec::new();
     match check {
         Some(results) => {
             for line in &results.lines {
@@ -454,12 +454,36 @@ pub fn fallback(view: &BenchView) -> Markup {
                     .ok()
                     .and_then(|w| line.cells.get(w))
                     .filter(|c| c.measured);
+                let unit = match (worst, line.unit.as_str()) {
+                    (None, _) | (_, "" | "1" | "deg" | "%") => "",
+                    (_, unit) => unit,
+                };
+                let suffix = format!(" {unit}");
+                let shown_unit = display::unit(unit);
+                let shown_suffix = format!(" {shown_unit}");
+                let bound = |text: &str| {
+                    let text = if unit.is_empty() {
+                        text
+                    } else {
+                        text.strip_suffix(&suffix)
+                            .or_else(|| text.strip_suffix(&shown_suffix))
+                            .unwrap_or(text)
+                    };
+                    display::text(text)
+                };
                 rows.push((
                     line.test.clone(),
                     line.label.clone(),
-                    display::text(&line.limit),
-                    worst.map_or(String::new(), |c| display::figure(&c.text, &line.unit)),
-                    worst.map_or(String::new(), |c| display::text(&c.margin_text)),
+                    line.limit
+                        .split(" to ")
+                        .map(bound)
+                        .collect::<Vec<_>>()
+                        .join(" to "),
+                    worst.map_or(String::new(), |c| {
+                        display::figure(&c.text, if unit.is_empty() { &line.unit } else { "" })
+                    }),
+                    worst.map_or(String::new(), |c| bound(&c.margin_text)),
+                    shown_unit,
                 ));
             }
         }
@@ -476,6 +500,7 @@ pub fn fallback(view: &BenchView) -> Markup {
                             test.name.clone(),
                             label.to_string(),
                             crate::results_html::expected_limit(e),
+                            String::new(),
                             String::new(),
                             String::new(),
                         ));
@@ -500,17 +525,17 @@ pub fn fallback(view: &BenchView) -> Markup {
             table.lines {
                 thead { tr {
                     th { "Line" } th.wide[!simulated] { "Limit" }
-                    @if simulated { th.n { "Worst" } th.n { "Margin" } }
+                    @if simulated { th.n { "Worst" } th.n { "Margin" } th aria-label="Unit" {} }
                 } }
                 tbody {
-                    @for (i, (test, label, limit, worst, margin)) in rows.iter().enumerate() {
+                    @for (i, (test, label, limit, worst, margin, unit)) in rows.iter().enumerate() {
                         @if i == 0 || rows[i - 1].0 != *test {
-                            tr.group { td colspan=(if simulated { 4 } else { 2 }) { span.tname { (test) } } }
+                            tr.group { td colspan=(if simulated { 5 } else { 2 }) { span.tname { (test) } } }
                         }
                         tr.row {
                             td.line { (label) }
                             td { (limit) }
-                            @if simulated { td.n.judged { (worst) } td.n { (margin) } }
+                            @if simulated { td.n.judged { (worst) } td.n { (margin) } td.unit { (unit) } }
                         }
                     }
                 }

@@ -250,8 +250,15 @@ p.files {
   display: inline-block;
 }
 .tframe {
-  overflow: visible;
-  padding: 0 2px;
+  /* Trim the open row's rule at the rounded corner; the hover text
+   * lives beside the frame. A table fitted to its frame never scrolls,
+   * whatever fraction of a pixel the fit leaves. */
+  overflow: clip;
+}
+/* A pane too narrow for the table with its names at their shortest
+ * (table.mjs, `fitTable`): the frame scrolls it. */
+.tframe.wide {
+  overflow-x: auto;
 }
 .rlegend .lg-dot {
   width: 8px;
@@ -308,10 +315,9 @@ p.files {
 .rnotes > summary svg {
   display: block;
   fill: currentColor;
-  shape-rendering: crispEdges;
   transition: transform 180ms ease-out;
 }
-.rnotes[open] > summary svg {
+.rnotes[open]:not(.closing) > summary svg {
   transform: rotate(90deg);
 }
 
@@ -351,6 +357,9 @@ table.lines {
 .lines > tbody > tr > td.line {
   font: 11.5px var(--bv-mono);
 }
+.lines > tbody > tr > td.unit {
+  color: var(--bv-ink-2);
+}
 .lines td.line .of {
   color: var(--bv-ink-2);
   font-family: var(--font-sans, system-ui, sans-serif);
@@ -360,7 +369,9 @@ table.lines {
   font-size: 12.5px;
   font-weight: 600;
   line-height: 17px;
-  padding: 8px 4px 4px 0;
+  /* The 13 px box shares its centre with the 7 px chevron at 10 px.
+   * The button's outline fits inside the cell's padding. */
+  padding: 8px 4px 4px 7px;
   border-top: 1px solid var(--bv-bd);
   vertical-align: bottom;
 }
@@ -387,7 +398,7 @@ table.lines {
   flex: none;
   width: 13px;
   height: 13px;
-  margin-right: 11px;
+  margin-right: 4px;
   border: 1px solid var(--bv-bd);
   border-radius: 3px;
   background: var(--bv-soft);
@@ -435,8 +446,11 @@ table.lines {
 }
 .lines td.chev svg {
   display: block;
-  fill: currentColor;
-  shape-rendering: crispEdges;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   transition: transform 180ms ease-out;
 }
 .lines tr.row.open td.chev svg {
@@ -530,14 +544,15 @@ table.lines {
 .moreb svg {
   display: block;
   fill: currentColor;
-  shape-rendering: crispEdges;
   transition: transform 180ms ease-out;
 }
 .moreb[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
 .dmore {
-  margin: 4px 0 0;
+  /* Its room above inside it, so that its closed wrap takes none. */
+  margin: 0;
+  padding-top: 4px;
   font-size: 12px;
   line-height: 17px;
   color: var(--bv-ink-2);
@@ -580,19 +595,51 @@ table.lines {
 .lines > tbody > tr.row {
   cursor: pointer;
 }
+/* A row's tint by its state, which a shortened name written whole lays
+ * over the page's colour (`--bv-row`). */
 .lines > tbody > tr.row:hover > td {
-  background: color-mix(in srgb, var(--bv-soft) 55%, transparent);
+  --bv-row: color-mix(in srgb, var(--bv-soft) 55%, transparent);
+  background: var(--bv-row);
 }
 .lines > tbody > tr.row.open > td {
-  background: var(--bv-card);
+  --bv-row: var(--bv-card);
+  background: var(--bv-row);
 }
 .lines > tbody > tr.row.open > td.chev {
   box-shadow: inset 3px 0 0 var(--bv-mark-soft);
 }
-.lines > tbody > tr.row.focus > td {
-  background: var(--bv-soft);
+/* The focus marker, while the row holds the browser's focus: a click on
+ * the row or the arrows give it, a click elsewhere takes it away. */
+.lines > tbody > tr.row:focus-within > td {
+  --bv-row: var(--bv-soft);
+  background: var(--bv-row);
 }
-.lines > tbody > tr.row.focus > td.chev {
+/* A shortened name whole while the pointer is on its cell: written over
+ * the cell and as much of the next as it needs, on the row's own tint,
+ * out of the table's layout so that no column moves. */
+.lines > tbody > tr > td[data-whole] {
+  position: relative;
+}
+.lines > tbody > tr > td[data-whole]:hover::after {
+  content: attr(data-whole);
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto auto 0;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: var(--bv-name-room, none);
+  min-height: 100%;
+  padding-left: inherit;
+  padding-right: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--bv-row, transparent), var(--bv-row, transparent)),
+    var(--bv-solid);
+}
+.lines > tbody > tr.row:focus-within > td.chev {
   box-shadow: inset 3px 0 0 var(--bv-mark);
 }
 .lines > tbody > tr > td.stripcell {

@@ -17,18 +17,19 @@ import {
   win,
 } from "./context.mjs";
 import { samplesOf } from "./data.mjs";
-import { closeLine, openLine, placeDetail, slideFacts } from "./detail.mjs";
+import {
+  closeLine,
+  openLine,
+  placeDetail,
+  showDetails,
+  slideFacts,
+  slideMore,
+  toggleDetails,
+} from "./detail.mjs";
 import { fillIn } from "./dom.mjs";
 import { blockView, placeBlock } from "./embedded.mjs";
-import { claimForms, fitForms, readoutForms } from "./fit.mjs";
-import {
-  chosenRow,
-  limitText,
-  measuredBy,
-  ordered,
-  pickOf,
-  rows,
-} from "./model.mjs";
+import { claimForms, fitForms, followDetail, readoutForms } from "./fit.mjs";
+import { chosenRow, measuredBy, ordered, pickOf, rows } from "./model.mjs";
 import { fillPane, saidOf } from "./panes.mjs";
 import { crosshair } from "../../common/figure/js/figure.mjs";
 import { changed, resolve, show, toggleLine } from "./selectors.mjs";
@@ -48,16 +49,27 @@ import {
   figuresOf,
   itemsOf,
   legendOf,
+  carryName,
   nameCell,
   problemsOf,
   followPane,
+  fitWholeName,
   refitTable,
   sharedNames,
+  tableTextOf,
   verdictOf,
   widthsOf,
 } from "./table.mjs";
 import { tabShown, tabsOf } from "./tabs.mjs";
 import { wholeSoon } from "./whole_pixels.mjs";
+
+// The browser's focus given to a row's disclosure by a click on the row,
+// without scrolling to it: the row's focus marker shows while it holds
+// the focus, and a click elsewhere takes it away.
+function focusRow(tr) {
+  const disc = tr && tr.querySelector("button.disc");
+  if (disc) disc.focus({ preventScroll: true });
+}
 
 // The component of the view's results pane: the selection's state, which
 // its markup binds (live.rs), and the functions that fill the panes that
@@ -81,6 +93,7 @@ export function component() {
     read: false,
     squeeze: 0,
     fitWidth: 0,
+    cut: false,
     tip: { on: false, text: "", x: 0, y: 0 },
     // The pill, as the other views write it, and the view's name.
     badge: data.bd || [data.block, data.pdk].filter(Boolean).join(" · "),
@@ -94,8 +107,7 @@ export function component() {
       setResults(this.$el);
       const hold = results.querySelector(":scope > .dhold");
       setDetail(hold && hold.querySelector(".rdetail"), hold);
-      // A disclosure's toggle, which doesn't bubble, caught on its way down.
-      results.addEventListener("toggle", (event) => this.toggled(event), true);
+      followDetail();
       this.$watch("sel", () => this.$nextTick(markPick));
       this.$watch("cond", () => this.$nextTick(markPick));
       this.$watch("stage", () => this.$nextTick(markPick));
@@ -114,10 +126,12 @@ export function component() {
     legend: () => legendOf(),
     problems: () => problemsOf(),
     widths: () => widthsOf(),
-    columns: () => (widthsOf().test ? 1 : 0) + (stages.length ? 6 : 3),
+    columns: () => (widthsOf().test ? 1 : 0) + (stages.length ? 7 : 3),
     items: () => itemsOf(),
     placeDetail: (wrap, line) => placeDetail(wrap, line),
     slideFacts: (wrap, open) => slideFacts(wrap, open),
+    slideMore: (wrap, open, line) => slideMore(wrap, open, line),
+    showRest: showDetails,
     isOpen(test) {
       return this.open.has(test);
     },
@@ -141,8 +155,7 @@ export function component() {
       const w = widthsOf();
       if (!w.test) return;
       const made = nameCell("test", row.test, w.testMost);
-      if (made.title) target.title = made.title;
-      else target.removeAttribute("title");
+      carryName(target, made);
       fillIn(target, Array.from(made.childNodes));
     },
     nameCell(target, row) {
@@ -155,11 +168,10 @@ export function component() {
         w.test || R.sort === "spec" ? null : row.test,
         !w.test && shared(row) ? row.test : null,
       );
-      if (made.title) target.title = made.title;
-      else target.removeAttribute("title");
+      carryName(target, made);
       fillIn(target, Array.from(made.childNodes));
     },
-    limitText: (row) => limitText(row),
+    tableText: tableTextOf,
     limitTip: (row) =>
       row.mode === "margin" && row.spec ? row.spec.claim : null,
     stripCell(target, row) {
@@ -186,8 +198,12 @@ export function component() {
       const row = chosenRow();
       return row ? (row.spec ? row.spec.claim : row.label) : "";
     },
+    // The claim on its line, and whether it stands shortened there: its
+    // whole words under "more" then, and not twice where it fits.
     fitClaim(target) {
-      fitForms(target, claimForms(this.claimText()));
+      const form = fitForms(target, claimForms(this.claimText()));
+      if (form !== null)
+        this.cut = form > 0 || target.scrollWidth > target.clientWidth;
     },
     fitReadout(target) {
       const r = saidOf().readout;
@@ -234,6 +250,14 @@ export function component() {
     },
     click(event) {
       if (inEmbedded(event.target)) return;
+      // A disclosure's summary: opened or closed with its height animated.
+      const summary = event.target.closest("summary");
+      if (summary && summary.parentElement.tagName === "DETAILS") {
+        const details = summary.parentElement;
+        const open = toggleDetails(details, event);
+        if (details.matches("details.rnotes")) this.rest = open;
+        if (details.matches("details.howread")) this.read = open;
+      }
       const link = event.target.closest("[data-go]");
       if (link) {
         event.preventDefault();
@@ -254,12 +278,15 @@ export function component() {
         if (line === null || line === undefined) return;
         openLine(line, { cond: Number(cond.dataset.cond), user: true });
         changed();
+        focusRow(cond.closest("tr.row"));
         return;
       }
       // A line's row: its detail opened, or closed where it is open.
       const tr = event.target.closest("tr.row");
-      if (tr && tr.closest(".results") === results && tr.dataset.line)
+      if (tr && tr.closest(".results") === results && tr.dataset.line) {
         toggleLine(tr.dataset.line);
+        focusRow(tr);
+      }
     },
     select(event) {
       if (inEmbedded(event.target)) return;
@@ -321,6 +348,8 @@ export function component() {
       }
     },
     hover(event) {
+      const name = event.target.closest?.("td[data-whole]");
+      if (name?.getRootNode() === sr) fitWholeName(name);
       const t = event.target.closest && event.target.closest("[data-tip]");
       const read = t ? null : crosshair(event);
       if ((!t || t.getRootNode() !== sr) && !read) {
@@ -337,12 +366,6 @@ export function component() {
     },
     unhover() {
       this.tip.on = false;
-    },
-    toggled(event) {
-      const it = event.target;
-      if (!it.matches) return;
-      if (it.matches("details.rnotes")) this.rest = it.open;
-      if (it.matches("details.howread")) this.read = it.open;
     },
   });
   return unwatchedState;

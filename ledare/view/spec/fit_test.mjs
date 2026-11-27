@@ -2,7 +2,50 @@
 // Of js/fit.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load, pane, specView, tick, unitView, viewOf } from "./testing.mjs";
+import {
+  click,
+  load,
+  pane,
+  row,
+  specView,
+  tick,
+  unitView,
+  viewOf,
+} from "./testing.mjs";
+
+test("an unmeasurable detail is fitted once visible and when its width changes independently of the window", async () => {
+  const dom = await load(specView("a", "", false), "", { observers: true });
+  const root = viewOf(dom.window.document, "a");
+  const detail = pane(root).querySelector(".rdetail");
+  const claim = detail.querySelector(".claim");
+  const readout = detail.querySelector(".readout");
+  const full = detail.querySelector(".full");
+  let width = 0;
+  Object.defineProperty(detail, "clientWidth", { get: () => width });
+  for (const el of [claim, readout]) {
+    Object.defineProperty(el, "clientWidth", { get: () => width });
+    Object.defineProperty(el, "scrollWidth", {
+      get: () => (width ? el.textContent.length * 7 : 0),
+    });
+  }
+  await click(dom, row(root, "response/gain").querySelector(".disc"));
+  assert.equal(full.style.display, "none");
+  const fit = async (room) => {
+    width = room;
+    for (const observer of dom.window.resizeObservers)
+      if (observer.targets.includes(detail)) observer.cb([]);
+    await tick(dom);
+  };
+  await fit(200);
+  assert.notEqual(claim.textContent, claim.title);
+  assert.notEqual(full.style.display, "none");
+  assert.equal(full.querySelector("code").textContent, claim.title);
+  assert.ok(!readout.textContent.includes("before layout"));
+  await fit(1000);
+  assert.equal(claim.textContent, claim.title);
+  assert.equal(full.style.display, "none");
+  assert.ok(readout.textContent.includes("before layout"));
+});
 
 test("a claim too long for its line keeps its comparison and value at its end; the readout drops its relative figure, then the other check's value, never cutting a number", async () => {
   const dom = await load(specView("a", "response/gain@1", false));
@@ -37,9 +80,13 @@ test("a claim too long for its line keeps its comparison and value at its end; t
     await tick(dom);
   };
   const whole = "gain.gain at least r().min_gain = 30 dB";
+  const wholeUnderMore = () =>
+    pane(root).querySelector(".rdetail .dmore .full");
   await fit(1000, 1000);
   assert.equal(claim().textContent, whole);
   assert.equal(claim().title, whole);
+  // Whole on its line: not said again under "more".
+  assert.equal(wholeUnderMore().style.display, "none");
   const full = readout().textContent;
   assert.match(full, /\(≈ \+[\d.]+%\)/);
   assert.match(full, / · before layout /);
@@ -55,10 +102,8 @@ test("a claim too long for its line keeps its comparison and value at its end; t
   assert.ok(claim().textContent.includes("…"));
   assert.equal(claim().title, whole);
   // And under "more", whole.
-  assert.equal(
-    pane(root).querySelector(".rdetail .dmore .full code").textContent,
-    whole,
-  );
+  assert.notEqual(wholeUnderMore().style.display, "none");
+  assert.equal(wholeUnderMore().querySelector("code").textContent, whole);
   // The readout: without its relative figure, then without the other
   // check's value; each a whole form.
   await fit(1000, (full.length - 4) * 7);

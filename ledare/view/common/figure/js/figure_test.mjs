@@ -16,6 +16,7 @@ import {
   rangeOf,
   redraw,
   resolve,
+  setCaptionOpen,
   update,
 } from "./figure.mjs";
 
@@ -839,6 +840,25 @@ test("a caption opened or closed by its reader is in the host's state at once, b
   assert.equal(host.ledareFigure.open, true);
   toggle(false);
   assert.equal(host.ledareFigure.open, false);
+});
+
+test("a redraw or update finishes a caption's closing transition before replacing it", () => {
+  for (const replace of [redraw, (host) => update(host, OF([1, 2, 3]))]) {
+    const host = figure(OF([0, 1, 2], { text: "Read me.", open: true }));
+    const details = host.querySelector("details.howread");
+    let finished = false;
+    setCaptionOpen(details, false, () => {
+      finished = true;
+      details.open = false;
+      setCaptionOpen(details, false);
+    });
+    details.dispatchEvent(new document.defaultView.Event("toggle"));
+    assert.ok(details.open);
+    assert.equal(host.ledareFigure.open, false);
+    replace(host);
+    assert.ok(finished);
+    assert.ok(!host.querySelector("details.howread").open);
+  }
 });
 
 test("a range whose ends are adjacent floats is drawn at once, of a linear and of a log axis", () => {

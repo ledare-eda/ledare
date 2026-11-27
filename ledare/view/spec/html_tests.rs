@@ -159,7 +159,7 @@ fn the_view_is_one_view_whose_data_holds_what_its_sections_showed() {
 }
 
 #[test]
-fn a_page_at_its_natural_height_scrolls_nothing_of_its_own() {
+fn a_page_at_its_natural_height_leaves_vertical_scrolling_to_its_host() {
     let view = crate::proto::BenchView::default();
     let natural = crate::html::fragment(&view, "v", None, "overview", true, false, None);
     // The host's attribute, which the rule reads.
@@ -167,6 +167,38 @@ fn a_page_at_its_natural_height_scrolls_nothing_of_its_own() {
     assert!(natural.contains(":host([data-natural=\"1\"]) .results { overflow: visible; }"));
     let fixed = crate::html::fragment(&view, "v", Some(600), "overview", true, false, None);
     assert!(!fixed.contains(" data-natural="));
+}
+
+#[test]
+fn the_fallback_writes_degrees_celsius_once_and_keeps_kelvin_in_the_margin() {
+    use crate::proto::{BenchView, Cell, Line, Results};
+    let view = BenchView {
+        schematic: Some(Results {
+            lines: vec![Line {
+                label: "temperature".into(),
+                limit: "≤ 80 °C".into(),
+                unit: "degC".into(),
+                difference_unit: "K".into(),
+                worst: 0,
+                cells: vec![Cell {
+                    measured: true,
+                    text: "60".into(),
+                    margin_text: "+20 K".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .into(),
+        ..Default::default()
+    };
+    let page = crate::live::fallback(&view).into_string();
+    assert!(page.contains("<td>≤ 80</td>"), "{page}");
+    assert!(
+        page.contains("<td class=\"n\">+20 K</td><td class=\"unit\">°C</td>"),
+        "{page}"
+    );
 }
 
 #[test]
@@ -340,10 +372,26 @@ fn the_frame_panels_secondary_tabs_and_chips_are_the_other_views_rules() {
         assert!(has(selector), "the chrome has no rule of {selector}");
     }
     assert!(html::shadow_style().starts_with(view_common::html::CHROME_CSS));
+    let style = rules(html::STYLE);
+    assert!(style.iter().any(|(selector, body)| {
+        selector.ends_with("td[data-whole]:hover::after") && body.contains("pointer-events: none;")
+    }));
+    // The table is flush with the shared frame. The frame clips the blue
+    // rule to its corners, and scrolls only a table that can't be fitted.
+    assert!(
+        style
+            .iter()
+            .any(|(selector, body)| selector == ".tframe" && body == "overflow: clip;")
+    );
+    assert!(
+        style
+            .iter()
+            .any(|(selector, body)| selector == ".tframe.wide" && body == "overflow-x: auto;")
+    );
     // The view's own rules give none of those looks a value of their own:
     // no rule of a shared class's look, and none of the frame's, the
     // panels', the strip's or the legend's border, radius, surface or type.
-    for (selector, body) in rules(html::STYLE) {
+    for (selector, body) in style {
         for shared in [
             ".chip",
             ".card",

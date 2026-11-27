@@ -40,6 +40,8 @@ export let R = {
   squeeze: 0,
   // The pane's width that the table is fitted to, 0 before it has one.
   fitWidth: 0,
+  // Whether the open detail's claim stands shortened on its line.
+  cut: false,
 };
 
 // The value of `make()` kept while `key` is the same, by `name`: what the
