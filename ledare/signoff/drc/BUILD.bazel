@@ -22,6 +22,40 @@ py_test(
     deps = [":klayout_report"],
 )
 
+# The same rules in Rust, as klayout_report.py reads them, which the sign-off
+# table reads and the tests' programs will (klayout_report.rs,
+# proposals/layout_in_rust.md, step 16i).
+rust_library(
+    name = "klayout_report_rust",
+    srcs = [
+        "klayout_report.rs",
+        "klayout_report_tests.rs",
+    ],
+    crate_name = "klayout_report",
+    crate_root = "klayout_report.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    # Its readers alone: the sign-off table's program, and the sign-off
+    # package's answers_reading program to come (proposals/
+    # layout_in_rust.md, 16i-12).
+    visibility = [
+        "//ledare/signoff:__pkg__",
+        "//ledare/signoff/table:__pkg__",
+    ],
+    deps = [
+        "//ledare/signoff:python_os_rust",
+        "@crates//:roxmltree",
+    ],
+)
+
+rust_test(
+    name = "klayout_report_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":klayout_report_rust",
+)
+
 # DRC of a block's layout as its action checks it, what a sweep and tests
 # run DRC with: the package's decks in process, then the action's adapter as
 # a process; without the other checks' code or reports, so that a change to

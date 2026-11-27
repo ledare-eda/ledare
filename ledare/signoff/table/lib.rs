@@ -16,10 +16,9 @@
 //!   descriptor (`parse`, `read_command`);
 //! - `inputs`: what each process reads, in table.py's order: what the block
 //!   lists, the PDK's descriptor and its answers of the table's set, every
-//!   check's report, the circuit and KLayout's rules, then what the block
-//!   takes of Ledare's estimates (`read_process`);
-//! - `klayout`: the rules that a KLayout deck checked, of its report
-//!   (`categories`), as signoff/drc/klayout_report.py reads them;
+//!   check's report, the circuit and KLayout's rules, of the crate
+//!   `klayout_report` (signoff/drc), then what the block takes of Ledare's
+//!   estimates (`read_process`);
 //! - `spec_listing`: what the block's spec checks leave out, and its listed
 //!   expectations after layout, as spec/reading.py reads them, which the
 //!   spec's lines read where table.py reads them (`unsimulated`,
@@ -49,7 +48,6 @@
 
 pub mod arguments;
 pub mod inputs;
-pub mod klayout;
 pub mod spec_listing;
 
 pub mod accepts;

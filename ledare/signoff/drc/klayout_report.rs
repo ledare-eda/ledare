@@ -1,5 +1,5 @@
 //! The rules that a KLayout DRC deck checked, of its report, `drc.lyrdb` in
-//! DRC's action's files, as signoff/drc/klayout_report.py's
+//! DRC's action's files, as klayout_report.py's
 //! `read_klayout_categories` reads them with `xml.etree.ElementTree`: every
 //! category's path, "a.b" of a category within another, each once, in code
 //! points' order, which DRC's verdict reads as the rules that a deck
@@ -22,7 +22,7 @@ use std::path::Path;
 use roxmltree::{Document, Node, ParsingOptions};
 
 #[cfg(test)]
-#[path = "klayout_tests.rs"]
+#[path = "klayout_report_tests.rs"]
 mod tests;
 
 /// Every category's path of the report at `path` (`read_klayout_categories`),

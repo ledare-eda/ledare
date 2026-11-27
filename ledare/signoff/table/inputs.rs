@@ -26,6 +26,7 @@ use drc_report_rust_proto::ledare::DrcReport;
 use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
+use klayout_report::read_categories;
 use listing::{Dict, Entry, Failure, Taken, TransientFigure, Unread};
 use lvs_report_rust_proto::ledare::LvsReport;
 use matching_report_rust_proto::ledare::MatchingReport;
@@ -40,7 +41,6 @@ use symmetry_report_rust_proto::ledare::SymmetryReport;
 use voltages_report_rust_proto::ledare::VoltagesReport;
 
 use crate::arguments::{Block, Process};
-use crate::klayout::read_categories;
 use crate::spec_listing::unsimulated;
 
 #[cfg(test)]
