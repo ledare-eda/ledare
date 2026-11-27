@@ -3,7 +3,9 @@
 held to: where a KLayout upgrade changes an answer, this fails, and
 `bazel run //ledare/layout:cornered_update` writes the file again; and
 that `finish`'s corners, connectivity.py's `cornered`, which calls the
-crate through ledare.layout._core, give KLayout's answers on them."""
+crate through ledare.layout._core, give KLayout's answers on them, and
+another on each case of `EXACT`, the exact answer, which cornered_tests.rs
+holds."""
 
 import unittest
 from collections.abc import Callable
@@ -89,13 +91,17 @@ class CorneredAnswersTest(unittest.TestCase):
                 )
 
     def test_finish_finds_what_klayout_finds(self) -> None:
+        names = {name for name, _, _, _ in cornered_answers.CASES}
+        self.assertLessEqual(cornered_answers.EXACT, names)
         for name, rects, width, space in cornered_answers.CASES:
             with self.subTest(case=name):
                 boxes = [Rect(*r) for r in rects]
-                self.assertEqual(
-                    cornered(boxes, width, space),
-                    cornered_answers.klayout_cornered(boxes, width, space),
-                )
+                found = cornered(boxes, width, space)
+                klayout = cornered_answers.klayout_cornered(boxes, width, space)
+                if name in cornered_answers.EXACT:
+                    self.assertNotEqual(found, klayout)
+                else:
+                    self.assertEqual(found, klayout)
 
     def test_finish_refuses_where_klayout_did(self) -> None:
         # Each side as KLayout's `Box` takes it, in 32 bits, the first out of
@@ -200,7 +206,8 @@ class CorneredAnswersTest(unittest.TestCase):
 
     def test_the_combs_are_at_and_past_a_hundred_edges(self) -> None:
         # The box scanner's threshold: it hands over the pairs of a polygon
-        # of 100 edges in its order, and sweeps those of one past it.
+        # of 100 edges in its order, and sweeps those of one past it, which
+        # changes KLayout's answer and not the crate's.
         cases = {name: rects for name, rects, _, _ in cornered_answers.CASES}
         for name, edges in (("a_hundred_edges", 100), ("past_a_hundred_edges", 104)):
             with self.subTest(case=name):

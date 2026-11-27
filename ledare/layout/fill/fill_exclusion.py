@@ -37,9 +37,10 @@ to int, each a dict itself, not a subclass or another mapping. Anything else
 is a TypeError that names its type, calling nothing of it. Names are valid
 Unicode text: a lone surrogate is a UnicodeEncodeError. A length is an int
 of 64 bits, as no layout's is past them: past them, an OverflowError.
-`crowded`'s corners are KLayout's checks as the crate `cornered` copies
-them, which refuse a marker's side past 32 bits in KLayout's words, before
-anything is measured, as connectivity.py's `cornered` does.
+`crowded`'s corners are the decks' width and space checks as the crate
+`cornered` computes them, exactly, a marker's side past 32 bits refused in
+KLayout's words before anything is measured, as connectivity.py's
+`cornered` refuses it.
 """
 
 from __future__ import annotations

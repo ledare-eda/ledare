@@ -1,12 +1,13 @@
 """The cases that testdata/cornered.txtpb records, each with the meetings
 that KLayout's width and space checks find (`klayout_cornered`), which the
 crate `cornered` is held to (cornered_tests.rs), and with it `finish`'s
-corners (connectivity.py's `cornered`) and the lowering's. Each case
-is chosen by what it tells apart, not by volume: corner_cases.py's cases at
-sky130A's m1; each behaviour of the crate's doc; a polygon past the box
-scanner's 100 edges; and, for each of five ways to get KLayout's order or
-rounding wrong, the smallest cases that it gets wrong, which a probe of the
-crate against KLayout found among millions and shrank:
+corners (connectivity.py's `cornered`) and the lowering's, but on the cases
+of `EXACT`. Each case is chosen by what it tells apart, not by volume:
+corner_cases.py's cases at sky130A's m1; each behaviour of the crate's doc;
+a polygon past the box scanner's 100 edges; and the smallest cases on which
+KLayout's answer would change with the order in which it scans a polygon or
+the way it rounds a crossing to the grid, which a probe against KLayout
+found among millions and shrank, a set for each change:
 
 - `scan_order`: a polygon's pairs in its own order up to 100 edges, and
   the edge further right first past them, swapped;
@@ -16,7 +17,10 @@ crate against KLayout found among millions and shrank:
   corner, turning right;
 - `contour_start`: each contour from its least point by y and then x, by x
   and then y;
-- `half_down`: `div_exact` rounding a half down, rounding it up.
+- `half_down`: a crossing's half rounded down, rounded up.
+
+The crate computes the geometry exactly, so that no order decides its
+answer; it gives KLayout's on each but those of `EXACT`.
 
 `cornered_update` writes the file from them, the same bytes each time;
 cornered_answers_test recomputes them through KLayout.
@@ -36,8 +40,9 @@ PATH = "ledare/layout/testdata/cornered.txtpb"
 HEADER = """# proto-file: ledare/layout/cornered.proto
 # proto-message: ledare.CorneredCases
 #
-# KLayout's answers that the crate `cornered` is held to: each case's
-# meetings as KLayout's width and space checks find them
+# KLayout's answers, which the crate `cornered` is held to but on the cases
+# where KLayout's arithmetic parts from the exact, which cornered_tests.rs
+# names: each case's meetings as KLayout's width and space checks find them
 # (cornered_answers.py). Written by cornered_update; don't edit it by hand.
 
 """
@@ -178,6 +183,22 @@ CASES: list[tuple[str, list[Box], int, int]] = [
     ("half_down_2", [(1, 3, 3, 7), (4, 0, 6, 2), (0, 4, 1, 6)], 1, 7),
     ("half_down_3", [(4, 0, 5, 5), (0, 4, 2, 6), (3, 1, 4, 3)], 1, 7),
 ]
+
+# The cases whose exact answer isn't KLayout's, where KLayout's arithmetic
+# parts from the exact, which cornered_tests.rs (`exact`) names, each with
+# why, and holds the crate to the exact answer: a stretch at the distance on
+# long edges, which KLayout's doubles find, and a shield whose two crossings
+# of the sides KLayout rounds to one grid point.
+EXACT = frozenset(
+    {
+        "long_edges_at_the_space",
+        "polygon_order",
+        "a_hundred_edges",
+        "hole_order_1",
+        "hole_order_2",
+        "left_turn_3",
+    }
+)
 
 
 def klayout_cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:

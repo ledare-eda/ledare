@@ -765,9 +765,10 @@ rust_test(
 
 # Where one net's merged metal meets itself corner to corner under a rule
 # (proposals/done/lowering_in_rust.md, "Helpers outside the package"): the
-# crate `cornered`, canonical, KLayout's width and space checks of a flat
-# region copied in integers, which the lowering's proofs read and
-# connectivity.py's `cornered` calls through `_core` for `finish`.
+# crate `cornered`, canonical, the decks' width and space checks of a merged
+# layer computed exactly, in integers, from their geometry, which the
+# lowering's proofs read and connectivity.py's `cornered` calls through
+# `_core` for `finish`.
 rust_library(
     name = "cornered_rust",
     srcs = [
@@ -846,7 +847,9 @@ py_binary(
 
 # That KLayout still gives each answer that testdata/cornered.txtpb records,
 # that the file is cornered_answers.py's cases as cornered_update writes
-# them, and that `finish`'s corners, through `_core`, are KLayout's on them.
+# them, and that `finish`'s corners, through `_core`, are KLayout's on them
+# but where the exact geometry parts from KLayout's arithmetic
+# (cornered_answers.py's `EXACT`).
 py_test(
     name = "cornered_answers_test",
     size = "small",

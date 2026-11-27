@@ -1172,29 +1172,31 @@ a point, which both PDKs' decks measure alike, by a space and a width check with
 a euclidean metric on the merged layer, on every routing conductor
 (`corner_check_test` holds Ledare's cases to them, rule by rule and layer by
 layer). It finds those as the decks' engine finds them, which a test holds it
-to: the crate `cornered` (`connectivity.cornered`, through `_core`), KLayout's
-width and space checks of a flat region of the net's merged metal, with the
-options that the decks give, copied in integers, where KLayout computes in
-doubles with its own doubles, the one implementation that `finish` and the
-lowering share (proposals/done/lowering_in_rust.md, Decided 11).
-cornered_rust_test holds it to KLayout's answers on cases chosen by what they
-tell apart (testdata/cornered.txtpb), and cornered_answers_test computes them
-again through the pinned `klayout` package, at the version that runs DRC, so
-that an upgrade that changes an answer fails until the file is written again.
-Its cost is a fraction of a percent of drawing the largest layouts (!499). And
-on a layer whose decks hold a stub of wide metal to the wide metal's space, as
-the descriptor says (`Layer.wide_stubs`), it names a stub of a piece of one
-net's metal that holds wide metal whose metal so held stands nearer another
-shape of the layer than that space, by the euclidean distance of the deck's
-separation, with the plate and the other shape, on the cell's metal and its
-blocks' flattened (`spacing::wide_stubs`, through `_core`). It reads the piece
-as the decks do, its shapes merged: its wide region is the merged metal's
-opening, the metal that a square of the wide width reaches inside it, however it
-is drawn in pieces (sky130A's own.drc:36 to 44), and the held metal is the
-merged metal's edges, but the wide region's own: on sky130A's m1 to m4 those
-within the space of the wide region, its halo, as the deck clips the attached
-features' edges (m1.3a, m2.3a, m3.3c, m4.5a, "features attached to or extending
-from huge_metN for a distance of up to" 0.28 or 0.4 um, the DRC package's
+to: the crate `cornered` (`connectivity.cornered`, through `_core`), the
+geometry of KLayout's width and space checks of a flat region of the net's
+merged metal, with the options that the decks give, computed exactly ("The
+corner check is the decks' checks' geometry in exact integer arithmetic, ...",
+below), the one implementation that `finish` and the lowering share
+(proposals/done/lowering_in_rust.md, Decided 11). cornered_rust_test holds it to
+KLayout's answers on cases chosen by what they tell apart
+(testdata/cornered.txtpb), but on those that it names, where KLayout's
+arithmetic parts from the exact, and cornered_answers_test computes them again
+through the pinned `klayout` package, at the version that runs DRC, so that an
+upgrade that changes an answer fails until the file is written again. Its cost
+is a fraction of a percent of drawing the largest layouts (!499). And on a layer
+whose decks hold a stub of wide metal to the wide metal's space, as the
+descriptor says (`Layer.wide_stubs`), it names a stub of a piece of one net's
+metal that holds wide metal whose metal so held stands nearer another shape of
+the layer than that space, by the euclidean distance of the deck's separation,
+with the plate and the other shape, on the cell's metal and its blocks'
+flattened (`spacing::wide_stubs`, through `_core`). It reads the piece as the
+decks do, its shapes merged: its wide region is the merged metal's opening, the
+metal that a square of the wide width reaches inside it, however it is drawn in
+pieces (sky130A's own.drc:36 to 44), and the held metal is the merged metal's
+edges, but the wide region's own: on sky130A's m1 to m4 those within the space
+of the wide region, its halo, as the deck clips the attached features' edges
+(m1.3a, m2.3a, m3.3c, m4.5a, "features attached to or extending from huge_metN
+for a distance of up to" 0.28 or 0.4 um, the DRC package's
 drc/sky130A/sections/huge_metal.drc, the halo grown square, as the deck sizes an
 orthogonal core), so that a stub's tip past the halo keeps the layer's space
 alone, measured from other metal's edges outside the PDK's own halo, its strict
@@ -1233,12 +1235,56 @@ the PDK's halo, which the deck leaves to the wide region's own rule, stood 0.39
 um from a stub's held edge, where DRC finds nothing); corner gaps and necks
 judged by pairs of shapes (a third shape can move a concave corner of two
 without widening their junction, which no pair shows, routing.md, "The lowering
-fills the gap between two shapes of one net ..."); the merged metal's edge pairs
-in Ledare's own geometry, not KLayout's checks copied and held to its answers
-(it would follow the decks' engine, where edges face at a point or an angle,
-only as far as its cases did); KLayout's checks called at run time in `finish`,
-beside the crate in the lowering (two implementations of one rule, which a
-lowering in WebAssembly can't share).
+fills the gap between two shapes of one net ..."); KLayout's checks called at
+run time in `finish`, beside the crate in the lowering (two implementations of
+one rule, which a lowering in WebAssembly can't share).
+
+**The corner check is the decks' checks' geometry in exact integer arithmetic,
+held to KLayout's answers but not to its arithmetic: where KLayout's doubles, or
+its rounding of a crossing to the grid, part from the exact geometry, the crate
+`cornered` gives the exact answer, and its test names each recorded case where
+that differs from KLayout's.** The crate is written from what the width and
+space checks find (its doc): parallel edges with the metal on opposite sides,
+their partial edges within the distance, the merge of each polygon for the width
+and of each rectangle with its neighbours for the space, and shielding, by an
+edge that crosses both sides that join a pair's partial edges. Each decision is
+exact: two edges meet where gap² + offset² < d²; a partial edge's end, a
+coordinate plus or minus the root of a whole number, never a half, rounds to the
+nearest coordinate by an integer square root; and a shield's crossings of the
+sides are compared through products of integers, never computed. The reason is
+the licence: KLayout is GPL-2.0-or-later, and a translation of its source,
+linked into `_core`, `draw`, `lower` and the fill, would bind every binary that
+Ledare distributes ("Code that translates another project's code keeps its
+notice", ../decisions.md). The differences are of arithmetic alone, of three
+kinds. KLayout's doubles cancel along edges of millimetres, where a stretch's
+term d² − |q|² vanishes against the edge's square: they find pairs at the
+distance and past it, and lose stretches under it, from about 2^28 nm; and its
+tolerance drops a partial edge shorter than 1e-10 of its edge. Where an edge
+meets one side at its end and crosses the other within half a nm of it, KLayout
+rounds the crossing onto the end, reads the one point that the sides share, and
+by the order of its scan leaves the pair unshielded, which the exact geometry
+shields. And where a rectangle's box grown by the space passes KLayout's 32-bit
+coordinates, within the space of -2^31 or of 2^31 - 1, its space check misses
+the rectangle's corners, short edges with no shield among them, which the crate
+finds, as the copy did: corners 5 nm apart at x = -2^31 under a space of 6,
+found once both move 6 nm right; the lowering's proofs refuse such a box
+(routing.md, "The lowering's requests and its results, ..."). Of the 50 recorded
+cases, 6 are of the first two kinds (`EXACT`, cornered_tests.rs), and a probe of
+the crate against the one that copied KLayout, on two million seeded random sets
+within KLayout's coordinates, found differences of those kinds alone, KLayout's
+own answers on each the copy's: 2 in 700 000 sets at both PDKs' routing layers'
+widths and spaces on their 5 nm grid, each a shield rounded so (!1363 gives its
+counts). Where the two part, DRC, which runs KLayout, still decides what the
+decks find: a corner that only KLayout's rounding finds is DRC's to name, as
+every corner was before `finish` read them; and one that only the crate finds,
+along edges of millimetres, under KLayout's tolerance or within the space of its
+32-bit limits, `finish` names, which DRC would pass. No layout's drawing nor
+block's sign-off changed. *Rejected:* keeping the translation, under the GPL (it
+would bind every binary that Ledare distributes); a clean-room rewrite of
+KLayout's exact bits, its scan's order and its rounding of a crossing (only its
+source tells them, so that the rewrite would follow the code that it set out to
+leave, for differences that the probe found in 2 of 700 000 sets at the PDKs'
+grids).
 
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first metal
 everywhere, `li` SKY130's local interconnect, `contact` the cut from diffusion

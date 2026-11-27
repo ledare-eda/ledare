@@ -415,10 +415,10 @@ pub fn bridges(areas: &[Rect], space: i64) -> Vec<Rect> {
 /// each naming the statement whose box is one of the two, or the instances
 /// whose markers they are, each problem once, in the order found. Nothing
 /// where `layer` is "" or `space` 0 (fill_exclusion.py's `crowded`). The
-/// corners are KLayout's as the crate `cornered` copies them, whose
-/// arguments are the caller's to read as KLayout reads them: a side within
-/// 32 bits, and `space` as KLayout's `space_check` reads its argument,
-/// `corner_space`.
+/// corners are the decks' space check as the crate `cornered` computes it,
+/// whose arguments are the caller's to read as KLayout, which the decks
+/// run, reads them: a side within 32 bits, and `space` as KLayout's
+/// `space_check` reads its argument, `corner_space`.
 pub fn crowded(
     shapes: &[Flat<'_>],
     areas: &[Area<'_>],

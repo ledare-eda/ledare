@@ -392,8 +392,11 @@ statements, Stick's front end and the procedural host, all come before
 `subcells/`. So are four crates of finish's checks that the lowering reads too,
 end_pads, cut_connections, margins and cornered: the lowering's passes and rules
 come before `finish/`, which none of `routing/` may depend on, and sign-off
-reads end_pads and cut_connections, so `model/` is visible to it. cornered moves
-once its licence is settled.
+reads end_pads and cut_connections, so `model/` is visible to it. cornered's
+licence is settled: it is written from the checks' geometry, translating none of
+KLayout's GPL source (decisions/layout_library.md, "The corner check is the
+decks' checks' geometry in exact integer arithmetic, ..."), and it moves to
+`model/` in an MR of its own.
 
 **The lowering's directories**, settled when their moves were taken (step 9),
 each a package under the lowering's, in this order (routing/lowering's
