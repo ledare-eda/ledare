@@ -132,11 +132,20 @@ rust_library(
 
 rust_test(
     name = "check_rust_test",
+    # Small: 28 s at a load near 20, measuring the drawn cells unoptimized
+    # (fastbuild), the chain's stage oriented every way nine runs in 11 s.
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":check_rust",
+    # The drawn cells that the crate's measuring is tested on, and the
+    # judge's summary of what it measures.
+    data = [":fixtures"],
+    deps = [
+        ":electromigration_reading_rust",
+        "//ledare/signoff:fixture_reading_rust",
+    ],
 )
 
 # The check's program (electromigration_report.rs), which a block's
@@ -173,11 +182,9 @@ pyo3_module(
     module = "_network",
     visibility = ["//visibility:private"],
     deps = [
-        ":electromigration_report_rust_proto",
         ":network_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
@@ -360,7 +367,6 @@ py_library(
     srcs = [
         "check.py",
         "figures.py",
-        "measure.py",
         "solving.py",
     ],
     # The check's program, which `check.measure_target` runs.
@@ -692,6 +698,7 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
     ],
 )
@@ -720,31 +727,6 @@ py_test(
     deps = [":ties"],
 )
 
-# A cell's currents measured, with currents given, on gf180mcuD and
-# sky130A.
-py_test(
-    name = "measure_test",
-    # Small: 1.8 s on a quiet machine.
-    size = "small",
-    srcs = ["measure_test.py"],
-    deps = [
-        ":at",
-        ":electromigration",
-        ":report",
-        ":testing",
-        "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:names",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/signoff:verification_py_pb2",
-        "@pypi//numpy",
-    ],
-)
-
 # A DC state's and an activity's currents, simulated at every MOSFET
 # corner with every passive corner and each supply of the use through the
 # pool's benches, in process; and the conditions and the benches.
@@ -767,7 +749,9 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
+        "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
+        "//ledare/signoff:verification_py_pb2",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
         "@pypi//numpy",
@@ -820,10 +804,12 @@ py_library(
         ":limits",
         ":testing_py_pb2",
         "//ledare:child",
+        "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:pdk_py_pb2",
@@ -881,6 +867,20 @@ _POOLED = {
     for case in _REPORTED + _DECLARED
 }
 
+# The cells drawn, with their circuits and descriptors, that the crate's
+# tests measure at currents of their own (check_tests.rs): two capacitors
+# on one bottom plate, the chain's stages oriented every way, two levels of
+# chains, the inverter drawn on sky130A, and a capacitor's plates.
+_DRAWN = [
+    "capacitors",
+    "chains",
+    "plates",
+] + [
+    "oriented_%d%s" % (rotation, mirrored)
+    for rotation in (0, 90, 180, 270)
+    for mirrored in ("", "_mirrored")
+]
+
 check_fixtures(
     name = "fixtures",
     check = "electromigration",
@@ -889,6 +889,7 @@ check_fixtures(
         "one_sided": ["gf180mcuD"],
         "placed_pair": ["gf180mcuD"],
     },
+    drawn = {case: ["gf180mcuD"] for case in _DRAWN} | {"drawn_inverter": ["sky130A"]},
     generator = ":electromigration_fixtures",
     messages = {"electromigration": "ledare.ElectromigrationReport"},
     pool_reports = {

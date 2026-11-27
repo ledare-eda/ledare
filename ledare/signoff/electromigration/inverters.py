@@ -6,7 +6,8 @@ spec that declares an activity, its input cycling into a load, and one
 that refuses both, and a use's lifetime (testing.proto); and a chain of two
 of them, a block of blocks, with its cell, the inverter's placed and
 joined; the currents through them, a copy of a cell without a net's pins,
-and estimates of Ledare's own of gf180mcuD's electromigration limits, a
+two capacitors on one bottom plate, drawn, and estimates of Ledare's own
+of gf180mcuD's electromigration limits, a
 column above its hottest and the MIM top plate's figures
 (`estimated_column`, `estimated_plate`). A library of its own, apart from
 testing.py, which holds the electromigration check's verdict (`judge`),
@@ -25,7 +26,7 @@ from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import Lifetime
+from ledare.parameters_pb2 import Lifetime, NoParameters
 from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
@@ -37,6 +38,7 @@ from ledare.schematic.schematic import (
     Netlist,
     generator,
     ground,
+    inout,
     inp,
     out,
     supply,
@@ -376,3 +378,26 @@ def estimated_plate() -> estimate_part_pb2.EstimatePart:
             for celsius, ma in ((85, 1.0), (110, 0.8), (125, 0.6), (150, 0.4))
         ],
     )
+
+
+@generator(parameters=NoParameters, ports=[inout("a1"), inout("a2"), inout("b")])
+def two_capacitors(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two MIM capacitors 10 um square, from a1 and from a2 to b."""
+    mim = pdk.capacitor_class("mim")
+    for name, a in (("C1", "a1"), ("C2", "a2")):
+        netlist.add(name, mim.capacitor(w=units.um(10), l=units.um(10)), a=a, b="b")
+
+
+def drawn_capacitors() -> tuple[Cell, circuit_pb2.Package]:
+    """`two_capacitors` drawn on gf180mcuD, and its circuit: a bottom plate
+    of b on m4, 30 by 14 um, which no pin leads out of, and C1's top plate,
+    of a1, and C2's, of a2, each 10 um square over it, on capm, a pin over
+    each."""
+    block = two_capacitors(NoParameters(), GF180)
+    cell = Cell(block.name)
+    cell.add("m4", Rect(0, 0, 30000, 14000), "b")
+    for net, x in (("a1", 2000), ("a2", 16000)):
+        top = Rect(x, 2000, x + 10000, 12000)
+        cell.add("capm", top, net)
+        cell.pin(net, "capm", top)
+    return cell, block.package

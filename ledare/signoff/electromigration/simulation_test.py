@@ -9,6 +9,8 @@ takes them."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 
@@ -16,15 +18,16 @@ from ledare.layout.tech import Tech, TechError
 from ledare.pdk import check_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
+from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Waveforms
+from ledare.signoff.electromigration.check import measure_target
+from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.limits import (
     derating,
     estimate_overrides,
     limits_of,
     uncovered,
 )
-from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.report import summary
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
@@ -53,9 +56,28 @@ from ledare.signoff.electromigration.testing import (
     inverter_spec,
     layer_of,
 )
+from ledare.signoff.pool_readings import of_spec
 from ledare.signoff.readings import described
 from ledare.signoff.symmetry import operating_point
-from ledare.spec.spec import dc_states
+from ledare.spec.spec import Spec, dc_states
+
+
+def _measured(
+    spec: Spec[Any, Any], prepared: Mapping[At, Measured]
+) -> verification_pb2.ElectromigrationReport:
+    """The check's report of the inverter's layout, of `spec`, at the
+    currents `prepared`, simulated in this process, its program run as a
+    sweep runs it (check.py's `measure_target`), as measure.py measured
+    them before it went."""
+    cell, package = drawn_inverter()
+    readings = of_spec(
+        spec,
+        "//t:inverter",
+        "gf180mcuD",
+        "electromigration",
+        currents=lambda given, conditions: prepared,
+    )
+    return measure_target(cell, package, TECH, readings, "//t:inverter")
 
 
 class SimulationTest(unittest.TestCase):
@@ -99,9 +121,8 @@ class SimulationTest(unittest.TestCase):
         nominal = At("midway", conditions[1].describe())
         self.assertEqual(nominal.condition, "tt, 125 °C, vdd 3.3 V")
         self.assertGreater(through[most], 1.1 * through[nominal])
-        cell, package = drawn_inverter()
-        report, problems = measure(cell, package, TECH, 125, prepared)
-        self.assertEqual(problems, [])
+        report = _measured(spec, prepared)
+        self.assertEqual(report.error, "")
         amperes = {net.net: net.amperes for net in report.nets}
         self.assertAlmostEqual(amperes["vdd"] / through[most], 1, places=3)
         self.assertAlmostEqual(amperes["vss"] / through[most], 1, places=3)
@@ -218,9 +239,8 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(
             max(supplied, key=lambda at: supplied[at])[-8:], "vdd 3.63 V"[-8:]
         )
-        cell, package = drawn_inverter()
-        report, problems = measure(cell, package, TECH, 125, prepared)
-        self.assertEqual(problems, [])
+        report = _measured(spec, prepared)
+        self.assertEqual(report.error, "")
         self.assertEqual(list(report.activities), ["cycling"])
         self.assertLessEqual(
             {m.worst.figure for n in report.nets for m in n.layers},
@@ -228,6 +248,7 @@ class SimulationTest(unittest.TestCase):
         )
         report, problems = check_inverter(spec, simulate=simulated)
         self.assertEqual(problems, [])
+        cell, _ = drawn_inverter()
         self.assertEqual(
             summary(report).splitlines()[0],
             f"Electromigration of {cell.name} on gf180mcuD, at a junction of "

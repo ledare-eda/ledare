@@ -1456,7 +1456,16 @@ Each MR's hand-in bar, for its review's findings:
       what enters their regions given, and poly_test.py's metal measured alone,
       into the network crate's tests (measuring_tests.rs), the judge's summary
       of them held there too (electromigration_reading.rs); measure.py stays
-      until the cases of drawn cells move.
+      until the cases of drawn cells move. Its third moved them:
+      measure_test.py's cases of drawn cells, and entering_test.py's capacitor's
+      plates, to the crate's own measuring of a target (check.rs's `measure`,
+      check_tests.rs), of drawn fixtures that the check's generator writes, the
+      report's DC states and activities in their order held there;
+      report_test.py's, simulation_test.py's and the conformance suite's
+      measuring to `measure_target`, the program run in process as a sweep runs
+      it, on their own readings, simulated in process where they were; and
+      deleted measure.py, measure_test.py and the extension's `measure`, the
+      binding's reading of a Python `Tech`'s descriptor going with them.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1610,12 +1619,19 @@ is an MR of its own, at the point that it names.
   `CAPACITANCE_TOLERANCE` and `RESISTANCE_TOLERANCE`. An edit of the crate or
   the protos reruns every block's symmetry report, and table.py is the sign-off
   table's port's, so the next MR that edits each names the crate in its place.
-- **The comments that name check.py's deleted steering** (16j's first
-  electromigration MR): signoff/electromigration/check.rs's `DifferentialInput`,
+- **The comments that name check.py's deleted steering and measure.py** (16j's
+  first and third electromigration MRs): check.rs's `DifferentialInput`,
   `differential_inputs`, `steering_problem` and `steered_splits` name
-  check.py's, which went with their bindings. An edit of the crate reruns every
-  block's electromigration report and the poly checks', so the next MR that
-  edits check.rs names the crate's own in their place.
+  check.py's, which went with their bindings, and its `measure`,
+  `measure_entering` and a period's broadcast, and measuring.rs's eleven, name
+  measure.py's, which went, as signoff/electromigration's `__init__.py` still
+  lists measure.py among the package's modules. An edit of check.rs reruns every
+  block's electromigration report and the poly checks'; one of measuring.rs,
+  those and every matching report besides; and one of the package's
+  `__init__.py`, which every library of the package holds, every block's pool
+  planning, readings and simulations and the reports of the checks that read the
+  pool; so the next MR that edits each names the crate's own in their place, or
+  drops the line.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

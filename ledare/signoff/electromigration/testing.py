@@ -1,10 +1,10 @@
 """What the electromigration check's tests, in this package and
 ledare/sweep, share: the inverter of Ledare's own, its specs and its chain,
-their currents, a cell without a net's pins and estimates of Ledare's own
-of gf180mcuD's limits, a column above its hottest and the MIM top plate's
-figures (inverters.py, a library of its own that judges nothing, given
-here too); cells of wires and contacted diffusion of their own, two
-capacitors on one bottom plate, and the inverter's check; and the
+their currents, a cell without a net's pins, two capacitors on one bottom
+plate and estimates of Ledare's own of gf180mcuD's limits, a column above
+its hottest and the MIM top plate's figures (inverters.py, a library of its
+own that judges nothing, given here too); cells of wires and contacted
+diffusion of their own, and the inverter's check; and the
 references that the check's own computations are tested against, what
 enters each node (`injection`), each edge's current (`flows`) and each
 cross-section's of those (`through`)."""
@@ -18,15 +18,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from ledare import units, units_pb2
+from ledare import units_pb2
 from ledare.child import Child
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Resistances, Tech
-from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, generator, inout
 from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
@@ -40,6 +37,9 @@ from ledare.signoff.electromigration.inverters import Chain as Chain
 from ledare.signoff.electromigration.inverters import IdleSpec as IdleSpec
 from ledare.signoff.electromigration.inverters import LogicSpec as LogicSpec
 from ledare.signoff.electromigration.inverters import chain as chain
+from ledare.signoff.electromigration.inverters import (
+    drawn_capacitors as drawn_capacitors,
+)
 from ledare.signoff.electromigration.inverters import drawn_chain as drawn_chain
 from ledare.signoff.electromigration.inverters import drawn_inverter as drawn_inverter
 from ledare.signoff.electromigration.inverters import (
@@ -60,6 +60,9 @@ from ledare.signoff.electromigration.inverters import (
     through_inverter as through_inverter,
 )
 from ledare.signoff.electromigration.inverters import toggling as toggling
+from ledare.signoff.electromigration.inverters import (
+    two_capacitors as two_capacitors,
+)
 from ledare.signoff.electromigration.inverters import without_pins as without_pins
 from ledare.signoff.electromigration.network import Exit, Network
 from ledare.signoff.electromigration.report import Known, judge
@@ -221,29 +224,6 @@ def layer_of(
     """What `report` gives of `net`'s `layer`."""
     found = next(n for n in report.nets if n.net == net)
     return next(m for m in found.layers if m.layer == layer)
-
-
-@generator(parameters=NoParameters, ports=[inout("a1"), inout("a2"), inout("b")])
-def two_capacitors(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two MIM capacitors 10 um square, from a1 and from a2 to b."""
-    mim = pdk.capacitor_class("mim")
-    for name, a in (("C1", "a1"), ("C2", "a2")):
-        netlist.add(name, mim.capacitor(w=units.um(10), l=units.um(10)), a=a, b="b")
-
-
-def drawn_capacitors() -> tuple[Cell, circuit_pb2.Package]:
-    """`two_capacitors` drawn on gf180mcuD, and its circuit: a bottom plate
-    of b on m4, 30 by 14 um, which no pin leads out of, and C1's top plate,
-    of a1, and C2's, of a2, each 10 um square over it, on capm, a pin over
-    each."""
-    block = two_capacitors(NoParameters(), GF180)
-    cell = Cell(block.name)
-    cell.add("m4", Rect(0, 0, 30000, 14000), "b")
-    for net, x in (("a1", 2000), ("a2", 16000)):
-        top = Rect(x, 2000, x + 10000, 12000)
-        cell.add("capm", top, net)
-        cell.pin(net, "capm", top)
-    return cell, block.package
 
 
 def _alike(

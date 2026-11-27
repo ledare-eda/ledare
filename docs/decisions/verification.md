@@ -3670,7 +3670,7 @@ mostly up, 14 of 473 by more than 1 %, with two cuts by default (!325;
 framework_feedback.md). A figure far below its limit can be a small difference
 of large currents, as a pad's sideways current between stacked cuts, and needn't
 settle, though it moves little against the limit, below 0.1 of it by at most
-0.0022 (measure_test's inverter's `vss` `m2`, 0.02 of its limit, moves by up to
+0.0022 (check_tests.rs' inverter's `vss` `m2`, 0.02 of its limit, moves by up to
 5.3 % at a halving where its via1s' currents move by 0.05 %). Two shapes of a
 net's metal that overlap only at a corner fail the test where the diagonal
 across their overlap is narrower than either shape's least side: staggered along
@@ -3722,7 +3722,7 @@ state, set or exit names the worst only where its current is larger beyond
 rounding, so that in a tree the typical set is named. A cell that places others
 is measured flat (below). *Rejected:* one grid for a net's metal on a layer, as
 before (every shape's edges crossed every piece, so that a child's figures moved
-with where its siblings stood: measure_test's oriented child's `vss` `m2`,
+with where its siblings stood: check_tests.rs' oriented child's `vss` `m2`,
 0.0148 mA per µm alone, read 0.0144 to 0.0152 level with its sibling); a cut
 over every cell that it overlaps, on the metal's edges alone, as before (the
 currents that it hid, above; the authored double tail's `outn` `m1` on sky130A
@@ -3856,8 +3856,9 @@ and for one that reverses evenly the average is near nothing. Between them it is
 stricter than the manual's rule read literally, by up to the two limits' ratio,
 1.5: a strap at +1 mA half the period and −0.1 mA the other half is held at 1.68
 of the unidirectional limit by its time average, where the bidirectional one
-would hold it at 1.25 (signoff/electromigration/measure_test.py). GF180MCU gives
-no RMS figure, and neither source a peak one. A figure is read through
+would hold it at 1.25 (signoff/electromigration/measuring_tests.rs's
+`a_current_mostly_one_way_is_held_by_its_average`). GF180MCU gives no RMS
+figure, and neither source a peak one. A figure is read through
 `Tech.reversing_limit`, which raises where the descriptor gives none (0), and
 asked of through `Tech.gives`, so that a missing figure can't pass for a limit,
 and the rule is the descriptor's figures, not a case for a PDK. *Rejected:* a
@@ -3924,8 +3925,8 @@ both alike); the floor for every device (a MOSFET's leakage is placed today, and
 every block's figures would move by it); the balance blind to what the floor
 leaves out, as before (the false error above); the balance judged on every
 current, beside the floored currents that are placed (a second set of currents
-through measure.py and poly.py, where one sum per region bounds what they could
-change).
+through the check's measuring and the poly checks', where one sum per region
+bounds what they could change).
 
 **A diode's current enters its own diffusion, as its drawing says whose it is,
 and its other terminal's the tap that ties the substrate or the well under it.**
