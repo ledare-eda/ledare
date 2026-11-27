@@ -56,8 +56,10 @@ rust_library(
         "render_tests.rs",
         "signoff.rs",
         "signoff_tests.rs",
+        "spec.rs",
         "spec_listing.rs",
         "spec_listing_tests.rs",
+        "spec_tests.rs",
         "table.rs",
         "table_tests.rs",
         "words.rs",
@@ -136,7 +138,10 @@ rust_test(
         "SKY130A_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_table_answers)",
         "SKY130A_OWN_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_signoff_answers)",
     },
-    deps = ["//ledare:exceptions_rust_proto"],
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "//ledare/spec:measurement_rust_proto",
+    ],
 )
 
 # The sign-off table's binary in Rust, one for every table (main.rs), which
