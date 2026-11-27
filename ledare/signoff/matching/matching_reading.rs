@@ -11,7 +11,8 @@
 //! What marks the report comes back as its marks, which the binding gives
 //! back for the Python's own message, as the Python marked it, and which a
 //! caller in Rust, the sign-off table, sets on its own report by
-//! `apply_taking` and `apply_known`, as the Python sets them.
+//! `apply_taking` and `apply_known`, as the Python sets them, refusing
+//! where the Python raises with its class and words (`Raised`).
 //!
 //! `fill` is derived from CPython 3.12's Lib/textwrap.py
 //! (`TextWrapper._munge_whitespace`, `_split`, `_wrap_chunks`,
@@ -326,6 +327,95 @@ pub fn as_taken(report: &Report, taken: &Taken) -> (Vec<Bytes>, Vec<Taking>) {
 /// message's repeated field raises it.
 pub const OUT_OF_RANGE: &str = "list index out of range";
 
+/// Python's TypeError's words of an index that doesn't fit a Py_ssize_t,
+/// as a message's repeated field raises it (`index`).
+pub const NOT_AN_INDEX: &str = "list indices must be integers";
+
+/// The classes of what the Python's replay of the marks raises.
+pub const INDEX_ERROR: &str = "IndexError";
+pub const TYPE_ERROR: &str = "TypeError";
+pub const VALUE_ERROR: &str = "ValueError";
+pub const UNICODE_ENCODE_ERROR: &str = "UnicodeEncodeError";
+
+/// What the Python raised: its class and words, the code points of a str,
+/// in the form of answers_reading's `Raised`, so that a caller writes the
+/// last line of Python's traceback, "<class>: <words>", without guessing
+/// the class from the words.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Raised {
+    pub class: &'static str,
+    pub words: Bytes,
+}
+
+impl Raised {
+    fn new(class: &'static str, words: impl Into<Bytes>) -> Raised {
+        Raised {
+            class,
+            words: words.into(),
+        }
+    }
+
+    /// The class and the words that the Python's exception prints, the
+    /// last line of its traceback, "<class>: <words>": the words a str's
+    /// code points, which may hold a lone surrogate (every judge crate's
+    /// `Raised` gives them by this accessor).
+    pub fn python(&self) -> (&'static str, Bytes) {
+        (self.class, self.words.clone())
+    }
+}
+
+/// `words`, the code points of a str, as the str that a message's string
+/// field takes; else the UnicodeEncodeError that the message raises of a
+/// str with a lone surrogate, as CPython's UTF-8 encoder words it, of the
+/// first run of surrogates: "'utf-8' codec can't encode character
+/// '\udcff' in position 0: surrogates not allowed", or "... characters in
+/// position 2-3: ...".
+fn encoded(words: &[u8]) -> Result<String, Raised> {
+    if let Ok(text) = std::str::from_utf8(words) {
+        return Ok(text.to_string());
+    }
+    let points = listing::code_points(words);
+    let surrogate = |p: &u32| (0xD800..=0xDFFF).contains(p);
+    let start = points.iter().position(surrogate).unwrap_or(0);
+    let run = points[start..]
+        .iter()
+        .take_while(|p| surrogate(p))
+        .count()
+        .max(1);
+    let words = if run == 1 {
+        format!(
+            "'utf-8' codec can't encode character '\\u{:04x}' in position {start}: surrogates \
+             not allowed",
+            points.get(start).copied().unwrap_or(0)
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
+             allowed",
+            start + run - 1
+        )
+    };
+    Err(Raised::new(UNICODE_ENCODE_ERROR, words))
+}
+
+/// `at` as an index of a message's repeated field of `len` items, as
+/// Python's protobuf (upb, `PyUpb_IndexToRange` in its python/protobuf.c,
+/// protobuf 33.4) reads the Python int that the binding gives: by
+/// `PyNumber_AsSsize_t`, so that one past `isize::MAX`, a Py_ssize_t's
+/// most, of the pointer's width as `isize` is, raises a TypeError,
+/// `NOT_AN_INDEX`; then one past the field's items an IndexError,
+/// `OUT_OF_RANGE`. (A negative index, which counts from the end, a usize
+/// can't be.)
+fn index(at: usize, len: usize) -> Result<usize, Raised> {
+    if isize::try_from(at).is_err() {
+        Err(Raised::new(TYPE_ERROR, NOT_AN_INDEX))
+    } else if at >= len {
+        Err(Raised::new(INDEX_ERROR, OUT_OF_RANGE))
+    } else {
+        Ok(at)
+    }
+}
+
 /// Sets `as_taken`'s takings, `groups`, one for each of `report`'s groups,
 /// on `report`, as matching_reading.py's `as_taken` sets them on its
 /// caller's message, group by group: each rule held to the block's own
@@ -335,18 +425,28 @@ pub const OUT_OF_RANGE: &str = "list index out of range";
 /// the sign-off table, which keeps its own copy of the report; the binding
 /// gives the takings to the Python instead.
 ///
-/// Refused where the Python raises, in its words, with what it set before
-/// it left set: a change's or a kept index past the group's rules, Python's
-/// IndexError (`OUT_OF_RANGE`), the group's changes before it set and its
-/// rules not yet replaced; and, after every pair of a group and its taking,
-/// takings of other than one a group, `zip(..., strict=True)`'s ValueError.
-pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), String> {
+/// Refused where the Python raises, its class and words, with what it set
+/// before left set and nothing after:
+///
+/// - a change's index past `isize::MAX`: a TypeError, `NOT_AN_INDEX`
+///   (`index`); else past its group's rules: an IndexError,
+///   `OUT_OF_RANGE`; either way every group before it taken, and of its own
+///   group the changes before it set, its rules not replaced and its level
+///   not set;
+/// - a kept index past `isize::MAX`: a TypeError, `NOT_AN_INDEX`; else
+///   past its group's rules: an IndexError, `OUT_OF_RANGE`; the first such
+///   of the kept in their order; either way every group before it taken,
+///   and of its own group every change set, its rules not replaced and its
+///   level not set;
+/// - takings of other than one a group: `zip(..., strict=True)`'s
+///   ValueError, "zip() argument 2 is shorter than argument 1" or "...
+///   longer than ...", after every pair of a group and its taking is
+///   taken, as `zip` finds the shorter at its end.
+pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), Raised> {
     for (group, taking) in report.groups.iter_mut().zip(groups) {
         for change in &taking.changes {
-            let rule = group
-                .rules
-                .get_mut(change.at)
-                .ok_or_else(|| OUT_OF_RANGE.to_string())?;
+            let at = index(change.at, group.rules.len())?;
+            let rule = &mut group.rules[at];
             rule.detail = change.detail.clone();
             rule.limit = change.limit;
             rule.passed = change.passed;
@@ -354,19 +454,17 @@ pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), String
         let kept = taking
             .kept
             .iter()
-            .map(|&at| group.rules.get(at).cloned())
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| OUT_OF_RANGE.to_string())?;
+            .map(|&at| Ok(group.rules[index(at, group.rules.len())?].clone()))
+            .collect::<Result<Vec<_>, Raised>>()?;
         group.rules = kept;
         if let Some(meets) = &taking.meets {
             group.meets = meets.clone();
         }
     }
+    let zip = |words: &str| Err(Raised::new(VALUE_ERROR, words));
     match groups.len().cmp(&report.groups.len()) {
-        std::cmp::Ordering::Less => Err("zip() argument 2 is shorter than argument 1".to_string()),
-        std::cmp::Ordering::Greater => {
-            Err("zip() argument 2 is longer than argument 1".to_string())
-        }
+        std::cmp::Ordering::Less => zip("zip() argument 2 is shorter than argument 1"),
+        std::cmp::Ordering::Greater => zip("zip() argument 2 is longer than argument 1"),
         std::cmp::Ordering::Equal => Ok(()),
     }
 }
@@ -374,35 +472,39 @@ pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), String
 /// Sets `mark_known`'s marks, `known`, on `report`, one at a time in their
 /// order, as matching_reading.py's `mark_known` sets them on its caller's
 /// message: an entry that names nothing measured appended to its
-/// `unknown`, a listed rule's why its `known`; then refused with the
-/// ValueError's words that `mark_known` gives after its marks, where it
-/// gives one. For a caller in Rust, the sign-off table; the binding gives
-/// the marks to the Python instead.
+/// `unknown`, a listed rule's why its `known`. For a caller in Rust, the
+/// sign-off table; the binding gives the marks to the Python instead.
 ///
-/// Refused at a mark where the Python raises there, the marks before it
-/// set: a group's or a rule's index past the report's, Python's IndexError
-/// (`OUT_OF_RANGE`); and words that aren't UTF-8, which no str of a report
-/// or a listing gives, where the Python's message would refuse the str.
-pub fn apply_known(report: &mut Report, known: &Known) -> Result<(), Bytes> {
-    let text = |words: &Bytes| {
-        String::from_utf8(words.clone())
-            .map_err(|_| cat(&[b"a mark's words aren't UTF-8: ", words]))
-    };
+/// Refused where the Python raises, its class and words, with the marks
+/// before it set and none after:
+///
+/// - a mark of a group's index past `isize::MAX`: a TypeError,
+///   `NOT_AN_INDEX` (`index`); else past the report's groups: an
+///   IndexError, `OUT_OF_RANGE`; then, of its group, a rule's index alike,
+///   past `isize::MAX` a TypeError, past the group's rules an IndexError,
+///   as the Python indexes the groups before the rules; that mark not set;
+/// - a mark whose words are a str with a lone surrogate, which no report's
+///   or listing's str is: the UnicodeEncodeError that the message raises of
+///   it (`encoded`), that mark not set, an index's refusal
+///   first, as the Python reaches the rule before it sets its str;
+/// - after every mark, `mark_known`'s own refusal where it gives one, of a
+///   group's member's name that `int` refuses a number of: the ValueError
+///   that matching_reading.py raises of its words, every mark set.
+pub fn apply_known(report: &mut Report, known: &Known) -> Result<(), Raised> {
     for mark in &known.marks {
         match mark {
-            Mark::Unknown(words) => report.unknown.push(text(words)?),
+            Mark::Unknown(words) => report.unknown.push(encoded(words)?),
             Mark::Known(group, rule, why) => {
-                let rule = report
-                    .groups
-                    .get_mut(*group)
-                    .and_then(|group| group.rules.get_mut(*rule))
-                    .ok_or_else(|| OUT_OF_RANGE.as_bytes().to_vec())?;
-                rule.known = text(why)?;
+                let at = index(*group, report.groups.len())?;
+                let group = &mut report.groups[at];
+                let at = index(*rule, group.rules.len())?;
+                let rule = &mut group.rules[at];
+                rule.known = encoded(why)?;
             }
         }
     }
     match &known.error {
-        Some(words) => Err(words.clone()),
+        Some(words) => Err(Raised::new(VALUE_ERROR, words.clone())),
         None => Ok(()),
     }
 }

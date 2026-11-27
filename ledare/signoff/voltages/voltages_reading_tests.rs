@@ -540,3 +540,32 @@ fn the_summary_s_shared_why_order_and_worst() {
         "{words}"
     );
 }
+
+/// Each refusal's class and words by `python`, as voltages_reading.py
+/// raises it: a KeyError's words its key's `repr`, as
+/// `str(KeyError(key))` gives them; a ValueError's, an OverflowError's and
+/// a ZeroDivisionError's words.
+#[test]
+fn a_refusal_gives_its_python_class_and_words() {
+    for (raised, class, words) in [
+        (Raised::Key("pdiode".into()), "KeyError", "'pdiode'"),
+        (Raised::Key("it's".into()), "KeyError", "\"it's\""),
+        (
+            Raised::Value("max() iterable argument is empty"),
+            "ValueError",
+            "max() iterable argument is empty",
+        ),
+        (
+            Raised::Overflow("cannot convert float infinity to integer"),
+            "OverflowError",
+            "cannot convert float infinity to integer",
+        ),
+        (
+            Raised::ZeroDivision,
+            "ZeroDivisionError",
+            "float division by zero",
+        ),
+    ] {
+        assert_eq!(raised.python(), (class, words.as_bytes().to_vec()));
+    }
+}

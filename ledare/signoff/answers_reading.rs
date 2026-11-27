@@ -57,6 +57,14 @@ impl Raised {
             words: words.into(),
         }
     }
+
+    /// The class and the words that the Python's exception prints, the
+    /// last line of its traceback, "<class>: <words>": the words a str's
+    /// code points, which may hold a lone surrogate (every judge crate's
+    /// `Raised` gives them by this accessor).
+    pub fn python(&self) -> (&'static str, Bytes) {
+        (self.class, self.words.clone())
+    }
 }
 
 fn cat(parts: &[&[u8]]) -> Bytes {
