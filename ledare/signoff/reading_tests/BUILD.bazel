@@ -159,9 +159,11 @@ rust_library(
         "//ledare/signoff:python_os_rust",
         "//ledare/signoff:python_runfiles_rust",
         "//ledare/signoff:report_files_rust",
+        "//ledare/signoff/diode_bias:diode_bias_reading_rust",
         "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
         "//ledare/signoff/electromigration:electromigration_reading_rust",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading_rust",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_reading_rust",
         "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
@@ -170,6 +172,7 @@ rust_library(
         "//ledare/signoff/matching:matching_report_rust_proto",
         "//ledare/signoff/poly_currents:poly_currents_reading_rust",
         "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_reading_rust",
         "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
         "//ledare/signoff/symmetry:symmetry_report_rust_proto",
         "//ledare/signoff/voltages:voltages_reading_rust",
@@ -190,6 +193,8 @@ rust_test(
     deps = [
         "//ledare:exceptions_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:high_voltage_well_rule_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
     ],
 )
 

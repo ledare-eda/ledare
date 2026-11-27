@@ -7584,10 +7584,11 @@ def _check_test(check, **kwargs):
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
     py_test(**kwargs)
 
-# The checks whose tests the tests' Rust programs judge
-# (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests of
-# `drc` and `signoff`; proposals/layout_in_rust.md, steps 16i-11 and
-# 16i-12); the others' run ledare/signoff/reading.py until they port them.
+# The checks of a layout whose tests the tests' Rust programs judge, every
+# one's (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests
+# of `drc` and `signoff`; proposals/layout_in_rust.md, steps 16i-11 and
+# 16i-12), so that none runs ledare/signoff/reading.py, which 16i-15
+# deletes.
 _READING_PROGRAM_CHECKS = [
     "drc",
     "signoff",
@@ -7595,9 +7596,14 @@ _READING_PROGRAM_CHECKS = [
     "symmetry",
     "matching",
     "electromigration",
+    "voltages",
+    "resistor_currents",
+    "preferred_resistor_currents",
+    "high_voltage_wells",
     "poly_currents",
     "narrow_poly",
     "hot_carriers",
+    "diode_bias",
 ]
 
 def _reading_test_impl(ctx):
@@ -7628,28 +7634,20 @@ _reading_test = rule(
 )
 
 def _layout_check_test(check, **kwargs):
-    """The test of a layout's check, of the program that judges it.
-
-    The tests' Rust program's, of a check that it judges, else reading.py's.
+    """The test of a layout's check, of the tests' Rust program that judges it.
 
     Args:
       check: The check's key, its test's tag's.
       **kwargs: The test's attributes: its name, size, `args` and `data`.
     """
-    if check in _READING_PROGRAM_CHECKS:
-        if check not in BLOCK_TEST_CHECKS:
-            fail("no aggregate suite for Ledare check %s" % check)
-        kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
-        if check in ("drc", "signoff"):
-            kwargs["program"] = "//ledare/signoff/answers_tests:answers_reading"
-        _reading_test(**kwargs)
-        return
-    _check_test(
-        check,
-        main_module = "ledare.signoff.reading",
-        deps = ["//ledare/signoff:reading"],
-        **kwargs
-    )
+    if check not in _READING_PROGRAM_CHECKS:
+        fail("no tests' program judges Ledare check %s" % check)
+    if check not in BLOCK_TEST_CHECKS:
+        fail("no aggregate suite for Ledare check %s" % check)
+    kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
+    if check in ("drc", "signoff"):
+        kwargs["program"] = "//ledare/signoff/answers_tests:answers_reading"
+    _reading_test(**kwargs)
 
 def _package_check_suites():
     # With tests omitted, Bazel collects all matching tests in this package

@@ -91,11 +91,10 @@ to it as the bytes of its known fields, a str as its code points, and the
 marks of the verdict come back in the Python's order, which this module
 makes on the caller's message.
 
-The tests of `lvs`, `electromigration`, `poly_currents`, `narrow_poly` and
-`hot_carriers` run the tests' Rust program instead
+Every block's layout check test runs the tests' Rust program instead
 (ledare/signoff/reading_tests, proposals/layout_in_rust.md, step 16i-11),
 which reads their command lines as this module's parser reads them; this
-module keeps their commands until 16i-15 deletes it.
+module keeps them until 16i-15 deletes it.
 
 The tests name their files by their paths in the runfiles
 (report_files.py). An argument `@<rlocation>` is a file of arguments, one

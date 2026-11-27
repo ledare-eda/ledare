@@ -812,3 +812,605 @@ fn the_matching_test_writes_the_report_as_taken() {
     assert!(!written.contains("rule: \"dummies\""), "{written}");
     assert!(written.contains("rule: \"unit devices\""), "{written}");
 }
+
+/// The arguments of `command`, as the program's command line parses them.
+fn of_command(command: &str, given: &[String]) -> Arguments {
+    let mut argv = vec![command.to_string()];
+    argv.extend(given.iter().cloned());
+    tests_program::command::parse("reading", tests_program::command::READING, &argv)
+        .expect("parsed")
+}
+
+/// What `check` said of `args` in `at`, or what it raised.
+fn said_of(
+    check: fn(&Arguments, &Path, &mut dyn Write) -> Result<bool, Raised>,
+    args: &Arguments,
+    at: &Path,
+) -> Result<(bool, String), Raised> {
+    let mut out = Vec::new();
+    let passed = check(args, at, &mut out)?;
+    Ok((passed, String::from_utf8(out).unwrap()))
+}
+
+/// A voltage report of a terminal and a transient over their figures,
+/// which an estimate of Ledare's holds.
+fn voltages_report() -> VoltagesReport {
+    use estimated_figure_rust_proto::ledare::EstimatedFigure;
+    use voltages_report_rust_proto::ledare::{TimePast, VoltageFinding};
+    let finding = |item: &str, volts: f64| VoltageFinding {
+        item: item.into(),
+        device_class: "core".into(),
+        kind: "nmos".into(),
+        quantity: "V_GS".into(),
+        volts,
+        beyond_v: volts - 0.01,
+        limit_v: 1.0,
+        ratio: volts,
+        over: true,
+        estimate: "e".into(),
+        ..Default::default()
+    };
+    let mut transient = finding("M2: V_GS", 1.2);
+    *transient.past.get_or_insert_default() = TimePast {
+        fraction: 0.02,
+        ..Default::default()
+    };
+    VoltagesReport {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["typical".into()],
+        device_count: 2,
+        terminals: vec![finding("M1: V_GS", 1.5)],
+        transients: vec![transient],
+        estimated: vec![EstimatedFigure {
+            estimate: "e".into(),
+            figure: "core: nmos".into(),
+            firmness: "ledare's rough estimate".into(),
+            held: 2,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The voltage test: the report as its target holds it, written so, by
+/// what it takes of Ledare's estimates; what it would list where it fails;
+/// a figure of the block's own that isn't one refused as listing.py refused
+/// it; and `hold`'s KeyError, of a device of a kind that has no cause.
+#[test]
+fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
+    use buffa::Message;
+    let at = directory("voltages");
+    let path = at.join("report.binpb");
+    std::fs::write(&path, voltages_report().encode_to_vec()).unwrap();
+    let given = |more: &[&str]| {
+        let mut all = vec![
+            format!("--report={}", path.display()),
+            "--block=//t:block".to_string(),
+        ];
+        all.extend(more.iter().map(|m| m.to_string()));
+        of_command("voltages", &all)
+    };
+    let declined = said_of(voltages, &given(&["--declined-estimate=e|for speed"]), &at).unwrap();
+    let written = std::fs::read_to_string(at.join("voltages_report.txtpb")).unwrap();
+    assert!(
+        written.contains("declined, as its BUILD.bazel lists: for speed\""),
+        "{written}"
+    );
+    assert!(declined.0, "{}", declined.1);
+    // Of none, its problems, then what it would list after a blank line,
+    // scoped to the target's own name.
+    let (passed, said) = said_of(voltages, &given(&[]), &at).unwrap();
+    assert!(!passed);
+    let (_, after) = said
+        .split_once("\n\nThe voltage check fails:\n")
+        .expect(&said);
+    let (problems, listed) = after.split_once("\n\n").expect(&said);
+    assert_eq!(problems.lines().count(), 2, "{said}");
+    assert!(
+        listed.starts_with("For voltages on gf180mcuD, the new known_violation"),
+        "{said}"
+    );
+    assert!(listed.contains("  target: \"block\"\n"), "{said}");
+    // The block's own figure of the estimate's, held by both findings: its
+    // problem once, first.
+    let (_, said) = said_of(
+        voltages,
+        &given(&[
+            "--estimate-override=gf180mcuD|e|why",
+            "--estimate-figure=gf180mcuD|e|core: nmos|1.0",
+        ]),
+        &at,
+    )
+    .unwrap();
+    let (_, after) = said.split_once("The voltage check fails:\n").expect(&said);
+    assert!(
+        after.starts_with("  the target gives e's own figure"),
+        "{said}"
+    );
+    assert_eq!(
+        said.matches("the target gives e's own figure").count(),
+        1,
+        "{said}"
+    );
+    // A figure of the block's own for its transients that isn't one.
+    assert_eq!(
+        said_of(
+            voltages,
+            &given(&["--transient-figure=gf180mcuD|core|x|0.5|w"]),
+            &at
+        ),
+        Err(Raised::new(
+            "ValueError",
+            "could not convert string to float: 'x'"
+        ))
+    );
+    // A transient of a resistor's, held by the block's figures, which has no
+    // cause: `hold`'s KeyError, after its marks.
+    let mut odd = voltages_report();
+    odd.transients[0].quantity = "forward V_DB".into();
+    odd.transients[0].kind = "res".into();
+    std::fs::write(&path, odd.encode_to_vec()).unwrap();
+    assert_eq!(
+        said_of(
+            voltages,
+            &given(&[
+                "--estimate-override=gf180mcuD|e|why",
+                "--estimate-figure=gf180mcuD|e|core: nmos|2.0",
+                "--transient-figure=gf180mcuD|core|1.3|0.05|w",
+            ]),
+            &at,
+        ),
+        Err(Raised::new("KeyError", "'res'"))
+    );
+}
+
+/// The resistor current test and its guideline's, by the command's name:
+/// the listed resistor marked in the report that it writes by the check's
+/// name, and its heading the check's.
+#[test]
+fn the_resistor_current_tests_mark_what_they_list() {
+    use buffa::Message;
+    use resistor_currents_report_rust_proto::ledare::ResistorCurrentFinding;
+    let at = directory("resistor_currents");
+    let path = at.join("report.binpb");
+    let report = ResistorCurrentsReport {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["typical".into()],
+        resistor_count: 1,
+        resistors: vec![ResistorCurrentFinding {
+            item: "R1".into(),
+            width_um: 2.0,
+            ma: 0.002,
+            ma_per_um: 0.001,
+            limit_ma_per_um: 0.0008,
+            ratio: 1.25,
+            over: true,
+            state: "typical".into(),
+            condition: "tt".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    std::fs::write(&path, report.encode_to_vec()).unwrap();
+    for check in ["resistor_currents", "preferred_resistor_currents"] {
+        let listed = listing(&at, check, check, &[("R1", Some(1.5), "known")]);
+        let base = vec![
+            format!("--report={}", path.display()),
+            "--block=//t:block".to_string(),
+        ];
+        let mut with = base.clone();
+        with.push(format!("--listed={check}|{listed}"));
+        let (passed, said) = said_of(resistor_currents, &of_command(check, &with), &at).unwrap();
+        assert!(passed, "{said}");
+        let written = std::fs::read_to_string(at.join(format!("{check}_report.txtpb"))).unwrap();
+        assert!(written.contains("known: \"known\""), "{written}");
+        assert!(written.contains("at_most: 1.5"), "{written}");
+        let (passed, said) = said_of(resistor_currents, &of_command(check, &base), &at).unwrap();
+        assert!(!passed);
+        let name = resistor_currents_reading::name(check.as_bytes()).unwrap();
+        assert!(
+            said.contains(&format!("\n\nThe {name} check fails:\n  R1 ")),
+            "{said}"
+        );
+        assert!(
+            said.lines()
+                .nth(1)
+                .is_some_and(|l| l.starts_with("Resistor") || l.contains("block")),
+            "{said}"
+        );
+    }
+}
+
+/// The high-voltage wells' test: the listed net marked in the report that
+/// it writes; and a rule's voltage that doesn't convert, the summary's
+/// QuantityError, after the report is written.
+#[test]
+fn the_high_voltage_wells_test_marks_what_it_lists() {
+    use buffa::Message;
+    use high_voltage_wells_report_rust_proto::ledare::WellFinding;
+    let at = directory("high_voltage_wells");
+    let path = at.join("report.binpb");
+    let finding = |item: &str, falls_short: bool| WellFinding {
+        item: item.into(),
+        wells: 1,
+        volts: 5.123456,
+        above_v: 3.6,
+        high: true,
+        falls_short,
+        ..Default::default()
+    };
+    let report = HighVoltageWellsReport {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state typical".into()],
+        well_count: 2,
+        wells: vec![finding("vdd", true), finding("mid", false)],
+        ..Default::default()
+    };
+    std::fs::write(&path, report.encode_to_vec()).unwrap();
+    let listed = listing(
+        &at,
+        "wells",
+        "high_voltage_wells",
+        &[("vdd", None, "known")],
+    );
+    let args = of_command(
+        "high_voltage_wells",
+        &[
+            format!("--report={}", path.display()),
+            "--block=//t:block".to_string(),
+            format!("--listed=high_voltage_wells|{listed}"),
+        ],
+    );
+    // The rule's voltage, of none, doesn't convert.
+    let refused = said_of(high_voltage_wells, &args, &at).unwrap_err();
+    assert_eq!(refused.class, "ledare.quantity.quantity.QuantityError");
+    assert_eq!(refused.words, "a quantity without its value");
+    let written = std::fs::read_to_string(at.join("high_voltage_wells_report.txtpb")).unwrap();
+    assert!(written.contains("known: \"known\""), "{written}");
+}
+
+/// The diode bias test: what the target declines of Ledare's estimate
+/// judged, and its own figure holding a diode, marked in the report that
+/// it writes.
+#[test]
+fn the_diode_bias_test_holds_a_diode_to_the_block_s_figure() {
+    use buffa::Message;
+    use diode_bias_report_rust_proto::ledare::DiodeFinding;
+    use estimated_figure_rust_proto::ledare::EstimatedFigure;
+    let at = directory("diode_bias");
+    let path = at.join("report.binpb");
+    let report = DiodeBiasReport {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        rule: "the rule".into(),
+        declared: vec!["typical".into()],
+        diodes: 1,
+        findings: vec![DiodeFinding {
+            item: "D1".into(),
+            junction: "core: nmos".into(),
+            volts: 0.45,
+            limit_v: 0.3,
+            ratio: 1.5,
+            over: true,
+            beyond_v: 0.5,
+            estimate: "e".into(),
+            state: "typical".into(),
+            condition: "tt".into(),
+            ..Default::default()
+        }],
+        estimated: vec![EstimatedFigure {
+            estimate: "e".into(),
+            held: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    std::fs::write(&path, report.encode_to_vec()).unwrap();
+    let given = |more: &[&str]| {
+        let mut all = vec![
+            format!("--report={}", path.display()),
+            "--block=//t:block".to_string(),
+        ];
+        all.extend(more.iter().map(|m| m.to_string()));
+        of_command("diode_bias", &all)
+    };
+    // Its own figure, which the diode is within: held, and passing.
+    let (passed, said) = said_of(
+        diode_bias,
+        &given(&[
+            "--estimate-override=gf180mcuD|e|ours",
+            "--estimate-figure=gf180mcuD|e|core: nmos|0.6",
+        ]),
+        &at,
+    )
+    .unwrap();
+    let written = std::fs::read_to_string(at.join("diode_bias_report.txtpb")).unwrap();
+    assert!(written.contains("limit_v: 0.6"), "{written}");
+    assert!(passed, "{said}");
+    // A decline of the estimate, which no block declines.
+    let (passed, said) = said_of(diode_bias, &given(&["--declined-estimate=e|no"]), &at).unwrap();
+    assert!(!passed);
+    let (_, problems) = said
+        .split_once("\n\nThe diode bias check fails:\n")
+        .expect(&said);
+    assert!(
+        problems.starts_with("  the target declines e on gf180mcuD"),
+        "{said}"
+    );
+}
+
+/// The voltage test's figures of the block's own for its devices'
+/// transients, of the report's PDK alone: one that holds nothing refused, after
+/// what it takes of the estimates and before the report's problems; one that
+/// a transient meets marked on it, which then is no longer over; another
+/// PDK's none of its. An issue of two findings once. And `hold`'s KeyError of
+/// a target that opts out, before the verdict that reads no finding.
+#[test]
+fn the_voltage_test_holds_its_transients_to_the_block_s_figures() {
+    use buffa::Message;
+    use exceptions_rust_proto::ledare::CheckExceptions;
+    let at = directory("voltages_figures");
+    let path = at.join("report.binpb");
+    std::fs::write(&path, voltages_report().encode_to_vec()).unwrap();
+    let given = |more: &[String]| {
+        let mut all = vec![
+            format!("--report={}", path.display()),
+            "--block=//t:block".to_string(),
+        ];
+        all.extend(more.iter().cloned());
+        of_command("voltages", &all)
+    };
+    let of = |given: &[&str]| given.iter().map(|g| g.to_string()).collect::<Vec<_>>();
+    let problems = |said: &str| -> Vec<String> {
+        let (_, after) = said.split_once("The voltage check fails:\n").expect(said);
+        let (problems, _) = after.split_once("\n\n").unwrap_or((after, ""));
+        problems.lines().map(str::to_string).collect()
+    };
+    let unheld = "  the target gives its own figure for io's transients on gf180mcuD, but no \
+                  item of the class is over its DC figure over the activities' periods: remove it";
+    let (_, said) = said_of(
+        voltages,
+        &given(&of(&["--transient-figure=gf180mcuD|io|1.5|0.5|w"])),
+        &at,
+    )
+    .unwrap();
+    assert_eq!(problems(&said)[0], unheld, "{said}");
+    assert_eq!(problems(&said).len(), 3, "{said}");
+    let (_, said) = said_of(
+        voltages,
+        &given(&of(&["--transient-figure=sky130A|io|1.5|0.5|w"])),
+        &at,
+    )
+    .unwrap();
+    assert_eq!(problems(&said).len(), 2, "{said}");
+    let (_, said) = said_of(
+        voltages,
+        &given(&of(&["--transient-figure=gf180mcuD|core|1.3|0.05|w"])),
+        &at,
+    )
+    .unwrap();
+    let written = std::fs::read_to_string(at.join("voltages_report.txtpb")).unwrap();
+    assert!(written.contains("met: true"), "{written}");
+    assert_eq!(problems(&said).len(), 1, "{said}");
+    // The block's own figure of the estimate's, of two quantities: their
+    // issue of one message once.
+    let mut two = voltages_report();
+    two.transients[0].quantity = "V_DS".into();
+    std::fs::write(&path, two.encode_to_vec()).unwrap();
+    let (_, said) = said_of(
+        voltages,
+        &given(&of(&[
+            "--estimate-override=gf180mcuD|e|why",
+            "--estimate-figure=gf180mcuD|e|core: nmos|1.0",
+        ])),
+        &at,
+    )
+    .unwrap();
+    assert_eq!(
+        said.matches("the target gives e's own figure").count(),
+        1,
+        "{said}"
+    );
+    // `hold`'s KeyError, though the target opts out of the check.
+    let mut odd = voltages_report();
+    odd.transients[0].quantity = "forward V_DB".into();
+    odd.transients[0].kind = "res".into();
+    odd.declared = vec![];
+    odd.no_operating_point = "none".into();
+    odd.no_activity = "none".into();
+    std::fs::write(&path, odd.encode_to_vec()).unwrap();
+    let opted = at.join("opted.binpb");
+    let listing = CheckExceptions {
+        check: "voltages".into(),
+        unchecked_why: Some("nothing".into()),
+        ..Default::default()
+    };
+    std::fs::write(&opted, listing.encode_to_vec()).unwrap();
+    // Raised before the report is written, or anything printed, as
+    // `hold` raised it before the Python wrote it.
+    let written = at.join("voltages_report.txtpb");
+    let _ = std::fs::remove_file(&written);
+    let mut out = Vec::new();
+    assert_eq!(
+        voltages(
+            &given(&[
+                "--estimate-override=gf180mcuD|e|why".into(),
+                "--estimate-figure=gf180mcuD|e|core: nmos|2.0".into(),
+                "--transient-figure=gf180mcuD|core|1.3|0.05|w".into(),
+                format!("--listed=voltages|{}", opted.display()),
+            ]),
+            &at,
+            &mut out,
+        ),
+        Err(Raised::new("KeyError", "'res'"))
+    );
+    assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+    assert!(!written.exists());
+}
+
+/// The voltage test of a target that opts out of the check, as its spec
+/// declares nothing to read, and lists a shortfall too, which then names
+/// nothing measured (known_failure_test's `mismatched`): the report marked
+/// unchecked for the opt-out's reason, and the entry its problem.
+#[test]
+fn the_voltage_test_of_an_opt_out_refuses_a_listed_shortfall() {
+    use buffa::Message;
+    use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
+    let at = directory("voltages_opt_out");
+    let path = at.join("report.binpb");
+    let mut report = voltages_report();
+    report.declared = vec![];
+    report.no_operating_point = "none".into();
+    report.no_activity = "none".into();
+    std::fs::write(&path, report.encode_to_vec()).unwrap();
+    let listed = |items: Vec<ExtractedItem>| {
+        let file = at.join("listing.binpb");
+        let listing = CheckExceptions {
+            check: "voltages".into(),
+            items,
+            unchecked_why: Some("nothing to read".into()),
+            ..Default::default()
+        };
+        std::fs::write(&file, listing.encode_to_vec()).unwrap();
+        of_command(
+            "voltages",
+            &[
+                format!("--report={}", path.display()),
+                "--block=//t:block".to_string(),
+                format!("--listed=voltages|{}", file.display()),
+            ],
+        )
+    };
+    let (passed, said) = said_of(voltages, &listed(vec![]), &at).unwrap();
+    assert!(passed, "{said}");
+    let entry = ExtractedItem {
+        name: "M1: V_GS".into(),
+        why: "why".into(),
+        at_most: Some(1.2),
+        ..Default::default()
+    };
+    let (passed, said) = said_of(voltages, &listed(vec![entry]), &at).unwrap();
+    assert!(!passed, "{said}");
+    let (_, problems) = said
+        .split_once("\n\nThe voltage check fails:\n")
+        .expect(&said);
+    assert_eq!(
+        problems.lines().next(),
+        Some(
+            "  known_violations lists M1: V_GS, which the check doesn't measure on gf180mcuD: \
+             nothing to read"
+        ),
+        "{said}"
+    );
+    let written = std::fs::read_to_string(at.join("voltages_report.txtpb")).unwrap();
+    assert!(
+        written.contains("unchecked: \"nothing to read\""),
+        "{written}"
+    );
+}
+
+/// The high-voltage wells' test of a rule whose voltage converts: its
+/// summary, and its problems under its heading.
+#[test]
+fn the_high_voltage_wells_test_says_what_fails() {
+    use buffa::Message;
+    use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
+    use high_voltage_wells_report_rust_proto::ledare::WellFinding;
+    let at = directory("high_voltage_wells_rule");
+    let path = at.join("report.binpb");
+    let report = HighVoltageWellsReport {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state typical".into()],
+        well_count: 1,
+        rule: buffa::MessageField::some(HighVoltageWellRule {
+            well: "Nwell".into(),
+            above: buffa::MessageField::some(quantity_rust_proto::ledare::Quantity {
+                value: Some(3.6),
+                unit: Some("V".into()),
+                ..Default::default()
+            }),
+            marker: "hvi".into(),
+            supply_scale: 1.0,
+            ..Default::default()
+        }),
+        wells: vec![WellFinding {
+            item: "vdd".into(),
+            wells: 1,
+            volts: 5.0,
+            above_v: 3.6,
+            high: true,
+            falls_short: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    std::fs::write(&path, report.encode_to_vec()).unwrap();
+    let args = of_command(
+        "high_voltage_wells",
+        &[
+            format!("--report={}", path.display()),
+            "--block=//t:block".to_string(),
+        ],
+    );
+    let (passed, said) = said_of(high_voltage_wells, &args, &at).unwrap();
+    assert!(!passed);
+    assert!(
+        said.lines()
+            .nth(1)
+            .is_some_and(|l| l.starts_with("High-voltage wells of block on gf180mcuD")),
+        "{said}"
+    );
+    let (_, problems) = said
+        .split_once("\n\nThe high-voltage wells' check fails:\n")
+        .expect(&said);
+    assert!(problems.starts_with("  vdd"), "{said}");
+}
+
+/// The diode bias test of a target that opts out, as its spec declares
+/// nothing to read: the opt-out's reason marked on the report, and its
+/// summary.
+#[test]
+fn the_diode_bias_test_marks_its_opt_out() {
+    use buffa::Message;
+    use exceptions_rust_proto::ledare::CheckExceptions;
+    let at = directory("diode_bias_opt_out");
+    let path = at.join("report.binpb");
+    let report = DiodeBiasReport {
+        cell: "block".into(),
+        pdk: "gf180mcuD".into(),
+        rule: "the rule".into(),
+        diodes: 1,
+        no_operating_point: "none".into(),
+        no_activity: "none".into(),
+        ..Default::default()
+    };
+    std::fs::write(&path, report.encode_to_vec()).unwrap();
+    let opted = at.join("opted.binpb");
+    let listing = CheckExceptions {
+        check: "diode_bias".into(),
+        unchecked_why: Some("nothing to read".into()),
+        ..Default::default()
+    };
+    std::fs::write(&opted, listing.encode_to_vec()).unwrap();
+    let args = of_command(
+        "diode_bias",
+        &[
+            format!("--report={}", path.display()),
+            "--block=//t:block".to_string(),
+            format!("--listed=diode_bias|{}", opted.display()),
+        ],
+    );
+    let (_, said) = said_of(diode_bias, &args, &at).unwrap();
+    let written = std::fs::read_to_string(at.join("diode_bias_report.txtpb")).unwrap();
+    assert!(written.contains("unchecked: \""), "{written}\n{said}");
+    assert!(
+        said.lines()
+            .nth(1)
+            .is_some_and(|l| l.starts_with("Diode bias of block on gf180mcuD")),
+        "{said}"
+    );
+}

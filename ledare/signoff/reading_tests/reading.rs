@@ -19,8 +19,15 @@
 //!     [--declined-estimate=<estimate>|<why> ...]
 //!     [--estimate-override=<pdk>|<estimate>|<why> ...]
 //!     [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
-//! reading poly_currents|narrow_poly|hot_carriers --report=<rlocation>
-//!     --block=<label> [--listed=<check>|<rlocation>]
+//! reading voltages --report=<rlocation> --block=<label>
+//!     [--listed=voltages|<rlocation>]
+//!     [--transient-figure=<pdk>|<class>|<peak>|<duty>|<why> ...]
+//!     [--declined-estimate=...] [--estimate-override=...]
+//!     [--estimate-figure=...]
+//! reading resistor_currents|preferred_resistor_currents|high_voltage_wells
+//!     --report=<rlocation> --block=<label> [--listed=<check>|<rlocation>]
+//! reading poly_currents|narrow_poly|hot_carriers|diode_bias
+//!     --report=<rlocation> --block=<label> [--listed=<check>|<rlocation>]
 //!     [--declined-estimate=...] [--estimate-override=...]
 //!     [--estimate-figure=...]
 //! ```
@@ -28,11 +35,14 @@
 //! Its command line is reading.py's, all twelve of its commands, as
 //! argparse reads it (`command`), and an argument `@<rlocation>` a file of
 //! arguments, one a line, by its path in the runfiles, as
-//! ledare/arguments.py's `parse` reads it. Of the commands, these judge
-//! their reports (`checks`): `lvs`, `electromigration`, `poly_currents`,
-//! `narrow_poly` and `hot_carriers` (step 16i-11a), and `symmetry` and
-//! `matching` (16i-11b); the others' tests run reading.py until step
-//! 16i-11c ports them, and this program refuses them. Python's limit of
+//! ledare/arguments.py's `parse` reads it. Each command judges its report
+//! (`checks`): `lvs`, `electromigration`, `poly_currents`, `narrow_poly` and
+//! `hot_carriers` (step 16i-11a), `symmetry` and `matching` (16i-11b), and
+//! `voltages`, `resistor_currents`, `preferred_resistor_currents`,
+//! `high_voltage_wells` and `diode_bias` (16i-11c), so that no block's layout check
+//! test runs reading.py, which 16i-15 deletes once the sweep's count of the
+//! symmetry report and known_failure_test's reports_test.py move off it
+//! (16i-15b and 16i-15d). Python's limit of
 //! the digits that `int` reads, by which the symmetry and matching checks
 //! read their groups' names, is `PYTHONINTMAXSTRDIGITS`'s, as CPython reads
 //! it (`tests_program::int_max_str_digits`). Each prints what its report says, writes it as textproto
@@ -49,9 +59,11 @@
 //! Where it departs from reading.py, it refuses: the help of `-h`; an
 //! argument, or a file of arguments, that isn't UTF-8; a file of
 //! arguments' line that names another (`@`), which the rule's file never
-//! holds; a `PYTHONINTMAXSTRDIGITS` that Python refuses to start of, as
-//! CPython aborts; and the commands that it doesn't yet judge. Its usage names it
-//! `reading`, where Python named its module's file, `reading.py`.
+//! holds; and a stdout that Python's wouldn't encode as UTF-8. A
+//! `PYTHONUTF8` or a `PYTHONINTMAXSTRDIGITS` that CPython refuses to start of,
+//! it refuses as CPython does, exiting 1 in its words
+//! (`tests_program::startup_of`). Its usage names it `reading`, where Python
+//! named its module's file, `reading.py`.
 
 use std::io::Write;
 
@@ -67,17 +79,6 @@ mod tests;
 
 /// The program's name in its usage and its refusals.
 pub const PROG: &str = "reading";
-
-/// The commands that this program judges, of `command::COMMANDS`.
-pub const JUDGED: [&str; 7] = [
-    "lvs",
-    "symmetry",
-    "matching",
-    "electromigration",
-    "poly_currents",
-    "narrow_poly",
-    "hot_carriers",
-];
 
 /// The program on its arguments, `argv` without its name, as reading.py's
 /// `main` runs: its files of arguments read, its command line parsed, and
@@ -131,13 +132,9 @@ pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn Write) -> (i32, Vec<u
         let ended = ended(counts::counts(&args, out), Vec::new());
         return (ended.status, ended.stderr);
     }
-    let unjudged = |command: &str| {
-        format!(
-            "{command}'s test runs ledare/signoff/reading.py, not this program, until \
-             proposals/layout_in_rust.md's step 16i-11 ports it"
-        )
-    };
-    let args = match command_line(PROG, command::READING, &JUDGED, &unjudged, argv) {
+    // Every command of reading.py's, each judged (`checks`).
+    let none = |_: &str| String::new();
+    let args = match command_line(PROG, command::READING, &command::COMMANDS, &none, argv) {
         Ok(args) => args,
         Err(ended) => return (ended.status, ended.stderr),
     };
@@ -151,6 +148,12 @@ pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn Write) -> (i32, Vec<u
         "matching" => checks::matching(&args, &outputs, out),
         "electromigration" => checks::electromigration(&args, &outputs, out),
         "hot_carriers" => checks::hot_carriers(&args, &outputs, out),
+        "voltages" => checks::voltages(&args, &outputs, out),
+        "resistor_currents" | "preferred_resistor_currents" => {
+            checks::resistor_currents(&args, &outputs, out)
+        }
+        "high_voltage_wells" => checks::high_voltage_wells(&args, &outputs, out),
+        "diode_bias" => checks::diode_bias(&args, &outputs, out),
         _ => checks::poly_currents(&args, &outputs, out),
     };
     let ended = ended(judged, Vec::new());

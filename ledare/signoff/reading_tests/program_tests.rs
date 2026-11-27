@@ -337,7 +337,7 @@ fn the_int_digits_limit_is_read_as_python_reads_it() {
         (Some("0000000000000000000000000640"), 640),
         (Some("2147483647"), 2_147_483_647),
     ] {
-        assert_eq!(read(given), Ok(limit), "{given:?}");
+        assert_eq!(read(given), Some(limit), "{given:?}");
     }
     for given in [
         "639",
@@ -356,20 +356,13 @@ fn the_int_digits_limit_is_read_as_python_reads_it() {
         "\u{a0}640",
         "٦٤٠",
     ] {
-        let refused = read(Some(given)).unwrap_err();
-        assert!(
-            refused.starts_with(&format!(
-                "PYTHONINTMAXSTRDIGITS={given}: invalid limit; must be >= 640 or 0 for unlimited"
-            )),
-            "{given:?}: {refused}"
-        );
+        assert_eq!(read(Some(given)), None, "{given:?}");
     }
-    // A value that isn't UTF-8, refused in its words as UTF-8 can show them.
-    assert!(int_max_str_digits_of(Some(b"64\xff")).is_err());
+    assert!(int_max_str_digits_of(Some(b"64\xff")).is_none());
 }
 
 /// A program of a limit of an int's digits that Python refuses to start of
-/// refused when it starts, exiting 2, before it runs anything; of one that
+/// refused when it starts, exiting 1 as CPython does, before it runs anything; of one that
 /// it takes, the limit that the program reads.
 #[test]
 fn a_program_of_a_refused_digits_limit_runs_nothing() {
@@ -386,6 +379,104 @@ fn a_program_of_a_refused_digits_limit_runs_nothing() {
     assert_eq!(int_max_str_digits(), 900);
     // SAFETY: as above.
     unsafe { std::env::remove_var("PYTHONINTMAXSTRDIGITS") };
-    assert_eq!(ended, 2);
+    assert_eq!(ended, 1);
     assert_eq!(int_max_str_digits(), signoff_items::DEFAULT_MAX_DIGITS);
+}
+
+/// A `PYTHONUTF8` that CPython refuses to start of refused when the
+/// program starts, exiting 1, before it runs anything, though
+/// `PYTHONIOENCODING` names UTF-8, as CPython checks it first.
+#[test]
+fn a_program_of_a_refused_utf8_mode_runs_nothing() {
+    fn never(_: &[std::ffi::OsString], _: &mut dyn Write) -> (i32, Vec<u8>) {
+        panic!("the program ran");
+    }
+    // SAFETY: the tests run on one thread, which alone reads the
+    // environment.
+    unsafe {
+        std::env::set_var("PYTHONUTF8", "2");
+        std::env::set_var("PYTHONIOENCODING", "utf-8");
+    }
+    let ended = std::panic::catch_unwind(|| main_with(&[], never));
+    // SAFETY: as above.
+    unsafe {
+        std::env::remove_var("PYTHONUTF8");
+        std::env::remove_var("PYTHONIOENCODING");
+    }
+    assert_eq!(ended.ok(), Some(1));
+}
+
+/// The variables that CPython 3.12 checks when it starts, each CPython's
+/// own answer, of its status and its stderr: `PYTHONUTF8` but empty, 0 or 1,
+/// first, though `PYTHONIOENCODING` names UTF-8; then
+/// `PYTHONINTMAXSTRDIGITS`; then the stdout's encoding, this program's
+/// refusal.
+#[test]
+fn startup_is_refused_as_cpython_refuses_it() {
+    let utf8 = Err((1, UTF8_MODE_REFUSED.to_string()));
+    let digits = Err((1, DIGITS_REFUSED.to_string()));
+    let start = |given: &[(&str, &str)], encoding: Result<(), String>| {
+        let variable = |name: &str| {
+            given
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, value)| value.as_bytes().to_vec())
+        };
+        startup_of(&variable, || encoding)
+    };
+    for (given, answer) in [
+        ("", Ok(())),
+        ("0", Ok(())),
+        ("1", Ok(())),
+        ("2", utf8.clone()),
+        (" 1", utf8.clone()),
+        ("1 ", utf8.clone()),
+        ("x", utf8.clone()),
+        ("-1", utf8.clone()),
+        ("01", utf8.clone()),
+    ] {
+        assert_eq!(start(&[("PYTHONUTF8", given)], Ok(())), answer, "{given:?}");
+    }
+    assert_eq!(start(&[], Ok(())), Ok(()));
+    assert_eq!(
+        start(
+            &[("PYTHONUTF8", "2"), ("PYTHONIOENCODING", "utf-8")],
+            Ok(())
+        ),
+        utf8
+    );
+    // Of several, the first that CPython checks.
+    let unknown = || Err("ascii".to_string());
+    assert_eq!(
+        start(
+            &[
+                ("PYTHONUTF8", "x"),
+                ("PYTHONINTMAXSTRDIGITS", "1"),
+                ("PYTHONIOENCODING", "nope")
+            ],
+            unknown()
+        ),
+        utf8
+    );
+    assert_eq!(
+        start(
+            &[("PYTHONINTMAXSTRDIGITS", "1"), ("PYTHONIOENCODING", "nope")],
+            unknown()
+        ),
+        digits
+    );
+    assert_eq!(
+        start(&[("PYTHONINTMAXSTRDIGITS", "640")], unknown()),
+        Err((2, "error: ascii\n".to_string()))
+    );
+    assert_eq!(
+        UTF8_MODE_REFUSED,
+        "Fatal Python error: preconfig_init_utf8_mode: invalid PYTHONUTF8 environment variable \
+         value\nPython runtime state: preinitializing\n\n"
+    );
+    assert_eq!(
+        DIGITS_REFUSED,
+        "Fatal Python error: config_init_int_max_str_digits: PYTHONINTMAXSTRDIGITS: invalid \
+         limit; must be >= 640 or 0 for unlimited.\nPython runtime state: preinitialized\n\n"
+    );
 }
