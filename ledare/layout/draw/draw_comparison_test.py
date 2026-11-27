@@ -1,120 +1,258 @@
-"""draw_comparison.py's reading of an execution log: the `draw` steps of its
-spawns, read a part at a time, each spawn whole however the parts cut it."""
+"""draw_comparison.py's reading of a layout's manifest: each command line
+that it names, the block's own and each subcell's, its words that name the
+action's input files where the test's runfiles hold them, a stale record
+refused; its failing on a refusal alike; and draw_compare.py's stand-in
+for the lowering's program, which takes the program's own command line."""
 
 from __future__ import annotations
 
-import io
-import json
 import os
-import sys
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from typing import cast
 
-from ledare.layout.draw import draw_comparison
+from python.runfiles import runfiles
 
-# A subcell's drawing, as a level's action runs it, its words after the
-# program's.
-_DRAWN = ["--part=p.binpb", "--placed=s.binpb"]
+from ledare.layout.draw import draw_compare, draw_comparison
 
 
-def _spawn(arguments: list[str], inputs: int) -> dict[str, object]:
-    """A spawn of `arguments`, its inputs listed as the log lists them."""
-    return {
-        "commandArgs": arguments,
-        "inputs": [
-            {"path": f"in/{n}", "digest": {"hash": "0" * 64}} for n in range(inputs)
-        ],
-    }
+class ManifestTest(unittest.TestCase):
+    def setUp(self) -> None:
+        # A runfiles tree of its own: the main repository's files and an
+        # external one's.
+        self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        for path in (
+            "_main/ledare/x/rows.binpb",
+            "_main/ledare/x/block_draw_line.txt",
+            "_main/ledare/x/level_1_work/held/draw_line.txt",
+            "_main/ledare/x/level_1_work/held/rows.binpb",
+            "_main/ledare/x/level_1_work/alpha/draw_line.txt",
+            "_main/ledare/pdk/sky130A.binpb",
+            "ext+/data/cells.binpb",
+        ):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text("")
+        found = runfiles.CreateDirectoryBased(str(self.root))
+        assert found is not None
+        self.found = found
 
+    def at(self, place: str) -> str:
+        return str(self.root / place)
 
-class _Counted:
-    """A log of `text`, which counts what its reader has read."""
-
-    def __init__(self, text: str) -> None:
-        self.text = text
-        self.read_so_far = 0
-
-    def open(self, encoding: str) -> io.StringIO:
-        counted = self
-
-        class Reader(io.StringIO):
-            def read(self, size: int | None = -1) -> str:
-                found = super().read(size)
-                counted.read_so_far += len(found)
-                return found
-
-        return Reader(self.text)
-
-
-class FromLogTest(unittest.TestCase):
-    def log(self, text: str) -> Path:
-        path = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR"))) / "log.json"
-        path.write_text(text, encoding="utf-8")
-        return path
-
-    def test_the_draw_steps_are_read_however_the_parts_cut_the_spawns(self) -> None:
-        spawns = [
-            _spawn(["rustc", "--edition=2024"], 12),
-            _spawn(["python3", "ledare/layout/stick/stick_layout", "draw", *_DRAWN], 3),
-            _spawn(["python3", "other", "draw"], 0),
-            _spawn(
-                ["sh", "-c", "é", "ledare/layout/stick/stick_layout", "draw", "--x"], 20
-            ),
-        ]
-        # Each spawn as Bazel writes it, an object of lines, and as one line.
-        for indent in (2, None):
-            text = "\n".join(json.dumps(s, indent=indent) for s in spawns) + "\n"
-            path = self.log(text)
-            for part in (1, 7, 100, len(text), 1 << 24):
-                with self.subTest(indent=indent, part=part):
-                    self.assertEqual(
-                        draw_comparison.from_log(path, part),
-                        [["draw", *_DRAWN], ["draw", "--x"]],
-                    )
-
-    def test_a_log_of_nothing_holds_no_steps(self) -> None:
-        self.assertEqual(draw_comparison.from_log(self.log(""), 4), [])
-        self.assertEqual(draw_comparison.from_log(self.log(" \n\n"), 1), [])
-
-    def test_a_malformed_spawn_is_refused_before_the_parts_after_it(self) -> None:
-        # A record of no JSON, then thousands that are: refused where the
-        # decoder meets it, having read a part or two, not the whole log.
-        record = (
-            json.dumps(_spawn(["python3", "stick_layout", "draw", "--a"], 0)) + "\n"
-        )
-        for broken in ("{!", '{"commandArgs": ['):
-            with self.subTest(broken=broken):
-                text = record + broken + record * 10000
-                log = _Counted(text)
-                with self.assertRaises(json.JSONDecodeError):
-                    draw_comparison.from_log(cast(Path, log), 1024)
-                self.assertLessEqual(log.read_so_far, 3 * 1024)
-
-    def test_a_string_never_closed_is_refused_past_the_longest_record(self) -> None:
-        # A string that isn't closed reads as JSON to the log's end, its
-        # rest the string's words: refused once the record held passes the
-        # longest, having read that and a part more, not the whole log.
-        text = '{"commandArgs": ["' + "{} " * 10000
-        log = _Counted(text)
-        with self.assertRaisesRegex(ValueError, "unended past 4096 characters"):
-            draw_comparison.from_log(cast(Path, log), 1024, 4096)
-        self.assertLessEqual(log.read_so_far, 4096 + 1024)
-
-    def test_a_record_as_long_as_the_longest_is_read(self) -> None:
-        record = json.dumps(_spawn(["python3", "stick_layout", "draw", "--a"], 40))
-        path = self.log(record + "\n" + record + "\n")
+    def test_a_generated_file_and_a_source_are_read_where_the_runfiles_hold_them(
+        self,
+    ) -> None:
+        located = lambda word: draw_comparison.located(word, self.found)  # noqa: E731
         self.assertEqual(
-            draw_comparison.from_log(path, 64, len(record)),
-            [["draw", "--a"], ["draw", "--a"]],
+            located("bazel-out/k8-fastbuild/bin/ledare/x/rows.binpb"),
+            self.at("_main/ledare/x/rows.binpb"),
+        )
+        self.assertEqual(
+            located("ledare/pdk/sky130A.binpb"),
+            self.at("_main/ledare/pdk/sky130A.binpb"),
+        )
+        self.assertEqual(
+            located("bazel-out/k8-opt/bin/external/ext+/data/cells.binpb"),
+            self.at("ext+/data/cells.binpb"),
+        )
+        self.assertEqual(
+            located("external/ext+/data/cells.binpb"), self.at("ext+/data/cells.binpb")
+        )
+        # An output, which no runfiles hold, and words that are no file,
+        # the empty one among them, which would name the runfiles' root.
+        for word in (
+            "bazel-out/k8-fastbuild/bin/ledare/x/out.gds",
+            "sky130A",
+            "draw",
+            "",
+        ):
+            self.assertEqual(located(word), word)
+
+    def test_a_flags_value_and_each_of_a_barred_values_two_are_mapped(self) -> None:
+        line = [
+            "draw",
+            "--block=//ledare/x:x",
+            "--rows=bazel-out/k8-fastbuild/bin/ledare/x/rows.binpb",
+            "--child-cells=//ledare/c:c|external/ext+/data/cells.binpb",
+            "--callee=ledare/pdk/sky130A.binpb|bazel-out/k8-fastbuild/bin/ledare/x/rows.binpb",
+            "--gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds",
+        ]
+        self.assertEqual(
+            draw_comparison.mapped(line, self.found),
+            [
+                "draw",
+                "--block=//ledare/x:x",
+                "--rows=" + self.at("_main/ledare/x/rows.binpb"),
+                "--child-cells=//ledare/c:c|" + self.at("ext+/data/cells.binpb"),
+                "--callee="
+                + self.at("_main/ledare/pdk/sky130A.binpb")
+                + "|"
+                + self.at("_main/ledare/x/rows.binpb"),
+                "--gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds",
+            ],
         )
 
-    def test_a_log_that_ends_within_a_spawn_is_refused(self) -> None:
-        text = json.dumps(_spawn(["a"], 1)) + "\n" + '{"commandArgs": ["draw"'
-        with self.assertRaises(json.JSONDecodeError):
-            draw_comparison.from_log(self.log(text), 8)
+    def layout(self) -> Path:
+        """A layout's records as the rule writes them: the block's line, with
+        its outputs; its plan, of two subcells at level 1; and the level's
+        lines, each subcell's with its outputs. Its manifest."""
+        x = self.root / "_main/ledare/x"
+        (x / "block_draw_line.txt").write_text(
+            "draw\n--rows=ledare/x/rows.binpb\n--gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds\n"
+        )
+        for name in ("alpha", "held"):
+            (x / "plan/level_1" / name).mkdir(parents=True)
+            drawn = x / "level_1_lines" / name
+            drawn.mkdir(parents=True)
+            cells = f"--cells=bazel-out/k8-fastbuild/bin/ledare/x/level_1_cells/{name}/cells.binpb"
+            (drawn / "draw_line.txt").write_text(f"draw\n--part=nowhere\n{cells}\n")
+            (drawn / "draw_outputs.txt").write_text(f"{cells}\n")
+        manifest = self.root / "manifest.txt"
+        manifest.write_text(
+            "line ledare/x/block_draw_line.txt\n"
+            "output --gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds\n"
+            "plan ledare/x/plan\n"
+            "level 1 ledare/x/level_1_lines\n"
+        )
+        return manifest
+
+    def test_a_manifest_names_the_blocks_line_then_each_levels_subcells(self) -> None:
+        manifest = self.layout()
+        cells = (
+            "--cells=bazel-out/k8-fastbuild/bin/ledare/x/level_1_cells/{}/cells.binpb"
+        )
+        self.assertEqual(
+            draw_comparison.lines_of(manifest, self.found),
+            [
+                [
+                    "draw",
+                    "--rows=" + self.at("_main/ledare/x/rows.binpb"),
+                    "--gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds",
+                ],
+                ["draw", "--part=nowhere", cells.format("alpha")],
+                ["draw", "--part=nowhere", cells.format("held")],
+            ],
+        )
+        manifest.write_text("")
+        with self.assertRaisesRegex(draw_comparison.Stale, "names no drawing's line"):
+            draw_comparison.lines_of(manifest, self.found)
+
+    def test_a_line_that_lacks_an_output_of_its_actions_is_stale(self) -> None:
+        # The block's line without the `--gds` that its action writes, and a
+        # subcell's without its `--cells`, each refused before anything runs
+        # (Sol's review of !1361, where the comparison passed on a refusal
+        # alike, with no file compared).
+        for what, broken in (
+            ("block_draw_line.txt", "the block's drawing"),
+            ("level_1_lines/held/draw_line.txt", "the subcell held's drawing"),
+        ):
+            with self.subTest(what):
+                self.setUp()
+                manifest = self.layout()
+                line = self.root / "_main/ledare/x" / what
+                kept = [
+                    w
+                    for w in line.read_text().splitlines()
+                    if not w.startswith(("--gds", "--cells"))
+                ]
+                line.write_text("".join(w + "\n" for w in kept))
+                with self.assertRaisesRegex(
+                    draw_comparison.Stale, f"{broken}: its recorded line lacks"
+                ):
+                    draw_comparison.lines_of(manifest, self.found)
+
+    def test_a_plans_subcell_without_its_line_is_stale(self) -> None:
+        # The manifest without the level whose lines the plan's subcells
+        # need, and the level without one subcell's line: each refused, as
+        # the comparison would draw one of three (Sol's review of !1361).
+        manifest = self.layout()
+        manifest.write_text(
+            "".join(
+                entry + "\n"
+                for entry in manifest.read_text().splitlines()
+                if not entry.startswith("level ")
+            )
+        )
+        with self.assertRaisesRegex(
+            draw_comparison.Stale, "names no lines of the level"
+        ):
+            draw_comparison.lines_of(manifest, self.found)
+        # The level without one subcell's line, or without the words of its
+        # outputs beside it (the re-check of !1361, where a FileNotFoundError
+        # named neither).
+        for file, words in (
+            ("draw_line.txt", "line"),
+            ("draw_outputs.txt", "words of its outputs"),
+        ):
+            with self.subTest(file):
+                self.setUp()
+                manifest = self.layout()
+                (self.root / "_main/ledare/x/level_1_lines/held" / file).unlink()
+                with self.assertRaisesRegex(
+                    draw_comparison.Stale,
+                    f"its plan holds held, but the level wrote no {words} of its drawing",
+                ):
+                    draw_comparison.lines_of(manifest, self.found)
+
+    def test_a_refusal_alike_fails_the_comparison(self) -> None:
+        # A layout whose comparison builds is one that the build draws, so
+        # that a refusal alike is a record that its action doesn't hold.
+        for refused in (
+            "refused alike",
+            "lowering refused alike",
+            "checks refused alike",
+        ):
+            with self.subTest(refused):
+                counts = dict.fromkeys(_COUNTED, 0)
+                self.assertFalse(draw_comparison.failed(counts))
+                counts[refused] = 1
+                self.assertTrue(draw_comparison.failed(counts))
+
+
+class StandInTest(unittest.TestCase):
+    def test_the_stand_in_takes_the_programs_own_command_line(self) -> None:
+        # `lower - -` alone, its request from stdin and its result to stdout:
+        # a run that the Python made replayed, and any other command line
+        # refused, status 2, as `lower` refuses it (Sol's review of !1361,
+        # where the stand-in took any); under a directory whose name holds a
+        # byte of no UTF-8 (where its launcher couldn't be written).
+        base = os.fsencode(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        files = Path(os.fsdecode(base + b"/runfiles-\xff"))
+        request = b"a request"
+        lower = draw_compare.stand_in(files, {request: (0, b"its result", b"")})
+        ran = subprocess.run(
+            [lower, "-", "-"], input=request, capture_output=True, check=False
+        )
+        self.assertEqual((ran.returncode, ran.stdout), (0, b"its result"), ran)
+        self.assertEqual((files / "requests" / "0").read_bytes(), request)
+        for argv in ([], ["-"], ["-", "-", "-"], ["request", "result"]):
+            with self.subTest(argv=argv):
+                ran = subprocess.run(
+                    [lower, *argv], input=request, capture_output=True, check=False
+                )
+                self.assertEqual(ran.returncode, 2, ran)
+
+
+# Every count that `draw_comparison.main` keeps.
+_COUNTED = (
+    "read alike",
+    "read apart",
+    "placed alike",
+    "refused alike",
+    "placed apart",
+    "lowered alike",
+    "lowered apart",
+    "lowering refused alike",
+    "checked alike",
+    "checked apart",
+    "written alike",
+    "written apart",
+    "checks refused alike",
+    "requests",
+    "drawing requests",
+)
 
 
 if __name__ == "__main__":
-    unittest.main(argv=sys.argv[:1])
+    unittest.main()

@@ -793,7 +793,19 @@ These depend on no other step, start at once, and run beside Part A.
    Then layout.bzl's drawing action, the sweep, and the tools and tests that
    draw in their process (`DiagramLayout`) run the Rust program. Three MRs, as
    the lowering's swap was: the comparison; the build's action; the callers in
-   process.
+   process. 7a, done, the comparison: each layout's
+   `<name>_<pdk>_draw_comparison` (ledare.bzl, `_layout_targets`), a test tagged
+   manual and `draw_comparison`, so that `bazel test //...` runs none, which
+   runs the layout's own drawing lines, the block's and each subcell's, by both,
+   a step at a time through the whole command, every file that each writes held
+   byte for byte (ledare/layout/draw/draw_comparison.py): the block's line,
+   which the layout rule writes, and each subcell's, which its level's template
+   writes beside its drawing (`_written_line`), each word that names an input
+   read where the test's runfiles hold it; all 217 agree, over `//blocks/...`,
+   `//ledare/...` and `//framework_tests/...`. 7b, the build's action, after the
+   follow-up of a child's top flagged a subcell's (below), in an MR of its own;
+   7c-1, `child_cells.Drawer`, the sweep and the tools; 7c-2, the tests that
+   draw in their process.
 
 8. **Delete** the Python drivers (diagram.py's drawing, stick_layout.py,
    script_layout.py, lowered.py), the conversions that only they called, and the

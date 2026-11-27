@@ -36,6 +36,7 @@ import contextlib
 import hashlib
 import io
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -609,10 +610,20 @@ def python_lowered(
 # The lowering's program as `rust_lowered` stands it in: each request
 # recorded, in its order, and the run of it that `runs` recorded replayed,
 # by the request's bytes; a request of none ends it, status 5, its bytes
-# kept among those recorded.
-_STAND_IN = """#!{python}
-import hashlib, os, sys
+# kept among those recorded. A shell's script that runs the comparison's own
+# interpreter on it (`_STAND_IN_RUN`), as an interpreter's path within a
+# test's runfiles runs past the 255 bytes that a `#!` line holds.
+_STAND_IN = """import hashlib, os, sys
+# The program's own command line, `lower - -`, its request read from stdin
+# and its result written to stdout; any other refused, status 2, as the
+# program refuses it.
+if sys.argv[1:] != ["-", "-"]:
+    sys.stderr.write("draw_compare: the stand-in of `lower` takes `- -`, not %r\\n" % sys.argv[1:])
+    sys.exit(2)
 root = {root!r}
+# Its launcher, the program's place in the runfiles, which a test may make
+# unrunnable from within.
+launcher = {launcher!r}
 request = sys.stdin.buffer.read()
 asked = os.path.join(root, "requests")
 with open(os.path.join(asked, str(len(os.listdir(asked)))), "wb") as kept:
@@ -634,8 +645,41 @@ if code < 0:
 sys.exit(code)
 """
 
+_STAND_IN_RUN = """#!/bin/sh
+exec {python} {script} "$@"
+"""
+
 # The lowering's program, by its place in the runfiles.
 _LOWER = "_main/ledare/layout/routing/lowering/program/lower"
+
+
+def stand_in(files: Path, runs: Mapping[bytes, Ran]) -> Path:
+    """The runfiles `files` of a program whose lowering's program is a
+    stand-in that replays `runs` (`_STAND_IN`), made anew: the stand-in's
+    place in them, `_LOWER`. Each request that it is handed is kept in
+    `files`' `requests`, in its order. Its launcher is written as the
+    bytes of its paths, which may hold a byte of no UTF-8."""
+    shutil.rmtree(files, ignore_errors=True)
+    lower = files / _LOWER
+    lower.parent.mkdir(parents=True)
+    (files / "requests").mkdir()
+    (files / "runs").mkdir()
+    for request, (status, out, said) in runs.items():
+        ran = files / "runs" / hashlib.sha256(request).hexdigest()
+        ran.with_suffix(".status").write_text(str(status))
+        ran.with_suffix(".stdout").write_bytes(out)
+        ran.with_suffix(".stderr").write_bytes(said)
+    script = files / "stand_in.py"
+    script.write_text(_STAND_IN.format(root=str(files), launcher=str(lower)))
+    lower.write_bytes(
+        os.fsencode(
+            _STAND_IN_RUN.format(
+                python=shlex.quote(sys.executable), script=shlex.quote(str(script))
+            )
+        )
+    )
+    lower.chmod(0o755)
+    return lower
 
 
 def rust_checked(
@@ -668,18 +712,7 @@ def rust_lowered(
     files = work / "runfiles"
     asked = files / "requests"
     if runs is not None:
-        shutil.rmtree(files, ignore_errors=True)
-        lower = files / _LOWER
-        lower.parent.mkdir(parents=True)
-        asked.mkdir()
-        (files / "runs").mkdir()
-        for request, (status, out, said) in runs.items():
-            ran = files / "runs" / hashlib.sha256(request).hexdigest()
-            ran.with_suffix(".status").write_text(str(status))
-            ran.with_suffix(".stdout").write_bytes(out)
-            ran.with_suffix(".stderr").write_bytes(said)
-        lower.write_text(_STAND_IN.format(python=sys.executable, root=str(files)))
-        lower.chmod(0o755)
+        stand_in(files, runs)
         for name in ("RUNFILES_MANIFEST_FILE", "RUNFILES_MANIFEST_ONLY", "TEST_SRCDIR"):
             env.pop(name, None)
         env["RUNFILES_DIR"] = str(files)
