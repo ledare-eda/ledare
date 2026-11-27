@@ -15,7 +15,6 @@ from typing import TypeVar
 
 import numpy as np
 import numpy.typing as npt
-from scipy import sparse
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
@@ -31,13 +30,7 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Entering, Waveforms
 from ledare.signoff.electromigration.figures import over_period
 from ledare.signoff.electromigration.inlets import inlets
-from ledare.signoff.electromigration.measure import (
-    Units,
-    measure,
-    measure_entering,
-    unbalanced,
-)
-from ledare.signoff.electromigration.network import Cut, Network, Section
+from ledare.signoff.electromigration.measure import measure, measure_entering
 from ledare.signoff.electromigration.report import known_problems, summary
 from ledare.signoff.electromigration.shapes import ElectromigrationError, Flat
 from ledare.signoff.electromigration.testing import (
@@ -877,72 +870,9 @@ class RulesTest(unittest.TestCase):
 
 
 class PartsTest(unittest.TestCase):
-    """What the measurement holds currents that don't balance to, and the
-    units of its figures."""
-
-    def test_currents_that_add_up_to_nothing(self) -> None:
-        """What is left within 0.1 % of the sizes of the currents that make
-        it up, or less than 1 pA, adds up to nothing; else what is left, at
-        its worst time."""
-        self.assertIsNone(unbalanced(1e-7, 1e-3))
-        self.assertEqual(unbalanced(1e-5, 1e-3), 1e-5)
-        self.assertIsNone(unbalanced(5e-13, 0.0))
-        self.assertEqual(unbalanced(1e-12, 0.0), 1e-12)
-        self.assertEqual(unbalanced(2e-12, 0.0), 2e-12)
-        self.assertEqual(
-            unbalanced(np.array([0.0, 2e-5, -3e-5]), np.full(3, 1e-3)), -3e-5
-        )
-        # Each time held to its own sizes.
-        self.assertIsNone(unbalanced(np.array([1e-7, 1e-5]), np.array([1e-3, 1e-1])))
-
-    def test_what_the_floor_left_out_is_tolerated(self) -> None:
-        """What is left, less 1.001 times the sizes of the currents that the
-        floor left out, against 1 pA and 0.1 % of the sizes of the rest:
-        1.2 pA left beside 0.4 pA left out could be 0.8 pA with it, under 1
-        pA, and 1.5 uA of 1 mA beside 0.6 uA could be 0.9 uA of 1.0006 mA,
-        within 0.1 %; 5 pA beside 0.4 pA, or 2 uA of 1 mA beside 0.6 uA,
-        couldn't. Each time held to its own."""
-        self.assertIsNone(unbalanced(1.2e-12, 1.2e-12, 4e-13))
-        self.assertEqual(unbalanced(-5e-12, 5e-12, 4e-13), -5e-12)
-        self.assertIsNone(unbalanced(1.5e-6, 1e-3, 6e-7))
-        self.assertEqual(unbalanced(2e-6, 1e-3, 6e-7), 2e-6)
-        self.assertEqual(
-            unbalanced(
-                np.array([1.2e-12, 5e-12, 1.2e-12]),
-                np.array([1.2e-12, 5e-12, 1.2e-12]),
-                np.array([4e-13, 4e-13, 0.0]),
-            ),
-            5e-12,
-        )
-        self.assertIsNone(
-            unbalanced(np.array([1.2e-12, 0.0]), np.array([1.2e-12, 0.0]), 4e-13)
-        )
-
-    def test_the_units_of_cross_sections_and_cuts(self) -> None:
-        """A cross-section's current in mA per um of its length, and a cut's
-        in mA a cut, from below."""
-        network = Network(
-            "a",
-            3,
-            np.array([0, 1, 0, 1], dtype=np.int64),
-            np.array([1, 2, 1, 2], dtype=np.int64),
-            [Cut("via1", 1, "m1", "", 0.0, 0.0), Cut("via1", 4, "m1", "", 0.0, 0.0)],
-            ["m1"],
-            np.zeros(2, dtype=np.int64),
-            np.ones(2),
-            [Section("m1", "x", 0.0, 0.0, 400.0), Section("m1", "x", 1.0, 0.0, 200.0)],
-            sparse.csr_matrix(np.eye(2)),
-            {},
-            [],
-        )
-        units_ = Units.of(network)
-        np.testing.assert_allclose(units_.per_section, [2500, 5000])
-        np.testing.assert_allclose(units_.per_cut, [1000, 250])
-        sections, cuts = units_.scaled(
-            np.array([[1e-3], [-2e-3]]), np.array([[1e-3], [-1e-3]])
-        )
-        np.testing.assert_allclose(sections, [[2.5], [-10.0]])
-        np.testing.assert_allclose(cuts, [[1.0], [-0.25]])
+    """What the measurement holds currents that don't balance to: the
+    crate's balance (measuring_tests.rs) of what enters a region that no
+    contact joins."""
 
     def test_current_into_diffusion_that_no_contact_joins(self) -> None:
         """What enters diffusion that no contact joins to metal fails unless

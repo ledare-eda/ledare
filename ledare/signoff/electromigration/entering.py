@@ -98,10 +98,12 @@ class Entering:
     """The current that enters each diffusion, tap and poly region of a
     cell's nets (`regions`) at a DC state, in amperes, by the region; and
     the sum of the sizes of the devices' currents that make it up, which
-    the balance of what nothing leads out of is held to (KCL_TOLERANCE);
+    the balance of what nothing leads out of is held to (measuring.rs's
+    `KCL_TOLERANCE`);
     and the sum of the sizes of the currents that the floor left out of
     it, the resistors', capacitors' and diodes' that draw less than 1 pA
-    at every time (`FLOOR`), which the balance tolerates (`measure.unbalanced`),
+    at every time (`FLOOR`), which the balance tolerates (measuring.rs's
+    `unbalanced`),
     so that what balances with them balances without them too. Over a
     period of an activity, each at each of `times`, its `Waveforms.times`;
     None at a DC state."""

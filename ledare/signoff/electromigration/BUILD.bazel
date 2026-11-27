@@ -178,6 +178,60 @@ pyo3_module(
     ],
 )
 
+# The current in a cell's poly, meshed, which the poly checks hold
+# (poly.rs), a crate apart from the electromigration check's, as poly.py
+# is a library apart, so that an edit of it reruns the poly checks alone.
+rust_library(
+    name = "poly_rust",
+    srcs = [
+        "poly.rs",
+        "poly_tests.rs",
+    ],
+    crate_name = "em_poly",
+    crate_root = "poly.rs",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":network_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/signoff:numpy_rust",
+    ],
+)
+
+rust_test(
+    name = "poly_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":poly_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The poly checks' own extension, `_poly`, of the crate, which poly.py
+# calls, apart from the electromigration check's, as the crate is.
+pyo3_module(
+    name = "poly_extension",
+    srcs = ["poly_extension.rs"],
+    module = "_poly",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":network_rust",
+        ":poly_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 # A cell read flat, and where each device's terminals enter its nets
 # (shapes.py and entering.py), apart from the network and from what the
 # check simulates, so that the planner of the check's pool, which reads
@@ -303,7 +357,6 @@ py_library(
         "figures.py",
         "measure.py",
         "solving.py",
-        "worst.py",
     ],
     # The check's program, which `check.measure_target` runs.
     data = [":electromigration_report_program"],
@@ -344,11 +397,11 @@ py_library(
     srcs = ["poly.py"],
     deps = [
         ":at",
-        ":electromigration",
+        ":entering",
+        ":network",
+        ":poly_extension",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
-        "@pypi//numpy",
-        "@pypi//scipy",
     ],
 )
 
@@ -569,6 +622,7 @@ py_test(
         ":at",
         ":electromigration",
         ":poly",
+        ":poly_extension",
         ":testing",
         "//ledare:units",
         "//ledare/layout",
@@ -594,21 +648,12 @@ py_test(
     ],
 )
 
-# The worst of each cross-section and cut, by wire.
+# Ties of the checks' figures, and the order of places.
 py_test(
-    name = "worst_test",
-    # Small: 1.1 s on a quiet machine.
+    name = "ties_test",
     size = "small",
-    srcs = ["worst_test.py"],
-    deps = [
-        ":at",
-        ":electromigration",
-        ":electromigration_report_py_pb2",
-        ":testing",
-        ":ties",
-        "//ledare/layout:cells",
-        "@pypi//numpy",
-    ],
+    srcs = ["ties_test.py"],
+    deps = [":ties"],
 )
 
 # A cell's currents measured, with currents given, on gf180mcuD and
@@ -633,7 +678,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff:verification_py_pb2",
         "@pypi//numpy",
-        "@pypi//scipy",
     ],
 )
 

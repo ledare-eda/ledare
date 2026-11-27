@@ -353,3 +353,31 @@ fn columns_past_an_int64() {
     assert_eq!(store.key, vec![-1.0]);
     assert_eq!(names.named(0, 0.0, false), None);
 }
+
+/// On a net whose largest figure is 10^6, the floor of its rounding is 0.1
+/// (`NOISE`): 0.01 and 0.9, real currents 90 times apart, aren't tied, and
+/// the larger names its row, as 0.5 after nought does; 0.01 and 0.09, both
+/// within the floor, are, and the first names it (worst_test.py's, before
+/// 4a moved it here).
+#[test]
+fn a_figure_above_the_floor_of_rounding_ties_with_none_within_it() {
+    let rows = [[1e6, 1e6], [0.01, 0.9], [0.0, 0.5], [0.01, 0.09]];
+    let values: Vec<f64> = rows.iter().flatten().copied().collect();
+    let limits = vec![0.0; values.len()];
+    let mut names = Names::new(rows.len()).expect("names");
+    names
+        .add(
+            &[0, 1, 2, 3],
+            shaped(&values, rows.len(), 2),
+            shaped(&values, rows.len(), 2),
+            shaped(&limits, rows.len(), 2),
+            0,
+        )
+        .expect("added");
+    let zero = names.zero();
+    assert!((zero - 0.1).abs() < 1e-16, "{zero}");
+    let named: Vec<Option<i64>> = (0..rows.len())
+        .map(|row| names.named(row, zero, false).map(|n| n.by))
+        .collect();
+    assert_eq!(named, [Some(0), Some(1), Some(1), Some(0)]);
+}

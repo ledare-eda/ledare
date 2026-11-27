@@ -381,6 +381,18 @@ fn exactly_rounded<'a>(part: &[f64], w_row: &dyn Fn(usize) -> &'a [f64], t: usiz
     round_scaled(&sum)
 }
 
+/// The exact sum of the products of `pairs`, each two finite doubles,
+/// rounded once to the nearest double, ties to even, infinite past the
+/// largest: in integers, as `exactly_rounded` sums what `fsum` can't; for
+/// the poly checks' feeds (poly.rs's `exactly`).
+pub fn exact_dot(pairs: &[(f64, f64)]) -> f64 {
+    let sum: BigInt = (pairs.iter())
+        .filter(|(a, b)| *a != 0.0 && *b != 0.0)
+        .map(|&(a, b)| product(a, b))
+        .sum();
+    round_scaled(&sum)
+}
+
 /// `value` times 2^-SCALE, rounded once to the nearest double, ties to
 /// even, infinite past the largest.
 fn round_scaled(value: &BigInt) -> f64 {
