@@ -23,7 +23,8 @@ import tempfile
 import threading
 import unittest
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
 
@@ -1137,6 +1138,28 @@ class GdstkTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self._written = hashlib.sha256()
+        self._partial = False
+
+    @contextmanager
+    def subTest(self, msg: Any = None, **params: Any) -> Iterator[None]:
+        """unittest's subtest, which also notes that the case's digest is
+        partial where the subtest failed or errored, as its files may then
+        be fewer than the case writes (`assert_written`). A skip leaves the
+        digest held, so that no skip hides a file that moved, and a subtest
+        that skipped before it wrote fails the digest, as a case that
+        wrote less should. Without a `msg`, unittest's own default names
+        the subtest, as `None` would be shown as one."""
+        context = (
+            super().subTest(**params) if msg is None else super().subTest(msg, **params)
+        )
+        with context:
+            try:
+                yield
+            except unittest.SkipTest:
+                raise
+            except BaseException:
+                self._partial = True
+                raise
 
     def ours(self, top: Cell, tech: Tech) -> bytes:
         """The crate's file of `top`, which the case's digest takes."""
@@ -1146,7 +1169,12 @@ class GdstkTest(unittest.TestCase):
 
     def assert_written(self) -> None:
         """The crate's files of the case, in turn, are those of its digest
-        in `WRITTEN`, on every machine."""
+        in `WRITTEN`, on every machine; not held where a subtest failed, as
+        the digest is then partial, and the subtest's failure says why, so
+        that no replacement digest of a partial case is printed (!1410's
+        review)."""
+        if self._partial:
+            return
         self.assertEqual(
             self._written.hexdigest(),
             WRITTEN.get(self._testMethodName),
