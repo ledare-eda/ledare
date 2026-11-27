@@ -662,3 +662,52 @@ fn a_library_past_buffas_default_bounds_is_read_and_written() {
     // Bytes that aren't a library are refused still.
     assert!(read(b"\xff").is_err());
 }
+
+/// A PDK's descriptor, which the build compiled, by its name.
+fn descriptor(name: &str) -> pdk_rust_proto::ledare::Pdk {
+    use buffa::Message;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(name.to_uppercase()).expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("the descriptor's bytes");
+    pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+#[test]
+fn a_tech_gives_its_descriptors_gds_layers_metals_and_grid() {
+    // sky130A's descriptor through `tech::Tech`, as the drawing program and
+    // `_core`'s `gds_file` ask it: m1's drawing, pin and label pairs, which
+    // differ, so that no two are given each other's (!1353's review); a
+    // layer of no pin and no label; the metals by their place, a layer that
+    // isn't one none; the grid's rounding down, of 5 nm; and a layer that
+    // the PDK doesn't have the rules' own error.
+    let tech = tech::Tech::new(descriptor("sky130A")).expect("it has layout rules");
+    assert_eq!(Rules::name(&tech), "sky130A");
+    assert_eq!(
+        Rules::layer(&tech, "m1").expect("a layer of sky130A's"),
+        Layer {
+            drawing: (68, 20),
+            pin: Some((68, 16)),
+            label: Some((68, 5)),
+        }
+    );
+    assert_eq!(
+        Rules::layer(&tech, "nwell").expect("a layer of sky130A's"),
+        Layer {
+            drawing: (64, 20),
+            pin: None,
+            label: None,
+        }
+    );
+    assert_eq!(Rules::metal(&tech, "m1"), Some(0));
+    assert_eq!(Rules::metal(&tech, "m3"), Some(2));
+    assert_eq!(Rules::metal(&tech, "li"), None);
+    assert_eq!(Rules::snap_down(&tech, 7).ok(), Some(5));
+    assert_eq!(Rules::snap_down(&tech, -1).ok(), Some(-5));
+    assert_eq!(
+        Rules::layer(&tech, "nowhere").err().map(|e| e.to_string()),
+        Some("sky130A has no layer 'nowhere'".to_string())
+    );
+}

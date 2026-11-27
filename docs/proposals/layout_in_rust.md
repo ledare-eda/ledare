@@ -753,20 +753,22 @@ These depend on no other step, start at once, and run beside Part A.
    the program's files (the cells, the Drawing, the circuit as drawn and the
    circuit), 6d-4c, done, what its lowering chose in the diagram's names
    (`--choices`), what the lowering drew and its rows (`--drawn`,
-   `--lowered-rows`), and 6d-4d, the GDS; 6e, a failure in the diagram's names:
-   6e-1, each failure's text and `located` of it, of every failure that needs no
-   room, done (`failure_words`, held to the Python on seeded failures of every
-   class and on the build's own diagrams' expansions), and 6e-2, a conflict's
-   room, after 6c; 6f, the subcells. Four decisions hold for it: it draws into
-   the cells file's message, buffa's `Geometry` (layout_library.md, "The drawing
-   program draws into the cells file's message, ...", 6b-1's); its records are
-   buffa's, as protobuf writes them deterministically, and a child's cells are
-   written back as read, but for one where the library's merge changes a shape's
-   source (step 2's `cell_records`); the cells drawn elsewhere are read and
-   written on `gds/`, as gdstk held them (step 2's, done); and it writes the
-   drawn circuit as data, a `.binpb`, whose SPICE an action of its own writes by
-   ledare/sim's `spice_writer.subcircuits`, so that one writer of SPICE remains,
-   which 6d records here and in step 7.
+   `--lowered-rows`), and 6d-4d, done, the GDS, first, by the crate `cell_gds`
+   of the library's message, as gds.py's `write_library` writes it; 6e, a
+   failure in the diagram's names: 6e-1, each failure's text and `located` of
+   it, of every failure that needs no room, done (`failure_words`, held to the
+   Python on seeded failures of every class and on the build's own diagrams'
+   expansions), and 6e-2, a conflict's room, after 6c; 6f, the subcells. Four
+   decisions hold for it: it draws into the cells file's message, buffa's
+   `Geometry` (layout_library.md, "The drawing program draws into the cells
+   file's message, ...", 6b-1's); its records are buffa's, as protobuf writes
+   them deterministically, and a child's cells are written back as read, but for
+   one where the library's merge changes a shape's source (step 2's
+   `cell_records`); the cells drawn elsewhere are read and written on `gds/`, as
+   gdstk held them (step 2's, done); and it writes the drawn circuit as data, a
+   `.binpb`, whose SPICE an action of its own writes by ledare/sim's
+   `spice_writer.subcircuits`, so that one writer of SPICE remains, which 6d
+   records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over
@@ -1343,6 +1345,11 @@ What the port found that its gates leave as they are, as each step's outputs are
 base's: a change of what a block draws, or a worst case that base shares. Each
 is an MR of its own, at the point that it names.
 
+- **A child's top cell flagged a subcell's,** before step 7's swap: the drawing
+  program and the Python then hand the lowering different requests (a net `y`
+  against `mid`), as base did (!1353's review). Only a corrupted child's cells
+  file holds it, as no build writes a child's top a subcell's; the swap's MR
+  settles which refusal both give, with the case as a test.
 - **The end pads' room read as G13 reads it,** after step 8, when one program
   draws, so that the layouts that it moves move once. Neither the via rooms nor
   G13's end pads are a step of this port, both being Rust already. The room that

@@ -1,11 +1,12 @@
 //! The files that `draw` writes of the finished cell (proposals/
-//! layout_in_rust.md, step 6d-4b), as generate.py's `write` and
-//! `write_cells` write them, in their order: the cells, a Library of the
-//! drawn cell and of every cell that it reaches, as cell.py's
-//! `_library_bytes` writes it; the golden test's Drawing of it
-//! (golden.py's `cell_drawing`); and of the block's own layout the circuit
-//! as drawn (`dummies.drawn`), of which an action of its own writes LVS's
-//! netlist, and the circuit. The GDS is 6d-4d's.
+//! layout_in_rust.md, steps 6d-4b and 6d-4d), as generate.py's `write` and
+//! `write_cells` write them, in their order: of the block's own layout,
+//! the GDS of the library, as gds.py's `write_library` writes it (the
+//! crate `cell_gds`); the cells, a Library of the drawn cell and of every
+//! cell that it reaches, as cell.py's `_library_bytes` writes it; the
+//! golden test's Drawing of it (golden.py's `cell_drawing`); and of the
+//! block's own layout the circuit as drawn (`dummies.drawn`), of which an
+//! action of its own writes LVS's netlist, and the circuit.
 //!
 //! A cell that the drawn cell places is the cell made at its place of the
 //! tree that it was read of, written back as read (`cell_records`, step 2):
@@ -400,6 +401,14 @@ impl<'t> Finishing<'_, 't> {
         let found = walked(&nodes).map_err(unwritten)?;
         let pdk = self.inputs.tech.pdk().name.clone();
         let cells = library(&nodes, &found, &pdk).map_err(unwritten)?;
+        // The block's GDS first, of the library, before any other file, so
+        // that what it refuses, as a subcell's cell that a child places or a
+        // pin on a layer of no pin layers, is refused with nothing written,
+        // as `generate.write` refuses it.
+        if self.part().is_none() {
+            let gds = self.gds(&cells)?;
+            written.files.push(("--gds", gds));
+        }
         written.files.push(("--cells", cells));
         let drawing = self.drawing(&nodes, &found)?;
         written.files.push(("--drawing", drawing));
@@ -415,6 +424,25 @@ impl<'t> Finishing<'_, 't> {
                 .push(("--circuit", self.inputs.package.encode_to_vec()));
         }
         Ok(())
+    }
+
+    /// The GDS file of `cells`, the library's bytes, as gds.py's
+    /// `write_library` writes it (the crate `cell_gds`), its polygons of
+    /// more than `cell_gds::FRACTURED` vertices cut into pieces: refused as the
+    /// Python refused it, a ValueError after the step's banner, the rules'
+    /// failure as the `Tech` raised it, and an OverflowError, which the step
+    /// didn't catch, a traceback.
+    fn gds(&self, cells: &[u8]) -> Result<Vec<u8>, Stop> {
+        let library = cell_gds::read(cells).map_err(|error| {
+            Stop::Failed(Failure::Refused(format!("the cells' Library: {error}")))
+        })?;
+        cell_gds::write(&library, &self.inputs.tech, cell_gds::FRACTURED).map_err(|refusal| {
+            match refusal {
+                cell_gds::Refusal::Raised(error) => self.rules_failed(error),
+                cell_gds::Refusal::Value(words) => Stop::Failed(Failure::Refused(words)),
+                cell_gds::Refusal::Overflow(words) => self.raised("OverflowError", &words),
+            }
+        })
     }
 
     /// The cells that the drawn cell reaches, each object once, node 0 the

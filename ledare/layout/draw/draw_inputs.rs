@@ -92,8 +92,9 @@ pub fn unread(given: &OsStr, class: &str, detail: impl std::fmt::Display) -> Fai
 
 /// The input `given` that ended the Python in an OSError of `error`, at the
 /// file `path`: of its class by its errno, in its words, `[Errno <n>]
-/// <strerror>: '<path>'`, its path as `pathlib` holds it.
-fn os_unread(given: &OsStr, path: &OsStr, error: &std::io::Error) -> Failure {
+/// <strerror>: '<path>'`, its path as `pathlib` holds it; and of a file
+/// that the step writes, `given` and `path` both its flag's.
+pub fn os_unread(given: &OsStr, path: &OsStr, error: &std::io::Error) -> Failure {
     let words = match error.raw_os_error() {
         Some(errno) => {
             let said = std::io::Error::from_raw_os_error(errno).to_string();
