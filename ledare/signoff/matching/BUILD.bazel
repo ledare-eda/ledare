@@ -131,6 +131,35 @@ py_proto_library(
     deps = [":matching_report_proto"],
 )
 
+# Whose code each module that a block places is, which the block's
+# `<block>_<pdk>_matching_origins` action writes and its matching report's
+# action reads (matching_origins.py).
+proto_library(
+    name = "matching_origins_proto",
+    srcs = ["matching_origins.proto"],
+)
+
+py_proto_library(
+    name = "matching_origins_py_pb2",
+    deps = [":matching_origins_proto"],
+)
+
+# The origins' program, which imports a block's code to build its
+# schematic; the block's `<block>_<pdk>_matching_origins_tool` binary adds
+# the block (ledare/ledare.bzl).
+py_library(
+    name = "matching_origins",
+    srcs = ["matching_origins.py"],
+    deps = [
+        ":matching_origins_py_pb2",
+        "//ledare:arguments",
+        "//ledare:child",
+        "//ledare:parameters",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The report in Rust, which the test's verdict reads
 # (matching_reading.rs).
 buffa_rust_library(
@@ -272,20 +301,18 @@ py_library(
     srcs = ["matching.py"],
     deps = [
         ":matching_measures",
+        ":matching_origins_py_pb2",
         ":matching_passives",
         ":matching_report_py_pb2",
         ":matching_rules",
         ":matching_wiring",
         "//ledare:arguments",
-        "//ledare:child",
-        "//ledare:parameters",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout:references",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
@@ -320,6 +347,7 @@ py_test(
     deps = [
         ":matching",
         ":matching_measures",
+        ":matching_origins",
         ":matching_reading",
         ":matching_rules",
         ":matching_wiring",

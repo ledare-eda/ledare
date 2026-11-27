@@ -1,0 +1,23 @@
+// The matching check's origins of a block's modules, which the block's
+// `<block>_<pdk>_matching_origins` action writes, importing the block's
+// code, and its `<block>_<pdk>_matching_report` action reads, which
+// imports none (decisions/verification.md, "The matching check reads
+// whose code each placed module is from a file of its own, ...").
+
+syntax = "proto3";
+
+package ledare;
+
+// The modules that another block's code made, of those that the block's
+// schematic places and that its own modules place (matching_origins.py's
+// `foreign_modules`), sorted by module.
+message MatchingOrigins {
+  repeated ForeignModule foreign = 1;
+}
+
+// A module that another block's code made, by its name, with whose code it
+// is: "made by <module:function>, the code of <target>".
+message ForeignModule {
+  string module = 1;
+  string whose = 2;
+}

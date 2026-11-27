@@ -769,7 +769,10 @@ layout_action_test(
     name = "placing_matching_report_test",
     absent = [
         "--child-layout",
+        "--layout",
         "--listed",
+        "--other",
+        "--parameters-file",
     ],
     arguments = [
         "report",
@@ -780,7 +783,8 @@ layout_action_test(
     files = ["--tested=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_cells.binpb"],
     inputs = {
         "--cells": "ledare/tests/stick_block_test/placing_gf180mcuD_cells.binpb",
-        "--parameters-file": "ledare/tests/stick_block_test/placing_gf180mcuD_parameters.txtpb",
+        "--circuit": "ledare/tests/stick_block_test/placing_gf180mcuD_circuit.binpb",
+        "--origins": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_origins.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb"},

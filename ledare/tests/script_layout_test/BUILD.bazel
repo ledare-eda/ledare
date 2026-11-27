@@ -515,7 +515,10 @@ layout_action_test(
     name = "placing_matching_report_test",
     absent = [
         "--child-layout",
+        "--layout",
         "--listed",
+        "--other",
+        "--parameters-file",
     ],
     arguments = [
         "report",
@@ -526,15 +529,14 @@ layout_action_test(
     files = ["--tested=ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
     inputs = {
         "--cells": "ledare/tests/script_layout_test/placing_gf180mcuD_cells.binpb",
-        "--parameters-file": "ledare/tests/script_layout_test/placing_gf180mcuD_parameters.txtpb",
+        "--circuit": "ledare/tests/script_layout_test/placing_gf180mcuD_circuit.binpb",
+        "--origins": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_origins.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
-    reference = "--layout=stick:generator=ledare.tests.script_layout_test.placing:placing;block=//ledare/tests/script_layout_test:placing;diagram=ledare/tests/script_layout_test/placing.stk;descriptors=ledare/tests/script_layout_test/placing_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=ledare/layout/draw/draw;subcell_depth=1",
     target_under_test = ":placing_gf180mcuD_matching_report",
-    # Nor the drawing program, which its reference names and the check never
-    # runs, so that an edit of the program reruns no matching report (Sol's
-    # review of !1379).
+    # Nor the drawing program, which the check never runs, so that an edit
+    # of the program reruns no matching report (Sol's review of !1379).
     unread = [
         "ledare/layout/draw/draw",
         "ledare/tests/script_layout_test/drawn.stk.star",

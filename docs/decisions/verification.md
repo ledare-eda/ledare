@@ -94,20 +94,20 @@ its readings give it (`check.report_of`; signoff/symmetry/read.py). The action
 measures what the spec declares, as the pool has simulated it, also where the
 steered states are wrong, which fails the test alone. An action does take what
 isn't a listing but a fact of the build: which cells blocks' own tests check and
-whose code each module is (the matching action's `--tested` and `--other`), and
-a parent's children (the electromigration action's `--child`, by which it names
-the child whose cell holds a wire over its limit, `WireCurrent.child`, which the
-test marks `inner` where that child lists it). What a block takes of Ledare's
-estimates of a model's data, or of a figure that planning reads, is no check's
-listing (blocks.md, "A block declines one of Ledare's estimates ..."), and
-reaches the spec checks' planning and reports, as `unsimulated`'s kinds do
-(below), or, of a column of the electromigration limits above the PDK's hottest,
-which the pool's planning reads, that planning and the actions of the checks
-that read the pool, which find the use's temperature covered by it: the names
-that it declines and the figures that it gives in their place, as
-`--declined-estimate` and `--estimate-override` (`estimate_arguments` and
-`planned_estimate_arguments` in ledare/listing.bzl), as the samples must deal
-them so, or the pool's conditions and the check's limits follow them; their
+whose code each module is (the matching action's `--tested`, and `--other` of
+its origins' action), and a parent's children (the electromigration action's
+`--child`, by which it names the child whose cell holds a wire over its limit,
+`WireCurrent.child`, which the test marks `inner` where that child lists it).
+What a block takes of Ledare's estimates of a model's data, or of a figure that
+planning reads, is no check's listing (blocks.md, "A block declines one of
+Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
+`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
+above the PDK's hottest, which the pool's planning reads, that planning and the
+actions of the checks that read the pool, which find the use's temperature
+covered by it: the names that it declines and the figures that it gives in their
+place, as `--declined-estimate` and `--estimate-override` (`estimate_arguments`
+and `planned_estimate_arguments` in ledare/listing.bzl), as the samples must
+deal them so, or the pool's conditions and the check's limits follow them; their
 reasons reach the tests and tables alone (proposals/done/estimates.md, "A
 model's data" and "A check's figure"). What a block takes of Ledare's estimates
 of a check's figure is a listing as any other: the names, the reasons and the
@@ -1094,10 +1094,14 @@ electromigration check's pool and the hot carrier check's are planned alike, by
 `name_<pdk>_hot_carriers_plan_tool` (hot_carriers/hot_carriers_plan.py), apart
 from their reports' programs, `name_<pdk>_<check>_tool`, as are the programs of
 the pool's other checks; and the matching check's program,
-`name_<pdk>_matching_tool`, signoff/matching/matching.py with the block, all its
-code, as it finds the block's schematic generator through its layout's
-reference, and its PDK's descriptor. The report rules (`_symmetry_readings` and
-`_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
+`name_<pdk>_matching_tool`, signoff/matching/matching.py with its PDK's
+descriptor and sign-off file and no block's code, apart from its origins',
+`name_<pdk>_matching_origins_tool`, signoff/matching/matching_origins.py with
+the block, all its code, as it builds the block's schematic of its schematic
+generator, given as `--generator`, with nothing of its layout among its inputs,
+and its PDK's descriptor; `name_matching_imports_test` holds that the report's
+program carries none of the block's code. The report rules (`_symmetry_readings`
+and `_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
 give their actions the files by their paths, from the same providers and the
 pools, and nothing that the block lists ("A check's action measures, and its
 test judges by what the block lists"). The matching report's arguments include,
@@ -1106,30 +1110,32 @@ LedareLayoutInfo, which the action reads; as `--tested`, the cells that the
 layout actions of the blocks that it places, at any depth, drew at their
 targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
 which the action reads rather than drawing those blocks again (see "A placed
-block's groups are measured in the parent"); and, as `--other`, the declared
+block's groups are measured in the parent"); and, as `--origins`, whose code
+each placed module is, which `_matching_origins` writes of the declared
 generator and sources' modules of each block that the block depends on but its
-own, which the `_depended_on` aspect gathers from their LedareBlockInfo, as the
-children test's do (see "A cell placed that another block's code made ...").
-`name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
-`name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
-the report, and the target's extracted exception binaries for the checks that
-each test reads (see "A check's accepted shortfalls and opt-outs live in the
-target's exceptions file; ..."), from the block's provider, with the files that
-they name in their runfiles; the tests get `@<its path in the runfiles>`, as the
-DRC and LVS tests do. What is chosen when BUILD files load stays there: the
-targets' names and the programs' dependencies (the PDK that each imports). So
-every check of a block's layout can be made in any package from the block's
-target alone (proposals/done/block_instances.md, step 5d). *Rejected:* the pool
-as a `simulation_pool` whose arguments, files and schedule the macro states, as
-it was (a variant's would name its block's generator and spec, which only the
-block's BUILD file states); the planner in the provider (blocks.md, "A block's
-name is a rule that forwards its code and returns LedareBlockInfo"); the circuit
-and the extracted netlist by their files' labels (the test would name the
-layout's files by the macro's names for them, rather than by the targets that
-make them); the blocks that the matching test knows as drawn by their own tests
-in a file of their own beside the test's arguments, `_matching_tested`, as they
-were (a test would get its arguments from two files, and the rest from its
-`args`).
+own (its `--other`), which the `_depended_on` aspect gathers from their
+LedareBlockInfo, as the children test's do (see "A cell placed that another
+block's code made ...", and "The matching check reads whose code each placed
+module is from a file of its own, ..."). `name_<pdk>_symmetry_arguments`,
+`name_<pdk>_matching_arguments` and `name_<pdk>_electromigration_arguments`
+write the tests' arguments, one a line: the report, and the target's extracted
+exception binaries for the checks that each test reads (see "A check's accepted
+shortfalls and opt-outs live in the target's exceptions file; ..."), from the
+block's provider, with the files that they name in their runfiles; the tests get
+`@<its path in the runfiles>`, as the DRC and LVS tests do. What is chosen when
+BUILD files load stays there: the targets' names and the programs' dependencies
+(the PDK that each imports). So every check of a block's layout can be made in
+any package from the block's target alone (proposals/done/block_instances.md,
+step 5d). *Rejected:* the pool as a `simulation_pool` whose arguments, files and
+schedule the macro states, as it was (a variant's would name its block's
+generator and spec, which only the block's BUILD file states); the planner in
+the provider (blocks.md, "A block's name is a rule that forwards its code and
+returns LedareBlockInfo"); the circuit and the extracted netlist by their files'
+labels (the test would name the layout's files by the macro's names for them,
+rather than by the targets that make them); the blocks that the matching test
+knows as drawn by their own tests in a file of their own beside the test's
+arguments, `_matching_tested`, as they were (a test would get its arguments from
+two files, and the rest from its `args`).
 
 ## Post-layout specs
 
@@ -2917,15 +2923,16 @@ test holds the module to a child's parameters (schematics.md, "A parent names
 its children's targets, ..."). It tells another block's code as the children
 test does, by the generator that made each module (`Block.origin`) and the
 declared generators and sources' modules of the blocks that the block depends
-on, which the `_depended_on` aspect gathers and both tests get as `--other`;
-`whose` in ledare/child.py classifies for both, cells are matched to modules by
-name, and both count a module's instances by every path to it. The children test
-checks the schematic and the benches, and this the layout, which can place a
-child's module at the child's parameters as a cell that no target draws. A sweep
-calls `matching.report` without the cells that blocks' own tests check and
-without whose code the modules are, so that a variant that changes a child's
-fields, which places a cell that no test draws, is reported with every shortfall
-the parent's (the `match` column), not refused; the sweep names the instances of
+on, which the `_depended_on` aspect gathers and the children test and the
+matching check's origins (below) get as `--other`; `whose` in ledare/child.py
+classifies for both, cells are matched to modules by name, and both count a
+module's instances by every path to it. The children test checks the schematic
+and the benches, and this the layout, which can place a child's module at the
+child's parameters as a cell that no target draws. A sweep calls
+`matching.report` without the cells that blocks' own tests check and without
+whose code the modules are, so that a variant that changes a child's fields,
+which places a cell that no test draws, is reported with every shortfall the
+parent's (the `match` column), not refused; the sweep names the instances of
 such cells, which the children test would fail for, from the schematic and the
 benches (`undeclared` in its report; schematics.md, "A parent names its
 children's targets, ..."). A block's other layout is a variant's, whose own
@@ -2944,6 +2951,25 @@ cells among the blocks' tested cells by their modules' names (a block at other
 sizes is another module, named by its content); sweeps given the blocks' code to
 refuse such variants (a sweep reports its variants, and a winner that needs
 another size of a child becomes a variant of it).
+
+**The matching check reads whose code each placed module is from a file of its
+own, which a small action of the block writes, so that the check's own action
+imports no block's code.** `<block>_<pdk>_matching_origins`
+(signoff/matching/matching_origins.py) imports the block's code, builds its
+schematic of its schematic generator alone, reading nothing of its layout, and
+writes the modules that another block's code made, with whose code each is
+(`foreign_modules`), a binary MatchingOrigins sorted by module; the report's
+action reads it, the cells and the circuit that the layout action wrote, and the
+cells of the children that their own tests check. An edit of a block's code
+reruns the origins, and the report only where their bytes change. *Rejected:*
+the origins as a second output of the layout's action (every layout would rerun
+once, and then on every edit of the block's code where today only its drawing
+does); of the schematic circuit's action (a block whose schematic is a file, a
+script or a drawing builds its circuit with Rust programs that run no Python,
+and the origins read the other blocks' generators, which that action doesn't
+get); the report's action importing the block's code, as before (it reran on
+every edit of the code, and it keeps the check's program from moving to Rust,
+proposals/layout_in_rust.md, step 16g).
 
 **Shortfalls are listed by PDK, `matching` and item, a group and a rule,
 `M1/M2: dummies`, and the matching test is strict both ways.** In the form of

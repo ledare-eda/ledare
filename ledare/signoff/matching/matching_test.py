@@ -56,6 +56,7 @@ from ledare.signoff.matching import (
     _matching,
     matching,
     matching_measures,
+    matching_origins,
     matching_reading,
     matching_rules,
     matching_wiring,
@@ -2198,7 +2199,7 @@ class ForeignModulesTest(unittest.TestCase):
             )
         ]
         self.assertEqual(
-            matching.foreign_modules(schematic, others),
+            matching_origins.foreign_modules(schematic, others),
             {
                 _THEIRS(NoParameters(), pdk).name: (
                     f"made by {_THEIRS_MODULE}:theirs, the code of //blocks/theirs"
@@ -2209,7 +2210,7 @@ class ForeignModulesTest(unittest.TestCase):
             },
         )
         # Told of no other block, every module is the parent's own.
-        self.assertEqual(matching.foreign_modules(schematic, []), {})
+        self.assertEqual(matching_origins.foreign_modules(schematic, []), {})
 
 
 class MainTest(unittest.TestCase):
@@ -2221,8 +2222,10 @@ class MainTest(unittest.TestCase):
     ) -> tuple[int, str]:
         """The test's exit code and what it prints, of the report that the
         action writes of `cells`, as the block's layout action wrote them,
-        by default the holder's, which its layout generator draws, with
-        `extra` arguments, in which <empty> is the path of an empty
+        by default the holder's, which its layout generator draws, beside
+        the holder's circuit, of the origins that the origins' action writes
+        of the holder, with `extra` arguments, `--other` the origins' and
+        the rest the report's, in which <empty> is the path of an empty
         parameter file and <routed> that of the cells of the routed pair,
         as its layout action would have drawn them, by what `known`
         lists."""
@@ -2246,24 +2249,38 @@ class MainTest(unittest.TestCase):
             library.write_bytes(
                 drawn.library(pdk.name).SerializeToString(deterministic=True)
             )
+            circuit = Path(directory) / "circuit.binpb"
+            circuit.write_bytes(
+                holder(NoParameters(), pdk).package.SerializeToString(
+                    deterministic=True
+                )
+            )
+            given = [
+                argument.replace("<empty>", str(empty)).replace("<routed>", str(pair))
+                for argument in extra
+            ]
+            origins = Path(directory) / "origins.binpb"
+            written = matching_origins.main(
+                [
+                    "origins",
+                    f"--generator={__name__}:holder",
+                    f"--parameters-file={empty}",
+                    f"--pdk={pdk.name}",
+                    *(a for a in given if a.startswith("--other=")),
+                    f"--origins={origins}",
+                ]
+            )
+            self.assertEqual(written, 0)
             report = Path(directory) / "matching_report.binpb"
             action = matching.main(
                 [
                     "report",
-                    "--layout="
-                    + diagrams.reference(
-                        f"{__name__}:holder", "matching_holder.stk", True
-                    ),
-                    f"--parameters-file={empty}",
                     f"--pdk={pdk.name}",
                     f"--cells={library}",
+                    f"--circuit={circuit}",
+                    f"--origins={origins}",
                     f"--answers={answers_files.path(pdk.name, 'matching')}",
-                    *(
-                        argument.replace("<empty>", str(empty)).replace(
-                            "<routed>", str(pair)
-                        )
-                        for argument in extra
-                    ),
+                    *(a for a in given if not a.startswith("--other=")),
                     f"--report={report}",
                 ]
             )
@@ -2342,8 +2359,8 @@ class MainTest(unittest.TestCase):
         """The action measures the cells that the block's layout action
         drew, rather than drawing the layout: the cells of the module that
         place the pair drawn as a quad, which the layout generator doesn't
-        draw, as they are; and cells of another module than the layout
-        generator's schematic's are an error."""
+        draw, as they are; and cells of another module than the circuit's
+        top are an error."""
         pdk = pdk_lib.load("gf180mcuD")
         other = f"--other=//ledare/layout:routed|{__name__}:routed|"
         tested = "--tested=<routed>"
@@ -2356,9 +2373,8 @@ class MainTest(unittest.TestCase):
         self.assertIn("is placed as a cell that no test of its own checks", printed)
         with self.assertRaisesRegex(
             ValueError,
-            r"has the cells of routed_\w+, not of the module that "
-            r"//ledare/signoff:matching_holder's matching_holder\.stk lays out "
-            r"from these parameters, holder_\w+",
+            r"the cells are of routed_\w+, not of \S+circuit\.binpb's top "
+            r"module, holder_\w+",
         ):
             self._run(cells=routed_layout(NoParameters(), pdk))
 

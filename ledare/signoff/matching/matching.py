@@ -165,28 +165,27 @@ lists, and it places no cell of another block's code that no test of its
 own checks. Groups of instances are listed as not checked, until they have
 rules of their own.
 
-    matching report --layout=<stick:... or script:...> --parameters-file=<path>
-                    --pdk=<pdk> --cells=<path>
-                    [--tested=<path> ...]
-                    [--other=<target>|<module:function>|<module>,... ...]
+    matching report --pdk=<pdk> --cells=<path> --circuit=<path>
+                    [--tested=<path> ...] --origins=<path> --answers=<path>
                     --report=<path>
 
 `--cells` is the cells that the block's layout action drew (a binary
-Library), which the action reads rather than drawing the layout, building
-only the schematic, from the layout's schematic generator; a
-cell of another module than the schematic's is an error. A sweep, which
-has no layout action, gives `report` the cell that it draws itself. A
+Library), which the action reads rather than drawing the layout, and
+`--circuit` the circuit that it wrote beside them (a binary Package); cells
+of another module than the circuit's top are an error. A sweep, which has
+no layout action, gives `report` the cell that it draws itself. A
 `--tested` entry is the cells (a binary Library) that the layout action
 of a block that the block places, at any depth, drew at the parameters
 of the child's target, which its own matching test checks, and which the
 block's layout action placed: the action reads them rather than drawing
-the child again (`tested_cells`). An `--other` entry is a block whose
-code another block's is, as the children test reads it (ledare/child.py).
-`ledare_block` gives the action the cells of every child that the
-block's target declares, at any depth, and the code of every block that
-its library depends on. An action given neither takes every module
-placed as the block's own and every shortfall as the block's. The action
-names its files by their paths, as Bazel's actions do.
+the child again (`tested_cells`). `--origins` is whose code each module
+that the block places is (a binary MatchingOrigins), which the block's
+`<block>_<pdk>_matching_origins` action writes of the code of every block
+that its library depends on (matching_origins.py), so that this action
+imports no block's code. `ledare_block` gives the action the cells of every
+child that the block's target declares, at any depth. An action given no
+tested cells and no foreign modules takes every shortfall as the block's.
+The action names its files by their paths, as Bazel's actions do.
 """
 
 from __future__ import annotations
@@ -201,12 +200,11 @@ from typing import assert_never
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import arguments, parameters
-from ledare import child as child_lib
+from ledare import arguments
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.circuit import intents as circuit_intents
-from ledare.layout import cell_pb2, references
+from ledare.layout import cell_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import Drawer
@@ -227,8 +225,8 @@ from ledare.schematic.schematic import Block
 from ledare.signoff import passive_units
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.matching import matching_measures as measures
+from ledare.signoff.matching import matching_origins_pb2, matching_report_pb2
 from ledare.signoff.matching import matching_passives as passives
-from ledare.signoff.matching import matching_report_pb2
 from ledare.signoff.matching.matching_measures import (
     NON_MINIMUM,
     ROUNDING,
@@ -326,43 +324,6 @@ def groups(cell: Cell, package: circuit_pb2.Package) -> list[Group]:
             rules = tuple(circuit_intents.GEOMETRY[p] for p in match.geometry)
             found.append(Group(path, module, members, level, rules))
     found.sort(key=lambda g: (g.path != "", g.path, g.name))
-    return found
-
-
-def foreign_modules(
-    schematic: Block, others: Sequence[child_lib.Other]
-) -> dict[str, str]:
-    """The modules that another block's code made, of those that
-    `schematic` places and that its own modules place, by name, each with
-    whose code it is ("made by <module:function>, the code of <target>"):
-    of `others`, the blocks that the block depends on, the one that
-    declares the generator that made it, or else that defines it in its
-    sources, as the children test classifies modules (ledare/child.py's
-    `whose`). Inside such a module, its own block's tests look."""
-    parent = schematic.origin.generator if schematic.origin else None
-    found: dict[str, str] = {}
-    visited: set[int] = set()
-
-    def visit(block: Block) -> None:
-        if id(block) in visited:
-            return
-        visited.add(id(block))
-        for placed in block.blocks.values():
-            made = placed.origin
-            owner = (
-                None
-                if made is None
-                else child_lib.whose(made.generator, parent, others)
-            )
-            if owner is None:
-                # The block's own, or a module without a generator, its
-                # maker's: what it places is the block's too.
-                visit(placed)
-            else:
-                reference, other = owner
-                found[placed.name] = f"made by {reference}, the code of {other.target}"
-
-    visit(schematic)
     return found
 
 
@@ -774,22 +735,6 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _generator(spec: str, locate: Callable[[str], Path] = _runfile) -> Drawer:
-    """The layout that `spec` names, a block's stick diagram or procedural
-    layout, its files found by `locate` (ledare/layout/references.py)."""
-    return references.resolve(spec, locate)
-
-
-def _params(
-    generator: Drawer,
-    path: str,
-    locate: Callable[[str], Path] = _runfile,
-) -> Message:
-    return parameters.parse(
-        locate(path).read_text(), generator.schematic.parameters_type, path
-    )
-
-
 def tested_cells(
     entries: Sequence[str],
     cell: Cell,
@@ -838,26 +783,44 @@ def layout_of(
     return from_library(library), schematic
 
 
+def circuit_of(cells: Cell, circuit: str) -> circuit_pb2.Package:
+    """The circuit at `circuit`, a binary Package that the block's layout
+    action wrote beside `cells`, the cells that it drew. A ValueError where
+    the cells are of another module than the circuit's top."""
+    package = circuit_pb2.Package.FromString(Path(circuit).read_bytes())
+    if cells.name != package.top:
+        raise ValueError(
+            f"the cells are of {cells.name}, not of {circuit}'s top module, "
+            f"{package.top}"
+        )
+    return package
+
+
+def foreign_of(origins: str) -> dict[str, str]:
+    """The modules that another block's code made, by name, with whose code
+    each is, of the binary MatchingOrigins at `origins`, which the block's
+    `<block>_<pdk>_matching_origins` action wrote (matching_origins.py)."""
+    found = matching_origins_pb2.MatchingOrigins.FromString(Path(origins).read_bytes())
+    return {entry.module: entry.whose for entry in found.foreign}
+
+
 def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
     """The report that the check's action writes: the layout measured,
     without what the block lists, from the files at the arguments' paths."""
-    generator = _generator(args.layout, Path)
-    params = _params(generator, args.parameters_file, Path)
     pdk = pdk_lib.load(args.pdk)
-    cell, schematic = layout_of(generator, params, pdk, args.cells, Path)
+    cell = from_library(cell_pb2.Library.FromString(Path(args.cells).read_bytes()))
+    package = circuit_of(cell, args.circuit)
     sizes, estimated = checked_sizes(pdk, signoff_answers.read(Path(args.answers)))
     return report(
         cell,
-        schematic.package,
+        package,
         pdk.name,
         sizes=sizes,
         estimated=estimated,
         layout=pdk.descriptor.layout,
         tech=Tech(pdk),
         tested=tested_cells(args.tested, cell, pdk, Path),
-        foreign=foreign_modules(
-            schematic, [child_lib.other(entry) for entry in args.other]
-        ),
+        foreign=foreign_of(args.origins),
     )
 
 
@@ -867,17 +830,16 @@ def main(argv: Sequence[str]) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     measuring = commands.add_parser("report")
-    measuring.add_argument(
-        "--layout",
-        required=True,
-        help="the layout's reference, stick:... or script:...",
-    )
-    measuring.add_argument("--parameters-file", required=True, help="path")
     measuring.add_argument("--pdk", required=True)
     measuring.add_argument(
         "--cells",
         required=True,
         help="path of the cells that the layout action drew, a Library",
+    )
+    measuring.add_argument(
+        "--circuit",
+        required=True,
+        help="path of the circuit that the layout action wrote, a Package",
     )
     measuring.add_argument(
         "--tested",
@@ -886,10 +848,10 @@ def main(argv: Sequence[str]) -> int:
         help="path of the cells that a child's layout action drew, a Library",
     )
     measuring.add_argument(
-        "--other",
-        action="append",
-        default=[],
-        help="<target>|<module:function>|<module>,...",
+        "--origins",
+        required=True,
+        help="path of whose code each placed module is, a MatchingOrigins "
+        "(matching_origins.py)",
     )
     measuring.add_argument(
         "--answers",
