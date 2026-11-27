@@ -2018,10 +2018,14 @@ is an MR of its own, at the point that it names.
     stated_techniques_test runs the drawing program's own steps on each block's
     drawing line in its process, the metal drawn between the lowering and
     `finish`, which refuses each in its check's words, `clear` or `shield`, as
-    no input of the program carries metal past the lowering; drawn_choices_test
-    reads `Layout.lowered_choices`, and script_layout_test's SplitGroupTest the
-    `Layout`'s recognised MOSFETs. Each becomes a fixture of the program's data,
-    or a Rust test in the crate that holds its check;
+    no input of the program carries metal past the lowering; and
+    stick_block_test's drawn_choices_test, which read `Layout.lowered_choices`,
+    and script_layout_test's SplitGroupTest, which read the `Layout`'s MOSFETs,
+    done: the first holds the choices that the program writes (`--choices`) to
+    its lowering's records in what it drew (`--drawn`), its copy with the
+    choices written back drawn by the program too, and the second recognises the
+    gates in the program's cell by the schematic's MOSFETs (statements.py's
+    `mosfets`), all that `Layout._mosfets` read;
   - **the inspection** (routing/inspection.py's `inspect`, the double tail's
     inspection and its procedural test), done: it reads the lowering's `Drawn`
     and the rows' message that the program writes (`DrawnLayout.lowered`,
