@@ -93,7 +93,11 @@ at the source, as the licences ask of a copy of the code, and stays with it
 wherever it moves; the text sits once, rather than in every file. An inventory
 alone was rejected: a file copied or moved out of the repository would lose its
 notice. Code that gives another's results by its own method lists itself there
-too, as no translation.
+too, as no translation. Ledare translates no GPL-licensed code, as a translation
+would put every binary that Ledare distributes under the GPL: the corner check,
+held to the answers of KLayout, which is GPL-licensed, is written from its
+geometry ([details](decisions/layout_library.md#the-layout-library), "The corner
+check is the decks' checks' geometry in exact integer arithmetic, ...").
 
 **C and C++ follow Google's C++ Style Guide,** which the pinned LLVM's
 clang-format formats and its clang-tidy checks in `--config=lint`; errors are

@@ -1,9 +1,10 @@
 // KLayout's answers that the crate `cornered` (cornered.rs) is held to:
 // cases of one net's rectangles on a layer, each with the meetings that
-// connectivity.py's `cornered` finds through KLayout's width and space checks
-// (testdata/cornered.txtpb). cornered_answers.py chooses the cases and
-// cornered_update writes them; cornered_answers_test recomputes them through
-// KLayout, and cornered_tests.rs holds the crate to them.
+// KLayout's width and space checks find (testdata/cornered.txtpb).
+// cornered_answers.py chooses the cases and cornered_update writes them;
+// cornered_answers_test recomputes them through KLayout, and cornered_tests.rs
+// holds the crate to them, but on the cases that it names, where KLayout's
+// arithmetic parts from the exact.
 
 syntax = "proto3";
 

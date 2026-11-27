@@ -1,94 +1,87 @@
 //! Where one net's merged metal on a layer meets itself corner to corner
-//! nearer than a width inside it or a space outside it, as KLayout 0.30.12's
-//! width and space checks of a flat region find it: connectivity.py's
-//! `cornered`, which runs `width_check(width, False, Euclidian)` and
-//! `space_check(space, False, Euclidian)` on a `Region` of the rectangles
-//! and keeps the edge pairs whose edges, projected on each other, overlap
-//! by nothing, each by its two nearest ends. Canonical Rust, which
-//! connectivity.py's `cornered` calls through `_core`, for `finish` and
-//! the lowering (proposals/done/lowering_in_rust.md, "Helpers outside the
-//! package"). It gives
-//! Python's `sorted(set(...))` of its `Cornered`s, distances and order
-//! included, as the DRC decks, which run KLayout, would flag them, and its
-//! tests hold it to KLayout's answers on cases chosen by what they tell
-//! apart, which cornered_update records in testdata/cornered.txtpb
-//! (cornered_answers.py).
+//! nearer than a width inside it or a space outside it: connectivity.py's
+//! `cornered`, which `finish` calls through `_core`, and the lowering's
+//! proofs and the fill exclusion call here (proposals/done/lowering_in_rust.md,
+//! "Helpers outside the package"). It finds what the PDKs' decks find with a
+//! width check and a space check of a euclidean metric on the merged layer,
+//! where the two edges of a pair, projected on each other, overlap by
+//! nothing, each meeting by its two nearest points, and gives Python's
+//! `sorted(set(...))` of its `Cornered`s, distances and order included. The
+//! decks run KLayout, and the crate's tests hold its answers to KLayout's,
+//! which cornered_update records in testdata/cornered.txtpb
+//! (cornered_answers.py); but it computes the geometry, not KLayout's
+//! arithmetic, every decision exact, in integers.
 //!
-//! What KLayout compares, by its source (src/db/db):
+//! The geometry:
 //!
-//! - Edges, each with the metal on its right (dbPolygon.h). Of two edges,
-//!   only an antiparallel pair is checked: `ignore_angle` defaults to 90
-//!   (gsiDeclDbRegion.cc's `width2` and `space2`), and
-//!   `EdgeRelationFilter::check` (dbEdgePairRelations.cc) drops a pair
-//!   whose directions' scalar product isn't negative. So perpendicular
-//!   edges, whose product is 0, never pair, nor parallel ones that run the
-//!   same way. A width pair has each edge on the metal's side of the
-//!   other, a space pair each on the outside (`euclidian_near_part_of_edge`,
-//!   on the edges turned to the width's orientation). Two edges on one
-//!   line pair under both where they touch, and only there, as the default
-//!   `zero_distance_mode`, `IncludeZeroDistanceWhenTouching`, counts them
-//!   (`include_zero_flag`). Only the pairs whose boxes come nearer than the
-//!   distance along both axes are checked (dbBoxScanner.h).
-//! - The distance and the partial edges (`whole_edges` false) are KLayout's
-//!   doubles: `euclidian_near_part_of_edge` finds the stretch of each edge
-//!   within the circles of the distance about the other's ends and the
-//!   band between, keeps it if it is longer than `db::epsilon` along the
-//!   edge, and rounds its ends half away from zero. In exact arithmetic a
-//!   pair meets where gap² + offset² < distance²; KLayout's doubles cancel
-//!   on long edges and can find a stretch at the distance itself, rounded
-//!   to a point (`near_part`), as the decks would.
-//! - Width merges the region with the default `min_coherence` false, so
-//!   that rectangles that meet at a corner alone are one polygon, and
-//!   pairs the edges of each polygon alone (dbAsIfFlatRegion.cc's
-//!   `run_single_polygon_check`). Space takes each rectangle as inserted,
-//!   with the others whose boxes come nearer than the space along both
-//!   axes (`bs_boxes_overlap`), merges them, and pairs the merged boundary's
-//!   stretches on that rectangle's edges with the rest that reach its box
-//!   grown by the space (`run_check`, and dbRegionLocalOperations.cc's
-//!   `compute_results`). So the boundary is cut where it leaves a
-//!   rectangle: an edge that faces another across a gap is a corner pair
-//!   where a rectangle's edge on it ends against the gap.
-//! - Shielding, on by default (`shielded` true): a pair is dropped where
-//!   another edge of the same polygon, or of the same rectangle's merge,
-//!   crosses both sides that join its partial edges' ends
-//!   (dbRegionCheckUtils.cc's `shields`, on the pair as dbEdgePair.h's
-//!   `normalize` turns it). An edge across the room between them that
-//!   crosses one side only doesn't shield, as a small rectangle diagonally
-//!   between two corners. Where both crossings round to one point
-//!   (dbEdge.h's `Edge::intersect_point`, whose `div_exact`, dbEdge.cc,
-//!   rounds a half down, and whose `contains` reads a distance in doubles),
-//!   the edge shields only if its first end is off the side that starts at
-//!   the pair's first partial edge and its second off the other side;
-//!   which partial edge is first is the order in which the box scanner
-//!   hands the pair to the check (`scan_ranks`).
-//! - Metal that touches itself at a point, two rectangles meeting at a
-//!   corner alone, gives two pairs on lines through the point, of distance
-//!   0, under both the width and the space, which nothing shields: one
-//!   meeting of each kind.
-//! - The distance of a meeting is Python's, `math.sqrt` of the exact
-//!   square, correctly rounded (`python_distance`), and the meetings are in
-//!   Python's order by it, which ties where the squares don't.
+//! - The merged metal's boundary is cut into stretches, each as long as it
+//!   runs straight along x or y, with the metal on one side of it. Two
+//!   stretches pair only where they are parallel with the metal on opposite
+//!   sides: perpendicular ones never pair, nor parallel ones with the metal
+//!   on one side of both.
+//! - A width pair has each stretch on the metal's side of the other, a space
+//!   pair each on the outside of the other. Two stretches on one line, which
+//!   the metal makes where it touches itself at a point, pair under both,
+//!   where they touch, and only there.
+//! - A pair meets at a corner where the stretches' projections on each other
+//!   overlap by nothing, at a point or not at all; those that overlap face
+//!   each other across a strip, which other checks read. Its nearest points
+//!   are then an end of each, `gap` apart along them and `offset` across,
+//!   and it meets under a distance `d` where gap² + offset² < d², strictly.
+//! - Width pairs the stretches of each polygon of the merged metal, in which
+//!   rectangles that meet at a corner alone are joined, and only those of
+//!   one polygon. Space takes each rectangle with the others whose boxes come
+//!   nearer than the space along both axes, merges them, and pairs the
+//!   stretches of the merge's boundary on the rectangle's edges with the
+//!   rest of it. So the boundary is cut
+//!   where it leaves a rectangle: an edge that faces another across a gap
+//!   is a corner where a rectangle's edge on it ends against the gap.
+//! - Each stretch of a pair has a part near the other, its partial edge: its
+//!   points nearer than `d` to the other stretch, from the other's low end
+//!   less r to its high end plus r along it, r = √(d² − offset²), the band
+//!   across the other and the circles of radius `d` about its ends. An end
+//!   of a partial edge is a coordinate, or one plus or minus the root of a
+//!   whole number, which is never a half: rounded to the nearest
+//!   coordinate, which an integer square root finds exactly, without a tie.
+//! - Shielding: a pair is dropped where another stretch of its polygon, or
+//!   of its rectangle's merge, crosses the room between its partial edges:
+//!   meets both sides that join their ends, low end to low end and high to
+//!   high, at two points; or at a point that the two sides share, passing
+//!   through it, neither of its ends on either side's line. The sides share
+//!   points only where both partial edges are points, as each is where r
+//!   rounds to the gap, a side then joining them, and where the partial
+//!   edges lie on one line, touching. A stretch across the room that meets
+//!   one side only doesn't shield, as a small rectangle diagonally between
+//!   two corners, but one that leaves a corner of the room and crosses the
+//!   other side does.
+//! - Metal that touches itself at a point, two rectangles meeting at a corner
+//!   alone, gives two pairs on lines through the point, of distance 0, under
+//!   both the width and the space, which nothing shields: one meeting of
+//!   each kind.
+//! - The distance of a meeting is Python's, `math.sqrt` of the exact square,
+//!   correctly rounded (`python_distance`), and the meetings are in Python's
+//!   order by it, which ties where the squares don't.
 //!
-//! KLayout's doubles are copied operation by operation in its order, each
-//! made from an integer difference, which on KLayout's 32-bit coordinates
-//! is exactly the double that KLayout makes: bit for bit, as both builds of
-//! KLayout do plain IEEE double operations. The pip wheel that Python calls
-//! (lib_db, GCC 14.2.1) and the DRC decks' `strmrun`, which Bazel builds
-//! with the pinned Clang and no `-march` (tools/klayout), are built for the
-//! x86-64 baseline, and neither holds an FMA or AVX instruction, so that no
-//! multiply and add is contracted; nor does Rust contract one. The rest is
-//! integer: i64 coordinates, i128 differences and products, u128 squares,
-//! for a width and a space up to 2^61 nm (`MAX_DISTANCE`), and the
-//! answer is the same wherever the rectangles move. KLayout's merges, its
-//! edge booleans' doubles and its other integers are exact on axis-aligned
-//! rectangles of its 32-bit coordinates.
+//! The arithmetic is integer throughout: i64 coordinates, i128 differences
+//! and products, u128 squares, for a width and a space up to 2^61 nm
+//! (`MAX_DISTANCE`), so that the answer is the same wherever the
+//! rectangles move. A crossing of a side is a rational point, which the
+//! crate compares through products of integers, never computes; the only
+//! floats are the distances that it gives, made from their exact squares.
 //!
-//! What isn't exact: past the box scanner's 100 edges, two edges whose
-//! boxes start at one x reach the check in an order that its sort leaves
-//! open, which only two vertical edges that touch at a point do, and
-//! nothing shields them.
+//! Where KLayout's doubles and integers part from the exact geometry, the
+//! crate gives the exact answer, and its tests name each recorded case
+//! where that differs from KLayout's (cornered_tests.rs, `EXACT`): a pair at
+//! the distance itself, which KLayout's doubles find on long edges, where
+//! they cancel; a partial edge shorter than KLayout's tolerance, 1e-10 of
+//! its edge, which KLayout drops; and a stretch whose two crossings of the
+//! sides KLayout rounds to one grid point, and then reads as the one point
+//! that the sides share. And KLayout's space check misses the corners of a
+//! rectangle whose box grown by the space passes its 32-bit coordinates,
+//! which the crate finds (`corners_within_the_space_of_klayout_s_limits`).
 
-use std::collections::BTreeSet;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geometry::Rect;
 
@@ -104,13 +97,14 @@ pub enum Kind {
 /// Where one net's merged metal meets itself corner to corner under a rule
 /// (connectivity.py's `Cornered`): the rule's kind, the square of the
 /// distance, exact, the distance as Python computes it (`python_distance`),
-/// and the two nearest points, ordered, one point twice where the metal
-/// touches itself at a corner. Ordered as Python orders its tuple, by kind,
-/// distance, first point and second, the float distance among them, which
-/// ties where the squares don't, and then by the square. Equal where every
-/// field is, the distance by its bits, as the order compares it, so that
-/// equal values order equal; the crate computes the distance from the
-/// square, so that its values are equal as Python's are.
+/// and the two nearest points, the lesser first, one point twice where the
+/// metal touches itself at a corner. Ordered as Python orders its tuple,
+/// by kind, distance, in IEEE 754's total order (`ordering`), first point
+/// and second, and then by the square, which
+/// tells apart two squares whose float distances are equal. Equal where
+/// the order says so, the distance by its bits, so that a set keeps each
+/// value once; the crate computes the distance from the square, as Python
+/// does, so that equal squares give equal distances.
 ///
 /// Mirrored: `ledare.layout.connectivity.Cornered`.
 #[derive(Clone, Copy, Debug)]
@@ -122,1199 +116,1141 @@ pub struct Cornered {
     pub second: (i64, i64),
 }
 
+impl Ord for Cornered {
+    fn cmp(&self, other: &Cornered) -> Ordering {
+        ordering(self).cmp(&ordering(other))
+    }
+}
+
+impl PartialOrd for Cornered {
+    fn partial_cmp(&self, other: &Cornered) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 impl PartialEq for Cornered {
     fn eq(&self, other: &Cornered) -> bool {
-        self.cmp(other) == std::cmp::Ordering::Equal
+        self.cmp(other).is_eq()
     }
 }
 
 impl Eq for Cornered {}
 
-impl Ord for Cornered {
-    fn cmp(&self, other: &Cornered) -> std::cmp::Ordering {
-        // A distance is never negative nor NaN: total_cmp is Python's <, and
-        // Equal where the bits are.
-        self.kind
-            .cmp(&other.kind)
-            .then(self.distance.total_cmp(&other.distance))
-            .then(self.first.cmp(&other.first))
-            .then(self.second.cmp(&other.second))
-            .then(self.squared.cmp(&other.squared))
+/// What `m` orders by: Python's tuple, and then the square, the distance in
+/// IEEE 754's total order (`Total`). The distances that `cornered` makes are
+/// roots, never negative nor NaN, which that orders as Python's < does; a
+/// caller may build any other, which it orders too.
+fn ordering(m: &Cornered) -> (Kind, Total, (i64, i64), (i64, i64), u128) {
+    (m.kind, Total(m.distance), m.first, m.second, m.squared)
+}
+
+/// A float in IEEE 754's total order, as `f64::total_cmp` gives it: -0.0
+/// before +0.0, the NaNs at the two ends by their signs, and two floats
+/// equal where their bits are.
+#[derive(Clone, Copy, Debug)]
+struct Total(f64);
+
+impl Ord for Total {
+    fn cmp(&self, other: &Total) -> Ordering {
+        self.0.total_cmp(&other.0)
     }
 }
 
-impl PartialOrd for Cornered {
-    fn partial_cmp(&self, other: &Cornered) -> Option<std::cmp::Ordering> {
+impl PartialOrd for Total {
+    fn partial_cmp(&self, other: &Total) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-/// The distance whose square is `squared` as connectivity.py computes it,
-/// `math.sqrt` of the exact square: the int rounded to the nearest float,
-/// ties to even, as Rust's cast rounds it, and its square root, correctly
-/// rounded, as IEEE 754 requires of every platform, WebAssembly's too.
-/// Not libm's `pow (x, 0.5)`, which needn't round correctly: glibc's
-/// differs from the root in the last bit for some squares, 3541 among them.
+impl PartialEq for Total {
+    fn eq(&self, other: &Total) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Total {}
+
+/// The meeting of `kind` between two points, given in either order: the
+/// lesser first, and the square of their distance from their differences
+/// along each axis.
+fn meeting_at(kind: Kind, points: ((i64, i64), (i64, i64))) -> Cornered {
+    let mut ends = [points.0, points.1];
+    ends.sort_unstable();
+    let [first, second] = ends;
+    let squared = [first.0.abs_diff(second.0), first.1.abs_diff(second.1)]
+        .into_iter()
+        .map(|d| u128::from(d) * u128::from(d))
+        .sum();
+    Cornered {
+        kind,
+        squared,
+        distance: python_distance(squared),
+        first,
+        second,
+    }
+}
+
+/// The distance whose square is `squared`, as connectivity.py computes it:
+/// `math.sqrt` of the int, which Python first rounds to the nearest float,
+/// ties to even, as Rust's cast does, and then roots, correctly rounded,
+/// as IEEE 754 requires of every platform's square root, WebAssembly's
+/// too. Not libm's `pow (x, 0.5)`, which needn't round correctly, and
+/// whose root of 3541 glibc's gives a bit high.
 pub fn python_distance(squared: u128) -> f64 {
     (squared as f64).sqrt()
 }
 
-/// The largest width or space that `cornered` takes: the sides that join
-/// a pair's partial edges, which shielding crosses, then span less than
-/// 2^63 along each axis.
+/// The largest width or space that `cornered` takes: then a pair's partial
+/// edges and the sides that join them stand within twice the distance along
+/// them and the distance across, so that every product that compares a
+/// point with a side holds in 128 bits.
 pub const MAX_DISTANCE: i64 = 1 << 61;
 
 /// Where the merged metal of `rects`, one net's on a layer, meets itself
-/// corner to corner nearer than `width` inside it or `space` outside it,
-/// as KLayout's width and space checks find it (the crate's doc), each
-/// once, ordered. A width or a space of 0 finds none. Panics on a width or
-/// a space below 0, which KLayout refuses, or past `MAX_DISTANCE`.
+/// corner to corner nearer than `width` inside it or `space` outside it
+/// (the crate's doc), each meeting once, in Python's order. A width or a
+/// space of 0 finds none. Panics on a width or a space below 0, which the
+/// decks' checks refuse, or past `MAX_DISTANCE`. An empty rectangle, which
+/// Python's `Rect` refuses, covers nothing.
 pub fn cornered(rects: &[Rect], width: i64, space: i64) -> Vec<Cornered> {
-    let within = 0..=MAX_DISTANCE;
+    let taken = 0..=MAX_DISTANCE;
     assert!(
-        within.contains(&width) && within.contains(&space),
+        taken.contains(&width) && taken.contains(&space),
         "a width {width} or a space {space} below 0 or past 2^61"
     );
-    // Python's rectangles are never empty; one that is covers nothing.
     let rects: Vec<Rect> = rects
         .iter()
-        .copied()
         .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
+        .copied()
         .collect();
     let mut found = BTreeSet::new();
     if width > 0 {
-        widths(&rects, width, &mut found);
+        for polygon in polygons(&rects).0 {
+            // A rectangle alone has no corner pair: each of its edges faces
+            // the opposite one along its whole length.
+            if polygon.len() > 1 {
+                let members: Vec<Rect> = polygon.iter().map(|&k| rects[k]).collect();
+                let edges = Edges::new(boundary(&members));
+                edges.meetings(Kind::Width, width, |i, j| i < j, &mut found);
+            }
+        }
     }
     if space > 0 {
-        spaces(&rects, space, &mut found);
+        let boxes = Index::new(rects.iter().map(Bounds::of_rect).collect());
+        for k in 0..rects.len() {
+            spaces_of(&rects, &boxes, k, space, &mut found);
+        }
     }
     found.into_iter().collect()
 }
 
-type Point = (i64, i64);
-
-/// A segment from `p1` to `p2`: an edge of the metal's boundary, with the
-/// metal on its right, a part of one, or a side that joins two parts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Edge {
-    p1: Point,
-    p2: Point,
+/// The space meetings of the `k`th of `rects` under `space`: of its merge
+/// with the others whose boxes come nearer than the space along both axes,
+/// the boundary's stretches on its edges, its own, each paired with the
+/// rest, all of them shields.
+fn spaces_of(rects: &[Rect], boxes: &Index, k: usize, space: i64, found: &mut BTreeSet<Cornered>) {
+    let rect = &rects[k];
+    // Nearer than the space: within the space less a nm, as coordinates
+    // are whole.
+    let near = Bounds::of_rect(rect).grown(i128::from(space) - 1);
+    let mut merged = vec![*rect];
+    boxes.each_meeting(&near, |j| {
+        if j != k {
+            merged.push(rects[j]);
+        }
+        false
+    });
+    // A rectangle alone faces nothing of its own outside it.
+    if merged.len() == 1 {
+        return;
+    }
+    // Each stretch, and whether it is on the rectangle's edges.
+    let (mut stretches, mut owned) = (Vec::new(), Vec::new());
+    for stretch in boundary(&merged) {
+        let (on, beyond) = stretch.cut_by(rect);
+        for (part, own) in on
+            .into_iter()
+            .map(|s| (s, true))
+            .chain(beyond.into_iter().map(|s| (s, false)))
+        {
+            stretches.push(part);
+            owned.push(own);
+        }
+    }
+    Edges::new(stretches).meetings(Kind::Space, space, |i, j| owned[i] && !owned[j], found);
 }
 
-impl Edge {
-    fn new(p1: Point, p2: Point) -> Edge {
-        Edge { p1, p2 }
-    }
+/// A closed stretch of a line, from `low` to `high`, wide enough for a
+/// query grown past 64 bits.
+#[derive(Clone, Copy, Debug)]
+struct Span {
+    low: i128,
+    high: i128,
+}
 
-    fn horizontal(&self) -> bool {
-        self.p1.1 == self.p2.1
-    }
-
-    /// The coordinate across an axis-aligned edge: y of a horizontal one,
-    /// x of a vertical one.
-    fn across(&self) -> i64 {
-        if self.horizontal() {
-            self.p1.1
-        } else {
-            self.p1.0
+impl Span {
+    fn new(a: impl Into<i128>, b: impl Into<i128>) -> Span {
+        let (a, b) = (a.into(), b.into());
+        Span {
+            low: a.min(b),
+            high: a.max(b),
         }
     }
 
-    /// The coordinates along an axis-aligned edge, from its first point and
-    /// its second.
-    fn along(&self) -> (i64, i64) {
-        if self.horizontal() {
-            (self.p1.0, self.p2.0)
-        } else {
-            (self.p1.1, self.p2.1)
+    /// Whether the two share a point: neither ends before the other starts.
+    fn meets(&self, other: &Span) -> bool {
+        !(self.high < other.low || other.high < self.low)
+    }
+
+    /// The least span that holds both.
+    fn with(&self, other: &Span) -> Span {
+        Span::new(self.low.min(other.low), self.high.max(other.high))
+    }
+
+    /// It, `by` further out at each end.
+    fn widened(&self, by: i128) -> Span {
+        Span::new(self.low - by, self.high + by)
+    }
+}
+
+/// A closed box, of a rectangle, a stretch or a query: its span along x and
+/// its span along y.
+#[derive(Clone, Copy, Debug)]
+struct Bounds {
+    x: Span,
+    y: Span,
+}
+
+impl Bounds {
+    fn of_rect(r: &Rect) -> Bounds {
+        Bounds {
+            x: Span::new(r.x0, r.x1),
+            y: Span::new(r.y0, r.y1),
         }
     }
 
-    /// Its span along, low and high.
-    fn span(&self) -> (i64, i64) {
-        let (a, b) = self.along();
-        (a.min(b), a.max(b))
-    }
-
-    /// Whether it runs toward higher coordinates.
-    fn rising(&self) -> bool {
-        let (a, b) = self.along();
-        b > a
-    }
-
-    /// The side across it that the metal is on, -1 or 1: on the right of
-    /// its direction.
-    fn inside(&self) -> i128 {
-        match (self.horizontal(), self.rising()) {
-            (true, true) | (false, false) => -1,
-            (true, false) | (false, true) => 1,
+    /// It, `by` further out on every side.
+    fn grown(&self, by: i128) -> Bounds {
+        Bounds {
+            x: self.x.widened(by),
+            y: self.y.widened(by),
         }
     }
 
-    /// The point of its line at `along`.
-    fn at(&self, along: i64) -> Point {
-        if self.horizontal() {
-            (along, self.p1.1)
-        } else {
-            (self.p1.0, along)
+    /// Whether the boxes share a point, which they do where their spans
+    /// along each axis do.
+    fn meets(&self, other: &Bounds) -> bool {
+        self.x.meets(&other.x) && self.y.meets(&other.y)
+    }
+
+    /// The least box that holds both.
+    fn hull(&self, other: &Bounds) -> Bounds {
+        Bounds {
+            x: self.x.with(&other.x),
+            y: self.y.with(&other.y),
         }
     }
 
-    /// Its stretch from `low` to `high` along it, in its direction.
-    fn part(&self, low: i64, high: i64) -> Edge {
-        let (a, b) = (self.at(low), self.at(high));
-        if self.rising() {
-            Edge::new(a, b)
+    /// Its middle along x or y, doubled, so whole.
+    fn middle(&self, along_x: bool) -> i128 {
+        let span = if along_x { self.x } else { self.y };
+        span.low + span.high
+    }
+}
+
+/// Boxes, indexed to find those that meet a box: a tree of halves, each
+/// node holding the least box around its items', split at the median of
+/// their middles along the axis on which those spread wider, down to a few
+/// items a leaf.
+struct Index {
+    boxes: Vec<Bounds>,
+    /// The items, each node's a run of them.
+    items: Vec<usize>,
+    nodes: Vec<Node>,
+}
+
+struct Node {
+    hull: Bounds,
+    from: usize,
+    to: usize,
+    halves: Option<(usize, usize)>,
+}
+
+/// The most items of a leaf.
+const LEAF: usize = 8;
+
+impl Index {
+    fn new(boxes: Vec<Bounds>) -> Index {
+        let mut index = Index {
+            items: (0..boxes.len()).collect(),
+            boxes,
+            nodes: Vec::new(),
+        };
+        if !index.boxes.is_empty() {
+            index.split(0, index.items.len());
+        }
+        index
+    }
+
+    /// The node of the items from `from` to `to`, and its halves', by
+    /// index.
+    fn split(&mut self, from: usize, to: usize) -> usize {
+        let boxes = &self.boxes;
+        let run = &mut self.items[from..to];
+        let hull = run
+            .iter()
+            .map(|&k| boxes[k])
+            .reduce(|a, b| a.hull(&b))
+            .expect("a node of items");
+        let node = self.nodes.len();
+        self.nodes.push(Node {
+            hull,
+            from,
+            to,
+            halves: None,
+        });
+        if run.len() > LEAF {
+            let spread = |along_x: bool| {
+                let middles = run.iter().map(|&k| boxes[k].middle(along_x));
+                middles.clone().max().unwrap_or(0) - middles.min().unwrap_or(0)
+            };
+            let along_x = spread(true) >= spread(false);
+            let half = run.len() / 2;
+            run.select_nth_unstable_by_key(half, |&k| boxes[k].middle(along_x));
+            let low = self.split(from, from + half);
+            let high = self.split(from + half, to);
+            self.nodes[node].halves = Some((low, high));
+        }
+        node
+    }
+
+    /// Calls `each` with every item whose box meets `query`, until it
+    /// returns true; whether one did.
+    fn each_meeting(&self, query: &Bounds, mut each: impl FnMut(usize) -> bool) -> bool {
+        let mut pending: Vec<usize> = if self.nodes.is_empty() {
+            Vec::new()
         } else {
-            Edge::new(b, a)
+            vec![0]
+        };
+        while let Some(n) = pending.pop() {
+            let node = &self.nodes[n];
+            if !node.hull.meets(query) {
+                continue;
+            }
+            match node.halves {
+                Some((low, high)) => pending.extend([low, high]),
+                None => {
+                    for &k in &self.items[node.from..node.to] {
+                        if self.boxes[k].meets(query) && each(k) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+/// `rects`' indices grouped into the polygons of their merge, rectangles
+/// that meet, at a corner too, joined, and the nodes of its tree that it
+/// visited. A sweep along x over a tree of halves of the units of y: each
+/// y of a rectangle's side a unit, and each stretch between two of them
+/// another, so that two closed spans meet where they share a unit. Each
+/// rectangle that the sweep is within stands at the nodes that its span
+/// covers whole, and as it starts is joined to each one that it meets:
+/// those at the nodes on its way down, which cover part of its span, and
+/// those below the nodes where it stands, within it. The rectangles at one
+/// node meet, so that one of them stands for all; and a node says where all
+/// the rectangles at it and below lie in one polygon, until one comes below
+/// it that doesn't, so that a start visits only the nodes below it that have
+/// changed. At a line, starts come before ends, so that rectangles that meet
+/// on it join.
+fn polygons(rects: &[Rect]) -> (Vec<Vec<usize>>, usize) {
+    let mut sets = Sets::new(rects.len());
+    // The units of y: the i-th of the sides' ys, from the least, unit 2 i,
+    // and the stretch above it, to the next, unit 2 i + 1.
+    let unit: BTreeMap<i64, usize> = rects
+        .iter()
+        .flat_map(|r| [r.y0, r.y1])
+        .collect::<BTreeSet<i64>>()
+        .into_iter()
+        .enumerate()
+        .map(|(i, y)| (y, 2 * i))
+        .collect();
+    if unit.is_empty() {
+        return (sets.groups(), 0);
+    }
+    let mut tree = Stabs::new(2 * unit.len() - 1);
+    // The units of a rectangle's span, from its bottom's to its top's,
+    // half-open.
+    let span = |k: usize| (unit[&rects[k].y0], unit[&rects[k].y1] + 1);
+    for line in lines_of(rects).into_values() {
+        for &k in &line.starting {
+            tree.join(1, (0, tree.units), span(k), k, &mut sets);
+            tree.enter(1, (0, tree.units), span(k), k, &mut sets);
+        }
+        for &k in &line.ending {
+            tree.leave(1, (0, tree.units), span(k));
+        }
+    }
+    (sets.groups(), tree.visits)
+}
+
+/// The rectangles that start on a line of x, and those that end on it, by
+/// index: a sweep takes those that start before those that end, so that
+/// rectangles that meet on the line join.
+#[derive(Default)]
+struct Line {
+    starting: Vec<usize>,
+    ending: Vec<usize>,
+}
+
+/// Each line of x where some of `rects` start or end, from the least.
+fn lines_of(rects: &[Rect]) -> BTreeMap<i64, Line> {
+    let mut lines: BTreeMap<i64, Line> = BTreeMap::new();
+    for (k, r) in rects.iter().enumerate() {
+        lines.entry(r.x0).or_default().starting.push(k);
+        lines.entry(r.x1).or_default().ending.push(k);
+    }
+    lines
+}
+
+/// The rectangles that `polygons`' sweep is within, over a tree of halves
+/// of the units of y, the root node 1 and node n's halves 2n and 2n + 1: at
+/// each node, how many stand there (`here`) and one of them (`one`), how
+/// many stand there or below (`within`), and a rectangle in whose polygon
+/// all of those lie, where that is known (`alike`).
+struct Stabs {
+    units: usize,
+    here: Vec<u32>,
+    one: Vec<usize>,
+    within: Vec<u32>,
+    alike: Vec<Option<usize>>,
+    visits: usize,
+}
+
+impl Stabs {
+    fn new(units: usize) -> Stabs {
+        let nodes = 4 * units;
+        Stabs {
+            units,
+            here: vec![0; nodes],
+            one: vec![0; nodes],
+            within: vec![0; nodes],
+            alike: vec![None; nodes],
+            visits: 0,
+        }
+    }
+
+    /// Joins `k`, whose units are `span`, to each rectangle that it meets
+    /// at or below `node`, which covers the units `at`.
+    fn join(
+        &mut self,
+        node: usize,
+        at: (usize, usize),
+        span: (usize, usize),
+        k: usize,
+        sets: &mut Sets,
+    ) {
+        if span.1 <= at.0 || at.1 <= span.0 || self.within[node] == 0 {
+            return;
+        }
+        self.visits += 1;
+        if span.0 <= at.0 && at.1 <= span.1 {
+            self.gather(node, at, k, sets);
+            return;
+        }
+        if self.here[node] > 0 {
+            sets.join(k, self.one[node]);
+        }
+        let middle = at.0 + (at.1 - at.0) / 2;
+        self.join(2 * node, (at.0, middle), span, k, sets);
+        self.join(2 * node + 1, (middle, at.1), span, k, sets);
+    }
+
+    /// Joins `k` to every rectangle at or below `node`, which `k`'s span
+    /// covers whole, and says that all of them lie in its polygon. A node
+    /// where one stands says its polygon (`enter`), and goes on saying it
+    /// while one does, as every rectangle that comes through the node meets
+    /// it: so where none says, none stands at the node, only below it.
+    fn gather(&mut self, node: usize, at: (usize, usize), k: usize, sets: &mut Sets) {
+        if self.within[node] == 0 {
+            return;
+        }
+        self.visits += 1;
+        if let Some(alike) = self.alike[node] {
+            sets.join(k, alike);
+            return;
+        }
+        if at.1 - at.0 > 1 {
+            let middle = at.0 + (at.1 - at.0) / 2;
+            self.gather(2 * node, (at.0, middle), k, sets);
+            self.gather(2 * node + 1, (middle, at.1), k, sets);
+        }
+        self.alike[node] = Some(k);
+    }
+
+    /// Stands `k`, joined to all that it meets, at the nodes that its
+    /// `span` covers whole: all there and below now lie in its polygon. A
+    /// node above them that held only another polygon's no longer does.
+    fn enter(
+        &mut self,
+        node: usize,
+        at: (usize, usize),
+        span: (usize, usize),
+        k: usize,
+        sets: &mut Sets,
+    ) {
+        if span.1 <= at.0 || at.1 <= span.0 {
+            return;
+        }
+        self.visits += 1;
+        self.within[node] += 1;
+        if span.0 <= at.0 && at.1 <= span.1 {
+            if self.here[node] == 0 {
+                self.one[node] = k;
+            }
+            self.here[node] += 1;
+            self.alike[node] = Some(k);
+            return;
+        }
+        if let Some(alike) = self.alike[node]
+            && sets.name(alike) != sets.name(k)
+        {
+            self.alike[node] = None;
+        }
+        let middle = at.0 + (at.1 - at.0) / 2;
+        self.enter(2 * node, (at.0, middle), span, k, sets);
+        self.enter(2 * node + 1, (middle, at.1), span, k, sets);
+    }
+
+    /// Takes away a rectangle whose units are `span`, which stood at the
+    /// nodes that it covers whole. What a node says of the polygon of those
+    /// below it holds of fewer.
+    fn leave(&mut self, node: usize, at: (usize, usize), span: (usize, usize)) {
+        if span.1 <= at.0 || at.1 <= span.0 {
+            return;
+        }
+        self.visits += 1;
+        self.within[node] -= 1;
+        if span.0 <= at.0 && at.1 <= span.1 {
+            self.here[node] -= 1;
+            return;
+        }
+        let middle = at.0 + (at.1 - at.0) / 2;
+        self.leave(2 * node, (at.0, middle), span);
+        self.leave(2 * node + 1, (middle, at.1), span);
+    }
+}
+
+/// A union-find of `n` items by index: each item's parent, a root its own,
+/// and each root's count, the smaller set hung under the larger.
+struct Sets {
+    parent: Vec<usize>,
+    count: Vec<usize>,
+}
+
+impl Sets {
+    fn new(n: usize) -> Sets {
+        Sets {
+            parent: (0..n).collect(),
+            count: vec![1; n],
+        }
+    }
+
+    /// The root of `k`'s set, found up its parents, each item on the way
+    /// then hung from the root directly.
+    fn name(&mut self, k: usize) -> usize {
+        let mut root = k;
+        while self.parent[root] != root {
+            root = self.parent[root];
+        }
+        let mut at = k;
+        while at != root {
+            let up = self.parent[at];
+            self.parent[at] = root;
+            at = up;
+        }
+        root
+    }
+
+    fn join(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.name(a), self.name(b));
+        if a != b {
+            let (big, small) = if self.count[a] < self.count[b] {
+                (b, a)
+            } else {
+                (a, b)
+            };
+            self.parent[small] = big;
+            self.count[big] += self.count[small];
+        }
+    }
+
+    /// Each set's items, ascending, the sets by their least item.
+    fn groups(&mut self) -> Vec<Vec<usize>> {
+        let mut by_root: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for k in 0..self.parent.len() {
+            let root = self.name(k);
+            by_root.entry(root).or_default().push(k);
+        }
+        let mut groups: Vec<Vec<usize>> = by_root.into_values().collect();
+        groups.sort_unstable_by_key(|g| g[0]);
+        groups
+    }
+}
+
+/// A stretch of a boundary along x (`along_x`) or along y: on the line
+/// `line` across it, from `low` to `high` along it, low below high, with
+/// the metal on the side `metal` of it, 1 toward greater coordinates across
+/// it or -1 toward lesser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stretch {
+    along_x: bool,
+    line: i64,
+    low: i64,
+    high: i64,
+    metal: i8,
+}
+
+impl Stretch {
+    /// Its point at `along` on its line, as (x, y).
+    fn point(&self, along: i64) -> (i64, i64) {
+        if self.along_x {
+            (along, self.line)
+        } else {
+            (self.line, along)
         }
     }
 
     fn bounds(&self) -> Bounds {
-        Bounds {
-            x0: self.p1.0.min(self.p2.0),
-            y0: self.p1.1.min(self.p2.1),
-            x1: self.p1.0.max(self.p2.0),
-            y1: self.p1.1.max(self.p2.1),
-        }
-    }
-}
-
-/// A closed box, which may be a point or a segment: an edge's.
-#[derive(Clone, Copy, Debug)]
-struct Bounds {
-    x0: i64,
-    y0: i64,
-    x1: i64,
-    y1: i64,
-}
-
-impl Bounds {
-    /// Whether the boxes share a point, edges included (`Box::touches`).
-    fn touches(&self, other: &Bounds) -> bool {
-        self.x0 <= other.x1 && other.x0 <= self.x1 && self.y0 <= other.y1 && other.y0 <= self.y1
-    }
-
-    fn contains(&self, p: Point) -> bool {
-        self.x0 <= p.0 && p.0 <= self.x1 && self.y0 <= p.1 && p.1 <= self.y1
-    }
-
-    fn union(&self, other: &Bounds) -> Bounds {
-        Bounds {
-            x0: self.x0.min(other.x0),
-            y0: self.y0.min(other.y0),
-            x1: self.x1.max(other.x1),
-            y1: self.y1.max(other.y1),
-        }
-    }
-}
-
-/// The width check: in each polygon of the merged metal, rectangles that
-/// meet, at a corner too, each antiparallel pair of its edges with the
-/// metal between them that meets at a corner nearer than `d` and that no
-/// other edge of the polygon shields. One rectangle alone meets nothing:
-/// its edges face each other across it.
-fn widths(rects: &[Rect], d: i64, found: &mut BTreeSet<Cornered>) {
-    for group in groups(rects) {
-        if group.len() < 2 {
-            continue;
-        }
-        let members: Vec<Rect> = group.iter().map(|&i| rects[i]).collect();
-        let lines = Lines::new(boundary(&members));
-        let rank = scan_ranks(&lines.edges);
-        for (i, e) in lines.edges.iter().enumerate() {
-            for j in lines.parallel_near(e, d) {
-                if j <= i {
-                    continue;
-                }
-                let (a, b) = if rank[i] < rank[j] { (i, j) } else { (j, i) };
-                let (e, g) = (&lines.edges[a], &lines.edges[b]);
-                if let Some(meeting) = meet(Kind::Width, e, g, d)
-                    && !lines.shields(&meeting, a, b)
-                {
-                    found.insert(meeting.cornered(Kind::Width));
-                }
+        let (along, across) = (
+            Span::new(self.low, self.high),
+            Span::new(self.line, self.line),
+        );
+        if self.along_x {
+            Bounds {
+                x: along,
+                y: across,
+            }
+        } else {
+            Bounds {
+                x: across,
+                y: along,
             }
         }
     }
-}
 
-/// The most edges that KLayout's box scanner pairs in the order given
-/// (dbBoxScanner.h's `m_scanner_thr`); past it, it sweeps.
-const SCANNER_THRESHOLD: usize = 100;
+    /// Itself from `low` to `high` along it.
+    fn between(&self, low: i64, high: i64) -> Stretch {
+        Stretch { low, high, ..*self }
+    }
 
-/// Each of a polygon's `edges`' rank in the order in which KLayout's box
-/// scanner hands a pair of them to the check, the lower first, which
-/// decides which partial edge is the pair's first and so which side the
-/// shield test reads each end of an edge against (`shields`). Up to
-/// `SCANNER_THRESHOLD` edges, the polygon's own order (`polygon_order`);
-/// past it, the sweep's, which hands the edge further right first: rank
-/// by the left of its box, descending.
-fn scan_ranks(edges: &[Edge]) -> Vec<i128> {
-    if edges.len() <= SCANNER_THRESHOLD {
-        let mut rank = vec![0; edges.len()];
-        for (k, i) in polygon_order(edges).into_iter().enumerate() {
-            // At most SCANNER_THRESHOLD.
-            rank[i] = k as i128;
-        }
-        rank
-    } else {
-        edges.iter().map(|e| -i128::from(e.bounds().x0)).collect()
+    /// Its part on `rect`'s edges, of a positive length, if any, and the rest
+    /// of it. A stretch of the merge's boundary that runs on the line of an
+    /// edge of the rectangle, within the edge, has the metal on the
+    /// rectangle's side, as the rectangle is metal: it is that edge's.
+    fn cut_by(&self, rect: &Rect) -> (Option<Stretch>, Vec<Stretch>) {
+        let (lines, span) = if self.along_x {
+            ([rect.y0, rect.y1], (rect.x0, rect.x1))
+        } else {
+            ([rect.x0, rect.x1], (rect.y0, rect.y1))
+        };
+        let shared = (self.low.max(span.0), self.high.min(span.1));
+        let own = (lines.contains(&self.line) && shared.0 < shared.1).then_some(shared);
+        let rest = runs(&[&[(self.low, self.high)], own.as_slice()], |d| {
+            d[0] > 0 && d[1] == 0
+        });
+        (
+            own.map(|(low, high)| self.between(low, high)),
+            rest.into_iter()
+                .map(|(low, high)| self.between(low, high))
+                .collect(),
+        )
     }
 }
 
-/// A polygon's `edges`, its boundary's stretches, in the order of
-/// KLayout's polygon edge iterator (dbPolygon.h): the hull's from its
-/// least point, by y and then x, clockwise, then each hole's from its
-/// least point, counterclockwise, the holes ordered by their points'
-/// count and then their points (`sort_holes`). A contour that meets
-/// itself or another at a corner turns left there, as the merge with
-/// `min_coherence` false joins them (dbPolygonGenerators.cc).
-fn polygon_order(edges: &[Edge]) -> Vec<usize> {
-    let key = |p: Point| (p.1, p.0);
-    let mut leaving: Vec<(Point, usize)> =
-        edges.iter().enumerate().map(|(i, e)| (e.p1, i)).collect();
-    leaving.sort_unstable_by_key(|&(p, i)| (key(p), i));
-    // Each edge's successor: the edge that leaves its end, the left turn
-    // of two.
-    let next: Vec<usize> = edges
+/// The boundary of the union of `rects`, each stretch as long as it runs:
+/// those along y, on lines of x, by a sweep along x (`sweep`); and those
+/// along x, the same sweep's of the rectangles turned about the diagonal, x
+/// for y, which turns them back.
+fn boundary(rects: &[Rect]) -> Vec<Stretch> {
+    let mut found = sweep(rects);
+    let turned: Vec<Rect> = rects
         .iter()
-        .map(|e| {
-            let from = leaving.partition_point(|&(p, _)| key(p) < key(e.p2));
-            let to = leaving.partition_point(|&(p, _)| key(p) <= key(e.p2));
-            // The sign of e's direction crossed with o's, of axis-aligned
-            // edges, by the signs of their runs.
-            let run = |a: i64, b: i64| i32::from(b > a) - i32::from(b < a);
-            let turn = |k: usize| {
-                let o = &edges[k];
-                let (ax, ay) = (run(o.p1.0, o.p2.0), run(o.p1.1, o.p2.1));
-                let (bx, by) = (run(e.p1.0, e.p2.0), run(e.p1.1, e.p2.1));
-                bx * ay - by * ax
-            };
-            leaving[from..to]
-                .iter()
-                .map(|&(_, k)| k)
-                .max_by_key(|&k| turn(k))
-                .expect("a closed boundary")
+        .map(|r| Rect {
+            x0: r.y0,
+            y0: r.x0,
+            x1: r.y1,
+            y1: r.x1,
         })
         .collect();
-    let mut seen = vec![false; edges.len()];
-    let mut contours: Vec<Vec<usize>> = Vec::new();
-    for start in 0..edges.len() {
-        if seen[start] {
-            continue;
-        }
-        let mut contour = Vec::new();
-        let mut k = start;
-        while !seen[k] {
-            seen[k] = true;
-            contour.push(k);
-            k = next[k];
-        }
-        // From its least point.
-        let least = (0..contour.len())
-            .min_by_key(|&m| key(edges[contour[m]].p1))
-            .expect("a contour of edges");
-        contour.rotate_left(least);
-        contours.push(contour);
-    }
-    let points = |c: &Vec<usize>| c.iter().map(|&k| key(edges[k].p1)).collect::<Vec<_>>();
-    // The hull holds the least point of all; the holes follow, sorted.
-    contours.sort_by_key(|c| key(edges[c[0]].p1));
-    let hull = contours.remove(0);
-    contours.sort_by_cached_key(|c| (c.len(), points(c)));
-    hull.into_iter()
-        .chain(contours.into_iter().flatten())
-        .collect()
-}
-
-/// The space check: for each rectangle, its merge with those whose boxes
-/// come nearer than `d` along both axes, and each antiparallel pair of a
-/// stretch of the merge's boundary on the rectangle's edges with another
-/// stretch, the outside between them, that meets at a corner nearer than
-/// `d` and that no other stretch shields. Two stretches on the
-/// rectangle's edges never pair: its inside is between them.
-fn spaces(rects: &[Rect], d: i64, found: &mut BTreeSet<Cornered>) {
-    for (i, near) in neighbours(rects, i128::from(d)).iter().enumerate() {
-        if near.is_empty() {
-            continue;
-        }
-        let s = &rects[i];
-        let local: Vec<Rect> = std::iter::once(*s)
-            .chain(near.iter().map(|&j| rects[j]))
-            .collect();
-        let grown = Bounds {
-            x0: s.x0.saturating_sub(d),
-            y0: s.y0.saturating_sub(d),
-            x1: s.x1.saturating_add(d),
-            y1: s.y1.saturating_add(d),
-        };
-        // The stretches on the rectangle's edges first, which the grown box
-        // holds, then the rest that reach it.
-        let (own, other) = split(&boundary(&local), s);
-        let count = own.len();
-        let edges: Vec<Edge> = own
+    found.extend(
+        sweep(&turned)
             .into_iter()
-            .chain(other.into_iter().filter(|e| e.bounds().touches(&grown)))
-            .collect();
-        let lines = Lines::new(edges);
-        for i in 0..count {
-            let e = &lines.edges[i];
-            for j in lines.parallel_near(e, d) {
-                if j < count {
-                    continue;
-                }
-                let g = &lines.edges[j];
-                if let Some(meeting) = meet(Kind::Space, e, g, d)
-                    && !lines.shields(&meeting, i, j)
-                {
-                    found.insert(meeting.cornered(Kind::Space));
-                }
-            }
-        }
-    }
+            .map(|s| Stretch { along_x: true, ..s }),
+    );
+    found
 }
 
-/// Each of `rects`' others whose boxes come nearer than `reach` along both
-/// axes, as KLayout's box scanner pairs them (dbBoxScanner.h's
-/// `bs_boxes_overlap`), by index, ascending. A sweep along x that drops the rectangles that it
-/// has left `reach` behind, and finds the rest near in y among those of
-/// one height class at a time, each class's heights within a factor of 2,
-/// so that a query reads few that are far.
-fn neighbours(rects: &[Rect], reach: i128) -> Vec<Vec<usize>> {
-    use std::cmp::Reverse;
-    use std::collections::BinaryHeap;
-    let mut near: Vec<Vec<usize>> = vec![Vec::new(); rects.len()];
-    let mut order: Vec<usize> = (0..rects.len()).collect();
-    order.sort_by_key(|&i| rects[i].x0);
-    // The rectangles still in reach, by their height class and bottom, and
-    // by their right edges, to drop.
-    let class = |r: &Rect| 128 - (i128::from(r.y1) - i128::from(r.y0)).leading_zeros();
-    let mut active: Vec<BTreeSet<(i64, usize)>> = vec![BTreeSet::new(); 130];
-    let mut ends: BinaryHeap<Reverse<(i64, usize)>> = BinaryHeap::new();
-    let clamp = |v: i128| v.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
-    for &i in &order {
-        let r = &rects[i];
-        while let Some(&Reverse((x1, j))) = ends.peek() {
-            if i128::from(x1) + reach > i128::from(r.x0) {
-                break;
-            }
-            ends.pop();
-            let o = &rects[j];
-            active[class(o) as usize].remove(&(o.y0, j));
-        }
-        for (c, set) in active.iter().enumerate() {
-            if set.is_empty() {
-                continue;
-            }
-            // A height under 2^c: a bottom within reach of r's below that.
-            let low = clamp(i128::from(r.y0) - reach - (1i128 << c) + 1);
-            let high = clamp(i128::from(r.y1) + reach - 1);
-            if low > high {
-                continue;
-            }
-            for &(_, j) in set.range((low, 0)..=(high, usize::MAX)) {
-                let o = &rects[j];
-                if i128::from(o.y1) + reach > i128::from(r.y0)
-                    && i128::from(r.y1) + reach > i128::from(o.y0)
-                {
-                    near[i].push(j);
-                    near[j].push(i);
-                }
-            }
-        }
-        active[class(r) as usize].insert((r.y0, i));
-        ends.push(Reverse((r.x1, i)));
-    }
-    for list in &mut near {
-        list.sort_unstable();
-    }
-    near
-}
-
-/// `rects`' indices grouped by meeting, a corner too, transitively: the
-/// polygons of the merged metal, as KLayout merges it with `min_coherence`
-/// false, which joins rectangles that meet at a corner alone. A sweep
-/// along x that keeps what the rectangles that it crosses cover of y as
-/// disjoint closed stretches, each with a rectangle of its group: one that
-/// starts joins the groups of the stretches that it meets and merges them
-/// with its own, one that ends cuts its stretch where nothing else covers
-/// it, so that no pair of rectangles is visited.
-fn groups(rects: &[Rect]) -> Vec<Vec<usize>> {
-    let mut parent: Vec<usize> = (0..rects.len()).collect();
-    fn find(parent: &mut [usize], mut i: usize) -> usize {
-        while parent[i] != i {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        i
-    }
-    // Starts before ends at one x, so that rectangles that meet there join.
-    let mut events: Vec<(i64, bool, usize)> = rects
-        .iter()
-        .enumerate()
-        .flat_map(|(i, r)| [(r.x0, false, i), (r.x1, true, i)])
-        .collect();
-    events.sort_unstable();
-    let mut coverage = Coverage::new(rects.iter().flat_map(|r| [r.y0, r.y1]).collect());
-    // Each stretch by its low end: its high end and a rectangle of its group.
-    let mut stretches: std::collections::BTreeMap<i64, (i64, usize)> = Default::default();
-    for (_, ends, i) in events {
-        let (y0, y1) = (rects[i].y0, rects[i].y1);
-        if ends {
-            coverage.add(y0, y1, -1);
-            for (low, high) in coverage.uncovered(&[(y0, y1)]) {
-                let (&start, &(end, label)) = stretches
-                    .range(..=low)
-                    .next_back()
-                    .expect("a stretch that covered it");
-                stretches.remove(&start);
-                if start < low {
-                    stretches.insert(start, (low, label));
-                }
-                if high < end {
-                    stretches.insert(high, (end, label));
-                }
-            }
-        } else {
-            let (mut low, mut high) = (y0, y1);
-            let met: Vec<(i64, i64, usize)> = stretches
-                .range(..=y1)
-                .rev()
-                .take_while(|&(_, &(end, _))| end >= y0)
-                .map(|(&start, &(end, label))| (start, end, label))
-                .collect();
-            for (start, end, label) in met {
-                stretches.remove(&start);
-                (low, high) = (low.min(start), high.max(end));
-                let (root, other) = (find(&mut parent, i), find(&mut parent, label));
-                parent[root] = other;
-            }
-            stretches.insert(low, (high, i));
-            coverage.add(y0, y1, 1);
-        }
-    }
-    let mut group_of = vec![usize::MAX; rects.len()];
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    for i in 0..rects.len() {
-        let root = find(&mut parent, i);
-        if group_of[root] == usize::MAX {
-            group_of[root] = groups.len();
-            groups.push(Vec::new());
-        }
-        groups[group_of[root]].push(i);
-    }
-    groups
-}
-
-/// The boundary of the union of `rects`: its stretches, each as long as
-/// it runs straight, with the metal on its right, vertical ones first,
-/// each line's from low to high.
-fn boundary(rects: &[Rect]) -> Vec<Edge> {
-    let mut edges = Vec::new();
-    for (x, low, high, after) in sides(rects, |r| (r.x0, r.x1, r.y0, r.y1)) {
-        // Metal to the right runs up, to the left down.
-        edges.push(if after {
-            Edge::new((x, low), (x, high))
-        } else {
-            Edge::new((x, high), (x, low))
-        });
-    }
-    for (y, low, high, after) in sides(rects, |r| (r.y0, r.y1, r.x0, r.x1)) {
-        // Metal above runs left, below right.
-        edges.push(if after {
-            Edge::new((high, y), (low, y))
-        } else {
-            Edge::new((low, y), (high, y))
-        });
-    }
-    edges
-}
-
-/// Where the union of `rects` starts or stops along one axis, by a sweep
-/// across it: each line across, the stretch along it, and whether the
-/// metal is after the line; `axes` gives a rectangle's start and end
-/// across and its low and high along. At each line, the coverage changes
-/// only within the rectangles that start or end there, where `Coverage`
-/// finds what none covers before and after.
-fn sides(
-    rects: &[Rect],
-    axes: impl Fn(&Rect) -> (i64, i64, i64, i64),
-) -> Vec<(i64, i64, i64, bool)> {
-    let spans: Vec<(i64, i64, i64, i64)> = rects.iter().map(axes).collect();
-    let mut coverage = Coverage::new(spans.iter().flat_map(|s| [s.2, s.3]).collect());
-    let mut starts: Vec<usize> = (0..spans.len()).collect();
-    starts.sort_by_key(|&i| spans[i].0);
-    let mut ends: Vec<usize> = (0..spans.len()).collect();
-    ends.sort_by_key(|&i| spans[i].1);
-    let mut lines: Vec<i64> = spans.iter().flat_map(|s| [s.0, s.1]).collect();
-    lines.sort_unstable();
-    lines.dedup();
+/// The stretches along y of the union of `rects`, on the lines of x where
+/// a rectangle starts or ends. On such a line, the metal lies after it
+/// where those that start there cover and those that end don't, and before
+/// it the other way about, both where no rectangle that runs on across the
+/// line covers: what that leaves bare of the line within the starting and
+/// ending spans, the cover once those that end have left and before those
+/// that start have come.
+fn sweep(rects: &[Rect]) -> Vec<Stretch> {
     let mut found = Vec::new();
-    let (mut started, mut ended) = (0, 0);
-    for &line in &lines {
-        let first = (started, ended);
-        while started < starts.len() && spans[starts[started]].0 == line {
-            started += 1;
+    let mut cover = Cover::new(rects.iter().flat_map(|r| [r.y0, r.y1]).collect());
+    for (line, those) in lines_of(rects) {
+        let spans = |ks: &[usize]| -> Vec<(i64, i64)> {
+            ks.iter().map(|&k| (rects[k].y0, rects[k].y1)).collect()
+        };
+        let (starting, ending) = (spans(&those.starting), spans(&those.ending));
+        for &(low, high) in &ending {
+            cover.add(low, high, -1);
         }
-        while ended < ends.len() && spans[ends[ended]].1 == line {
-            ended += 1;
+        let across = match (starting.as_slice(), ending.as_slice()) {
+            ([span], []) | ([], [span]) => cover.bare(&[*span]),
+            _ => cover.bare(&runs(&[&starting, &ending], |d| d[0] + d[1] > 0)),
+        };
+        for &(low, high) in &starting {
+            cover.add(low, high, 1);
         }
-        let (starting, ending) = (&starts[first.0..started], &ends[first.1..ended]);
-        let changed = union(
-            starting
-                .iter()
-                .chain(ending)
-                .map(|&i| (spans[i].2, spans[i].3)),
-        );
-        let before = coverage.uncovered(&changed);
-        for &i in ending {
-            coverage.add(spans[i].2, spans[i].3, -1);
-        }
-        for &i in starting {
-            coverage.add(spans[i].2, spans[i].3, 1);
-        }
-        let after = coverage.uncovered(&changed);
-        for (low, high) in minus(&before, &after) {
-            found.push((line, low, high, true));
-        }
-        for (low, high) in minus(&after, &before) {
-            found.push((line, low, high, false));
+        for (metal, of, not) in [(1, 0, 1), (-1, 1, 0)] {
+            let sides = if starting.is_empty() != ending.is_empty() {
+                // Only rectangles that start, or only ones that end: the
+                // metal is on their side wherever the line is bare across,
+                // which lies within their spans, and nowhere on the other.
+                if [&starting, &ending][of].is_empty() {
+                    Vec::new()
+                } else {
+                    runs(&[&across], |d| d[0] > 0)
+                }
+            } else {
+                runs(&[&starting, &ending, &across], |d| {
+                    d[of] > 0 && d[not] == 0 && d[2] > 0
+                })
+            };
+            found.extend(sides.into_iter().map(|(low, high)| Stretch {
+                along_x: false,
+                line,
+                low,
+                high,
+                metal,
+            }));
         }
     }
     found
 }
 
-/// How many rectangles cover each stretch between consecutive cuts along
-/// a line: a segment tree of counts with the least and the most of each
-/// node's stretches, which adds over a range and finds the stretches of a
-/// range that none covers, visiting only the nodes that both cover and
-/// don't.
-struct Coverage {
-    cuts: Vec<i64>,
-    least: Vec<i64>,
-    most: Vec<i64>,
-    pending: Vec<i64>,
+/// The runs where `keeps` holds of how many intervals of each of `lists`
+/// cover a stretch of a line, each of a positive length and as long as it
+/// runs, from low to high: a sweep over the intervals' ends, which at each
+/// coordinate counts every interval that starts there and every one that
+/// ends before it asks, so that intervals of a list that touch run on as
+/// one. An interval of no length counts nowhere.
+fn runs(lists: &[&[(i64, i64)]], keeps: impl Fn(&[i32]) -> bool) -> Vec<(i64, i64)> {
+    let mut ends: Vec<(i64, usize, i32)> =
+        Vec::with_capacity(2 * lists.iter().map(|l| l.len()).sum::<usize>());
+    for (k, list) in lists.iter().enumerate() {
+        for &(low, high) in list.iter().filter(|(low, high)| low < high) {
+            ends.extend([(low, k, 1), (high, k, -1)]);
+        }
+    }
+    ends.sort_unstable();
+    // At most three lists, as the crate asks.
+    let mut depths = [0; 3];
+    let depths = &mut depths[..lists.len()];
+    let mut found = Vec::new();
+    let mut from = None;
+    for at in ends.chunk_by(|a, b| a.0 == b.0) {
+        for &(_, k, by) in at {
+            depths[k] += by;
+        }
+        match (from, keeps(depths)) {
+            (None, true) => from = Some(at[0].0),
+            (Some(start), false) => {
+                found.push((start, at[0].0));
+                from = None;
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
-impl Coverage {
-    fn new(mut cuts: Vec<i64>) -> Coverage {
+/// How many rectangles cover each piece between consecutive cuts along a
+/// line, in a tree of halves of the pieces: each node counts the
+/// rectangles that cover all its pieces and not all its parent's, and
+/// knows whether, by those counts at and below it, none covers any of its
+/// pieces, and whether one is uncovered. The uncovered pieces of a range
+/// are found through the nodes that hold some, and the rest skipped.
+struct Cover {
+    cuts: Vec<i64>,
+    count: Vec<u32>,
+    all_bare: Vec<bool>,
+    some_bare: Vec<bool>,
+}
+
+impl Cover {
+    fn new(mut cuts: Vec<i64>) -> Cover {
         cuts.sort_unstable();
         cuts.dedup();
-        let nodes = 4 * cuts.len().max(1);
-        Coverage {
+        let nodes = 4 * cuts.len();
+        Cover {
             cuts,
-            least: vec![0; nodes],
-            most: vec![0; nodes],
-            pending: vec![0; nodes],
+            count: vec![0; nodes],
+            all_bare: vec![true; nodes],
+            some_bare: vec![true; nodes],
         }
     }
 
-    /// The stretch from `low` to `high`, as a range of the cuts' stretches.
-    fn range(&self, low: i64, high: i64) -> (usize, usize) {
-        (
-            self.cuts.partition_point(|&c| c < low),
-            self.cuts.partition_point(|&c| c < high),
-        )
+    /// The pieces, by index.
+    fn pieces(&self) -> usize {
+        self.cuts.len() - 1
     }
 
-    fn add(&mut self, low: i64, high: i64, by: i64) {
-        let (from, to) = self.range(low, high);
-        let stretches = self.cuts.len() - 1;
-        self.add_node(1, 0, stretches, from, to, by);
+    fn piece(&self, cut: i64) -> usize {
+        self.cuts
+            .binary_search(&cut)
+            .expect("a cut of the rectangles")
     }
 
-    fn add_node(&mut self, node: usize, nl: usize, nr: usize, from: usize, to: usize, by: i64) {
-        if to <= nl || nr <= from {
+    /// Covers the pieces from `low` to `high`, both cuts, once more, by 1,
+    /// or once less, by -1.
+    fn add(&mut self, low: i64, high: i64, by: i32) {
+        let (from, to) = (self.piece(low), self.piece(high));
+        self.add_below(1, 0, self.pieces(), from, to, by);
+    }
+
+    fn add_below(
+        &mut self,
+        node: usize,
+        start: usize,
+        end: usize,
+        from: usize,
+        to: usize,
+        by: i32,
+    ) {
+        if to <= start || end <= from {
             return;
         }
-        if from <= nl && nr <= to {
-            self.least[node] += by;
-            self.most[node] += by;
-            self.pending[node] += by;
-            return;
+        if from <= start && end <= to {
+            self.count[node] = self.count[node]
+                .checked_add_signed(by)
+                .expect("a rectangle removed once added");
+        } else {
+            let middle = start + (end - start) / 2;
+            self.add_below(2 * node, start, middle, from, to, by);
+            self.add_below(2 * node + 1, middle, end, from, to, by);
         }
-        self.push(node);
-        let mid = (nl + nr) / 2;
-        self.add_node(2 * node, nl, mid, from, to, by);
-        self.add_node(2 * node + 1, mid, nr, from, to, by);
-        self.least[node] = self.least[2 * node].min(self.least[2 * node + 1]);
-        self.most[node] = self.most[2 * node].max(self.most[2 * node + 1]);
+        let leaf = end - start == 1;
+        let covered = self.count[node] > 0;
+        self.all_bare[node] =
+            !covered && (leaf || self.all_bare[2 * node] && self.all_bare[2 * node + 1]);
+        self.some_bare[node] =
+            !covered && (leaf || self.some_bare[2 * node] || self.some_bare[2 * node + 1]);
     }
 
-    fn push(&mut self, node: usize) {
-        let by = std::mem::take(&mut self.pending[node]);
-        for child in [2 * node, 2 * node + 1] {
-            self.least[child] += by;
-            self.most[child] += by;
-            self.pending[child] += by;
-        }
-    }
-
-    /// What none covers of `ranges`, a union (`union`), each stretch as
-    /// long as it runs.
-    fn uncovered(&mut self, ranges: &[(i64, i64)]) -> Vec<(i64, i64)> {
-        let mut found: Vec<(usize, usize)> = Vec::new();
-        let stretches = self.cuts.len() - 1;
+    /// The runs that nothing covers of `ranges`, disjoint closed intervals
+    /// whose ends are cuts, from low to high, a run of pieces in a node of
+    /// the tree each: `runs` joins those that touch.
+    fn bare(&self, ranges: &[(i64, i64)]) -> Vec<(i64, i64)> {
+        let mut runs: Vec<(usize, usize)> = Vec::new();
         for &(low, high) in ranges {
-            let (from, to) = self.range(low, high);
-            self.uncovered_node(1, 0, stretches, from, to, &mut found);
+            let (from, to) = (self.piece(low), self.piece(high));
+            self.bare_below(1, 0, self.pieces(), from, to, &mut runs);
         }
-        found
-            .into_iter()
-            .map(|(a, b)| (self.cuts[a], self.cuts[b]))
+        runs.into_iter()
+            .map(|(from, to)| (self.cuts[from], self.cuts[to]))
             .collect()
     }
 
-    fn uncovered_node(
-        &mut self,
+    fn bare_below(
+        &self,
         node: usize,
-        nl: usize,
-        nr: usize,
+        start: usize,
+        end: usize,
         from: usize,
         to: usize,
-        found: &mut Vec<(usize, usize)>,
+        runs: &mut Vec<(usize, usize)>,
     ) {
-        if to <= nl || nr <= from || self.least[node] > 0 {
+        if to <= start || end <= from || !self.some_bare[node] {
             return;
         }
-        if from <= nl && nr <= to && self.most[node] == 0 {
-            match found.last_mut() {
-                Some(last) if last.1 == nl => last.1 = nr,
-                _ => found.push((nl, nr)),
-            }
+        if from <= start && end <= to && self.all_bare[node] {
+            runs.push((start, end));
             return;
         }
-        self.push(node);
-        let mid = (nl + nr) / 2;
-        self.uncovered_node(2 * node, nl, mid, from, to, found);
-        self.uncovered_node(2 * node + 1, mid, nr, from, to, found);
+        let middle = start + (end - start) / 2;
+        self.bare_below(2 * node, start, middle, from, to, runs);
+        self.bare_below(2 * node + 1, middle, end, from, to, runs);
     }
 }
 
-/// The union of closed intervals, each as long as it runs, from low to
-/// high.
-fn union(intervals: impl Iterator<Item = (i64, i64)>) -> Vec<(i64, i64)> {
-    let mut sorted: Vec<(i64, i64)> = intervals.collect();
-    sorted.sort_unstable();
-    let mut joined: Vec<(i64, i64)> = Vec::new();
-    for (low, high) in sorted {
-        match joined.last_mut() {
-            Some(last) if low <= last.1 => last.1 = last.1.max(high),
-            _ => joined.push((low, high)),
-        }
-    }
-    joined
+/// The stretches of a polygon, or of a rectangle's merge, indexed by their
+/// boxes.
+struct Edges {
+    stretches: Vec<Stretch>,
+    index: Index,
 }
 
-/// What of `a` `b` doesn't cover, each of a positive length; both unions
-/// (`union`).
-fn minus(a: &[(i64, i64)], b: &[(i64, i64)]) -> Vec<(i64, i64)> {
-    let mut left = Vec::new();
-    let mut k = 0;
-    for &(low, high) in a {
-        let mut from = low;
-        while k < b.len() && b[k].1 <= from {
-            k += 1;
-        }
-        let mut m = k;
-        while m < b.len() && b[m].0 < high {
-            if b[m].0 > from {
-                left.push((from, b[m].0));
-            }
-            from = from.max(b[m].1);
-            m += 1;
-        }
-        if from < high {
-            left.push((from, high));
-        }
+impl Edges {
+    fn new(stretches: Vec<Stretch>) -> Edges {
+        let index = Index::new(stretches.iter().map(Stretch::bounds).collect());
+        Edges { stretches, index }
     }
-    left
-}
 
-/// The stretches of `boundary` on `s`'s edges, and the rest, each as long
-/// as it runs: KLayout's AND and NOT of the merged boundary with the
-/// rectangle's edges (dbEdgeBoolean.h's `EdgeBooleanCluster`).
-fn split(boundary: &[Edge], s: &Rect) -> (Vec<Edge>, Vec<Edge>) {
-    let (mut own, mut other) = (Vec::new(), Vec::new());
-    for e in boundary {
-        let (across, (low, high)) = (e.across(), e.span());
-        let (on, from, to) = if e.horizontal() {
-            (across == s.y0 || across == s.y1, s.x0, s.x1)
-        } else {
-            (across == s.x0 || across == s.x1, s.y0, s.y1)
-        };
-        let (a, b) = (low.max(from), high.min(to));
-        if !on || a >= b {
-            other.push(*e);
-            continue;
-        }
-        own.push(e.part(a, b));
-        if low < a {
-            other.push(e.part(low, a));
-        }
-        if b < high {
-            other.push(e.part(b, high));
+    /// Into `found`, the meetings of each pair of the stretches that
+    /// `pairs` admits, by their indices, under `kind`'s rule and the
+    /// distance `d`, that no other stretch shields.
+    fn meetings(
+        &self,
+        kind: Kind,
+        d: i64,
+        pairs: impl Fn(usize, usize) -> bool,
+        found: &mut BTreeSet<Cornered>,
+    ) {
+        for (i, e) in self.stretches.iter().enumerate() {
+            // A partner comes nearer than d along both axes, so within d
+            // less a nm.
+            let near = e.bounds().grown(i128::from(d) - 1);
+            self.index.each_meeting(&near, |j| {
+                if pairs(i, j)
+                    && let Some(pair) = Pair::of(kind, e, &self.stretches[j], d)
+                    && !self.shielded(&pair, i, j)
+                {
+                    found.insert(meeting_at(kind, pair.near));
+                }
+                false
+            });
         }
     }
-    (own, other)
-}
 
-/// A pair of edges that meets at a corner: the partial edges, first and
-/// second in KLayout's order, and the two nearest points.
-struct Meeting {
-    first: Edge,
-    second: Edge,
-    near: (Point, Point),
-    squared: u128,
-}
-
-impl Meeting {
-    fn cornered(&self, kind: Kind) -> Cornered {
-        let (a, b) = self.near;
-        Cornered {
-            kind,
-            squared: self.squared,
-            distance: python_distance(self.squared),
-            first: a.min(b),
-            second: a.max(b),
-        }
-    }
-}
-
-/// Where KLayout's check (`EdgeRelationFilter::check`, dbEdgePairRelations.cc)
-/// pairs `a` and `b`, as the box scanner hands them over, under `kind`'s rule
-/// and `d`, and connectivity.py keeps the pair, its partial edges' projections
-/// on each other meeting at a point or not at all: antiparallel, each on the
-/// metal's side of the other for a width or on the outside for a space, or on
-/// one line touching (the integer tests); then each cut to its stretch near
-/// the other (`near_part`), on the edges turned to the width's orientation
-/// and back; and the nearest ends as connectivity.py finds them.
-fn meet(kind: Kind, a: &Edge, b: &Edge, d: i64) -> Option<Meeting> {
-    if a.horizontal() != b.horizontal() || a.rising() == b.rising() {
-        return None;
-    }
-    let offset = (i128::from(b.across()) - i128::from(a.across())) * a.inside();
-    let sided = match kind {
-        Kind::Width => offset > 0,
-        Kind::Space => offset < 0,
-    };
-    if !(sided || offset == 0 && a.bounds().touches(&b.bounds())) {
-        return None;
-    }
-    let turned = |e: &Edge| match kind {
-        Kind::Width => *e,
-        Kind::Space => Edge::new(e.p2, e.p1),
-    };
-    let (an, bn) = (turned(a), turned(b));
-    let second = turned(&near_part(&an, &bn, d)?);
-    let first = turned(&near_part(&bn, &an, d)?);
-    if projected(&first, &second) > 0 {
-        return None;
-    }
-    // connectivity.py's nearest of the four pairs of ends, the first of
-    // the nearest.
-    let squared = |(p, q): (Point, Point)| {
-        let dx = (i128::from(p.0) - i128::from(q.0)).unsigned_abs();
-        let dy = (i128::from(p.1) - i128::from(q.1)).unsigned_abs();
-        dx * dx + dy * dy
-    };
-    let ends = [
-        (first.p1, second.p1),
-        (first.p1, second.p2),
-        (first.p2, second.p1),
-        (first.p2, second.p2),
-    ];
-    let near = ends
-        .into_iter()
-        .reduce(|best, pair| {
-            if squared(pair) < squared(best) {
-                pair
-            } else {
-                best
-            }
+    /// Whether a stretch other than the pair's own, the `i`th and the
+    /// `j`th, shields it.
+    fn shielded(&self, pair: &Pair, i: usize, j: usize) -> bool {
+        let room = pair.room();
+        self.index.each_meeting(&room, |k| {
+            k != i && k != j && pair.shielded_by(&self.stretches[k])
         })
-        .expect("four pairs of ends");
-    Some(Meeting {
-        first,
-        second,
-        near,
-        squared: squared(near),
-    })
-}
-
-/// How far two parallel axis-aligned edges overlap, projected on each
-/// other: connectivity.py's `_projected`, 0 where they don't, meet at a
-/// point, or aren't both of one direction, a point being of either.
-fn projected(a: &Edge, b: &Edge) -> i128 {
-    let (low, high) = if a.p1.1 == a.p2.1 && b.p1.1 == b.p2.1 {
-        ((a.p1.0, a.p2.0), (b.p1.0, b.p2.0))
-    } else if a.p1.0 == a.p2.0 && b.p1.0 == b.p2.0 {
-        ((a.p1.1, a.p2.1), (b.p1.1, b.p2.1))
-    } else {
-        return 0;
-    };
-    let top = low.0.max(low.1).min(high.0.max(high.1));
-    let bottom = low.0.min(low.1).max(high.0.min(high.1));
-    (i128::from(top) - i128::from(bottom)).max(0)
-}
-
-/// KLayout's tolerance (dbTypes.h's `db::epsilon`).
-const EPSILON: f64 = 1e-10;
-
-/// The stretch of `g` nearer than `d` to `e`, two parallel edges turned to
-/// the width's orientation, `g` on `e`'s inside or on its line touching it,
-/// as `euclidian_near_part_of_edge` (dbEdgePairRelations.cc) computes it in
-/// doubles, operation by operation in its order: the offset against `d`;
-/// for each end of `e`, the parameters along `g` of its circle of radius
-/// `d`, kept where the discriminant isn't under `-EPSILON`; their hull
-/// within `g`, none where it is no longer than `EPSILON`; and its ends,
-/// `g.p1 + Vector (g.d () * l)`, rounded half away from zero. Each double is
-/// made from an integer difference, which on KLayout's 32-bit coordinates
-/// is exactly KLayout's double, and keeps the answer the same wherever the
-/// rectangles move.
-fn near_part(e: &Edge, g: &Edge, d: i64) -> Option<Edge> {
-    let diff = |a: i64, b: i64| i128::from(a) - i128::from(b);
-    let (ex, ey) = (diff(e.p2.0, e.p1.0), diff(e.p2.1, e.p1.1));
-    let (gx, gy) = (diff(g.p2.0, g.p1.0), diff(g.p2.1, g.p1.1));
-    let dd = d as f64;
-    // e.distance (g.p1 ()): (e.p2 - e.p1) x (g.p1 - e.p1) over e's length,
-    // rounded; one product is 0, the other's offset is under d.
-    let cross = ex * diff(g.p1.1, e.p1.1) - ey * diff(g.p1.0, e.p1.0);
-    let length = ((ex as f64) * (ex as f64) + (ey as f64) * (ey as f64)).sqrt();
-    if rounded(cross as f64 / length).abs() >= dd {
-        return None;
     }
-    let a = (gx as f64) * (gx as f64) + (gy as f64) * (gy as f64);
-    let (mut l1, mut l2) = (f64::MAX, -f64::MAX);
-    for o in [e.p1, e.p2] {
-        let (px, py) = (diff(g.p1.0, o.0), diff(g.p1.1, o.1));
-        // sprod (g.p1 () - o, g.d ()), KLayout's integer, which past its
-        // 32 bits can pass 128 and is then made of doubles.
-        let dot = px
-            .checked_mul(gx)
-            .zip(py.checked_mul(gy))
-            .and_then(|(x, y)| x.checked_add(y))
-            .map_or_else(
-                || px as f64 * gx as f64 + py as f64 * gy as f64,
-                |v| v as f64,
-            );
-        let b = dot / a;
-        // g.p1 ().sq_double_distance (o): o - g.p1, squared.
-        let (qx, qy) = (-px as f64, -py as f64);
-        let c = (qx * qx + qy * qy - dd * dd) / a;
-        let s = b * b - c;
-        if s >= -EPSILON {
-            // std::min and std::max, as written, which a NaN leaves alone.
-            let (low, high) = (-b - s.sqrt(), -b + s.sqrt());
-            if low < l1 {
-                l1 = low;
-            }
-            if l2 < high {
-                l2 = high;
-            }
+}
+
+/// A point in a pair's frame: `u` along its stretches, `v` across them, the
+/// coordinate of their lines.
+type Framed = (i128, i128);
+
+/// A side that joins an end of a pair's partial edge on one line to an end
+/// of the other's, from the first to the second, in the pair's frame.
+#[derive(Clone, Copy, Debug)]
+struct Side {
+    from: Framed,
+    to: Framed,
+}
+
+/// Two stretches that meet at a corner under a rule: the nearest ends of
+/// each, and the sides that join their
+/// partial edges' ends, low to low and high to high, in the pair's frame,
+/// and whether those share points (`shared`). They share none where the
+/// room between the partial edges is a trapezoid; all, where both partial
+/// edges are points, which one side then joins, as each is where r rounds
+/// to the gap, and then the other is too; and the point where the two
+/// touch, where they lie on one line. Sides that share points lie on one
+/// line.
+struct Pair {
+    along_x: bool,
+    near: ((i64, i64), (i64, i64)),
+    sides: [Side; 2],
+    shared: bool,
+}
+
+/// The nearest whole number to √`n`. √n passes s + 1/2, s = ⌊√n⌋, where n
+/// passes (s + 1/2)² = s² + s + 1/4, that is, as n is whole, s² + s: never
+/// a tie.
+fn rounded_root(n: u128) -> u128 {
+    let s = n.isqrt();
+    if n - s * s > s { s + 1 } else { s }
+}
+
+impl Pair {
+    /// Where `e` and `g` meet at a corner under `kind`'s rule nearer than
+    /// `d`: along one axis; their projections on each other overlapping by
+    /// nothing, `gap` apart along them, and `offset` across, gap² + offset²
+    /// under d²; and on the rule's sides, the metal on opposite sides of the
+    /// two, each on the metal's side of the other for a width and outside
+    /// it for a space, or on one line, under both, where they touch. With
+    /// their partial edges, each the stretch's part from the other's low end
+    /// less r to its high end plus r, r = √(d² − offset²), rounded.
+    fn of(kind: Kind, e: &Stretch, g: &Stretch, d: i64) -> Option<Pair> {
+        if e.along_x != g.along_x {
+            return None;
         }
-    }
-    // std::max (0.0, l1) and std::min (1.0, l2), as written.
-    let l1 = if 0.0 < l1 { l1 } else { 0.0 };
-    let l2 = if l2 < 1.0 { l2 } else { 1.0 };
-    if l1 > l2 - EPSILON {
-        return None;
-    }
-    // Each end on g, rounded as `db::Vector` rounds; kept on g, where
-    // KLayout's is on its 32-bit coordinates.
-    let at = |l: f64| {
-        let along = |run: i128| (rounded(run as f64 * l) as i128).clamp(run.min(0), run.max(0));
-        (moved(g.p1.0, along(gx)), moved(g.p1.1, along(gy)))
-    };
-    Some(Edge::new(at(l1), at(l2)))
-}
-
-/// `v` rounded as `coord_traits::rounded` rounds a double to a coordinate:
-/// a half away from zero, by adding or subtracting a half and truncating,
-/// both in doubles.
-fn rounded(v: f64) -> f64 {
-    if v > 0.0 {
-        (v + 0.5).trunc()
-    } else {
-        (v - 0.5).trunc()
-    }
-}
-
-/// The edges of a polygon, or of one rectangle's merge, indexed by the
-/// line that each runs along: the edges of a line, stretches of one
-/// boundary, don't overlap, so that by their low ends they are also by
-/// their high ends, and those that reach a stretch of the line are
-/// consecutive.
-struct Lines {
-    edges: Vec<Edge>,
-    /// The horizontal edges and the vertical ones, each as (across, low,
-    /// high, index), by line and then along it.
-    rows: [Vec<(i64, i64, i64, usize)>; 2],
-}
-
-impl Lines {
-    fn new(edges: Vec<Edge>) -> Lines {
-        let mut rows: [Vec<(i64, i64, i64, usize)>; 2] = [Vec::new(), Vec::new()];
-        for (i, e) in edges.iter().enumerate() {
-            let (low, high) = e.span();
-            rows[usize::from(!e.horizontal())].push((e.across(), low, high, i));
+        let d = i128::from(d);
+        let gap =
+            (i128::from(g.low) - i128::from(e.high)).max(i128::from(e.low) - i128::from(g.high));
+        let offset = i128::from(g.line) - i128::from(e.line);
+        if gap < 0 || gap >= d || offset.abs() >= d {
+            return None;
         }
-        for row in &mut rows {
-            row.sort_unstable();
+        // Each under 2^61, their squares' sum under 2^123.
+        let (gap, across, d) = (gap.unsigned_abs(), offset.unsigned_abs(), d.unsigned_abs());
+        let squared = gap * gap + across * across;
+        if squared >= d * d {
+            return None;
         }
-        Lines { edges, rows }
-    }
-
-    /// The edges of `horizontal`'s direction on a line from `across.0` to
-    /// `across.1` that reach from `along.0` to `along.1`, all inclusive.
-    fn within(&self, horizontal: bool, across: (i128, i128), along: (i128, i128)) -> Vec<usize> {
-        let row = &self.rows[usize::from(!horizontal)];
-        let mut found = Vec::new();
-        let mut at = row.partition_point(|&(c, ..)| i128::from(c) < across.0);
-        while at < row.len() && i128::from(row[at].0) <= across.1 {
-            let line = row[at].0;
-            let end = at + row[at..].partition_point(|&(c, ..)| c == line);
-            let edges = &row[at..end];
-            let from = edges.partition_point(|&(_, _, high, _)| i128::from(high) < along.0);
-            let to = edges.partition_point(|&(_, low, _, _)| i128::from(low) <= along.1);
-            found.extend(edges[from..to.max(from)].iter().map(|&(.., i)| i));
-            at = end;
+        // Which side of e's line g's is on, toward e's metal 1, away -1.
+        let side = offset.signum() * i128::from(e.metal);
+        let ruled = match (side, kind) {
+            (1, Kind::Width) | (-1, Kind::Space) => true,
+            (0, _) => gap == 0,
+            _ => false,
+        };
+        if e.metal == g.metal || !ruled {
+            return None;
         }
-        found
-    }
-
-    /// The edges parallel to `e` less than `d` across it and less than `d`
-    /// along it: those that the box scanner hands over with it.
-    fn parallel_near(&self, e: &Edge, d: i64) -> Vec<usize> {
-        let (across, d) = (i128::from(e.across()), i128::from(d));
-        let (low, high) = e.span();
-        self.within(
-            e.horizontal(),
-            (across - d + 1, across + d - 1),
-            (i128::from(low) - d + 1, i128::from(high) + d - 1),
-        )
-    }
-
-    /// The edges whose boxes touch `b`, by index.
-    fn touching(&self, b: &Bounds) -> impl Iterator<Item = usize> {
-        let span = |a: i64, b: i64| (i128::from(a), i128::from(b));
-        let mut near = self.within(true, span(b.y0, b.y1), span(b.x0, b.x1));
-        near.extend(self.within(false, span(b.x0, b.x1), span(b.y0, b.y1)));
-        near.into_iter()
-    }
-
-    /// Whether an edge other than the `i`th and the `j`th, the meeting's,
-    /// shields it: crosses both sides that join its partial edges.
-    fn shields(&self, meeting: &Meeting, i: usize, j: usize) -> bool {
-        let (first, second) = normalized(meeting.first, meeting.second);
-        let sides = (
-            Edge::new(first.p1, second.p2),
-            Edge::new(second.p1, first.p2),
-        );
-        let reach = sides.0.bounds().union(&sides.1.bounds());
-        self.touching(&reach)
-            .filter(|&k| k != i && k != j)
-            .any(|k| shields(sides, &self.edges[k]))
-    }
-}
-
-/// The pair `first` and `second`, two parallel axis-aligned stretches, or
-/// points, oriented as `EdgePair::normalize` orients it (dbEdgePair.h):
-/// the first's points swapped where that untwists the quadrangle that
-/// they make, then both swapped where it turns the wrong way.
-fn normalized(mut first: Edge, mut second: Edge) -> (Edge, Edge) {
-    // a1 = (f.p2 - s.p2) x (f.p1 - s.p1) and a2 = (f.p1 - s.p2) x (f.p2 -
-    // s.p1), which for two stretches of parallel lines are their distance
-    // apart times the difference and the sum of their signed lengths.
-    let areas = |first: &Edge, second: &Edge| -> (i128, i128) {
-        let horizontal = first.horizontal() && second.horizontal();
-        let (apart, lf, ls) = if horizontal {
+        let r = rounded_root(d * d - across * across) as i128;
+        let part = |s: &Stretch, of: &Stretch| -> (i128, i128) {
             (
-                i128::from(first.p1.1) - i128::from(second.p1.1),
-                i128::from(first.p2.0) - i128::from(first.p1.0),
-                i128::from(second.p2.0) - i128::from(second.p1.0),
-            )
-        } else {
-            (
-                i128::from(second.p1.0) - i128::from(first.p1.0),
-                i128::from(first.p2.1) - i128::from(first.p1.1),
-                i128::from(second.p2.1) - i128::from(second.p1.1),
+                i128::from(s.low).max(i128::from(of.low) - r),
+                i128::from(s.high).min(i128::from(of.high) + r),
             )
         };
-        (apart * (lf - ls), -apart * (lf + ls))
-    };
-    let (mut a1, a2) = areas(&first, &second);
-    if a2.abs() > a1.abs() {
-        first = Edge::new(first.p2, first.p1);
-        a1 = a2;
-    }
-    if a1 < 0 {
-        first = Edge::new(first.p2, first.p1);
-        second = Edge::new(second.p2, second.p1);
-    } else if a1 == 0 {
-        if dot(&first, &second) > 0 {
-            first = Edge::new(first.p2, first.p1);
-        }
-        if side_of(&first, second.p1) > 0 || side_of(&second, first.p1) > 0 {
-            first = Edge::new(first.p2, first.p1);
-            second = Edge::new(second.p2, second.p1);
-        }
-    }
-    (first, second)
-}
-
-/// Whether `q`, an axis-aligned edge, shields the pair whose joining
-/// sides are `sides` (dbRegionCheckUtils.cc's `shields`): crosses both,
-/// at two points, or at one point that neither of its ends is on.
-fn shields(sides: (Edge, Edge), q: &Edge) -> bool {
-    match (intersect_point(&sides.0, q), intersect_point(&sides.1, q)) {
-        (Some(a), Some(b)) => {
-            a != b || (side_of(&sides.0, q.p1) != 0 && side_of(&sides.1, q.p2) != 0)
-        }
-        _ => false,
-    }
-}
-
-/// Where `pe` meets `q`, an axis-aligned edge, as `Edge::intersect_point`
-/// finds it (dbEdge.h): a crossing rounded by `div_exact`, an end on the
-/// other edge, or for two axis-aligned edges the low corner of their
-/// boxes' overlap.
-fn intersect_point(pe: &Edge, q: &Edge) -> Option<Point> {
-    if pe.p1 == pe.p2 {
-        return on_axis_aligned(q, pe.p1).then_some(pe.p1);
-    }
-    let (b, c) = (pe.bounds(), q.bounds());
-    if !b.touches(&c) {
-        return None;
-    }
-    if pe.p1.0 == pe.p2.0 || pe.p1.1 == pe.p2.1 {
-        return Some((b.x0.max(c.x0), b.y0.max(c.y0)));
-    }
-    // `crossed_by`: q's ends on either side of pe's line, or one on it.
-    let (s1, s2) = (side_of(pe, q.p1), side_of(pe, q.p2));
-    if s1 != 0 && s2 != 0 && s1 == s2 {
-        return None;
-    }
-    // pe's ends against q's line: the side and the distance across.
-    let (sa, u) = across_axis_aligned(q, pe.p1);
-    let (sb, v) = across_axis_aligned(q, pe.p2);
-    if sa == 0 || sb == 0 {
-        // An end on the other's line.
-        return if contains(pe, q.p1) {
-            Some(q.p1)
-        } else if contains(pe, q.p2) {
-            Some(q.p2)
-        } else if on_axis_aligned(q, pe.p1) {
-            Some(pe.p1)
-        } else if on_axis_aligned(q, pe.p2) {
-            Some(pe.p2)
+        let (ep, gp) = (part(e, g), part(g, e));
+        let (ev, gv) = (i128::from(e.line), i128::from(g.line));
+        let sides = [
+            Side {
+                from: (ep.0, ev),
+                to: (gp.0, gv),
+            },
+            Side {
+                from: (ep.1, ev),
+                to: (gp.1, gv),
+            },
+        ];
+        // Their nearest ends: e's high and g's low where g lies beyond e
+        // along them, else e's low and g's high.
+        let (en, gn) = if g.low >= e.high {
+            (e.high, g.low)
         } else {
-            None
+            (e.low, g.high)
         };
+        Some(Pair {
+            along_x: e.along_x,
+            near: (e.point(en), g.point(gn)),
+            sides,
+            shared: across == 0 || ep.0 == ep.1,
+        })
     }
-    if sa == sb {
-        return None;
+
+    /// The box that holds both sides, in x and y: where a shield stands.
+    fn room(&self) -> Bounds {
+        let [a, b] = self.sides;
+        let span = |f: fn(&Framed) -> i128| {
+            Span::new(f(&a.from), f(&a.to)).with(&Span::new(f(&b.from), f(&b.to)))
+        };
+        let (along, across) = (span(|p| p.0), span(|p| p.1));
+        if self.along_x {
+            Bounds {
+                x: along,
+                y: across,
+            }
+        } else {
+            Bounds {
+                x: across,
+                y: along,
+            }
+        }
     }
-    let dx = i128::from(pe.p2.0) - i128::from(pe.p1.0);
-    let dy = i128::from(pe.p2.1) - i128::from(pe.p1.1);
-    Some((
-        moved(pe.p1.0, div_exact(dx, u, u + v)),
-        moved(pe.p1.1, div_exact(dy, u, u + v)),
-    ))
-}
 
-/// `base` moved by `by`, which keeps it on a segment of 64-bit points.
-fn moved(base: i64, by: i128) -> i64 {
-    i64::try_from(i128::from(base) + by).expect("a point of the segment, in 64 bits")
-}
-
-/// a * b / d rounded to the nearest integer, a half down, as `div_exact`
-/// rounds it (dbEdge.cc); b >= 0 and d > 0.
-fn div_exact(a: i128, b: i128, d: i128) -> i128 {
-    if a < 0 {
-        -((-a * b + d / 2) / d)
-    } else {
-        (a * b + (d - 1) / 2) / d
-    }
-}
-
-/// Which side of `q`'s line, an axis-aligned edge's, `p` is on, as the
-/// sign of q's direction crossed with p - q.p1, and how far across.
-fn across_axis_aligned(q: &Edge, p: Point) -> (i32, i128) {
-    let (apart, run) = if q.horizontal() {
-        (
-            i128::from(p.1) - i128::from(q.p1.1),
-            i128::from(q.p2.0) - i128::from(q.p1.0),
-        )
-    } else {
-        (
-            i128::from(q.p1.0) - i128::from(p.0),
-            i128::from(q.p2.1) - i128::from(q.p1.1),
-        )
-    };
-    ((apart.signum() * run.signum()) as i32, apart.abs())
-}
-
-/// Whether `p` is on `q`, an axis-aligned edge, its ends included.
-fn on_axis_aligned(q: &Edge, p: Point) -> bool {
-    q.bounds().contains(p)
-}
-
-/// Whether `p` is on `pe`, a segment of any slope, as `Edge::contains`
-/// has it: `distance_abs`, |cross| over the length in doubles rounded half
-/// up, under 1, and between its ends. A point off the segment's box is at
-/// least a unit from it, which no double's rounding brings under a half.
-fn contains(pe: &Edge, p: Point) -> bool {
-    if pe.p1 == pe.p2 {
-        return pe.p1 == p;
-    }
-    if !pe.bounds().contains(p) {
-        return false;
-    }
-    let dx = i128::from(pe.p2.0) - i128::from(pe.p1.0);
-    let dy = i128::from(pe.p2.1) - i128::from(pe.p1.1);
-    let (px, py) = (
-        i128::from(p.0) - i128::from(pe.p1.0),
-        i128::from(p.1) - i128::from(pe.p1.1),
-    );
-    // Within the box, |cross| <= |dx dy|: under 2^126.
-    let cross = dx * py - dy * px;
-    let length = ((dx as f64) * (dx as f64) + (dy as f64) * (dy as f64)).sqrt();
-    // rounded_distance (v) = unsigned (v + 0.5) for v > 0, 0 for 0.
-    let near = (cross as f64).abs() / length + 0.5 < 1.0;
-    let (qx, qy) = (
-        i128::from(p.0) - i128::from(pe.p2.0),
-        i128::from(p.1) - i128::from(pe.p2.1),
-    );
-    near && px * dx + py * dy >= 0 && qx * -dx + qy * -dy >= 0
-}
-
-/// Which side of `pe`'s line `p` is on, 1 left, -1 right, 0 on it
-/// (`Edge::side_of`): the sign of (pe.p2 - pe.p1) x (p - pe.p1), by
-/// comparing its two products, each under 2^127, as pe spans less than
-/// 2^63.
-fn side_of(pe: &Edge, p: Point) -> i32 {
-    if pe.p1 == pe.p2 {
-        return 0;
-    }
-    let dx = i128::from(pe.p2.0) - i128::from(pe.p1.0);
-    let dy = i128::from(pe.p2.1) - i128::from(pe.p1.1);
-    let px = i128::from(p.0) - i128::from(pe.p1.0);
-    let py = i128::from(p.1) - i128::from(pe.p1.1);
-    match (dx * py).cmp(&(dy * px)) {
-        std::cmp::Ordering::Greater => 1,
-        std::cmp::Ordering::Equal => 0,
-        std::cmp::Ordering::Less => -1,
+    /// Whether `q` crosses the room between the pair's partial edges: meets
+    /// both sides at two points, or at a point that they share, passing
+    /// through it, neither of its ends on either side's line. No stretch
+    /// runs along a side: a side runs along an axis only where the partial
+    /// edges lie on one line, and the others' stretches there meet theirs
+    /// at a point at most. So `q` meets a side at one point or none; where
+    /// the sides share none, at two points if it meets both, and where they
+    /// share points, at one, which they share, on the one line of both.
+    fn shielded_by(&self, q: &Stretch) -> bool {
+        let q = Crossing::framed(q, self.along_x);
+        let [low, high] = self.sides;
+        if !q.meets(&low) || !q.meets(&high) {
+            return false;
+        }
+        !self.shared || !q.ends().iter().any(|&p| low.lines(p))
     }
 }
 
-/// The sign of two segments' directions' scalar product.
-fn dot(a: &Edge, b: &Edge) -> i32 {
-    let product = (i128::from(a.p2.0) - i128::from(a.p1.0))
-        * (i128::from(b.p2.0) - i128::from(b.p1.0))
-        + (i128::from(a.p2.1) - i128::from(a.p1.1)) * (i128::from(b.p2.1) - i128::from(b.p1.1));
-    product.signum() as i32
+impl Side {
+    /// Whether `p` is on its line, by the cross product of its run and p's
+    /// from its start: each product of a run within 2^62 and a difference
+    /// within 2^64, under 2^127.
+    fn lines(&self, p: Framed) -> bool {
+        let (du, dv) = (self.to.0 - self.from.0, self.to.1 - self.from.1);
+        du * (p.1 - self.from.1) == dv * (p.0 - self.from.0)
+    }
+}
+
+/// A stretch in a pair's frame: parallel to the pair's stretches, on the
+/// line `v` from `u` `low` to `high`, or across them, on the line `u` from
+/// `v` `low` to `high`.
+struct Crossing {
+    parallel: bool,
+    line: i128,
+    low: i128,
+    high: i128,
+}
+
+impl Crossing {
+    fn framed(q: &Stretch, along_x: bool) -> Crossing {
+        Crossing {
+            parallel: q.along_x == along_x,
+            line: q.line.into(),
+            low: q.low.into(),
+            high: q.high.into(),
+        }
+    }
+
+    /// Its point at `along`, in the frame.
+    fn at(&self, along: i128) -> Framed {
+        if self.parallel {
+            (along, self.line)
+        } else {
+            (self.line, along)
+        }
+    }
+
+    fn ends(&self) -> [Framed; 2] {
+        [self.at(self.low), self.at(self.high)]
+    }
+
+    /// Whether it meets `side`, exactly. In its own coordinates, `a` along
+    /// it and `c` across, the side runs from `from` to `to`; where it
+    /// crosses the line c = `self.line`, its point along is a fraction,
+    /// which products of whole numbers compare with the stretch's ends: a
+    /// run of the side, within 2^62, by a difference of 64-bit coordinates,
+    /// under 2^126.
+    fn meets(&self, side: &Side) -> bool {
+        let swap = |(u, v): Framed| if self.parallel { (u, v) } else { (v, u) };
+        let ((a0, c0), (a1, c1)) = (swap(side.from), swap(side.to));
+        if c0 == c1 {
+            // The side runs along the stretch, on its line or not.
+            return c0 == self.line && self.low <= a0.max(a1) && a0.min(a1) <= self.high;
+        }
+        if self.line < c0.min(c1) || c0.max(c1) < self.line {
+            return false;
+        }
+        // The crossing at a0 + t (a1 − a0) / w along, w > 0.
+        let (mut t, mut w) = (self.line - c0, c1 - c0);
+        if w < 0 {
+            (t, w) = (-t, -w);
+        }
+        let run = t * (a1 - a0);
+        (self.low - a0) * w <= run && run <= (self.high - a0) * w
+    }
 }
 
 #[cfg(test)]

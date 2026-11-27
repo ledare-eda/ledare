@@ -297,10 +297,11 @@ def cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:
     a point (decisions/layout_library.md, "Every shape has a net, ..."); a
     pair that faces across a strip is `notches`' facing gap or a width that
     `narrow` reads. In Python's order, each once. The crate `cornered`
-    (cornered.rs) finds them, through ledare.layout._core: KLayout's
-    checks copied, which cornered_rust_test holds to KLayout's answers,
-    recorded (testdata/cornered.txtpb), and cornered_answers_test holds
-    the record to KLayout. Refused where KLayout, which `finish` ran
+    (cornered.rs) finds them, through ledare.layout._core: the checks'
+    geometry in exact arithmetic, which cornered_rust_test holds to
+    KLayout's answers, recorded (testdata/cornered.txtpb), but on the cases
+    where KLayout's arithmetic parts from the exact, which it names; and
+    cornered_answers_test holds the record to KLayout. Refused where KLayout, which `finish` ran
     before, refused, in its class and words and in its order: a side past
     its 32 bits, and then a width or a space that it doesn't read as an
     unsigned 32-bit int."""

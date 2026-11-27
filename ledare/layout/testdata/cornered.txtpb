@@ -1,8 +1,9 @@
 # proto-file: ledare/layout/cornered.proto
 # proto-message: ledare.CorneredCases
 #
-# KLayout's answers that the crate `cornered` is held to: each case's
-# meetings as KLayout's width and space checks find them
+# KLayout's answers, which the crate `cornered` is held to but on the cases
+# where KLayout's arithmetic parts from the exact, which cornered_tests.rs
+# names: each case's meetings as KLayout's width and space checks find them
 # (cornered_answers.py). Written by cornered_update; don't edit it by hand.
 
 cases {
