@@ -93,6 +93,7 @@ from ledare.child import Child
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell, Nets
 from ledare.layout.devices import passives
+from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -728,6 +729,169 @@ def _resistor(name: str) -> Fixture:
     return Fixture(cell.library(name), block.package, pdk)
 
 
+# The cells of entering_test.py's cases, drawn as it drew them in process
+# until the network's third tests-move MR moved its cases to the crate's
+# (entering_cases_tests.rs): a poly resistor whose body is on vss, a parent
+# of a resistor and a capacitor, a placed finger beside its parent's own
+# diffusion, a placed diode, and complementary protection diodes.
+
+
+@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
+def body_resistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A poly resistor of two strips between a and b, its body on vss."""
+    poly = pdk.resistor_class("poly_high")
+    netlist.add(
+        "R1",
+        poly.resistor(l=units.length_nm(p), multiplier=2),
+        a="a",
+        b="b",
+        body="vss",
+    )
+
+
+@generator(parameters=NoParameters, ports=[inout("n"), inout("t"), ground("vss")])
+def passives_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A resistor whose ends it ties to n, and a capacitor from t to vss,
+    each a block of its own."""
+    netlist.add("X1", body_resistor(units.um(5), pdk), a="n", b="n", vss="vss")
+    netlist.add("X2", capacitor(NoParameters(), pdk), a="t", b="vss")
+
+
+@generator(parameters=NoParameters, ports=[inout("g"), ground("vss")])
+def diode(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An N+ diode 2 by 1 um from vss, the substrate, to g."""
+    netlist.add(
+        "D1",
+        pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(1)),
+        a="vss",
+        c="g",
+    )
+
+
+@generator(
+    parameters=NoParameters,
+    ports=[inout("g"), inout("vdd1"), inout("vdd2"), ground("vss")],
+)
+def protection(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Complementary protection diodes on g of one size, an N+ diode from
+    vss, D1, and a P+ diode to vdd1, D2; and a P+ diode of the same size
+    from g to another well, on vdd2, D3."""
+    for name, part, a, c in (
+        ("D1", "ndiode", "vss", "g"),
+        ("D2", "pdiode", "g", "vdd1"),
+        ("D3", "pdiode", "g", "vdd2"),
+    ):
+        drawn = pdk.diode_class(part).diode(w=units.um(2), l=units.um(1))
+        netlist.add(name, drawn, a=a, c=c)
+
+
+@generator(parameters=NoParameters, ports=[inout("g"), ground("vss")])
+def diode_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """`diode`, a block of its own, on g."""
+    netlist.add("X1", diode(NoParameters(), pdk), g="g", vss="vss")
+
+
+def _finished(name: str, shapes: Sequence[Any]) -> Cell:
+    """A finished cell of `shapes`."""
+    cell = Cell(name)
+    for shape in shapes:
+        cell.add(shape.layer, shape.rect, shape.net)
+    cell.freeze()
+    return cell
+
+
+def _body_resistor(name: str) -> Fixture:
+    """`body_resistor`, 5 um long, as the passives' drawing draws it."""
+    pdk = pdk_lib.load(name)
+    block = body_resistor(units.um(5), pdk)
+    (device,) = block.module.netlist.devices
+    drawing = passives.resistors(Tech(pdk), [("R1", device.pdk_resistor)], ())
+    return Fixture(
+        _finished(block.name, drawing.shapes).library(name), block.package, pdk
+    )
+
+
+def _passives_parent(name: str) -> Fixture:
+    """`passives_parent`, each child as the passives' drawing draws it, the
+    capacitor 40 um to the right."""
+    pdk = pdk_lib.load(name)
+    tech = Tech(pdk)
+    block = passives_parent(NoParameters(), pdk)
+    child_r, child_c = block.blocks["X1"], block.blocks["X2"]
+    (r,) = child_r.module.netlist.devices
+    (c,) = child_c.module.netlist.devices
+    parent = Cell(block.name)
+    resistors = passives.resistors(tech, [("R1", r.pdk_resistor)], ())
+    parent.place("X1", _finished(child_r.name, resistors.shapes))
+    plates = passives.capacitor(tech, "C1", c.pdk_capacitor)
+    parent.place("X2", _finished(child_c.name, plates.shapes)).move(40000, 0)
+    parent.freeze()
+    return Fixture(parent.library(name), block.package, pdk)
+
+
+def _placed_finger(name: str) -> Fixture:
+    """A placed NMOS finger, its cell drawn by hand, in a parent that draws
+    diffusion of the finger's source's net beside its channel's left edge,
+    above the child's own source diffusion and apart from it."""
+    pdk = pdk_lib.load(name)
+    core = pdk.device_class("core")
+    inner = Netlist()
+    inner.add("MA", core.nmos(w=400, l=500), d="y", g="a", s="vss", b="vss")
+    child = inner.build("one", [inout(net) for net in inner.nets])
+    outer = Netlist()
+    outer.add("X1", child, a="a", y="y", vss="vss")
+    block = outer.build("two", [inout(net) for net in outer.nets])
+    drawn = Cell(child.name)
+    drawn.add("diff", Rect(0, 0, 600, 150), "vss")
+    drawn.add("diff", Rect(600, 0, 1100, 400))
+    drawn.add("diff", Rect(1100, 0, 1700, 400), "y")
+    drawn.add("poly", Rect(600, -300, 1100, 700), "a")
+    drawn.freeze()
+    cell = Cell(block.name)
+    cell.add("diff", Rect(0, 250, 600, 400), "vss")
+    cell.place("X1", drawn)
+    cell.freeze()
+    return Fixture(cell.library(name), block.package, pdk)
+
+
+def _diode_parent(name: str) -> Fixture:
+    """`diode_parent`, its diode as the passives' drawing draws it."""
+    pdk = pdk_lib.load(name)
+    block = diode_parent(NoParameters(), pdk)
+    child = block.blocks["X1"]
+    (d,) = child.module.netlist.devices
+    drawing = passives.diode(Tech(pdk), "D1", d.pdk_diode)
+    parent = Cell(block.name)
+    parent.place("X1", _finished(child.name, drawing.shapes))
+    parent.freeze()
+    return Fixture(parent.library(name), block.package, pdk)
+
+
+def _protection(name: str) -> Fixture:
+    """`protection`, each diode as the passives' drawing draws it, left to
+    right, 5 um apart, their lower edges level."""
+    pdk = pdk_lib.load(name)
+    tech = Tech(pdk)
+    block = protection(NoParameters(), pdk)
+    devices = {d.name: d for d in block.module.netlist.devices}
+    cell = Cell(block.name)
+    x = 0
+    for device in ("D1", "D2", "D3"):
+        drawing = passives.diode(tech, device, devices[device].pdk_diode)
+        box = drawing.bbox
+        for shape in drawing.shapes:
+            cell.add(shape.layer, shape.rect.moved(x - box.x0, 0), shape.net)
+        x += box.width + 5000
+    cell.freeze()
+    return Fixture(cell.library(name), block.package, pdk)
+
+
+def _diode(name: str) -> Fixture:
+    """`diode`'s circuit alone, which the crate's test draws no cell of."""
+    pdk = pdk_lib.load(name)
+    return Fixture(None, diode(NoParameters(), pdk).package, pdk)
+
+
 # The cases whose reports the program writes, by their inputs, which
 # check_test.py measures in process too.
 REPORTED: Mapping[str, Made] = {
@@ -771,6 +935,12 @@ CASES: Mapping[str, fixture_files.Case] = {
     "drawn_inverter": _drawn_inverter,
     "plates": _plates,
     "resistor": _resistor,
+    "body_resistor": _body_resistor,
+    "passives_parent": _passives_parent,
+    "placed_finger": _placed_finger,
+    "diode_parent": _diode_parent,
+    "protection": _protection,
+    "diode": _diode,
     **{
         f"oriented_{rotation}{'_mirrored' if mirror else ''}": _oriented(
             rotation, mirror
