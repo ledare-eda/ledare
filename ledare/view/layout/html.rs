@@ -49,12 +49,93 @@ pub fn valid_id(id: &str) -> bool {
     view_common::html::valid_id(id)
 }
 
-/// Declarative Alpine template for the inspector, 4-tab sidebar, and compact
-/// swatch tooltip, mounted once Alpine is ready on the host page.
+/// Declarative Alpine template for the 4-tab sidebar, 2-column inspector, and
+/// compact swatch tooltip, mounted once Alpine is ready on the host page.
+///
+/// `.sidebar` precedes `.inspector` in DOM order (grid areas preserve the
+/// visual layout at both wide and compact widths) so sequential Tab flows from
+/// the toolbar through the sidebar tabs and list before reaching pinned
+/// inspector controls (`net-jump` chips and `Unpin (Esc)`).
 fn chrome_template() -> Markup {
     html! {
         template.chrome {
             div.chrome x-data="$el.ledareLayoutChrome()" {
+                div.sidebar {
+                    div.tabs role="tablist" aria-label="Layout panels"
+                        x-on:keydown="onTabsKey($event)" {
+                        template x-for="tab in tabs" x-bind:key="tab.id" {
+                            button.tab type="button" role="tab"
+                                x-bind:data-tab="tab.id"
+                                x-bind:aria-selected="tabSelected(tab.id)"
+                                x-bind:tabindex="tabTabIndex(tab.id)"
+                                x-bind:class="{ active: activeTab === tab.id, hidden: tab.hidden }"
+                                x-text="tab.label"
+                                x-on:click="setTab(tab.id)" {}
+                        }
+                    }
+                    ul.panel
+                        x-on:keydown="onPanelKey($event)"
+                        x-on:mouseleave="onPanelLeave()"
+                        x-on:scroll="hideTip()" {
+                        template x-for="entry in (activeTab === 'layers' ? layerEntries : [])" x-bind:key="entry.key" {
+                            li x-bind:class="entry.groupHeading ? 'layer-group' : (entry.grouped ? 'layer-member' : '')" {
+                                template x-if="entry.groupHeading" {
+                                    span x-text="entry.label" {}
+                                }
+                                template x-if="!entry.groupHeading" {
+                                    label.layer-row
+                                        x-bind:class="{ empty: entry.layer.empty, hidden: entry.layer.empty || !isLayerVisible(entry.index) }"
+                                        x-bind:title="compact ? null : entry.tipLabel"
+                                        x-on:mousedown="$event.preventDefault()"
+                                        x-on:click="onLayerClick($event, $el)"
+                                        x-on:mouseenter="onLayerEnter($el, entry.index)"
+                                        x-on:mouseleave="onLayerLeave($el, entry.index)" {
+                                        input type="checkbox"
+                                            x-bind:data-layer-index="entry.index"
+                                            x-bind:aria-label="entry.tipLabel"
+                                            x-bind:checked="isLayerVisible(entry.index) && !entry.layer.empty"
+                                            x-bind:disabled="entry.layer.empty"
+                                            x-bind:tabindex="layerTabIndex(entry)"
+                                            x-on:change="onLayerChange($event, $el.parentElement, entry.index)"
+                                            x-on:focus="onLayerFocus($event.target, $el.parentElement, entry.index)"
+                                            x-on:blur="onLayerBlur($el.parentElement, entry.index)";
+                                        span.swatch x-effect="mountSwatch($el, entry.swatchKey, entry.layer)" {}
+                                        span.name x-text="entry.layer.name" {}
+                                        template x-if="entry.layer.empty" {
+                                            span.empty-tag { "empty" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        template x-for="item in (activeTab === 'layers' ? [] : listItems)" x-bind:key="item.key" {
+                            li {
+                                button.row-btn type="button"
+                                    x-bind:data-kind="item.kind"
+                                    x-bind:data-index="item.index"
+                                    x-bind:aria-pressed="itemPressed(item)"
+                                    x-bind:tabindex="itemTabIndex(item)"
+                                    x-bind:class="rowBtnClass(item)"
+                                    x-bind:title="item.title"
+                                    x-on:focus="onItemFocus(item.kind, item.index)"
+                                    x-on:mouseenter="onItemEnter(item.kind, item.index)"
+                                    x-on:mouseleave="onItemLeave(item.kind, item.index)"
+                                    x-on:click="onItemClick(item.kind, item.index)" {
+                                    template x-if="item.dotColor" {
+                                        span.dot x-bind:style="{ background: item.dotColor }" {}
+                                    }
+                                    template x-if="item.badge" {
+                                        span.pill x-text="item.badge" {}
+                                    }
+                                    span.main-lbl x-text="item.mainText" {}
+                                    template x-if="item.subText" {
+                                        span.sub x-text="item.subText" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 div.inspector aria-live="polite" {
                     div.head {
                         span.title x-text="insp.title" {}
@@ -110,73 +191,6 @@ fn chrome_template() -> Markup {
                     }
                     template x-if="insp.why" {
                         div.why x-effect="mountFormatted($el, insp.why)" {}
-                    }
-                }
-                div.sidebar {
-                    div.tabs role="tablist" {
-                        template x-for="tab in tabs" x-bind:key="tab.id" {
-                            button.tab type="button" role="tab"
-                                x-bind:data-tab="tab.id"
-                                x-bind:class="{ active: activeTab === tab.id, hidden: tab.hidden }"
-                                x-text="tab.label"
-                                x-on:click="setTab(tab.id)" {}
-                        }
-                    }
-                    ul.panel
-                        x-on:mouseleave="onPanelLeave()"
-                        x-on:scroll="hideTip()" {
-                        template x-for="entry in (activeTab === 'layers' ? layerEntries : [])" x-bind:key="entry.key" {
-                            li x-bind:class="entry.groupHeading ? 'layer-group' : (entry.grouped ? 'layer-member' : '')" {
-                                template x-if="entry.groupHeading" {
-                                    span x-text="entry.label" {}
-                                }
-                                template x-if="!entry.groupHeading" {
-                                    label.layer-row
-                                        x-bind:class="{ empty: entry.layer.empty, hidden: entry.layer.empty || !isLayerVisible(entry.index) }"
-                                        x-bind:title="compact ? null : entry.tipLabel"
-                                        x-on:mousedown="$event.preventDefault()"
-                                        x-on:click="onLayerClick($event, $el)"
-                                        x-on:mouseenter="onLayerEnter($el, entry.index)"
-                                        x-on:mouseleave="onLayerLeave($el, entry.index)" {
-                                        input type="checkbox"
-                                            x-bind:aria-label="entry.tipLabel"
-                                            x-bind:checked="isLayerVisible(entry.index) && !entry.layer.empty"
-                                            x-bind:disabled="entry.layer.empty"
-                                            x-on:change="onLayerChange($event, $el.parentElement, entry.index)"
-                                            x-on:focus="onLayerFocus($event.target, $el.parentElement, entry.index)"
-                                            x-on:blur="onLayerBlur($el.parentElement, entry.index)";
-                                        span.swatch x-effect="mountSwatch($el, entry.swatchKey, entry.layer)" {}
-                                        span.name x-text="entry.layer.name" {}
-                                        template x-if="entry.layer.empty" {
-                                            span.empty-tag { "empty" }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        template x-for="item in (activeTab === 'layers' ? [] : listItems)" x-bind:key="item.key" {
-                            li {
-                                button.row-btn type="button"
-                                    x-bind:data-kind="item.kind"
-                                    x-bind:data-index="item.index"
-                                    x-bind:class="rowBtnClass(item)"
-                                    x-bind:title="item.title"
-                                    x-on:mouseenter="onItemEnter(item.kind, item.index)"
-                                    x-on:mouseleave="onItemLeave(item.kind, item.index)"
-                                    x-on:click="onItemClick(item.kind, item.index)" {
-                                    template x-if="item.dotColor" {
-                                        span.dot x-bind:style="{ background: item.dotColor }" {}
-                                    }
-                                    template x-if="item.badge" {
-                                        span.pill x-text="item.badge" {}
-                                    }
-                                    span.main-lbl x-text="item.mainText" {}
-                                    template x-if="item.subText" {
-                                        span.sub x-text="item.subText" {}
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
                 div.swatch-tip role="tooltip"
@@ -237,15 +251,21 @@ pub fn fragment(json: &str, id: &str, probe_group: &str, options: &Options) -> S
             (chrome_template())
         }
     };
-    view_common::html::shadow_fragment(
+    // Omit `tabindex` on the shadow host (matching `signoff_view` and
+    // `bench_view`): setting `tabindex="-1"` on a shadow host excludes its
+    // shadow tree from sequential Tab navigation in Chromium. Programmatic
+    // focus for pointer clicks on the canvas targets `.shell` inside the shadow
+    // root (`tabindex="-1"`), which keeps `ownsKeyEvent` scoping intact.
+    view_common::html::shadow_fragment_hosted(
         id,
         "layout-view",
         probe_group,
-        options.height,
+        &format!("display:block;height:{}px", options.height),
+        None,
         CSS,
         shadow_body,
         json,
-        SCRIPT,
+        Some(SCRIPT),
     )
 }
 

@@ -3216,3 +3216,200 @@ test("capped places_in_all item names the first 100 of 1,234 places in the item 
   assertCleanConsole(problems);
   dom.window.close();
 });
+
+test("row strips are entered from their row's disclosure via ArrowRight rather than by Tab, support arrows/Enter/Escape/Left-exit/Up/Down/Tab, and keep legend and item strips non-interactive", async () => {
+  const { dom, problems } = await loadHtml(PAGE_HTML, { motion: "reduce" });
+  const sr = shadowOf(dom);
+  const vRowId = "rule:voltages:gate and channel";
+  const vRow = sr.querySelector(`tr.row[data-row="${vRowId}"]`);
+  const disc = vRow.querySelector("button.disc");
+  const vStrip = vRow.querySelector("td.sharecell .lv-strip");
+  assert.ok(vStrip, "Voltages row has .lv-strip");
+  assert.equal(
+    vStrip.getAttribute("tabindex"),
+    "-1",
+    "row strip is script-focusable only, not its own tab stop",
+  );
+  assert.equal(vStrip.getAttribute("role"), "listbox");
+  assert.equal(
+    vStrip.querySelectorAll("[tabindex]").length,
+    0,
+    "no inner tab stops inside a row strip",
+  );
+  // The table itself keeps a single roving tab stop (one button.disc) and zero
+  // strip tab stops.
+  const tableTabStops = Array.from(
+    sr.querySelectorAll('table.lines [tabindex="0"]'),
+  );
+  assert.equal(tableTabStops.length, 1);
+  assert.ok(tableTabStops[0].matches("button.disc"));
+  assert.equal(
+    sr.querySelectorAll('table.lines .lv-strip[tabindex="0"]').length,
+    0,
+  );
+  assert.equal(
+    disc.getAttribute("aria-description"),
+    "Right arrow enters the strip",
+  );
+
+  // A row without a strip has no aria-description and ignores ArrowRight.
+  const noStripRow = Array.from(sr.querySelectorAll("tr.row")).find(
+    (tr) => !tr.querySelector("td.sharecell .lv-strip"),
+  );
+  assert.ok(noStripRow, "fixture has a row without a strip");
+  const noStripDisc = noStripRow.querySelector("button.disc");
+  assert.equal(noStripDisc.hasAttribute("aria-description"), false);
+
+  // Legend strips and per-item strips inside a row detail carry no tabindex.
+  sr.querySelector('button[data-legend="toggle"]').click();
+  await tick(dom);
+  const legendStrips = Array.from(sr.querySelectorAll(".legend-box .lv-strip"));
+  assert.ok(legendStrips.length > 0, "legend renders example strips");
+  assert.ok(
+    legendStrips.every((s) => !s.hasAttribute("tabindex")),
+    "legend example strips carry no tabindex",
+  );
+  sr.querySelector('button[data-legend="toggle"]').click();
+  await tick(dom);
+
+  const press = async (target, key, extra = {}) => {
+    const ev = new dom.window.KeyboardEvent("keydown", {
+      key,
+      bubbles: true,
+      cancelable: true,
+      ...extra,
+    });
+    target.dispatchEvent(ev);
+    await tick(dom);
+    return ev;
+  };
+  const tipEl = () => sr.querySelector(".signoff > .tip");
+
+  // ArrowRight on a row with no strip does nothing.
+  noStripDisc.focus();
+  await tick(dom);
+  const rightNoStrip = await press(noStripDisc, "ArrowRight");
+  assert.equal(rightNoStrip.defaultPrevented, false);
+  assert.equal(sr.activeElement, noStripDisc);
+
+  // ArrowRight on Voltages's disclosure enters its strip at its first stop and
+  // shows its tip in .tip.
+  disc.focus();
+  await tick(dom);
+  await press(disc, "ArrowRight");
+  assert.equal(sr.activeElement, vStrip);
+  assert.ok(vStrip.getAttribute("aria-activedescendant"));
+  assert.equal(tipEl().style.display, "block");
+  const firstTip = tipEl().textContent;
+  assert.ok(firstTip.length > 0, "entering strip shows active item tip");
+
+  // ArrowLeft at the first stop returns focus to button.disc and hides .tip.
+  await press(vStrip, "ArrowLeft");
+  assert.equal(sr.activeElement, disc);
+  assert.equal(vStrip.getAttribute("aria-activedescendant"), null);
+  assert.equal(tipEl().style.display, "none");
+
+  // Re-enter via ArrowRight and walk through dots and both accepted bound marks
+  // (1.2 and 1.3), updating .tip without moving table row focus.
+  await press(disc, "ArrowRight");
+  assert.equal(sr.activeElement, vStrip);
+  const markTips = [];
+  for (let i = 0; i < 20; i++) {
+    await press(vStrip, "ArrowRight");
+    const activeId = vStrip.getAttribute("aria-activedescendant");
+    const activeEl = activeId ? sr.getElementById(activeId) : null;
+    if (activeEl && activeEl.classList.contains("mark")) {
+      const tipText =
+        tipEl().style.display === "block" ? tipEl().textContent : "";
+      if (!markTips.includes(tipText)) markTips.push(tipText);
+      // Enter and Space on a mark do nothing and do NOT open the row.
+      await press(vStrip, "Enter");
+      await press(vStrip, " ");
+      assert.equal(
+        vRow.classList.contains("open"),
+        false,
+        "Enter/Space on a mark must not open the row",
+      );
+    }
+  }
+  assert.deepEqual(
+    markTips,
+    ["M2: V_GS: at most 1.2", "M1: V_GB: at most 1.3"],
+    "ArrowRight reaches both accepted bound marks and shows each tip via .tip",
+  );
+  assert.equal(
+    sr.activeElement,
+    vStrip,
+    "arrows and mark activation keep focus on the strip",
+  );
+
+  // Home moves back to the first dot, step right once, and Enter picks it,
+  // opening the row and its item readout box, hiding the tip, and keeping focus
+  // on the strip.
+  await press(vStrip, "Home");
+  await press(vStrip, "ArrowRight");
+  const pickedTip = tipEl().textContent;
+  assert.equal(tipEl().style.display, "block");
+  await press(vStrip, "Enter");
+  assert.equal(vRow.classList.contains("open"), true, "Enter on dot opens row");
+  assert.equal(
+    sr.activeElement,
+    vStrip,
+    "keyboard pick keeps focus on the strip so arrows continue naturally",
+  );
+  assert.equal(
+    tipEl().style.display,
+    "none",
+    "tip hides after Enter opens the detail box",
+  );
+  const detail = openDetail(sr);
+  assert.ok(detail.querySelector(".item-readout"), "item readout box opened");
+  const perItemStrips = Array.from(
+    detail.querySelectorAll("td.it-strip .lv-strip"),
+  );
+  assert.ok(perItemStrips.length > 0);
+  assert.ok(
+    perItemStrips.every((s) => !s.hasAttribute("tabindex")),
+    "per-item strips inside an open row carry no tabindex",
+  );
+
+  // Escape from inside the strip returns focus to button.disc (row stays open),
+  // and re-entering with ArrowRight lands on the picked dot.
+  await press(vStrip, "Escape");
+  assert.equal(vStrip.getAttribute("aria-activedescendant"), null);
+  assert.equal(sr.activeElement, disc);
+  assert.equal(vRow.classList.contains("open"), true);
+  await press(disc, "ArrowRight");
+  assert.equal(sr.activeElement, vStrip);
+  assert.equal(tipEl().textContent, pickedTip);
+
+  // Escape back to disc, then second Escape on disc closes the open row.
+  await press(vStrip, "Escape");
+  assert.equal(sr.activeElement, disc);
+  await press(disc, "Escape");
+  assert.equal(vRow.classList.contains("open"), false);
+  assert.equal(sr.activeElement, disc);
+
+  // Tab / Shift+Tab from inside the strip move focus to button.disc without
+  // preventing default so browser Tab order advances from the row's disclosure.
+  await press(disc, "ArrowRight");
+  assert.equal(sr.activeElement, vStrip);
+  const tabEv = await press(vStrip, "Tab", { shiftKey: true });
+  assert.equal(tabEv.defaultPrevented, false);
+  assert.equal(sr.activeElement, disc);
+  assert.equal(tipEl().style.display, "none");
+
+  // ArrowDown / ArrowUp from inside the strip move to the next / previous row's
+  // disclosure and hide the tip.
+  await press(disc, "ArrowRight");
+  assert.equal(sr.activeElement, vStrip);
+  await press(vStrip, "ArrowDown");
+  assert.ok(sr.activeElement && sr.activeElement.matches("button.disc"));
+  assert.notEqual(sr.activeElement, disc);
+  assert.equal(tipEl().style.display, "none");
+  await press(sr.activeElement, "ArrowUp");
+  assert.equal(sr.activeElement, disc);
+
+  assertCleanConsole(problems);
+  dom.window.close();
+});

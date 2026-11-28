@@ -8,11 +8,18 @@
 
 /* A strip's inks: the text's (`--lv-strip-fg`), a quieter one
  * (`--lv-strip-ink-2`), the series' (`--lv-strip-hue`), a failure's
- * (`--lv-strip-bad`) and an extra mark's (`--lv-strip-mark`), each
- * overridable on `.lv-strip` or any ancestor, falling back to the views'
- * shared `--lv-*` tokens and the host page's theme variables. */
+ * (`--lv-strip-bad`), an extra mark's (`--lv-strip-mark`), the surface
+ * behind the strip (`--lv-strip-bg`) and the keyboard focus ring's
+ * (`--lv-strip-ring`), each overridable on `.lv-strip` or any ancestor,
+ * falling back to the views' shared `--lv-*` tokens and the host page's
+ * theme variables. */
 .lv-strip {
   --_fg: var(--lv-strip-fg, var(--lv-fg, var(--foreground, currentColor)));
+  --_bg: var(--lv-strip-bg, var(--lv-bg, var(--background, Canvas)));
+  --_ring: var(
+    --lv-strip-ring,
+    var(--lv-ring, var(--ring, light-dark(#2563eb, #60a5fa)))
+  );
   --_ink-2: var(
     --lv-strip-ink-2,
     var(
@@ -31,6 +38,21 @@
   );
   position: relative;
   height: 22px;
+}
+
+.lv-strip:focus {
+  outline: none;
+}
+
+.lv-strip:focus-visible {
+  outline: 2px solid var(--_ring);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+.lv-strip.kbd-active:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--_ring) 55%, transparent);
+  outline-offset: 1px;
 }
 
 .lv-strip,
@@ -91,6 +113,25 @@
 .lv-strip .mark:hover + .mark-pin .stem {
   stroke-opacity: 1;
   stroke-width: 1.35;
+}
+
+.lv-strip .mark.kbd + .mark-pin {
+  z-index: 3;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--_bg) 78%, transparent);
+  box-shadow:
+    0 0 0 1px var(--_bg),
+    0 0 0 3px var(--_ring);
+}
+
+.lv-strip .mark.kbd + .mark-pin .stem {
+  stroke: var(--_ring);
+  stroke-opacity: 1;
+  stroke-width: 1.6;
+}
+
+.lv-strip .mark.kbd + .mark-pin .head {
+  fill: var(--_ring);
 }
 
 .lv-strip .rng {
@@ -157,6 +198,28 @@
   outline: 2px solid var(--_fg);
   outline-offset: 2px;
   z-index: 2;
+}
+
+.lv-strip .dot.kbd {
+  opacity: 1;
+  z-index: 3;
+  box-shadow:
+    0 0 0 1.5px var(--_bg),
+    0 0 0 3.5px var(--_ring);
+}
+
+.lv-strip .dot.typ1.kbd {
+  box-shadow:
+    0 0 0 2.5px var(--_bg),
+    0 0 0 4.5px var(--_ring);
+}
+
+.lv-strip .dot.pick.kbd {
+  outline: 1.5px solid var(--_fg);
+  outline-offset: 0.5px;
+  box-shadow:
+    0 0 0 3px var(--_bg),
+    0 0 0 5px var(--_ring);
 }
 
 .lv-strip .bbreak {
@@ -236,6 +299,16 @@
 .lv-strip .dot.beyond:hover {
   opacity: 1;
   transform: scale(1.15);
+}
+
+.lv-strip .dot.beyond.kbd {
+  opacity: 1;
+  z-index: 3;
+  outline: none;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px var(--_bg),
+    0 0 0 2.5px var(--_ring);
 }
 
 .lv-strip .bcount {

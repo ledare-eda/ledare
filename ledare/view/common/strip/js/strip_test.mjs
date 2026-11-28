@@ -8,9 +8,12 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 
 import {
+  EXIT_EVENT,
   HOST,
   PICK_EVENT,
+  TIP_EVENT,
   descriptionOf,
+  hasStops,
   isPickClick,
   isStrip,
   pickOf,
@@ -1424,4 +1427,579 @@ test("a strip with no marks produces the exact same DOM as before", () => {
       dots: [{ id: 0, value: 0.5 }],
     }).outerHTML,
   );
+});
+
+test("keyboard mode adds one tab stop only when something is reachable, and off gives the exact old DOM", () => {
+  const baseDesc = {
+    mode: "scale",
+    tip: "overall strip tip",
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [{ at: 1.2, tip: "accepted: 1.2" }],
+    dots: [{ id: 0, value: 0.5, tip: "M1: 0.5" }],
+  };
+  const expectedOldDom =
+    '<div class="lv-strip" data-tip="overall strip tip">' +
+    '<div class="zone" style="left:calc(26px + (100% - 52px) * 0.66667);right:0"></div>' +
+    '<div class="lim" style="left:calc(26px + (100% - 52px) * 0.66667)"></div>' +
+    '<div class="mark" style="left:max(0px, 22px + (100% - 52px) * 0.8);right:max(0px, 22px + (100% - 52px) * 0.2)" data-tip="accepted: 1.2"></div>' +
+    '<svg class="mark-pin" style="left:calc(26px + (100% - 52px) * 0.8)" viewBox="0 0 7 22" aria-hidden="true">' +
+    '<line class="stem" x1="3.5" y1="2.2" x2="3.5" y2="22"></line>' +
+    '<polygon class="head" points="2.1,0 4.9,0 3.5,3.4"></polygon>' +
+    "</svg>" +
+    '<div class="dot pickable" style="left:calc(26px + (100% - 52px) * 0.33333)" data-tip="M1: 0.5"></div>' +
+    "</div>";
+  const off = strip(baseDesc);
+  const explicitOff = strip({ ...baseDesc, keyboard: false });
+  assert.equal(off.outerHTML, expectedOldDom);
+  assert.equal(explicitOff.outerHTML, expectedOldDom);
+  assert.equal(off.hasAttribute("tabindex"), false);
+  assert.equal(off.hasAttribute("role"), false);
+  assert.equal(off.hasAttribute("aria-label"), false);
+
+  // With keyboard: true, nothing pickable and no tipped mark -> NOT a tab stop.
+  const unreachable = strip({
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [{ at: 1.2, tip: null }],
+    dots: [{ id: null, value: 0.5, tip: null }],
+    keyboard: true,
+    label: "Empty",
+  });
+  assert.equal(unreachable.hasAttribute("tabindex"), false);
+  assert.equal(unreachable.hasAttribute("role"), false);
+  assert.equal(unreachable.hasAttribute("aria-label"), false);
+
+  // A strip with only a tipped mark IS reachable (one tab stop).
+  const markOnly = strip({
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [{ at: 1.2, tip: "accepted: 1.2" }],
+    dots: [],
+    keyboard: true,
+    label: "Bounds",
+  });
+  assert.equal(markOnly.getAttribute("tabindex"), "0");
+  assert.equal(markOnly.getAttribute("role"), "listbox");
+  assert.equal(markOnly.getAttribute("aria-orientation"), "horizontal");
+  assert.equal(markOnly.getAttribute("aria-label"), "Bounds strip (1 mark)");
+  const markOpt = markOnly.querySelector('[role="option"]');
+  assert.ok(markOpt && markOpt.classList.contains("mark"));
+  assert.equal(markOpt.getAttribute("aria-label"), "accepted: 1.2");
+  assert.equal(markOpt.getAttribute("aria-posinset"), "1");
+  assert.equal(markOpt.getAttribute("aria-setsize"), "1");
+  assert.equal(markOpt.getAttribute("aria-disabled"), "true");
+
+  // A strip with dots and a tipped mark exposes listbox/option ARIA, sets
+  // aria-posinset / aria-setsize from stop order (not DOM stacking order),
+  // and uses desc.tip as aria-description.
+  const on = strip({ ...baseDesc, keyboard: true, label: "Voltages" });
+  assert.equal(on.getAttribute("tabindex"), "0");
+  assert.equal(on.getAttribute("role"), "listbox");
+  assert.equal(on.getAttribute("aria-orientation"), "horizontal");
+  assert.equal(on.getAttribute("aria-label"), "Voltages strip (1 dot, 1 mark)");
+  assert.equal(on.getAttribute("aria-description"), "overall strip tip");
+  assert.equal(
+    on.querySelectorAll("[tabindex]").length,
+    0,
+    "no inner tab stops",
+  );
+  const opts = [...on.querySelectorAll('[role="option"]')];
+  assert.equal(opts.length, 2);
+  // In DOM order the mark precedes the dot, while on the scale the dot (0.5)
+  // is stop 1 and the mark (1.2) is stop 2.
+  assert.ok(opts[0].classList.contains("mark"));
+  assert.equal(opts[0].getAttribute("aria-posinset"), "2");
+  assert.equal(opts[0].getAttribute("aria-setsize"), "2");
+  assert.ok(opts[1].classList.contains("dot"));
+  assert.equal(opts[1].getAttribute("aria-posinset"), "1");
+  assert.equal(opts[1].getAttribute("aria-setsize"), "2");
+  // Decorative children carry aria-hidden="true".
+  assert.equal(on.querySelector(".zone").getAttribute("aria-hidden"), "true");
+  assert.equal(on.querySelector(".lim").getAttribute("aria-hidden"), "true");
+});
+
+test("keyboard arrows walk dots and tipped marks in scale order, tie-break equal positions in array order, handle beyond-scale and close marks, and emit TIP_EVENT", () => {
+  const host = strip({
+    domain: [0, 10],
+    limits: { high: 8 },
+    marks: [
+      { at: 8.5, tip: "mark A" },
+      { at: 8.51, tip: "mark B" },
+      { at: 9.0, tip: null },
+      { at: 5.0, tip: "mark at tie" },
+    ],
+    dots: [
+      { id: "hi-inf", beyond: "high", tip: "beyond +inf" },
+      { id: "hi-12", value: 12, tip: "beyond 12" },
+      { id: "tie-first", value: 5.0, tip: "dot 5 first" },
+      { id: "lo-neg", value: -2, tip: "beyond -2" },
+      { id: "lo-inf", beyond: "low", tip: "beyond -inf" },
+      { id: "tie-second", value: 5.0, tip: "dot 5 second" },
+      { id: null, value: 3.0, tip: "tipped unpickable" },
+      { id: null, value: 4.0, tip: null },
+    ],
+    keyboard: true,
+    label: "Mixed",
+  });
+  document.body.append(host);
+  const tips = [];
+  const pickDetails = [];
+  let rowKeySeen = 0;
+  const parent = document.createElement("div");
+  parent.append(host);
+  document.body.append(parent);
+  parent.addEventListener(TIP_EVENT, (e) => tips.push(e.detail));
+  parent.addEventListener(PICK_EVENT, (e) => pickDetails.push(e.detail));
+  parent.addEventListener("keydown", () => {
+    rowKeySeen++;
+  });
+
+  const press = (key) => {
+    const ev = new dom.window.KeyboardEvent("keydown", {
+      key,
+      bubbles: true,
+      cancelable: true,
+    });
+    host.dispatchEvent(ev);
+    return ev;
+  };
+  const activeOption = () => {
+    const id = host.getAttribute("aria-activedescendant");
+    return id ? host.querySelector(`#${id}`) : null;
+  };
+
+  // Focus enters leftmost stop: explicit beyond-low (-Infinity).
+  host.focus();
+  const visited = [];
+  const record = () => {
+    const opt = activeOption();
+    visited.push({
+      label: opt.getAttribute("aria-label"),
+      pos: opt.getAttribute("aria-posinset"),
+      size: opt.getAttribute("aria-setsize"),
+    });
+  };
+  record();
+  for (let i = 0; i < 12; i++) {
+    press("ArrowRight");
+    const opt = activeOption();
+    if (visited[visited.length - 1].label !== opt.getAttribute("aria-label")) {
+      record();
+    }
+  }
+  const expectedOrder = [
+    "beyond -inf",
+    "beyond -2",
+    "tipped unpickable",
+    "dot 5 first",
+    "dot 5 second",
+    "mark at tie",
+    "mark A",
+    "mark B",
+    "beyond 12",
+    "beyond +inf",
+  ];
+  assert.deepEqual(
+    visited,
+    expectedOrder.map((label, idx) => ({
+      label,
+      pos: String(idx + 1),
+      size: String(expectedOrder.length),
+    })),
+  );
+  assert.equal(rowKeySeen, 0, "arrow keys do not bubble to parent");
+
+  // Home and End jump to the two ends; ArrowLeft moves backwards.
+  press("Home");
+  assert.equal(activeOption().getAttribute("aria-label"), "beyond -inf");
+  press("End");
+  assert.equal(activeOption().getAttribute("aria-label"), "beyond +inf");
+  press("ArrowLeft");
+  assert.equal(activeOption().getAttribute("aria-label"), "beyond 12");
+
+  // Enter and Space on a pickable dot dispatch PICK_EVENT with the exact same
+  // whole detail object as a pointer click (no extra fields).
+  const hi12El = activeOption();
+  hi12El.click();
+  const clickDetail = pickDetails.pop();
+  press("Enter");
+  const enterDetail = pickDetails.pop();
+  press(" ");
+  const spaceDetail = pickDetails.pop();
+  assert.deepEqual(clickDetail, { id: "hi-12" });
+  assert.deepEqual(enterDetail, clickDetail);
+  assert.deepEqual(spaceDetail, clickDetail);
+  assert.deepEqual(Object.keys(enterDetail), Object.keys(clickDetail));
+  assert.deepEqual(Object.keys(spaceDetail), Object.keys(clickDetail));
+
+  // Move to a mark (mark B): Enter and Space do nothing and still stop
+  // propagation.
+  press("ArrowLeft");
+  assert.equal(activeOption().getAttribute("aria-label"), "mark B");
+  assert.ok(activeOption().classList.contains("mark"));
+  assert.ok(activeOption().classList.contains("kbd"));
+  const enterOnMark = press("Enter");
+  const spaceOnMark = press(" ");
+  assert.equal(enterOnMark.defaultPrevented, true);
+  assert.equal(spaceOnMark.defaultPrevented, true);
+  assert.deepEqual(pickDetails, [], "Enter/Space on mark pick nothing");
+
+  // Move to unpickable tipped dot: Enter does nothing.
+  press("Home");
+  press("ArrowRight");
+  press("ArrowRight");
+  assert.equal(activeOption().getAttribute("aria-label"), "tipped unpickable");
+  press("Enter");
+  assert.deepEqual(pickDetails, [], "unpickable dot emits no pick");
+
+  // First Escape exits inner state, clears tip and aria-activedescendant,
+  // keeps focus on host, and stops propagation.
+  const tipCountBeforeEsc = tips.length;
+  const esc1 = press("Escape");
+  assert.equal(esc1.defaultPrevented, true);
+  assert.equal(host.getAttribute("aria-activedescendant"), null);
+  assert.equal(host.classList.contains("kbd-active"), false);
+  assert.equal(document.activeElement, host);
+  assert.equal(tips.length, tipCountBeforeEsc + 1);
+  assert.equal(tips[tips.length - 1].text, null);
+  assert.equal(rowKeySeen, 0, "first Escape consumed by strip");
+
+  // Enter while exited does nothing (and still does not bubble).
+  press("Enter");
+  assert.deepEqual(pickDetails, []);
+
+  // Second Escape bubbles to parent so an enclosing view can close a row.
+  const esc2 = press("Escape");
+  assert.equal(esc2.defaultPrevented, false);
+  assert.equal(rowKeySeen, 1, "second Escape bubbles out of strip");
+
+  // With nothing picked, ArrowRight re-enters at the first stop.
+  press("ArrowRight");
+  assert.equal(activeOption().getAttribute("aria-label"), "beyond -inf");
+
+  // With a dot picked, setPick syncs aria-selected, AND both re-entering
+  // after Escape (ArrowRight / ArrowLeft) and re-focusing start on the
+  // picked dot.
+  setPick(host, "hi-12");
+  const pickedOpts = [...host.querySelectorAll('[aria-selected="true"]')];
+  assert.equal(pickedOpts.length, 1);
+  assert.equal(pickedOpts[0].getAttribute("aria-label"), "beyond 12");
+
+  press("Escape");
+  assert.equal(host.getAttribute("aria-activedescendant"), null);
+  press("ArrowRight");
+  assert.equal(
+    activeOption().getAttribute("aria-label"),
+    "beyond 12",
+    "ArrowRight after Escape re-enters at the picked dot",
+  );
+  press("Escape");
+  press("ArrowLeft");
+  assert.equal(
+    activeOption().getAttribute("aria-label"),
+    "beyond 12",
+    "ArrowLeft after Escape re-enters at the picked dot",
+  );
+
+  // Blur clears inner state and hides the tip; focusing again starts on the
+  // currently picked dot.
+  host.blur();
+  assert.equal(host.getAttribute("aria-activedescendant"), null);
+  assert.equal(tips[tips.length - 1].text, null);
+  host.focus();
+  assert.equal(activeOption().getAttribute("aria-label"), "beyond 12");
+  assert.equal(tips[tips.length - 1].text, "beyond 12");
+
+  // Primary mousedown does NOT preventDefault (so pointer focus flows to the
+  // enclosing container just as without keyboard mode), clears keyboard active
+  // state, drops tabindex during mousedown, and restores it on mouseup.
+  const md = new dom.window.MouseEvent("mousedown", {
+    button: 0,
+    bubbles: true,
+    cancelable: true,
+  });
+  host.dispatchEvent(md);
+  assert.equal(md.defaultPrevented, false);
+  assert.equal(host.hasAttribute("tabindex"), false);
+  assert.equal(host.getAttribute("aria-activedescendant"), null);
+  dom.window.dispatchEvent(
+    new dom.window.MouseEvent("mouseup", { button: 0, bubbles: true }),
+  );
+  assert.equal(host.getAttribute("tabindex"), "0");
+
+  // A right or a middle press too: neither gives the strip the focus, as a
+  // strip that a script may focus could otherwise take it from the pointer.
+  for (const button of [1, 2]) {
+    host.dispatchEvent(
+      new dom.window.MouseEvent("mousedown", {
+        button,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    assert.equal(host.hasAttribute("tabindex"), false, `button ${button}`);
+    assert.equal(host.getAttribute("aria-activedescendant"), null);
+    dom.window.dispatchEvent(
+      new dom.window.MouseEvent("mouseup", { button, bubbles: true }),
+    );
+    assert.equal(host.getAttribute("tabindex"), "0", `button ${button}`);
+  }
+
+  parent.remove();
+});
+
+test("keyboard navigation scrolls an off-screen strip back into view and hides the tip if the anchor stays out of view", () => {
+  const host = strip({
+    domain: [0, 10],
+    dots: [
+      { id: 0, value: 2, tip: "dot zero" },
+      { id: 1, value: 8, tip: "dot one" },
+    ],
+    keyboard: true,
+    label: "Scroll",
+  });
+  document.body.append(host);
+  const tips = [];
+  host.addEventListener(TIP_EVENT, (e) => tips.push(e.detail));
+
+  let offscreen = true;
+  let scrollCalls = [];
+  host.getBoundingClientRect = () =>
+    offscreen
+      ? {
+          left: 10,
+          top: -300,
+          right: 200,
+          bottom: -278,
+          width: 190,
+          height: 22,
+        }
+      : { left: 10, top: 240, right: 200, bottom: 262, width: 190, height: 22 };
+  for (const dot of host.querySelectorAll(".dot")) {
+    dot.getBoundingClientRect = () =>
+      offscreen
+        ? { left: 50, top: -290, right: 58, bottom: -282, width: 8, height: 8 }
+        : { left: 50, top: 250, right: 58, bottom: 258, width: 8, height: 8 };
+  }
+  host.scrollIntoView = (opts) => {
+    scrollCalls.push(opts);
+    offscreen = false;
+  };
+
+  // Focus while scrolled above viewport -> scrolls host into view, then emits
+  // the in-viewport tip coordinates.
+  host.focus();
+  assert.equal(scrollCalls.length, 1);
+  assert.deepEqual(scrollCalls[0], { block: "center", inline: "nearest" });
+  assert.equal(tips[tips.length - 1].text, "dot zero");
+  assert.equal(tips[tips.length - 1].y, 254);
+
+  // Already in view -> next arrow does not call scrollIntoView again.
+  host.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+    }),
+  );
+  assert.equal(scrollCalls.length, 1);
+  assert.equal(tips[tips.length - 1].text, "dot one");
+
+  // If the strip cannot be scrolled into view (anchor stays completely outside
+  // the viewport), emit a null tip instead of clamping at the viewport edge.
+  offscreen = true;
+  host.scrollIntoView = () => {};
+  host.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "ArrowLeft",
+      bubbles: true,
+    }),
+  );
+  assert.equal(tips[tips.length - 1].text, null);
+
+  host.remove();
+});
+
+test("keyboard mode works in even mode and updates cleanly when update() toggles keyboard or dots", () => {
+  const host = strip({
+    mode: "even",
+    dots: [{ id: 0, tip: "first" }, null, { id: 2, tip: "third" }],
+    keyboard: true,
+    label: "Settled",
+  });
+  document.body.append(host);
+  const picks = [];
+  host.addEventListener(PICK_EVENT, (e) => picks.push(e.detail.id));
+
+  host.focus();
+  assert.equal(
+    host
+      .querySelector(`#${host.getAttribute("aria-activedescendant")}`)
+      .getAttribute("aria-label"),
+    "first",
+  );
+  host.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+    }),
+  );
+  host.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  assert.deepEqual(picks, [2]);
+
+  // Turning keyboard off via update() removes tabindex and all ARIA attributes.
+  update(host, {
+    mode: "even",
+    dots: [{ id: 0, tip: "first" }],
+    keyboard: false,
+  });
+  assert.equal(hasStops(host), false);
+  assert.equal(host.hasAttribute("tabindex"), false);
+  assert.equal(host.hasAttribute("role"), false);
+  assert.equal(host.hasAttribute("aria-activedescendant"), false);
+  assert.equal(host.querySelector('[role="option"]'), null);
+  host.remove();
+});
+
+test("tabStop: false makes the strip script-focusable only, hasStops reports reachability, EXIT_EVENT fires on Left-at-start and Escape, and Up/Down bubble", () => {
+  const nonStrip = document.createElement("div");
+  assert.equal(hasStops(nonStrip), false);
+
+  const off = strip({
+    domain: [0, 10],
+    dots: [{ id: 0, value: 2, tip: "a" }],
+    tabStop: false,
+  });
+  assert.equal(hasStops(off), false);
+  assert.equal(off.hasAttribute("tabindex"), false);
+
+  const emptyKbd = strip({
+    domain: [0, 10],
+    dots: [{ id: null, value: 2, tip: null }],
+    keyboard: true,
+    tabStop: false,
+  });
+  assert.equal(hasStops(emptyKbd), false);
+  assert.equal(emptyKbd.hasAttribute("tabindex"), false);
+
+  const parent = document.createElement("div");
+  const disc = document.createElement("button");
+  disc.type = "button";
+  const host = strip({
+    domain: [0, 10],
+    dots: [
+      { id: 0, value: 2, tip: "first" },
+      { id: 1, value: 8, tip: "second" },
+    ],
+    keyboard: true,
+    tabStop: false,
+    label: "Embedded",
+  });
+  parent.append(disc, host);
+  document.body.append(parent);
+
+  assert.equal(hasStops(host), true);
+  assert.equal(host.getAttribute("tabindex"), "-1");
+  assert.equal(host.getAttribute("role"), "listbox");
+
+  // Primary mousedown drops tabindex and restores "-1" (not "0") on mouseup.
+  host.dispatchEvent(
+    new dom.window.MouseEvent("mousedown", { button: 0, bubbles: true }),
+  );
+  assert.equal(host.hasAttribute("tabindex"), false);
+  dom.window.dispatchEvent(
+    new dom.window.MouseEvent("mouseup", { button: 0, bubbles: true }),
+  );
+  assert.equal(host.getAttribute("tabindex"), "-1");
+
+  const exits = [];
+  const bubbledKeys = [];
+  const tips = [];
+  parent.addEventListener(TIP_EVENT, (e) => tips.push(e.detail));
+  parent.addEventListener("keydown", (e) => bubbledKeys.push(e.key));
+  const onExit = (e) => {
+    exits.push({
+      reason: e.detail.reason,
+      cancelable: e.cancelable,
+      bubbles: e.bubbles,
+      composed: e.composed,
+    });
+  };
+  parent.addEventListener(EXIT_EVENT, onExit);
+
+  const press = (key) =>
+    host.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+  // Without an exit handler moving focus, ArrowLeft at stop 0 dispatches
+  // EXIT_EVENT({ reason: "left" }) and keeps stop 0 active on host.
+  host.focus();
+  assert.equal(
+    host
+      .querySelector(`#${host.getAttribute("aria-activedescendant")}`)
+      .getAttribute("aria-label"),
+    "first",
+  );
+  press("ArrowLeft");
+  assert.deepEqual(exits, [
+    { reason: "left", cancelable: true, bubbles: true, composed: true },
+  ]);
+  assert.equal(document.activeElement, host);
+  assert.equal(
+    host
+      .querySelector(`#${host.getAttribute("aria-activedescendant")}`)
+      .getAttribute("aria-label"),
+    "first",
+  );
+
+  // ArrowUp and ArrowDown are not intercepted and bubble to parent.
+  press("ArrowDown");
+  press("ArrowUp");
+  assert.deepEqual(bubbledKeys, ["ArrowDown", "ArrowUp"]);
+
+  // Escape dispatches EXIT_EVENT({ reason: "escape" }) after clearing active
+  // state and tip.
+  press("ArrowRight");
+  assert.equal(
+    host
+      .querySelector(`#${host.getAttribute("aria-activedescendant")}`)
+      .getAttribute("aria-label"),
+    "second",
+  );
+  press("Escape");
+  assert.equal(exits.length, 2);
+  assert.equal(exits[1].reason, "escape");
+  assert.equal(host.getAttribute("aria-activedescendant"), null);
+  assert.equal(tips[tips.length - 1].text, null);
+
+  // With an enclosing view handling EXIT_EVENT by focusing `disc`, both
+  // ArrowLeft at stop 0 and Escape move focus back to `disc` and hide the tip.
+  parent.addEventListener(EXIT_EVENT, (e) => {
+    e.preventDefault();
+    disc.focus();
+  });
+  host.blur();
+  host.focus();
+  assert.equal(tips[tips.length - 1].text, "first");
+  press("ArrowLeft");
+  assert.equal(document.activeElement, disc);
+  assert.equal(host.getAttribute("aria-activedescendant"), null);
+  assert.equal(tips[tips.length - 1].text, null);
+
+  host.focus();
+  press("ArrowRight");
+  assert.equal(tips[tips.length - 1].text, "second");
+  press("Escape");
+  assert.equal(document.activeElement, disc);
+  assert.equal(host.getAttribute("aria-activedescendant"), null);
+  assert.equal(tips[tips.length - 1].text, null);
+
+  parent.remove();
 });

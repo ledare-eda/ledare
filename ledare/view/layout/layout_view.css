@@ -25,6 +25,39 @@
   display: none;
 }
 
+/* `.shell` carries `tabindex="-1"` for pointer focus scoping (while the shadow
+ * host omits `tabindex` so Tab reaches into the shadow tree); suppress any
+ * focus ring on the non-interactive shell itself. */
+.shell:focus,
+.shell:focus-visible {
+  outline: none;
+}
+
+/* Keyboard focus rings for toolbar buttons, tabs, list rows, inspector actions,
+ * and a zoomed stage scroller; all gated on `:focus-visible` so pixels at rest
+ * are unchanged. */
+.bar > .seg > button:focus-visible,
+.sidebar > .tabs > button:focus-visible {
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
+  outline-offset: -2px;
+}
+
+.bar > .seg > button.active:focus-visible,
+.sidebar > .tabs > button.active:focus-visible {
+  outline: 2px solid var(--primary-foreground, #fff);
+  outline-offset: -3px;
+}
+
+.sidebar .row-btn:focus-visible {
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
+  outline-offset: -2px;
+}
+
+.inspector .net-jump:focus-visible {
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
+  outline-offset: 1px;
+}
+
 /* Body grid: without Alpine chrome mounted, the canvas stage spans the full
  * width; once Alpine mounts `.chrome` (`display: contents`), the wide grid
  * places stage + legend + inspector on the left and the 4-tab sidebar on the
@@ -160,6 +193,15 @@
   cursor: grab;
 }
 
+.body > .frame > .scroller:focus {
+  outline: none;
+}
+
+.body > .frame:has(> .scroller:focus-visible) {
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
+  outline-offset: -2px;
+}
+
 .body > .frame > .scroller > .spacer {
   pointer-events: none;
 }
@@ -256,6 +298,11 @@
   padding: 1px 6px;
   font-size: 10.5px;
   cursor: pointer;
+}
+
+.inspector > .head > .unpin:focus-visible {
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
+  outline-offset: 1px;
 }
 
 .inspector > .cols {
@@ -503,7 +550,7 @@
 }
 
 .sidebar > .panel .layer-row:has(:focus-visible) {
-  outline: 2px solid var(--ring, #60a5fa);
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
   outline-offset: -2px;
 }
 
@@ -517,7 +564,7 @@
 }
 
 .sidebar > .panel .layer-row input:focus-visible + .swatch {
-  outline: 2px solid var(--ring, #60a5fa);
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
   outline-offset: 1px;
 }
 

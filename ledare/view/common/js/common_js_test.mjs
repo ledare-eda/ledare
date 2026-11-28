@@ -72,6 +72,20 @@ test("isEditableKeyTarget checks composedPath first for shadow-DOM inputs", () =
     }),
     true,
   );
+  assert.equal(
+    isEditableKeyTarget({
+      target: { tagName: "INPUT", type: "checkbox" },
+      composedPath: () => [{ tagName: "INPUT", type: "checkbox" }],
+    }),
+    false,
+  );
+  assert.equal(
+    isEditableKeyTarget({
+      target: { tagName: "INPUT", type: "text" },
+      composedPath: () => [{ tagName: "INPUT", type: "text" }],
+    }),
+    true,
+  );
 });
 
 test("addListener and clearListeners unregister every listener in LIFO order", () => {

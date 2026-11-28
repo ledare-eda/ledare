@@ -325,9 +325,34 @@ export function syncControls(view) {
   const maxS = maxScaleFor(view);
   const atFit = view.fitted || view.scale <= view.fitScale * 1.001;
   const atMax = view.scale >= maxS / 1.001;
+  const active = view.sr ? view.sr.activeElement : null;
+  const focusedZoom =
+    active &&
+    (active === view.zoomOut ||
+      active === view.fitBtn ||
+      active === view.zoomIn)
+      ? active
+      : null;
   if (view.zoomOut) view.zoomOut.disabled = atFit;
   if (view.fitBtn) view.fitBtn.disabled = atFit;
   if (view.zoomIn) view.zoomIn.disabled = atMax;
+  // When Fit (`0`) or a zoom button disables the control that currently holds
+  // focus, move focus to an enabled sibling (or `.shell`) instead of dropping
+  // it to `document.body`.
+  if (focusedZoom && focusedZoom.disabled) {
+    const fallback =
+      (view.zoomIn && !view.zoomIn.disabled && view.zoomIn) ||
+      (view.zoomOut && !view.zoomOut.disabled && view.zoomOut) ||
+      (view.fitBtn && !view.fitBtn.disabled && view.fitBtn) ||
+      view.shell;
+    if (fallback && typeof fallback.focus === "function") {
+      try {
+        fallback.focus({ preventScroll: true });
+      } catch {
+        fallback.focus();
+      }
+    }
+  }
   if (view.legend) {
     // Preserve legend layout height across mode switches so toggling
     // Proportional <-> Mask never resizes the canvas or shifts the diagram.

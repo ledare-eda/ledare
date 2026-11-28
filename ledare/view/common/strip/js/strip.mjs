@@ -87,6 +87,18 @@
 //       to: number,
 //       tip: string | null,
 //     } | null,
+//     keyboard: boolean,      // optional (default false): when true and at
+//                             // least one dot or mark is reachable, enables
+//                             // listbox/option ARIA and inner keyboard
+//                             // navigation over the strip's reachable items
+//     tabStop: boolean,       // optional (default true when `keyboard` is
+//                             // true; ignored when `!keyboard`): when true,
+//                             // the host takes `tabindex="0"` (its own tab
+//                             // stop); when false, it takes `tabindex="-1"`
+//                             // so an enclosing view (such as a roving-row
+//                             // table) can move focus into it by script
+//     label: string | null,   // optional accessible name prefix when
+//                             // `keyboard` is true (e.g. the row's label)
 //   }
 //
 // Any numeric value that is not a finite number (null, NaN, Infinity) is
@@ -153,23 +165,87 @@
 //   over them.
 //
 // A strip's state is plain data on its host element (`host.ledareStrip`:
-// `{description, pick, ids}`), with no module-private per-host table, so
-// separate bundled copies of the widget on one page interoperate freely.
-// `ids` snapshots each drawn dot's id at render time so clicks and
-// `setPick` remain bound to what was drawn even if a caller mutates its
-// description object later without calling `update`. A view changes a strip
-// through `update` and sets its chosen id through `setPick`: `pick` is the
-// view's state, held as given (for any valid string or finite-number id;
-// cleared to null otherwise), and `.pick` is applied in place without
+// `{description, pick, ids, stops, active, uid}`), with no module-private
+// per-host table, so separate bundled copies of the widget on one page
+// interoperate freely. `ids` snapshots each drawn dot's id at render time so
+// clicks and `setPick` remain bound to what was drawn even if a caller
+// mutates its description object later without calling `update`. A view
+// changes a strip through `update` and sets its chosen id through `setPick`:
+// `pick` is the view's state, held as given (for any valid string or
+// finite-number id; cleared to null otherwise), and `.pick` (plus
+// `aria-selected` when `keyboard` is enabled) is applied in place without
 // redrawing to whichever drawn dot matches now or after a later `update`;
-// `pickOf` returns what was set. A click on a pickable dot emits a
-// bubbling, composed `CustomEvent` (`PICK_EVENT`, `detail: { id }`) from
-// the host and marks the raw `click` event for `isPickClick(event)` without
-// stopping its propagation, so a view can skip its row click without
-// inspecting strip DOM while page-level click handlers still see the click.
-// On a non-extensible click event (e.g. frozen), `PICK_EVENT` is still
-// dispatched while `isPickClick(event)` returns false. Hover texts are
-// `data-tip` attributes for the view's chrome.
+// `pickOf` returns what was set. A click on a pickable dot emits a bubbling,
+// composed `CustomEvent` (`PICK_EVENT`, `detail: { id }`) from the host and
+// marks the raw `click` event for `isPickClick(event)` without stopping its
+// propagation, so a view can skip its row click without inspecting strip DOM
+// while page-level click handlers still see the click. On a non-extensible
+// click event (e.g. frozen), `PICK_EVENT` is still dispatched while
+// `isPickClick(event)` returns false. Hover texts are `data-tip` attributes
+// for the view's chrome.
+//
+// Keyboard access (`keyboard: true`):
+// - Off by default (`!desc.keyboard` leaves the DOM identical to before).
+// - When `keyboard` is true, reachable stops are drawn dots that are
+//   pickable (`isId(dot.id)`) or carry a non-empty `tip` (in-scale, even,
+//   or beyond-scale arrowheads) and merged in-domain marks with a non-empty
+//   `tip`. If there are none, the host takes no `tabindex` or ARIA attributes
+//   and is not focusable (`hasStops(host)` returns false).
+// - When at least one stop is reachable (`hasStops(host)` returns true), the
+//   host carries `tabindex="0"` when `desc.tabStop !== false` (the default,
+//   so a standalone keyboard strip is reachable by Tab) or `tabindex="-1"`
+//   when `desc.tabStop === false` (so an enclosing view whose rows already
+//   own a roving tab stop can enter the strip by script without adding a tab
+//   stop per row), together with `role="listbox"`,
+//   `aria-orientation="horizontal"`, `aria-label` from `desc.label` and the
+//   dot/mark counts, and `aria-description` from `desc.tip` when present.
+//   Each stop carries a unique `id`, `role="option"`, `aria-label` (its tip
+//   text, or id/kind fallback), `aria-posinset` (1-based) and `aria-setsize`
+//   matching the left-to-right stop order rather than DOM stacking order,
+//   `aria-selected` kept in sync with `pick`, and `aria-disabled="true"`
+//   where it is not pickable (marks and unpickable dots); non-stop children
+//   are marked `aria-hidden="true"`.
+// - Stops are ordered left to right on the scale: in `"even"` mode by array
+//   order; in `"scale"` mode as low-beyond dots (explicit `beyond: "low"`
+//   before finite values `< d0`, ascending), then in-scale dots and tipped
+//   marks ascending by position (dots before marks at an exact tie), then
+//   high-beyond dots (finite values `> d1` ascending, then explicit
+//   `beyond: "high"`), breaking equal positions in array order.
+// - Focus stays on the host while the current stop is exposed through
+//   `aria-activedescendant` and class `.kbd` (and `.kbd-active` on the
+//   host). Receiving focus enters the picked dot if present, else the first
+//   stop. `ArrowLeft`, `ArrowRight`, `Home` and `End` move across stops
+//   (stopping propagation so enclosing row handlers do not also act);
+//   pressing `ArrowLeft` while already on the first stop dispatches a
+//   bubbling, composed, cancelable `EXIT_EVENT` (`detail: { reason: "left" }`)
+//   so an enclosing view can return focus to its row (if unhandled, focus
+//   stays on the host at the first stop). `ArrowUp` and `ArrowDown` are not
+//   intercepted and bubble to any enclosing row handler (moving to the
+//   previous or next row's disclosure, which blurs the strip). When
+//   re-entering an exited strip on the host after `Escape`, `ArrowRight` and
+//   `ArrowLeft` enter at the picked dot if present (matching focus), else
+//   the first or last stop respectively. When a stop is activated by focus
+//   or keyboard navigation while the strip is scrolled out of the viewport
+//   (for instance after a keyboard pick scrolled down to an item), the strip
+//   is scrolled back into view before computing the tip position; if the
+//   stop's anchor is still completely outside the viewport, the tip is
+//   hidden (`text: null`). `Enter` and `Space` stop propagation and, on a
+//   pickable dot, dispatch `PICK_EVENT` with the same `detail: { id }` as a
+//   click (on a mark, unpickable dot, or exited strip they do nothing).
+//   `Escape` while a stop is active stops propagation, clears the active
+//   stop and tip, and dispatches `EXIT_EVENT` (`detail: { reason: "escape" }`)
+//   so an enclosing view can return focus to its row; if unhandled, focus
+//   stays on the host in the exited state and a second `Escape` propagates
+//   so the enclosing view can handle it. A `mousedown` of any button clears any
+//   active keyboard state and temporarily removes `tabindex` without calling
+//   `preventDefault()` (restoring it on `mouseup` or the next turn), so
+//   pointer focus flows to the enclosing view container just as without
+//   keyboard mode and pointer clicks keep their exact non-keyboard behavior.
+// - On activation, movement, exit (`Escape`), or `blur`, the host dispatches
+//   a bubbling, composed `CustomEvent` (`TIP_EVENT`,
+//   `detail: { text, x, y, rect }`) so the host view can drive its own tip
+//   layer without the widget knowing the view (`text: null` hides the tip;
+//   `x, y` are the viewport center of the dot or of the mark's `.mark-pin`).
 
 import { el } from "../../js/dom.mjs";
 
@@ -177,13 +253,28 @@ import { el } from "../../js/dom.mjs";
 export const HOST = "lv-strip";
 
 // The bubbling, composed CustomEvent dispatched from a strip's host when a
-// pickable dot is clicked (`detail: { id }`).
+// pickable dot is clicked or activated by keyboard (`detail: { id }`).
 export const PICK_EVENT = "ledare:strip-pick";
+
+// The bubbling, composed CustomEvent dispatched from a strip's host when
+// keyboard focus enters, moves across, or leaves a stop
+// (`detail: { text, x, y, rect }`; `text: null` hides the tip).
+export const TIP_EVENT = "ledare:strip-tip";
+
+// The bubbling, composed, cancelable CustomEvent dispatched from a strip's
+// host when keyboard navigation asks to exit back to an enclosing control
+// (`detail: { reason: "left" | "escape" }`): on `ArrowLeft` at the first stop,
+// or on `Escape` leaving an active stop.
+export const EXIT_EVENT = "ledare:strip-exit";
 
 // Shared across module copies via the global symbol registry so a host
 // view bundled separately from a strip's creator still recognizes a pick
 // click without looking inside the strip's DOM.
 const PICK_CLICK = Symbol.for("ledare.strip.pick");
+
+// Shared counter key on a host's document so option ids stay unique across
+// separately bundled copies of the widget on one page.
+const UID_SEQ = Symbol.for("ledare.strip.seq");
 
 // The strips' edge room in pixels:
 // - EDGE (8 px) for an auto-fitted edge with no limit and no beyond dots;
@@ -491,7 +582,8 @@ function makeDot(dot, left, side) {
   );
 }
 
-// Build the children and drawn dot-id snapshot of `description`.
+// Build the children, drawn dot-id snapshot, and keyboard-reachable stops
+// of `description`.
 function buildNodes(description) {
   const desc = description || {};
   const nodes = [];
@@ -500,20 +592,35 @@ function buildNodes(description) {
     const n = dots.length;
     const placed = placedDots(desc, null);
     const ids = [];
+    const stops = [];
     for (const entry of placed) {
-      ids.push(isId(entry.dot.id) ? entry.dot.id : null);
-      nodes.push(
-        makeDot(
-          entry.dot,
-          (((entry.slot + 0.5) / n) * 100).toFixed(2) + "%",
-          null,
-        ),
+      const id = isId(entry.dot.id) ? entry.dot.id : null;
+      ids.push(id);
+      const dotEl = makeDot(
+        entry.dot,
+        (((entry.slot + 0.5) / n) * 100).toFixed(2) + "%",
+        null,
       );
+      nodes.push(dotEl);
+      const tip = entry.dot.tip ? String(entry.dot.tip) : null;
+      if (id !== null || tip !== null) {
+        stops.push({
+          kind: "dot",
+          id,
+          tip,
+          el: dotEl,
+          anchor: dotEl,
+          bucket: 1,
+          pos: entry.slot,
+          kindOrder: 0,
+          order: entry.slot,
+        });
+      }
     }
-    return { nodes, ids };
+    return { nodes, ids, stops };
   }
   const resolved = resolve(desc);
-  if (!resolved) return { nodes, ids: [] };
+  if (!resolved) return { nodes, ids: [], stops: [] };
   const { d0, d1, low, high, left, right } = resolved;
   const scale = scaleOf(d0, d1, left, right);
   const x = scale.at;
@@ -582,6 +689,7 @@ function buildNodes(description) {
       );
   }
 
+  const stops = [];
   const marks = prepareMarks(desc.marks, d0, d1);
   for (let i = 0; i < marks.length; i++) {
     const m = marks[i];
@@ -603,14 +711,26 @@ function buildNodes(description) {
     } else {
       style = "left:" + pinLeft;
     }
-    nodes.push(
-      el("div", {
-        class: "mark",
-        style,
-        "data-tip": m.tip,
-      }),
-      makeMarkPin(pinLeft),
-    );
+    const markEl = el("div", {
+      class: "mark",
+      style,
+      "data-tip": m.tip,
+    });
+    const pinEl = makeMarkPin(pinLeft);
+    nodes.push(markEl, pinEl);
+    if (m.tip !== null) {
+      stops.push({
+        kind: "mark",
+        id: null,
+        tip: m.tip,
+        el: markEl,
+        anchor: pinEl,
+        bucket: 1,
+        pos: m.at,
+        kindOrder: 1,
+        order: i,
+      });
+    }
   }
 
   const comp = desc.comparison;
@@ -704,16 +824,49 @@ function buildNodes(description) {
   const ids = [];
   let lowIdx = 0;
   let highIdx = 0;
-  for (const { dot, side } of placed) {
-    ids.push(isId(dot.id) ? dot.id : null);
+  for (const { dot, side, slot } of placed) {
+    const id = isId(dot.id) ? dot.id : null;
+    ids.push(id);
     let pos;
     if (side === "low") pos = beyondPosition("low", lowIdx++, lowCount);
     else if (side === "high")
       pos = beyondPosition("high", highIdx++, highCount);
     else pos = x(dot.value);
-    nodes.push(makeDot(dot, pos, side));
+    const dotEl = makeDot(dot, pos, side);
+    nodes.push(dotEl);
+    const tip = dot.tip ? String(dot.tip) : null;
+    if (id !== null || tip !== null) {
+      const explicit = beyondSide(dot);
+      let bucket = 1;
+      let scalePos = dot.value;
+      if (side === "low") {
+        bucket = 0;
+        scalePos = explicit === "low" ? -Infinity : dot.value;
+      } else if (side === "high") {
+        bucket = 2;
+        scalePos = explicit === "high" ? Infinity : dot.value;
+      }
+      stops.push({
+        kind: "dot",
+        id,
+        tip,
+        el: dotEl,
+        anchor: dotEl,
+        bucket,
+        pos: scalePos,
+        kindOrder: 0,
+        order: slot,
+      });
+    }
   }
-  return { nodes, ids };
+
+  stops.sort((a, b) => {
+    if (a.bucket !== b.bucket) return a.bucket - b.bucket;
+    if (a.pos !== b.pos) return a.pos < b.pos ? -1 : 1;
+    if (a.kindOrder !== b.kindOrder) return a.kindOrder - b.kindOrder;
+    return a.order - b.order;
+  });
+  return { nodes, ids, stops };
 }
 
 // Drawn dot ids of `state`: the snapshot recorded at draw time, falling back
@@ -726,31 +879,301 @@ function idsOf(state) {
   );
 }
 
+// Allocate a document-unique prefix for `host`'s option ids once.
+function ensureUid(host, state) {
+  if (typeof state.uid === "string" && state.uid) return state.uid;
+  const scope = (host && host.ownerDocument) || globalThis;
+  const next = (Number(scope[UID_SEQ]) || 0) + 1;
+  scope[UID_SEQ] = next;
+  state.uid = "lv-strip-" + next;
+  return state.uid;
+}
+
+// Whether `host` currently holds DOM focus in its own shadow or document root.
+function isHostFocused(host) {
+  if (!host) return false;
+  const root =
+    typeof host.getRootNode === "function" ? host.getRootNode() : null;
+  const active =
+    (root && root.activeElement) ||
+    (host.ownerDocument && host.ownerDocument.activeElement);
+  return active === host;
+}
+
+// Dispatch a bubbling, composed CustomEvent from `host`.
+function dispatchStripEvent(host, name, detail, { cancelable = false } = {}) {
+  const win = host.ownerDocument && host.ownerDocument.defaultView;
+  const EventCtor = (win && win.CustomEvent) || globalThis.CustomEvent;
+  host.dispatchEvent(
+    new EventCtor(name, {
+      bubbles: true,
+      composed: true,
+      cancelable,
+      detail,
+    }),
+  );
+}
+
+// Layout viewport dimensions of `host`'s document, or `{ vw: 0, vh: 0 }` when
+// unavailable.
+function viewportSize(host) {
+  const doc = host && host.ownerDocument;
+  const win = doc && doc.defaultView;
+  const docEl = doc && doc.documentElement;
+  const vw = (docEl && docEl.clientWidth) || (win && win.innerWidth) || 0;
+  const vh = (docEl && docEl.clientHeight) || (win && win.innerHeight) || 0;
+  return { vw, vh };
+}
+
+// Scroll `host` back into the viewport synchronously when it is clipped or
+// scrolled off-screen (e.g. after a keyboard pick scrolled far down an items
+// table) so the focused stop and its tip are both visible on screen.
+function ensureInView(host) {
+  if (
+    !host ||
+    typeof host.getBoundingClientRect !== "function" ||
+    typeof host.scrollIntoView !== "function"
+  ) {
+    return;
+  }
+  const { vh } = viewportSize(host);
+  if (!(vh > 0)) return;
+  const rect = host.getBoundingClientRect();
+  if (!(rect.height > 0)) return;
+  if (rect.bottom <= 0 || rect.top >= vh) {
+    host.scrollIntoView({ block: "center", inline: "nearest" });
+  } else if (rect.top < 0 || rect.bottom > vh) {
+    host.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
+// Emit `TIP_EVENT` for `stop` (or `text: null` to hide when absent, untipped,
+// or still completely outside the viewport).
+function emitTip(host, stop) {
+  if (!stop || !stop.tip) {
+    dispatchStripEvent(host, TIP_EVENT, {
+      text: null,
+      x: 0,
+      y: 0,
+      rect: null,
+    });
+    return;
+  }
+  const anchor = stop.anchor || stop.el;
+  const raw =
+    anchor && typeof anchor.getBoundingClientRect === "function"
+      ? anchor.getBoundingClientRect()
+      : null;
+  const rect = raw
+    ? {
+        left: raw.left,
+        top: raw.top,
+        right: raw.right,
+        bottom: raw.bottom,
+        width: raw.width,
+        height: raw.height,
+      }
+    : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  const { vw, vh } = viewportSize(host);
+  if (
+    raw &&
+    vh > 0 &&
+    vw > 0 &&
+    (rect.height > 0 || rect.width > 0) &&
+    (rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw)
+  ) {
+    dispatchStripEvent(host, TIP_EVENT, {
+      text: null,
+      x: 0,
+      y: 0,
+      rect: null,
+    });
+    return;
+  }
+  dispatchStripEvent(host, TIP_EVENT, {
+    text: stop.tip,
+    x: rect.left + rect.width / 2,
+    y: rect.top + rect.height / 2,
+    rect,
+  });
+}
+
+// Accessible name of a keyboard-enabled strip host from `desc.label` and
+// the counts of its reachable dots and marks.
+function stripAriaLabel(desc, stops) {
+  let dotCount = 0;
+  let markCount = 0;
+  for (const s of stops) {
+    if (s.kind === "dot") dotCount++;
+    else markCount++;
+  }
+  const parts = [];
+  if (dotCount > 0) parts.push(dotCount === 1 ? "1 dot" : dotCount + " dots");
+  if (markCount > 0)
+    parts.push(markCount === 1 ? "1 mark" : markCount + " marks");
+  const summary = parts.join(", ");
+  const label = desc && typeof desc.label === "string" ? desc.label.trim() : "";
+  const base = label ? label + " strip" : "Strip";
+  return summary ? base + " (" + summary + ")" : base;
+}
+
+// Index of the picked dot among `state.stops`, or -1 when none is picked or
+// no stop matches `state.pick`.
+function pickedStopIndex(state) {
+  const stops = Array.isArray(state.stops) ? state.stops : [];
+  if (stops.length === 0 || !isId(state.pick)) return -1;
+  for (let i = 0; i < stops.length; i++) {
+    if (stops[i].kind === "dot" && stops[i].id === state.pick) return i;
+  }
+  return -1;
+}
+
+// Starting stop index when a keyboard-enabled strip gains focus or is
+// re-entered: the picked dot if present among its stops, else the leftmost
+// stop.
+function initialActiveIndex(state) {
+  const stops = Array.isArray(state.stops) ? state.stops : [];
+  if (stops.length === 0) return -1;
+  const picked = pickedStopIndex(state);
+  return picked >= 0 ? picked : 0;
+}
+
+// Host `tabindex` value for `state`, or null when keyboard mode is off or
+// nothing is reachable. Defaults to `"0"` (own tab stop) unless `tabStop` is
+// explicitly `false` (`"-1"`, script-focusable only).
+function tabIndexFor(state) {
+  if (!state || !Array.isArray(state.stops) || state.stops.length === 0) {
+    return null;
+  }
+  const desc = state.description || {};
+  return desc.tabStop === false ? "-1" : "0";
+}
+
+// Clear the strip's active inner keyboard stop while keeping focus on `host`.
+function clearActive(host, state, { emit = true } = {}) {
+  const wasActive = typeof state.active === "number" && state.active >= 0;
+  const stops = Array.isArray(state.stops) ? state.stops : [];
+  for (const s of stops) {
+    if (s && s.el) s.el.classList.remove("kbd");
+  }
+  state.active = -1;
+  host.classList.remove("kbd-active");
+  host.removeAttribute("aria-activedescendant");
+  if (emit && wasActive) emitTip(host, null);
+}
+
+// Set the strip's active inner keyboard stop to `index` and notify the host
+// view's tip layer.
+function setActive(host, state, index, { emit = true, scroll = false } = {}) {
+  const stops = Array.isArray(state.stops) ? state.stops : [];
+  if (index < 0 || index >= stops.length) {
+    clearActive(host, state, { emit });
+    return;
+  }
+  for (let i = 0; i < stops.length; i++) {
+    if (stops[i] && stops[i].el) {
+      stops[i].el.classList.toggle("kbd", i === index);
+    }
+  }
+  state.active = index;
+  const stop = stops[index];
+  host.classList.add("kbd-active");
+  if (stop && stop.el && stop.el.id) {
+    host.setAttribute("aria-activedescendant", stop.el.id);
+  } else {
+    host.removeAttribute("aria-activedescendant");
+  }
+  if (scroll) ensureInView(host);
+  if (emit) emitTip(host, stop);
+}
+
 // Mark every drawn dot on `host` whose id strictly equals `id`, clearing
-// any earlier `.pick` in place without mutating `state.pick`.
+// any earlier `.pick` in place without mutating `state.pick`. Keeps
+// `aria-selected` in sync where `keyboard` mode placed `role="option"`.
 function applyPick(host, id, ids) {
-  for (const node of host.querySelectorAll(".dot.pick"))
+  for (const node of host.querySelectorAll(".dot.pick")) {
     node.classList.remove("pick");
+    if (node.getAttribute("role") === "option") {
+      node.setAttribute("aria-selected", "false");
+    }
+  }
   if (!isId(id)) return;
   const dotNodes = host.querySelectorAll(".dot");
   const count = Math.min(dotNodes.length, ids.length);
   for (let i = 0; i < count; i++) {
-    if (ids[i] === id) dotNodes[i].classList.add("pick");
+    if (ids[i] === id) {
+      dotNodes[i].classList.add("pick");
+      if (dotNodes[i].getAttribute("role") === "option") {
+        dotNodes[i].setAttribute("aria-selected", "true");
+      }
+    }
   }
 }
 
 // Render `state` into `host`, updating its attributes, children, drawn-id
-// snapshot, and picked mark (preserving `state.pick` even if no drawn dot
-// currently matches it).
+// snapshot, keyboard stops, and picked mark (preserving `state.pick` even if
+// no drawn dot currently matches it).
 function draw(host, state) {
   const desc = state.description || {};
+  const prevActive = typeof state.active === "number" ? state.active : -1;
+  const focused = isHostFocused(host);
   host.className = HOST + (desc.mode === "even" ? " even" : "");
   if (desc.tip) host.setAttribute("data-tip", desc.tip);
   else host.removeAttribute("data-tip");
-  const { nodes, ids } = buildNodes(desc);
+  const { nodes, ids, stops } = buildNodes(desc);
   state.ids = ids;
+  const keyboard = Boolean(desc.keyboard) && stops.length > 0;
+  state.stops = keyboard ? stops : [];
+  state.active = -1;
+  if (keyboard) {
+    const uid = ensureUid(host, state);
+    const stopEls = new Set(stops.map((s) => s.el));
+    for (const node of nodes) {
+      if (!stopEls.has(node) && node && !node.hasAttribute("aria-hidden")) {
+        node.setAttribute("aria-hidden", "true");
+      }
+    }
+    for (let i = 0; i < stops.length; i++) {
+      const s = stops[i];
+      s.el.id = uid + "-" + i;
+      s.el.setAttribute("role", "option");
+      s.el.setAttribute(
+        "aria-label",
+        s.tip || (isId(s.id) ? String(s.id) : s.kind),
+      );
+      s.el.setAttribute("aria-posinset", String(i + 1));
+      s.el.setAttribute("aria-setsize", String(stops.length));
+      s.el.setAttribute("aria-selected", "false");
+      if (s.kind !== "dot" || !isId(s.id)) {
+        s.el.setAttribute("aria-disabled", "true");
+      }
+    }
+    const ti = tabIndexFor(state);
+    if (ti !== null) host.setAttribute("tabindex", ti);
+    else host.removeAttribute("tabindex");
+    host.setAttribute("role", "listbox");
+    host.setAttribute("aria-orientation", "horizontal");
+    host.setAttribute("aria-label", stripAriaLabel(desc, stops));
+    if (desc.tip) host.setAttribute("aria-description", String(desc.tip));
+    else host.removeAttribute("aria-description");
+    host.removeAttribute("aria-activedescendant");
+  } else {
+    host.removeAttribute("tabindex");
+    host.removeAttribute("role");
+    host.removeAttribute("aria-orientation");
+    host.removeAttribute("aria-label");
+    host.removeAttribute("aria-description");
+    host.removeAttribute("aria-activedescendant");
+  }
   host.replaceChildren(...nodes);
   applyPick(host, state.pick, ids);
+  if (keyboard && focused && prevActive >= 0) {
+    setActive(host, state, Math.min(prevActive, stops.length - 1), {
+      emit: true,
+    });
+  } else if (prevActive >= 0) {
+    emitTip(host, null);
+  }
 }
 
 // `description` drawn into a host of its own, `div.lv-strip`, with optional
@@ -760,10 +1183,143 @@ export function strip(description, pick = null) {
     description: description || {},
     pick: isId(pick) ? pick : null,
     ids: [],
+    stops: [],
+    active: -1,
+    uid: null,
   };
   const host = el("div", { class: HOST });
   host.ledareStrip = state;
   draw(host, state);
+  host.addEventListener("mousedown", () => {
+    // Every button: a right or a middle press would give the focus to a
+    // strip that is focusable by script (`tabindex="-1"`) as a left one does.
+    const current = stateOf(host);
+    if (!current || !current.stops || current.stops.length === 0) return;
+    if (current.active >= 0) clearActive(host, current, { emit: true });
+    if (isHostFocused(host) && typeof host.blur === "function") host.blur();
+    // Temporarily drop `tabindex` without preventing default so the browser's
+    // native pointer-focus step walks past the strip to the enclosing view
+    // container (keeping `:focus-visible` and pointer clicks identical to a
+    // non-keyboard strip), then restore it before `click` on `mouseup`.
+    host.removeAttribute("tabindex");
+    const doc = host.ownerDocument;
+    const win = doc && doc.defaultView;
+    const target = win || doc;
+    let done = false;
+    let timer = null;
+    const restore = () => {
+      if (done) return;
+      done = true;
+      if (timer !== null) {
+        const clear = (win && win.clearTimeout) || globalThis.clearTimeout;
+        if (typeof clear === "function") clear(timer);
+        timer = null;
+      }
+      if (target && typeof target.removeEventListener === "function") {
+        target.removeEventListener("mouseup", restore, true);
+        target.removeEventListener("pointerup", restore, true);
+      }
+      const latest = stateOf(host);
+      const ti = tabIndexFor(latest);
+      if (ti !== null) host.setAttribute("tabindex", ti);
+      else host.removeAttribute("tabindex");
+    };
+    if (target && typeof target.addEventListener === "function") {
+      target.addEventListener("mouseup", restore, true);
+      target.addEventListener("pointerup", restore, true);
+    }
+    const sched = (win && win.setTimeout) || globalThis.setTimeout;
+    if (typeof sched === "function") {
+      timer = sched(restore, 0);
+    }
+  });
+  host.addEventListener("focus", () => {
+    const current = stateOf(host);
+    if (!current || !current.stops || current.stops.length === 0) return;
+    if (current.active >= 0 && current.active < current.stops.length) {
+      setActive(host, current, current.active, { emit: true, scroll: true });
+    } else {
+      setActive(host, current, initialActiveIndex(current), {
+        emit: true,
+        scroll: true,
+      });
+    }
+  });
+  host.addEventListener("blur", () => {
+    const current = stateOf(host);
+    if (!current) return;
+    clearActive(host, current, { emit: true });
+  });
+  host.addEventListener("keydown", (event) => {
+    const current = stateOf(host);
+    if (!current || !current.stops || current.stops.length === 0) return;
+    const stops = current.stops;
+    const key = event.key;
+    if (
+      (key === "ArrowLeft" ||
+        key === "ArrowRight" ||
+        key === "Home" ||
+        key === "End") &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (key === "ArrowLeft" && current.active === 0) {
+        dispatchStripEvent(
+          host,
+          EXIT_EVENT,
+          { reason: "left" },
+          { cancelable: true },
+        );
+        return;
+      }
+      let next;
+      if (key === "Home") {
+        next = 0;
+      } else if (key === "End") {
+        next = stops.length - 1;
+      } else if (current.active < 0) {
+        const picked = pickedStopIndex(current);
+        next =
+          picked >= 0 ? picked : key === "ArrowRight" ? 0 : stops.length - 1;
+      } else {
+        const delta = key === "ArrowRight" ? 1 : -1;
+        next = Math.max(0, Math.min(stops.length - 1, current.active + delta));
+      }
+      setActive(host, current, next, { emit: true, scroll: true });
+      return;
+    }
+    if (
+      (key === "Enter" || key === " ") &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (current.active < 0 || current.active >= stops.length) return;
+      const stop = stops[current.active];
+      if (stop.kind === "dot" && isId(stop.id)) {
+        dispatchStripEvent(host, PICK_EVENT, { id: stop.id });
+      }
+      return;
+    }
+    if (key === "Escape") {
+      if (current.active >= 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearActive(host, current, { emit: true });
+        dispatchStripEvent(
+          host,
+          EXIT_EVENT,
+          { reason: "escape" },
+          { cancelable: true },
+        );
+      }
+    }
+  });
   host.addEventListener("click", (event) => {
     const dot =
       event.target && event.target.closest
@@ -788,21 +1344,19 @@ export function strip(description, pick = null) {
     } catch {
       // Non-extensible click event: still emit PICK_EVENT; isPickClick returns false.
     }
-    const win = host.ownerDocument && host.ownerDocument.defaultView;
-    const EventCtor = (win && win.CustomEvent) || globalThis.CustomEvent;
-    host.dispatchEvent(
-      new EventCtor(PICK_EVENT, {
-        bubbles: true,
-        composed: true,
-        detail: { id },
-      }),
-    );
+    dispatchStripEvent(host, PICK_EVENT, { id });
   });
   return host;
 }
 
 // Whether `node` is a strip's host.
 export const isStrip = (node) => !!stateOf(node);
+
+// Whether `node` is a keyboard-enabled strip with at least one reachable stop.
+export const hasStops = (node) => {
+  const state = stateOf(node);
+  return Boolean(state && Array.isArray(state.stops) && state.stops.length > 0);
+};
 
 // Whether `event`, a DOM click event, was a click on a pickable strip dot.
 // A host view can check this in its own click handler to avoid toggling a

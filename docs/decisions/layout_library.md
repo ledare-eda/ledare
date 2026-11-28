@@ -3234,6 +3234,36 @@ shrinking the inspector (it would reach into the view's shadow root, and the
 view couldn't hold its canvas still under a hover, nor frame a reveal again when
 the inspector's height changes).
 
+**The layout view's controls are reached by Tab: its host is no tab stop, its
+keys are its shell's, and a list or a row of tabs is one stop with the arrows
+within.** The fragment's host element carries no `tabindex`, so that Tab goes
+into the view wherever it is, standalone or embedded (the sign-off view's tab,
+the tab view, the spec view); what the host's `tabindex="-1"` was for, taking
+the focus on a click on the canvas so that the view's own keys (Escape, 0 to 3)
+are its own, is the inner shell's now, and the view owns a key event while the
+focus is on anything inside it, a layer's checkbox too, which is no text field.
+The order is the page's reading order: the modes and the zoom, the sidebar's
+tabs (one stop, Left and Right, Home and End, switching as they move), the open
+list (one stop, the arrows, Home and End over its rows; Enter or Space pins a
+row, Space toggles a layer), then the inspector's controls where something is
+pinned; the sidebar comes before the inspector in the markup for that, with the
+grid placing them as before. While a layer's checkbox has the keyboard's focus
+the inspector describes that layer, as it did, and keeps what is pinned
+unpinnable there (Unpin, and a pinned device's nets), so that Tab from the list
+reaches them; a pointer's hover is as before. Escape clears a pin as it did.
+Where a key of the view's own removes or disables the control that has the focus
+(a mode's digit rebuilding the layers' list, Fit disabling its own button, an
+unpin removing Unpin), the focus goes to what takes its place: the open list's
+current row, another zoom control, the open tab, the shell; never to the page.
+The canvas is no tab stop at Fit, where it offers the keyboard nothing that the
+controls don't; zoomed in, its scroller is one, as a browser makes any scrolling
+box, and shows its focus. Every control shows its focus, in both themes; nothing
+changes for a pointer, nor a pixel at rest (the user's decision of 2026-11-28:
+the embedded view's controls were out of Tab's reach). *Rejected:* the host a
+tab stop itself (a stop with nothing to do, before the view's first control);
+every row of a list a tab stop (hundreds of devices or nets); the keys' focus
+kept on the host (Tab then skips the whole view, as it did).
+
 **Multiple block view fragments are composed into one tabbed page by
 `//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`
 wrappers sit in an open Declarative Shadow DOM while each child fragment stays

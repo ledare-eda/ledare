@@ -4552,7 +4552,37 @@ nor does `figure`. What stays in the spec view (`ledare/view/spec/js/strip.mjs`)
 is filling a description from a spec row (value, margin or holds mode, stage
 comparison, Monte Carlo estimate stretch, hover words) and driving `setPick`
 from the selection; its strip rules live in `strip.css` rather than
-`bench_view.css`. _Rejected:_ a strip implementation per view (the sign-off view
+`bench_view.css`. A view may ask for the strip by keyboard (`keyboard: true` in
+the description, off unless asked, so that a strip that is only drawn, as a
+legend's example, has the DOM that it had): the strip is then one control, not
+one for each of its dots, of which a row may have hundreds; a tab stop of its
+own, or, where the view says so (`tabStop: false`), one that the view alone
+gives the focus. Inside it Left, Right, Home and End move over its dots and
+tipped marks in the order of their places on the scale, which is also the order
+that it tells assistive technology (`aria-posinset`), the current one named
+through `aria-activedescendant` while the focus stays on the strip, so that
+redrawing its dots never drops the focus; it is entered at its picked dot where
+it has one; Enter or Space picks a pickable dot with the event and detail of a
+click, and does nothing on a mark; Up and Down are left to the view; Left at the
+first stop and Escape tell the view that the reader leaves it
+(`ledare:strip-exit`); and the current stop's tip is sent to the view as an
+event (`ledare:strip-tip`), as the tip's layer is the view's and the widget
+knows no view, a strip that is scrolled out of view coming back into view first.
+A pointer is as it was: a press of any button on a dot neither enters the
+strip's keys nor leaves a keyboard's focus ring anywhere. Both views' tables are
+one tab stop, a row's disclosure (the sign-off view's as it was; the spec view's
+from the page's load now, where no row was a stop until one had the focus, and
+with Home and End between its rows, as the sign-off view has): Right on it
+enters the row's strip, Left at the strip's first stop and Escape come back to
+it, Up and Down go to the rows beside it from inside the strip too, and Tab
+leaves the table from a strip as from its row; the disclosure of a row with such
+a strip says so to assistive technology (the user's decision of 2026-11-28, that
+a mark's and a dot's tip be readable without a pointer). _Rejected:_ a tab stop
+for each dot (hundreds a row); a tab stop for each row's strip (forty stops
+across a table, for rows that the reader never moved to: built first, and found
+heavy in review); the focus moved onto the dots (a redraw would drop it, and
+Escape would have to move it back); the widget showing its own tip (a second tip
+layer beside each view's); a strip implementation per view (the sign-off view
 would copy the spec view's scale, hatching and dot styles and the two would
 drift); the strip as a kind of figure in `ledare/view/common/figure` (an in-cell
 strip is a 22 px HTML bar positioned by CSS `calc()` across a fluid table cell

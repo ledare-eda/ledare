@@ -25,20 +25,37 @@ export function wheelZoomFactor(event) {
   return Math.exp(-event.deltaY * lines * WHEEL_ZOOM);
 }
 
+const NON_EDITABLE_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
 /**
  * Returns whether a keydown event targets an editable input/textarea,
  * checking `composedPath()` so fields inside a Shadow Root are detected.
+ * Non-text `<input>` controls (such as layer visibility checkboxes) are not
+ * editable text fields and still allow viewer keyboard shortcuts.
  */
 export function isEditableKeyTarget(event) {
   const target =
     (typeof event.composedPath === "function" && event.composedPath()[0]) ||
     event.target;
-  return !!(
-    target &&
-    (target.tagName === "INPUT" ||
-      target.tagName === "TEXTAREA" ||
-      target.isContentEditable)
-  );
+  if (!target) return false;
+  if (target.tagName === "TEXTAREA" || target.isContentEditable) return true;
+  if (target.tagName === "INPUT") {
+    const type =
+      typeof target.type === "string" ? target.type.toLowerCase() : "";
+    return !NON_EDITABLE_INPUT_TYPES.has(type);
+  }
+  return false;
 }
 
 function viewFromEvent(event, selector) {

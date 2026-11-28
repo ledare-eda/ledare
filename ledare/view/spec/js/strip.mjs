@@ -6,6 +6,7 @@ import { MARGIN_NOTE, STAGES, results } from "./context.mjs";
 import { fillIn } from "./dom.mjs";
 import { capital, sig, withUnit } from "../../common/js/format.mjs";
 import {
+  hasStops,
   isStrip,
   setPick,
   strip as drawStrip,
@@ -115,19 +116,43 @@ export function stripDescription(row) {
   return { mode, tip, limits, dots, comparison, estimate };
 }
 
+// Accessible description placed on a row's disclosure button when its strip
+// has reachable keyboard stops (`tabStop: false`, entered via ArrowRight).
+const STRIP_ENTER_HINT = "Right arrow enters the strip";
+
 // Fill `target`, a row's strip cell, with `row`'s strip (updating an
 // existing strip in place), keeping its pick read quietly so that a
 // selection redraws no strip.
 export function fillStrip(target, row) {
-  const description = stripDescription(row);
+  const description = {
+    ...stripDescription(row),
+    keyboard: true,
+    tabStop: false,
+    label: row.label || null,
+  };
   const now = quiet();
   const chosen = row.key === now.sel && row.c ? pickOf(row, now) : null;
   const existing = target.firstElementChild;
+  let host;
   if (isStrip(existing)) {
     updateStrip(existing, description);
     setPick(existing, chosen);
+    host = existing;
   } else {
-    fillIn(target, drawStrip(description, chosen));
+    host = drawStrip(description, chosen);
+    fillIn(target, host);
+  }
+  const tr =
+    target && typeof target.closest === "function"
+      ? target.closest("tr.row")
+      : null;
+  const disc = tr ? tr.querySelector("button.disc") : null;
+  if (disc) {
+    if (hasStops(host)) {
+      disc.setAttribute("aria-description", STRIP_ENTER_HINT);
+    } else {
+      disc.removeAttribute("aria-description");
+    }
   }
 }
 
