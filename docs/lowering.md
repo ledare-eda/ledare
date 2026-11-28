@@ -1317,10 +1317,11 @@ side within the row waits for a parent that needs a wire there.
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing
 [golden workflow](layout.md#changing-what-layout-code-draws), including
-`//ledare/layout/routing:geometry_golden_test -- --dump=...` and `--update`.
-`//framework_tests:current_mirror_golden_test` also pins the current mirror's M3
-variant on both PDKs. They detect changes; they do not promise identical layouts
-across all future PDK and framework changes.
+`//ledare/tests/segment_fixture:segments_layout_golden -- --update`, of the
+routing's shapes drawn by the program: a branch, bends, a change of layer and a
+dogleg. `//framework_tests:current_mirror_golden_test` also pins the current
+mirror's M3 variant on both PDKs. They detect changes; they do not promise
+identical layouts across all future PDK and framework changes.
 
 ## Lowering a request
 

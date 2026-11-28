@@ -362,60 +362,6 @@ py_test(
     ],
 )
 
-[
-    py_test(
-        name = "segment_check_test_" + pdk,
-        size = "medium",
-        srcs = ["segment_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath //tools/netgen)",
-        ],
-        data = [
-            "//tools/magic",
-            "//tools/netgen",
-        ],
-        main = "segment_check_test.py",
-        deps = [
-            ":segment_cases",
-            "//ledare/layout:cells",
-            "//ledare/layout:gds",
-            "//ledare/signoff/drc:drc_check",
-            "//ledare/signoff/lvs:lvs_check",
-            "//ledare/pdk:" + pdk + "_verification",
-            "//ledare/sim:spice_writer",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "sky130A",
-        "gf180mcuD",
-    ]
-]
-
-# The routing library's specimens, a bend, a layer transition, a branch and
-# a dogleg on each PDK (segment_cases.py). Their hashes were first those of
-# the pre-extraction cells captured from research checkpoint b5873ab.
-py_test(
-    name = "geometry_golden_test",
-    size = "small",
-    srcs = ["geometry_golden_test.py"],
-    args = [
-        "--golden=$(rlocationpath geometry_golden.txtpb)",
-        "--source=ledare/layout/routing/geometry_golden.txtpb",
-        "--target=//ledare/layout/routing:geometry_golden_test",
-    ],
-    data = ["geometry_golden.txtpb"],
-    tags = ["layout_golden"],
-    deps = [
-        ":segment_cases",
-        "//ledare/layout:golden",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
 proto_library(
     name = "inspection_proto",
     srcs = ["inspection.proto"],

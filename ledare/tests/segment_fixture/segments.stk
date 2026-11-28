@@ -1,0 +1,30 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, upper_body, lower, lower_body),
+                right_end(upper, upper_body, lower, lower_body),
+                drop := column("link", layer = "m1"),
+                step := column("link", layer = "m1"),
+                lift := column("link"),
+                land := column("link"),
+                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                t_over := track(wire("link", lift, land, layer = "m3")),
+                upper := resistors("R1", upper_body := rail("vss", vss_col)),
+                t_lift := track(wire("link", step, lift, layer = "m1")),
+                t_jog := track(wire("link", drop, step, layer = "m1")),
+                t_pin := track(wire("link", drop, layer = "m1", to = "right", pin = True)),
+                lower := resistors("R2 R0", lower_body := rail("vss", vss_col)),
+            ],
+            straps = [
+                strap("link", contacts(lower, "link"), drop),
+                strap("link", contacts(upper, "link"), land),
+                strap("b1", contacts(upper, "b1"), pin = True),
+                strap("b2", contacts(lower, "b2"), pin = True),
+                strap("b0", contacts(lower, "b0"), pin = True),
+            ],
+        ),
+    ],
+)

@@ -1,0 +1,40 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ledare:ledare.bzl", "ledare_block")
+
+package(default_testonly = True)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+proto_library(
+    name = "segments_proto",
+    srcs = ["segments.proto"],
+)
+
+py_proto_library(
+    name = "segments_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":segments_proto"],
+)
+
+# The routing's shapes drawn by the drawing program: three resistors whose
+# terminals a one net, link, joins, from a stick diagram whose route of it
+# takes each shape on one layer: on m1, a bend where the lower row's strap
+# turns up into a column, a T where the pin's run leaves that column
+# mid-height, and a dogleg, column, jog and column, to a via stack; on m3,
+# bends between that via stack and the one on the upper resistor's strap.
+# Its own checks, DRC, LVS and its golden, hold the drawing on both PDKs,
+# in place of routing/segment_check_test and geometry_golden_test, which
+# held the Python lowering's specimens of each shape. It has no spec,
+# which none of its tests reads.
+ledare_block(
+    name = "segments",
+    exceptions = "segments_exceptions.txtpb",
+    layout = "segments.stk",
+    parameters_files = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS},
+    parameters_type = "ledare.tests.segment_fixture.SegmentsParameters",
+    schematic = "segments.schi.star",
+    deps = [":segments_py_pb2"],
+)

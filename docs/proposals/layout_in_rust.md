@@ -1273,7 +1273,8 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       be imported until then. golden.py leaves when the last of its users is
       gone or reads what it needs from elsewhere, which 12c alone doesn't do:
       12c names the `cell_drawing` users (`geometry_golden_test.py` among them,
-      which builds its cells with Python `Layout` until step 17) and
+      which built its cells with Python `Layout` until step 17's R7 deleted it,
+      ledare/tests/segment_fixture's golden in its place) and
       `layout_golden_test`'s goldens, which block_golden.py runs, and golden.py
       still has users that read other parts of it, each of which needs its own
       step, or a home for what it reads, first: the stick cases'
