@@ -12,7 +12,6 @@ load(":pool_estimates.bzl", "pool_estimates_tests")
 package(default_testonly = True)
 
 _REPORT_TEST_DEPS = [
-    ":resistor",
     "//ledare/pdk",
     "//ledare/pdk:gf180mcuD_descriptor",
     "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
@@ -34,9 +33,9 @@ _REPORT_TEST_DEPS = [
 # Ledare's choosing ...").
 ledare_block(
     name = "resistor",
-    srcs = ["resistor.py"],
-    generator = "resistor:resistor",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
+    parameters_type = "ledare.NoParameters",
+    schematic = "resistor.schi.star",
     spec = spec_of_data(
         bench = "resistor.bench",
         descriptors = ":resistor_descriptors",
@@ -233,11 +232,11 @@ py_proto_library(
 # (proposals/done/estimates.md, decision 6).
 ledare_block(
     name = "parent",
-    srcs = ["parent.py"],
     children = {"resistor": ":resistor_overridden"},
-    generator = "parent:parent",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
+    parameters_type = "ledare.tests.estimates_test.ParentParameters",
+    schematic = "parent.schi.star",
     spec = spec_of_data(
         bench = "resistor.bench",
         descriptors = ":parent_descriptors",
@@ -307,9 +306,6 @@ py_proto_library(
 # action.
 ledare_block(
     name = "transistor",
-    srcs = [
-        "transistor.py",
-    ],
     declined_estimates = {
         "estimated_well_bias": "a test of a decline of a check's figure, with $ and | in its reason",
     },
@@ -318,12 +314,13 @@ ledare_block(
         "why": "a test of an override of a check's figure, stricter than the estimate",
     }}},
     exceptions = "transistor_exceptions.txtpb",
-    generator = "transistor:transistor",
     layout = "transistor.stk",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
         "w": {"um": 0.42},
     }},
+    parameters_type = "ledare.tests.estimates_test.TransistorParameters",
+    schematic = "transistor.schi.star",
     spec = spec_of_data(
         bench = "transistor.bench",
         descriptors = ":transistor_descriptors",

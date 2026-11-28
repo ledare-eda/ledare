@@ -1,0 +1,15 @@
+// Parameters messages shared by test fixtures whose schematics take
+// PDK-derived sizes from `pdk_parameters_files` (pdk_parameters.bzl) instead
+// of hardcoding a PDK's numbers in their `.schi.star` files.
+
+edition = "2023";
+
+package ledare.tests;
+
+import "ledare/units.proto";
+
+// A fixture whose sole parameter is a channel length derived from the PDK
+// (typically the core device class's minimum length).
+message MinLengthParameters {
+  ledare.Length l = 1 [features.field_presence = LEGACY_REQUIRED];
+}

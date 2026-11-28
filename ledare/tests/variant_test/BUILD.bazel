@@ -40,14 +40,12 @@ py_proto_library(
 
 ledare_block(
     name = "sized",
-    srcs = [
-        "sized.py",
-    ],
     exceptions = "sized_exceptions.txtpb",
-    generator = "sized:sized",
     layout = "sized.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    parameters_type = "ledare.tests.variant_test.SizedParameters",
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
+    schematic = "sized.schi.star",
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
     simulations = simulation_schedule(stages = 3),
@@ -83,7 +81,6 @@ ledare_variant(
 block_info_test(
     name = "sized_long_block_info_test",
     binaries = {
-        "circuit_writer": "ledare/tests/variant_test/sized_circuit_writer",
         "parameters_encoder": "ledare/tests/variant_test/sized_parameters_encoder",
         "parameters_merger": "ledare/tests/variant_test/sized_merged_parameters",
         "requirements_checker": "ledare/tests/variant_test/sized_requirements_check",
@@ -100,8 +97,10 @@ block_info_test(
     guideline_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.txtpb"},
+    parameters_type = "ledare.tests.variant_test.SizedParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_requirements.txtpb"},
+    script = "ledare/tests/variant_test/sized.schi.star",
     simulations = json.encode(simulation_schedule(stages = 2)),
     sources = [
         "ledare/tests/variant_test/sized.py",
@@ -267,9 +266,9 @@ check_arguments_test(
 # of a block without a layout, ...
 ledare_block(
     name = "unlaid",
-    srcs = ["unlaid.py"],
-    generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
+    parameters_type = "ledare.NoParameters",
+    schematic = "unlaid.schi.star",
     spec = spec_of_data(
         bench = "unlaid.bench",
         descriptors = ":unlaid_descriptors",
@@ -370,13 +369,13 @@ layout_action_test(
 # through its library, which its package can use.
 ledare_block(
     name = "unspecified",
-    generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
+    parameters_type = "ledare.NoParameters",
+    schematic = "unlaid.schi.star",
     # Visible to ./elsewhere, whose unspecified_parameters_test checks that
     # the library of a block that isn't finished is still visible only to
     # its package and scratch code.
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
-    deps = [":unlaid"],
 )
 
 rules_for_tests.block_parameters(
