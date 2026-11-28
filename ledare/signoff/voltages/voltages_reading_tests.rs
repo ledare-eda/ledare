@@ -571,7 +571,7 @@ fn a_refusal_gives_its_python_class_and_words() {
 }
 
 // What a Rust caller reads of the Python's marks (the sign-off table's,
-// proposals/signoff_table_in_rust.md, MRs 10 and 11).
+// proposals/done/signoff_table_in_rust.md, MRs 10 and 11).
 
 /// `hold`'s copy, as `as_taken` and `own_figures` mark it in `hold`.
 fn held_copy(report: &Report, taken: &Taken, figures: &Dict<TransientFigure>) -> Report {

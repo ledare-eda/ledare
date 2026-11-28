@@ -2668,7 +2668,7 @@ rendered_table_test(
 )
 
 # The Rust sign-off table's inputs of the same block, read as its crate reads
-# them (ledare/signoff/table, proposals/signoff_table_in_rust.md, MR 1): its
+# them (ledare/signoff/table, proposals/done/signoff_table_in_rust.md, MR 1): its
 # file of arguments, which `_signoff_table_arguments` writes, with every
 # report, the spec's shards compiled, the answers of the table's set, the
 # descriptor, KLayout's rules and what the block lists.

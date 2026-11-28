@@ -52,7 +52,7 @@ pub const AFTER: &str = "after layout";
 /// The deepest that the circuit's modules nest where the walk of its
 /// resistors follows them: a refusal, in Python's words, where Python's
 /// recursion would refuse near 1,000 levels, in a band that no circuit
-/// nests (proposals/signoff_table_in_rust.md, "Parity hazards").
+/// nests (proposals/done/signoff_table_in_rust.md, "Parity hazards").
 const DEPTH: usize = 300;
 
 /// A report of the spec's, by when it was checked.

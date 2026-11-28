@@ -559,7 +559,7 @@ pub fn hold(report: &Report, taken: &Taken, figures: &Dict<TransientFigure>) -> 
 /// Makes `hold`'s marks of its copy, `events`, on `report`, one at a time,
 /// in their order, as voltages_reading.py's `_held` makes them on the
 /// Python's copy: so that a Rust caller of `hold`, as the sign-off table
-/// (proposals/signoff_table_in_rust.md, MRs 10 and 11), holds the report
+/// (proposals/done/signoff_table_in_rust.md, MRs 10 and 11), holds the report
 /// that the Python's `Held.report` is, made of a copy of the report that
 /// `hold` held. A mark of a finding that `report` doesn't have panics, as
 /// none of `hold`'s of that report is.

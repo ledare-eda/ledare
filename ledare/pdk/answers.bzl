@@ -45,7 +45,7 @@ ANSWERS = {
     "signoff": struct(catalogue = True, readers = ["signoff"], planned = False),
     # The sign-off table's, which reads every hazard's answer as the checks'
     # programs fill them, so every estimate of a check's figures, as no block
-    # takes one (proposals/signoff_table_in_rust.md, "The answers: a set of
+    # takes one (proposals/done/signoff_table_in_rust.md, "The answers: a set of
     # the table's own").
     "table": struct(catalogue = True, readers = sorted(ESTIMATE_READERS), planned = False),
     # The voltage check's and the diode bias check's, which holds a diode to

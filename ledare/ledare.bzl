@@ -8374,7 +8374,7 @@ def _compiled_reports(ctx, check, reports):
     Each shard's textproto of `ledare.SpecReport`, compiled as `binary_proto`
     compiles a textproto, by the descriptors of `_spec_report_proto`,
     `<label>_<check>_report_<shard>.binpb`: what the sign-off table's Rust
-    reads (proposals/signoff_table_in_rust.md, "The spec's reports"), and
+    reads (proposals/done/signoff_table_in_rust.md, "The spec's reports"), and
     the spec views'.
 
     Args:

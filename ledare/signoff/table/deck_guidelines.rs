@@ -1,5 +1,5 @@
 //! The lines of the DRC package's guideline deck, as table.py writes them
-//! (proposals/signoff_table_in_rust.md, MR 4): one line per published ID,
+//! (proposals/done/signoff_table_in_rust.md, MR 4): one line per published ID,
 //! but those that Ledare's checks judge, each by the package's title of
 //! its outputs, rated by what the block states and declines, and, of the
 //! guidelines that G13 answers, by its statements and the blockers that

@@ -265,7 +265,7 @@ fn held_text(code: &[u8]) -> Result<String, Raised> {
 /// order, as high_voltage_wells_reading.py's `judge` sets them on its
 /// message: why it is unchecked, then each listed net's entry; so that a
 /// Rust caller of `judge`, as the sign-off table
-/// (proposals/signoff_table_in_rust.md, MR 12), holds the report that the
+/// (proposals/done/signoff_table_in_rust.md, MR 12), holds the report that the
 /// Python's verdict leaves. Refused where the Python's assignment raises,
 /// with its class and words (`Raised`): a net that `report` doesn't have,
 /// which no mark of `judge`'s of that report is, and a str that holds a

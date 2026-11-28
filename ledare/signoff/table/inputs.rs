@@ -3,7 +3,7 @@
 //! (`listing.listed`); the PDK's descriptor and its answers, which table.py
 //! loads and fills itself (`pdk_lib.load`, `answers_of`) and the Rust table
 //! reads of the build's files, the answers of the table's set
-//! (proposals/signoff_table_in_rust.md, "The answers: a set of the table's
+//! (proposals/done/signoff_table_in_rust.md, "The answers: a set of the table's
 //! own"); every check's report, the spec's shards and the circuit, and the
 //! rules that a KLayout deck checked (`read`); then what the block takes
 //! of Ledare's estimates there (`Listed`). The first refusal, in that order,

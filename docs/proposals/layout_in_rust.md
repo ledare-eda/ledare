@@ -140,7 +140,7 @@ step 1's to measure.
     children, and the pool checks' shortfalls as `known_violations` keys them
     (shortfalls.py). Each swap gates the modes that it gives. The sign-off table
     moves to Rust by a proposal of its own,
-    [signoff_table_in_rust.md](signoff_table_in_rust.md) (the repo owner's
+    [signoff_table_in_rust.md](done/signoff_table_in_rust.md) (the repo owner's
     decision of 2026-11-26, ahead of a sign-off view that reads its lines as
     protobuf): a crate that links the judging crates as libraries, as no action
     runs the table, so that the judges' programs give it no mode.
@@ -1829,7 +1829,7 @@ Each MR's hand-in bar, for its review's findings:
       they call the Python; the bindings are temporary, and go in 16i-15, when
       the sweep and the tests read the programs' results. The sign-off table
       links the crates themselves
-      ([signoff_table_in_rust.md](signoff_table_in_rust.md)), whose last MR
+      ([signoff_table_in_rust.md](done/signoff_table_in_rust.md)), whose last MR
       deletes table.py, so 16i-15 waits on the sweep and the tests alone. The
       electromigration judge's crate and the poly currents reading's each leave
       their marks on a `&mut` report, or give a plain function that does, beside
@@ -3729,7 +3729,7 @@ their shapes directly (Decided 5); and the render, with KLayout's Python module
 (Decided 9). What is distributed as binaries is the rest. The sweep, a tool too,
 is ledare/sweep's, Python for this proposal, and runs the checks' and judges'
 programs. The sign-off table (table.py) moves to Rust by
-[signoff_table_in_rust.md](signoff_table_in_rust.md) (Decided 18).
+[signoff_table_in_rust.md](done/signoff_table_in_rust.md) (Decided 18).
 
 Of sign-off's code, what reads the pool stays with ledare/spec and ledare/sim
 until their proposal (Decided 16): the benches of the electromigration check,
@@ -3882,7 +3882,7 @@ render stays (Decided 9).
 - **The sign-off table kept in Python, running the judges' programs as
   processes** (Decided 18 until 2026-11-26). The repo owner wants its lines as
   protobuf, for a sign-off view; a Rust table links the crates and needs no mode
-  of the programs ([signoff_table_in_rust.md](signoff_table_in_rust.md)).
+  of the programs ([signoff_table_in_rust.md](done/signoff_table_in_rust.md)).
 - **One MR for each check of the sign-off report.** Each reruns every block's
   report and test, and the trains are bound by throughput; an MR of a few small
   checks costs one train.

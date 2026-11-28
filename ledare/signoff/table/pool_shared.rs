@@ -1,5 +1,5 @@
 //! What the lines of four checks of the electromigration check's pool
-//! share (proposals/signoff_table_in_rust.md, MR 12): the resistor
+//! share (proposals/done/signoff_table_in_rust.md, MR 12): the resistor
 //! currents and their guideline (resistor_currents.rs), the high-voltage
 //! wells (high_voltage_wells.rs), the hot carriers (hot_carriers.rs) and
 //! the diode bias (diode_bias.rs). What the block lists, as their judges

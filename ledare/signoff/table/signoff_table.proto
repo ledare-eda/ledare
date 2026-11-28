@@ -1,7 +1,7 @@
 // One process of a block's sign-off table, as the crate `signoff_table`
 // composes it from the checks' reports, the PDK's answers and what the block
 // lists, and the table's renderer writes it as markdown
-// (docs/proposals/signoff_table_in_rust.md). Each line keeps its words as
+// (docs/proposals/done/signoff_table_in_rust.md). Each line keeps its words as
 // composed beside the structure that they were composed from, so that the
 // markdown is the words and a view reads the structure without parsing them.
 // Each field's comment names the functions of table.py, which the crate
@@ -12,7 +12,7 @@
 // records, which proposals/done/units.md keeps so ("A report's measurement
 // keeps its value, its limit and its margins as doubles, of the one unit
 // that the record states beside them"), copied for a reader to see, which no
-// spec compares and no block is given (proposals/signoff_table_in_rust.md,
+// spec compares and no block is given (proposals/done/signoff_table_in_rust.md,
 // "Decided").
 syntax = "proto3";
 

@@ -6,7 +6,7 @@ package(default_visibility = ["//ledare:users"])
 
 # The sign-off table's lines of a process as data (signoff_table.proto),
 # which the crate composes and its binary renders as markdown, and which a
-# view reads (docs/proposals/signoff_table_in_rust.md).
+# view reads (docs/proposals/done/signoff_table_in_rust.md).
 proto_library(
     name = "signoff_table_proto",
     srcs = ["signoff_table.proto"],

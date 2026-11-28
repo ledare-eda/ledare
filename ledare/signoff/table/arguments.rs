@@ -4,7 +4,7 @@
 //! what the block is, what it takes of Ledare's estimates, and each
 //! process's reports and listings, which `_signoff_table_arguments` in
 //! ledare/ledare.bzl writes. The Rust table's own file adds what table.py
-//! finds by itself (proposals/signoff_table_in_rust.md, "Dependencies"):
+//! finds by itself (proposals/done/signoff_table_in_rust.md, "Dependencies"):
 //!
 //! ```text
 //! --estimate=<name>|<pdk>,...|<answers>|<unit>  each estimate of a check's

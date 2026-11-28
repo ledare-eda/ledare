@@ -5592,15 +5592,15 @@ program contains a test's judging code"); and each table's consistency test
 holds the structure to the words.** The repo owner decided on 2026-11-26 to port
 ledare/signoff/table.py to Rust ahead of a sign-off view, whose "table and data
 that this view program reads is protobuf, with no major complex logic in the
-view program" (proposals/signoff_table_in_rust.md). A line keeps the words that
-the markdown has, so that the port can't move a table, and its part, rating,
-what follows the rating, its sentences each with what it says (the worst ratio
-with its figure and items, what the block accepts with its bound and reason,
-what the check left out and why), what checked it (sources, decks, estimates,
-purposes, states, activities, conditions), and every item of the check, not only
-the worst, with what a layout view can show it by, from the reports' fields
-alone. Its figures are doubles with the unit that their report states beside
-them, as the reports' records are (proposals/done/units.md), not
+view program" (proposals/done/signoff_table_in_rust.md). A line keeps the words
+that the markdown has, so that the port can't move a table, and its part,
+rating, what follows the rating, its sentences each with what it says (the worst
+ratio with its figure and items, what the block accepts with its bound and
+reason, what the check left out and why), what checked it (sources, decks,
+estimates, purposes, states, activities, conditions), and every item of the
+check, not only the worst, with what a layout view can show it by, from the
+reports' fields alone. Its figures are doubles with the unit that their report
+states beside them, as the reports' records are (proposals/done/units.md), not
 `ledare.Quantity`: no spec compares them and no block is given them. The crate
 replaced ledare/signoff/table.py (the port's MR 14) when its markdown was
 table.py's byte for byte on every table, as a parity test of each table held it
