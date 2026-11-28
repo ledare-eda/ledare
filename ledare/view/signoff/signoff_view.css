@@ -860,7 +860,8 @@ table.items .it-note-clamp {
   border-left: 1px solid var(--lv-border-subtle);
 }
 
-.item-readout .ir-places-cap {
+.item-readout .ir-places-cap,
+.item-readout .ir-places-variant {
   margin-top: 2px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -1402,7 +1403,8 @@ code.f-name {
   padding: 0 8px 5px 7px;
 }
 
-.f-cap {
+.f-cap,
+.f-variant {
   margin-top: 2px;
   font-size: 10.5px;
   line-height: 14px;

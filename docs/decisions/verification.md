@@ -471,34 +471,54 @@ in the sign-off table keeps the first 100 (`RULE_PLACES`, signoff/table/drc.rs),
 as a deck can report thousands, and its words count them all; where it leaves
 some out, it says how many places it has in all (`Item.places_in_all`), as
 places can outnumber violations, so the words' count doesn't tell whether all
-are shown (the owner's decision of 2026-11-28). A marker's cell is framed as the
-package's report names it: a hierarchical KLayout run may report one in a
-variant of a cell, named by the cell and the variant ("child:r90"), which the
-package's report gives as the marker's cell without saying that it is a variant,
-or where it is placed; its box then shows nothing, the layout view answers that
-no such cell is placed, and the sign-off view says so under the entry, until the
-package's report tells a variant and its placements. No configured deck reports
-one today. *Rejected:* no place for a cell whose name holds a colon (a cell
-imported from an external GDS file keeps its name, which may hold one); the box
-framed in the cell before the colon (shown at placements of another variant,
-where nothing is wrong); both read structure out of a name. The sign-off table,
-the conformance suite and step 2d match a hazard to the rules of the deck that
-ran it exactly. The electromigration report says the spec's reasons for
-declaring no DC state or no activity (`no_operating_point`, `no_activity`), and
-the symmetry report the typical DC state at which it took the groups' drops, or
-the spec's reason for declaring none (`typical_state`, `no_operating_point`).
-The decks' string (`deck`) stays as it was, for people. Of the decks' files, the
-action keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
-PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's name and
-each deck by its configured path, so that they are the same wherever they ran;
-the logs, which name the run's paths and time, print where a deck fails.
-*Rejected:* a deck's tool as a string ("klayout"), which a reader would map to
-an answer's deck by a table of its own; an enum of the report's own, mirroring
-`DeckRules.Deck` (two lists of decks to keep in step, as step 4 adds
-`MAGIC_ANTENNA`; signoff/drc/drc_report.proto imports pdk.proto instead, which
-every reader of a report loads already); rules by description alone (a hazard's
-rules would be found by their descriptions' prefixes); the decks' whole
-directory (its logs and Magic's script differ from run to run).
+are shown (the owner's decision of 2026-11-28). DRC stays hierarchical, and a
+marker that a deck reports in a variant of a cell is shown at the one placement
+of the variant that the package's report lists (the owner's decision of
+2026-11-28): a hierarchical run, as both PDKs' decks run, reports a marker
+inside a cell that the layout places at several orientations, as dac_comparator
+places cdac, in a variant of the cell, which the package's report names
+(`Place.variant`) with one placement of it (`Place.first_placement`) and not the
+others. The table places such a marker's box at that placement, in the top
+cell's frame, and its place names the cell and the variant (`Place.variant_cell`
+and `Place.variant` of signoff_table.proto), so that a view says that it is at
+one placement of a variant that may be placed elsewhere too, where the marker
+holds as well (`deck_place`); one whose report lists no placement has no box,
+and its item counts it without placing it. A marker in a cell with no variant is
+framed in that cell, which a view shows at each of its placements. Counts are
+the hierarchical run's: a violation in a child's cell counts once for each
+variant that the deck reports it in, and a marker that the parent's shapes cause
+near a child may count twice, in the top and in the child's variant, as
+`gf180mcu.drc` writes one (drc/docs/decisions.md, "A KLayout place names the GDS
+cell of its marker's frame ..."). *Rejected:* checking flattened, so that every
+marker is in the top cell at each placement where it applies (it checks a cell
+once per placement and reports its markers per placement, giving up the work
+that the hierarchy saves at scale; it changes what a violation counts; and it
+defeats a deck's selection of cells by name, a sky130A fuse cell having no
+`791_m1.4` finding deep and four flattened in a review's probe; "Hierarchical
+DRC is really not a bad thing, it can avoid a lot of work", the owner); a flat
+run as a fallback for placing alone, where a report has a marker in a variant
+(machinery for a case that hasn't occurred: no layout's report has one); no box,
+with words alone (a failing rule with no place on the layout, where the report
+gives one); the box framed in the variant's base cell (a view would show it at
+the placements of the cell's other variants, where nothing is wrong). The
+sign-off table, the conformance suite and step 2d match a hazard to the rules of
+the deck that ran it exactly. The electromigration report says the spec's
+reasons for declaring no DC state or no activity (`no_operating_point`,
+`no_activity`), and the symmetry report the typical DC state at which it took
+the groups' drops, or the spec's reason for declaring none (`typical_state`,
+`no_operating_point`). The decks' string (`deck`) stays as it was, for people.
+Of the decks' files, the action keeps KLayout's native reports
+(`<name>_drc_files/drc.lyrdb` for the PDK's deck, `own.lyrdb` for the
+package's), the GDS named by its file's name and each deck by its configured
+path, so that they are the same wherever they ran; the logs, which name the
+run's paths and time, print where a deck fails. *Rejected:* a deck's tool as a
+string ("klayout"), which a reader would map to an answer's deck by a table of
+its own; an enum of the report's own, mirroring `DeckRules.Deck` (two lists of
+decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
+signoff/drc/drc_report.proto imports pdk.proto instead, which every reader of a
+report loads already); rules by description alone (a hazard's rules would be
+found by their descriptions' prefixes); the decks' whole directory (its logs and
+Magic's script differ from run to run).
 
 **A report is in a file that only its readers load.** Each check's report is in
 a file of its own, which its check's program and the readers of reports load:
@@ -952,10 +972,12 @@ runs the deck with `decks=all,-density`. The deck exits successfully whether or
 not it finds violations (its own `exit` on failure is commented out), so
 violations are the items of the report it writes, and a failing run (nonzero
 exit, no report, or a report without rules, as when the options select none) is
-an error. A violation in a subcell is one item, however often the cell is used.
-The DRC package's program checks the GDS's one top cell, which Ledare doesn't
-name, as its rule's attributes can't hold the name that the layout action makes,
-and refuses a GDS of none or several (drc/docs/decisions.md).
+an error. A violation in a child's cell is one item for each variant of the cell
+that the hierarchical run reports it in, however often the cell is placed ("A
+report says what ran and what it left out, ..."). The DRC package's program
+checks the GDS's one top cell, which Ledare doesn't name, as its rule's
+attributes can't hold the name that the layout action makes, and refuses a GDS
+of none or several (drc/docs/decisions.md).
 
 **SKY130's antenna hazard is checked by the package's own KLayout Table Ig
 deck.** It measures each connected gate at the process stage that makes a
@@ -5760,44 +5782,45 @@ The page's own rules:
   and where they are all accepted, or none, the top line has said it and the
   headers' ink (amber, red) still does. In "The rest", the entries of a group
   that read alike (the same name, quantity, context line and layer, both held to
-  a figure or neither, and the same words of capped places: everything that an
-  entry shows but its share and the tag that tells such entries apart by place;
-  not the item's detail, which the list doesn't show) are one row with their
-  number and the largest share among them; picking it lights them all, as one
-  focus. It opens in place to its places, and not at all where it has one: the
-  user asked on 2026-11-28 that a fold not open to rows that read the same, and
-  the tab is of places, where entries at one place light the same thing whatever
-  their shares, as the 576 readings of one resistance against its mirror
-  image's, which differ in their numbers alone and opened were hundreds of rows
-  that each picked the same; the Lines tab lists them, and the row opens its
-  line at the entry whose share it shows. Where a fold has several places it
-  opens to a row for each, with the tag that tells it apart, and where several
-  entries are at one, their number and the largest share among them; such a row
-  opens no further. Two entries are at one place where they focus the layout
-  view on the same things, in any order. Its control counts what it opens to
-  ("show 14 entries" where each entry has a place of its own, "show 5 places"
-  where entries share them). Where a row's entries are at one place, the count's
-  tip says so, and that the share is the largest where theirs differ; a fold of
-  several places says only that its entries read alike. An item on the Lines tab
-  shows itself at its fold's row, or at its place's, opening the fold.
-  *Rejected:* a row for each distinct share of a fold at one place (74 rows for
-  those 576, all of one pick: a wall of numbers on a tab of places). A group's
-  first eight are rows, and its header says both where they differ ("3,971 items
-  in 77 rows"). The first section doesn't fold: its entries are few, and each
-  one matters. The fold is of what the page shows, by the entries' own words; it
-  knows no check. Where items are placed and none falls short, the list says so
-  in one sentence with the findings that have no place. A line with both kinds
-  is in both sections. Which section an item is in is its own (`over`), not its
-  line's rating: an accepted shortfall of a line that is OK is in the first, and
-  what passes of a line that is Not OK in the second. No entry is one whose
-  places give the layout view nothing to show; one whose places name what the
-  layout doesn't have (a net on a layer that it doesn't filter, a cell that
-  isn't placed, as a deck's marker in a variant of a cell) highlights nothing
-  and says so. An entry opens its line on the other tab, and an item there with
-  a place shows itself on the layout, opening the closed section where it is in
-  it. A pick is cleared as the layout view clears a host's focus, by Escape or
-  by selecting in it, by closing the section or the folded row that holds it,
-  and by showing its group's first eight again, where that hides it.
+  a figure or neither, and the same words of capped places and of variants'
+  places: everything that an entry shows but its share and the tag that tells
+  such entries apart by place; not the item's detail, which the list doesn't
+  show) are one row with their number and the largest share among them; picking
+  it lights them all, as one focus. It opens in place to its places, and not at
+  all where it has one: the user asked on 2026-11-28 that a fold not open to
+  rows that read the same, and the tab is of places, where entries at one place
+  light the same thing whatever their shares, as the 576 readings of one
+  resistance against its mirror image's, which differ in their numbers alone and
+  opened were hundreds of rows that each picked the same; the Lines tab lists
+  them, and the row opens its line at the entry whose share it shows. Where a
+  fold has several places it opens to a row for each, with the tag that tells it
+  apart, and where several entries are at one, their number and the largest
+  share among them; such a row opens no further. Two entries are at one place
+  where they focus the layout view on the same things, in any order. Its control
+  counts what it opens to ("show 14 entries" where each entry has a place of its
+  own, "show 5 places" where entries share them). Where a row's entries are at
+  one place, the count's tip says so, and that the share is the largest where
+  theirs differ; a fold of several places says only that its entries read alike.
+  An item on the Lines tab shows itself at its fold's row, or at its place's,
+  opening the fold. *Rejected:* a row for each distinct share of a fold at one
+  place (74 rows for those 576, all of one pick: a wall of numbers on a tab of
+  places). A group's first eight are rows, and its header says both where they
+  differ ("3,971 items in 77 rows"). The first section doesn't fold: its entries
+  are few, and each one matters. The fold is of what the page shows, by the
+  entries' own words; it knows no check. Where items are placed and none falls
+  short, the list says so in one sentence with the findings that have no place.
+  A line with both kinds is in both sections. Which section an item is in is its
+  own (`over`), not its line's rating: an accepted shortfall of a line that is
+  OK is in the first, and what passes of a line that is Not OK in the second. No
+  entry is one whose places give the layout view nothing to show; one whose
+  places name what the layout doesn't have (a net on a layer that it doesn't
+  filter, a cell that isn't placed) highlights nothing and says so; a deck's
+  marker in a variant of a cell whose report lists no placement of it has no
+  box, so it is no entry. An entry opens its line on the other tab, and an item
+  there with a place shows itself on the layout, opening the closed section
+  where it is in it. A pick is cleared as the layout view clears a host's focus,
+  by Escape or by selecting in it, by closing the section or the folded row that
+  holds it, and by showing its group's first eight again, where that hides it.
 - **An item's places, three and how many more:** an item's box on the Lines tab
   shows its first three places, as the data orders them, and behind the page's
   "and N more" control the rest, closed again when another item is picked; an
@@ -5807,11 +5830,23 @@ The page's own rules:
   item's record has more places than it carries (`Item.places_in_all`), the box
   says so beside them ("the data carries only the first 100 of 1,234 places"),
   in words that can't be read as places hidden on the page, and the layout
-  list's entry says how many it lights. A statement of single cuts has a box for
-  each cut and a failing deck rule up to a hundred (`RULE_PLACES`), which
-  printed whole were the wall of text that the user asked the page not to be
-  (above). The view's program words the places, the count and the control; the
-  highlight on the layout takes every place, shown or not.
+  list's entry says how many it lights. Where a place is a deck's marker at the
+  one listed placement of a variant of a cell (`Place.variant_cell`,
+  `Place.variant`; "A report says what ran and what it left out, ..."), its
+  words say so ("at one placement of CHILD's variant m90"), and one sentence
+  under the item's places says how many of the boxes that it carries are such,
+  and that a marker is at every placement of its variant, which may be placed
+  elsewhere too (the data knows that a marker holds at every placement of its
+  variant, and not whether the variant has another, so the doubt is the
+  placements', not the marker's), with a short form of it in the layout list's
+  entry ("1 of 3 boxes is at one placement of a cell's variant"): without them
+  such a box read as the whole of a violation that a hierarchical run reports
+  once for a variant placed several times. They count the places that the item
+  carries, so they hold with the capped record's words above them. A statement
+  of single cuts has a box for each cut and a failing deck rule up to a hundred
+  (`RULE_PLACES`), which printed whole were the wall of text that the user asked
+  the page not to be (above). The view's program words the places, the count and
+  the control; the highlight on the layout takes every place, shown or not.
 - **The page's data is what the page reads:** a field of the view's model that
   no template or script reads isn't written into the page, nor a value that is
   empty or its default; the program keeps them for itself. A page of thousands

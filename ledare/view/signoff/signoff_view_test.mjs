@@ -425,6 +425,7 @@ test("order toggle switches between Table order and Attention first without erro
     "Matching",
     "Redundant cuts",
     "Route end pads",
+    "Child metal width",
     "Contact coverage",
     "The guideline deck's other outputs",
   ]);
@@ -450,6 +451,7 @@ test("order toggle switches between Table order and Attention first without erro
     "Redundant cuts",
     "The guideline deck's other outputs",
     "Route end pads",
+    "Child metal width",
   ]);
   assertCleanConsole(problems);
   dom.window.close();
@@ -1421,11 +1423,11 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   // acceptance wording composed in the model (same function as the Lines tab):
   // 2 accepted in Voltages: gate and channel + 1 unaccepted in Antenna +
   // 2 unaccepted in Gaps held equal + 3 accepted in Redundant cuts +
-  // 2 accepted in Route end pads = 10 fall short (7 accepted), plus 39 items
-  // in "The rest" = 49 items.
+  // 2 accepted in Route end pads + 2 unaccepted in Child metal width =
+  // 12 fall short (7 accepted), plus 39 items in "The rest" = 51 items.
   assert.equal(
     sr.querySelector(".fp-count").textContent,
-    "49 items \u00b7 10 fall short (7 accepted)",
+    "51 items \u00b7 12 fall short (7 accepted)",
   );
 
   const shortfallGroupEls = Array.from(
@@ -1444,6 +1446,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     "Gaps held equal",
     "Redundant cuts",
     "Route end pads",
+    "Child metal width",
   ]);
   assert.ok(
     !shortfallTitles.includes("Voltages: supply"),
@@ -1603,7 +1606,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   const withinBtnsClosed = Array.from(
     withinDet.querySelectorAll("button.f-btn"),
   );
-  assert.equal(shortBtns.length, 10);
+  assert.equal(shortBtns.length, 12);
   assert.equal(
     allBtnsClosed.filter((b) => b.getAttribute("tabindex") === "0").length,
     1,
@@ -3380,9 +3383,119 @@ test("capped places_in_all item names the first 100 of 1,234 places in the item 
     antCap.getAttribute("data-tip"),
     "the data carries only the first 100 of 1,234 places",
   );
+  assert.equal(
+    antGrp.querySelector(".f-variant"),
+    null,
+    "non-variant layout entry omits variant note",
+  );
   antGrp.querySelector("button.f-btn").click();
   await tick(dom);
   assert.equal(layoutHost._layoutView.calls.at(-1).boxes.length, 100);
+
+  assertCleanConsole(problems);
+  dom.window.close();
+});
+
+test("variant places render qualifier and item sentence on the Lines tab, short note on the Layout tab, and focus the top-cell boxes", async () => {
+  const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
+    motion: "reduce",
+  });
+  const host = dom.window.document.getElementById("fixture-signoff");
+  const layoutHost = host.querySelector(":scope > .layout-embed .layout-view");
+  const sr = shadowOf(dom);
+
+  // 1. Lines tab: open Child metal width (`guideline:G1`), which holds G1_M1
+  //    (1 variant box) and G1_M2 (2 variant boxes + 1 plain top-cell box).
+  sr.querySelector('tr.row[data-row="guideline:G1"]').click();
+  await tick(dom);
+  const detail = openDetail(sr);
+  const itemRows = Array.from(
+    detail.querySelectorAll("table.items tbody tr.item-row"),
+  );
+  assert.equal(itemRows.length, 2);
+
+  // Pick G1_M1 (1 of 1 box is a variant placement).
+  itemRows[0].click();
+  await tick(dom);
+  let readout = openDetail(sr).querySelector(".item-readout");
+  assert.equal(
+    readout.querySelector(".ir-places-head").textContent,
+    "place: (17000, 2000) to (19000, 2100) nm, at one placement of CHILD's variant m90",
+  );
+  assert.equal(readout.querySelector(".ir-places-cap"), null);
+  assert.equal(
+    readout.querySelector(".ir-places-variant").textContent,
+    "this box is at one placement of a cell's variant; the marker is at every placement of the variant, which may be placed elsewhere too",
+  );
+
+  // Pick G1_M2 (2 of 3 boxes are variant placements, 1 is a plain top-cell box).
+  itemRows[1].click();
+  await tick(dom);
+  readout = openDetail(sr).querySelector(".item-readout");
+  assert.equal(
+    readout.querySelector(".ir-places-head").textContent,
+    "places: (1000, 2000) to (3000, 2100) nm, at one placement of CHILD's variant r0; (17000, 2000) to (19000, 2100) nm, at one placement of CHILD's variant m90; (5000, 2000) to (6000, 2100) nm",
+  );
+  assert.equal(
+    readout.querySelector(".ir-places-variant").textContent,
+    "2 of these 3 boxes are each at one placement of a cell's variant; a box's marker is at every placement of its variant, which may be placed elsewhere too",
+  );
+
+  // 2. Layout tab: Child metal width shortfall entries show the short variant
+  //    wording with the full sentence as tooltip, and picking each focuses its
+  //    top-cell box(es) unchanged.
+  sr.querySelector('button[data-tab="layout"]').click();
+  await tick(dom);
+  const g1Grp = sr.querySelector(
+    '.f-group[data-section="shortfalls"][data-row="guideline:G1"]',
+  );
+  assert.ok(g1Grp, "Child metal width shortfall group rendered");
+  const entries = Array.from(g1Grp.querySelectorAll(".f-entry"));
+  assert.equal(entries.length, 2);
+
+  const v0 = entries[0].querySelector(".f-variant");
+  assert.ok(v0, "single-variant entry renders .f-variant");
+  assert.equal(
+    v0.textContent,
+    "its box is at one placement of a cell's variant",
+  );
+  assert.equal(
+    v0.getAttribute("data-tip"),
+    "this box is at one placement of a cell's variant; the marker is at every placement of the variant, which may be placed elsewhere too",
+  );
+  entries[0].querySelector("button.f-btn").click();
+  await tick(dom);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(layoutHost._layoutView.calls.at(-1))),
+    {
+      boxes: [[17000, 2000, 19000, 2100]],
+      reveal: true,
+    },
+  );
+
+  const v1 = entries[1].querySelector(".f-variant");
+  assert.ok(v1, "multi-variant entry renders .f-variant");
+  assert.equal(
+    v1.textContent,
+    "2 of 3 boxes are each at one placement of a cell's variant",
+  );
+  assert.equal(
+    v1.getAttribute("data-tip"),
+    "2 of these 3 boxes are each at one placement of a cell's variant; a box's marker is at every placement of its variant, which may be placed elsewhere too",
+  );
+  entries[1].querySelector("button.f-btn").click();
+  await tick(dom);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(layoutHost._layoutView.calls.at(-1))),
+    {
+      boxes: [
+        [1000, 2000, 3000, 2100],
+        [17000, 2000, 19000, 2100],
+        [5000, 2000, 6000, 2100],
+      ],
+      reveal: true,
+    },
+  );
 
   assertCleanConsole(problems);
   dom.window.close();

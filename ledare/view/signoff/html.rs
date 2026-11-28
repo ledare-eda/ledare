@@ -866,6 +866,9 @@ fn live_item_readout() -> Markup {
                     template x-if="pickedItem(entry.row).places_cap_text" {
                         div.ir-places-cap.dim x-text="pickedItem(entry.row).places_cap_text" {}
                     }
+                    template x-if="pickedItem(entry.row).places_variant_text" {
+                        div.ir-places-variant.dim x-text="pickedItem(entry.row).places_variant_text" {}
+                    }
                 }
             }
             template x-if="pickedItem(entry.row).unchecked_text?.length > 0" {
@@ -977,6 +980,11 @@ fn live_layout_group(section: &str) -> Markup {
                                         x-bind:data-tip="f.places_cap_text"
                                         x-text="f.places_cap_short" {}
                                 }
+                                template x-if="f.places_variant_short" {
+                                    div.dim.f-variant
+                                        x-bind:data-tip="f.places_variant_text"
+                                        x-text="f.places_variant_short" {}
+                                }
                             }
                             template x-if="isFindingPicked(f.id)" {
                                 div.f-picked-meta {
@@ -1042,6 +1050,11 @@ fn live_layout_group(section: &str) -> Markup {
                                                             div.dim.f-cap
                                                                 x-bind:data-tip="m.places_cap_text"
                                                                 x-text="m.places_cap_short" {}
+                                                        }
+                                                        template x-if="m.places_variant_short" {
+                                                            div.dim.f-variant
+                                                                x-bind:data-tip="m.places_variant_text"
+                                                                x-text="m.places_variant_short" {}
                                                         }
                                                     }
                                                     template x-if="isFindingPicked(m.id)" {

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use buffa::Message;
+use drc_proto::drc::Placement;
 use drc_report_rust_proto::ledare::{AntennaViolation, DrcDeck, DrcRule};
 use listing::{Dict, Entry};
 use signoff_rust_proto::ledare::Signoff;
@@ -608,16 +609,15 @@ fn a_failing_rule_is_placed_by_its_reports_boxes() {
     }
 }
 
-/// A marker's cell is framed as the report names it, also where the name
-/// is a KLayout variant's ("child:r90") or holds a colon of its own
-/// ("via:local", a cell imported from an external GDS file): the table
-/// guesses at neither, and the layout view answers for a cell that isn't
-/// placed. The composed lines pass the gate.
+/// A marker's cell is framed as the report names it where the place has no
+/// variant, also where the name holds a colon of its own ("via:local", a
+/// cell imported from an external GDS file): the table guesses at nothing.
+/// The composed lines pass the gate.
 #[test]
 fn a_markers_cell_is_framed_as_the_report_names_it() {
     let mut width = rule("M1.1", "width", 3);
     width.places = vec![
-        place("child:r90", Some([1, 2, 3, 4]), None, ""),
+        place("child", Some([1, 2, 3, 4]), None, ""),
         place("toy", Some([5, 6, 7, 8]), None, ""),
         place("via:local", Some([9, 9, 9, 9]), None, ""),
     ];
@@ -627,12 +627,245 @@ fn a_markers_cell_is_framed_as_the_report_names_it() {
     assert_eq!(
         boxes(&drc.items[0]),
         [
-            ((1, 2, 3, 4), "child:r90", ""),
+            ((1, 2, 3, 4), "child", ""),
             ((5, 6, 7, 8), "", ""),
             ((9, 9, 9, 9), "via:local", ""),
         ]
     );
     assert_eq!(contract(&drc), Vec::<String>::new());
+}
+
+/// A place in a cell with no variant is framed in its cell, as it holds at
+/// every placement of the cell, also where the report lists a placement of
+/// the cell: that one is of a variant's place alone.
+#[test]
+fn a_listed_placement_moves_no_place_without_a_variant() {
+    let listed = drc_proto::drc::Place {
+        first_placement: Some(placement(180.0, true, 1.0, 20000, 0)).into(),
+        ..place("child", Some([1000, 2000, 3000, 2100]), None, "")
+    };
+    let placed = deck_place(&listed, "toy");
+    assert_eq!(
+        (
+            placed.frame.as_str(),
+            placed.variant_cell.as_str(),
+            placed.variant.as_str()
+        ),
+        ("child", "", "")
+    );
+    let framed = placed.box_nm.as_option().expect("a box");
+    assert_eq!(
+        (framed.x0, framed.y0, framed.x1, framed.y1),
+        (1000, 2000, 3000, 2100)
+    );
+}
+
+/// A placement as the DRC package's report lists one.
+fn placement(angle: f64, mirror: bool, magnification: f64, dx: i64, dy: i64) -> Placement {
+    Placement {
+        angle_degrees: angle,
+        mirror,
+        magnification,
+        dx_nm: dx,
+        dy_nm: dy,
+        ..Default::default()
+    }
+}
+
+/// A box at a placement, in the top cell's frame, as KLayout transforms a
+/// point (mirror at the x axis, rotate counterclockwise, scale, displace),
+/// the bounds of its corners: r0; m90, a mirror at the y axis, as a block
+/// mirrors a child; r90; m45, a mirror at the diagonal; a magnification,
+/// which may take it off the nanometre, rounded outward; an angle off a
+/// quarter turn, rounded outward; and none where the placement can't place
+/// it.
+#[test]
+fn a_box_at_a_placement() {
+    let rect = (1000, 2000, 3000, 2100);
+    for (angle, mirror, magnification, dx, dy, expected) in [
+        (0.0, false, 1.0, 0, 0, Some((1000, 2000, 3000, 2100))),
+        (0.0, false, 1.0, 5, -7, Some((1005, 1993, 3005, 2093))),
+        (180.0, true, 1.0, 20000, 0, Some((17000, 2000, 19000, 2100))),
+        (90.0, false, 1.0, 0, 0, Some((-2100, 1000, -2000, 3000))),
+        (90.0, true, 1.0, 10, 0, Some((2010, 1000, 2110, 3000))),
+        (270.0, false, 1.0, 0, 0, Some((2000, -3000, 2100, -1000))),
+        (-90.0, false, 1.0, 0, 0, Some((2000, -3000, 2100, -1000))),
+        (0.0, false, 2.0, 0, 0, Some((2000, 4000, 6000, 4200))),
+        (0.0, false, 1.5, 0, 1, Some((1500, 3001, 4500, 3151))),
+        (0.0, false, 1.0005, 0, 0, Some((1000, 2001, 3002, 2102))),
+        (45.0, false, 1.0, 0, 0, Some((-778, 2121, 708, 3607))),
+        // A fraction of a nanometre that a magnification makes, however
+        // small, is real and rounds outward: 3000 by 1.0000001 is 3000.0003.
+        (
+            0.0,
+            false,
+            1.000_000_1,
+            0,
+            0,
+            Some((1000, 2000, 3001, 2101)),
+        ),
+        (0.0, false, 0.0, 0, 0, None),
+        (f64::NAN, false, 1.0, 0, 0, None),
+        (0.0, false, 1e300, 0, 0, None),
+    ] {
+        let at = placement(angle, mirror, magnification, dx, dy);
+        assert_eq!(
+            at_placement(rect, &at),
+            expected,
+            "{angle} {mirror} {magnification} {dx} {dy}"
+        );
+    }
+}
+
+/// A place in a variant of a cell, as a hierarchical KLayout run reports
+/// one, is its box at the one placement of the variant that the report
+/// lists, in the top cell's frame, naming the cell and the variant; one
+/// whose report lists no placement has no box, and its rule's item counts
+/// its violations without placing it. On DRC's line and a deck hazard's
+/// alike; the composed lines pass the gate.
+#[test]
+fn a_place_in_a_variant_is_at_its_listed_placement() {
+    let in_variant = |variant: &str, at: Option<Placement>| drc_proto::drc::Place {
+        variant: variant.into(),
+        first_placement: at.into(),
+        ..place("child", Some([1000, 2000, 3000, 2100]), None, "")
+    };
+    let mirrored = in_variant("m90", Some(placement(180.0, true, 1.0, 20000, 0)));
+    let placed = deck_place(&mirrored, "toy");
+    assert_eq!(
+        (
+            placed.frame.as_str(),
+            placed.variant_cell.as_str(),
+            placed.variant.as_str()
+        ),
+        ("", "child", "m90")
+    );
+    assert_eq!(
+        deck_place(&in_variant("r90", None), "toy"),
+        Place::default()
+    );
+    let places = vec![
+        in_variant("r0", Some(placement(0.0, false, 1.0, 0, 0))),
+        mirrored,
+        in_variant("r90", None),
+        place("child", Some([5, 6, 7, 8]), None, ""),
+    ];
+    let mut width = rule("M1.1", "width", 3);
+    width.places = places.clone();
+    let mut failing = report(vec![width]);
+    failing.violations += 1;
+    let plane = &mut failing.decks[1].rules[0];
+    plane.violations = 3;
+    plane.places = places;
+    failing.decks[1].violations = 3;
+    let (drc, antenna) = lines_of(&failing, &[]);
+    for line in [&drc, &antenna] {
+        let item = &line.items[0];
+        assert_eq!(
+            boxes(item),
+            [
+                ((1000, 2000, 3000, 2100), "", ""),
+                ((17000, 2000, 19000, 2100), "", ""),
+                ((5, 6, 7, 8), "child", ""),
+            ]
+        );
+        let variants: Vec<(&str, &str)> = item
+            .places
+            .iter()
+            .map(|p| (p.variant_cell.as_str(), p.variant.as_str()))
+            .collect();
+        assert_eq!(variants, [("child", "r0"), ("child", "m90"), ("", "")]);
+        assert_eq!(item.places_in_all, 0);
+        assert!(
+            item.detail.starts_with("3 violation(s) of "),
+            "{}",
+            item.detail
+        );
+        assert_eq!(contract(line), Vec::<String>::new(), "{}", line.check);
+    }
+}
+
+/// A place of a variant as a test reads it: its box, frame, cell and
+/// variant.
+type OfVariant = ((i64, i64, i64, i64), String, String, String);
+
+/// A layout's report from DRC's actions (ledare/signoff/drc's
+/// variants_fixture), whose child, two levels down in a cell that the top
+/// places at r0 and mirrored at m90, has a too-narrow Metal1, which the
+/// deck reports in two variants of the child: each is placed at the
+/// placement of its variant that the report lists, a box in the top cell's
+/// frame, naming the child and its variant.
+#[test]
+fn the_fixtures_variants_are_placed() {
+    let rlocation = std::env::var("VARIANTS_DRC_REPORT").expect("set");
+    let path = runfiles::Runfiles::create()
+        .expect("the test's runfiles")
+        .rlocation(&rlocation)
+        .expect("in the runfiles");
+    let bytes = std::fs::read(path).expect("read");
+    let report = DrcReport::decode_from_slice(&bytes).expect("decoded");
+    let deck = report
+        .decks
+        .iter()
+        .find(|d| d.deck == "gf180mcu.drc")
+        .expect("its deck");
+    let width = deck
+        .rules
+        .iter()
+        .find(|r| r.name == "M1.1")
+        .expect("its rule");
+    let mut placed: Vec<OfVariant> = width
+        .places
+        .iter()
+        .map(|place| deck_place(place, &report.cell))
+        .map(|p| {
+            let b = p.box_nm.as_option().expect("a box");
+            ((b.x0, b.y0, b.x1, b.y1), p.frame, p.variant_cell, p.variant)
+        })
+        .collect();
+    placed.sort();
+    let at = |b, variant: &str| (b, String::new(), "CHILD".to_string(), variant.to_string());
+    assert_eq!(
+        placed,
+        [
+            at((1000, 2000, 3000, 2100), "r0"),
+            at((17000, 2000, 19000, 2100), "m90"),
+        ]
+    );
+}
+
+/// The gate holds a place of a variant to what `deck_place` makes of one:
+/// both its cell and its variant, a box, the top cell's frame, of a deck
+/// rule's item; each other is refused.
+#[test]
+fn the_gate_holds_a_place_of_a_variant() {
+    let mut width = rule("M1.1", "width", 1);
+    width.places = vec![drc_proto::drc::Place {
+        variant: "m90".into(),
+        first_placement: Some(placement(180.0, true, 1.0, 20000, 0)).into(),
+        ..place("child", Some([1000, 2000, 3000, 2100]), None, "")
+    }];
+    let mut failing = report(vec![width]);
+    failing.violations += 1;
+    let (drc, _) = lines_of(&failing, &[]);
+    assert_eq!(contract(&drc), Vec::<String>::new());
+    let changes: [fn(&mut Place); 4] = [
+        |p| p.variant.clear(),
+        |p| p.variant_cell.clear(),
+        |p| p.frame = "child".into(),
+        |p| p.box_nm = None.into(),
+    ];
+    for change in changes {
+        let mut changed = drc.clone();
+        change(&mut changed.items[0].places[0]);
+        assert!(
+            crate::gate::contract_of(&changed)
+                .iter()
+                .any(|p| p.contains("a place of a variant")),
+            "{:?}",
+            changed.items[0].places[0]
+        );
+    }
 }
 
 /// A rule's item keeps the first `RULE_PLACES` of its places that have a

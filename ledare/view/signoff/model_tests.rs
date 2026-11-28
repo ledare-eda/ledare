@@ -4922,6 +4922,10 @@ fn serialized_json_omits_unread_and_default_fields() {
         "where_text",
         "detail",
         "accepted_as",
+        "places_cap_text",
+        "places_cap_short",
+        "places_variant_text",
+        "places_variant_short",
     ] {
         assert!(
             held_item.get(k).is_none(),
@@ -5068,4 +5072,375 @@ fn capped_places_in_all_words_item_box_and_layout_entry_without_family_rules() {
     assert!(j_items[1].get("places_cap_short").is_none());
     assert!(j_items[2].get("places_cap_text").is_none());
     assert!(j_items[2].get("places_cap_short").is_none());
+}
+
+#[test]
+fn variant_places_word_each_place_item_sentence_layout_short_and_capped_forms() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as BoxNm;
+
+    let plain_box = |x0: i64, y0: i64, x1: i64, y1: i64| Place {
+        box_nm: MessageField::some(BoxNm {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..BoxNm::default()
+        }),
+        ..Place::default()
+    };
+    let variant_box = |x0: i64, y0: i64, x1: i64, y1: i64, cell: &str, variant: &str| Place {
+        box_nm: MessageField::some(BoxNm {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..BoxNm::default()
+        }),
+        variant_cell: cell.to_owned(),
+        variant: variant.to_owned(),
+        ..Place::default()
+    };
+
+    let mut capped_places: Vec<Place> = (0..100i64)
+        .map(|i| plain_box(i * 100, 0, i * 100 + 50, 50))
+        .collect();
+    capped_places[0] = variant_box(0, 0, 50, 50, "CHILD", "r0");
+    capped_places[1] = variant_box(100, 0, 150, 50, "CHILD", "m90");
+
+    let line = make_line(
+        "drc",
+        "DRC",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            // 0. Plain box without variant fields: unchanged, variant keys omitted.
+            Item {
+                item: "plain".to_owned(),
+                over: true,
+                places: vec![plain_box(17000, 2000, 19000, 2100)],
+                ..Item::default()
+            },
+            // 1. One place, a variant's (singular).
+            Item {
+                item: "one_of_one".to_owned(),
+                over: true,
+                places: vec![variant_box(17000, 2000, 19000, 2100, "CHILD", "m90")],
+                ..Item::default()
+            },
+            // 2. Several places, one a variant's (1 of 3).
+            Item {
+                item: "one_of_three".to_owned(),
+                over: true,
+                places: vec![
+                    variant_box(17000, 2000, 19000, 2100, "CHILD", "m90"),
+                    plain_box(1000, 2000, 3000, 2100),
+                    plain_box(5000, 2000, 6000, 2100),
+                ],
+                ..Item::default()
+            },
+            // 3. Several places, all variants' (2 of 2).
+            Item {
+                item: "all_two".to_owned(),
+                over: true,
+                places: vec![
+                    variant_box(1000, 2000, 3000, 2100, "CHILD", "r0"),
+                    variant_box(17000, 2000, 19000, 2100, "CHILD", "m90"),
+                ],
+                ..Item::default()
+            },
+            // 4. Several places, some (>1, <n) variants' (2 of 5, folded past 3).
+            Item {
+                item: "two_of_five".to_owned(),
+                over: true,
+                places: vec![
+                    plain_box(0, 0, 50, 50),
+                    plain_box(100, 0, 150, 50),
+                    plain_box(200, 0, 250, 50),
+                    variant_box(300, 0, 350, 50, "cdac", "1"),
+                    variant_box(400, 0, 450, 50, "cdac", "r90"),
+                ],
+                ..Item::default()
+            },
+            // 5. Capped (100 of 1,234) with 2 variant boxes among the 100 carried.
+            Item {
+                item: "capped_two".to_owned(),
+                over: true,
+                places: capped_places,
+                places_in_all: 1234,
+                ..Item::default()
+            },
+            // 6. Variant place with role and negative coordinates.
+            Item {
+                item: "with_role".to_owned(),
+                over: true,
+                places: vec![Place {
+                    role: "gate".to_owned(),
+                    box_nm: MessageField::some(BoxNm {
+                        x0: -915,
+                        y0: 950,
+                        x1: -685,
+                        y1: 1870,
+                        ..BoxNm::default()
+                    }),
+                    variant_cell: "cdac".to_owned(),
+                    variant: "1".to_owned(),
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+            // 7. Defensive: only one of variant_cell / variant set -> treated as non-variant.
+            Item {
+                item: "half_set".to_owned(),
+                over: true,
+                places: vec![Place {
+                    box_nm: MessageField::some(BoxNm {
+                        x0: 100,
+                        y0: 200,
+                        x1: 300,
+                        y1: 400,
+                        ..BoxNm::default()
+                    }),
+                    variant_cell: "CHILD".to_owned(),
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let items = &model.parts[0].rows[0].items;
+
+    // 0. Plain box: unchanged.
+    assert_eq!(items[0].places, vec!["(17000, 2000) to (19000, 2100) nm"]);
+    assert_eq!(items[0].places_variant_text, "");
+    assert_eq!(items[0].places_variant_short, "");
+
+    // 1. One place, a variant's.
+    assert_eq!(
+        items[1].places_first,
+        "(17000, 2000) to (19000, 2100) nm, at one placement of CHILD's variant m90"
+    );
+    assert_eq!(
+        items[1].places_variant_text,
+        "this box is at one placement of a cell's variant; the marker is at every placement of the variant, which may be placed elsewhere too"
+    );
+    assert_eq!(
+        items[1].places_variant_short,
+        "its box is at one placement of a cell's variant"
+    );
+    // Highlight on the layout still takes the top-cell box unchanged.
+    assert_eq!(
+        items[1].focus.as_ref().unwrap().boxes,
+        vec![[17000, 2000, 19000, 2100]]
+    );
+    assert!(items[1].focus.as_ref().unwrap().cell_boxes.is_empty());
+
+    // 2. Several places, 1 a variant's.
+    assert_eq!(
+        items[2].places_variant_text,
+        "1 of these 3 boxes is at one placement of a cell's variant; its marker is at every placement of the variant, which may be placed elsewhere too"
+    );
+    assert_eq!(
+        items[2].places_variant_short,
+        "1 of 3 boxes is at one placement of a cell's variant"
+    );
+
+    // 3. Several places, all variants'.
+    assert_eq!(
+        items[3].places_first,
+        "(1000, 2000) to (3000, 2100) nm, at one placement of CHILD's variant r0; \
+         (17000, 2000) to (19000, 2100) nm, at one placement of CHILD's variant m90"
+    );
+    assert_eq!(
+        items[3].places_variant_text,
+        "each of these 2 boxes is at one placement of a cell's variant; a box's marker is at every placement of its variant, which may be placed elsewhere too"
+    );
+    assert_eq!(
+        items[3].places_variant_short,
+        "2 boxes are each at one placement of a cell's variant"
+    );
+
+    // 4. Several places, 2 of 5 variants' (hidden in places_rest behind "and 2 more").
+    assert_eq!(items[4].places_more_count, 2);
+    assert_eq!(
+        items[4].places_rest,
+        "(300, 0) to (350, 50) nm, at one placement of cdac's variant 1; \
+         (400, 0) to (450, 50) nm, at one placement of cdac's variant r90"
+    );
+    assert_eq!(
+        items[4].places_variant_text,
+        "2 of these 5 boxes are each at one placement of a cell's variant; a box's marker is at every placement of its variant, which may be placed elsewhere too"
+    );
+    assert_eq!(
+        items[4].places_variant_short,
+        "2 of 5 boxes are each at one placement of a cell's variant"
+    );
+
+    // 5. Capped + variant together.
+    assert_eq!(
+        items[5].places_cap_text,
+        "the data carries only the first 100 of 1,234 places"
+    );
+    assert_eq!(
+        items[5].places_cap_short,
+        "lights the first 100 of 1,234 places"
+    );
+    assert_eq!(
+        items[5].places_variant_text,
+        "2 of these 100 boxes are each at one placement of a cell's variant; a box's marker is at every placement of its variant, which may be placed elsewhere too"
+    );
+    assert_eq!(
+        items[5].places_variant_short,
+        "2 of 100 boxes are each at one placement of a cell's variant"
+    );
+    assert_eq!(items[5].focus.as_ref().unwrap().boxes.len(), 100);
+
+    // 6. Role + negative coordinates.
+    assert_eq!(
+        items[6].places_first,
+        "gate: (\u{2212}915, 950) to (\u{2212}685, 1870) nm, at one placement of cdac's variant 1"
+    );
+
+    // 7. Half-set variant fields stay plain.
+    assert_eq!(items[7].places_first, "(100, 200) to (300, 400) nm");
+    assert_eq!(items[7].places_variant_text, "");
+    assert_eq!(items[7].places_variant_short, "");
+
+    // JSON serialization: omitted where empty, present where non-empty.
+    let json = serde_json::to_value(&model).expect("serialize");
+    let j_items = json["parts"][0]["rows"][0]["items"].as_array().unwrap();
+    assert!(j_items[0].get("places_variant_text").is_none());
+    assert!(j_items[0].get("places_variant_short").is_none());
+    assert!(j_items[7].get("places_variant_text").is_none());
+    assert!(j_items[7].get("places_variant_short").is_none());
+    assert_eq!(
+        j_items[1]["places_variant_text"].as_str(),
+        Some(items[1].places_variant_text.as_str())
+    );
+    assert_eq!(
+        j_items[1]["places_variant_short"].as_str(),
+        Some("its box is at one placement of a cell's variant")
+    );
+    assert_eq!(
+        j_items[5]["places_cap_short"].as_str(),
+        Some("lights the first 100 of 1,234 places")
+    );
+    assert_eq!(
+        j_items[5]["places_variant_short"].as_str(),
+        Some("2 of 100 boxes are each at one placement of a cell's variant")
+    );
+}
+
+#[test]
+fn layout_within_keeps_apart_entries_that_differ_in_variant_places_words() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as BoxNm;
+
+    let plain_box = |x: i64| Place {
+        box_nm: MessageField::some(BoxNm {
+            x0: x,
+            y0: 0,
+            x1: x + 100,
+            y1: 100,
+            ..BoxNm::default()
+        }),
+        ..Place::default()
+    };
+    let variant_box = |x: i64, var: &str| Place {
+        box_nm: MessageField::some(BoxNm {
+            x0: x,
+            y0: 0,
+            x1: x + 100,
+            y1: 100,
+            ..BoxNm::default()
+        }),
+        variant_cell: "CHILD".to_owned(),
+        variant: var.to_owned(),
+        ..Place::default()
+    };
+    let make = |places: Vec<Place>| Item {
+        item: "M1.1".to_owned(),
+        over: false,
+        places,
+        ..Item::default()
+    };
+    let line = make_line(
+        "drc",
+        "DRC",
+        Basis::RULE,
+        Rating::OK,
+        vec![
+            // Plain box -> no variant note.
+            make(vec![plain_box(0)]),
+            // Two entries with "its box is at one placement of a cell's variant" -> fold together.
+            make(vec![variant_box(200, "r0")]),
+            make(vec![variant_box(400, "m90")]),
+            // Entry with "2 boxes are each at one placement of a cell's variant" -> stays separate.
+            make(vec![variant_box(600, "r0"), variant_box(800, "m90")]),
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let lg = model.layout_groups.as_ref().expect("layout_groups");
+    let group = &lg.within[0];
+    let row = &model.parts[group.part_index].rows[group.row_index];
+    assert_eq!(group.item_count, 4);
+    let rows: Vec<(String, usize, usize)> = group
+        .items
+        .iter()
+        .map(|e| {
+            let it = &row.items[e.item_index];
+            (
+                it.places_variant_short.clone(),
+                e.items.len(),
+                e.members.len(),
+            )
+        })
+        .collect();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert!(rows.contains(&(String::new(), 0, 0)), "{rows:?}");
+    assert!(
+        rows.contains(&(
+            "its box is at one placement of a cell's variant".to_owned(),
+            2,
+            0
+        )),
+        "{rows:?}"
+    );
+    assert!(
+        rows.contains(&(
+            "2 boxes are each at one placement of a cell's variant".to_owned(),
+            0,
+            0
+        )),
+        "{rows:?}"
+    );
 }

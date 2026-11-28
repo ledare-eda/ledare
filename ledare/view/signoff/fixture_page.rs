@@ -23,7 +23,9 @@ use std::process::ExitCode;
 
 use buffa::Message;
 use cell_rust_proto::ledare::{Rect, Shape};
-use drc_proto::drc::{Place as DrcPlace, Rect as DrcRect, Rule, Violation};
+use drc_proto::drc::{
+    Place as DrcPlace, Placement as DrcPlacement, Rect as DrcRect, Rule, Violation,
+};
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule, GuidelineOrigin};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry};
@@ -893,7 +895,7 @@ fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signo
     let drc_report = DrcReport {
         cell: "fixture".into(),
         pdk: PDK.into(),
-        guideline_findings: 2,
+        guideline_findings: 4,
         guidelines: vec![
             Rule {
                 name: "DMF.5_Via1_Metal1".into(),
@@ -938,6 +940,116 @@ fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signo
                 ..Rule::default()
             },
             Rule {
+                name: "G1_M1".into(),
+                guideline: "G1".into(),
+                title: "Child metal width".into(),
+                kind: GUIDELINE_KIND.into(),
+                purposes: vec![GuidelinePurpose::manufacturing_yield.into()],
+                violations: vec![Violation {
+                    places: vec![DrcPlace {
+                        cell: "CHILD".into(),
+                        variant: "m90".into(),
+                        value: "edge-pair in CHILD$m90".into(),
+                        bounds_nm: DrcRect {
+                            x0: 1000,
+                            y0: 2000,
+                            x1: 3000,
+                            y1: 2100,
+                            ..DrcRect::default()
+                        }
+                        .into(),
+                        first_placement: DrcPlacement {
+                            mirror: true,
+                            angle_degrees: 180.0,
+                            magnification: 1.0,
+                            dx_nm: 20000,
+                            dy_nm: 0,
+                            ..DrcPlacement::default()
+                        }
+                        .into(),
+                        ..DrcPlace::default()
+                    }],
+                    ..Violation::default()
+                }],
+                ..Rule::default()
+            },
+            // Two variants' boxes and a top-cell one in one finding, to show
+            // the mixed form of the words: a real guideline deck's finding has
+            // all its boxes in one cell or variant, and only a deck rule's
+            // item mixes them.
+            Rule {
+                name: "G1_M2".into(),
+                guideline: "G1".into(),
+                title: "Child metal width".into(),
+                kind: GUIDELINE_KIND.into(),
+                purposes: vec![GuidelinePurpose::manufacturing_yield.into()],
+                violations: vec![Violation {
+                    places: vec![
+                        DrcPlace {
+                            cell: "CHILD".into(),
+                            variant: "r0".into(),
+                            value: "edge-pair in CHILD$r0".into(),
+                            bounds_nm: DrcRect {
+                                x0: 1000,
+                                y0: 2000,
+                                x1: 3000,
+                                y1: 2100,
+                                ..DrcRect::default()
+                            }
+                            .into(),
+                            first_placement: DrcPlacement {
+                                mirror: false,
+                                angle_degrees: 0.0,
+                                magnification: 1.0,
+                                dx_nm: 0,
+                                dy_nm: 0,
+                                ..DrcPlacement::default()
+                            }
+                            .into(),
+                            ..DrcPlace::default()
+                        },
+                        DrcPlace {
+                            cell: "CHILD".into(),
+                            variant: "m90".into(),
+                            value: "edge-pair in CHILD$m90".into(),
+                            bounds_nm: DrcRect {
+                                x0: 1000,
+                                y0: 2000,
+                                x1: 3000,
+                                y1: 2100,
+                                ..DrcRect::default()
+                            }
+                            .into(),
+                            first_placement: DrcPlacement {
+                                mirror: true,
+                                angle_degrees: 180.0,
+                                magnification: 1.0,
+                                dx_nm: 20000,
+                                dy_nm: 0,
+                                ..DrcPlacement::default()
+                            }
+                            .into(),
+                            ..DrcPlace::default()
+                        },
+                        DrcPlace {
+                            cell: "fixture".into(),
+                            value: "edge-pair in top".into(),
+                            bounds_nm: DrcRect {
+                                x0: 5000,
+                                y0: 2000,
+                                x1: 6000,
+                                y1: 2100,
+                                ..DrcRect::default()
+                            }
+                            .into(),
+                            ..DrcPlace::default()
+                        },
+                    ],
+                    ..Violation::default()
+                }],
+                ..Rule::default()
+            },
+            Rule {
                 name: "DF.1b".into(),
                 guideline: "DF.1b".into(),
                 title: "Diff spacing".into(),
@@ -955,6 +1067,14 @@ fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signo
             },
         ],
         guideline_origins: vec![
+            GuidelineOrigin {
+                source: SOURCE_GENERATED.into(),
+                ..GuidelineOrigin::default()
+            },
+            GuidelineOrigin {
+                source: SOURCE_GENERATED.into(),
+                ..GuidelineOrigin::default()
+            },
             GuidelineOrigin {
                 source: SOURCE_GENERATED.into(),
                 ..GuidelineOrigin::default()
