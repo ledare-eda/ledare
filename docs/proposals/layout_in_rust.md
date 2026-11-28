@@ -1827,11 +1827,16 @@ Each MR's hand-in bar, for its review's findings:
       Then, after table.py is deleted: 15h, done: reading.py, the symmetry
       verdict's binding (`_layout_reading`) and the program's Python
       (`reading_program`), whose dependency tests take the tests' Rust program
-      in its place; 15i, answers_reading.py, catalogue.py and guidelines.py and
-      their bindings; 15j, every `*_reading.py`, electromigration/report.py and
-      pool_reading.py and their bindings; 15k, last, listing.py and
-      report_files.py and theirs. Each MR's gates: every check test's verdict
-      and words the same, the tables the same, and of 15b a sweep's columns.
+      in its place; 15i, done: answers_reading.py, catalogue.py and
+      guidelines.py and their bindings, with the Python answers program, after
+      their tests' cases that no Rust test held moved to the crates' tests (the
+      guidelines' verdict, the decks' names and kinds held to pdk.proto, and the
+      guidelines' lower case held to CPython's through a probe of the crate's,
+      python_lower_probe.rs); 15j, every `*_reading.py`,
+      electromigration/report.py and pool_reading.py and their bindings; 15k,
+      last, listing.py and report_files.py and theirs. Each MR's gates: every
+      check test's verdict and words the same, the tables the same, and of 15b a
+      sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
@@ -2574,8 +2579,8 @@ is an MR of its own, at the point that it names.
   pool_measuring.py every pool check's actions, so the next MR that edits each
   names holding.rs in its place. voltages_reading.py's go with it, in 15j.
 
-- **The comments that name signoff/reading.py** (16i-15h): the checks' programs'
-  Python (signoff/diode_bias/diode_bias_program.py,
+- **The comments that name the tests' deleted Python** (16i-15h and 15i): the
+  checks' programs' Python (signoff/diode_bias/diode_bias_program.py,
   signoff/high_voltage_wells/high_voltage_wells_program.py,
   signoff/hot_carriers/hot_carriers_program.py,
   signoff/matching/matching_program.py, signoff/poly_currents'
@@ -2587,8 +2592,13 @@ is an MR of its own, at the point that it names.
   (signoff/reading_tests) is now. Each is carried by its check's actions, and
   pdk.proto by every action that reads a descriptor, so the next MR that edits
   each names the Rust program in its place. The comments in the BUILD files
-  above the checks' `*_reading` libraries, and in the modules that 15i and 15j
-  delete, go with them.
+  above the checks' `*_reading` libraries, and in the modules that 15j delete,
+  go with them. Of 15i's (answers_reading.py, catalogue.py and guidelines.py):
+  ledare/pdk/signoff.proto and pdk.proto, read by every action that reads a
+  sign-off file or a descriptor; signoff/hazards.rs, which the sign-off program
+  links; and signoff/hazards.py and its binding, hazards_extension.rs, which 510
+  tests carry. signoff/drc/klayout_report.py's, which the conformance tests
+  carry, goes in 15j's deletion, which reruns them anyway.
 
 - **The reading program's `Report:` line** (16i-15d's review): it prints its
   path by Rust's `Path::display()`, which writes U+FFFD for a byte that isn't

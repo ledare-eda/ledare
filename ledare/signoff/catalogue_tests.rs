@@ -1,5 +1,6 @@
-//! The catalogue's judging held to catalogue.py's words; catalogue_test.py
-//! holds the binding to them, and the parity probe to base's.
+//! The catalogue's judging held to catalogue.py's words, which the parity
+//! probe held to base's; catalogue_test.py held the binding to them until
+//! 16i-15i deleted both.
 
 use buffa::Message;
 use decks_rust_proto::drc::Deck;

@@ -4,8 +4,8 @@
 //! that aren't case-ignorable, the only ones whose case it reads. Generated
 //! from the hermetic interpreter by the sigma's own lowering ("A" + c + "Σ"
 //! and c + "Σ"), as no module of Python's gives the properties;
-//! guidelines_test.py's `LowerTest` holds them to it for every code point,
-//! so that an upgrade that moves one fails there.
+//! python_lower_test.py's `LowerTest` holds them to it for every code
+//! point, so that an upgrade that moves one fails there.
 
 /// The case-ignorable characters, by their ranges.
 #[rustfmt::skip]

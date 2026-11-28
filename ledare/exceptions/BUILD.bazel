@@ -38,7 +38,6 @@ no_dependency_test(
     size = "small",
     forbidden = MEASURING,
     forbidden_targets = HEAVY + [
-        "//ledare/signoff:answers_reading",
         "//ledare/signoff/electromigration:report",
         "//ledare/signoff/matching:matching_reading",
         "//ledare/signoff/voltages:voltages_reading",

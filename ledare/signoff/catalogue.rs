@@ -1,12 +1,12 @@
 //! The hazards of a PDK's catalogue (`Signoff` in ledare/pdk/signoff.proto)
-//! judged, as catalogue.py judges them (proposals/layout_in_rust.md, step
+//! judged, as catalogue.py judged them (proposals/layout_in_rust.md, step
 //! 16i): the hazards that the catalogue answers by a deck (`decked`), the
 //! rules that an answer claims (`claims`), and what a catalogue leaves
-//! unanswered (`unanswered`), which ledare/layout/tech_test.py's
-//! `DescriptorTest` holds every PDK to. A judge's crate
+//! unanswered (`unanswered`), which signoff/pdk_catalogues_test.rs holds
+//! every PDK to. A judge's crate
 //! (decisions/verification.md, "No action's program contains a test's
-//! judging code"), whose binding, `ledare.signoff._catalogue`, catalogue.py
-//! gives until the tests' program is Rust (16i-15).
+//! judging code"), which the answers program links; its binding went with
+//! catalogue.py, which gave it (16i-15i).
 //!
 //! The hazards are found by reflection on the catalogue's descriptor, as
 //! the crate `signoff_hazards` finds them, not by a list of names, so that

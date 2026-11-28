@@ -1,5 +1,5 @@
 //! The package's guideline findings judged by what a block declines, as
-//! guidelines.py judges them (proposals/layout_in_rust.md, step 16i): a
+//! guidelines.py judged them (proposals/layout_in_rust.md, step 16i): a
 //! DRC report's findings by guideline ID (`grouped`), their output counts
 //! (`output_counts`) and places (`places`); why a block keeps a finding's
 //! least-width line or an end without a pad, as it states or G13's end-pad
@@ -8,11 +8,11 @@
 //! wrong with a file of declines (`declines`); the matched cuts' markers
 //! outside the check's intent (`scope`); and the verdict (`problems`). A
 //! judge's crate (decisions/verification.md, "No action's program contains
-//! a test's judging code"), whose binding, `ledare.signoff.guidelines.
-//! _guidelines`, guidelines.py gives until the tests' program is Rust
-//! (16i-15).
+//! a test's judging code"), which the answers program links
+//! (signoff/answers_tests); its binding went with guidelines.py, which gave
+//! it (16i-15i).
 //!
-//! A str that the Python gives, a guideline ID, a finding's output, or a
+//! A str that a caller gives, a guideline ID, a finding's output, or a
 //! file's path, is its code points (`listing::code_points`), and so are the
 //! words that hold one; a report's strs are UTF-8, as protobuf holds them,
 //! and their bytes are their code points too. Of either, bytes sort as
@@ -289,9 +289,9 @@ fn at_cut(finding: &Finding<'_>, cell: &str, cut: Option<&Rect>) -> bool {
 
 /// The characters that Python 3.12's Unicode, 15.0, has no lower case of,
 /// and that Rust's, newer, has, by their ranges: Python's `str.lower`
-/// leaves them as they are. guidelines_test.py holds the crate's lower case
-/// of every code point to the interpreter's, so that an upgrade of either
-/// that moves one fails there.
+/// leaves them as they are. python_lower_test.py holds the crate's lower
+/// case of every code point to the interpreter's, so that an upgrade of
+/// either that moves one fails there.
 const UNLOWERED_IN_PYTHON: [(u32, u32); 9] = [
     (0x1C89, 0x1C89),
     (0xA7CB, 0xA7CC),
@@ -363,9 +363,9 @@ pub fn python_lower(text: &[u8]) -> Bytes {
 }
 
 /// Python's Unicode properties by which it lowers a capital sigma, for
-/// guidelines_test.py, which holds them to the interpreter's: the
-/// case-ignorable characters, and the cased ones that aren't, by their
-/// ranges.
+/// python_lower_test.py, which holds them to the interpreter's through
+/// python_lower_probe.rs: the case-ignorable characters, and the cased
+/// ones that aren't, by their ranges.
 pub fn casing() -> (&'static [Range], &'static [Range]) {
     (&python_casing::CASE_IGNORABLE, &python_casing::CASED)
 }

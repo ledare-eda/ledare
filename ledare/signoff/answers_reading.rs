@@ -1,16 +1,16 @@
 //! The verdicts and words of the tests whose verdicts read the PDK's
-//! sign-off answers, as answers_reading.py judges and writes them
+//! sign-off answers, as answers_reading.py judged and wrote them
 //! (proposals/layout_in_rust.md, step 16i): DRC's, which tells a hazard's
 //! rules from DRC's own by the PDK's answers (`drc_finding`,
 //! `drc_findings`, `drc_problems`, `describe_drc_rule`,
 //! `describe_antenna`), and the sign-off checks' (`describe_finding`,
 //! `falls_short`, `signoff_problems`, `as_taken`, `estimated`,
 //! `signoff_summary`). A judge's crate (decisions/verification.md, "No
-//! action's program contains a test's judging code"), whose binding,
-//! `ledare.signoff._answers_reading`, answers_reading.py gives until the
-//! tests' program is Rust (16i-15).
+//! action's program contains a test's judging code"), which the answers
+//! program links (signoff/answers_tests); its binding went with
+//! answers_reading.py, which gave it (16i-15i).
 //!
-//! A str that the Python gives, a key, an item, a why or a hazard, is its
+//! A str that a caller gives, a key, an item, a why or a hazard, is its
 //! code points (`listing::code_points`), and so are the words that hold
 //! one; a report's strs and the catalogue's are UTF-8, and their bytes are
 //! their code points too. Of either, bytes sort as their code points do.
