@@ -33,7 +33,7 @@ from pathlib import Path
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 
-_FIELD_NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
+_FIELD_NAME_RE = re.compile(r"\A[a-zA-Z_][a-zA-Z0-9_]*\Z")
 
 
 def load_pdk(path: Path) -> pdk_lib.Pdk:
@@ -99,7 +99,7 @@ def parse_fields(entries: Sequence[str]) -> list[tuple[str, str]]:
         field_name, sep, spec = entry.partition("=")
         if not sep or not field_name or not spec:
             raise ValueError(f"invalid --field {entry!r}; expected <field_name>=<spec>")
-        if not _FIELD_NAME_RE.match(field_name):
+        if not _FIELD_NAME_RE.fullmatch(field_name):
             raise ValueError(f"invalid parameter field name {field_name!r}")
         if field_name in seen:
             raise ValueError(f"duplicate --field {field_name!r}")

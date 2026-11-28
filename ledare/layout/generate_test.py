@@ -177,7 +177,8 @@ class GenerateTest(unittest.TestCase):
                     testing.built("chain", pdk_name).cells,
                     testing.draw(pdk),
                     ChainParameters(
-                        first=p.first, second=StageParameters(w=units.um(3))
+                        first=p.first,
+                        second=StageParameters(w=units.um(3), l=p.second.l),
                     ),
                     [
                         from_library(_library(testing.built(stage, pdk_name).cells))

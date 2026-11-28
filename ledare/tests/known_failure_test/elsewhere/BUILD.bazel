@@ -20,7 +20,6 @@ ledare_variant(
 block_info_test(
     name = "mismatched_parent_elsewhere_block_info_test",
     binaries = {
-        "circuit_writer": "ledare/tests/known_failure_test/mismatched_parent_circuit_writer",
         "parameters_encoder": "ledare/tests/known_failure_test/mismatched_parent_parameters_encoder",
         "parameters_merger": "ledare/tests/known_failure_test/mismatched_parent_merged_parameters",
         "requirements_checker": "ledare/tests/known_failure_test/mismatched_parent_requirements_check",
@@ -38,8 +37,10 @@ block_info_test(
     guideline_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/known_failure_test/mismatched_parent.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_gf180mcuD_parameters.txtpb"},
+    parameters_type = "ledare.tests.known_failure_test.MismatchedParentParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_gf180mcuD_requirements.txtpb"},
+    script = "ledare/tests/known_failure_test/mismatched_parent.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/known_failure_test/mismatched.py",

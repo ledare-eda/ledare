@@ -1,0 +1,11 @@
+"""paired's schematic, of a block drawn from paired_list.stk.star, paired's
+script with its row of cells written as a list of its cells, `"|"` its
+axis, `["X1", "|", "X2"]`: for testing that a list writes what a pattern
+does, through the drawing and the checks. It has no layout code of its own."""
+
+ports([inp("in"), inout("out"), ground("vss")])
+
+for name in ("X1", "X2"):
+    instance(name, child("drawn"), inp = "in", inn = "in", outp = "out", outn = "out", vss = "vss")
+
+intents([symmetric("X1", "X2")])

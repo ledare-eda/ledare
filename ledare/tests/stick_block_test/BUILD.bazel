@@ -8,6 +8,7 @@ load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 
 package(default_testonly = True)
 
@@ -36,18 +37,22 @@ py_proto_library(
 # block from its diagram (ledare/layout/stick/diagram.py), whose layout,
 # checks, golden, spec and sweep read and draw it as a block's, with no
 # Python of its own that draws.
-ledare_block(
-    name = "drawn",
-    srcs = [
-        "drawn.py",
-    ],
-    exceptions = "drawn_exceptions.txtpb",
-    generator = "drawn:drawn",
-    layout = "drawn.stk",
-    parameters_files = {
+_DRAWN_PARAMETERS = pdk_parameters_files(
+    name = "drawn_pdk_parameters",
+    base = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
     },
+    fields = {"l": "device.core.min_length"},
+)
+
+ledare_block(
+    name = "drawn",
+    exceptions = "drawn_exceptions.txtpb",
+    layout = "drawn.stk",
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    schematic = "drawn.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -156,8 +161,10 @@ py_test(
         },
         layout = "ledare/tests/stick_block_test/drawn.stk",
         parameters_files = {pdk: "ledare/tests/stick_block_test/%s_%s_parameters.txtpb" % (name, pdk) for pdk in processes},
+        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
         processes = processes,
         requirements_files = {pdk: "ledare/tests/stick_block_test/%s_%s_requirements.txtpb" % (name, pdk) for pdk in processes},
+        script = "ledare/tests/stick_block_test/drawn.schi.star",
         simulations = json.encode(simulation_schedule()),
         sources = ["ledare/tests/stick_block_test/drawn.py"],
         spec = "ledare.spec.data_spec:_main/ledare/tests/stick_block_test/drawn_hooks_spec.binpb",
@@ -195,6 +202,17 @@ ledare_variant(
     visibility = ["//ledare/tests/subcell_test:__pkg__"],
 )
 
+proto_library(
+    name = "placing_proto",
+    srcs = ["placing.proto"],
+    deps = [":drawn_proto"],
+)
+
+py_proto_library(
+    name = "placing_py_pb2",
+    deps = [":placing_proto"],
+)
+
 # A block drawn from its stick diagram that places another block,
 # parent_drawn.stk: the block drawn from its own diagram, `drawn_opened`,
 # in a row of cells (`cells`), its ports' tracks over it on m4. Its rows'
@@ -204,18 +222,16 @@ ledare_variant(
 # golden read it as any block's.
 ledare_block(
     name = "parent_drawn",
-    srcs = [
-        "parent_drawn.py",
-    ],
     children = {"drawn": ":drawn_opened"},
     exceptions = "parents_exceptions.txtpb",
-    generator = "parent_drawn:parent_drawn",
     layout = "parent_drawn.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    schematic = "parent_drawn.schi.star",
     spec = spec_of_data(
         bench = "parent_drawn.bench",
         descriptors = ":placing_descriptors",
@@ -282,18 +298,16 @@ py_proto_library(
 # any block's.
 ledare_block(
     name = "grandparent_drawn",
-    srcs = [
-        "grandparent_drawn.py",
-    ],
     children = {"parent": ":parent_drawn"},
     exceptions = "parents_exceptions.txtpb",
-    generator = "grandparent_drawn:grandparent_drawn",
     layout = "grandparent_drawn.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.GrandparentDrawnParameters",
+    schematic = "grandparent_drawn.schi.star",
     spec = spec_of_data(
         bench = "grandparent_drawn.bench",
         descriptors = ":grandparent_drawn_descriptors",
@@ -483,17 +497,6 @@ layout_action_test(
     )
 ]
 
-proto_library(
-    name = "placing_proto",
-    srcs = ["placing.proto"],
-    deps = [":drawn_proto"],
-)
-
-py_proto_library(
-    name = "placing_py_pb2",
-    deps = [":placing_proto"],
-)
-
 # The block at its own size leaving m4 and m5 open, as `drawn_opened`
 # does, s's pin a wire on m2 from the cell's left edge to its right, under
 # its rail (`rail`), a rail as a parent's rows read it: `placing`'s child,
@@ -522,18 +525,16 @@ ledare_variant(
 # read it as any block's.
 ledare_block(
     name = "placing",
-    srcs = [
-        "placing.py",
-    ],
     children = {"drawn": ":drawn_railed"},
     exceptions = "parents_exceptions.txtpb",
-    generator = "placing:placing",
     layout = "placing.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    schematic = "placing.schi.star",
     spec = spec_of_data(
         bench = "placing.bench",
         descriptors = ":placing_descriptors",
@@ -570,18 +571,16 @@ ledare_variant(
 # tapping_test.py the width at which it continues the rails.
 ledare_block(
     name = "tapping",
-    srcs = [
-        "tapping.py",
-    ],
     children = {"drawn": ":drawn_tapped"},
     exceptions = "parents_exceptions.txtpb",
-    generator = "tapping:tapping",
     layout = "tapping.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    schematic = "tapping.schi.star",
     spec = spec_of_data(
         bench = "tapping.bench",
         descriptors = ":placing_descriptors",
@@ -654,12 +653,8 @@ _TAPPING_SCRIPT_CUTS = "its ports' tracks land on its children's pins by one cut
 # which it continues the rails and the pins that it makes of them.
 ledare_block(
     name = "tapping_script",
-    srcs = [
-        "tapping_script.py",
-    ],
     children = {"drawn": ":drawn_tapped"},
     exceptions = "parents_exceptions.txtpb",
-    generator = "tapping_script:tapping_script",
     layout = "tapping_script.stk.star",
     parameters = {
         pdk: {"single_cuts": [{
@@ -671,6 +666,8 @@ ledare_block(
         }]}
         for pdk in ("gf180mcuD", "sky130A")
     },
+    parameters_type = "ledare.tests.stick_block_test.TappingScriptParameters",
+    schematic = "tapping_script.schi.star",
     spec = spec_of_data(
         bench = "tapping_script.bench",
         descriptors = ":tapping_script_descriptors",
@@ -716,18 +713,16 @@ py_test(
 # which it continues the rail.
 ledare_block(
     name = "tapping_upright",
-    srcs = [
-        "tapping_upright.py",
-    ],
     children = {"drawn": ":drawn_tapped"},
     exceptions = "parents_exceptions.txtpb",
-    generator = "tapping_upright:tapping_upright",
     layout = "tapping_upright.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    schematic = "tapping_upright.schi.star",
     spec = spec_of_data(
         bench = "tapping_upright.bench",
         descriptors = ":placing_descriptors",
@@ -1079,18 +1074,16 @@ descriptor_set(
 # and golden read it as any block's.
 ledare_block(
     name = "quartered",
-    srcs = [
-        "quartered.py",
-    ],
     children = {"drawn": ":drawn_opened"},
     exceptions = "parents_exceptions.txtpb",
-    generator = "quartered:quartered",
     layout = "quartered.stk",
     # None of its own: its children's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.QuarteredParameters",
+    schematic = "quartered.schi.star",
     spec = spec_of_data(
         bench = "quartered.bench",
         descriptors = ":quartered_descriptors",
@@ -1110,16 +1103,11 @@ ledare_block(
 # whose parameters library it reads (`matched_testing`, below).
 ledare_block(
     name = "matched",
-    srcs = [
-        "matched.py",
-    ],
     exceptions = "matched_exceptions.txtpb",
-    generator = "matched:matched",
     layout = "matched.stk",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    schematic = "matched.schi.star",
     spec = spec_of_data(
         bench = "matched.bench",
         descriptors = ":drawn_descriptors",
@@ -1191,16 +1179,14 @@ descriptor_set(
 # turns a quarter.
 ledare_block(
     name = "mim",
-    srcs = [
-        "mim.py",
-    ],
     exceptions = "mim_exceptions.txtpb",
-    generator = "mim:mim",
     layout = "mim.stk",
     parameters = {pdk: {
         "l": {"um": 8},
         "w": {"um": 5},
     } for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.stick_block_test.MimParameters",
+    schematic = "mim.schi.star",
     spec = spec_of_data(
         bench = "mim.bench",
         descriptors = ":mim_descriptors",
@@ -1243,18 +1229,16 @@ descriptor_set(
 # turned cells").
 ledare_block(
     name = "capped",
-    srcs = [
-        "capped.py",
-    ],
     children = {"mim": ":mim"},
     exceptions = "mim_exceptions.txtpb",
-    generator = "capped:capped",
     layout = "capped.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.CappedParameters",
+    schematic = "capped.schi.star",
     spec = spec_of_data(
         bench = "capped.bench",
         descriptors = ":capped_descriptors",
@@ -1302,20 +1286,26 @@ descriptor_set(
 # (turned_checks_test.py).
 ledare_block(
     name = "turned_checks",
-    srcs = [
-        "turned_checks.py",
-    ],
     children = {
         "drawn": ":drawn_opened",
         "matched": ":matched",
     },
     exceptions = "matched_exceptions.txtpb",
-    generator = "turned_checks:turned_checks",
     layout = "turned_checks.stk",
     parameters = {
         "gf180mcuD": {"w": {"nm": 560}},
         "sky130A": {"w": {"nm": 420}},
     },
+    parameters_files = pdk_parameters_files(
+        name = "turned_checks_pdk_parameters",
+        fields = {"l": "device.core.min_length"},
+        pdks = [
+            "gf180mcuD",
+            "sky130A",
+        ],
+    ),
+    parameters_type = "ledare.tests.stick_block_test.TurnedChecksParameters",
+    schematic = "turned_checks.schi.star",
     spec = spec_of_data(
         bench = "turned_checks.bench",
         descriptors = ":turned_checks_descriptors",
@@ -1435,16 +1425,11 @@ py_test(
 # members' paths.
 ledare_block(
     name = "precise",
-    srcs = [
-        "precise.py",
-    ],
     exceptions = "precise_exceptions.txtpb",
-    generator = "precise:precise",
     layout = "precise.stk",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    schematic = "precise.schi.star",
     spec = spec_of_data(
         bench = "precise.bench",
         descriptors = ":drawn_descriptors",
@@ -1464,16 +1449,11 @@ ledare_block(
 # the pair.
 ledare_block(
     name = "precise_kept",
-    srcs = [
-        "precise.py",
-    ],
     exceptions = "precise_exceptions.txtpb",
-    generator = "precise:precise",
     layout = "precise_kept.stk",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    schematic = "precise.schi.star",
     spec = spec_of_data(
         bench = "precise.bench",
         descriptors = ":drawn_descriptors",
@@ -1518,18 +1498,16 @@ descriptor_set(
 # (`OverPreciseParameters.statement`).
 ledare_block(
     name = "over_precise",
-    srcs = [
-        "over_precise.py",
-    ],
     children = {"precise": ":precise"},
     exceptions = "over_precise_exceptions.txtpb",
-    generator = "over_precise:over_precise",
     layout = "over_precise.stk",
     # None of its own: its children's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    schematic = "over_precise.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
         descriptors = ":over_precise_descriptors",
@@ -1561,14 +1539,12 @@ ledare_variant(
 # metal off, which over_precise_none_test.py holds.
 ledare_block(
     name = "over_precise_none",
-    srcs = [
-        "over_precise.py",
-    ],
     children = {"precise": ":precise_kept"},
     exceptions = "over_precise_exceptions.txtpb",
-    generator = "over_precise:over_precise",
     layout = "over_precise.stk",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    schematic = "over_precise_none.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
         descriptors = ":over_precise_descriptors",
@@ -1610,18 +1586,16 @@ ledare_variant(
 # matching test names at core's drawing.
 ledare_block(
     name = "over_precise_def",
-    srcs = [
-        "over_precise.py",
-    ],
     children = {"precise": ":precise"},
     exceptions = "over_precise_exceptions.txtpb",
-    generator = "over_precise:over_precise",
     layout = "over_precise_def.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    schematic = "over_precise.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
         descriptors = ":over_precise_descriptors",
@@ -1647,18 +1621,16 @@ ledare_block(
 # cross X1 to the diagram's.
 ledare_block(
     name = "over_precise_script",
-    srcs = [
-        "over_precise.py",
-    ],
     children = {"precise": ":precise"},
     exceptions = "over_precise_exceptions.txtpb",
-    generator = "over_precise:over_precise",
     layout = "over_precise.stk.star",
     # None of its own: its children's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    schematic = "over_precise.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
         descriptors = ":over_precise_descriptors",
@@ -1687,14 +1659,12 @@ ledare_variant(
 # `over_precise_none` does.
 ledare_block(
     name = "over_precise_script_none",
-    srcs = [
-        "over_precise.py",
-    ],
     children = {"precise": ":precise_kept"},
     exceptions = "over_precise_exceptions.txtpb",
-    generator = "over_precise:over_precise",
     layout = "over_precise.stk.star",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    schematic = "over_precise_none.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
         descriptors = ":over_precise_descriptors",
@@ -1760,14 +1730,12 @@ descriptor_set(
 # the block's own drawing's.
 ledare_block(
     name = "over_precise_outer",
-    srcs = [
-        "over_precise_outer.py",
-    ],
     children = {"over_precise": ":over_precise_script"},
     exceptions = "over_precise_exceptions.txtpb",
-    generator = "over_precise_outer:over_precise_outer",
     layout = "over_precise_outer.stk.star",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.stick_block_test.OverPreciseOuterParameters",
+    schematic = "over_precise_outer.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
         descriptors = ":over_precise_outer_descriptors",

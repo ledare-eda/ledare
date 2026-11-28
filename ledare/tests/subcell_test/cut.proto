@@ -16,18 +16,23 @@ message CutParameters {
   // The width of its own transistor, M1, in the subcell `ringed`, split
   // between its two fingers.
   ledare.Length w = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The channel length of M1 (derived from the PDK).
+  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
 }
 
 // The parameters of the block with pairs cut across its axis, cut_paired:
-// its transistors' width, each split between its two fingers.
+// its transistors' width, each split between its two fingers, and channel
+// length (derived from the PDK).
 message CutPairedParameters {
   ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length l = 2 [features.field_presence = LEGACY_REQUIRED];
 }
 
 // The parameters of the block cut into subcells turned a quarter,
-// cut_turned: its transistors' width, each split between its two fingers.
+// cut_turned: its transistors' width and channel length (derived from the PDK).
 message CutTurnedParameters {
   ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length l = 2 [features.field_presence = LEGACY_REQUIRED];
 }
 
 // The parameters of the block whose passives stand in subcells turned a

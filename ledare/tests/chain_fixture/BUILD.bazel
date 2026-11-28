@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 
 package(default_testonly = True)
 
@@ -34,11 +35,16 @@ descriptor_set(
 
 ledare_block(
     name = "stage",
-    srcs = ["stage.py"],
     exceptions = "exceptions.txtpb",
-    generator = "stage:stage",
     layout = "stage.stk",
     parameters = {pdk: {"w": {"um": 1}} for pdk in _PDKS},
+    parameters_files = pdk_parameters_files(
+        name = "stage_pdk_parameters",
+        fields = {"l": "device.core.min_length"},
+        pdks = _PDKS,
+    ),
+    parameters_type = "ledare.tests.chain_fixture.StageParameters",
+    schematic = "stage.schi.star",
     spec = spec_of_data(
         bench = "fixture.bench",
         descriptors = ":fixture_descriptors",
@@ -60,7 +66,6 @@ ledare_variant(
 
 ledare_block(
     name = "chain",
-    srcs = ["chain.py"],
     # The first stage the taller, so that X1's output's pin, from its drain
     # up to its top edge, and X2's input's, from its bottom edge up to its
     # gate, overlap over less than either.
@@ -69,9 +74,10 @@ ledare_block(
         "second": ":stage",
     },
     exceptions = "exceptions.txtpb",
-    generator = "chain:chain",
     layout = "chain.stk",
     parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "ledare.tests.chain_fixture.ChainParameters",
+    schematic = "chain.schi.star",
     spec = spec_of_data(
         bench = "fixture.bench",
         descriptors = ":fixture_descriptors",
@@ -90,12 +96,12 @@ ledare_block(
 # via stacks before it).
 ledare_block(
     name = "vias",
-    srcs = ["vias.py"],
     children = {"stage": ":stage"},
     exceptions = "exceptions.txtpb",
-    generator = "vias:vias",
     layout = "vias.stk",
     parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "ledare.tests.chain_fixture.ViasParameters",
+    schematic = "vias.schi.star",
     spec = spec_of_data(
         bench = "fixture.bench",
         descriptors = ":fixture_descriptors",

@@ -16,4 +16,6 @@ message TurnedChecksParameters {
   DrawnParameters drawn = 2 [features.field_presence = LEGACY_REQUIRED];
   // The width of its own transistors, M5 and M6.
   ledare.Length w = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The channel length of M5 and M6 (derived from the PDK).
+  ledare.Length l = 4 [features.field_presence = LEGACY_REQUIRED];
 }

@@ -6,6 +6,7 @@ load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 package(default_testonly = True)
@@ -34,18 +35,31 @@ py_proto_library(
 # that draw a block from its script (ledare/layout/procedural/
 # script_layout.py), whose layout, checks, golden, spec and sweep read and
 # draw it as a block's, with no Python of its own that draws.
-ledare_block(
-    name = "drawn",
-    srcs = [
-        "drawn.py",
-    ],
-    exceptions = "exceptions.txtpb",
-    generator = "drawn:drawn",
-    layout = "drawn.stk.star",
-    parameters_files = {
+_DRAWN_PARAMETERS = pdk_parameters_files(
+    name = "drawn_pdk_parameters",
+    base = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
     },
+    fields = {"l": "device.core.min_length"},
+)
+
+_MIN_LENGTH = pdk_parameters_files(
+    name = "min_length_pdk_parameters",
+    fields = {"l": "device.core.min_length"},
+    pdks = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+ledare_block(
+    name = "drawn",
+    exceptions = "exceptions.txtpb",
+    layout = "drawn.stk.star",
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "drawn.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -128,6 +142,7 @@ ledare_variant(
             pdk: "ledare/tests/script_layout_test/%s_%s_parameters.txtpb" % (name, pdk)
             for pdk in ("gf180mcuD", "sky130A")
         },
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
         processes = [
             "gf180mcuD",
             "sky130A",
@@ -136,6 +151,7 @@ ledare_variant(
             pdk: "ledare/tests/script_layout_test/%s_%s_requirements.txtpb" % (name, pdk)
             for pdk in ("gf180mcuD", "sky130A")
         },
+        script = "ledare/tests/script_layout_test/drawn.schi.star",
         simulations = json.encode(simulation_schedule()),
         sources = ["ledare/tests/script_layout_test/drawn.py"],
         spec = "ledare.spec.data_spec:_main/ledare/tests/script_layout_test/drawn_hooks_spec.binpb",
@@ -283,12 +299,8 @@ _PAIRED_CUTS = "a via lands on each of the children's pin columns, a via's pad w
 # X1's, and the ground's pins passed through as the block's.
 ledare_block(
     name = "paired",
-    srcs = [
-        "paired.py",
-    ],
     children = {"drawn": ":drawn"},
     exceptions = "exceptions.txtpb",
-    generator = "paired:paired",
     layout = "paired.stk.star",
     parameters = {
         pdk: {"single_cuts": [{
@@ -301,6 +313,8 @@ ledare_block(
         }]}
         for pdk in ("gf180mcuD", "sky130A")
     },
+    parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+    schematic = "paired.schi.star",
     spec = spec_of_data(
         bench = "paired.bench",
         descriptors = ":paired_descriptors",
@@ -433,12 +447,8 @@ _STACKED_CUTS = "the child's pin columns are m3's least width, a via's pad, whic
 # reach it.
 ledare_block(
     name = "stacked",
-    srcs = [
-        "stacked.py",
-    ],
     children = {"drawn": ":drawn_abutting"},
     exceptions = "exceptions.txtpb",
-    generator = "stacked:stacked",
     layout = "stacked.stk.star",
     parameters = {
         "gf180mcuD": {"single_cuts": [{
@@ -446,6 +456,8 @@ ledare_block(
             "why": _STACKED_CUTS,
         }]},
     },
+    parameters_type = "ledare.tests.script_layout_test.StackedParameters",
+    schematic = "stacked.schi.star",
     spec = spec_of_data(
         bench = "stacked.bench",
         descriptors = ":stacked_descriptors",
@@ -484,18 +496,16 @@ py_proto_library(
 # where the diagram's tracks on m4 lie over it and land on its pins.
 ledare_block(
     name = "placing",
-    srcs = [
-        "placing.py",
-    ],
     children = {"drawn": ":drawn"},
     exceptions = "exceptions.txtpb",
-    generator = "placing:placing",
     layout = "placing.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
         "sky130A": {},
     },
+    parameters_type = "ledare.tests.script_layout_test.PlacingParameters",
+    schematic = "placing.schi.star",
     spec = spec_of_data(
         bench = "placing.bench",
         descriptors = ":placing_descriptors",
@@ -615,16 +625,11 @@ py_test(
 # subcell's axis, which the row of cells stands on the block's.
 ledare_block(
     name = "drawn_cut",
-    srcs = [
-        "drawn_cut.py",
-    ],
     exceptions = "exceptions.txtpb",
-    generator = "drawn_cut:drawn_cut",
     layout = "drawn_cut.stk.star",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "drawn_cut.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -642,16 +647,11 @@ ledare_block(
 # draws a pair turns a half or not at all.
 ledare_block(
     name = "drawn_turned",
-    srcs = [
-        "drawn_turned.py",
-    ],
     exceptions = "exceptions.txtpb",
-    generator = "drawn_turned:drawn_turned",
     layout = "drawn_turned.stk.star",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "drawn_turned.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -671,16 +671,11 @@ ledare_block(
 # places and flattens `outer`.
 ledare_block(
     name = "drawn_nested",
-    srcs = [
-        "drawn_nested.py",
-    ],
     exceptions = "exceptions.txtpb",
-    generator = "drawn_nested:drawn_nested",
     layout = "drawn_nested.stk.star",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "drawn_nested.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -707,11 +702,7 @@ ledare_block(
 # subcells' pins among it, as any wire.
 ledare_block(
     name = "cut_across",
-    srcs = [
-        "cut_across.py",
-    ],
     exceptions = "exceptions.txtpb",
-    generator = "cut_across:cut_across",
     layout = "cut_across.stk.star",
     # Two fingers of drawn's widths, so that each transistor's one drain
     # stands under its gate's access, at its middle, where the block joins
@@ -726,6 +717,9 @@ ledare_block(
             ("sky130A", 2.52),
         )
     },
+    parameters_files = _MIN_LENGTH,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "cut_across.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -789,16 +783,11 @@ ledare_variant(
 # sides. A subcell that draws no pair turns a quarter as a placed block does.
 ledare_block(
     name = "quarter",
-    srcs = [
-        "quarter.py",
-    ],
     exceptions = "exceptions.txtpb",
-    generator = "quarter:quarter",
     layout = "quarter.stk.star",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "quarter.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -819,16 +808,11 @@ ledare_block(
 # as `Layout.diode` draws one, ...").
 ledare_block(
     name = "diode_row",
-    srcs = [
-        "diode_row.py",
-    ],
     exceptions = "exceptions.txtpb",
-    generator = "diode_row:diode_row",
     layout = "diode_row.stk.star",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "diode_row.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -906,16 +890,11 @@ py_test(
 # them, read the flat cell.
 ledare_block(
     name = "sliced",
-    srcs = [
-        "sliced.py",
-    ],
     exceptions = "exceptions.txtpb",
-    generator = "sliced:sliced",
     layout = "sliced.stk.star",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.txtpb",
-        "sky130A": "parameters/sky130A.txtpb",
-    },
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "sliced.schi.star",
     spec = spec_of_data(
         bench = "drawn.bench",
         descriptors = ":drawn_descriptors",
@@ -935,12 +914,8 @@ ledare_block(
 # alone, as a subcell stands in no row with one.
 ledare_block(
     name = "paired_list",
-    srcs = [
-        "paired_list.py",
-    ],
     children = {"drawn": ":drawn"},
     exceptions = "exceptions.txtpb",
-    generator = "paired_list:paired_list",
     layout = "paired_list.stk.star",
     parameters = {
         pdk: {"single_cuts": [{
@@ -953,6 +928,8 @@ ledare_block(
         }]}
         for pdk in ("gf180mcuD", "sky130A")
     },
+    parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+    schematic = "paired_list.schi.star",
     spec = spec_of_data(
         bench = "paired.bench",
         descriptors = ":paired_descriptors",
@@ -973,17 +950,15 @@ ledare_block(
 # member of a pair, stands among other cells as a placed block's cell does.
 ledare_block(
     name = "sliced_row",
-    srcs = [
-        "sliced_row.py",
-    ],
     children = {"drawn": ":drawn"},
     exceptions = "exceptions.txtpb",
-    generator = "sliced_row:sliced_row",
     layout = "sliced_row.stk.star",
     parameters = {
         pdk: {}
         for pdk in ("gf180mcuD", "sky130A")
     },
+    parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+    schematic = "sliced_row.schi.star",
     spec = spec_of_data(
         bench = "paired.bench",
         descriptors = ":paired_descriptors",
@@ -1057,6 +1032,7 @@ block_info_test(
         pdk: "ledare/tests/script_layout_test/drawn_nested_%s_parameters.txtpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -1065,6 +1041,7 @@ block_info_test(
         pdk: "ledare/tests/script_layout_test/drawn_nested_%s_requirements.txtpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
+    script = "ledare/tests/script_layout_test/drawn_nested.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = ["ledare/tests/script_layout_test/drawn_nested.py"],
     spec = "ledare.spec.data_spec:_main/ledare/tests/script_layout_test/drawn_nested_hooks_spec.binpb",

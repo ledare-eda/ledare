@@ -7,6 +7,8 @@ length or passive dimensions into `.schi.star` files, a test package calls
 `ledare_block`, optionally merging on top of existing per-PDK `.txtpb` files.
 """
 
+visibility("//ledare/tests/...")
+
 def _pdk_parameters_file_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     args = ctx.actions.args()
