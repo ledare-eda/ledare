@@ -593,3 +593,102 @@ fn a_whole_test_reads_the_files_and_compares_them_with_the_golden_file() {
         ))
     );
 }
+
+#[test]
+fn the_drawing_halfs_entries_are_compared_with_the_golden_file() {
+    // What block_golden.py's drawing half drew, a Drawing and an error, in
+    // its order, handed over by `--entries`: held to the golden file, a
+    // changed entry failing; the fingers that it found aren't the
+    // schematic's failing the test; and the reading half's or the drawing
+    // half's arguments refused beside it.
+    use drawn_entries_rust_proto::ledare::DrawnEntry;
+    let at = directory("entries");
+    let (library, _) = layout("gf180mcuD", "top");
+    let drawing = drawing_of(&library);
+    let drawn = Entry {
+        name: "gf180mcuD x fingers+1".into(),
+        drawing: Some(drawing.clone()),
+        error: String::new(),
+    };
+    let failed = Entry {
+        name: "gf180mcuD x fingers*2".into(),
+        drawing: None,
+        error: "ValueError: can't split".into(),
+    };
+    let write = |entries: &[Entry], unrecognised: &[&str]| {
+        let message = DrawnEntries {
+            entries: entries
+                .iter()
+                .map(|e| DrawnEntry {
+                    name: e.name.clone(),
+                    result: Some(match &e.drawing {
+                        Some(d) => drawn_entry::Result::Drawing(Box::new(d.clone())),
+                        None => drawn_entry::Result::Error(e.error.clone()),
+                    }),
+                    ..Default::default()
+                })
+                .collect(),
+            unrecognised: unrecognised.iter().map(|u| (*u).to_string()).collect(),
+            ..Default::default()
+        };
+        std::fs::write(at.join("entries.binpb"), message.encode_to_vec()).unwrap();
+    };
+    std::fs::write(
+        at.join("golden.txtpb"),
+        golden::text(&[golden::golden(&drawn), golden::golden(&failed)], "//p:t"),
+    )
+    .unwrap();
+    let entries = at.join("entries.binpb").display().to_string();
+    let args = |more: &[&str]| {
+        let mut args = strings(&[
+            "--source=p/golden.txtpb",
+            "--target=//p:t",
+            "--golden=golden.txtpb",
+        ]);
+        args.push(format!("--entries={entries}"));
+        args.extend(strings(more));
+        args
+    };
+    let none = |_: &str| None::<String>;
+    write(&[drawn.clone(), failed.clone()], &[]);
+    let mut out = String::new();
+    assert_eq!(test(&args(&[]), &none, &runfiles(&at), &mut out), Ok(0));
+    assert_eq!(out, "2 entries, as in p/golden.txtpb\n");
+    // An error's words changed: the entry differs, and the test fails.
+    let mut changed = failed.clone();
+    changed.error = "ValueError: can't split evenly".into();
+    write(&[drawn.clone(), changed], &[]);
+    let mut out = String::new();
+    assert_eq!(test(&args(&[]), &none, &runfiles(&at), &mut out), Ok(1));
+    assert!(
+        out.starts_with(
+            "p/golden.txtpb differs from what was drawn (1 of 2 entries new or changed):\n"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("gf180mcuD x fingers*2"), "{out}");
+    // Fingers that aren't the schematic's, as the drawing half found them.
+    write(
+        &[drawn.clone(), failed.clone()],
+        &["gf180mcuD x fingers+1: x"],
+    );
+    let mut out = String::new();
+    assert_eq!(test(&args(&[]), &none, &runfiles(&at), &mut out), Ok(1));
+    assert!(
+        out.ends_with(
+            "The fingers of 1 layouts aren't the schematic's:\ngf180mcuD x fingers+1: x\n"
+        ),
+        "{out}"
+    );
+    for more in [["--changes=length*2"], ["--drawing=gf180mcuD=x"]] {
+        assert_eq!(
+            test(&args(&more), &none, &runfiles(&at), &mut String::new()),
+            Err(Stop::Usage(
+                "--entries hands over what block_golden.py drew, which neither --layout, \
+                 --parameters-file, --changes and --child-layout nor --drawing, --cells and \
+                 --circuit come with"
+                    .into()
+            ))
+        );
+    }
+}

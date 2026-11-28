@@ -43,16 +43,15 @@ def _library(path: Path) -> cell_pb2.Library:
     return cell_pb2.Library.FromString(path.read_bytes())
 
 
-def _drawn(block: str, pdk: str) -> block_golden.Drawn:
+def _drawn(block: str, pdk: str) -> testing.Built:
     """The files that `block`'s layout action wrote on `pdk`, which its
     golden test reads."""
-    built = testing.built(block, pdk)
-    return block_golden.Drawn(pdk, built.drawing, built.cells, built.circuit)
+    return testing.built(block, pdk)
 
 
 class GenerateTest(unittest.TestCase):
     def _written(
-        self, written: block_golden.Drawn, drawn: DrawnLayout, pdk: pdk_lib.Pdk
+        self, written: testing.Built, drawn: DrawnLayout, pdk: pdk_lib.Pdk
     ) -> golden_pb2.Drawing:
         """The Drawing `written`, which a layout action wrote with its cells
         and circuit, asserting that they are `drawn`'s."""
@@ -108,28 +107,26 @@ class GenerateTest(unittest.TestCase):
 
     def test_the_golden_entry_read_is_the_one_drawn(self) -> None:
         """A block's golden test reads its entries from its layout actions'
-        files, and they are what it would draw: the same Drawing, so the
-        same hashes, and no fingers unrecognised. Of the chain's stage, a
-        leaf drawn from its diagram, at the parameters that its target
-        gives it, 1 um wide, the chain's second stage's."""
-        drawn = [_drawn("stage", pdk) for pdk in testing.PDKS]
-        unrecognised: list[str] = []
-        read = list(block_golden.read(drawn, unrecognised))
+        Drawings (golden/block_golden.rs), and they are what the size
+        variants' test would draw (block_golden.py's `entries`): the same
+        Drawing, so the same hashes, and no fingers unrecognised. Of the
+        chain's stage, a leaf drawn from its diagram, at the parameters that
+        its target gives it, 1 um wide, the chain's second stage's."""
+        read = [
+            golden_pb2.Drawing.FromString(_drawn("stage", pdk).drawing.read_bytes())
+            for pdk in testing.PDKS
+        ]
         params: dict[str, Message] = {
             pdk: testing.parameters(pdk).second for pdk in testing.PDKS
         }
-        entries = list(block_golden.entries(testing.stage_layout(), params))
-        self.assertEqual([e.name for e in read], list(testing.PDKS))
-        self.assertEqual(read, entries)
-        self.assertEqual(
-            [golden.golden(e) for e in read], [golden.golden(e) for e in entries]
+        unrecognised: list[str] = []
+        entries = list(
+            block_golden.entries(testing.stage_layout(), params, unrecognised)
         )
-        self.assertTrue(read[0].drawing and read[0].drawing.description)
+        self.assertEqual([e.name for e in entries], list(testing.PDKS))
+        self.assertEqual([e.drawing for e in entries], read)
+        self.assertTrue(read[0].description)
         self.assertEqual(unrecognised, [])
-        # A shard reads its share only.
-        self.assertEqual(
-            list(block_golden.read(drawn, shard=golden.Shard(2, 1))), read[1:]
-        )
 
     def test_the_matching_report_from_the_cells_read(self) -> None:
         """The matching test measures the cells that the layout action drew

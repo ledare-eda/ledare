@@ -1,0 +1,33 @@
+// What a size variants' golden test drew in its process, which
+// block_golden.py's drawing half hands the Rust runner, block_golden.rs, to
+// compare with the golden file or write into it (`--entries`): each entry's
+// Drawing, or the error that kept it from being drawn, in the order that
+// the test drew them, and the layouts whose fingers aren't the
+// schematic's. The test's shard chose the entries; the runner reads them
+// as they are.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/layout/golden.proto";
+
+message DrawnEntries {
+  repeated DrawnEntry entries = 1;
+  // Each layout whose fingers aren't the schematic's, "<entry>: <why>", as
+  // block_golden.py's fingers' check found it, in the order drawn.
+  repeated string unrecognised = 2;
+}
+
+message DrawnEntry {
+  // The entry's name: its PDK's, and of a size variant the variant's,
+  // "sky130A latch_n fingers+1".
+  string name = 1;
+  oneof result {
+    // What it drew, in its canonical form.
+    Drawing drawing = 2;
+    // Why it couldn't be drawn, in golden.py's words (`failed`): the
+    // error's class and text, a source's line left out.
+    string error = 3;
+  }
+}

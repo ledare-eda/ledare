@@ -4,12 +4,18 @@
 //! block's layout action wrote on each process, read, held to each other,
 //! their fingers recognised (tree_fingers.rs), and compared with the golden
 //! file, or written into it with `--update` (the crate `golden`). It draws
-//! nothing.
+//! nothing. And the runner of the size variants' golden tests
+//! (`layout_golden_test`), whose drawing half, block_golden.py, draws each
+//! entry in its process, recognises its fingers and hands what it drew over
+//! (`--entries`, drawn_entries.proto), as golden.py's `run` took it.
 //!
 //!     block_golden --drawing=<pdk>=<rlocation> --cells=<pdk>=<rlocation>
 //!                  --circuit=<pdk>=<rlocation> ...
 //!                  --golden=<rlocation> --source=<path> --target=<label>
 //!                  [--update [--written=<file>]] [--dump=<dir>] [@<rlocation>]
+//!     block_golden --entries=<path>
+//!                  --golden=<rlocation> --source=<path> --target=<label>
+//!                  [--update [--written=<file>]] [--dump=<dir>]
 //!
 //! It takes block_golden.py's arguments as Python 3.12's argparse took them,
 //! a file of them, one a line, named by its path in the runfiles (`@`),
@@ -23,8 +29,8 @@
 //! the golden file as Python's `read_text` reads it.
 //! block_golden.py's drawing half, `--layout` with its parameters, changes
 //! and children's layouts, draws in its process and stays Python, for the
-//! size variants' tests (proposals/layout_in_rust.md, step 12): given them,
-//! this refuses them.
+//! size variants' tests (proposals/layout_in_rust.md, step 12c): given them,
+//! this refuses them, and takes what it drew by `--entries`.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -33,6 +39,7 @@ use buffa::{DecodeError, DecodeOptions, Message};
 use cell_rust_proto::ledare::{Cell, Library, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::Package;
+use drawn_entries_rust_proto::ledare::{DrawnEntries, drawn_entry};
 use geometry::Rect;
 use golden::{Args, Entry, Place, Raised, Shard};
 use golden_rust_proto::ledare::Drawing;
@@ -59,11 +66,12 @@ const CHANGES: [&str; 6] = [
     "multiplier*2",
 ];
 
-/// The option strings that block_golden.py's parser holds, in the order
-/// that it adds them (`_option_string_actions`), each with its action's
+/// The option strings that block_golden.py's parser held, in the order
+/// that it added them (`_option_string_actions`), each with its action's
 /// name, whether the action takes a value, and the strings that name the
-/// action in argparse's errors (`_get_action_name`).
-const OPTIONS: [(&str, &str, bool); 15] = [
+/// action in argparse's errors (`_get_action_name`); and `--entries`, by
+/// which block_golden.py's drawing half hands over what it drew.
+const OPTIONS: [(&str, &str, bool); 16] = [
     ("-h", "-h/--help", false),
     ("--help", "-h/--help", false),
     ("--golden", "--golden", true),
@@ -79,6 +87,7 @@ const OPTIONS: [(&str, &str, bool); 15] = [
     ("--drawing", "--drawing", true),
     ("--cells", "--cells", true),
     ("--circuit", "--circuit", true),
+    ("--entries", "--entries", true),
 ];
 
 /// Why the test stopped: argparse's error, of status 2, or what Python
@@ -114,6 +123,7 @@ struct Options {
     drawing: Vec<String>,
     cells: Vec<String>,
     circuit: Vec<String>,
+    entries: Option<String>,
 }
 
 /// The lines of the file at `path`, as argparse read a file of arguments:
@@ -406,6 +416,7 @@ fn parsed(args: Vec<String>) -> Result<Options, Stop> {
                 "--child-layout" => found.child_layouts.push(value),
                 "--drawing" => found.drawing.push(value),
                 "--cells" => found.cells.push(value),
+                "--entries" => found.entries = Some(value),
                 _ => found.circuit.push(value),
             }
         }
@@ -837,6 +848,33 @@ fn test(
     let shard = Shard::from_env(variable)?;
     // `--layout` given empty, as Python's `if args.layout` reads it: none.
     let layout = options.layout.as_deref().is_some_and(|l| !l.is_empty());
+    if let Some(path) = options.entries.as_deref() {
+        if layout
+            || !options.parameters_files.is_empty()
+            || !options.changes.is_empty()
+            || !options.child_layouts.is_empty()
+            || !options.drawing.is_empty()
+            || !options.cells.is_empty()
+            || !options.circuit.is_empty()
+        {
+            return Err(Stop::Usage(
+                "--entries hands over what block_golden.py drew, which neither \
+                 --layout, --parameters-file, --changes and --child-layout nor --drawing, \
+                 --cells and --circuit come with"
+                    .into(),
+            ));
+        }
+        let (entries, unrecognised) = drawn_entries(Path::new(path))?;
+        let status = golden::run(
+            &options.args,
+            &mut || Ok(entries.clone()),
+            &shard,
+            &mut || golden_text(&options.args.golden, runfile),
+            &place(variable),
+            out,
+        )?;
+        return Ok(report(status, &unrecognised, options.args.update, out));
+    }
     if options.drawing.is_empty() && options.cells.is_empty() && options.circuit.is_empty() {
         if !layout {
             return Err(Stop::Usage(
@@ -862,14 +900,6 @@ fn test(
     }
     let drawn = drawn_files(&options, runfile)?;
     let mut unrecognised: Vec<String> = Vec::new();
-    // Each as golden.py reads it, empty as unset.
-    let set = |name: &str| variable(name).filter(|v| !v.is_empty());
-    let place = Place {
-        workspace: set("BUILD_WORKSPACE_DIRECTORY"),
-        working: Some(set("BUILD_WORKING_DIRECTORY").unwrap_or_else(|| ".".into())),
-        outputs: set("TEST_UNDECLARED_OUTPUTS_DIR"),
-    };
-    let golden_file = options.args.golden.clone();
     let status = golden::run(
         &options.args,
         &mut || {
@@ -880,24 +910,72 @@ fn test(
             Ok(entries)
         },
         &shard,
-        &mut || {
-            if golden_file.is_empty() {
-                return Ok(None);
-            }
-            let path = runfile(&golden_file).map_err(|stop| match stop {
-                Stop::Raised(raised) => raised,
-                _ => Raised {
-                    class: "FileNotFoundError",
-                    words: format!("{golden_file} is not in the runfiles"),
-                },
-            })?;
-            let bytes = std::fs::read(&path).map_err(|error| golden::os_raised(&error, &path))?;
-            Ok(Some(golden::read_text(bytes)?))
-        },
-        &place,
+        &mut || golden_text(&options.args.golden, runfile),
+        &place(variable),
         out,
     )?;
     Ok(report(status, &unrecognised, options.args.update, out))
+}
+
+/// Where the test writes and reads, from the environment that `variable`
+/// gives, each as golden.py reads it, empty as unset.
+fn place(variable: &dyn Fn(&str) -> Option<String>) -> Place {
+    let set = |name: &str| variable(name).filter(|v| !v.is_empty());
+    Place {
+        workspace: set("BUILD_WORKSPACE_DIRECTORY"),
+        working: Some(set("BUILD_WORKING_DIRECTORY").unwrap_or_else(|| ".".into())),
+        outputs: set("TEST_UNDECLARED_OUTPUTS_DIR"),
+    }
+}
+
+/// The text of the golden file at `rlocation` in the runfiles (`runfile`),
+/// as golden.py reads it; none where no golden file is given.
+fn golden_text(
+    rlocation: &str,
+    runfile: &dyn Fn(&str) -> Result<PathBuf, Stop>,
+) -> Result<Option<String>, Raised> {
+    if rlocation.is_empty() {
+        return Ok(None);
+    }
+    let path = runfile(rlocation).map_err(|stop| match stop {
+        Stop::Raised(raised) => raised,
+        _ => Raised {
+            class: "FileNotFoundError",
+            words: format!("{rlocation} is not in the runfiles"),
+        },
+    })?;
+    let bytes = std::fs::read(&path).map_err(|error| golden::os_raised(&error, &path))?;
+    golden::read_text(bytes).map(Some)
+}
+
+/// The entries that block_golden.py's drawing half drew, in its order, and
+/// the layouts whose fingers it found aren't the schematic's, from the file
+/// `path` that it wrote (drawn_entries.proto): each entry its Drawing, or the
+/// error that kept it from being drawn.
+fn drawn_entries(path: &Path) -> Result<(Vec<Entry>, Vec<String>), Raised> {
+    let drawn: DrawnEntries = decoded(&read(path)?, "ledare.DrawnEntries", path)?;
+    let entries = drawn
+        .entries
+        .into_iter()
+        .map(|entry| match entry.result {
+            Some(drawn_entry::Result::Drawing(drawing)) => Entry {
+                name: entry.name,
+                drawing: Some(*drawing),
+                error: String::new(),
+            },
+            Some(drawn_entry::Result::Error(error)) => Entry {
+                name: entry.name,
+                drawing: None,
+                error,
+            },
+            None => Entry {
+                name: entry.name,
+                drawing: None,
+                error: String::new(),
+            },
+        })
+        .collect();
+    Ok((entries, drawn.unrecognised))
 }
 
 /// The environment's variable `name`, as Python's `os.environ` gives it,

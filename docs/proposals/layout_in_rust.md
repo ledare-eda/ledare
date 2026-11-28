@@ -1316,8 +1316,31 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       one that builds, and over patterns with one taken away, the same in
       status, words and files as golden_update.py's. Done.
     - **12c, the `cell_drawing` users and the size variants' and drawn goldens**
-      (`layout_golden_test`), after step 8 and its follow-up, once nothing in
-      Python draws them.
+      (`layout_golden_test`). Since 8d nothing in Python draws them: their
+      drawers run the drawing program, and each entry is its Drawing. In MRs:
+      - **12c-1, done, the size variants through the Rust runner:**
+        block_golden.py's drawing half, which stays Python as the block's code
+        is, draws each entry, recognises its fingers and hands what it drew to
+        golden/block_golden.rs (`--entries`, golden/drawn_entries.proto), each
+        entry's Drawing or its error's words, which golden.py's `failed` still
+        makes of the Python error, and the layouts whose fingers aren't the
+        schematic's; the program compares, writes, dumps and reports them as for
+        a block's own. block_golden.py's reading half (`--drawing`, `--cells`,
+        `--circuit`, `Drawn`, `read`) and its tests went, and generate_test
+        reads a layout action's Drawing itself. Gate: the 43 size variants'
+        golden files and every block's own the same bytes; a golden file that
+        the program would write the committed one, byte for byte, error entries
+        among them; `--update` rewriting each the same and `--dump` writing the
+        same Drawings, in the same words, as golden.py at base; and a seeded
+        hash failing in golden.py's words. `report` stays for framework_tests'
+        stick_layouts_check_test until 12c-2.
+      - **12c-2:** framework_tests' current_mirror_golden_test and
+        stick_layouts_check_test onto the program's Drawing and the same runner.
+      - **The stick cases' fixture goldens,** after 3c, 3d and the renaming's MR
+        2\.
+      - **12c-last:** golden.py and golden_test deleted, with subcells_test's
+        and generate_test's `cell_drawing` cases, and `failed` moved to
+        block_golden.py; layout_test's case goes with layout.py.
     - **12d, golden.py out of `ledare/layout`,** done, so that `golden/` can
       hold Python: a module of that name hid the directory, as Python took
       `ledare.layout.golden` to be golden.py. golden.py is golden/golden.py, its

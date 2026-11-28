@@ -859,8 +859,8 @@ py_test(
 
 # Golden hashes of what layout code draws: their format, the canonical form
 # of a layout that is hashed, and the tests' driver (golden.py); the main
-# module of blocks' `<block>_layout_golden` tests (block_golden.py); and a
-# tool that updates every golden file at once. See "Changing what layout
+# module of the size variants' golden tests (block_golden.py); and a tool
+# that updates every golden file at once. See "Changing what layout
 # code draws" in docs/layout.md.
 proto_library(
     name = "golden_proto",
@@ -898,19 +898,18 @@ py_library(
 py_library(
     name = "block_golden",
     srcs = ["block_golden.py"],
+    # The runner that compares what it drew with the golden file.
+    data = ["//ledare/layout/golden:block_golden"],
     deps = [
-        ":cell_py_pb2",
-        ":cells",
         ":child_cells",
         ":fingers",
-        ":golden_py_pb2",
         ":references",
         "//ledare:arguments",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/golden",
+        "//ledare/layout/golden:drawn_entries_py_pb2",
         "//ledare/pdk",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -970,6 +969,7 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/golden",
+        "//ledare/layout/golden:drawn_entries_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
