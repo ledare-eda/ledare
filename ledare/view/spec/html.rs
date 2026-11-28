@@ -85,8 +85,11 @@ pub fn valid_id(id: &str) -> bool {
 /// view's fragment assumes its host does. The fragment never holds Alpine:
 /// its own script runs with Alpine or without it, and the views that it
 /// holds, the layout's and the schematic's, mount their panels where it is.
+/// The page reserves its scrollbar's room, so that a scrollbar's coming
+/// narrows no figure: a figure grows taller with its width.
 pub fn page(title: &str, fragment: &str) -> String {
-    view_common::html::page_with_alpine(title, fragment)
+    let reserved = format!("<style>html{{scrollbar-gutter:stable}}</style>{fragment}");
+    view_common::html::page_with_alpine(title, &reserved)
 }
 
 /// The view's own stylesheet, the same in every view, which its shadow root

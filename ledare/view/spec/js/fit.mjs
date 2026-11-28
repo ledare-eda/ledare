@@ -1,5 +1,6 @@
 // Text that fits its line: the claim's and the readout's shorter forms.
 
+import { resize as resizeFigure } from "../../common/figure/js/figure.mjs";
 import { listen, win } from "./context.mjs";
 import { el, fillIn } from "./dom.mjs";
 import { R, detailEl } from "./state.mjs";
@@ -69,14 +70,25 @@ export function readoutForms(r) {
   ];
 }
 
-// The open detail's claim and readout fitted again once it has a width,
-// and whenever the space available to it changes.
+// The open detail's claim, readout and figures fitted again once it has a
+// width, and whenever the space available to it changes.
 export function refit() {
   if (!detailEl || !R.fitClaim) return;
   const claim = detailEl.querySelector("code.claim");
   const readout = detailEl.querySelector(".readout");
   if (claim) R.fitClaim(claim);
   if (readout) R.fitReadout(readout);
+  for (const fig of detailEl.querySelectorAll(".lv-figure")) resizeFigure(fig);
+}
+
+let refitPending = false;
+function scheduleRefit() {
+  if (refitPending) return;
+  refitPending = true;
+  win.setTimeout(() => {
+    refitPending = false;
+    refit();
+  }, 0);
 }
 
 export function followDetail() {
@@ -86,7 +98,7 @@ export function followDetail() {
     const next = detailEl.clientWidth;
     if (next === width) return;
     width = next;
-    if (width) refit();
+    if (width) scheduleRefit();
   }).observe(detailEl);
 }
 

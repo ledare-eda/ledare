@@ -29,9 +29,13 @@
 //   }
 //   Panel = {
 //     title: string,          // a line above it
-//     height: number,         // its height, in the width's 470 units;
-//                             // else 210 alone, of several stacked 142,
-//                             // 118 of one whose x labels the last shows
+//     height: number,         // its base height at `WIDTH`, in CSS pixels
+//                             // (SVG user units); else 210 alone, of several
+//                             // stacked 142, 118 of one whose x labels the
+//                             // last shows; grows with width via `panelHeight`
+//                             // unless `fixedHeight` is set
+//     fixedHeight: bool,      // keep `height` fixed regardless of width (for
+//                             // content-sized panels such as row lists)
 //     x: Axis,                // its own, where the figure states none
 //     y: Axis,
 //     series: [Series],
@@ -120,7 +124,9 @@
 // while the pointer is over the figure, which is in the document and
 // shown. A range narrower than the data cuts curves, bars and bands
 // to the plot area, leaves out markers, points, lines and labels outside
-// it, and takes its ticks anew.
+// it, and takes its ticks anew. A host whose panels may grow with width
+// puts no vertical scroller around the figure that does not reserve its
+// gutter (`scrollbar-gutter: stable`).
 //
 // Its reader zooms it, in every view that draws it, as the schematic and
 // layout views zoom: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about
@@ -142,8 +148,11 @@ import {
   fitted,
   frameOf,
   isValue,
+  panelHeight,
   panelSvg,
+  panelWidth,
   spanOf,
+  yAxisTicks,
 } from "./plot.mjs";
 import {
   DRAG_SLOP,
@@ -158,7 +167,7 @@ import {
   zoomed,
 } from "./range.mjs";
 
-export { crosshair, WIDTH };
+export { crosshair, panelHeight, WIDTH };
 
 // The class of a figure's host, under which the figures' rules apply.
 export const HOST = "lv-figure";
@@ -167,8 +176,9 @@ export const HOST = "lv-figure";
 const stateOf = (node) => (node && node.ledareFigure) || null;
 
 // What the renderer keeps of a host's state for itself, which is no plain
-// data: its axes at their domains, the observer of its size while it is
-// zoomed, and whether a drag's click is to reach no one.
+// data: its axes at their domains, its last measured width and size
+// observation, whether it is zoomed, and whether a drag's click is to reach
+// no one.
 const kept = new WeakMap();
 const ownOf = (state) => {
   if (!kept.has(state)) kept.set(state, {});
@@ -252,8 +262,8 @@ function yFitted(panel, axis, logs) {
 // range where it is narrower than the domains: `{x: [lo, hi], panels:
 // [{x: [lo, hi], y: [lo, hi]}]}`, `x` of the shared axis, a panel's `x` of
 // its own; of each panel its axes' domains, their ticks, whether its x
-// labels are hidden, and its layout.
-export function resolve(description, range = {}) {
+// labels are hidden, and its layout (for `width`, else `WIDTH`).
+export function resolve(description, range = {}, width = WIDTH) {
   const panels = description.panels || [];
   const last = panels.length - 1;
   const shared = description.x || null;
@@ -285,6 +295,7 @@ export function resolve(description, range = {}) {
       )
     : null;
   const left = description.left || 52;
+  const resolvedWidth = panelWidth(width);
   return panels.map((panel, k) => {
     const xAxis = axisOf(panel);
     const yAxis = panel.y || {};
@@ -306,8 +317,12 @@ export function resolve(description, range = {}) {
       ylog,
     );
     const hide = !!shared && k < last;
-    const height =
+    const baseHeight =
       panel.height || (panels.length > 1 ? (hide ? 118 : 142) : 210);
+    const height = panel.fixedHeight
+      ? baseHeight
+      : panelHeight(baseHeight, resolvedWidth);
+    const layout = { width: resolvedWidth, height, left };
     return {
       x: {
         dom: xdom,
@@ -324,9 +339,9 @@ export function resolve(description, range = {}) {
         log: ylog,
         unit: yAxis.unit || "",
         title: yAxis.title || "",
-        ticks: axisTicks(yAxis, ydom),
+        ticks: yAxisTicks(yAxis, ydom, baseHeight, height, hide),
       },
-      layout: { height, left },
+      layout,
     };
   });
 }
@@ -387,6 +402,44 @@ function panelSeriesKeys(panel) {
   );
 }
 
+// The host's content-box width in whole CSS pixels, or 0 when detached or
+// not laid out.
+function measuredWidth(host, entry = null) {
+  if (!host || !host.isConnected) return 0;
+  if (entry && entry.contentRect && isValue(entry.contentRect.width)) {
+    const w = Math.round(entry.contentRect.width);
+    return w > 0 ? w : 0;
+  }
+  const win = host.ownerDocument && host.ownerDocument.defaultView;
+  const style =
+    win && typeof win.getComputedStyle === "function"
+      ? win.getComputedStyle(host)
+      : null;
+  const px = (name) => (style ? parseFloat(style[name]) || 0 : 0);
+  const pad = px("paddingLeft") + px("paddingRight");
+  const rect =
+    typeof host.getBoundingClientRect === "function"
+      ? host.getBoundingClientRect()
+      : null;
+  if (rect && isValue(rect.width) && rect.width > 0) {
+    const border = px("borderLeftWidth") + px("borderRightWidth");
+    const w = Math.round(rect.width - pad - border);
+    return w > 0 ? w : 0;
+  }
+  if (isValue(host.clientWidth) && host.clientWidth > 0) {
+    const w = Math.round(host.clientWidth - pad);
+    return w > 0 ? w : 0;
+  }
+  return 0;
+}
+
+// The width at which `state`'s panels are drawn: its last measured positive
+// width, else the default `WIDTH`.
+function widthOf(state) {
+  const w = ownOf(state).width;
+  return isValue(w) && w > 0 ? w : WIDTH;
+}
+
 // The nodes of a host's state: each panel's title and its plot, in a
 // wrapper of its own that holds it when it is zoomed (`lv-plot`, a
 // scroller then, its plot pinned over a surface of the zoomed size), the
@@ -394,7 +447,7 @@ function panelSeriesKeys(panel) {
 function nodesOf(state) {
   const { description, open } = state;
   const nodes = [];
-  const drawn = resolve(description, state.range);
+  const drawn = resolve(description, state.range, widthOf(state));
   (description.panels || []).forEach((panel, k) => {
     const keys = panelSeriesKeys(panel);
     if (panel.title && keys)
@@ -448,7 +501,11 @@ const svgOf = (wrapper) => wrapper.querySelector(":scope > .lv-surface > svg");
 // reader's intent; or, where its panels' wrappers stand, their plots alone,
 // the caption left as it is, so that a scroller that pans keeps its place
 // and its momentum.
-function draw(host, state, whole = true) {
+function draw(host, state, whole = true, measure = true) {
+  if (measure) {
+    const measured = measuredWidth(host);
+    if (measured > 0) ownOf(state).width = measured;
+  }
   const panels = state.description.panels || [];
   const wrappers = wrappersOf(host);
   if (whole || wrappers.length !== panels.length) {
@@ -461,7 +518,7 @@ function draw(host, state, whole = true) {
     for (const node of nodesOf(state)) nodes.append(node);
     host.replaceChildren(nodes);
   } else {
-    const drawn = resolve(state.description, state.range);
+    const drawn = resolve(state.description, state.range, widthOf(state));
     panels.forEach((panel, k) => {
       const old = svgOf(wrappers[k]);
       const svg = panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout);
@@ -737,30 +794,166 @@ function layoutZoom(host, state) {
     if (Math.abs(wrapper.scrollLeft - left) >= 0.5) wrapper.scrollLeft = left;
     if (Math.abs(wrapper.scrollTop - top) >= 0.5) wrapper.scrollTop = top;
   });
-  watchSize(host, state, zoomed);
+  ownOf(state).zoomed = zoomed;
+  watchSize(host, state);
 }
 
-// While a figure is zoomed, its wrappers' scroll positions kept to its
-// windows where its size changes, as a scroll position in pixels would
-// then show another range.
-function watchSize(host, state, zoomed) {
+const wrapRef = (host) =>
+  typeof WeakRef === "function" ? new WeakRef(host) : { deref: () => host };
+
+function pruneWatched(shared) {
+  for (const ref of Array.from(shared.watched)) {
+    const host = ref.deref();
+    if (!host || !host.isConnected) {
+      shared.watched.delete(ref);
+      if (host) shared.ro.unobserve(host);
+      const state = host && stateOf(host);
+      if (state) ownOf(state).watch = null;
+    }
+  }
+}
+
+// One ResizeObserver per window's ResizeObserver constructor, so a page with
+// many figures keeps one observer and drops detached hosts.
+const sizeObservers = new WeakMap();
+function sharedObserver(win) {
+  const RO = win && win.ResizeObserver;
+  if (typeof RO !== "function") return null;
+  let shared = sizeObservers.get(RO);
+  if (!shared) {
+    const watched = new Set();
+    const ro = new RO((entries) => {
+      if (entries && entries.length) {
+        for (const item of entries) {
+          const host = item.target;
+          const state = stateOf(host);
+          if (!host.isConnected || !state) {
+            unwatchHost(host, state, shared);
+            continue;
+          }
+          syncSize(host, item, true);
+        }
+        if (typeof WeakRef !== "function") pruneWatched(shared);
+        return;
+      }
+      // Fallback for test harnesses that invoke callbacks with an empty list.
+      for (const ref of Array.from(watched)) {
+        const host = ref.deref();
+        const state = host && stateOf(host);
+        if (!host || !host.isConnected || !state) {
+          watched.delete(ref);
+          if (host) ro.unobserve(host);
+          if (state) ownOf(state).watch = null;
+          continue;
+        }
+        syncSize(host, null, true);
+      }
+    });
+    shared = { ro, watched };
+    sizeObservers.set(RO, shared);
+  }
+  return shared;
+}
+
+function unwatchHost(host, state, shared = null) {
+  const own = state ? ownOf(state) : null;
+  const target = shared || (own && own.watch && own.watch.shared);
+  if (target) {
+    target.ro.unobserve(host);
+    if (own && own.watch && own.watch.ref) target.watched.delete(own.watch.ref);
+  }
+  if (own) own.watch = null;
+}
+
+// Defer any redraw or zoomed relayout triggered inside ResizeObserver to the
+// next task so mutating SVG or wrapper geometry never invalidates observed
+// elements within the same ResizeObserver delivery turn. Multiple observer
+// notifications before the task runs coalesce into one redraw for the latest
+// laid-out width; a host still out of the document when it runs is no longer
+// watched, as one that the observer finds removed: whoever puts it back
+// calls `resize`.
+function scheduleSync(host, state) {
   const own = ownOf(state);
+  if (own.syncQueued) return;
   const win = host.ownerDocument && host.ownerDocument.defaultView;
-  if (!zoomed || !win || typeof win.ResizeObserver !== "function") {
-    if (own.observer) own.observer.disconnect();
-    own.observer = null;
+  if (!win || typeof win.setTimeout !== "function") {
+    syncSize(host);
     return;
   }
-  if (own.observer) return;
-  own.observer = new win.ResizeObserver(() => {
+  own.syncQueued = true;
+  win.setTimeout(() => {
+    own.syncQueued = false;
+    if (stateOf(host) !== state) return;
     if (!host.isConnected) {
-      own.observer.disconnect();
-      own.observer = null;
+      unwatchHost(host, state);
       return;
     }
-    layoutZoom(host, state);
-  });
-  own.observer.observe(host);
+    syncSize(host);
+  }, 0);
+}
+
+// Redraw `host`'s panels when its effective width changes; at `WIDTH` and
+// below, the 470-unit SVG scales proportionally by CSS without redrawing.
+// Observer-driven calls (`fromObserver = true`) always defer DOM mutations;
+// direct `resize(host)` calls run synchronously.
+function syncSize(host, entry = null, fromObserver = false) {
+  const state = stateOf(host);
+  if (!state) return;
+  const panels = state.description.panels || [];
+  if (!panels.length) return;
+  const own = ownOf(state);
+  const w = measuredWidth(host, entry);
+  const prevMeasured = own.width;
+  if (w > 0) {
+    const prevW = panelWidth(prevMeasured);
+    const nextW = panelWidth(w);
+    if (nextW !== prevW) {
+      if (fromObserver) {
+        scheduleSync(host, state);
+        return;
+      }
+      own.width = w;
+      draw(host, state, false, false);
+      return;
+    }
+    if (own.zoomed && fromObserver && w !== prevMeasured) {
+      scheduleSync(host, state);
+      return;
+    }
+    own.width = w;
+  }
+  if (!fromObserver && own.zoomed) layoutZoom(host, state);
+}
+
+// Measure `host` now and redraw its panels if its width changed. Useful right
+// after attaching or showing a figure (before a height animation measures it)
+// and as a fallback where ResizeObserver is absent.
+export function resize(host) {
+  const state = stateOf(host);
+  if (!state) return;
+  watchSize(host, state);
+  syncSize(host);
+}
+
+// Follow `host`'s width whenever it has panels, so its panels lay out for the
+// width their container gives them and zoomed scroll positions stay aligned.
+function watchSize(host, state) {
+  const panels = state.description.panels || [];
+  const own = ownOf(state);
+  const win = host.ownerDocument && host.ownerDocument.defaultView;
+  const shared = panels.length ? sharedObserver(win) : null;
+  if (!shared) {
+    unwatchHost(host, state);
+    return;
+  }
+  if (own.watch && own.watch.shared === shared) return;
+  unwatchHost(host, state);
+  if (shared.watched.size > 32 || typeof WeakRef !== "function")
+    pruneWatched(shared);
+  const ref = wrapRef(host);
+  shared.watched.add(ref);
+  shared.ro.observe(host);
+  own.watch = { shared, ref };
 }
 
 // Where a pointer stands on a panel: its shares across and down the plot

@@ -9,6 +9,7 @@ import test from "node:test";
 import {
   descriptionOf,
   isFigure,
+  panelHeight,
   redraw,
 } from "../common/figure/js/figure.mjs";
 import {
@@ -16,6 +17,7 @@ import {
   FIGURES,
   FREQUENCY,
   RESULTS,
+  STYLE,
   cell,
   cells,
   check,
@@ -560,7 +562,8 @@ test("a family of many faint curves is shaded by how many: each fainter, all tog
 
 // Another call's figure on this one's axes, and what a domain spans.
 unitView();
-const { axisScale, spanOf } = await import("./js/tab_curve.mjs");
+const { axisScale, collapsedLabel, spanOf } =
+  await import("./js/tab_curve.mjs");
 
 test("another call's figure is drawn on these axes only where they agree, converted where only the prefix differs", () => {
   assert.equal(axisScale(["time", "s", false], ["time", "s", false]), 1);
@@ -1144,8 +1147,8 @@ test("collection limits draw for each, every (ringing judged member), dropped co
   assert.equal(bud.querySelectorAll("circle.mk").length, 0);
   assert.deepEqual(texts(bud, "text.badt").sort(), [
     "budget_all ≤ 49.5 µA",
-    "budget_code{} ≤ 49.5 µA",
-    "budget_code{} ≥ 40.5 µA",
+    "budget_code ≤ 49.5 µA",
+    "budget_code ≥ 40.5 µA",
   ]);
 
   // 2. Open `every(gain.budget)` line: opens at its worst condition (cond 1,
@@ -1436,7 +1439,7 @@ test("Rust-encoded dotted map-of-messages, keyed curves, and sliced every lines 
   // outa is quiet sibling (.cor), other stage (.oth) and other condition (.fam)
   // filter to outb alone (1 each), only outb low marker shows and matches the
   // after-layout report cell (300 mV), own limit <= 600 mV and collapsed
-  // sibling highest_{} >= 2.4 V show. Panel 2 (keyed on `linearity`, not
+  // sibling highest >= 2.4 V show. Panel 2 (keyed on `linearity`, not
   // `outputs`) stays unkeyed (all 4 curves .main).
   const dom = await load(specView("a", "range/compliance_outb@0", false, data));
   const root = viewOf(dom.window.document, "a");
@@ -1454,7 +1457,7 @@ test("Rust-encoded dotted map-of-messages, keyed curves, and sliced every lines 
     texts(comp, "text.lab").join("|"),
   );
   assert.deepEqual(texts(comp, "text.badt").sort(), [
-    "highest_{} ≥ 2.4 V",
+    "highest ≥ 2.4 V",
     "limit ≤ 600 mV",
   ]);
   assert.equal(dnlPlot.querySelectorAll("circle.mk").length, 0);
@@ -2129,4 +2132,434 @@ test("bare indexed, map-keyed, and each({...}) map-then-index lines draw limits,
   assert.equal(unmeasured.bf, undefined);
   assert.equal(unmeasured.mk, undefined);
   assert.equal(unmeasured.fl, undefined);
+});
+
+test("figures in Curve, Across conditions and Samples tabs fill their container width with no 480 px cap and readable caption measure", async () => {
+  // No 480 px cap remains on figure titles, plot wrappers, SVGs, or Samples'
+  // member bar, while caption/note prose is capped to a readable measure and
+  // print lets SVGs scale proportionally to their column.
+  assert.ok(
+    !STYLE.includes("max-width:480px") && !STYLE.includes("max-width: 480px"),
+  );
+  assert.match(STYLE, /\.lv-figure\s+\.fcap\s*\{[^}]*max-width:/);
+  assert.match(
+    STYLE,
+    /@media\s+print\s*\{[^}]*svg\.plot\s*\{[^}]*height:\s*auto/,
+  );
+
+  const dom = await load(specView("a", "response/gain@1", false, FIGURES), "", {
+    observers: true,
+  });
+  const root = viewOf(dom.window.document, "a");
+  const resizeTo = async (host, width) => {
+    Object.defineProperty(host, "clientWidth", {
+      configurable: true,
+      get: () => width,
+    });
+    for (const observer of dom.window.resizeObservers)
+      if (observer.targets.includes(host))
+        observer.cb([{ target: host, contentRect: { width, height: 210 } }]);
+    await tick(dom);
+  };
+
+  // 1. Curve tab (type figure): below WIDTH (420 px) panels keep the 470-unit
+  // drawing with no `height` attribute so CSS scales them proportionally; above
+  // WIDTH (1180 px) they lay out at container width with grown heights while
+  // keeping marker radii unchanged and hover readout working.
+  const figHost = figureTab(root).querySelector(".lv-figure");
+  await resizeTo(figHost, 420);
+  const narrowPlots = Array.from(figHost.querySelectorAll("svg.plot"));
+  assert.deepEqual(
+    narrowPlots.map((s) => [
+      s.getAttribute("viewBox"),
+      s.getAttribute("height"),
+    ]),
+    [
+      ["0 0 470 118", null],
+      ["0 0 470 142", null],
+    ],
+  );
+  const narrowRadius = narrowPlots[0]
+    .querySelector("circle.mk")
+    .getAttribute("r");
+  await resizeTo(figHost, 1180);
+  const widePlots = Array.from(figHost.querySelectorAll("svg.plot"));
+  assert.deepEqual(
+    widePlots.map((s) => s.getAttribute("viewBox")),
+    [
+      `0 0 1180 ${panelHeight(118, 1180)}`,
+      `0 0 1180 ${panelHeight(142, 1180)}`,
+    ],
+  );
+  assert.equal(
+    widePlots[0].querySelector("circle.mk").getAttribute("r"),
+    narrowRadius,
+  );
+  const tip = await hoverPlot(dom, root, widePlots[0], 1168);
+  assert.ok(tip && tip.startsWith("100 kHz:"), String(tip));
+
+  // 2. Curve tab (saved vectors): panels resize to the container width and grow
+  // their heights through the same panelHeight rule.
+  await click(
+    dom,
+    figureTab(root).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  const vecHost = figureTab(root).querySelector(".lv-figure");
+  await resizeTo(vecHost, 1120);
+  assert.deepEqual(
+    Array.from(vecHost.querySelectorAll("svg.plot")).map((s) =>
+      s.getAttribute("viewBox"),
+    ),
+    [
+      `0 0 1120 ${panelHeight(118, 1120)}`,
+      `0 0 1120 ${panelHeight(142, 1120)}`,
+    ],
+  );
+
+  // 3. Across conditions tab: grid plot grows as a single panel and clicking a
+  // point still selects its condition; list-of-rows plot keeps its fixed height.
+  await click(
+    dom,
+    pane(root).querySelector('[data-set="tab"][data-v="across"]'),
+  );
+  const acrossHost = pane(root).querySelector(".pane .lv-figure");
+  await resizeTo(acrossHost, 1150);
+  const acrossSvg = acrossHost.querySelector("svg.plot");
+  assert.equal(
+    acrossSvg.getAttribute("viewBox"),
+    `0 0 1150 ${panelHeight(210, 1150)}`,
+  );
+  await click(dom, acrossSvg.querySelector('circle.pt[data-cond="2"]'));
+  assert.equal(pane(root).querySelector(".cgrid td.pick").dataset.cond, "2");
+
+  // Across-conditions list of rows keeps its content-sized height when widened.
+  await click(dom, cells(row(root, "sweep/level"))[1]);
+  await click(
+    dom,
+    pane(root).querySelector('[data-set="tab"][data-v="across"]'),
+  );
+  const listHost = pane(root).querySelector(".pane .lv-figure");
+  const listBaseH = Number(
+    listHost.querySelector("svg.plot").getAttribute("viewBox").split(/\s+/)[3],
+  );
+  assert.equal(listBaseH, 24 + 3 * 16 + 30);
+  await resizeTo(listHost, 1400);
+  assert.equal(
+    listHost.querySelector("svg.plot").getAttribute("viewBox"),
+    `0 0 1400 ${listBaseH}`,
+  );
+
+  // 4. Samples tab: histogram grows with container width.
+  await click(dom, cells(row(root, "mismatch/spread"))[1]);
+  const sampleHost = pane(root).querySelector(".pane .lv-figure");
+  await resizeTo(sampleHost, 1090);
+  assert.equal(
+    sampleHost.querySelector("svg.plot").getAttribute("viewBox"),
+    `0 0 1090 ${panelHeight(210, 1090)}`,
+  );
+});
+
+test("collapsedLabel strips {} placeholders and cleans adjacent separators cleanly", () => {
+  const cases = [
+    ["{}", "linearity", "linearity"],
+    ["{}_{}", "linearity", "linearity"],
+    ["_{}_", "linearity", "linearity"],
+    ["--{}--", "linearity", "linearity"],
+    ["step_settling_0p2pct_{}", "settling", "step_settling_0p2pct"],
+    ["highest_{}", "highest", "highest"],
+    ["budget_code{}", "budget", "budget_code"],
+    ["{}_recovery_max", "recovery", "recovery_max"],
+    ["{}-recovery", "recovery", "recovery"],
+    ["{}.recovery", "recovery", "recovery"],
+    ["{}/recovery", "recovery", "recovery"],
+    ["{}: recovery", "recovery", "recovery"],
+    ["step_{}_settling", "settling", "step_settling"],
+    ["step-{}-settling", "settling", "step-settling"],
+    ["step.{}.settling", "settling", "step.settling"],
+    ["step / {} / settling", "settling", "step / settling"],
+    ["step {} settling", "settling", "step settling"],
+    ["step_{}-settling", "settling", "step_settling"],
+    ["gain[{}]", "gain", "gain"],
+    ["gain ({})", "gain", "gain"],
+    ["gain[{}]_max", "gain", "gain_max"],
+    ["out_{}_{}_max", "out", "out_max"],
+    ["{}_mid_{}", "mid", "mid"],
+    ["a_{}_b_{}_c", "x", "a_b_c"],
+    ["{} — gain", "gain", "gain"],
+    ["{} – gain", "gain", "gain"],
+    ["gain — {}", "gain", "gain"],
+    ["gain, {}", "gain", "gain"],
+    ["gain; {}", "gain", "gain"],
+    ["gain <{}>", "gain", "gain"],
+    ["gain {{}}", "gain", "gain"],
+    ["gain ( — {} — )", "gain", "gain"],
+    ["gain (v: {})", "gain", "gain (v)"],
+    ["gain ({}, max)", "gain", "gain (max)"],
+    ["gain (foo), {}", "gain", "gain (foo)"],
+    ["a — b, c_{}", "gain", "a — b, c"],
+    ["<tag>_{}", "gain", "<tag>"],
+    [", {}; ", "field", "field"],
+    ["plain_label", "field", "plain_label"],
+    ["", "field", "field"],
+    [null, "field", "field"],
+  ];
+  for (const [template, field, expected] of cases) {
+    assert.equal(
+      collapsedLabel(template, field),
+      expected,
+      `template=${JSON.stringify(template)}`,
+    );
+  }
+});
+
+test("collapsed each(...) sibling limits render without {} braces for start, middle and end templates", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const fg = {
+    ax: [f32([0, 100])],
+    h: [
+      {
+        sx: 0,
+        cap: "Transient step response.",
+        f: [
+          ["settling", 0, "x"],
+          ["recovery", 0, "y"],
+          ["step_mid", 0, "y"],
+        ],
+        a: [
+          [
+            ["time", "ns", 0],
+            ["output", "V", 0],
+          ],
+        ],
+      },
+    ],
+    calls: {
+      "response/0/gain": {
+        e: "",
+        h: 0,
+        p: [
+          {
+            c: [["outa", 0, "c", ...q16([0.5, 1.5])]],
+            m: [],
+            r: [],
+          },
+        ],
+      },
+    },
+  };
+  data.tests.response.c = data.tests.response.c.slice(0, 1);
+  data.tests.response.e = {
+    "step_settling_0p2pct_{}": {
+      m: ["gain"],
+      v: "each(gain.settling)",
+      k: "at_most",
+      claim: "at most 80 ns",
+      h: "",
+      rl: 0,
+      lim: "≤ 80 ns",
+      mb: [],
+    },
+    "{}_recovery_max": {
+      m: ["gain"],
+      v: "each(gain.recovery)",
+      k: "at_most",
+      claim: "at most 1.62 V",
+      h: "",
+      rl: 0,
+      lim: "≤ 1.62 V",
+      mb: [],
+    },
+    "step_{}_floor": {
+      m: ["gain"],
+      v: "each(gain.step_mid)",
+      k: "at_least",
+      claim: "at least 0.3 V",
+      h: "",
+      rl: 0,
+      lim: "≥ 0.3 V",
+      mb: [],
+    },
+  };
+  const lines = ranked([
+    ...["outa", "outb"].map((k) =>
+      line("response", `step_settling_0p2pct_${k}`, [cell(50, null, 80)], {
+        e: "step_settling_0p2pct_{}",
+        u: "ns",
+        du: "ns",
+        bf: ["gain", "settling"],
+        mk: k,
+        fl: placedLimits("gain", "settling", [null], [80], 0, "x"),
+      }),
+    ),
+    ...["outa", "outb"].map((k) =>
+      line("response", `${k}_recovery_max`, [cell(1.2, null, 1.62)], {
+        e: "{}_recovery_max",
+        u: "V",
+        du: "V",
+        bf: ["gain", "recovery"],
+        mk: k,
+        fl: placedLimits("gain", "recovery", [null], [1.62], 0, "y"),
+      }),
+    ),
+    ...["outa", "outb"].map((k) =>
+      line("response", `step_${k}_floor`, [cell(0.6, 0.3, null)], {
+        e: "step_{}_floor",
+        u: "V",
+        du: "V",
+        bf: ["gain", "step_mid"],
+        mk: k,
+        fl: placedLimits("gain", "step_mid", [0.3], [null], 0, "y"),
+      }),
+    ),
+  ]);
+  data.results.s = { ...data.results.s, fg, lines };
+  data.results.x = { ...data.results.x, fg, lines };
+
+  const dom = await load(
+    specView("a", "response/step_settling_0p2pct_outa@0", false, data),
+  );
+  const root = viewOf(dom.window.document, "a");
+  const [plot] = figureTab(root).querySelectorAll("svg.plot");
+  const labels = texts(plot, "text.badt").sort();
+  assert.deepEqual(labels, [
+    "limit ≤ 80 ns",
+    "recovery_max ≤ 1.62 V",
+    "step_floor ≥ 300 mV",
+  ]);
+  for (const label of labels) assert.ok(!label.includes("{}"), label);
+});
+
+test("colliding collapsed sibling labels for different fields on one panel disambiguate with the field name", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const fg = {
+    ax: [f32([0, 1])],
+    h: [
+      {
+        sx: 0,
+        cap: "Two panels with colliding collapsed sibling templates.",
+        f: [
+          ["own_field", 0, "x"],
+          ["low_gain", 0, "y"],
+          ["high_gain", 0, "y"],
+          ["other_panel_gain", 1, "y"],
+        ],
+        a: [
+          [
+            ["in", "V", 0],
+            ["out", "V", 0],
+          ],
+          [
+            ["in", "V", 0],
+            ["aux", "V", 0],
+          ],
+        ],
+      },
+    ],
+    calls: {
+      "response/0/gain": {
+        e: "",
+        h: 0,
+        p: [
+          { c: [["a", 0, "c", ...q16([0.2, 0.8])]], m: [], r: [] },
+          { c: [["a", 0, "c", ...q16([0.2, 0.8])]], m: [], r: [] },
+        ],
+      },
+    },
+  };
+  data.tests.response.c = data.tests.response.c.slice(0, 1);
+  data.tests.response.e = {
+    own_line: {
+      m: ["gain"],
+      v: "gain.own_field",
+      k: "at_most",
+      claim: "at most 0.5 V",
+      h: "",
+      rl: 0,
+      lim: "≤ 0.5 V",
+      mb: [],
+    },
+    "gain_{}": {
+      m: ["gain"],
+      v: "each(gain.low_gain)",
+      k: "at_most",
+      claim: "at most 1 V",
+      h: "",
+      rl: 0,
+      lim: "≤ 1 V",
+      mb: [],
+    },
+    "{}_gain": {
+      m: ["gain"],
+      v: "each(gain.high_gain)",
+      k: "at_most",
+      claim: "at most 1 V",
+      h: "",
+      rl: 0,
+      lim: "≤ 1 V",
+      mb: [],
+    },
+    "gain-{}": {
+      m: ["gain"],
+      v: "each(gain.other_panel_gain)",
+      k: "at_most",
+      claim: "at most 1 V",
+      h: "",
+      rl: 0,
+      lim: "≤ 1 V",
+      mb: [],
+    },
+  };
+  const lines = ranked([
+    line("response", "own_line", [cell(0.3, null, 0.5)], {
+      e: "own_line",
+      u: "V",
+      du: "V",
+      bf: ["gain", "own_field"],
+      fl: placedLimits("gain", "own_field", [null], [0.5], 0, "x"),
+    }),
+    ...["a", "b"].map((k) =>
+      line("response", `gain_${k}`, [cell(0.6, null, 1)], {
+        e: "gain_{}",
+        u: "V",
+        du: "V",
+        bf: ["gain", "low_gain"],
+        mk: k,
+        fl: placedLimits("gain", "low_gain", [null], [1], 0, "y"),
+      }),
+    ),
+    ...["a", "b"].map((k) =>
+      line("response", `${k}_gain`, [cell(0.6, null, 1)], {
+        e: "{}_gain",
+        u: "V",
+        du: "V",
+        bf: ["gain", "high_gain"],
+        mk: k,
+        fl: placedLimits("gain", "high_gain", [null], [1], 0, "y"),
+      }),
+    ),
+    ...["a", "b"].map((k) =>
+      line("response", `gain-${k}`, [cell(0.6, null, 1)], {
+        e: "gain-{}",
+        u: "V",
+        du: "V",
+        bf: ["gain", "other_panel_gain"],
+        mk: k,
+        fl: placedLimits("gain", "other_panel_gain", [null], [1], 1, "y"),
+      }),
+    ),
+  ]);
+  data.results.s = { ...data.results.s, fg, lines };
+  data.results.x = { ...data.results.x, fg, lines };
+
+  const dom = await load(specView("a", "response/own_line@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const [p0, p1] = figureTab(root).querySelectorAll("svg.plot");
+  // Panel 0: colliding `gain_{}` and `{}_gain` for different fields disambiguate.
+  assert.deepEqual(texts(p0, "text.badt").sort(), [
+    "gain (high_gain) ≤ 1 V",
+    "gain (low_gain) ≤ 1 V",
+    "limit ≤ 500 mV",
+  ]);
+  // Panel 1: single collapsed sibling with no collision on its panel stays plain.
+  assert.deepEqual(texts(p1, "text.badt"), ["gain ≤ 1 V"]);
 });

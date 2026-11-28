@@ -9,12 +9,40 @@ import { el } from "../../js/dom.mjs";
 import { eng, num } from "../../js/format.mjs";
 import { candidates, placed, textBox } from "./labels.mjs";
 
-// The width of every panel, in the SVG's units, which its CSS scales.
+// Default panel width in SVG user units (CSS pixels when unscaled), used
+// when no laid-out container width is available.
 export const WIDTH = 470;
+// Width at which panel heights reach their ceiling (`HEIGHT_MAX_SCALE` times
+// their base height, e.g. 210 -> 360 px for a single panel).
+const HEIGHT_CEIL_WIDTH = 1600;
+const HEIGHT_MAX_SCALE = 12 / 7;
+const HEIGHT_EXP =
+  Math.log(HEIGHT_MAX_SCALE) / Math.log(HEIGHT_CEIL_WIDTH / WIDTH);
+// Minimum vertical spacing in CSS pixels between linear y-axis tick labels
+// when scaling a requested tick count up for a taller panel.
+const MIN_Y_TICK_GAP = 24;
+const RIGHT_MARGIN = 12;
 // The room above a plot that its y axis's title takes.
 const TITLE_ROOM = 14;
 // The band of a line's forbidden side, beside the line.
 const BAND = 10;
+
+// Effective panel width in SVG user units: `WIDTH` up to `WIDTH` (scaled down
+// proportionally by CSS), else `width`.
+export function panelWidth(width) {
+  return isValue(width) && width > WIDTH ? width : WIDTH;
+}
+
+// Effective panel height in SVG user units for a panel of `baseHeight` laid
+// out at `width`: unchanged up to `WIDTH`, then growing smoothly with width
+// up to `HEIGHT_MAX_SCALE` at `HEIGHT_CEIL_WIDTH` and above, never below
+// `baseHeight`.
+export function panelHeight(baseHeight, width) {
+  const w = isValue(width) && width > WIDTH ? width : WIDTH;
+  if (w <= WIDTH) return baseHeight;
+  const scale = Math.min(HEIGHT_MAX_SCALE, Math.pow(w / WIDTH, HEIGHT_EXP));
+  return Math.max(baseHeight, Math.round(baseHeight * scale));
+}
 
 // Whether `v` is a value that an axis can place: a finite number. Anything
 // else, null above all, which is how a description that JSON holds writes
@@ -144,6 +172,45 @@ export function axisTicks(axis, dom) {
   return nice(lo, hi, count).map((v) => [v, num(v)]);
 }
 
+// Y-axis ticks over `dom`, scaling a requested linear tick count up with the
+// panel's plot-area height when `height > baseHeight` while keeping adjacent
+// labels at least `MIN_Y_TICK_GAP` CSS pixels apart. Given tick arrays, log
+// axes, and panels at or below `baseHeight` keep their exact base ticks.
+export function yAxisTicks(axis, dom, baseHeight, height, hide) {
+  const t = axis.ticks || {};
+  if (
+    Array.isArray(t) ||
+    axis.log ||
+    !isValue(baseHeight) ||
+    !isValue(height) ||
+    height <= baseHeight
+  )
+    return axisTicks(axis, dom);
+  const chrome = (axis.title ? 8 + TITLE_ROOM : 8) + (hide ? 6 : 30);
+  const basePh = baseHeight - chrome;
+  const ph = height - chrome;
+  if (!(basePh > 0) || !(ph > basePh)) return axisTicks(axis, dom);
+  const baseCount = t.count || 5;
+  const target = Math.min(
+    Math.round(baseCount * (ph / basePh)),
+    Math.floor(ph / MIN_Y_TICK_GAP),
+  );
+  if (target <= baseCount) return axisTicks(axis, dom);
+  const span = Math.abs(dom[1] - dom[0]);
+  if (!(span > 0)) return axisTicks(axis, dom);
+  for (let count = target; count > baseCount; count--) {
+    const ticks = axisTicks({ ...axis, ticks: { ...t, count } }, dom);
+    if (ticks.length <= 1) return ticks;
+    let minGap = Infinity;
+    for (let i = 1; i < ticks.length; i++) {
+      const gap = (Math.abs(ticks[i][0] - ticks[i - 1][0]) / span) * ph;
+      if (gap < minGap) minGap = gap;
+    }
+    if (minGap >= MIN_Y_TICK_GAP) return ticks;
+  }
+  return axisTicks(axis, dom);
+}
+
 // How a family of `n` faint curves is shaded: null of a few, each at its
 // CSS's .32; of more, each at an opacity within a group's, so that one
 // curve alone fades no more than to about half of that as they grow many,
@@ -247,14 +314,14 @@ export const frameOf = (svg) => frames.get(svg) || null;
 
 // One panel: `panel`, its description (figure.mjs), drawn over the
 // domains `x` and `y`, each `{dom, ticks, title, hide, log, unit}`, its
-// layout `{height, left}`.
+// layout `{width, height, left}` (`width` defaults to `WIDTH`).
 export function panelSvg(panel, x, y, layout) {
-  const W = WIDTH;
+  const W = panelWidth(layout.width);
   const H = layout.height;
   // Of a y axis with a title, room above the plot for it (`TITLE_ROOM`).
   const m = {
     l: layout.left,
-    r: 12,
+    r: RIGHT_MARGIN,
     t: y.title ? 8 + TITLE_ROOM : 8,
     b: x.hide ? 6 : 30,
   };
@@ -284,11 +351,13 @@ export function panelSvg(panel, x, y, layout) {
     (!y.log || v > 0) &&
     Y(v) >= m.t - 0.5 &&
     Y(v) <= m.t + ph + 0.5;
-  const svg = el("svg:svg", {
+  const attrs = {
     class: "plot",
     viewBox: "0 0 " + W + " " + H,
     role: "img",
-  });
+  };
+  if (W > WIDTH) attrs.height = H;
+  const svg = el("svg:svg", attrs);
   const add = (node) => svg.appendChild(node);
   for (const [v, label] of y.ticks) {
     add(

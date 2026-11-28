@@ -68,6 +68,72 @@ function scaledAcross(panel, scale) {
   };
 }
 
+// Human-readable label for a collapsed `each(...)` sibling limit whose
+// expectation template carries `{}` placeholders: removes bracketed or bare
+// placeholders, cleans up doubled or dangling separators left where a
+// placeholder stood, and falls back to `field` when nothing remains.
+// Exported for its tests.
+export function collapsedLabel(template, field) {
+  if (!template) return field;
+  if (!template.includes("{}")) return template;
+  const parts = template.split(
+    /\[\s*\{\}\s*\]|\(\s*\{\}\s*\)|<\s*\{\}\s*>|\{\s*\{\}\s*\}|\{\}/,
+  );
+  const sepOnly = /^[\s_\-./:,;\u2013\u2014]*$/;
+  const leadSep = /^[\s_\-./:,;\u2013\u2014]+/;
+  const trailSep = /[\s_\-./:,;\u2013\u2014]+$/;
+  // Drop separator-only pieces between adjacent placeholders (e.g. `{}_{}`).
+  const kept = [parts[0]];
+  for (let i = 1; i < parts.length; i++) {
+    const p = parts[i];
+    if (i < parts.length - 1 && sepOnly.test(p)) continue;
+    kept.push(p);
+  }
+  // Strip dangling separators touching a leading or trailing placeholder.
+  if (kept.length > 1 && sepOnly.test(kept[0])) {
+    kept.shift();
+    kept[0] = kept[0].replace(leadSep, "");
+  }
+  if (kept.length > 1 && sepOnly.test(kept[kept.length - 1])) {
+    kept.pop();
+    kept[kept.length - 1] = kept[kept.length - 1].replace(trailSep, "");
+  }
+  // Join pieces around middle placeholders, collapsing doubled separators and
+  // trimming brackets or punctuation left empty or dangling at the join.
+  const pairs = { "(": ")", "[": "]", "<": ">", "{": "}" };
+  let out = kept[0] || "";
+  for (let i = 1; i < kept.length; i++) {
+    let right = kept[i];
+    const openM = /([([<{])[\s_\-./:,;\u2013\u2014]*$/.exec(out);
+    const closeM = /^[\s_\-./:,;\u2013\u2014]*([)\]>}])/.exec(right);
+    if (openM && closeM && pairs[openM[1]] === closeM[1]) {
+      out = out.slice(0, openM.index);
+      right = right.slice(closeM[0].length);
+      if (!right) out = out.replace(trailSep, "");
+      if (!out) right = right.replace(leadSep, "");
+    }
+    const lm = trailSep.exec(out);
+    const rm = leadSep.exec(right);
+    if (lm && rm) {
+      const leftSep = lm[0];
+      const rightSep = rm[0];
+      const sep = leftSep.trim() ? leftSep : rightSep.trim() ? rightSep : " ";
+      out =
+        out.slice(0, out.length - leftSep.length) +
+        sep +
+        right.slice(rightSep.length);
+    } else if (lm && /^[)\]>}]/.test(right)) {
+      out = out.slice(0, out.length - lm[0].length) + right;
+    } else if (rm && /[([<{]$/.test(out)) {
+      out += right.slice(rm[0].length);
+    } else {
+      out += right;
+    }
+  }
+  const clean = out.trim();
+  return clean || field;
+}
+
 // The lines of the row's test whose expectation judges a field (bare, by one
 // constant member of a collection, or across a collection with `each(...)`
 // or `every(...)`) that `measure`'s figure places: of each place of its field
@@ -75,8 +141,8 @@ function scaledAcross(panel, scale) {
 // that axis's unit (results_html.rs, `field_limits`), and whether it is the
 // row's own. Multiple lines from one `each(...)` expectation that share the
 // exact same bounds on one axis collapse into one entry (the row's own where
-// it is among them, else one sibling labelled by the expectation or field).
-// Exported for its tests.
+// it is among them, else one sibling labelled by the cleaned expectation
+// template or field). Exported for its tests.
 export function fieldLimits(row, measure, pick) {
   const raw = [];
   const lines = (data.results[R.stage] || {}).lines || [];
@@ -130,6 +196,7 @@ export function fieldLimits(row, measure, pick) {
     own: b.own,
   });
   const found = [];
+  const collapsedByPanelLabel = new Map();
   for (const bucket of order) {
     if (bucket.length === 1) {
       found.push(strip(bucket[0]));
@@ -141,10 +208,23 @@ export function fieldLimits(row, measure, pick) {
       continue;
     }
     const first = bucket[0];
-    found.push({
+    const entry = {
       ...strip(first),
-      label: first.expectation === "{}" ? first.field : first.expectation,
-    });
+      label: collapsedLabel(first.expectation, first.field),
+    };
+    found.push(entry);
+    const key = entry.panel + "|" + entry.label;
+    if (!collapsedByPanelLabel.has(key)) collapsedByPanelLabel.set(key, []);
+    collapsedByPanelLabel.get(key).push(entry);
+  }
+  // Disambiguate colliding collapsed sibling labels on the same panel when
+  // they belong to different fields.
+  for (const entries of collapsedByPanelLabel.values()) {
+    if (new Set(entries.map((e) => e.field)).size <= 1) continue;
+    for (const entry of entries) {
+      if (entry.label !== entry.field)
+        entry.label = `${entry.label} (${entry.field})`;
+    }
   }
   return found;
 }

@@ -14,8 +14,10 @@ import {
   figure,
   isFigure,
   opened,
+  panelHeight,
   rangeOf,
   redraw,
+  resize,
   resolve,
   setCaptionOpen,
   update,
@@ -224,7 +226,7 @@ test("domains from the data: x the extent of what is drawn up it, y that padded,
   assert.deepEqual(drawn.x.dom, [-2, 6]);
   // -1 to 20, 5% either side, then a tenth more above.
   nearAll(drawn.y.dom, [-2.05, 21.05 + 2.31]);
-  assert.deepEqual(drawn.layout, { height: 210, left: 52 });
+  assert.deepEqual(drawn.layout, { width: WIDTH, height: 210, left: 52 });
 });
 
 test("a row's labels count to y's domain; values that a scale can't place don't", () => {
@@ -493,7 +495,7 @@ test("an extent of the chosen curves alone: the faint and dashed ones, wider, ar
 
 test("a panel's height and the figure's left room as given", () => {
   const [drawn] = resolve({ left: 128, panels: [{ height: 300 }] });
-  assert.deepEqual(drawn.layout, { height: 300, left: 128 });
+  assert.deepEqual(drawn.layout, { width: WIDTH, height: 300, left: 128 });
   const svg = figure({ left: 128, panels: [{ height: 300 }] }).querySelector(
     "svg",
   );
@@ -1738,4 +1740,436 @@ test("thinTicks and readoutTicks are opt-in: crowded given ticks keep all labels
   assert.equal(plain.x.thinTicks, false);
   assert.equal(plain.x.readoutTicks, false);
   assert.equal(figure(EVERY).querySelectorAll("rect.sphit").length, 0);
+});
+
+test("a figure lays out for its container width, relays out on resize without redrawing on height-only changes, and keeps zoom and caption state", async () => {
+  const prevRO = win.ResizeObserver;
+  const observers = [];
+  win.ResizeObserver = class {
+    constructor(cb) {
+      this.cb = cb;
+      this.targets = [];
+      observers.push(this);
+    }
+    observe(target) {
+      if (!this.targets.includes(target)) this.targets.push(target);
+    }
+    unobserve(target) {
+      this.targets = this.targets.filter((t) => t !== target);
+    }
+    disconnect() {
+      this.targets = [];
+    }
+  };
+  try {
+    const host = mounted(ZOOMABLE());
+    const details = host.querySelector(":scope > details.howread");
+    details.setAttribute("open", "");
+    details.dispatchEvent(new win.Event("toggle"));
+    assert.equal(observers.length, 1);
+    assert.ok(observers[0].targets.includes(host));
+
+    let boxWidth = 470;
+    Object.defineProperty(host, "clientWidth", {
+      configurable: true,
+      get: () => boxWidth,
+    });
+    const flush = () => new Promise((r) => win.setTimeout(r, 0));
+    const deliverWidth = async (width, height = 210) => {
+      boxWidth = width;
+      observers[0].cb([{ target: host, contentRect: { width, height } }]);
+      await flush();
+    };
+
+    // Laid out at two widths: viewBox widens and panel height grows with width
+    // via panelHeight while point radius stays unchanged and caption state is preserved.
+    await deliverWidth(520);
+    const h520 = panelHeight(210, 520);
+    assert.equal(plotOf(host).getAttribute("viewBox"), `0 0 520 ${h520}`);
+    assert.equal(plotOf(host).getAttribute("height"), String(h520));
+    const narrowRadius = plotOf(host)
+      .querySelector("circle.pt")
+      .getAttribute("r");
+    const narrowPtX = Number(
+      plotOf(host).querySelector("circle.pt").getAttribute("cx"),
+    );
+    near(narrowPtX, 52 + (520 - 52 - 12) * 0.5);
+
+    await deliverWidth(1200);
+    const h1200 = panelHeight(210, 1200);
+    const wideSvg = plotOf(host);
+    assert.equal(wideSvg.getAttribute("viewBox"), `0 0 1200 ${h1200}`);
+    assert.equal(wideSvg.getAttribute("height"), String(h1200));
+    assert.equal(
+      wideSvg.querySelector("circle.pt").getAttribute("r"),
+      narrowRadius,
+    );
+    const widePtX = Number(
+      wideSvg.querySelector("circle.pt").getAttribute("cx"),
+    );
+    const widePtY = Number(
+      wideSvg.querySelector("circle.pt").getAttribute("cy"),
+    );
+    near(widePtX, 52 + (1200 - 52 - 12) * 0.5);
+    near(widePtY, 8 + (h1200 - 8 - 30) * 0.5);
+    assert.ok(details.hasAttribute("open"));
+    assert.equal(host.querySelector(":scope > details.howread"), details);
+
+    // Below WIDTH (e.g. 320 or 120 px), the figure keeps the 470-unit viewBox
+    // with no `height` attribute so CSS scales it proportionally, and does not
+    // redraw on narrow-to-narrow resizes (300 -> 150 px).
+    await deliverWidth(300);
+    const narrowSvg = plotOf(host);
+    assert.equal(narrowSvg.getAttribute("viewBox"), "0 0 470 210");
+    assert.equal(narrowSvg.getAttribute("height"), null);
+    await deliverWidth(150);
+    assert.equal(plotOf(host), narrowSvg);
+    await deliverWidth(1200);
+    const wideSvg2 = plotOf(host);
+    assert.equal(wideSvg2.getAttribute("viewBox"), `0 0 1200 ${h1200}`);
+    assert.equal(wideSvg2.getAttribute("height"), String(h1200));
+
+    // Height-only resize at the same width does not replace the SVG (no loop).
+    await deliverWidth(1200, 340);
+    assert.equal(plotOf(host), wideSvg2);
+
+    // Crosshair and point clicks work at the wider, taller layout.
+    assert.equal(crosshair({ target: wideSvg2, clientX: widePtX }), "5: 5");
+    const clicked = [];
+    const onClick = (e) => clicked.push(e.target.getAttribute("data-cond"));
+    document.body.addEventListener("click", onClick);
+    try {
+      mouse(wideSvg2.querySelector("circle.pt"), "click", widePtX, widePtY);
+      assert.deepEqual(clicked, ["3"]);
+    } finally {
+      document.body.removeEventListener("click", onClick);
+    }
+
+    // Zoomed, resizing relays out at the new width and height while keeping
+    // the zoom range and updating the wrapper's aspect ratio.
+    wheel(plotOf(host), widePtX, widePtY, { deltaY: -100, ctrlKey: true });
+    const zoomedRange = JSON.stringify(rangeOf(host));
+    const wrapper = host.querySelector(".lv-plot");
+    assert.equal(wrapper.style.aspectRatio, `1200 / ${h1200}`);
+    await deliverWidth(760);
+    const h760 = panelHeight(210, 760);
+    assert.equal(plotOf(host).getAttribute("viewBox"), `0 0 760 ${h760}`);
+    assert.equal(wrapper.style.aspectRatio, `760 / ${h760}`);
+    assert.equal(JSON.stringify(rangeOf(host)), zoomedRange);
+
+    // Explicit resize() reads host.clientWidth synchronously without observer entries.
+    boxWidth = 940;
+    resize(host);
+    assert.equal(
+      plotOf(host).getAttribute("viewBox"),
+      `0 0 940 ${panelHeight(210, 940)}`,
+    );
+    boxWidth = 640;
+    observers[0].cb([]);
+    await flush();
+    assert.equal(
+      plotOf(host).getAttribute("viewBox"),
+      `0 0 640 ${panelHeight(210, 640)}`,
+    );
+
+    // Removing the host unregisters it from observation.
+    host.remove();
+    await deliverWidth(800);
+    assert.ok(!observers[0].targets.includes(host));
+  } finally {
+    win.ResizeObserver = prevRO;
+  }
+});
+
+test("resolve scales single, stacked, and explicit-height panels with width up to a ceiling, while fixedHeight panels stay constant", () => {
+  const widths = [470, 700, 1100, 1600, 1900];
+  const single = {
+    panels: [
+      {
+        y: { domain: [0, 10], unit: "V", ticks: { count: 4 } },
+        series: [curve([0, 1], [0, 10])],
+      },
+    ],
+  };
+  assert.deepEqual(
+    widths.map((w) => resolve(single, {}, w)[0].layout.height),
+    [210, 250, 305, 360, 360],
+  );
+  // Taller single panels grow linear y tick counts without crowding.
+  const narrowTicks = resolve(single, {}, 470)[0].y.ticks;
+  const wideTicks = resolve(single, {}, 1600)[0].y.ticks;
+  assert.ok(wideTicks.length > narrowTicks.length);
+  const ph = 360 - 8 - 30;
+  for (let i = 1; i < wideTicks.length; i++) {
+    const gap = ((wideTicks[i][0] - wideTicks[i - 1][0]) / 10) * ph;
+    assert.ok(gap >= 24 - 1e-9, `gap=${gap}`);
+  }
+
+  // Stacked panels on a shared x axis: 118 / 142 base -> 202 / 243 ceiling.
+  const stacked = {
+    x: {},
+    panels: [
+      { series: [curve([0, 1], [0, 1])] },
+      { series: [curve([0, 1], [0, 1])] },
+    ],
+  };
+  assert.deepEqual(
+    widths.map((w) => resolve(stacked, {}, w).map((p) => p.layout.height)),
+    [
+      [118, 142],
+      [141, 169],
+      [172, 206],
+      [202, 243],
+      [202, 243],
+    ],
+  );
+
+  // Samples-style explicit heights (175 / 185) grow in the same proportion.
+  const samples = {
+    panels: [{ height: 175 }, { height: 185 }],
+  };
+  assert.deepEqual(
+    widths.map((w) => resolve(samples, {}, w).map((p) => p.layout.height)),
+    [
+      [175, 185],
+      [209, 220],
+      [254, 269],
+      [300, 317],
+      [300, 317],
+    ],
+  );
+
+  // Content-sized fixedHeight panels (e.g. Across row list) keep exact height
+  // and base y ticks at every width.
+  const fixed = {
+    left: 128,
+    panels: [
+      {
+        height: 24 + 5 * 16 + 30,
+        fixedHeight: true,
+        y: { domain: [5, -1], ticks: [] },
+      },
+    ],
+  };
+  assert.deepEqual(
+    widths.map((w) => resolve(fixed, {}, w)[0].layout.height),
+    [134, 134, 134, 134, 134],
+  );
+  assert.deepEqual(resolve(fixed, {}, 1600)[0].y.ticks, []);
+});
+
+test("figure layout is a pure function of current width, every ResizeObserver redraw defers and coalesces, and WeakRef fallback works", async () => {
+  const prevRO = win.ResizeObserver;
+  const observers = [];
+  win.ResizeObserver = class {
+    constructor(cb) {
+      this.cb = cb;
+      this.targets = [];
+      observers.push(this);
+    }
+    observe(target) {
+      if (!this.targets.includes(target)) this.targets.push(target);
+    }
+    unobserve(target) {
+      this.targets = this.targets.filter((t) => t !== target);
+    }
+    disconnect() {
+      this.targets = [];
+    }
+  };
+  const flush = () => new Promise((r) => win.setTimeout(r, 0));
+  const layoutSequence = async (widths) => {
+    const host = mounted(ZOOMABLE());
+    let boxW = widths[0];
+    Object.defineProperty(host, "clientWidth", {
+      configurable: true,
+      get: () => boxW,
+    });
+    for (const w of widths) {
+      boxW = w;
+      observers[0].cb([
+        { target: host, contentRect: { width: w, height: 210 } },
+      ]);
+      await flush();
+    }
+    const html = host.outerHTML;
+    host.remove();
+    return html;
+  };
+  try {
+    // 1. History independence: different width sequences ending at the same
+    // width produce identical DOM, including shrinking back below WIDTH.
+    assert.equal(
+      await layoutSequence([480, 465]),
+      await layoutSequence([300, 465]),
+    );
+    assert.equal(
+      await layoutSequence([900, 885]),
+      await layoutSequence([600, 885]),
+    );
+    assert.equal(
+      await layoutSequence([1400, 700]),
+      await layoutSequence([400, 700]),
+    );
+
+    // Confirm 480 -> 465 restores the narrow 470-unit SVG with no `height`
+    // attribute so CSS scales it proportionally (matching `main`).
+    const narrowCheck = mounted(ZOOMABLE());
+    let narrowW = 480;
+    Object.defineProperty(narrowCheck, "clientWidth", {
+      configurable: true,
+      get: () => narrowW,
+    });
+    resize(narrowCheck);
+    assert.equal(plotOf(narrowCheck).getAttribute("viewBox"), "0 0 480 212");
+    assert.equal(plotOf(narrowCheck).getAttribute("height"), "212");
+    narrowW = 465;
+    resize(narrowCheck);
+    assert.equal(plotOf(narrowCheck).getAttribute("viewBox"), "0 0 470 210");
+    assert.equal(plotOf(narrowCheck).getAttribute("height"), null);
+    narrowCheck.remove();
+
+    // 2. Every observer-driven redraw defers out of the ResizeObserver
+    // callback, even when panel height does not change (`fixedHeight: true`)
+    // and when zoomed.
+    const fixedHost = mounted({
+      panels: [
+        { height: 102, fixedHeight: true, series: [curve([0, 1], [0, 1])] },
+      ],
+    });
+    let fixedW = 600;
+    Object.defineProperty(fixedHost, "clientWidth", {
+      configurable: true,
+      get: () => fixedW,
+    });
+    resize(fixedHost);
+    const fixedBeforeWide = plotOf(fixedHost);
+    assert.equal(fixedBeforeWide.getAttribute("viewBox"), "0 0 600 102");
+    assert.equal(fixedBeforeWide.getAttribute("height"), "102");
+    fixedW = 900;
+    observers[0].cb([
+      { target: fixedHost, contentRect: { width: 900, height: 102 } },
+    ]);
+    assert.equal(
+      plotOf(fixedHost),
+      fixedBeforeWide,
+      "same-height ResizeObserver redraw must still defer",
+    );
+    await flush();
+    const fixedAt900 = plotOf(fixedHost);
+    assert.equal(fixedAt900.getAttribute("viewBox"), "0 0 900 102");
+    assert.equal(fixedAt900.getAttribute("height"), "102");
+    fixedW = 400;
+    observers[0].cb([
+      { target: fixedHost, contentRect: { width: 400, height: 102 } },
+    ]);
+    assert.equal(
+      plotOf(fixedHost),
+      fixedAt900,
+      "crossing WIDTH inside ResizeObserver must defer",
+    );
+    await flush();
+    assert.equal(plotOf(fixedHost).getAttribute("viewBox"), "0 0 470 102");
+    assert.equal(plotOf(fixedHost).getAttribute("height"), null);
+    fixedHost.remove();
+
+    // Zoomed panel resized 900 -> 885 inside ResizeObserver defers both SVG
+    // replacement and wrapper aspect-ratio update until the next task.
+    const zoomedHost = mounted(ZOOMABLE());
+    let zoomW = 900;
+    Object.defineProperty(zoomedHost, "clientWidth", {
+      configurable: true,
+      get: () => zoomW,
+    });
+    resize(zoomedHost);
+    const h900 = panelHeight(210, 900);
+    wheel(plotOf(zoomedHost), 450, 120, { deltaY: -100, ctrlKey: true });
+    const wrapper = zoomedHost.querySelector(".lv-plot");
+    assert.equal(wrapper.style.aspectRatio, `900 / ${h900}`);
+    const zoomedSvg900 = plotOf(zoomedHost);
+    zoomW = 885;
+    observers[0].cb([
+      { target: zoomedHost, contentRect: { width: 885, height: h900 } },
+    ]);
+    assert.equal(plotOf(zoomedHost), zoomedSvg900);
+    assert.equal(wrapper.style.aspectRatio, `900 / ${h900}`);
+    await flush();
+    const h885 = panelHeight(210, 885);
+    assert.equal(plotOf(zoomedHost).getAttribute("viewBox"), `0 0 885 ${h885}`);
+    assert.equal(wrapper.style.aspectRatio, `885 / ${h885}`);
+    zoomedHost.remove();
+
+    // 3. Multiple observer notifications before the deferred task runs
+    // coalesce into one redraw for the latest width, and a host removed
+    // before the task runs is skipped.
+    const coalHost = mounted(ZOOMABLE());
+    let coalW = 470;
+    Object.defineProperty(coalHost, "clientWidth", {
+      configurable: true,
+      get: () => coalW,
+    });
+    const surface = coalHost.querySelector(".lv-surface");
+    const origReplace = surface.replaceChildren.bind(surface);
+    let redrawCount = 0;
+    surface.replaceChildren = (...args) => {
+      redrawCount += 1;
+      return origReplace(...args);
+    };
+    const svgBefore = plotOf(coalHost);
+    for (const w of [600, 800, 1000]) {
+      coalW = w;
+      observers[0].cb([
+        { target: coalHost, contentRect: { width: w, height: 210 } },
+      ]);
+    }
+    assert.equal(redrawCount, 0);
+    assert.equal(plotOf(coalHost), svgBefore);
+    await flush();
+    assert.equal(redrawCount, 1);
+    assert.equal(
+      plotOf(coalHost).getAttribute("viewBox"),
+      `0 0 1000 ${panelHeight(210, 1000)}`,
+    );
+    // Remove host while a deferred sync is queued: the task redraws nothing
+    // and stops watching the host.
+    const svgAt1000 = plotOf(coalHost);
+    coalW = 1200;
+    observers[0].cb([
+      { target: coalHost, contentRect: { width: 1200, height: 210 } },
+    ]);
+    assert.ok(observers[0].targets.includes(coalHost));
+    coalHost.remove();
+    await flush();
+    assert.equal(redrawCount, 1);
+    assert.equal(plotOf(coalHost), svgAt1000);
+    assert.ok(!observers[0].targets.includes(coalHost));
+
+    // 4. Without WeakRef, ResizeObserver still works and drops detached hosts.
+    const prevWeakRef = globalThis.WeakRef;
+    globalThis.WeakRef = undefined;
+    try {
+      const noWeak = mounted(ZOOMABLE());
+      let nw = 700;
+      Object.defineProperty(noWeak, "clientWidth", {
+        configurable: true,
+        get: () => nw,
+      });
+      observers[0].cb([
+        { target: noWeak, contentRect: { width: 700, height: 210 } },
+      ]);
+      await flush();
+      assert.equal(plotOf(noWeak).getAttribute("viewBox"), "0 0 700 250");
+      nw = 1100;
+      observers[0].cb([]);
+      await flush();
+      assert.equal(plotOf(noWeak).getAttribute("viewBox"), "0 0 1100 305");
+      noWeak.remove();
+      observers[0].cb([]);
+      assert.ok(!observers[0].targets.includes(noWeak));
+    } finally {
+      globalThis.WeakRef = prevWeakRef;
+    }
+  } finally {
+    win.ResizeObserver = prevRO;
+  }
 });

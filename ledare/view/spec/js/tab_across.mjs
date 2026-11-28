@@ -192,6 +192,7 @@ export function across(row, pick) {
       panels: [
         {
           height: 24 + order.length * 16 + 30,
+          fixedHeight: true,
           x: {
             label: row.label,
             unit: view.unit,
