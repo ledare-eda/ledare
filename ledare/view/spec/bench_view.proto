@@ -254,6 +254,11 @@ message CallCurves {
   repeated AnalysisCurve analyses = 4;
   // Why its plots can't be read.
   string error = 5;
+  // Set when saved vectors were omitted because the call has a figure
+  // (`--saved-curves` not given) and its simulations saved at least one swept
+  // analysis, so the page records the call in `cv.om` without keeping its
+  // vectors.
+  bool omitted_analyses = 6;
 }
 
 // The plot of one analysis.

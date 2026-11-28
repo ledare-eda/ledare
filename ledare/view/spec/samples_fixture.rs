@@ -979,6 +979,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         block_levels: None,
         unsimulated: Vec::new(),
         all_curves: false,
+        saved_curves: false,
     })
     .unwrap_or_else(|errors| panic!("fixes view: {}", errors.join("\n")));
     // Mark condition 1 of `spread/lin_spread` as budgeted so JS tests exercise

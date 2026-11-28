@@ -290,6 +290,7 @@ fn build_view(
         block_levels: None,
         unsimulated: Vec::new(),
         all_curves: false,
+        saved_curves: false,
     })
     .unwrap_or_else(|errors| panic!("build_view: {}", errors.join("\n")))
 }
@@ -2160,6 +2161,47 @@ spec(
                         y: 17.0,
                         label: "at17".into(),
                         field: "gain".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            // Panel 12: 10-decade noise spectrum (`1e-13..1e-3`) and reviewer's
+            // `[1e-13, 2e-13, 1e-3]` case on a log-y axis (`ql`/`qdl`).
+            Panel {
+                x: MessageField::some(Axis {
+                    label: "frequency".into(),
+                    unit: "Hz".into(),
+                    log: true,
+                    ..Default::default()
+                }),
+                y: MessageField::some(Axis {
+                    label: "density".into(),
+                    unit: "V/sqrt(Hz)".into(),
+                    log: true,
+                    ..Default::default()
+                }),
+                curves: vec![
+                    Curve {
+                        name: "noise_10dec".into(),
+                        x: (0..100)
+                            .map(|i| 10f64.powf(f64::from(i) * 8.0 / 99.0))
+                            .collect(),
+                        y: (0..100)
+                            .map(|i| {
+                                if i == 50 {
+                                    0.0
+                                } else {
+                                    10f64.powf(-3.0 - 10.0 * f64::from(i) / 99.0)
+                                }
+                            })
+                            .collect(),
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "noise_three".into(),
+                        x: vec![1.0, 10.0, 100.0],
+                        y: vec![1e-13, 2e-13, 1e-3],
                         ..Default::default()
                     },
                 ],

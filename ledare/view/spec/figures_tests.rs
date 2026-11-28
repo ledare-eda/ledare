@@ -94,7 +94,8 @@ fn a_calls_figure_is_its_types_by_its_test_condition_and_measure() {
     let frame = "{\"sx\":0,\"cap\":\"gain is the gain at the lowest frequency.\",\"f\":[[\"gain\",0,\"y\"]],\"a\":[";
     assert_eq!(page.matches(frame).count(), 1);
     assert!(page.contains("\"response/1/gain\":{\"e\":\"\",\"h\":0,\"p\":["));
-    assert!(page.contains("\"m\":[[1,33,\"gain\",\"gain\"]]"));
+    assert!(page.contains("\"ms\":[[\"gain\",\"gain\"]]"));
+    assert!(page.contains("\"m\":[[1,33,0]]"));
     assert!(page.contains("\"response/3/gain\":{\"e\":\"ValueError: no gain\"}"));
 }
 
@@ -536,7 +537,7 @@ fn an_evenly_spaced_sweep_with_a_narrow_spike_keeps_the_peak_and_its_feet() {
         &[],
         &mut out,
     );
-    assert!(out.contains("[\"gain\",0,\"q\",0,171.9,"), "{out}");
+    assert!(out.contains("[0,0,\"qd\",0,171.9,"), "{out}");
 }
 
 #[test]
@@ -724,11 +725,8 @@ fn thinned_curve_stays_within_one_percent_of_every_marker_on_it() {
     );
     assert!(out.contains("\"threshold\""), "{out}");
     // The encoded x axis is not the even stride (which misses `left + 1` and `left + 2`).
-    let stride_x_bytes: Vec<u8> = stride
-        .iter()
-        .flat_map(|&i| (vin[i] as f32).to_le_bytes())
-        .collect();
-    let stride_ax = crate::results_html::base64(&stride_x_bytes);
+    let stride_x: Vec<f64> = stride.iter().map(|&i| vin[i]).collect();
+    let stride_ax = super::encode_axis(&stride_x, false, None, false);
     assert!(!out.contains(&stride_ax), "expected fallback off stride");
 }
 
@@ -952,17 +950,20 @@ fn non_finite_gaps_are_never_bridged_by_thinning() {
 // (js/data.mjs, `valuesOf`; data_test.mjs decodes this same text).
 #[test]
 fn a_figures_values_are_uint16_between_their_ends_or_one_number() {
-    assert_eq!(super::quantized(&[0.0, 0.5, 1.0]), "\"q\",0,1,\"AAD/f/7/\"");
+    assert_eq!(
+        super::quantized(&[0.0, 0.5, 1.0], false),
+        "\"q\",0,1,\"AAD/f/7/\""
+    );
     // A gap stays one: 65535.
     assert_eq!(
-        super::quantized(&[0.0, f64::NAN, 1.0]),
+        super::quantized(&[0.0, f64::NAN, 1.0], false),
         "\"q\",0,1,\"AAD///7/\""
     );
-    assert_eq!(super::quantized(&[2.5, 2.5]), "\"c\",2.5");
-    assert_eq!(super::quantized(&[f64::NAN]), "\"c\",null");
+    assert_eq!(super::quantized(&[2.5, 2.5], false), "\"c\",2.5");
+    assert_eq!(super::quantized(&[f64::NAN], false), "\"c\",null");
     // One value with gaps keeps its gaps: no constant fills them.
     assert_eq!(
-        super::quantized(&[2.5, f64::NAN, 2.5]),
+        super::quantized(&[2.5, f64::NAN, 2.5], false),
         "\"q\",2.5,2.5,\"AAD//wAA\""
     );
 }
@@ -1005,11 +1006,9 @@ fn a_discrete_points_curve_is_tagged_p_and_a_line_curve_stays_untagged() {
         &[],
         &mut out,
     );
-    assert!(out.contains("[\"gain\",0,\"q\","), "{out}");
-    assert!(
-        out.contains("[\"codes\",1,\"p\",\"q\",0,1,\"AAD/f/7/\"]"),
-        "{out}"
-    );
+    assert!(out.contains("\"cm\":[[\"gain\"],[\"codes\"]]"), "{out}");
+    assert!(out.contains("[0,0,\"q\","), "{out}");
+    assert!(out.contains("[1,1,\"p\",\"q\",0,1,\"AAD/f/7/\"]"), "{out}");
 }
 
 #[test]
@@ -1047,18 +1046,15 @@ fn a_long_discrete_points_series_is_never_thinned() {
         &[],
         &mut out,
     );
-    // Extract the two abscissa base64 entries from `"ax":[...]`: first is the
-    // thinned continuous curve (MOST_POINTS = 120 floats = 480 bytes = 640 b64),
-    // second is the unthinned discrete points series (256 floats = 1024 bytes = 1368 b64).
-    let ax_start = out.find("\"ax\":[").expect("ax") + 6;
-    let ax_end = ax_start + out[ax_start..].find(']').expect("ax end");
-    let ax_items: Vec<&str> = out[ax_start..ax_end]
-        .split(',')
-        .map(|s| s.trim_matches('"'))
-        .collect();
+    // Extract the two abscissa entries from `"ax":[...]`: first is the
+    // thinned continuous curve (quantized uint16, MOST_POINTS = 120 points),
+    // second is the unthinned discrete points series (exact f32, 256 floats).
+    let ax_items = parse_ax_table(&out);
     assert_eq!(ax_items.len(), 2, "{ax_items:?}");
-    assert_eq!(ax_items[0].len(), (super::MOST_POINTS * 4).div_ceil(3) * 4);
-    assert_eq!(ax_items[1].len(), (n * 4).div_ceil(3) * 4);
+    assert_eq!(decode_ax_entry(ax_items[0]).len(), super::MOST_POINTS);
+    assert!(ax_items[0].starts_with("[\"q\","), "{}", ax_items[0]);
+    assert!(ax_items[1].starts_with('"'), "{}", ax_items[1]);
+    assert_eq!(ax_items[1].trim_matches('"').len(), (n * 4).div_ceil(3) * 4);
 }
 
 #[test]
@@ -1112,7 +1108,11 @@ fn a_collection_member_marker_keeps_its_key_as_the_seventh_entry() {
         &mut out,
     );
     assert!(
-        out.contains("\"m\":[[1,34,\"gain\",\"gain\"],[3.5,0.02,\"dnl_3_4\",\"linearity\",null,\"\",\"dnl_3_4\"],[0,0,\"empty\",\"linearity\",null,\"\",\"\"],[2,1,\"rate\",\"rates\",10,\"V/µs\",\"2\"]]"),
+        out.contains("\"ms\":[[\"gain\",\"gain\"],[\"dnl_3_4\",\"linearity\",\"\",\"dnl_3_4\"],[\"empty\",\"linearity\",\"\",\"\"],[\"rate\",\"rates\",\"V/µs\",\"2\"]]"),
+        "{out}"
+    );
+    assert!(
+        out.contains("\"m\":[[1,34,0],[3.5,0.02,1],[0,0,2],[2,1,3,10]]"),
         "{out}"
     );
 }
@@ -1164,8 +1164,12 @@ fn marker_with_infinite_explicit_value_survives_to_page_json() {
     );
     assert!(
         out.contains(
-            "\"m\":[[39,1,\"settled\",\"settling\",\"inf\",\"s\"],[39,1,\"outa 0.2%\",\"outputs.settling[1]\",\"inf\",\"s\",\"outa\"],[10,0.5,\"floor\",\"floor\",\"−inf\",\"V\"]]"
+            "\"ms\":[[\"settled\",\"settling\",\"s\"],[\"outa 0.2%\",\"outputs.settling[1]\",\"s\",\"outa\"],[\"floor\",\"floor\",\"V\"]]"
         ),
+        "{out}"
+    );
+    assert!(
+        out.contains("\"m\":[[39,1,0,\"inf\"],[39,1,1,\"inf\"],[10,0.5,2,\"−inf\"]]"),
         "{out}"
     );
 }
@@ -1281,18 +1285,19 @@ fn keyed_curves_append_their_collection_and_member_key_while_unkeyed_stay_unchan
         &[],
         &mut out,
     );
-    // Unkeyed (or incomplete) curves keep their 4-element encoding; keyed
-    // quantized and discrete curves append collection and key strings.
-    assert!(out.contains("[\"plain\",0,\"c\",1]"), "{out}");
+    // Curve metadata deduplicates in `fg.cm`; keyed curves keep their
+    // collection and key in `fg.cm`, while unkeyed (or incomplete) curves hold
+    // only their name.
     assert!(
-        out.contains("[\"outa\",0,\"q\",0,1,\"AAD+/w==\",\"outputs\",\"outa\"]"),
+        out.contains(
+            "\"cm\":[[\"plain\"],[\"outa\",\"outputs\",\"outa\"],[\"empty\",\"outputs\",\"\"],[\"orphan_key\"]]"
+        ),
         "{out}"
     );
-    assert!(
-        out.contains("[\"empty\",0,\"p\",\"c\",2,\"outputs\",\"\"]"),
-        "{out}"
-    );
-    assert!(out.contains("[\"orphan_key\",0,\"c\",3]"), "{out}");
+    assert!(out.contains("[0,0,\"c\",1]"), "{out}");
+    assert!(out.contains("[1,0,\"q\",0,1,\"AAD+/w==\"]"), "{out}");
+    assert!(out.contains("[2,1,\"p\",\"c\",2]"), "{out}");
+    assert!(out.contains("[3,0,\"c\",3]"), "{out}");
 }
 
 /// Decodes base64 (RFC 4648 standard alphabet) for round-trip tests.
@@ -1326,39 +1331,219 @@ fn decode_base64(text: &str) -> Vec<u8> {
     out
 }
 
-/// Encoded y values of one curve in `figures::json`: quantized uint16 or constant.
+/// Encoded y values of one curve in `figures::json`: quantized uint16,
+/// float32, or constant.
 enum BaseValues<'a> {
-    Quantized(f64, f64, &'a str),
+    Float32(&'a str),
+    Quantized(f64, f64, &'a str, bool),
+    QuantizedDelta(f64, f64, &'a str, bool),
     Constant(f64),
 }
 
+/// Splits top-level comma-separated JSON items inside a `[...]` slice (brackets
+/// excluded).
+fn split_json_items(body: &str) -> Vec<&str> {
+    if body.is_empty() {
+        return Vec::new();
+    }
+    let mut items = Vec::new();
+    let mut start = 0usize;
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut esc = false;
+    for (idx, &b) in body.as_bytes().iter().enumerate() {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else {
+            match b {
+                b'"' => in_str = true,
+                b'[' | b'{' => depth += 1,
+                b']' | b'}' => depth -= 1,
+                b',' if depth == 0 => {
+                    items.push(&body[start..idx]);
+                    start = idx + 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    items.push(&body[start..]);
+    items
+}
+
+/// Decodes one `fg.ax` JSON entry as `js/data.mjs`'s `decodeAxis` does.
+fn decode_ax_entry(entry: &str) -> Vec<f64> {
+    if let Some(b64) = entry.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        return decode_base64(b64)
+            .chunks_exact(4)
+            .map(|c| f64::from(f32::from_le_bytes(c.try_into().unwrap())))
+            .collect();
+    }
+    let inner = entry
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .expect("ax array");
+    let parts = split_json_items(inner);
+    let tag = parts[0].trim_matches('"');
+    match tag {
+        "c" => {
+            let v = if parts[1] == "null" {
+                f64::NAN
+            } else {
+                parts[1].parse().expect("const ax")
+            };
+            let count: usize = parts[2].parse().expect("const count");
+            vec![v; count]
+        }
+        "q" | "ql" => {
+            let lo: f64 = parts[1].parse().expect("lo");
+            let hi: f64 = parts[2].parse().expect("hi");
+            let b64 = parts[3].trim_matches('"');
+            let is_log = tag == "ql";
+            decode_base64(b64)
+                .chunks_exact(2)
+                .map(|c| {
+                    let q = u16::from_le_bytes(c.try_into().unwrap());
+                    if q == crate::curves::GAP {
+                        f64::NAN
+                    } else {
+                        let s = if q == 0 {
+                            lo
+                        } else if q == 65534 {
+                            hi
+                        } else {
+                            lo + (hi - lo) * f64::from(q) / 65534.0
+                        };
+                        if is_log { 10f64.powf(s) } else { s }
+                    }
+                })
+                .collect()
+        }
+        "qs" | "qsl" => {
+            let lo: f64 = parts[1].parse().expect("lo");
+            let hi: f64 = parts[2].parse().expect("hi");
+            let olo: f64 = parts[3].parse().expect("olo");
+            let ohi: f64 = parts[4].parse().expect("ohi");
+            let start: usize = parts[5].parse().expect("start");
+            let count: usize = parts[6].parse().expect("count");
+            let b64 = parts[7].trim_matches('"');
+            let is_log = tag == "qsl";
+            let end = start + count;
+            decode_base64(b64)
+                .chunks_exact(2)
+                .enumerate()
+                .map(|(k, c)| {
+                    let q = u16::from_le_bytes(c.try_into().unwrap());
+                    if q == crate::curves::GAP {
+                        f64::NAN
+                    } else {
+                        let (a, b) = if k >= start && k < end {
+                            (olo, ohi)
+                        } else {
+                            (lo, hi)
+                        };
+                        let s = if q == 0 {
+                            a
+                        } else if q == 65534 {
+                            b
+                        } else {
+                            a + (b - a) * f64::from(q) / 65534.0
+                        };
+                        if is_log { 10f64.powf(s) } else { s }
+                    }
+                })
+                .collect()
+        }
+        other => panic!("unexpected ax tag: {other}"),
+    }
+}
+
 /// Decodes one curve from `figures::json` as `js/data.mjs`'s `figureCurve`
-/// does: base float32 abscissa from `ax`, uint16/constant y, and optional
+/// does: abscissa entry from `ax`, uint16/constant y, and optional
 /// trailing `["<base64>"]` of packed little-endian `(u16 slot, f64 x, f64 y)`
 /// extras placed by grid position without comparing abscissae.
 fn decode_encoded_curve(
-    ax_b64: &str,
+    ax_entry: &str,
     values: BaseValues<'_>,
     extras_b64: Option<&str>,
 ) -> (Vec<f64>, Vec<f64>) {
-    let ax_bytes = decode_base64(ax_b64);
-    let base_x: Vec<f64> = ax_bytes
-        .chunks_exact(4)
-        .map(|c| f64::from(f32::from_le_bytes(c.try_into().unwrap())))
-        .collect();
+    let base_x = decode_ax_entry(ax_entry);
     let base_y: Vec<f64> = match values {
         BaseValues::Constant(v) => vec![v; base_x.len()],
-        BaseValues::Quantized(low, high, q_b64) => decode_base64(q_b64)
+        BaseValues::Float32(f_b64) => decode_base64(f_b64)
+            .chunks_exact(4)
+            .map(|c| f64::from(f32::from_le_bytes(c.try_into().unwrap())))
+            .collect(),
+        BaseValues::Quantized(low, high, q_b64, is_log) => decode_base64(q_b64)
             .chunks_exact(2)
             .map(|c| {
                 let q = u16::from_le_bytes(c.try_into().unwrap());
                 if q == crate::curves::GAP {
                     f64::NAN
                 } else {
-                    low + (high - low) * f64::from(q) / 65534.0
+                    let s = if q == 0 {
+                        low
+                    } else if q == 65534 {
+                        high
+                    } else {
+                        low + (high - low) * f64::from(q) / 65534.0
+                    };
+                    if is_log { 10f64.powf(s) } else { s }
                 }
             })
             .collect(),
+        BaseValues::QuantizedDelta(low, high, qd_b64, is_log) => {
+            let bytes = decode_base64(qd_b64);
+            let mut out = Vec::new();
+            let mut i = 0usize;
+            let mut prev = 0i32;
+            let mut has_prev = false;
+            while i < bytes.len() {
+                let mut v = 0u32;
+                let mut shift = 0u32;
+                loop {
+                    let b = bytes[i];
+                    i += 1;
+                    v |= u32::from(b & 0x7f) << shift;
+                    shift += 7;
+                    if b & 0x80 == 0 || i >= bytes.len() {
+                        break;
+                    }
+                }
+                if v == super::QD_GAP {
+                    out.push(f64::NAN);
+                    has_prev = false;
+                    continue;
+                }
+                let q = if !has_prev {
+                    has_prev = true;
+                    v as i32
+                } else {
+                    let d = if v & 1 == 0 {
+                        (v >> 1) as i32
+                    } else {
+                        -(((v + 1) >> 1) as i32)
+                    };
+                    prev + d
+                };
+                prev = q;
+                let s = if q == 0 {
+                    low
+                } else if q == 65534 {
+                    high
+                } else {
+                    low + (high - low) * f64::from(q) / 65534.0
+                };
+                out.push(if is_log { 10f64.powf(s) } else { s });
+            }
+            out
+        }
     };
     let Some(enc) = extras_b64 else {
         return (base_x, base_y);
@@ -1411,22 +1596,62 @@ fn decode_encoded_curve(
     (mx, my)
 }
 
-/// Parses `ax` entries out of `"fg":{"ax":[...]` in `json`.
-fn parse_ax_table(json: &str) -> Vec<&str> {
-    let ax_start = json.find("\"ax\":[").expect("ax") + 6;
-    let ax_end = ax_start + json[ax_start..].find(']').expect("ax end");
-    json[ax_start..ax_end]
-        .split(',')
-        .map(|s| s.trim_matches('"'))
-        .collect()
+/// Parses top-level array entries out of `"<key>":[...]` inside `json`.
+fn parse_json_array<'a>(json: &'a str, key: &str) -> Vec<&'a str> {
+    let needle = format!("\"{key}\":[");
+    let Some(pos) = json.find(&needle) else {
+        return Vec::new();
+    };
+    let start = pos + needle.len();
+    let bytes = json.as_bytes();
+    let mut depth = 1usize;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut end = start;
+    while end < bytes.len() && depth > 0 {
+        let b = bytes[end];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else {
+            match b {
+                b'"' => in_str = true,
+                b'[' => depth += 1,
+                b']' => depth -= 1,
+                _ => {}
+            }
+        }
+        end += 1;
+    }
+    split_json_items(&json[start..end - 1])
 }
 
-/// Parses one continuous curve `["<name>",<ax_idx>,...]` out of `figures::json`
-/// output and decodes it via `decode_encoded_curve`.
+/// Parses top-level `ax` JSON entries out of `"fg":{"ax":[...]` in `json`.
+fn parse_ax_table(json: &str) -> Vec<&str> {
+    parse_json_array(json, "ax")
+}
+
+/// Parses one continuous curve out of `figures::json` output (resolving `fg.cm`
+/// curve metadata index when present) and decodes it via `decode_encoded_curve`.
 fn parse_and_decode_curve(json: &str, name: &str) -> (usize, Option<String>, Vec<f64>, Vec<f64>) {
     let ax_table = parse_ax_table(json);
+    let cm_table = parse_json_array(json, "cm");
     let calls_at = json.find("\"calls\":").expect("calls");
-    let needle = format!("[\"{name}\",");
+    let needle = if let Some(cm_idx) = cm_table.iter().position(|entry| {
+        let inner = entry.trim_start_matches('[').trim_end_matches(']');
+        split_json_items(inner)
+            .first()
+            .is_some_and(|s| s.trim_matches('"') == name)
+    }) {
+        format!("[{cm_idx},")
+    } else {
+        format!("[\"{name}\",")
+    };
     let start = calls_at + json[calls_at..].find(&needle).expect("curve") + needle.len();
     let bytes = json.as_bytes();
     let mut depth = 1usize;
@@ -1454,42 +1679,43 @@ fn parse_and_decode_curve(json: &str, name: &str) -> (usize, Option<String>, Vec
         end += 1;
     }
     let body = &json[start..end - 1];
-    // Split top-level comma-separated tokens.
-    let mut tokens = Vec::new();
-    let mut tok_start = 0;
-    let mut sub_depth = 0usize;
-    in_str = false;
-    esc = false;
-    for (idx, &b) in body.as_bytes().iter().enumerate() {
-        if in_str {
-            if esc {
-                esc = false;
-            } else if b == b'\\' {
-                esc = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-        } else {
-            match b {
-                b'"' => in_str = true,
-                b'[' => sub_depth += 1,
-                b']' => sub_depth -= 1,
-                b',' if sub_depth == 0 => {
-                    tokens.push(&body[tok_start..idx]);
-                    tok_start = idx + 1;
-                }
-                _ => {}
-            }
-        }
-    }
-    tokens.push(&body[tok_start..]);
+    let tokens = split_json_items(body);
     let ax_idx: usize = tokens[0].parse().expect("ax_idx");
     let (values, val_end) = match tokens[1] {
+        "\"f\"" => (BaseValues::Float32(tokens[2].trim_matches('"')), 3),
         "\"q\"" => (
             BaseValues::Quantized(
                 tokens[2].parse().expect("low"),
                 tokens[3].parse().expect("high"),
                 tokens[4].trim_matches('"'),
+                false,
+            ),
+            5,
+        ),
+        "\"ql\"" => (
+            BaseValues::Quantized(
+                tokens[2].parse().expect("low"),
+                tokens[3].parse().expect("high"),
+                tokens[4].trim_matches('"'),
+                true,
+            ),
+            5,
+        ),
+        "\"qd\"" => (
+            BaseValues::QuantizedDelta(
+                tokens[2].parse().expect("low"),
+                tokens[3].parse().expect("high"),
+                tokens[4].trim_matches('"'),
+                false,
+            ),
+            5,
+        ),
+        "\"qdl\"" => (
+            BaseValues::QuantizedDelta(
+                tokens[2].parse().expect("low"),
+                tokens[3].parse().expect("high"),
+                tokens[4].trim_matches('"'),
+                true,
             ),
             5,
         ),
@@ -1701,8 +1927,12 @@ fn shared_stride_json_keeps_one_abscissa_and_byte_identity_without_extras() {
     );
     fn curves_slice(json: &str) -> &str {
         let s = json.find("\"c\":[").expect("c");
-        let e = json[s..].find(",\"m\":[").expect("m");
-        &json[s..s + e]
+        let rest = &json[s..];
+        let e = rest
+            .find(",\"m\":[")
+            .or_else(|| rest.find("}]"))
+            .expect("c end");
+        &rest[..e]
     }
     assert_eq!(curves_slice(&baseline), curves_slice(&no_extras));
 
@@ -1777,16 +2007,22 @@ fn shared_stride_json_keeps_one_abscissa_and_byte_identity_without_extras() {
     let expected_mid =
         crate::results_html::base64(&super::pack_extras(&stride, &[200], &x, &y_ramp));
     assert!(
-        with_extras.contains("[\"plain\",0,\"q\",0.25,1.25,")
+        with_extras.contains(
+            "\"cm\":[[\"plain\"],[\"outa\",\"outputs\",\"outa\"],[\"flat\"],[\"at_kept\"]]"
+        ),
+        "{with_extras}"
+    );
+    assert!(
+        with_extras.contains("[0,0,\"q\",0.25,1.25,")
             && with_extras.contains(&format!("\",[\"{expected_mid}\"]]")),
         "{with_extras}"
     );
     assert!(
-        with_extras.contains(&format!(",\"outputs\",\"outa\",[\"{expected_mid}\"]]")),
+        with_extras.contains("[1,0,\"q\",0.25,1.25,"),
         "{with_extras}"
     );
     assert!(
-        with_extras.contains(&format!("[\"flat\",0,\"c\",0.75,[\"{expected_mid}\"]]")),
+        with_extras.contains(&format!("[2,0,\"c\",0.75,[\"{expected_mid}\"]]")),
         "{with_extras}"
     );
     let expected_kept =
@@ -1991,10 +2227,12 @@ fn non_positive_values_on_log_axes_are_gaps_in_thinning_pins_and_encoding() {
         &[],
         &mut out,
     );
-    let (_, extras_b64, dx, dy) = parse_and_decode_curve(&out, "density");
-    assert!(extras_b64.is_none());
-    let pos_201 = dx.iter().position(|&v| v == 201.0).expect("201 kept");
-    assert!((dy[pos_201] - 1e-6).abs() <= 1e-12);
+    let (_, _, dx, dy) = parse_and_decode_curve(&out, "density");
+    let pos_201 = dx
+        .iter()
+        .position(|&v| v == 201.0)
+        .expect("pinned marker sample 201 must decode to exact 201.0");
+    assert_eq!(dy[pos_201], 1e-6);
     assert!(
         dy[pos_201 - 1].is_nan(),
         "gap before 201 must encode as NaN"
@@ -2097,40 +2335,30 @@ fn float64_extras_keep_precision_on_high_offset_sweeps_without_adding_equal_x() 
     assert!(err_a <= 1e-12, "case 2A err={err_a}");
 
     // Case 2B: x[i] = 1e6 + 0.02*i, constant y = 7, marker at sample 22.
-    // The base 120-point float32 grid already holds 4 equal pairs (116 distinct
-    // abscissae); merging sample 22 gives 121 points / 117 distinct (zero new
-    // equal points added, monotonic non-decreasing).
+    // Quantizing relative to [1e6, 1e6 + 8] keeps every stride point distinct
+    // (step ~1.2e-4 vs float32's 0.0625), so merging sample 22 gives 121
+    // strictly increasing abscissae with zero collisions.
     let x_b: Vec<f64> = (0..401).map(|i| 1e6 + 0.02 * f64::from(i)).collect();
     let y_b = vec![7.0; 401];
-    let stride = stride_indices(401, 120);
-    let base_f32: Vec<f64> = stride.iter().map(|&i| f64::from(x_b[i] as f32)).collect();
-    let mut base_dedup = base_f32.clone();
-    base_dedup.dedup();
-    assert_eq!(base_f32.len(), 120);
-    assert_eq!(base_dedup.len(), 116);
     let out_b = encode_one(&x_b, &y_b, x_b[22], 7.0);
     let (_, ex_b, dx_b, dy_b) = parse_and_decode_curve(&out_b, "c");
     assert!(ex_b.is_some());
     assert_eq!(dx_b.len(), 121);
     assert_eq!(dy_b.len(), 121);
-    assert!(dx_b.windows(2).all(|w| w[0] <= w[1]));
-    let mut merged_dedup = dx_b.clone();
-    merged_dedup.dedup();
-    assert_eq!(merged_dedup.len(), 117);
+    assert!(dx_b.windows(2).all(|w| w[0] < w[1]));
     assert!(dx_b.contains(&x_b[22]));
 
-    // Marker between kept 61 and dropped 62, when kept 61 and kept 64 both
-    // round to 1000001.25_f32: positional merge replaces ONLY kept 61 with
-    // exact x[61], inserts exact x[62] after it, and keeps grid point 64
-    // (1000001.25_f32) intact without discarding any neighbour sample.
+    // Marker between kept 61 and dropped 62: positional merge replaces kept 61
+    // with exact x[61], inserts exact x[62] after it, and keeps grid point 64
+    // within half a uint16 step without discarding any neighbour sample.
     let mx_b2 = 0.5 * (x_b[61] + x_b[62]);
     let out_b2 = encode_one(&x_b, &y_b, mx_b2, 7.0);
     let (_, _, dx_b2, _) = parse_and_decode_curve(&out_b2, "c");
     assert_eq!(dx_b2.len(), 121);
-    assert!(dx_b2.windows(2).all(|w| w[0] <= w[1]));
+    assert!(dx_b2.windows(2).all(|w| w[0] < w[1]));
     let p61 = dx_b2.iter().position(|&v| v == x_b[61]).expect("61");
     assert_eq!(dx_b2[p61 + 1], x_b[62]);
-    assert_eq!(dx_b2[p61 + 2], 1_000_001.25_f64);
+    assert!((dx_b2[p61 + 2] - x_b[64]).abs() <= 8.0 / 65534.0);
 
     // Reviewer case 1: x[i] = 1e6 + 0.02*i with markers at dropped samples 1
     // and 399 must preserve both unmarked endpoints (0 and 400) even though
@@ -2273,14 +2501,15 @@ fn float64_extras_keep_precision_on_high_offset_sweeps_without_adding_equal_x() 
     );
     let (_, _, dx_tiny, dy_tiny) = parse_and_decode_curve(&out_tiny, "c");
     assert_eq!(dx_tiny.len(), 121); // 15 replaces k=9, 16 inserts after k=9, 17 replaces k=10
-    assert!(dx_tiny[..9].iter().all(|&v| v == 0.0));
+    // Log-scale uint16 quantization keeps even 1e-46 positive (no float32 underflow).
+    assert!(dx_tiny[..9].iter().all(|&v| v > 0.0 && v.is_finite()));
     assert_eq!(dx_tiny[9], x_tiny[15]);
     assert_eq!(dy_tiny[9], 15.0);
     assert_eq!(dx_tiny[10], x_tiny[16]);
     assert_eq!(dy_tiny[10], 16.0);
     assert_eq!(dx_tiny[11], x_tiny[17]);
     assert_eq!(dy_tiny[11], 17.0);
-    assert!(dx_tiny.windows(2).all(|w| w[0] <= w[1]));
+    assert!(dx_tiny.windows(2).all(|w| w[0] < w[1]));
 }
 
 #[test]
@@ -2596,9 +2825,9 @@ fn keyed_curves_pin_only_their_own_members_and_unkeyed_markers() {
     );
     assert_eq!(extra_xs(&out_stride, "outc"), Vec::<f64>::new());
 
-    // 2. `along` fallback (uneven x ramp): keyed curves pin only their own
-    // member's marker and unkeyed markers, never sibling members' or other
-    // collections' markers.
+    // 2. `along` fallback (uneven x ramp, one curve per call so each thins
+    // independently): keyed curves pin only their own member's marker and
+    // unkeyed markers, never sibling members' or other collections' markers.
     let ux: Vec<f64> = (0..401).map(|i| (f64::from(i) / 400.0).powi(2)).collect();
     let uy = ux.clone();
     let unpinned = along(&ux, &uy, 120, &[]);
@@ -2637,7 +2866,85 @@ fn keyed_curves_pin_only_their_own_members_and_unkeyed_markers() {
             ..Default::default()
         },
     ];
+    let along_calls: Vec<proto::CallFigure> = make_curves(&ux, &uy)
+        .into_iter()
+        .enumerate()
+        .map(|(cond, curve)| proto::CallFigure {
+            test: "range".to_string(),
+            condition: cond as u32,
+            measure: "curve".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "x".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "y".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![curve],
+                    markers: along_markers.clone(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
     let mut out_along = String::new();
+    super::json(&along_calls, &[], &mut out_along);
+    let has_marker = |xs: &[f64], idx: usize| {
+        let target = ux[idx];
+        xs.iter()
+            .any(|&v| (v - target).abs() <= super::MARKER_PIXEL_TOL)
+    };
+    let has_q16 = |xs: &[f64], idx: usize| {
+        let target = ux[idx];
+        xs.iter()
+            .any(|&v| (v - target).abs() <= 0.5 / 65534.0 + 1e-12)
+    };
+    let (_, _, dx_p, _) = parse_and_decode_curve(&out_along, "plain");
+    let (_, _, dx_a, _) = parse_and_decode_curve(&out_along, "outa");
+    let (_, _, dx_b, _) = parse_and_decode_curve(&out_along, "outb");
+    let (_, _, dx_alt, _) = parse_and_decode_curve(&out_along, "alt_outa");
+    // Plain unkeyed curve pins all four markers and decodes within marker tolerance.
+    assert!(
+        has_marker(&dx_p, ua)
+            && has_marker(&dx_p, ub)
+            && has_marker(&dx_p, ualt)
+            && has_marker(&dx_p, uunkeyed)
+    );
+    // Keyed curves pin only their own member + unkeyed marker (never sibling
+    // members' or other collections' markers, in grid or extras).
+    assert!(has_marker(&dx_a, ua) && has_marker(&dx_a, uunkeyed));
+    assert!(!has_q16(&dx_a, ub) && !has_q16(&dx_a, ualt));
+    assert!(
+        extra_xs(&out_along, "outa")
+            .iter()
+            .all(|&v| v == ux[ua] || v == ux[uunkeyed])
+    );
+    assert!(has_marker(&dx_b, ub) && has_marker(&dx_b, uunkeyed));
+    assert!(!has_q16(&dx_b, ua) && !has_q16(&dx_b, ualt));
+    assert!(
+        extra_xs(&out_along, "outb")
+            .iter()
+            .all(|&v| v == ux[ub] || v == ux[uunkeyed])
+    );
+    assert!(has_marker(&dx_alt, ualt) && has_marker(&dx_alt, uunkeyed));
+    assert!(!has_q16(&dx_alt, ua) && !has_q16(&dx_alt, ub));
+    assert!(
+        extra_xs(&out_along, "alt_outa")
+            .iter()
+            .all(|&v| v == ux[ualt] || v == ux[uunkeyed])
+    );
+
+    // 3. Shared-group curves in one panel share ONE abscissa array, pin only
+    // common unkeyed markers in `kept`, and emit `extras` only for their own
+    // member's marker when the shared polyline diverges there.
+    let mut out_shared = String::new();
     super::json(
         &[proto::CallFigure {
             test: "range".to_string(),
@@ -2664,28 +2971,12 @@ fn keyed_curves_pin_only_their_own_members_and_unkeyed_markers() {
             ..Default::default()
         }],
         &[],
-        &mut out_along,
+        &mut out_shared,
     );
-    let has_f32 = |xs: &[f64], idx: usize| xs.contains(&f64::from(ux[idx] as f32));
-    let (_, ex_p, dx_p, _) = parse_and_decode_curve(&out_along, "plain");
-    let (_, ex_a, dx_a, _) = parse_and_decode_curve(&out_along, "outa");
-    let (_, ex_b, dx_b, _) = parse_and_decode_curve(&out_along, "outb");
-    let (_, ex_alt, dx_alt, _) = parse_and_decode_curve(&out_along, "alt_outa");
-    assert!(ex_p.is_none() && ex_a.is_none() && ex_b.is_none() && ex_alt.is_none());
-    // Plain unkeyed curve pins all four markers.
-    assert!(
-        has_f32(&dx_p, ua)
-            && has_f32(&dx_p, ub)
-            && has_f32(&dx_p, ualt)
-            && has_f32(&dx_p, uunkeyed)
-    );
-    // Keyed curves pin only their own member + unkeyed marker.
-    assert!(has_f32(&dx_a, ua) && has_f32(&dx_a, uunkeyed));
-    assert!(!has_f32(&dx_a, ub) && !has_f32(&dx_a, ualt));
-    assert!(has_f32(&dx_b, ub) && has_f32(&dx_b, uunkeyed));
-    assert!(!has_f32(&dx_b, ua) && !has_f32(&dx_b, ualt));
-    assert!(has_f32(&dx_alt, ualt) && has_f32(&dx_alt, uunkeyed));
-    assert!(!has_f32(&dx_alt, ua) && !has_f32(&dx_alt, ub));
+    assert_eq!(parse_ax_table(&out_shared).len(), 1);
+    let (_, _, sdx_a, _) = parse_and_decode_curve(&out_shared, "outa");
+    assert!(has_q16(&sdx_a, uunkeyed));
+    assert!(!has_q16(&sdx_a, ub) && !has_q16(&sdx_a, ualt));
 }
 
 #[test]
@@ -2774,16 +3065,16 @@ fn keyed_curve_pins_markers_on_indexed_paths_after_its_collection() {
 
 #[test]
 fn opening_ranges_reach_json_and_absence_is_byte_identical() {
-    // Without opening ranges, encoding is byte-identical to the pre-opening-range
-    // wire format (pinned full JSON payload).
+    // Without opening ranges, encoding is byte-identical to the pinned wire format.
     const PINNED_WITHOUT_OPEN: &str = concat!(
         ",\"fg\":{",
-        "\"ax\":[\"AACAPwAAIEEAAMhC\"],",
+        "\"ax\":[[\"ql\",0,2,\"AAD/f/7/\"]],",
         "\"h\":[{\"sx\":0,\"cap\":\"gain is the gain at the lowest frequency.\",",
         "\"f\":[[\"gain\",0,\"y\"]],\"a\":[[[\"frequency\",\"Hz\",1],[\"gain\",\"dB\",0]]]}],",
+        "\"cm\":[[\"gain\"]],\"ms\":[[\"gain\",\"gain\"]],",
         "\"calls\":{\"response/0/gain\":{\"e\":\"\",\"h\":0,\"p\":[{",
-        "\"c\":[[\"gain\",0,\"q\",0,34,\"/v+VlgAA\"]],",
-        "\"m\":[[1,34,\"gain\",\"gain\"]],\"r\":[]}]}}}"
+        "\"c\":[[0,0,\"q\",0,34,\"/v+VlgAA\"]],",
+        "\"m\":[[1,34,0]]}]}}}"
     );
     let base_fig = figure(0);
     let mut base_out = String::new();
@@ -3576,4 +3867,1291 @@ fn shared_open_x_requires_identical_x_unit_and_scale() {
     );
     assert_eq!(super::panel_open_x(&fig, &fig.panels[1], false), None);
     assert_eq!(super::panel_open_x(&fig, &fig.panels[2], true), None);
+}
+
+#[test]
+fn quantized_abscissae_round_trip_linear_log_gaps_constants_and_split_open_x() {
+    // Linear continuous abscissa stays within half a uint16 step, deduplicates
+    // inward 1-ULP subtraction noise (outward cleaning) and never crosses a
+    // sample outside the rounded bound.
+    let xs_a: Vec<f64> = (0..100)
+        .map(|i| -2.55e-9 + f64::from(i) * 5.1e-9 / 99.0)
+        .collect();
+    let mut xs_b = xs_a.clone();
+    xs_b[0] = -2.5499999999999997e-9;
+    xs_b[99] = 2.5499999999999997e-9;
+    let enc_a = super::encode_axis(&xs_a, false, None, false);
+    let enc_b = super::encode_axis(&xs_b, false, None, false);
+    assert!(enc_a.starts_with("[\"q\","), "{enc_a}");
+    assert_eq!(
+        enc_a, enc_b,
+        "inward 1-ULP endpoint noise must clean outward and deduplicate"
+    );
+    let mut xs_c = xs_a.clone();
+    xs_c[99] = 2.5500000000000005e-9;
+    let dec_c = decode_ax_entry(&super::encode_axis(&xs_c, false, None, false));
+    assert!(
+        dec_c[99] >= xs_c[99],
+        "high bound must never cross below a sample"
+    );
+    let dec_a = decode_ax_entry(&enc_a);
+    assert_eq!(dec_a.len(), xs_a.len());
+    for (&raw, &got) in xs_a.iter().zip(&dec_a) {
+        assert!((got - raw).abs() <= 5.1e-9 / (2.0 * 65534.0) + 1e-22);
+    }
+
+    // Gaps (NaN, Inf, and non-positive on log axes) stay NaN.
+    let gapped = vec![1.0, 0.0, -5.0, f64::NAN, 10.0, f64::INFINITY, 100.0];
+    let enc_log = super::encode_axis(&gapped, true, None, false);
+    assert!(enc_log.starts_with("[\"ql\","), "{enc_log}");
+    let dec_log = decode_ax_entry(&enc_log);
+    assert_eq!(dec_log.len(), gapped.len());
+    assert!((dec_log[0] - 1.0).abs() <= 1e-12);
+    assert!(dec_log[1].is_nan());
+    assert!(dec_log[2].is_nan());
+    assert!(dec_log[3].is_nan());
+    assert!((dec_log[4].log10() - 1.0).abs() <= 2.0 / (2.0 * 65534.0) + 1e-12);
+    assert!(dec_log[5].is_nan());
+    assert!((dec_log[6] - 100.0).abs() <= 1e-10);
+
+    // Constant and all-gap continuous abscissae encode as ["c",...].
+    assert_eq!(
+        super::encode_axis(&[3.5, 3.5, 3.5], false, None, false),
+        "[\"c\",3.5,3]"
+    );
+    assert_eq!(
+        super::encode_axis(&[f64::NAN, 0.0], true, None, false),
+        "[\"c\",null,2]"
+    );
+
+    // Split open_x at 1024x zoom gives its own uint16 grid inside open_x and
+    // preserves strict monotonicity across both boundaries (ascending and descending).
+    let olo = 0.5_f64;
+    let ohi = 0.5 + 1.0 / 1024.0;
+    let mut split_xs = vec![0.0, 0.25, olo - 1e-7];
+    for i in 0..=100 {
+        split_xs.push(olo + (ohi - olo) * f64::from(i) / 100.0);
+    }
+    split_xs.extend([ohi + 1e-7, 0.75, 1.0]);
+    let enc_qs = super::encode_axis(&split_xs, false, Some((olo, ohi)), false);
+    assert!(enc_qs.starts_with("[\"qs\","), "{enc_qs}");
+    let dec_qs = decode_ax_entry(&enc_qs);
+    assert_eq!(dec_qs.len(), split_xs.len());
+    assert!(
+        dec_qs.windows(2).all(|w| w[0] <= w[1]),
+        "boundary must stay non-decreasing"
+    );
+    for (&raw, &got) in split_xs.iter().zip(&dec_qs) {
+        if raw >= olo && raw <= ohi {
+            assert!(
+                (got - raw).abs() <= (ohi - olo) / (2.0 * 65534.0) + 1e-15,
+                "inside open_x: raw={raw} got={got}"
+            );
+        } else {
+            assert!(
+                (got - raw).abs() <= 1.0 / 65534.0 + 1e-12,
+                "outside open_x: raw={raw} got={got}"
+            );
+        }
+    }
+
+    // Descending split open_x preserves descending order across boundaries.
+    let desc_xs: Vec<f64> = split_xs.iter().copied().rev().collect();
+    let enc_desc = super::encode_axis(&desc_xs, false, Some((olo, ohi)), false);
+    assert!(enc_desc.starts_with("[\"qs\","), "{enc_desc}");
+    let dec_desc = decode_ax_entry(&enc_desc);
+    assert!(
+        dec_desc.windows(2).all(|w| w[0] >= w[1]),
+        "descending boundary must stay non-increasing"
+    );
+
+    // Log-x split open_x encodes as "qsl".
+    let log_split = vec![1.0, 10.0, 99.9, 100.0, 105.0, 110.0, 110.1, 1e6];
+    let enc_qsl = super::encode_axis(&log_split, true, Some((100.0, 110.0)), false);
+    assert!(enc_qsl.starts_with("[\"qsl\","), "{enc_qsl}");
+    let dec_qsl = decode_ax_entry(&enc_qsl);
+    assert!(dec_qsl.windows(2).all(|w| w[0] <= w[1]));
+    let log_ospan = 110.0_f64.log10() - 100.0_f64.log10();
+    for (&raw, &got) in log_split.iter().zip(&dec_qsl) {
+        if (100.0..=110.0).contains(&raw) {
+            assert!((got.log10() - raw.log10()).abs() <= log_ospan / (2.0 * 65534.0) + 1e-15);
+        }
+    }
+
+    // Non-monotonic curve crossing open_x twice falls back safely to float32.
+    let multi_cross = vec![0.0, 0.5005, 0.0, 0.5005, 1.0];
+    let enc_multi = super::encode_axis(&multi_cross, false, Some((olo, ohi)), false);
+    assert!(enc_multi.starts_with('"'), "{enc_multi}");
+
+    // Discrete points always stay exact float32 bare strings.
+    let enc_pts = super::encode_axis(&[0.0, 1.0, 2.0], false, Some((0.5, 1.5)), true);
+    assert!(enc_pts.starts_with('"'), "{enc_pts}");
+}
+
+#[test]
+fn shared_sample_times_merge_curves_within_one_percent_and_fall_back_past_it() {
+    // 1. Two panels of one call sharing an uneven transient time base, plus a
+    // second cycle with slightly shifted adaptive timesteps on the same span:
+    // all three share ONE fg.ax entry and stay well within 1 % of whole span.
+    let t0: Vec<f64> = (0..400)
+        .map(|i| {
+            let u = f64::from(i) / 399.0;
+            u * u // uneven spacing so stride does not apply
+        })
+        .collect();
+    let mut t1 = t0.clone();
+    for v in &mut t1[1..399] {
+        *v = (*v + 3e-4).min(0.9999);
+    }
+    let pulse = |ts: &[f64], center: f64| -> Vec<f64> {
+        ts.iter()
+            .map(|&x| (-((x - center) / 0.03).powi(2)).exp())
+            .collect()
+    };
+    let y_a = pulse(&t0, 0.25);
+    let y_b = pulse(&t0, 0.65);
+    let y_c = pulse(&t1, 0.45);
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "trans".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                shared_x: true,
+                panels: vec![
+                    Panel {
+                        x: MessageField::some(Axis {
+                            label: "t".to_string(),
+                            unit: "s".to_string(),
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(Axis {
+                            label: "v0".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: vec![
+                            Curve {
+                                name: "a".to_string(),
+                                x: t0.clone(),
+                                y: y_a.clone(),
+                                ..Default::default()
+                            },
+                            Curve {
+                                name: "c".to_string(),
+                                x: t1.clone(),
+                                y: y_c.clone(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    Panel {
+                        x: MessageField::some(Axis {
+                            label: "t".to_string(),
+                            unit: "s".to_string(),
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(Axis {
+                            label: "v1".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: vec![Curve {
+                            name: "b".to_string(),
+                            x: t0.clone(),
+                            y: y_b.clone(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert_eq!(parse_ax_table(&out).len(), 1, "all 3 curves share 1 ax");
+    for (name, rx, ry) in [("a", &t0, &y_a), ("b", &t0, &y_b), ("c", &t1, &y_c)] {
+        let (_, _, dx, dy) = parse_and_decode_curve(&out, name);
+        let (w_err, _, clip) =
+            super::polyline_errors(rx, ry, &dx, &dy, false, false, Some(true), None, None);
+        assert!(w_err <= 0.001, "{name} whole err={w_err}");
+        assert!(clip <= 0.0005, "{name} clip={clip}");
+    }
+
+    // 2. Shared group with a narrow open_x keeps 1 "qs" ax entry and holds
+    // both curves within 1 % of their opening window's span.
+    let olo = 0.40;
+    let ohi = 0.42;
+    let mut out_open = String::new();
+    let t_open: Vec<f64> = (0..600)
+        .map(|i| {
+            let u = f64::from(i) / 599.0;
+            u.powf(1.3)
+        })
+        .collect();
+    let yo0: Vec<f64> = t_open
+        .iter()
+        .map(|&x| (x * 10.0).sin() + 0.05 * ((x - 0.41) / 0.002).tanh())
+        .collect();
+    let yo1: Vec<f64> = t_open
+        .iter()
+        .map(|&x| (x * 10.0).cos() + 0.05 * (-((x - 0.408) / 0.0015).powi(2)).exp())
+        .collect();
+    super::json(
+        &[proto::CallFigure {
+            test: "open_grp".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                shared_x: true,
+                open_x: MessageField::some(OpenRange {
+                    low: olo,
+                    high: ohi,
+                    ..Default::default()
+                }),
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "t".to_string(),
+                        unit: "s".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "v".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![
+                        Curve {
+                            name: "o0".to_string(),
+                            x: t_open.clone(),
+                            y: yo0.clone(),
+                            ..Default::default()
+                        },
+                        Curve {
+                            name: "o1".to_string(),
+                            x: t_open.clone(),
+                            y: yo1.clone(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_open,
+    );
+    let ax_open = parse_ax_table(&out_open);
+    assert_eq!(ax_open.len(), 1, "both open curves share 1 qs ax");
+    assert!(ax_open[0].starts_with("[\"qs\","), "{}", ax_open[0]);
+    for (name, ry) in [("o0", &yo0), ("o1", &yo1)] {
+        let (_, _, dx, dy) = parse_and_decode_curve(&out_open, name);
+        let (w_err, o_err, clip) = super::polyline_errors(
+            &t_open,
+            ry,
+            &dx,
+            &dy,
+            false,
+            false,
+            Some(true),
+            Some((olo, ohi)),
+            None,
+        );
+        assert!(w_err <= 0.001, "{name} whole err={w_err}");
+        assert!(o_err <= 0.001, "{name} open err={o_err}");
+        assert!(clip <= 0.0005, "{name} clip={clip}");
+    }
+
+    // 3. Conflicting spiky curves that each fit in 120 points individually
+    // (~50 peaks each = ~100 vertices) but together need ~200 points exceed
+    // 1 % when thinned jointly, so the guard falls back and gives each its own
+    // abscissa array while keeping both within 1 %.
+    let n_sp = 600usize;
+    let ts: Vec<f64> = (0..n_sp)
+        .map(|i| (f64::from(i as u32) / (n_sp - 1) as f64).powf(1.2))
+        .collect();
+    let mut y_left = vec![0.0; n_sp];
+    let mut y_right = vec![0.0; n_sp];
+    // 45 sharp 1-sample spikes in the first half for y_left (needs ~92 pts),
+    // 45 sharp 1-sample spikes in the second half for y_right (needs ~92 pts).
+    for k in 0..45 {
+        y_left[10 + k * 6] = 1.0;
+        y_right[310 + k * 6] = 1.0;
+    }
+    let mut out_fb = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "conflict".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "t".to_string(),
+                        unit: "s".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "v".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![
+                        Curve {
+                            name: "left_spikes".to_string(),
+                            x: ts.clone(),
+                            y: y_left.clone(),
+                            ..Default::default()
+                        },
+                        Curve {
+                            name: "right_spikes".to_string(),
+                            x: ts.clone(),
+                            y: y_right.clone(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_fb,
+    );
+    assert_eq!(
+        parse_ax_table(&out_fb).len(),
+        2,
+        "conflicting spiky curves must split off shared ax"
+    );
+    for (name, ry) in [("left_spikes", &y_left), ("right_spikes", &y_right)] {
+        let (_, _, dx, dy) = parse_and_decode_curve(&out_fb, name);
+        let (w_err, _, clip) =
+            super::polyline_errors(&ts, ry, &dx, &dy, false, false, Some(true), None, None);
+        assert!(w_err <= 0.01, "{name} whole err={w_err}");
+        assert!(clip <= 0.005, "{name} clip={clip}");
+    }
+}
+
+#[test]
+fn quantized_delta_y_and_shared_metadata_tables_round_trip_losslessly() {
+    // Smooth ramp with interior gaps compresses with `"qd"` and decodes
+    // bit-for-bit identically to raw uint16 quantization.
+    let mut vals: Vec<f64> = (0..100).map(|i| (f64::from(i) / 99.0).powi(2)).collect();
+    vals[25] = f64::NAN;
+    vals[26] = f64::INFINITY;
+    vals[70] = f64::NEG_INFINITY;
+    let enc = super::quantized(&vals, false);
+    assert!(
+        enc.starts_with("\"qd\","),
+        "expected qd for smooth ramp: {enc}"
+    );
+    let tokens = split_json_items(&enc);
+    let low: f64 = tokens[1].parse().unwrap();
+    let high: f64 = tokens[2].parse().unwrap();
+    let b64 = tokens[3].trim_matches('"');
+    let (_, dec) = decode_encoded_curve(
+        &super::encode_axis(&vec![0.0; vals.len()], false, None, false),
+        BaseValues::QuantizedDelta(low, high, b64, false),
+        None,
+    );
+    assert_eq!(dec.len(), vals.len());
+    for (i, (&raw, &got)) in vals.iter().zip(&dec).enumerate() {
+        if raw.is_finite() {
+            assert!((got - raw).abs() <= 1.0 / (2.0 * 65534.0) + 1e-9, "i={i}");
+        } else {
+            assert!(got.is_nan(), "gap at i={i} must stay NaN");
+        }
+    }
+
+    // Alternating 0/1 extremes have max zigzag deltas (3 bytes each) so
+    // `quantized` automatically stays on `"q"` rather than inflating.
+    let noisy: Vec<f64> = (0..40)
+        .map(|i| if i % 2 == 0 { 0.0 } else { 1.0 })
+        .collect();
+    let enc_noisy = super::quantized(&noisy, false);
+    assert!(
+        enc_noisy.starts_with("\"q\","),
+        "expected q fallback: {enc_noisy}"
+    );
+
+    // Repeated curve metadata, markers, and references across conditions share
+    // single entries in `fg.cm`, `fg.ms`, and `fg.rf`.
+    let make_call = |cond: u32| {
+        let mut fig = figure(cond);
+        fig.panels[0].references = vec![figure_rust_proto::ledare::measurements::Reference {
+            axis: EnumValue::from(Side::Y),
+            value: 0.0,
+            label: "zero".to_string(),
+            ..Default::default()
+        }];
+        proto::CallFigure {
+            test: "response".to_string(),
+            condition: cond,
+            measure: "gain".to_string(),
+            figure: MessageField::some(fig),
+            ..Default::default()
+        }
+    };
+    let mut out = String::new();
+    super::json(&[make_call(0), make_call(1), make_call(2)], &[], &mut out);
+    assert_eq!(parse_json_array(&out, "cm").len(), 1, "{out}");
+    assert_eq!(parse_json_array(&out, "ms").len(), 1, "{out}");
+    assert_eq!(parse_json_array(&out, "rf").len(), 1, "{out}");
+}
+
+#[test]
+fn shared_group_expands_past_most_points_when_needed_for_tight_tolerance_and_pays_in_bytes() {
+    // Four smooth curves sharing an uneven time base, each with sharp local
+    // features at distinct x positions so each takes 120 points individually
+    // and jointly needs > 120 points (within cap = 192) to hold 0.1 % and
+    // 0.05 % peak clip while costing fewer encoded bytes than 4 separate grids.
+    let n = 800usize;
+    let ts: Vec<f64> = (0..n)
+        .map(|i| (f64::from(i as u32) / (n - 1) as f64).powf(1.25))
+        .collect();
+    let ys: Vec<Vec<f64>> = (0..4)
+        .map(|c| {
+            let phase = f64::from(c) * 0.3;
+            let center = 0.2 + f64::from(c) * 0.2;
+            ts.iter()
+                .map(|&x| (x * 3.0 + phase).sin() * 0.2 + (-((x - center) / 0.08).powi(2)).exp())
+                .collect()
+        })
+        .collect();
+    let curves: Vec<Curve> = ys
+        .iter()
+        .enumerate()
+        .map(|(i, y)| Curve {
+            name: format!("c{i}"),
+            x: ts.clone(),
+            y: y.clone(),
+            ..Default::default()
+        })
+        .collect();
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "expand".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "t".to_string(),
+                        unit: "s".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "v".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert_eq!(parse_ax_table(&out).len(), 1, "all 4 curves share 1 ax");
+    let (_, _, dx0, _) = parse_and_decode_curve(&out, "c0");
+    assert!(
+        dx0.len() > super::MOST_POINTS,
+        "shared grid should expand past MOST_POINTS to hold 0.1 %: len={}",
+        dx0.len()
+    );
+    for (i, ry) in ys.iter().enumerate() {
+        let (_, _, dx, dy) = parse_and_decode_curve(&out, &format!("c{i}"));
+        let (w_err, _, clip) =
+            super::polyline_errors(&ts, ry, &dx, &dy, false, false, Some(true), None, None);
+        assert!(w_err <= 0.001, "c{i} whole err={w_err}");
+        assert!(clip <= 0.0005, "c{i} clip={clip}");
+    }
+
+    // Conversely, sparse piecewise-flat curves with disjoint spikes each thin
+    // down to far fewer than 120 points on their own grids, so expanding a
+    // shared grid to carry every spike costs more bytes than separate grids
+    // and the byte-payoff check falls back cleanly.
+    let sparse_curves: Vec<Curve> = (0..4)
+        .map(|c| {
+            let mut y = vec![0.0; n];
+            for k in 0..14 {
+                let idx = 20 + c * 12 + k * 50;
+                if idx < n - 2 {
+                    y[idx] = 1.0;
+                }
+            }
+            Curve {
+                name: format!("s{c}"),
+                x: ts.clone(),
+                y,
+                ..Default::default()
+            }
+        })
+        .collect();
+    let mut out_sparse = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "sparse".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "t".to_string(),
+                        unit: "s".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "v".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: sparse_curves,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_sparse,
+    );
+    assert_eq!(
+        parse_ax_table(&out_sparse).len(),
+        4,
+        "sharing that inflates bytes must fall back to own grids"
+    );
+}
+
+#[test]
+fn bound_cleaning_never_crosses_samples_and_log_y_quantizes_in_log10() {
+    // Outward-only bound cleaning never moves low above value or high below value,
+    // and still shortens decimals even when round-to-nearest lands inward.
+    assert!(super::clean_low_bound(-1e-13, 1e-3, 1e-9) <= -1e-13);
+    assert!(super::clean_high_bound(1e-13, 1e-3, 1e-9) >= 1e-13);
+    let clo_inward = super::clean_low_bound(0.999_999_999_999, 1.0, 1e-9);
+    assert!(clo_inward <= 0.999_999_999_999 && format!("{clo_inward}").len() <= 12);
+    let chi_inward = super::clean_high_bound(1.000_000_000_001, 1.0, 1e-9);
+    assert!(chi_inward >= 1.000_000_000_001 && format!("{chi_inward}").len() <= 12);
+
+    // Reviewer's exact 3-sample log-y case [1e-13, 2e-13, 1e-3] and a 10-decade
+    // noise-spectrum curve spanning 1e-13..1e-3 with a non-positive gap.
+    let small_x = vec![1.0, 10.0, 100.0];
+    let small_y = vec![1e-13, 2e-13, 1e-3];
+    let n = 100usize;
+    let freq: Vec<f64> = (0..n)
+        .map(|i| 10f64.powf(f64::from(i as u32) * 8.0 / f64::from((n - 1) as u32)))
+        .collect();
+    let mut noise: Vec<f64> = (0..n)
+        .map(|i| 10f64.powf(-3.0 - 10.0 * f64::from(i as u32) / f64::from((n - 1) as u32)))
+        .collect();
+    noise[50] = 0.0; // non-positive value on log-y becomes a gap
+
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "noise".to_string(),
+            condition: 0,
+            measure: "psd".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "frequency".to_string(),
+                        unit: "Hz".to_string(),
+                        log: true,
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "density".to_string(),
+                        unit: "V/sqrt(Hz)".to_string(),
+                        log: true,
+                        ..Default::default()
+                    }),
+                    curves: vec![
+                        Curve {
+                            name: "three".to_string(),
+                            x: small_x.clone(),
+                            y: small_y.clone(),
+                            ..Default::default()
+                        },
+                        Curve {
+                            name: "spectrum".to_string(),
+                            x: freq.clone(),
+                            y: noise.clone(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert!(
+        out.contains("\"ql\",") || out.contains("\"qdl\","),
+        "log_y curve must encode in log10: {out}"
+    );
+
+    let (_, _, _, dy_small) = parse_and_decode_curve(&out, "three");
+    assert_eq!(dy_small.len(), 3);
+    assert!(dy_small.iter().all(|&v| v.is_finite() && v > 0.0));
+    for (&raw, &dec) in small_y.iter().zip(&dy_small) {
+        let rel = (dec - raw).abs() / raw;
+        assert!(
+            rel < 5e-4,
+            "small log_y lost resolution: raw={raw} dec={dec} rel={rel}"
+        );
+    }
+
+    let (_, _, _, dy_spec) = parse_and_decode_curve(&out, "spectrum");
+    assert_eq!(dy_spec.len(), n);
+    assert!(dy_spec[50].is_nan(), "zero on log_y stays a gap");
+    for (i, (&raw, &dec)) in noise.iter().zip(&dy_spec).enumerate() {
+        if i == 50 {
+            continue;
+        }
+        assert!(
+            dec.is_finite() && dec > 0.0,
+            "positive sample {i} decoded non-positive: {dec}"
+        );
+        let dec_err = (dec.log10() - raw.log10()).abs() / 10.0;
+        assert!(dec_err < 1e-4, "sample {i} log10 error {dec_err} too large");
+    }
+}
+
+#[test]
+fn collapsed_grid_x_pair_keeps_both_ordinates_and_passes_decoded_check() {
+    // Models current_dac code_transition |error|: span [-21 ns, 600 ns] (grid
+    // step ~9.48 ps), a trough at 56.097 ps (y = 0) followed by 59.868 ps
+    // (y = 0.4347) in a 20.8 LSB curve opened vertically to [0, 0.15] with no
+    // open_x. Both samples quantise to the same uint16 x (55.666 ps), keep
+    // both ordinates, preserve the trough at 0, and pass the decoded 2D check.
+    let mut xs = vec![
+        -21e-9,
+        -5e-9,
+        0.0,
+        20e-12,
+        40e-12,
+        56.09688687346915e-12,
+        59.86826796342846e-12,
+        100e-12,
+        500e-12,
+        5e-9,
+        50e-9,
+        600e-9,
+    ];
+    let mut ys = vec![
+        0.0,
+        0.0,
+        20.8,
+        12.0,
+        3.0,
+        0.0,
+        0.4347216930875587,
+        0.42,
+        0.10,
+        0.01,
+        0.0,
+        0.0,
+    ];
+    // Pad past MOST_POINTS with smooth tail samples.
+    for i in 1..=140 {
+        let t = 50e-9 + (550e-9 * f64::from(i) / 141.0);
+        xs.insert(xs.len() - 1, t);
+        ys.insert(ys.len() - 1, 0.0);
+    }
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "ct".to_string(),
+            condition: 104,
+            measure: "response".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "time".to_string(),
+                        unit: "s".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "|error|".to_string(),
+                        unit: "LSB".to_string(),
+                        ..Default::default()
+                    }),
+                    open_y: MessageField::some(
+                        figure_rust_proto::ledare::measurements::OpenRange {
+                            low: 0.0,
+                            high: 0.15,
+                            ..Default::default()
+                        },
+                    ),
+                    curves: vec![Curve {
+                        name: "err".to_string(),
+                        x: xs.clone(),
+                        y: ys.clone(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    let ax = parse_ax_table(&out);
+    assert!(
+        ax[0].starts_with("[\"q\","),
+        "collapsed pair must stay on uint16 grid: {}",
+        ax[0]
+    );
+    let (_, _, dx, dy) = parse_and_decode_curve(&out, "err");
+    // Find the collapsed pair around 55.666 ps.
+    let collapsed: Vec<(f64, f64)> = dx
+        .iter()
+        .copied()
+        .zip(dy.iter().copied())
+        .filter(|&(x, _)| (50e-12..=65e-12).contains(&x))
+        .collect();
+    assert!(
+        collapsed.len() >= 2,
+        "both collapsed samples kept: {collapsed:?}"
+    );
+    assert_eq!(collapsed[0].0, collapsed[1].0, "collapsed onto one grid x");
+    assert!(
+        collapsed.iter().any(|&(_, y)| y == 0.0),
+        "trough lowest drawn point must stay at 0 inside open_y: {collapsed:?}"
+    );
+    assert!(
+        collapsed.iter().any(|&(_, y)| (y - 0.4347217).abs() < 5e-3),
+        "rising sample ordinate must also be kept: {collapsed:?}"
+    );
+    let (w, o, clip) = super::polyline_errors(
+        &xs,
+        &ys,
+        &dx,
+        &dy,
+        false,
+        false,
+        Some(true),
+        None,
+        Some((0.0, 0.15)),
+    );
+    assert!(w <= super::GROUP_SHARE_TOL, "whole err={w}");
+    assert!(o <= super::GROUP_SHARE_TOL, "open err={o}");
+    assert!(clip <= super::GROUP_PEAK_CLIP_TOL, "clip={clip}");
+}
+
+#[test]
+fn decoded_fidelity_guard_falls_back_when_quantization_exceeds_tolerance() {
+    // 1. Own-grid curve whose whole y span [0, 1000] is 20000x wider than
+    //    open_y [0, 0.05]: one uint16 y step (~0.0153) is ~30% of open_y,
+    //    so unquantized thinning has 0 error while uint16 y fails the decoded
+    //    check (~15% >> 0.1%). The decoded guard must fall back to float32 y
+    //    (`"f"`) so the decoded curve meets 0.1% inside open_y.
+    let n = 80usize;
+    let xs: Vec<f64> = (0..n)
+        .map(|i| f64::from(i as u32) / f64::from((n - 1) as u32))
+        .collect();
+    let ys: Vec<f64> = (0..n)
+        .map(|i| {
+            if i == 0 {
+                1000.0
+            } else {
+                0.007 + 0.03 * (f64::from(i as u32) / f64::from((n - 1) as u32))
+            }
+        })
+        .collect();
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "narrow".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "x".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "y".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    open_y: MessageField::some(
+                        figure_rust_proto::ledare::measurements::OpenRange {
+                            low: 0.0,
+                            high: 0.05,
+                            ..Default::default()
+                        },
+                    ),
+                    curves: vec![Curve {
+                        name: "narrow_y".to_string(),
+                        x: xs.clone(),
+                        y: ys.clone(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert!(
+        out.contains(",\"f\","),
+        "decoded guard must fall back to float32 y when uint16 exceeds open_y tolerance: {out}"
+    );
+    let (_, _, dx, dy) = parse_and_decode_curve(&out, "narrow_y");
+    let (w, o, clip) = super::polyline_errors(
+        &xs,
+        &ys,
+        &dx,
+        &dy,
+        false,
+        false,
+        Some(true),
+        None,
+        Some((0.0, 0.05)),
+    );
+    assert!(w <= super::GROUP_SHARE_TOL, "whole err={w}");
+    assert!(o <= super::GROUP_SHARE_TOL, "open err={o}");
+    assert!(clip <= super::GROUP_PEAK_CLIP_TOL, "clip={clip}");
+
+    // 2. Shared group where curve `c_narrow` has narrow open_y [0, 0.05] over
+    //    whole y [0, 1000] alongside two smooth sibling curves: the decoded
+    //    shared guard catches that quantized y on `c_narrow` fails (~15% > 0.1%)
+    //    while its own-grid float32 fallback passes, so `c_narrow` is ejected to
+    //    float32 y while the two smooth siblings still share one uint16 grid.
+    let m = 200usize;
+    let gxs: Vec<f64> = (0..m)
+        .map(|i| f64::from(i as u32) / f64::from((m - 1) as u32))
+        .collect();
+    let gy_narrow: Vec<f64> = (0..m)
+        .map(|i| {
+            if i == 0 {
+                1000.0
+            } else {
+                0.007 + 0.03 * (f64::from(i as u32) / f64::from((m - 1) as u32))
+            }
+        })
+        .collect();
+    let gy_a: Vec<f64> = gxs
+        .iter()
+        .map(|&t| (t * std::f64::consts::PI).sin())
+        .collect();
+    let gy_b: Vec<f64> = gxs
+        .iter()
+        .map(|&t| (t * std::f64::consts::PI).cos())
+        .collect();
+    let mut out_grp = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "grp".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                shared_x: true,
+                panels: vec![
+                    Panel {
+                        x: MessageField::some(Axis {
+                            label: "x".to_string(),
+                            unit: "1".to_string(),
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(Axis {
+                            label: "y0".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        open_y: MessageField::some(
+                            figure_rust_proto::ledare::measurements::OpenRange {
+                                low: 0.0,
+                                high: 0.05,
+                                ..Default::default()
+                            },
+                        ),
+                        curves: vec![Curve {
+                            name: "c_narrow".to_string(),
+                            x: gxs.clone(),
+                            y: gy_narrow.clone(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Panel {
+                        y: MessageField::some(Axis {
+                            label: "y1".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: vec![
+                            Curve {
+                                name: "c_a".to_string(),
+                                x: gxs.clone(),
+                                y: gy_a.clone(),
+                                ..Default::default()
+                            },
+                            Curve {
+                                name: "c_b".to_string(),
+                                x: gxs.clone(),
+                                y: gy_b.clone(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_grp,
+    );
+    let (_, _, dn_x, dn_y) = parse_and_decode_curve(&out_grp, "c_narrow");
+    let (_, o_n, _) = super::polyline_errors(
+        &gxs,
+        &gy_narrow,
+        &dn_x,
+        &dn_y,
+        false,
+        false,
+        Some(true),
+        None,
+        Some((0.0, 0.05)),
+    );
+    assert!(
+        o_n <= super::GROUP_SHARE_TOL,
+        "ejected c_narrow open err={o_n}"
+    );
+    let (ax_a, _, _, _) = parse_and_decode_curve(&out_grp, "c_a");
+    let (ax_b, _, _, _) = parse_and_decode_curve(&out_grp, "c_b");
+    assert_eq!(ax_a, ax_b, "smooth siblings must still share one grid");
+}
+
+#[test]
+fn pinned_marker_on_steep_curve_decodes_onto_its_marker() {
+    // Models buffer static_levels cond 14: steep gain peak (~135.64 V/V at
+    // 1.329075 V across 0..2.97 V) beside an output voltage curve sharing the
+    // same x axis, plus an isolated own-grid steep curve. Both must decode to
+    // the exact marker coordinates (never shifting off by half a uint16 x step).
+    let n = 401usize;
+    let vin: Vec<f64> = (0..n).map(|i| 2.97 * f64::from(i as u32) / 400.0).collect();
+    let v_mid = 1.329075_f64;
+    let vout: Vec<f64> = vin
+        .iter()
+        .map(|&v| 2.97 / (1.0 + (-(v - v_mid) / 0.0055).exp()))
+        .collect();
+    let gain: Vec<f64> = vin
+        .iter()
+        .map(|&v| {
+            let e = (-(v - v_mid) / 0.0055).exp();
+            2.97 * e / (0.0055 * (1.0 + e) * (1.0 + e))
+        })
+        .collect();
+    // Sample 179 is at 2.97 * 179 / 400 = 1.329075 exactly.
+    let peak_idx = 179usize;
+    let mk_x = vin[peak_idx];
+    let mk_gain = gain[peak_idx];
+    let mk_vout = vout[peak_idx];
+
+    // 1. Shared-abscissa group (two panels sharing `vin`, including a common
+    //    marker at `mk_x` on BOTH panels — common markers must NOT be excluded).
+    let mut out_shared = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "static_levels".to_string(),
+            condition: 14,
+            measure: "curve".to_string(),
+            figure: MessageField::some(Figure {
+                shared_x: true,
+                panels: vec![
+                    Panel {
+                        x: MessageField::some(Axis {
+                            label: "input".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(Axis {
+                            label: "output".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: vec![Curve {
+                            name: "output".to_string(),
+                            x: vin.clone(),
+                            y: vout.clone(),
+                            ..Default::default()
+                        }],
+                        markers: vec![Marker {
+                            x: mk_x,
+                            y: mk_vout,
+                            label: "threshold".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Panel {
+                        y: MessageField::some(Axis {
+                            label: "gain".to_string(),
+                            unit: "V/V".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: vec![Curve {
+                            name: "gain".to_string(),
+                            x: vin.clone(),
+                            y: gain.clone(),
+                            ..Default::default()
+                        }],
+                        markers: vec![Marker {
+                            x: mk_x,
+                            y: mk_gain,
+                            label: "gain".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_shared,
+    );
+    let (_, ex_g, dx_g, dy_g) = parse_and_decode_curve(&out_shared, "gain");
+    assert!(
+        ex_g.is_some(),
+        "steep shared-group marker needs exact extra"
+    );
+    assert!(
+        dx_g.windows(2).all(|w| w[0] < w[1]),
+        "merged shared x stays strictly ascending"
+    );
+    let at_g = dx_g
+        .iter()
+        .position(|&x| x == mk_x)
+        .expect("exact marker x in decoded gain curve");
+    assert_eq!(dy_g[at_g], mk_gain, "decoded gain must hit marker exactly");
+    let (_, _, dx_o, dy_o) = parse_and_decode_curve(&out_shared, "output");
+    let at_o = dx_o
+        .iter()
+        .position(|&x| x == mk_x)
+        .expect("common marker x must also decode exactly on output curve");
+    assert_eq!(dy_o[at_o], mk_vout);
+
+    // 2. Own-grid curve (single panel, steep gain peak, non-stride `along`).
+    let mut out_own = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "static_levels".to_string(),
+            condition: 14,
+            measure: "curve".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "input".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "gain".to_string(),
+                        unit: "V/V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "own_gain".to_string(),
+                        x: vin.clone(),
+                        y: gain.clone(),
+                        ..Default::default()
+                    }],
+                    markers: vec![Marker {
+                        x: mk_x,
+                        y: mk_gain,
+                        label: "gain".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_own,
+    );
+    let (_, ex_own, dx_own, dy_own) = parse_and_decode_curve(&out_own, "own_gain");
+    assert!(ex_own.is_some(), "steep own-grid marker needs exact extra");
+    assert!(dx_own.windows(2).all(|w| w[0] < w[1]));
+    let at_own = dx_own
+        .iter()
+        .position(|&x| x == mk_x)
+        .expect("exact marker x in decoded own-grid gain curve");
+    assert_eq!(dy_own[at_own], mk_gain);
+}
+
+#[test]
+fn shared_group_union_respects_cell_bound_and_falls_back_cleanly() {
+    // 1. 16 pairs (= 32 curves) of 600 points each with distinct per-pair
+    // interior abscissae: the union has ~9,570 unique x points, so
+    // `m * u ≈ 306,000 > MAX_SHARED_UNION_CELLS` (262,144). `resolve_group`
+    // must hit the bound before allocating the union matrix and fall back to
+    // the 16 same-raw-x subgroups (16 shared axes, not 1 union axis and not 32
+    // individual axes), with every decoded curve accurate.
+    let n = 600usize;
+    let mut paired_curves = Vec::new();
+    let mut paired_raw: Vec<(String, Vec<f64>, Vec<f64>)> = Vec::new();
+    for pair in 0..16usize {
+        let mut xs = Vec::with_capacity(n);
+        for i in 0..n {
+            if i == 0 {
+                xs.push(0.0);
+            } else if i + 1 == n {
+                xs.push(1.0);
+            } else {
+                // Non-uniform grid shifted uniquely per pair so grids are disjoint.
+                let t = (i as f64 + (pair as f64 + 0.25) / 17.0) / (n as f64);
+                xs.push((t * t * 0.4 + t * 0.6).clamp(1e-9, 1.0 - 1e-9));
+            }
+        }
+        for member in 0..2usize {
+            let phase = 0.05 * pair as f64 + 0.4 * member as f64;
+            let ys: Vec<f64> = xs
+                .iter()
+                .map(|&x| (std::f64::consts::TAU * x + phase).sin() + 0.1 * x)
+                .collect();
+            let name = format!("p{pair}_m{member}");
+            paired_curves.push(Curve {
+                name: name.clone(),
+                x: xs.clone(),
+                y: ys.clone(),
+                ..Default::default()
+            });
+            paired_raw.push((name, xs.clone(), ys));
+        }
+    }
+    let mut out_pairs = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "tran".to_string(),
+            condition: 0,
+            measure: "wave".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "time".to_string(),
+                        unit: "s".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "v".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: paired_curves,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_pairs,
+    );
+    let ax_pairs = parse_ax_table(&out_pairs);
+    assert_eq!(
+        ax_pairs.len(),
+        16,
+        "hitting MAX_SHARED_UNION_CELLS must fall back to the 16 same-raw-x subgroups, got {}",
+        ax_pairs.len()
+    );
+    for (name, rx, ry) in &paired_raw {
+        let (_, _, dx, dy) = parse_and_decode_curve(&out_pairs, name);
+        let (w, o, clip) =
+            super::polyline_errors(rx, ry, &dx, &dy, false, false, Some(true), None, None);
+        assert!(
+            w <= super::GROUP_SHARE_TOL
+                && o <= super::GROUP_SHARE_TOL
+                && clip <= super::GROUP_PEAK_CLIP_TOL,
+            "{name}: w={w:.6} o={o:.6} clip={clip:.6}"
+        );
+    }
+
+    // 2. 32 curves all on distinct grids of 300 points each (`m * u ≈ 305,000 >
+    // MAX_SHARED_UNION_CELLS`): falls back cleanly to 32 individual axes.
+    let n2 = 300usize;
+    let mut distinct_curves = Vec::new();
+    for k in 0..32usize {
+        let mut xs = Vec::with_capacity(n2);
+        for i in 0..n2 {
+            if i == 0 {
+                xs.push(0.0);
+            } else if i + 1 == n2 {
+                xs.push(1.0);
+            } else {
+                let t = (i as f64 + (k as f64 + 0.15) / 33.0) / (n2 as f64);
+                xs.push((t * t * 0.35 + t * 0.65).clamp(1e-9, 1.0 - 1e-9));
+            }
+        }
+        let ys: Vec<f64> = xs
+            .iter()
+            .map(|&x| (std::f64::consts::TAU * x + 0.1 * k as f64).cos())
+            .collect();
+        distinct_curves.push(Curve {
+            name: format!("d{k}"),
+            x: xs,
+            y: ys,
+            ..Default::default()
+        });
+    }
+    let mut out_distinct = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "tran".to_string(),
+            condition: 0,
+            measure: "wave".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "time".to_string(),
+                        unit: "s".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "v".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: distinct_curves,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_distinct,
+    );
+    assert_eq!(parse_ax_table(&out_distinct).len(), 32);
 }

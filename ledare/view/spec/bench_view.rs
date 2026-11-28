@@ -429,6 +429,7 @@ fn run() -> Result<(), String> {
         block_levels,
         unsimulated,
         all_curves,
+        saved_curves,
     })
     .map_err(|errors| errors.join("\n"))?;
 

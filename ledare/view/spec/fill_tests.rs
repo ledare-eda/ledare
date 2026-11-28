@@ -416,3 +416,357 @@ fn test_unsimulated_joins_distinct_reasons_without_doubling_trailing_punctuation
         )
     );
 }
+
+#[test]
+fn omitted_saved_curves_do_not_exhaust_budget_unless_saved_curves_requested() {
+    use buffa::{Message, MessageField};
+    use figure_rust_proto::ledare::measurements::{Axis, Curve, FieldPlace, Figure, Panel, Side};
+    use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
+    use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+    use spec_fixtures::protocol::{Response, Responses, response::Outcome};
+    use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
+    use std::path::PathBuf;
+
+    // 3 corners x 3 temperatures = 9 conditions; 5 favoured (worst, nominal,
+    // and worst per distinct axis value) leaving 4 non-favoured conditions.
+    const NINE_SPEC: &str = r#"
+grid = corners("tt", "ff", "ss") * temperatures(-40, 27, 125)
+
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "response": test(
+            conditions = grid,
+            measures = [gain := bench().gain],
+            expect = [
+                at_least(gain.gain, r().min_gain, label = "gain"),
+            ],
+        ),
+    },
+)
+"#;
+
+    // Build a synthetic transient with 500 voltage vectors x 300 points:
+    // ~308 kB per call in quantized saved-curve bytes, so 9 calls (~2.77 MB)
+    // exceed the 2 MB `curves::BUDGET` when saved curves are charged, while
+    // 9 small figures + omission records are well under 10 kB.
+    let n_vars = 500usize;
+    let n_pts = 300usize;
+    let mut raw_header = format!(
+        "Title: * test\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: {}\nNo. Points: {n_pts}\nVariables:\n\t0\ttime\ttime\n",
+        n_vars + 1
+    );
+    for v in 1..=n_vars {
+        raw_header.push_str(&format!("\t{v}\tv(n{v})\tvoltage\n"));
+    }
+    raw_header.push_str("Binary:\n");
+    let mut raw_bytes = raw_header.into_bytes();
+    raw_bytes.reserve(n_pts * (n_vars + 1) * 8);
+    for p in 0..n_pts {
+        raw_bytes.extend_from_slice(&(p as f64 * 1e-9).to_le_bytes());
+        let base = p as f64 / n_pts as f64;
+        for v in 1..=n_vars {
+            let val = base + (v as f64) * 1e-3;
+            raw_bytes.extend_from_slice(&val.to_le_bytes());
+        }
+    }
+
+    let dir = std::env::var("TEST_TMPDIR")
+        .map_or_else(|_| std::env::temp_dir(), PathBuf::from)
+        .join("fill_omitted_budget");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp pool dir");
+
+    let mut invocations = Vec::new();
+    for i in 0..9u32 {
+        let digest = format!("s{i}");
+        let res = SessionResult {
+            request_digest: digest.clone(),
+            waveforms: vec![Waveform {
+                name: "0_0.raw".to_string(),
+                raw: raw_bytes.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(dir.join(format!("{digest}.binpb")), res.encode_to_vec())
+            .expect("write session result");
+        invocations.push(PreparedInvocation {
+            id: format!("response/{i}/gain/0"),
+            sessions: vec![PreparedSession {
+                digest,
+                seed: 0,
+                commands: vec!["tran 1n 300n".to_string()],
+                plot_prefixes: vec!["transient".to_string()],
+                ..Default::default()
+            }],
+            stages: 1,
+            ..Default::default()
+        });
+    }
+    let plan_bytes = Preparation {
+        invocations,
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    // Measurements ordered so only a subset of the 9 conditions are favoured:
+    // tt/27 (cond 1, nominal), ss/125 (cond 8, worst overall and worst ss/125),
+    // ff/-40 (cond 3, worst ff and -40), tt/27 (worst tt and 27).
+    let grid = [
+        ("tt", -40.0, 38.0),
+        ("tt", 27.0, 35.0),
+        ("tt", 125.0, 39.0),
+        ("ff", -40.0, 32.0),
+        ("ff", 27.0, 40.0),
+        ("ff", 125.0, 41.0),
+        ("ss", -40.0, 36.0),
+        ("ss", 27.0, 37.0),
+        ("ss", 125.0, 31.0),
+    ];
+    let measurements: Vec<_> = grid
+        .iter()
+        .map(|&(c, t, v)| measured("response", "gain", c, t, v, 30.0))
+        .collect();
+    let worst = measurements[8].clone();
+    let report = SpecReport {
+        block: "//test:amp".to_string(),
+        pdk: "test".to_string(),
+        module: "amp_0".to_string(),
+        netlist: buffa::EnumValue::from(Netlist::SCHEMATIC),
+        expectations: vec![ExpectationSummary {
+            test: "test_response".to_string(),
+            label: "gain".to_string(),
+            passed: true,
+            evaluations: 9,
+            failures: 0,
+            worst: MessageField::some(worst),
+            ..Default::default()
+        }],
+        measurements,
+        ..Default::default()
+    };
+
+    let make_figures = |with_panel: bool| {
+        Responses {
+            responses: (0..9u32)
+                .map(|i| Response {
+                    id: format!("response/{i}/gain/0"),
+                    outcome: Some(Outcome::Figure(Box::new(Figure {
+                        panels: if with_panel {
+                            vec![Panel {
+                                x: MessageField::some(Axis {
+                                    label: "time".into(),
+                                    unit: "s".into(),
+                                    ..Default::default()
+                                }),
+                                y: MessageField::some(Axis {
+                                    label: "vout".into(),
+                                    unit: "V".into(),
+                                    ..Default::default()
+                                }),
+                                curves: vec![Curve {
+                                    name: "out".into(),
+                                    x: vec![0.0, 1e-9, 2e-9],
+                                    y: vec![0.0, 0.5, 1.0],
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            }]
+                        } else {
+                            Vec::new()
+                        },
+                        fields: if with_panel {
+                            vec![FieldPlace {
+                                field: "gain".into(),
+                                panel: 0,
+                                axis: buffa::EnumValue::from(Side::Y),
+                                ..Default::default()
+                            }]
+                        } else {
+                            Vec::new()
+                        },
+                        caption: "Test figure.".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+
+    let make_check = |with_panel: bool| crate::results::Check {
+        reports: vec![report.clone()],
+        extracted: spec_fixtures::protocol::Responses::default().encode_to_vec(),
+        pool: Some(crate::curves::Pool {
+            plan: plan_bytes.clone(),
+            results: vec![dir.clone()],
+            requests: Vec::new(),
+        }),
+        figures: vec![make_figures(with_panel)],
+        block_under_test: None,
+    };
+
+    // 1. Default (without `--saved-curves`): every call has a figure with panels,
+    // so saved vectors are omitted and NOT charged -> stays within 2 MB budget,
+    // nothing trimmed, and `cv.dr` stays empty.
+    let default_view = made_of_options(
+        NINE_SPEC,
+        Some(make_check(true)),
+        None,
+        Vec::new(),
+        false,
+        false,
+    )
+    .expect("default view");
+    let default_res = default_view.schematic.as_option().expect("results");
+    let default_curves = default_res.curves.as_option().expect("curves");
+    assert!(
+        !default_curves.budgeted,
+        "omitted saved curves must not budget a page whose figures fit: {:?}",
+        default_curves.note
+    );
+    assert_eq!(default_curves.note, "");
+    assert!(default_curves.dropped.is_empty());
+    assert_eq!(default_res.figures.len(), 9);
+    assert!(default_res.dropped_figure_places.is_empty());
+    assert!(default_curves.axes.is_empty());
+    assert_eq!(default_curves.calls.len(), 9);
+    assert!(
+        default_curves
+            .calls
+            .iter()
+            .all(|c| c.analyses.is_empty() && c.omitted_analyses)
+    );
+    let default_html = html::render(
+        &default_view,
+        &html::Options {
+            saved_curves: false,
+            ..html::Options::default()
+        },
+        true,
+        "results",
+    );
+    assert!(
+        default_html.contains("\"om\":{\"response/gain\":[0,1,2,3,4,5,6,7,8]}"),
+        "default page should flag all 9 omitted calls in cv.om"
+    );
+    assert!(!default_html.contains("\"dr\":"));
+    assert!(!default_html.contains("\"response/0/gain\":{\"e\":\"\",\"a\":["));
+
+    // 2. With `--saved-curves`: saved vectors ARE embedded and charged ->
+    // exceeds 2 MB budget, keeps only the favoured conditions, and records
+    // the exact trimmed non-favoured calls in `cv.dr`.
+    let saved_view = made_of_options(
+        NINE_SPEC,
+        Some(make_check(true)),
+        None,
+        Vec::new(),
+        false,
+        true,
+    )
+    .expect("saved_curves view");
+    let saved_res = saved_view.schematic.as_option().expect("results");
+    let saved_curves = saved_res.curves.as_option().expect("curves");
+    assert!(
+        saved_curves.budgeted,
+        "--saved-curves must charge embedded saved vectors against BUDGET"
+    );
+    assert!(!saved_curves.note.is_empty());
+    assert!(saved_res.figures.len() < 9);
+    assert_eq!(
+        saved_res.figures.len() + saved_curves.dropped.len(),
+        9,
+        "every non-favoured call with saved vectors and figure must be in dropped"
+    );
+    assert!(!saved_res.dropped_figure_places.is_empty());
+    assert!(!saved_curves.axes.is_empty());
+    assert!(
+        saved_curves
+            .calls
+            .iter()
+            .all(|c| !c.analyses.is_empty() && !c.omitted_analyses)
+    );
+    let saved_html = html::render(
+        &saved_view,
+        &html::Options {
+            saved_curves: true,
+            ..html::Options::default()
+        },
+        true,
+        "results",
+    );
+    assert!(!saved_html.contains("\"om\":"));
+    assert!(saved_html.contains("\"dr\":{\"response/gain\":["));
+    assert!(saved_html.contains("\"response/8/gain\":{\"e\":\"\",\"a\":["));
+
+    // 3. With `--all-curves --saved-curves`: threshold is lifted even when
+    // saved vectors are embedded, so all 9 figures and all 9 decoded calls stay.
+    let all_saved_view = made_of_options(
+        NINE_SPEC,
+        Some(make_check(true)),
+        None,
+        Vec::new(),
+        true,
+        true,
+    )
+    .expect("all_curves + saved_curves view");
+    let all_saved_res = all_saved_view.schematic.as_option().expect("results");
+    let all_saved_curves = all_saved_res.curves.as_option().expect("curves");
+    assert!(!all_saved_curves.budgeted);
+    assert!(all_saved_curves.dropped.is_empty());
+    assert_eq!(all_saved_res.figures.len(), 9);
+    assert_eq!(all_saved_curves.calls.len(), 9);
+    assert!(
+        all_saved_curves
+            .calls
+            .iter()
+            .all(|c| !c.analyses.is_empty() && !c.omitted_analyses)
+    );
+
+    // 4. Panel-less figures keep their saved vectors even without `--saved-curves`,
+    // so they ARE charged and still trigger the budget unless `--all-curves` is set.
+    let panelless_view = made_of_options(
+        NINE_SPEC,
+        Some(make_check(false)),
+        None,
+        Vec::new(),
+        false,
+        false,
+    )
+    .expect("panelless view");
+    let panelless_curves = panelless_view
+        .schematic
+        .as_option()
+        .and_then(|r| r.curves.as_option())
+        .expect("curves");
+    assert!(
+        panelless_curves.budgeted,
+        "panel-less figures keep saved vectors and must charge them"
+    );
+    assert!(!panelless_curves.dropped.is_empty());
+
+    let panelless_all = made_of_options(
+        NINE_SPEC,
+        Some(make_check(false)),
+        None,
+        Vec::new(),
+        true,
+        false,
+    )
+    .expect("panelless all_curves view");
+    let panelless_all_curves = panelless_all
+        .schematic
+        .as_option()
+        .and_then(|r| r.curves.as_option())
+        .expect("curves");
+    assert!(!panelless_all_curves.budgeted);
+    assert!(panelless_all_curves.dropped.is_empty());
+    assert_eq!(panelless_all_curves.calls.len(), 9);
+}

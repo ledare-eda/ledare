@@ -76,6 +76,11 @@ pub struct Inputs<'a> {
     /// Keep every condition's curves, figures, operating points and per-member
     /// samples without applying `curves::BUDGET` (`--all-curves`).
     pub all_curves: bool,
+    /// Keep saved simulator vectors alongside each call's type figure
+    /// (`--saved-curves`); when false, calls with a non-panel-less figure omit
+    /// their saved vectors and cost the budget only their figure, operating
+    /// points, and omission record.
+    pub saved_curves: bool,
 }
 
 /// The sentinel cell error meaning the report had no measurement at that
@@ -364,12 +369,33 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
             };
             let points = crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of);
             let op_bytes: usize = points.snapshots.iter().map(crate::op::size).sum();
+            let omitted_curves: BTreeSet<(String, u32, String)> = if inputs.saved_curves {
+                BTreeSet::new()
+            } else {
+                results
+                    .figures
+                    .iter()
+                    .filter(|f| {
+                        f.figure
+                            .as_option()
+                            .is_some_and(|fig| !fig.panels.is_empty())
+                    })
+                    .map(|f| (f.test.clone(), f.condition, f.measure.clone()))
+                    .collect()
+            };
             let curves_budget = if inputs.all_curves {
                 usize::MAX
             } else {
-                crate::curves::BUDGET.saturating_sub(reserved + op_bytes)
+                crate::curves::BUDGET
             };
-            let mut curves = crate::curves::read(pool, &calls, &first, curves_budget);
+            let mut curves = crate::curves::read_with_omitted(
+                pool,
+                &calls,
+                &first,
+                &omitted_curves,
+                reserved + op_bytes,
+                curves_budget,
+            );
             results.operating_points = MessageField::some(points);
             already_budgeted = curves.budgeted;
             // Past the threshold, keep only the favoured conditions' figures

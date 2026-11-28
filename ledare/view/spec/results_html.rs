@@ -553,7 +553,7 @@ fn curves_json(
     for call in &curves.calls {
         let key = format!("{}/{}/{}", call.test, call.condition, call.measure);
         if left_out.contains(&key) {
-            if !call.analyses.is_empty() {
+            if !call.analyses.is_empty() || call.omitted_analyses {
                 omitted
                     .entry(format!("{}/{}", call.test, call.measure))
                     .or_default()

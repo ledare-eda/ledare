@@ -594,25 +594,32 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn file(&mut self, digest: &str) -> Result<SessionResult, String> {
-        if let Some((found, result)) = &self.last
-            && found == digest
-        {
-            return Ok(result.clone());
-        }
-        for directory in self.directories {
-            let path = directory.join(format!("{digest}.binpb"));
-            let bytes = match std::fs::read(&path) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(format!("{}: {error}", path.display())),
+    fn file_ref(&mut self, digest: &str) -> Result<&SessionResult, String> {
+        let cached = matches!(&self.last, Some((found, _)) if found == digest);
+        if !cached {
+            let mut loaded = None;
+            for directory in self.directories {
+                let path = directory.join(format!("{digest}.binpb"));
+                let bytes = match std::fs::read(&path) {
+                    Ok(bytes) => bytes,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(error) => return Err(format!("{}: {error}", path.display())),
+                };
+                let result = SessionResult::decode_from_slice(&bytes)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                loaded = Some(result);
+                break;
+            }
+            let Some(result) = loaded else {
+                return Err(format!("the pool holds no result of {digest}"));
             };
-            let result = SessionResult::decode_from_slice(&bytes)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            self.last = Some((digest.to_string(), result.clone()));
-            return Ok(result);
+            self.last = Some((digest.to_string(), result));
         }
-        Err(format!("the pool holds no result of {digest}"))
+        Ok(&self.last.as_ref().expect("just cached").1)
+    }
+
+    fn file(&mut self, digest: &str) -> Result<SessionResult, String> {
+        self.file_ref(digest).cloned()
     }
 
     /// The result of `session`, its own where a session of several ran it.
@@ -625,22 +632,15 @@ impl<'a> Reader<'a> {
             None => self.file(&session.digest),
         }
     }
-}
 
-/// Whether `call` saved at least one swept curve that [`call_curves`] would
-/// have kept, used when [`read`] trims non-favoured calls past `budget` so
-/// failed simulations or operating-point-only calls are never recorded as
-/// dropped for size.
-fn call_has_curves(
-    call: &Call,
-    invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
-    reader: &mut Reader,
-) -> bool {
-    let Some(invocation) = invocations.get(call.id().as_str()) else {
-        return false;
-    };
-    for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
-        if !session.plot_prefixes.is_empty()
+    /// Whether `session` saved at least one swept analysis (`ac`, `dc`, `tran`
+    /// or `noise` with at least two variables and two points), checked from
+    /// `.raw` headers without cloning or decoding sample vectors.
+    fn has_swept_analysis(&mut self, session: &PreparedSession) -> bool {
+        if session.commands.len() != session.plot_prefixes.len() || session.commands.is_empty() {
+            return false;
+        }
+        if session.plot_prefixes.iter().all(|p| !p.is_empty())
             && !session.plot_prefixes.iter().any(|p| {
                 let lower = p.to_ascii_lowercase();
                 lower.starts_with("ac analysis")
@@ -649,34 +649,89 @@ fn call_has_curves(
                     || lower.starts_with("noise spectral density")
             })
         {
-            continue;
+            return false;
         }
-        let Ok(simulation) = reader
-            .result(session)
-            .and_then(|result| simulation_result(session, &result))
-        else {
-            continue;
+        let member = self.members.get(&session.digest).cloned();
+        let digest = member
+            .as_ref()
+            .map_or(session.digest.as_str(), |(whole, _, _)| whole.as_str());
+        let Ok(result) = self.file_ref(digest) else {
+            return false;
         };
-        for analysis in &simulation.analyses {
-            let Ok(plots) = raw_plot::read(&analysis.raw) else {
-                continue;
+        if member.is_none() && result.request_digest != session.digest {
+            return false;
+        }
+        let mut raws: Vec<(&str, &[u8])> = Vec::with_capacity(session.commands.len());
+        for (index, command) in session.commands.iter().enumerate() {
+            let name = format!("{}_{index}.raw", session.seed);
+            let wave = match &member {
+                Some((_, position, shared)) => {
+                    let prefixed = format!("m{position}_{name}");
+                    result.waveforms.iter().rev().find(|w| {
+                        w.name == prefixed || (w.name == name && shared.contains(&w.name))
+                    })
+                }
+                None => result.waveforms.iter().rev().find(|w| w.name == name),
             };
-            if plots.iter().any(|plot| {
-                kind_of(&plot.name, &analysis.command).is_some()
-                    && plot.variables.len() >= 2
-                    && plot.points >= 2
-            }) {
+            let Some(wave) = wave else {
+                return false;
+            };
+            raws.push((command.as_str(), wave.raw.as_slice()));
+        }
+        for (command, raw) in raws {
+            if let Ok(headers) = raw_plot::headers(raw)
+                && headers.iter().any(|h| {
+                    h.variables >= 2 && h.points >= 2 && kind_of(&h.name, command).is_some()
+                })
+            {
                 return true;
             }
         }
+        false
     }
-    false
+}
+
+/// Whether `call` saved at least one swept curve that [`call_curves`] would
+/// have kept, checked from `.raw` plot headers without decoding sample
+/// vectors. Used both for figure-covered omitted calls (`cv.om`) and when
+/// [`read_with_omitted`] trims non-favoured calls past `budget` (`cv.dr`) so
+/// failed simulations or operating-point-only calls are never recorded as
+/// omitted or dropped for size.
+fn call_has_curves(
+    call: &Call,
+    invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
+    reader: &mut Reader,
+) -> bool {
+    let Some(invocation) = invocations.get(call.id().as_str()) else {
+        return false;
+    };
+    invocation
+        .sessions
+        .iter()
+        .filter(|s| !s.mismatch_models)
+        .any(|session| reader.has_swept_analysis(session))
 }
 
 /// The curves of `calls` of `pool`, those of `first` first; the rest while
 /// their bytes stay at or below `budget`, else none of them, which `note`
 /// says and `dropped` records per call.
 pub fn read(pool: &Pool, calls: &[Call], first: &BTreeSet<Call>, budget: usize) -> proto::Curves {
+    read_with_omitted(pool, calls, first, &BTreeSet::new(), 0, budget)
+}
+
+/// Like [`read`], skipping saved-vector decoding for calls in `omitted` (whose
+/// type drew a non-panel-less figure without `--saved-curves`) so they cost
+/// the budget only their omission record in `cv.om`, and charging against
+/// `budget` starting from `used` (figures, operating points, and favoured
+/// member samples already committed to the check).
+pub(crate) fn read_with_omitted(
+    pool: &Pool,
+    calls: &[Call],
+    first: &BTreeSet<Call>,
+    omitted: &BTreeSet<(String, u32, String)>,
+    used: usize,
+    budget: usize,
+) -> proto::Curves {
     let mut found = proto::Curves::default();
     let plan = match Preparation::decode_from_slice(&pool.plan) {
         Ok(plan) => plan,
@@ -692,24 +747,52 @@ pub fn read(pool: &Pool, calls: &[Call], first: &BTreeSet<Call>, budget: usize) 
             .collect();
     let mut reader = Reader::new(&plan, &pool.results);
     let mut axes = Axes::default();
+    let mut om_bytes = OmittedBytes::default();
     let (kept, rest): (Vec<&Call>, Vec<&Call>) = calls.iter().partition(|c| first.contains(*c));
     let mut out: Vec<proto::CallCurves> = Vec::new();
+    let is_omitted = |call: &Call| {
+        !omitted.is_empty()
+            && omitted.contains(&(call.test.clone(), call.condition, call.measure.clone()))
+    };
     for call in ordered(kept, &invocations, &plan) {
-        out.push(call_curves(call, &invocations, &mut reader, &mut axes));
+        let curves = if is_omitted(call) {
+            call_omitted(call, &invocations, &mut reader)
+        } else {
+            call_curves(call, &invocations, &mut reader, &mut axes)
+        };
+        if curves.omitted_analyses {
+            om_bytes.add(&curves.test, &curves.measure, curves.condition);
+        }
+        out.push(curves);
     }
     let before_rest = (out.len(), axes.values.len(), axes.bytes);
     let mut total = size(&out);
-    let mut over = false;
     let rest_ordered = ordered(rest, &invocations, &plan);
     let mut read_rest = 0usize;
-    for call in &rest_ordered {
-        let curves = call_curves(call, &invocations, &mut reader, &mut axes);
-        read_rest += 1;
-        total += size(std::slice::from_ref(&curves));
-        out.push(curves);
-        if total.saturating_add(axes.bytes) > budget {
-            over = true;
-            break;
+    let total_used = |total: usize, axes_bytes: usize, om: usize| {
+        used.saturating_add(total)
+            .saturating_add(axes_bytes)
+            .saturating_add(om)
+    };
+    let mut over =
+        !rest_ordered.is_empty() && total_used(total, axes.bytes, om_bytes.bytes) > budget;
+    if !over {
+        for call in &rest_ordered {
+            let curves = if is_omitted(call) {
+                call_omitted(call, &invocations, &mut reader)
+            } else {
+                call_curves(call, &invocations, &mut reader, &mut axes)
+            };
+            read_rest += 1;
+            if curves.omitted_analyses {
+                om_bytes.add(&curves.test, &curves.measure, curves.condition);
+            }
+            total += size(std::slice::from_ref(&curves));
+            out.push(curves);
+            if total_used(total, axes.bytes, om_bytes.bytes) > budget {
+                over = true;
+                break;
+            }
         }
     }
     if over {
@@ -720,7 +803,7 @@ pub fn read(pool: &Pool, calls: &[Call], first: &BTreeSet<Call>, budget: usize) 
             }
         }
         for call in &rest_ordered[read_rest..] {
-            if call_has_curves(call, &invocations, &mut reader) {
+            if !is_omitted(call) && call_has_curves(call, &invocations, &mut reader) {
                 dropped.insert((call.test.clone(), call.condition, call.measure.clone()));
             }
         }
@@ -775,23 +858,124 @@ fn reader_key(plan: &Preparation, digest: &str) -> String {
         .map_or_else(|| digest.to_string(), |s| s.digest.clone())
 }
 
-/// The bytes that `calls`' series hold.
-fn size(calls: &[proto::CallCurves]) -> usize {
-    calls
-        .iter()
-        .flat_map(|c| &c.analyses)
-        .flat_map(|a| &a.series)
-        .map(|s| match &s.values {
-            Some(proto::series::Values::F32(bytes)) => bytes.len(),
-            Some(proto::series::Values::Q16(q)) => q.values.len() + 16,
-            _ => 8,
-        })
-        .sum()
+/// Length in ASCII bytes of base64 encoding `n` raw bytes.
+fn base64_len(n: usize) -> usize {
+    n.div_ceil(3) * 4
 }
 
-/// The bytes that `curves` holds, its series and shared axes.
+/// Length in UTF-8 bytes of `results_html::num(value)` (`null` or decimal float).
+fn num_len(value: f64) -> usize {
+    if value.is_finite() {
+        format!("{value}").len()
+    } else {
+        4
+    }
+}
+
+/// Length in ASCII digits of a non-negative integer in JSON.
+fn u32_len(mut n: u32) -> usize {
+    let mut digits = 1;
+    while n >= 10 {
+        n /= 10;
+        digits += 1;
+    }
+    digits
+}
+
+/// Embedded JSON/base64 bytes of one call's `cv.calls` entry as
+/// `results_html::curves_json` writes it (0 for omitted or empty error-free
+/// calls; omitted calls are accounted for separately by `OmittedBytes`).
+fn call_embedded_size(call: &proto::CallCurves) -> usize {
+    if call.omitted_analyses || (call.analyses.is_empty() && call.error.is_empty()) {
+        return 0;
+    }
+    // ,"<test>/<condition>/<measure>":{"e":<js(error)>,"a":[...]}
+    let mut bytes = crate::html::json_string(&format!(
+        "{}/{}/{}",
+        call.test, call.condition, call.measure
+    ))
+    .len()
+        + crate::html::json_string(&call.error).len()
+        + 15;
+    for analysis in &call.analyses {
+        // {"k":...,"t":...,"xn":...,"xu":...,"x":...,"s":[...]},
+        bytes += crate::html::json_string(&analysis.kind).len()
+            + crate::html::json_string(&analysis.title).len()
+            + crate::html::json_string(&analysis.x_name).len()
+            + crate::html::json_string(&crate::display::unit(&analysis.x_unit)).len()
+            + u32_len(analysis.axis)
+            + 36;
+        for series in &analysis.series {
+            // [<vector>,<unit>,<part>,<values>],
+            let values = match &series.values {
+                Some(proto::series::Values::F32(raw)) => 6 + base64_len(raw.len()),
+                Some(proto::series::Values::Q16(q)) => {
+                    8 + num_len(q.low) + num_len(q.high) + base64_len(q.values.len())
+                }
+                Some(proto::series::Values::Constant(c)) => 4 + num_len(*c),
+                None => 8,
+            };
+            bytes += crate::html::json_string(&series.vector).len()
+                + crate::html::json_string(&crate::display::unit(&series.unit)).len()
+                + crate::html::json_string(&series.part).len()
+                + 6
+                + values;
+        }
+    }
+    bytes
+}
+
+/// The embedded JSON/base64 bytes that `calls`' non-omitted entries add to `cv.calls`.
+fn size(calls: &[proto::CallCurves]) -> usize {
+    calls.iter().map(call_embedded_size).sum()
+}
+
+/// JSON bytes that `"om":{"<test>/<measure>":[<cond>,...]}` adds for calls
+/// whose saved vectors are omitted in favour of their type's figure.
+#[derive(Default)]
+struct OmittedBytes {
+    groups: BTreeSet<(String, String)>,
+    bytes: usize,
+}
+
+impl OmittedBytes {
+    fn add(&mut self, test: &str, measure: &str, condition: u32) {
+        if self.bytes == 0 {
+            self.bytes = 7; // ,"om":{}
+        }
+        if self.groups.insert((test.to_string(), measure.to_string())) {
+            // "<test>/<measure>":[],
+            self.bytes += test.len() + measure.len() + 7;
+        }
+        self.bytes += condition.to_string().len() + 1;
+    }
+}
+
+/// The embedded JSON/base64 bytes that `curves` holds: its non-omitted calls,
+/// shared base64 axes, and omission record.
 pub(crate) fn bytes(curves: &proto::Curves) -> usize {
-    size(&curves.calls) + curves.axes.iter().map(Vec::len).sum::<usize>()
+    let mut om = OmittedBytes::default();
+    for call in &curves.calls {
+        if call.omitted_analyses {
+            om.add(&call.test, &call.measure, call.condition);
+        }
+    }
+    let axes_bytes: usize = curves.axes.iter().map(|a| base64_len(a.len()) + 3).sum();
+    size(&curves.calls) + axes_bytes + om.bytes
+}
+
+fn call_omitted(
+    call: &Call,
+    invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
+    reader: &mut Reader,
+) -> proto::CallCurves {
+    proto::CallCurves {
+        test: call.test.clone(),
+        condition: call.condition,
+        measure: call.measure.clone(),
+        omitted_analyses: call_has_curves(call, invocations, reader),
+        ..Default::default()
+    }
 }
 
 /// The abscissae that the analyses share, each once.
@@ -809,7 +993,8 @@ impl Axes {
             return found;
         }
         let at = u32::try_from(self.values.len()).unwrap_or(u32::MAX);
-        self.bytes += bytes.len();
+        // "<base64>",
+        self.bytes += base64_len(bytes.len()) + 3;
         self.index.insert(bytes.clone(), at);
         self.values.push(bytes);
         at

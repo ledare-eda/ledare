@@ -3872,202 +3872,260 @@ _Rejected:_ a larger size limit (still drops curves silently as the script or a
 block grows); a limit that does not count the script (still a silent cutoff
 between blocks); always carrying both (inflates every default page with raw
 vectors rarely needed beside the type's figure). A check's saved curves and its
-types' figures keep every condition's so long as the check's data (figures,
-favoured per-member samples, operating points, and curves) stays at or below 2
-MB (`curves::BUDGET`), keeping default pages to a few megabytes instead of tens
-or hundreds on long-transient blocks (the Miller OTA's 45 conditions keep all
-theirs, about 1.8 MB a check, its page 1.75 MB); `--all-curves` (and a spec view
-target's `all_curves` output group) lifts that threshold so every condition
-keeps its curves, figures, operating points, and per-member samples when a
-reader asks for them, independently of `--saved-curves`. Once a check's data
-passes 2 MB, as on the double-tail comparator's and current DAC's checks, it
-trims non-favoured conditions and keeps curves and figures only for each line's
-favoured conditions (whatever their combined size — 2 MB is the trimming
-threshold, not a hard cap, so a check's favoured conditions alone can pass 2
-MB): its worst before and after layout, the nominal one, the worst measured cell
-of every grid slice (matching the condition grid's `◂` mark, by the report's
-order), and of every value of every varied axis (corner, passive corner,
-temperature, supply, and swept parameters) its worst by the report's order, so
-that every grid slice's worst and each corner, temperature, supply, and swept
-parameter value is seen at its worst. Rust (`curves::grid_layout`) decides each
-test's grid and switch axes once and embeds `g: [rows, cols]` in the page JSON
-for the condition grid (`js/conditions.mjs`) and the Across tab
-(`js/tab_across.mjs`), so the trimming rule and the view cannot disagree (and
-the reader cannot transpose the grid's axes). Rust also embeds the exact
-per-call list of calls trimmed for size (`Curves.dropped` / `cv.dr`, keyed by
-`"<test>/<measure>": [condition, ...]`, mirroring `cv.om`), excluding failed
-simulations and error-only figure entries; every budget-dropped claim on the
-page (figure notice, saved-vectors notice, switch presence, and cell tooltip in
-grid and list modes) rests solely on `cv.dr` (for a multi-measure line, a
-condition counts as trimmed when at least one of its curve measures is in
-`cv.dr` and none has saved curves or a drawn figure to show there, and when
-another measure failed the notice still shows the failure rather than only "left
-out"), so a failed call shows the cell's own error and a call missing for
-another reason keeps the unbudgeted wording. A condition without curves is still
-chosen, and conditions without curves are dimmed (`.nk`) in both grid cells and
-list rows: above its fallback figure (and in the Saved vectors view), the Curve
-tab states that the condition's curves were left out because the check's data
-passes the threshold (`cv.bg` from `curves::BUDGET`), names which condition's
-figure supplies the fallback axes and reference lines, and places the full
-kept-conditions rule (`cv.note`), a sentence that the page can be built with
-every condition's curves (with no command, flag, or label), and the dimming hint
-("In the grid" or "In the list" to match the condition view) behind a "more"
-disclosure; kept saved-vectors curves do not repeat the budget `cv.note` under
-"how this is read" (keeping only non-budget notes such as a pool decode error);
-the check's "What the results rest on" panel carries the reason and full rule,
-and each dropped condition's cell tooltip states the short threshold reason,
-while the fallback figure draws the kept conditions faint and still draws the
-chosen condition's limit wherever its dropped figure's shared place
-(`dropped_figure_places` / `fg.dp`) matches the fallback panel's axis by label,
-unit and scale (converted where only a prefix differs). A figure's caption is
-its type's sentence; which curves are drawn how is a row of swatches under it,
-and what an operating point is stands once, behind "About these values". A
-family of more than four faint curves is drawn in a group whose opacity caps
-what they add up to where they overlap, each curve fainter as they grow many, as
-the Miller OTA's 44 others at .32 each stacked to the ink's full strength. A
-statistic's histogram stays in the unit of the statistic's samples (converting
-only by a positive linear scale to the line's unit, never through a logarithm,
-which would falsify the mean and make sigma infinite), and draws the report's
-estimate, bound and limit only where the line's value maps onto the samples'
-axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are, of
-`abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` (resolving
-spec formulas in and around the statistic, including literal, value and keyed
-formulas) either side of the samples' mean, each limit that the line has, lower
-and upper, converting marks back from a level or difference unit where that is
-exact; of any other form or unconvertible unit, the raw distribution and the
-figures beside it, with a sentence of why no line is drawn; and its "how this is
-read" states the form's mapping. A member's line of `each(...)` across a
-collection samples its own key's element, by the runner's crossing of the
-collection (`member_path`), and a line of `every(...)` over a statistic samples
-at each condition the element that the report judged (`Measurement.every.key`,
-`key_path`), naming that member on the Samples tab, or shows no samples where
-the report gives no key. When the report also holds `Measurement.every.members`,
-the Samples tab shows a spread figure above the histogram whenever the cell is
-not merged (even when reading the judged member's samples fails, in which case
-the failure appears where the histogram would be while readable members stay
-inspectable): every finite member's bound and estimate as discrete point series
-(never joined), the line's limit with its forbidden side, the judged member
-marked (ringed when finite, else a vertical line), whole-number keys at their
-numbers spanning every member and named keys at equal steps with their names as
-tick labels (with an empty map key displayed as `[]` while keeping `""` for
-selection). Non-finite members are noted under the spread, reflected in the
-heading count when omitted from plotting, and stay selectable on the axis and in
-the table to inspect their report figures and samples. Clicking a member on the
-spread or choosing one in the keyboard-accessible native `<select>` in the
-figures table's `member` row (with the judged member marked `(judged)`) switches
-the histogram, its marks, its sentence and the figures table to that member,
-marking the chosen member with a vertical line (and an accent ring where it has
-a finite value) distinct from the judged mark, with a click on the judged
-member, choosing it in the select, or a reset button returning to it; the chosen
-member lives in the Alpine component's per-line detail state, not in the URL
-hash, like `tab`, `vec` and `dev`. Per-member bounds, estimates and non-judged
-samples are packed in page JSON as little-endian float64 base64 (or constant
-runs `["c", value, count]`), and the judged member's histogram marks use its
-packed float64 values too (with the cell's values as fallback where a report has
-no members) so every figure and histogram mark matches the report without losing
-digits on small spreads over a DC offset; plain `every(...)` lines omit them
-because their Curve tab already shows their spread; non-judged member samples
-share `curves::BUDGET` (2 MB a check), keeping the judged member's samples at
-every condition and all members' on each line's favoured conditions past the
-budget, with the tab saying so where a member's samples were dropped. Report
-marks are never removed from the histogram; one centered bar at the mean is
-drawn only when all samples are equal (noted as equal) or cannot be binned
-visibly on the axis that the marks and limit give (noted as all samples lying
-within their span of the mean). Where a cell merges several runner conditions
-that the report records alike (`Condition.indices` holds more than one), the
-Samples tab shows only a plain sentence of why; where the view cannot evaluate a
-member's samples expression, it shows no histogram or sample statistics (keeping
-the spread and report figures where `every.members` is present), never another
-condition's samples or a runner error that reads as a fault of the spec. A limit
-is converted against the axis of each panel and side that its own call's figure
-places its field on, and drawn in each; another call's figure is overlaid only
-where it has the same panels with the same axes in the same roles, each axis by
-its label, unit and scale, converted where only a prefix differs, the rest left
-out, which the figure says; both domains take everything drawn: the chosen
-curve, the faint ones, the other stage's dashed, the overlaid, and every finite
-limit, reference line and marker. A figure's continuous curve is thinned to at
-most 120 points (`figures.rs`); when its panel states an opening range (`open_x`
-and/or `open_y`) narrower than the curve on the panel's drawn scales, a second
-pass of the same refinement (`refine_along`) adds up to 120 points, largest
-errors first, comparing the kept line with the real curve in both directions
-over the opening window (the real curve's visible parts against the shortcut,
-and the shortcut's visible parts against the real curve), scaled to the opening
-window's own spans (refining down to 0.2 % when only `open_y` narrows, keeping
-an already-qualifying shared stride untouched, and adding arc-length detail when
+types' figures keep every condition's so long as what the page embeds for the
+check (figures, favoured per-member samples, operating points, and embedded
+saved curves plus the small `cv.om` omission record) stays at or below 2 MB
+(`curves::BUDGET`), keeping default pages to a few megabytes instead of tens or
+hundreds on long-transient blocks (the Miller OTA's 45 conditions keep all
+theirs, about 1.8 MB a check, its page 1.75 MB). Calls whose saved vectors the
+page omits (those with a non-panel-less figure when `--saved-curves` is not
+given) cost the budget only what the page embeds for them — their figure, their
+share of the operating points, and their `cv.om` omission record — and check
+only the `.raw` plot headers without decoding or thinning dropped vectors; with
+`--saved-curves`, saved vectors are embedded and charged against
+`curves::BUDGET` at their embedded JSON/base64 byte size (base64-encoded series
+and axes plus their call, analysis, and series JSON metadata, matching
+`results_html`). `--all-curves` (and a spec view target's `all_curves` output
+group) lifts that threshold so every condition keeps its curves, figures,
+operating points, and per-member samples when a reader asks for them,
+independently of `--saved-curves` (with or without `--saved-curves`, nothing is
+trimmed). Once a check's embedded data passes 2 MB, it trims non-favoured
+conditions and keeps curves and figures only for each line's favoured conditions
+(whatever their combined size — 2 MB is the trimming threshold, not a hard cap,
+so a check's favoured conditions alone can pass 2 MB): its worst before and
+after layout, the nominal one, the worst measured cell of every grid slice
+(matching the condition grid's `◂` mark, by the report's order), and of every
+value of every varied axis (corner, passive corner, temperature, supply, and
+swept parameters) its worst by the report's order, so that every grid slice's
+worst and each corner, temperature, supply, and swept parameter value is seen at
+its worst. Rust (`curves::grid_layout`) decides each test's grid and switch axes
+once and embeds `g: [rows, cols]` in the page JSON for the condition grid
+(`js/conditions.mjs`) and the Across tab (`js/tab_across.mjs`), so the trimming
+rule and the view cannot disagree (and the reader cannot transpose the grid's
+axes). Rust also embeds the exact per-call list of calls trimmed for size
+(`Curves.dropped` / `cv.dr`, keyed by `"<test>/<measure>": [condition, ...]`,
+mirroring `cv.om`), excluding calls whose saved vectors were merely omitted in
+favour of a kept figure, failed simulations, and error-only figure entries;
+every budget-dropped claim on the page (figure notice, saved-vectors notice,
+switch presence, and cell tooltip in grid and list modes) rests solely on
+`cv.dr` (for a multi-measure line, a condition counts as trimmed when at least
+one of its curve measures is in `cv.dr` and none has saved curves or a drawn
+figure to show there, and when another measure failed the notice still shows the
+failure rather than only "left out"), so a failed call shows the cell's own
+error and a call missing for another reason keeps the unbudgeted wording. A
+condition without curves is still chosen, and conditions without curves are
+dimmed (`.nk`) in both grid cells and list rows: above its fallback figure (and
+in the Saved vectors view), the Curve tab states that the condition's curves
+were left out because the check's data passes the threshold (`cv.bg` from
+`curves::BUDGET`), names which condition's figure supplies the fallback axes and
+reference lines, and places the full kept-conditions rule (`cv.note`), a
+sentence that the page can be built with every condition's curves (with no
+command, flag, or label), and the dimming hint ("In the grid" or "In the list"
+to match the condition view) behind a "more" disclosure; kept saved-vectors
+curves do not repeat the budget `cv.note` under "how this is read" (keeping only
+non-budget notes such as a pool decode error); the check's "What the results
+rest on" panel carries the reason and full rule, and each dropped condition's
+cell tooltip states the short threshold reason, while the fallback figure draws
+the kept conditions faint and still draws the chosen condition's limit wherever
+its dropped figure's shared place (`dropped_figure_places` / `fg.dp`) matches
+the fallback panel's axis by label, unit and scale (converted where only a
+prefix differs). A figure's caption is its type's sentence; which curves are
+drawn how is a row of swatches under it, and what an operating point is stands
+once, behind "About these values". A family of more than four faint curves is
+drawn in a group whose opacity caps what they add up to where they overlap, each
+curve fainter as they grow many, as the Miller OTA's 44 others at .32 each
+stacked to the ink's full strength. A statistic's histogram stays in the unit of
+the statistic's samples (converting only by a positive linear scale to the
+line's unit, never through a logarithm, which would falsify the mean and make
+sigma infinite), and draws the report's estimate, bound and limit only where the
+line's value maps onto the samples' axis (results.rs, `sample_axis`): of a bare
+`mean(x)` where they are, of `abs(mean(x))` either side of 0, of `sigma(x)` and
+`k * sigma(x)` (resolving spec formulas in and around the statistic, including
+literal, value and keyed formulas) either side of the samples' mean, each limit
+that the line has, lower and upper, converting marks back from a level or
+difference unit where that is exact; of any other form or unconvertible unit,
+the raw distribution and the figures beside it, with a sentence of why no line
+is drawn; and its "how this is read" states the form's mapping. A member's line
+of `each(...)` across a collection samples its own key's element, by the
+runner's crossing of the collection (`member_path`), and a line of `every(...)`
+over a statistic samples at each condition the element that the report judged
+(`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
+shows no samples where the report gives no key. When the report also holds
+`Measurement.every.members`, the Samples tab shows a spread figure above the
+histogram whenever the cell is not merged (even when reading the judged member's
+samples fails, in which case the failure appears where the histogram would be
+while readable members stay inspectable): every finite member's bound and
+estimate as discrete point series (never joined), the line's limit with its
+forbidden side, the judged member marked (ringed when finite, else a vertical
+line), whole-number keys at their numbers spanning every member and named keys
+at equal steps with their names as tick labels (with an empty map key displayed
+as `[]` while keeping `""` for selection). Non-finite members are noted under
+the spread, reflected in the heading count when omitted from plotting, and stay
+selectable on the axis and in the table to inspect their report figures and
+samples. Clicking a member on the spread or choosing one in the
+keyboard-accessible native `<select>` in the figures table's `member` row (with
+the judged member marked `(judged)`) switches the histogram, its marks, its
+sentence and the figures table to that member, marking the chosen member with a
+vertical line (and an accent ring where it has a finite value) distinct from the
+judged mark, with a click on the judged member, choosing it in the select, or a
+reset button returning to it; the chosen member lives in the Alpine component's
+per-line detail state, not in the URL hash, like `tab`, `vec` and `dev`.
+Per-member bounds, estimates and non-judged samples are packed in page JSON as
+little-endian float64 base64 (or constant runs `["c", value, count]`), and the
+judged member's histogram marks use its packed float64 values too (with the
+cell's values as fallback where a report has no members) so every figure and
+histogram mark matches the report without losing digits on small spreads over a
+DC offset; plain `every(...)` lines omit them because their Curve tab already
+shows their spread; non-judged member samples share `curves::BUDGET` (2 MB a
+check), keeping the judged member's samples at every condition and all members'
+on each line's favoured conditions past the budget, with the tab saying so where
+a member's samples were dropped. Report marks are never removed from the
+histogram; one centered bar at the mean is drawn only when all samples are equal
+(noted as equal) or cannot be binned visibly on the axis that the marks and
+limit give (noted as all samples lying within their span of the mean). Where a
+cell merges several runner conditions that the report records alike
+(`Condition.indices` holds more than one), the Samples tab shows only a plain
+sentence of why; where the view cannot evaluate a member's samples expression,
+it shows no histogram or sample statistics (keeping the spread and report
+figures where `every.members` is present), never another condition's samples or
+a runner error that reads as a fault of the spec. A limit is converted against
+the axis of each panel and side that its own call's figure places its field on,
+and drawn in each; another call's figure is overlaid only where it has the same
+panels with the same axes in the same roles, each axis by its label, unit and
+scale, converted where only a prefix differs, the rest left out, which the
+figure says; both domains take everything drawn: the chosen curve, the faint
+ones, the other stage's dashed, the overlaid, and every finite limit, reference
+line and marker. A figure's continuous curve is thinned to at most 120 points
+(`figures.rs`); when its panel states an opening range (`open_x` and/or
+`open_y`) narrower than the curve on the panel's drawn scales, a second pass of
+the same refinement (`refine_along`) adds up to 120 points, largest errors
+first, comparing the kept line with the real curve in both directions over the
+opening window (the real curve's visible parts against the shortcut, and the
+shortcut's visible parts against the real curve), scaled to the opening window's
+own spans (refining down to 0.2 % when only `open_y` narrows, keeping an
+already-qualifying shared stride untouched, and adding arc-length detail when
 `open_x` narrows) while whole-range, gap, and marker-pin precision stay intact.
 Inside an opening range the drawn curve is within 1 % of the opening's span of
 the real one, or within the encoding's step (one part in 65534 of the curve's
-whole range in y, float32 in x) where that is larger, and only while the
-120-point refinement allowance lasts; at the 1024-times opening zoom limit the
-float32 step stays a small part of any opened panel in x, and on an opening of
-1/50 of the y swing the uint16 step is about 0.08 % of the opening's span. Any
-value that its axis cannot draw (non-finite, or non-positive on a logarithmic x
-or y axis) is a gap for thinning, the stride test, pins, and encoding. An evenly
-spaced sweep with no gaps on the panel's scales keeps its shared stride across
-conditions whenever every dropped point stands within 1 % of the curve's
-drawable y span of the straight line between its two kept neighbours (measured
-on the panel's drawn scales: in log x on a logarithmic x axis and log y on a
-logarithmic y axis), and carries the curve's marker-pinned samples
-(`marker_pins`) — including any that the stride kept — as extra
-`(uint16 slot, float64 x, float64 y)` records beside the curve (18 bytes each,
-packed base64 in a trailing single-element array), where even `slot = 2 * k`
-replaces grid point `k` and odd `slot = 2 * k + 1` inserts between grid points
-`k` and `k + 1` in sweep order. Placing extras by grid position avoids comparing
-abscissae against the float32 grid, so it works alike on ascending, descending,
-and sub-float32-step sweeps and cannot drop or reorder grid samples. Thus the
-two samples either side of a marker (or the sample at it) are drawn at full
-precision whatever the curve's quantization, while the rest of the curve keeps
-its quantized grid as before (including the shared grid's float32 abscissa limit
-on sweeps finer than float32). Adding extras leaves a curve's grid and the
-shared abscissa table unchanged, a curve with no matching markers in range omits
-the trailing array, and the extras exceed the 120-point budget by at most two
-points per marker in range (a handful of points against the shared grids); on
-logarithmic axes, thinning itself changed — non-positive values are gaps and a
-log-y stride checks error in log y — which can change a curve's kept points and
-abscissa table where those apply. A keyed curve (naming `collection` and `key`)
-pins only markers of its own collection and member (matched via
-`path_crosses_collection` and equal `key`) plus markers that name no member, on
-both the stride and `along`; an unkeyed curve pins every marker of the panel.
-Because a marker is exact and the page zooms up to 64 times, a 1 % stride chord
-can sit many pixels off its marker (on the mirror bank, gf180mcuD before layout,
-`output_range/compliance_outa` at condition 18 marked (0.18638 V, 0.975 A/A)
-while the thinned curve read 0.97235 A/A, 20 pixels off at full zoom). Else
-`along` keeps both ends, the curve's samples either side of each matching
-marker's x (or the sample at it), a non-finite sample in each gap between finite
-runs where they all fit the 120 points after the pins, else a separating
-non-finite sample wherever two adjacent kept points would join across missing
-data, so thinning bridges no missing interval, the extremes of equal stretches
-along the curve's length, and whichever dropped points stand farthest from the
-kept polyline so narrow peaks and sharp corners survive; a gap is kept before a
-pin, so a pin that does not fit the 120 points with the gap samples beside it is
-dropped. A point that had no drawable value stays a gap through thinning, the
-encoding (uint16's 65535) and the drawing. _Rejected:_ the report's figures on
-the axis of any statistic (a 3 mV limit of `mean(x) - q("5 mV")` belongs at 8 mV
-of x); one axis unit of a field for every call (a 10 ns limit drawn as 1e-8 on
-an axis in ns); a limit by its field alone (a field placed on two panels took
-the first one's unit); axes compared by unit alone (two panels of one unit with
-their axes swapped overlaid); a domain of the chosen curves alone (a failing
-threshold, or the other stage's wider curve, past the frame); an even stride for
-every even sweep (the buffer's gain peak of 104.8 V/V was drawn at 35 V/V); an
-extreme-only fallback test for the even stride (a monotone step two samples wide
-kept the stride and put the buffer's threshold marker at 1.815 V over a curve
-drawn at 1.096 V); the shared stride without marker pins (staying within 1 % of
-the span still left the mirror bank's compliance marker 20 pixels off the curve
-at 64x zoom); falling back to `along` with each curve's own abscissae whenever a
-marker is in range (the Miller OTA's 900 Bode curves share a few grids, and
-separate abscissae would add hundreds of kB against the page budget); float32
-extra abscissae (degrades alignment on high-offset sweeps and cannot preserve an
-exact curve endpoint at a marker); placing extras by comparing abscissae against
-the float32 grid (discards distinct samples that round to the same float32
-abscissa and misorders sweeps finer than float32); omitting kept stride
-neighbours from extras (leaves a marker between a double extra and a linearly
-quantized stride point far off a multi-decade logarithmic y curve); a gap
-encoded as the minimum (a false dip); a separate tab for an `every(...)`
-statistic's spread (splits clicking a member from seeing its histogram and
-figures); float32 or quantized uint16 for per-member samples (loses precision on
-small spreads over a DC offset and drifts from the report's estimate); encoding
-arbitrary member keys in the URL hash (complicates `#test/line@condition` and
-mirrors no other per-tab choice).
+whole range in y, and one part in 65534 of the curve's whole x range — or of the
+opening x range inside a narrower `open_x` via the split grid — in x) where that
+is larger, and only while the 120-point refinement allowance lasts; at the
+1024-times opening zoom limit the split uint16 grid keeps the x step at 1/65534
+of the opening span (~0.06 px even at 4000 px width), at 64-times manual zoom
+the whole-range uint16 step is 1/1024 of the visible width, and on an opening of
+1/50 of the y swing the uint16 step is about 0.08 % of the opening's span. Each
+continuous curve's abscissa array in `fg.ax` is quantized to uint16 (`0..65534`,
+`65535` a gap) on its axis's drawn scale (`["q", lo, hi, b64]` linear,
+`["ql", log_lo, log_hi, b64]` in `log10`, `["c", val, count]` when constant or
+all gaps), splitting onto a separate uint16 grid inside a narrower `open_x`
+(`["qs"|"qsl", lo, hi, olo, ohi, start, count, b64]`) with boundary monotonicity
+guards whenever the inside samples form one contiguous run (falling back to
+exact float32 for multi-crossing non-monotonic curves); endpoints are normalised
+within `1e-11` of span so float64 subtraction noise does not defeat
+deduplication, while discrete point series (`CurveKind.POINTS`) are unthinned
+and stay exact float32 bare strings. Within one call, continuous monotonic
+gap-free curves longer than 120 points that share
+`(log_x, open_x, normalised x span, direction)` — other than groups where every
+curve already qualifies for an even shared stride — are thinned jointly by
+greedy minimax worst deviation on their shared raw x (or union x when adaptive
+timesteps differ across cycles, capping `m * union_len` at 262,144 cells before
+allocating the interpolated matrix so pathological adaptive groups fall back to
+same-raw-x subgroups and then individual grids), refining past 120 points (up to
+`2m/(m+1)` times 120 points per pass, whole and `open_x`) where needed to hold
+every curve within 0.1 % of its whole and opening spans (or its own decoded
+individual thinning error where larger) and 0.05 % peak clipping, judged on the
+decoded polyline after x and y quantisation (both own grids — falling back to
+float32 abscissae or `"f"` ordinates when quantisation itself exceeds the guard
+— and shared groups, falling back to same-raw-x subgroups or individual grids
+whenever tolerance or encoded byte payoff over individual grids is not met);
+every marker-pinned sample (including common markers, on both own-grid and
+shared curves) whose decoded curve diverges past `8e-6` of its effective drawn y
+span (~0.20 px vertically on a 400 px panel at 64x zoom, just above half a
+uint16 step) carries exact float64 `extras` placed by grid slot so every marker
+sits on its curve at maximum zoom. Each curve's quantized y quantizes on the
+panel's drawn scale (linear `"q"`/`"qd"`, or `log10` `"ql"`/`"qdl"` on a
+logarithmic y axis so multi-decade curves keep full resolution and positive
+samples never decode to zero), choosing whichever of raw uint16 or signed
+zigzag-delta unsigned LEB128 (gap sentinel `131069`) is shorter after base64,
+cleaning bounds strictly outward (within `1e-9` of span for y and `1e-11` for x,
+never crossing a sample or making a log bound non-positive), and repeated curve
+metadata (`fg.cm`), marker specs (`fg.ms`), and panel reference lists (`fg.rf`)
+are deduplicated once per check (empty `m` and `r` omitted). Any value that its
+axis cannot draw (non-finite, or non-positive on a logarithmic x or y axis) is a
+gap for thinning, the stride test, pins, and encoding. An evenly spaced sweep
+with no gaps on the panel's scales keeps its shared stride across conditions
+whenever every dropped point stands within 1 % of the curve's drawable y span of
+the straight line between its two kept neighbours (measured on the panel's drawn
+scales: in log x on a logarithmic x axis and log y on a logarithmic y axis), and
+carries the curve's marker-pinned samples (`marker_pins`) — including any that
+the stride kept — as extra `(uint16 slot, float64 x, float64 y)` records beside
+the curve (18 bytes each, packed base64 in a trailing single-element array),
+where even `slot = 2 * k` replaces grid point `k` and odd `slot = 2 * k + 1`
+inserts between grid points `k` and `k + 1` in sweep order. Placing extras by
+grid position avoids comparing abscissae against the quantized grid, so it works
+alike on ascending, descending, and fine high-offset sweeps and cannot drop or
+reorder grid samples. Thus the two samples either side of a marker (or the
+sample at it) are drawn at full precision whatever the curve's quantization,
+while the rest of the curve keeps its quantized grid. Adding extras leaves a
+curve's grid and the shared abscissa table unchanged, a curve with no matching
+markers in range omits the trailing array, and the extras exceed the 120-point
+budget by at most two points per marker in range (a handful of points against
+the shared grids); on logarithmic axes, thinning itself changed — non-positive
+values are gaps and a log-y stride checks error in log y — which can change a
+curve's kept points and abscissa table where those apply. A keyed curve (naming
+`collection` and `key`) pins only markers of its own collection and member
+(matched via `path_crosses_collection` and equal `key`) plus markers that name
+no member, on both the stride and `along`; an unkeyed curve pins every marker of
+the panel. Because a marker is exact and the page zooms up to 64 times, a 1 %
+stride chord can sit many pixels off its marker (on the mirror bank, gf180mcuD
+before layout, `output_range/compliance_outa` at condition 18 marked (0.18638 V,
+0.975 A/A) while the thinned curve read 0.97235 A/A, 20 pixels off at full
+zoom). Else `along` keeps both ends, the curve's samples either side of each
+matching marker's x (or the sample at it), a non-finite sample in each gap
+between finite runs where they all fit the 120 points after the pins, else a
+separating non-finite sample wherever two adjacent kept points would join across
+missing data, so thinning bridges no missing interval, the extremes of equal
+stretches along the curve's length, and whichever dropped points stand farthest
+from the kept polyline so narrow peaks and sharp corners survive; a gap is kept
+before a pin, so a pin that does not fit the 120 points with the gap samples
+beside it is dropped. A point that had no drawable value stays a gap through
+thinning, the encoding (uint16's 65535) and the drawing. _Rejected:_ the
+report's figures on the axis of any statistic (a 3 mV limit of
+`mean(x) - q("5 mV")` belongs at 8 mV of x); one axis unit of a field for every
+call (a 10 ns limit drawn as 1e-8 on an axis in ns); a limit by its field alone
+(a field placed on two panels took the first one's unit); axes compared by unit
+alone (two panels of one unit with their axes swapped overlaid); a domain of the
+chosen curves alone (a failing threshold, or the other stage's wider curve, past
+the frame); an even stride for every even sweep (the buffer's gain peak of 104.8
+V/V was drawn at 35 V/V); an extreme-only fallback test for the even stride (a
+monotone step two samples wide kept the stride and put the buffer's threshold
+marker at 1.815 V over a curve drawn at 1.096 V); the shared stride without
+marker pins (staying within 1 % of the span still left the mirror bank's
+compliance marker 20 pixels off the curve at 64x zoom); falling back to `along`
+with each curve's own abscissae whenever a marker is in range (the Miller OTA's
+900 Bode curves share a few grids, and separate abscissae would add hundreds of
+kB against the page budget); float32 extra abscissae (degrades alignment on
+high-offset sweeps and cannot preserve an exact curve endpoint at a marker);
+placing extras by comparing abscissae against the float32 grid (discards
+distinct samples that round to the same float32 abscissa and misorders sweeps
+finer than float32); omitting kept stride neighbours from extras (leaves a
+marker between a double extra and a linearly quantized stride point far off a
+multi-decade logarithmic y curve); a gap encoded as the minimum (a false dip); a
+separate tab for an `every(...)` statistic's spread (splits clicking a member
+from seeing its histogram and figures); float32 or quantized uint16 for
+per-member samples (loses precision on small spreads over a DC offset and drifts
+from the report's estimate); encoding arbitrary member keys in the URL hash
+(complicates `#test/line@condition` and mirrors no other per-tab choice);
+snapping x to uint16 and re-interpolating y from the original curve (clips
+unmarked picosecond transients by up to 3.88 % of full panel on the current
+DAC's residual charge, 164.5 % of `open_y` on `|error|`'s zero trough, 1.96 % on
+buffer current, and 4.05 % on buck `lx`, and protecting clipped points with
+float64 extras inflates `buck_stage` past its float32 baseline); exact float64
+extras for every sample inside `open_x` (doubles `buck_stage`'s abscissa data vs
+the split uint16 grid); resampling curves onto a uniform abscissa grid (clips
+narrow peaks by 79 % on buffer gain and 99 % on the current DAC); delta-varint
+encoding of quantized x (saves under 1.5 % of figure data on five of six
+benchmark pages once curves share abscissae).
 
 **A line's operating point is its own measure's call's, joined to the block's
 schematic by the netlister's own names, and the page and the summary name the
