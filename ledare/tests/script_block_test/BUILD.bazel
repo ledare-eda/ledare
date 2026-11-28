@@ -5,6 +5,7 @@ load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 
 package(default_testonly = True)
 
@@ -279,4 +280,12 @@ descriptor_set(
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
     ],
+)
+
+# Layout-less block's `_spec_view` alias forwards both `fragment` and
+# `saved_curves` from `_prelayout_spec_view`.
+spec_view_actions_test(
+    name = "scripted_spec_view_alias_actions_test",
+    expected_stem = "scripted_sky130A_prelayout_spec_view",
+    target_under_test = ":scripted_sky130A_spec_view",
 )

@@ -3526,6 +3526,13 @@ filegroup(
 )
 
 filegroup(
+    name = "ota_spec_view_saved_curves",
+    testonly = True,
+    srcs = ["//blocks/ota:ota_sky130A_spec_view"],
+    output_group = "saved_curves",
+)
+
+filegroup(
     name = "miller_ota_spec_view_fragment",
     testonly = True,
     srcs = ["//blocks/miller_ota:miller_ota_sky130A_spec_view"],
@@ -3544,6 +3551,7 @@ py_test(
         "view=$(rlocationpath :ota_spec_view_data)",
         "page=$(rlocationpath //blocks/ota:ota_sky130A_spec_view)",
         "fragment=$(rlocationpath :ota_spec_view_fragment)",
+        "saved_curves=$(rlocationpath :ota_spec_view_saved_curves)",
         "postlayout_report=$(rlocationpaths //blocks/ota:ota_sky130A_postlayout_report)",
         "miller_view=$(rlocationpath :miller_ota_spec_view_data)",
         "miller_page=$(rlocationpath //blocks/miller_ota:miller_ota_sky130A_spec_view)",
@@ -3557,6 +3565,7 @@ py_test(
         ":ota_prelayout_spec_view_fragment",
         ":ota_spec_view_data",
         ":ota_spec_view_fragment",
+        ":ota_spec_view_saved_curves",
         "//blocks/miller_ota:miller_ota_sky130A_postlayout_report",
         "//blocks/miller_ota:miller_ota_sky130A_spec_view",
         "//blocks/ota:ota_sky130A_postlayout_report",

@@ -112,9 +112,10 @@ type MemberMarks<'a> = Vec<(&'a str, Option<[Option<f64>; 2]>)>;
 
 /// What the script reads of the results: per test, its conditions, its
 /// nominal one and its expectations; per check, its lines, its samples,
-/// errors and notes, its calls' curves and its types' figures; where
-/// `lean`, no saved curves of a call whose type gave its figure.
-pub fn json(view: &BenchView, out: &mut String, lean: bool) {
+/// errors and notes, its calls' curves and its types' figures; unless
+/// `saved_curves` is set, saved curves of a call whose type gave a figure
+/// are omitted and recorded in `cv.om` where the call saved any analyses.
+pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
     let _ = write!(
         out,
         ",\"block\":{},\"pdk\":{},\"tests\":{{",
@@ -499,17 +500,25 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
             .map(|n| js(&display::text(n)))
             .collect();
         let _ = write!(out, "],\"notes\":[{}]", notes.join(","));
-        // The calls whose type gave a figure, whose saved curves a lean page
-        // leaves out.
-        let covered: std::collections::HashSet<String> = results
-            .figures
-            .iter()
-            .filter(|f| f.figure.as_option().is_some())
-            .map(|f| format!("{}/{}/{}", f.test, f.condition, f.measure))
-            .collect();
-        let none = std::collections::HashSet::new();
+        // Calls whose type gave a figure with at least one panel: their saved
+        // curves are omitted unless `saved_curves` is requested. A panel-less
+        // figure draws no plot of its own, so its saved vectors stay.
+        let covered: std::collections::HashSet<String> = if saved_curves {
+            std::collections::HashSet::new()
+        } else {
+            results
+                .figures
+                .iter()
+                .filter(|f| {
+                    f.figure
+                        .as_option()
+                        .is_some_and(|fig| !fig.panels.is_empty())
+                })
+                .map(|f| format!("{}/{}/{}", f.test, f.condition, f.measure))
+                .collect()
+        };
         if let Some(curves) = results.curves.as_option() {
-            curves_json(curves, if lean { &covered } else { &none }, out);
+            curves_json(curves, &covered, out);
         }
         crate::figures::json(&results.figures, &results.dropped_figure_places, out);
         if let Some(points) = results.operating_points.as_option() {
@@ -520,20 +529,33 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
     out.push('}');
 }
 
-/// A check's curves (`curves`): `"cv":{"axes":[...],"calls":{...},"note":...}`,
+/// A check's curves (`curves`): `"cv":{"axes":[...],"calls":{...},"om":{...},"note":...}`,
 /// each axis and each series's numbers base64 of their bytes, a series
 /// `["f",<float32>]`, `["q",<low>,<high>,<uint16>]` or `["c",<value>]`,
-/// each call's analyses by `<test>/<index>/<measure>`.
+/// each call's analyses by `<test>/<index>/<measure>`. Calls in `left_out`
+/// drop their `calls` entry; those that saved analyses are recorded under
+/// `"om":{"<test>/<measure>":[<condition>, ...]}` (omitted when empty) so the
+/// page distinguishes omitted vectors from calls that saved none.
 fn curves_json(
     curves: &proto::Curves,
     left_out: &std::collections::HashSet<String>,
     out: &mut String,
 ) {
-    let calls: Vec<&proto::CallCurves> = curves
-        .calls
-        .iter()
-        .filter(|c| !left_out.contains(&format!("{}/{}/{}", c.test, c.condition, c.measure)))
-        .collect();
+    let mut calls: Vec<&proto::CallCurves> = Vec::new();
+    let mut omitted: std::collections::BTreeMap<String, Vec<u32>> = Default::default();
+    for call in &curves.calls {
+        let key = format!("{}/{}/{}", call.test, call.condition, call.measure);
+        if left_out.contains(&key) {
+            if !call.analyses.is_empty() {
+                omitted
+                    .entry(format!("{}/{}", call.test, call.measure))
+                    .or_default()
+                    .push(call.condition);
+            }
+        } else {
+            calls.push(call);
+        }
+    }
     // The axes that the calls kept read, renumbered.
     let mut axis_of: std::collections::BTreeMap<u32, usize> = Default::default();
     for call in &calls {
@@ -605,7 +627,22 @@ fn curves_json(
         }
         out.push_str("]}");
     }
-    let _ = write!(out, "}},\"note\":{}}}", js(&curves.note));
+    out.push('}');
+    if !omitted.is_empty() {
+        out.push_str(",\"om\":{");
+        for (i, (tm, conds)) in omitted.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let mut sorted = conds.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            let list: Vec<String> = sorted.iter().map(u32::to_string).collect();
+            let _ = write!(out, "{}:[{}]", js(tm), list.join(","));
+        }
+        out.push('}');
+    }
+    let _ = write!(out, ",\"note\":{}}}", js(&curves.note));
 }
 
 /// `values` as little-endian IEEE-754 float64 bytes, base64-encoded.

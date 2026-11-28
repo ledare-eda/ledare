@@ -38,21 +38,12 @@ pub struct Options {
     pub id: Option<String>,
     pub height: Option<u32>,
     pub focus: Option<String>,
-    /// The most bytes that the page may take with every call's saved
-    /// curves beside its type's figure; past it, a call whose type gave a
-    /// figure keeps no saved curves. `size_target`'s where none is given.
-    /// The layout's view counts for none of it.
-    pub size_target: Option<usize>,
+    /// Keep saved simulator vectors alongside a type's figure; off by default
+    /// so pages stay small. Calls whose type draws no figure always keep theirs.
+    pub saved_curves: bool,
     /// The layout viewer's fragment of the block's layout, which a line
     /// that reads the layout shows under its "Layout" tab.
     pub layout: Option<String>,
-}
-
-/// The most bytes of a spec view's page with every call's saved curves
-/// beside the types' figures: 600 KB of a check alone, 1 MB of the checks
-/// before and after layout, which the OTA's pages keep within.
-pub fn size_target(checks: usize) -> usize {
-    if checks > 1 { 1024 * 1024 } else { 600 * 1024 }
 }
 
 /// The id of a view where none is given: `bench-view-`, the block's and the
@@ -133,10 +124,10 @@ pub fn fragment(
     height: Option<u32>,
     focus: &str,
     page: bool,
-    lean: bool,
+    saved_curves: bool,
     layout: Option<&str>,
 ) -> String {
-    let data = data_json(view, id, lean);
+    let data = data_json(view, id, saved_curves);
     let script = SCRIPT.trim();
     // The fixtures' views, each under an id of its own, of which the
     // script places copies where the page shows a fixture.
@@ -228,7 +219,7 @@ fn fixture_id(id: &str, index: usize) -> String {
 /// line reads and what sign-off assumes; and each test's facts and a spec
 /// view's results (`results_html::json`). JSON of the page's own, which no file format of
 /// Ledare's is.
-fn data_json(view: &BenchView, id: &str, lean: bool) -> String {
+fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
     let mut out = String::from("{\"fixtures\":{");
     for (i, fixture) in view.fixtures.iter().enumerate() {
         if i > 0 {
@@ -385,7 +376,7 @@ fn data_json(view: &BenchView, id: &str, lean: bool) -> String {
         }
         out.push('}');
     }
-    crate::results_html::json(view, &mut out, lean);
+    crate::results_html::json(view, &mut out, saved_curves);
     out.push('}');
     out
 }
@@ -663,32 +654,15 @@ pub fn render(view: &BenchView, options: &Options, fragment_only: bool, focus: &
             )
         }
     };
-    let layout = options.layout.as_deref();
-    let mut body = self::fragment(
+    let body = self::fragment(
         view,
         &id,
         options.height,
         focus,
         !fragment_only,
-        false,
-        layout,
+        options.saved_curves,
+        options.layout.as_deref(),
     );
-    let checks = [view.schematic.as_option(), view.extracted.as_option()]
-        .into_iter()
-        .flatten()
-        .count();
-    let target = options.size_target.unwrap_or_else(|| size_target(checks));
-    if body.len() - layout.map_or(0, str::len) > target {
-        body = self::fragment(
-            view,
-            &id,
-            options.height,
-            focus,
-            !fragment_only,
-            true,
-            layout,
-        );
-    }
     if fragment_only {
         body
     } else {

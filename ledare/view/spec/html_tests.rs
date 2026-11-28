@@ -76,26 +76,25 @@ fn a_fragment_names_nothing_globally() {
 }
 
 #[test]
-fn a_layouts_view_waits_hidden_in_the_page_and_counts_for_no_size() {
+fn a_layouts_view_waits_hidden_in_the_page() {
     let view = made();
     let layout = format!(
         "<div id=\"lv\" class=\"layout-view\">{}</div>",
         "x".repeat(4000)
     );
-    let page = |layout: Option<String>, size_target: Option<usize>| {
+    let page = |layout: Option<String>| {
         html::render(
             &view,
             &html::Options {
                 layout,
-                size_target,
                 ..html::Options::default()
             },
             true,
             "overview",
         )
     };
-    let without = page(None, None);
-    let with = page(Some(layout.clone()), Some(without.len() + 100));
+    let without = page(None);
+    let with = page(Some(layout.clone()));
     assert!(!without.contains("<div class=\"layout-embed\""));
     // The page's own `code` rule reaches no view that it holds.
     assert!(
@@ -114,7 +113,6 @@ fn a_layouts_view_waits_hidden_in_the_page_and_counts_for_no_size() {
             .rfind("<script type=\"application/json\">{")
             .expect("the data")
     );
-    // Past the target with the layout, within it without: not lean.
     assert_eq!(
         with.len(),
         without.len() + layout.len() + "<div class=\"layout-embed\" hidden></div>".len()

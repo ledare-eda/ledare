@@ -331,8 +331,12 @@ follower = fixture(
     `<block>_<pdk>_spec_view` is its `<block>_<pdk>_prelayout_spec_view` (an
     alias, built once), so that every block with a spec has both names. Each
     target's `fragment` output group (`--output_groups=fragment`) writes the
-    view alone (`*_fragment.html`) for a page that holds several. Each page has
-    a top row of its switches and the block's pill, a failure's notice where any
+    view alone (`*_fragment.html`) for a page that holds several; by default the
+    page omits saved simulator vectors for calls whose type draws a figure, and
+    its `saved_curves` output group (`--output_groups=saved_curves`) writes a
+    page with both (`*_saved_curves.html`; on a block without a layout, both
+    groups write under `<block>_<pdk>_prelayout_spec_view_*`). Each page has a
+    top row of its switches and the block's pill, a failure's notice where any
     line fails, then a table of the spec's lines, each on its own scale, a dot a
     condition against the limit's forbidden side, in the spec's order or the
     tightest first; a click on a line opens its detail in a row under it, one at
@@ -350,20 +354,19 @@ follower = fixture(
     them. Their `summary` gives each line's limit, worst value, condition and
     margin, then a table of the lines by conditions. It builds the check's pool
     and reports. The views' program, `//ledare/view/spec:bench_view`, takes
-    `--fragment`, `--id`, `--height` (a fixed height in pixels, in which the
-    page's panes scroll; else it takes its natural height),
-    `--size-target=<bytes>` (past which a call whose type shows a figure keeps
-    no saved curves) and `--focus=<selector>`, as `results`,
-    `frequency_response/dc_gain` (a line, its worst condition chosen),
-    `frequency_response/dc_gain@ss,125` (a line and its condition, by its index,
-    `@3`, by words that it alone has, or `@worst`), `test:noise` (its heading
-    open), `how:frequency_response/dc_gain` (under "How it is measured") or
-    `rest` ("What the results rest on" open); `measurement:loop` and
-    `fixture:follower` open the first line that they measure under "How it is
-    measured", and `state:`, `activity:`, a DC state's or an activity's name and
-    `overview` open `rest`; a page opens on its URL's hash alike
-    ([decisions/specs.md](decisions/specs.md#the-runner), "A spec check's
-    results are shown by `<block>_<pdk>_spec_view`, ...").
+    `--fragment`, `--saved-curves` (keep saved simulator vectors beside a type's
+    figure, which are omitted by default), `--id`, `--height` (a fixed height in
+    pixels, in which the page's panes scroll; else it takes its natural height)
+    and `--focus=<selector>`, as `results`, `frequency_response/dc_gain` (a
+    line, its worst condition chosen), `frequency_response/dc_gain@ss,125` (a
+    line and its condition, by its index, `@3`, by words that it alone has, or
+    `@worst`), `test:noise` (its heading open), `how:frequency_response/dc_gain`
+    (under "How it is measured") or `rest` ("What the results rest on" open);
+    `measurement:loop` and `fixture:follower` open the first line that they
+    measure under "How it is measured", and `state:`, `activity:`, a DC state's
+    or an activity's name and `overview` open `rest`; a page opens on its URL's
+    hash alike ([decisions/specs.md](decisions/specs.md#the-runner), "A spec
+    check's results are shown by `<block>_<pdk>_spec_view`, ...").
   - `//ledare/spec/format:bench_places` prints resolved element boxes, pin
     coordinates and wire bends (even when wires fail checks); and
     `//ledare/spec/format:bench_shift` shifts coordinates `>= from` on `x` or

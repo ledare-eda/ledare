@@ -138,6 +138,26 @@ export const curveMeasures = (row) =>
     (name) => row.measures[name] && !row.measures[name][1],
   );
 
+// Whether saved vectors for `(test, condition, measure)` in `stage` were
+// omitted on purpose because the call's type already draws a figure.
+export function callOmitted(stage, test, condition, measure) {
+  const om = ((data.results[stage] || {}).cv || {}).om;
+  if (!om) return false;
+  const list = om[test + "/" + measure];
+  return Array.isArray(list) && list.includes(condition);
+}
+
+// Whether any condition of the row's line had its saved vectors omitted on
+// purpose.
+export function hasOmittedVectors(row) {
+  if (!row.c) return false;
+  for (const measure of curveMeasures(row))
+    for (let i = 0; i < row.c.cells.length; i++) {
+      if (callOmitted(R.stage, row.test, i, measure)) return true;
+    }
+  return false;
+}
+
 // Whether any condition of the row's line has a curve.
 export function hasCurves(row) {
   return hasVectors(row) || hasFigure(row);
