@@ -4452,23 +4452,25 @@ with an edge note placed by `labels.mjs` (on a shared x axis, left and right
 tears on every panel and the note once on the last; a note that does not fit
 inside the frame without covering an earlier label drops the limit's name and
 then drops the note while the tear stays and the chip's accessible name and
-`title` always carry the full notes; a sibling's limit or reference line beyond
-an edge tears nothing and gets no note, leaving the chip alone to offer "show
-all"); a panel with no active opening range at its whole domain shows neither
-chip nor tears. An update of the same axes (another condition) keeps each axis's
-intent: following the new condition's opening range while still opened, staying
-on the whole range after "show all", or keeping a manual zoom cut to the new
-domains and their limits (and a `redraw` at the current range preserves each
-axis's intent). A touch zooms nothing: it does on a figure what it does anywhere
-on the page, scrolling it or pinching it, as the spec view's own rule is, since
-a figure that took two fingers swallowed a two-finger scroll of the page.
-_Rejected:_ a touchscreen's pinch (the owner never asked for it, and it took the
-page's scroll); panning by dragging (the drag is the rectangle's, and a scroller
-pans with the platform's own inertia and hand-off to the page); the plot scaled
-as a picture (its lines, labels and ticks would grow with it, and nothing past
-the domains' samples could be drawn again); a modifier to pan (a gesture to
-learn, where scrolling already pans everything else on the page); a slight zoom
-snapped back to the domains (a slow pinch's small steps were each dropped).
+`title` always carry the full notes, followed by any sibling limits, reference
+lines and bounds beyond each edge, three an edge and then a count; a sibling's
+limit or reference line beyond an edge tears nothing and gets no note, leaving
+the chip alone to offer "show all"); a panel with no active opening range at its
+whole domain shows neither chip nor tears. An update of the same axes (another
+condition) keeps each axis's intent: following the new condition's opening range
+while still opened, staying on the whole range after "show all", or keeping a
+manual zoom cut to the new domains and their limits (and a `redraw` at the
+current range preserves each axis's intent). A touch zooms nothing: it does on a
+figure what it does anywhere on the page, scrolling it or pinching it, as the
+spec view's own rule is, since a figure that took two fingers swallowed a
+two-finger scroll of the page. _Rejected:_ a touchscreen's pinch (the owner
+never asked for it, and it took the page's scroll); panning by dragging (the
+drag is the rectangle's, and a scroller pans with the platform's own inertia and
+hand-off to the page); the plot scaled as a picture (its lines, labels and ticks
+would grow with it, and nothing past the domains' samples could be drawn again);
+a modifier to pan (a gesture to learn, where scrolling already pans everything
+else on the page); a slight zoom snapped back to the domains (a slow pinch's
+small steps were each dropped).
 
 **In-cell strips of every view are drawn by the shared widget from a plain-data
 description.** A view says what a table row's horizontal strip shows, and the
