@@ -14,9 +14,12 @@
 //! drawing reads), and shapes, cuts, terminals and the entries of what
 //! Python kept in a dict come in Python's order. Arithmetic past 64 bits,
 //! which no layout reaches, panics, as the crate is built with overflow
-//! checks, rather than wrapping; but the divisions (`floor`, `ceil`) and
-//! the arrays of cuts (`primitives::cuts`, `cut_count`) refuse it, as the
-//! rules refuse a length past 64 bits (`tech::Error::Overflow`).
+//! checks, rather than wrapping; but the divisions (`floor`, `ceil`), the
+//! arrays of cuts (`primitives::cuts`, `cut_count`), the tap rows
+//! (`mos::tap_row`) and a row's gates (`mos::mos_row`), the stacks of vias and their rows (`primitives::via`,
+//! `row_regions`) and the pads' growth (`enclose_rects`, `at_least`) refuse
+//! it, as the rules refuse a length past 64 bits (`tech::Error::Overflow`),
+//! by the checked sums below (`plus` and the others).
 
 use std::fmt;
 
@@ -118,14 +121,117 @@ pub(crate) fn as_own(error: Error, into: fn(String) -> Error) -> Error {
     }
 }
 
-/// `a` divided by `b`, rounded down, as Python's `//` of integers.
+/// The rules' refusal of a length past 64 bits (`tech::Error::Overflow`),
+/// which Python's ints would hold and no layout reaches: built here alone,
+/// off the path of an answer, so that the checked sums below cost an
+/// unoptimised build no more than the plain ones that panicked.
+#[cold]
+#[inline(never)]
+pub(crate) fn past_64_bits() -> Error {
+    Error::Tech(tech::Error::Overflow)
+}
+
+/// `a + b`, refused past 64 bits.
+#[inline(always)]
+pub(crate) fn plus(a: i64, b: i64) -> Result<i64> {
+    let (sum, past) = a.overflowing_add(b);
+    if past { Err(past_64_bits()) } else { Ok(sum) }
+}
+
+/// `a - b`, refused past 64 bits.
+#[inline(always)]
+pub(crate) fn minus(a: i64, b: i64) -> Result<i64> {
+    let (difference, past) = a.overflowing_sub(b);
+    if past {
+        Err(past_64_bits())
+    } else {
+        Ok(difference)
+    }
+}
+
+/// `a * b`, refused past 64 bits.
+#[inline(always)]
+pub(crate) fn times(a: i64, b: i64) -> Result<i64> {
+    let (product, past) = a.overflowing_mul(b);
+    if past {
+        Err(past_64_bits())
+    } else {
+        Ok(product)
+    }
+}
+
+/// `-a`, refused past 64 bits, at i64::MIN.
+#[inline(always)]
+pub(crate) fn negated(a: i64) -> Result<i64> {
+    let (negative, past) = a.overflowing_neg();
+    if past {
+        Err(past_64_bits())
+    } else {
+        Ok(negative)
+    }
+}
+
+/// `rect`'s width, refused past 64 bits (`Rect::width` panicked there).
+#[inline(always)]
+pub(crate) fn width_of(rect: &Rect) -> Result<i64> {
+    minus(rect.x1, rect.x0)
+}
+
+/// `rect`'s height, refused past 64 bits.
+#[inline(always)]
+pub(crate) fn height_of(rect: &Rect) -> Result<i64> {
+    minus(rect.y1, rect.y0)
+}
+
+/// `rect`'s area, refused past 64 bits, as `Rect::area` reads it.
+#[inline(always)]
+pub(crate) fn area_of(rect: &Rect) -> Result<i64> {
+    times(width_of(rect)?, height_of(rect)?)
+}
+
+/// `rect` grown by `x` and `y` on each side (`Rect::grown`), refused past
+/// 64 bits, and refused as empty as Python's `Rect` refused it.
+#[inline(always)]
+pub(crate) fn grown(rect: &Rect, x: i64, y: i64) -> Result<Rect> {
+    Ok(Rect::checked(
+        minus(rect.x0, x)?,
+        minus(rect.y0, y)?,
+        plus(rect.x1, x)?,
+        plus(rect.y1, y)?,
+    )?)
+}
+
+/// `rect` moved by (`dx`, `dy`) (`Rect::moved`), refused past 64 bits.
+#[inline(always)]
+pub(crate) fn moved(rect: &Rect, dx: i64, dy: i64) -> Result<Rect> {
+    Ok(Rect::new(
+        plus(rect.x0, dx)?,
+        plus(rect.y0, dy)?,
+        plus(rect.x1, dx)?,
+        plus(rect.y1, dy)?,
+    ))
+}
+
+/// The rectangle `width` by `height` centred on (`x`, `y`)
+/// (`Rect::centered`), refused past 64 bits.
+#[inline(always)]
+pub(crate) fn centered(x: i64, y: i64, width: i64, height: i64) -> Result<Rect> {
+    Rect::checked_centered(x, y, width, height)
+        .ok_or_else(past_64_bits)?
+        .map_err(Error::from)
+}
+
+/// `a` divided by `b`, rounded down, as Python's `//` of integers: refused
+/// past 64 bits, at i64::MIN by -1, as tech.rs' `floor_div` refuses it.
+#[inline(always)]
 pub fn floor(a: i64, b: i64) -> Result<i64> {
     if b == 0 {
         return Err(Error::Tech(tech::Error::NoGrid));
     }
-    // Past 64 bits only at i64::MIN by -1, which the rules refuse as a
-    // length past them, as tech.rs' `floor_div` does.
-    let quotient = a.checked_div(b).ok_or(Error::Tech(tech::Error::Overflow))?;
+    if b == -1 && a == i64::MIN {
+        return Err(past_64_bits());
+    }
+    let quotient = a / b;
     Ok(if (a % b != 0) && ((a < 0) != (b < 0)) {
         quotient - 1
     } else {
@@ -133,11 +239,11 @@ pub fn floor(a: i64, b: i64) -> Result<i64> {
     })
 }
 
-/// `a` divided by `b`, rounded up: Python's `-(-a // b)`.
+/// `a` divided by `b`, rounded up: Python's `-(-a // b)`, refused past 64
+/// bits.
+#[inline(always)]
 pub fn ceil(a: i64, b: i64) -> Result<i64> {
-    let overflow = || Error::Tech(tech::Error::Overflow);
-    let negated = a.checked_neg().ok_or_else(overflow)?;
-    floor(negated, b)?.checked_neg().ok_or_else(overflow)
+    negated(floor(negated(a)?, b)?)
 }
 
 /// The least of `values`, as Python's `min` of an iterable: an error for

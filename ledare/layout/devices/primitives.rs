@@ -6,7 +6,10 @@
 use pdk_rust_proto::ledare::Cut;
 use tech::Tech;
 
-use crate::{Error, Rect, Result, Shape, bounding, ceil, floor, get, put};
+use crate::{
+    Error, Rect, Result, Shape, area_of, bounding, ceil, centered, floor, get, grown, height_of,
+    minus, moved, negated, plus, put, times, width_of,
+};
 
 /// What a stack of vias holds, by a cut's name and a conductor's: how far
 /// that conductor's pad encloses the cut on every side at least (`via`'s
@@ -37,22 +40,6 @@ pub(crate) fn first_via(tech: &Tech) -> Result<&Cut> {
         .get(m1 + 1)
         .ok_or_else(|| Error::Index("tuple index out of range".to_string()))?;
     cut_between(tech, "m1", above)
-}
-
-/// `a + b`, refused past 64 bits, which Python's ints would hold and no
-/// layout reaches: the rules' own refusal (`tech::Error::Overflow`).
-fn plus(a: i64, b: i64) -> Result<i64> {
-    a.checked_add(b).ok_or(Error::Tech(tech::Error::Overflow))
-}
-
-/// `a - b`, refused past 64 bits.
-fn minus(a: i64, b: i64) -> Result<i64> {
-    a.checked_sub(b).ok_or(Error::Tech(tech::Error::Overflow))
-}
-
-/// `a * b`, refused past 64 bits.
-fn times(a: i64, b: i64) -> Result<i64> {
-    a.checked_mul(b).ok_or(Error::Tech(tech::Error::Overflow))
 }
 
 /// How many cuts fit in a row `length` long (at least one).
@@ -116,9 +103,8 @@ pub fn cuts(
     let size = c.size_nm;
     // Each extent is read where Python read it, after the columns' count,
     // so that a count that stops (a pitch of 0) stops before the height.
-    let overflow = || Error::Tech(tech::Error::Overflow);
-    let width = || region.checked_width().ok_or_else(overflow);
-    let height = || region.checked_height().ok_or_else(overflow);
+    let width = || width_of(region);
+    let height = || height_of(region);
     let fitting = |space: i64| -> Result<(i64, i64)> {
         let pitch = plus(size, space)?;
         let columns = floor(plus(width()?, space)?, pitch)?.max(1);
@@ -202,11 +188,14 @@ pub fn enclose_rects(
 ) -> Result<Rect> {
     let bounds = bounding(rects.iter().copied())?;
     let enclosure = tech.enclosure(layer, cut)?;
-    let horizontal = horizontal.unwrap_or(bounds.width() >= bounds.height());
+    let horizontal = match horizontal {
+        Some(horizontal) => horizontal,
+        None => width_of(&bounds)? >= height_of(&bounds)?,
+    };
     let rect = if horizontal {
-        bounds.grown(enclosure.ends, enclosure.sides)?
+        grown(&bounds, enclosure.ends, enclosure.sides)?
     } else {
-        bounds.grown(enclosure.sides, enclosure.ends)?
+        grown(&bounds, enclosure.sides, enclosure.ends)?
     };
     at_least(tech, layer, &rect, horizontal, area)
 }
@@ -225,20 +214,22 @@ pub fn at_least(
     let grid = tech.grid();
     // Grow symmetrically by whole grid steps on each side.
     let mut rect = *rect;
-    if rect.width() < width {
-        rect = rect.grown(half(width - rect.width(), grid)?, 0)?;
+    let across = width_of(&rect)?;
+    if across < width {
+        rect = grown(&rect, half(minus(width, across)?, grid)?, 0)?;
     }
-    if rect.height() < width {
-        rect = rect.grown(0, half(width - rect.height(), grid)?)?;
+    let tall = height_of(&rect)?;
+    if tall < width {
+        rect = grown(&rect, 0, half(minus(width, tall)?, grid)?)?;
     }
     let least = if area { tech.area(layer)? } else { 0 };
-    if least != 0 && rect.area() < least {
+    if least != 0 && area_of(&rect)? < least {
         if horizontal {
-            let need = ceil(least, rect.height())? - rect.width();
-            rect = rect.grown(half(need, grid)?, 0)?;
+            let need = minus(ceil(least, height_of(&rect)?)?, width_of(&rect)?)?;
+            rect = grown(&rect, half(need, grid)?, 0)?;
         } else {
-            let need = ceil(least, rect.width())? - rect.height();
-            rect = rect.grown(0, half(need, grid)?)?;
+            let need = minus(ceil(least, width_of(&rect)?)?, height_of(&rect)?)?;
+            rect = grown(&rect, 0, half(need, grid)?)?;
         }
     }
     Ok(rect)
@@ -246,7 +237,7 @@ pub fn at_least(
 
 /// Half of `amount`, rounded up to the grid.
 fn half(amount: i64, grid: i64) -> Result<i64> {
-    Ok(ceil(amount, 2 * grid)? * grid)
+    times(ceil(amount, times(2, grid)?)?, grid)
 }
 
 /// What a stack of vias asks besides its ends and point (`via`).
@@ -290,16 +281,12 @@ pub fn via(
             .into_iter()
             .filter(|layer| conductors.contains(layer))
             .collect();
-        let mut squares = vec![Shape::new(
-            &cut.name,
-            Rect::centered(cx, cy, size, size)?,
-            net,
-        )];
+        let mut squares = vec![Shape::new(&cut.name, centered(cx, cy, size, size)?, net)];
         let around = get(&stack.around, &cut.name);
         if let Some(region) = get(&stack.regions, &cut.name) {
             let inset = array_inset(tech, &cut.name, &layers, around.map(Vec::as_slice))?;
-            let inner = region.moved(cx, cy).grown(-inset, -inset)?;
-            if inner.width() >= size && inner.height() >= size {
+            let inner = grown(&moved(region, cx, cy)?, negated(inset)?, negated(inset)?)?;
+            if width_of(&inner)? >= size && height_of(&inner)? >= size {
                 squares = cuts(tech, &cut.name, &inner, net, None)?;
             }
         }
@@ -318,7 +305,7 @@ pub fn via(
             if least != 0 {
                 let bounds = bounding(squares.iter().map(|square| square.rect))?;
                 let grow = tech.snap_up(least)?;
-                pad = pad.union(&bounds.grown(grow, grow)?);
+                pad = pad.union(&grown(&bounds, grow, grow)?);
             }
             let pad = match get(&pads, layer) {
                 Some(before) => before.union(&pad),
@@ -380,18 +367,21 @@ pub fn row_regions(
             .collect();
         let figures = get(around, &cut.name).map(Vec::as_slice);
         let inset = array_inset(tech, &cut.name, &layers, figures)?;
-        let long = cuts * cut.size_nm + (cuts - 1) * cut.space_nm + 2 * inset;
-        let short = cut.size_nm + 2 * inset;
+        let long = plus(
+            plus(times(cuts, cut.size_nm)?, times(cuts - 1, cut.space_nm)?)?,
+            times(2, inset)?,
+        )?;
+        let short = plus(cut.size_nm, times(2, inset)?)?;
         let (w, h) = if along == "x" {
             (long, short)
         } else {
             (short, long)
         };
         let region = Rect::checked(
-            floor(-w, 2)?,
-            floor(-h, 2)?,
-            w - floor(w, 2)?,
-            h - floor(h, 2)?,
+            floor(negated(w)?, 2)?,
+            floor(negated(h)?, 2)?,
+            minus(w, floor(w, 2)?)?,
+            minus(h, floor(h, 2)?)?,
         )?;
         put(&mut regions, &cut.name, region);
         below = cut.above.clone();
@@ -439,6 +429,6 @@ pub fn default_horizontal(tech: &Tech, layer: &str) -> bool {
 /// origin.
 pub fn via_pad(tech: &Tech, layer: &str, cut: &str, horizontal: bool) -> Result<Rect> {
     let size = self::cut(tech, cut)?.size_nm;
-    let square = Rect::centered(0, 0, size, size)?;
+    let square = centered(0, 0, size, size)?;
     enclose_rects(tech, layer, cut, &[square], Some(horizontal), false)
 }

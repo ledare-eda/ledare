@@ -81,6 +81,15 @@ class CutsTest(unittest.TestCase):
         cuts = primitives.cuts(self.tech, "via1", Rect(0, 0, 20, 20), "n")
         self.assertEqual(cuts, [_cut(-20, -20)])
 
+    def test_a_row_of_cuts_and_a_pad_past_64_bits_are_refused(self) -> None:
+        """A row of cuts' regions whose length passes 64 bits, and a pad
+        grown past them, are refused as the rules refuse a length past
+        them, where the crate panicked (!1461's review)."""
+        with self.assertRaises(OverflowError):
+            primitives.row_regions(self.tech, "m1", "m2", 2**62, "x")
+        with self.assertRaises(OverflowError):
+            primitives.at_least(self.tech, "m1", Rect(2**63 - 11, 0, 2**63 - 1, 10))
+
     def test_arrays_past_64_bits_are_refused(self) -> None:
         """A region whose width, or a cut's place in it, passes 64 bits is
         refused as the rules refuse a length past them, where the crate

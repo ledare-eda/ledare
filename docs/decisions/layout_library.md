@@ -510,20 +510,22 @@ spacing's messages write lengths in um as Python does at any length. The
 devices' crate is built with overflow checks: arithmetic past 64 bits, which
 Python's ints would hold and no layout reaches, panics rather than wraps, which
 Python raises as `PanicException`, a `BaseException`, not an `Exception`; the
-divisions (`floor`, `ceil`) and the arrays of cuts (`primitives::cuts`) refuse
-it instead, as the rules refuse a length past 64 bits, Python's `OverflowError`.
-`Rect`'s methods check their own, as rustc compiles a small method into the
-crate that calls it, with that crate's flags, where it wrapped. The rows'
-declarations (rows/declarations.py) hold a `Declarations` of `_placement`, made
-with their classes and their errors, as `Tech` is made with `TechError`: it
-reads a declaration by its attributes, an argument that a check may find of the
-wrong type as its value, with its repr where it is none of Python's plain
-values, and the circuit's MOSFETs as their messages' bytes, and raises
-`DeclarationError` or `RowsError` with the crate's words. A planned row comes
-back as each planned group's device, fingers, turning and matching, of which
-native.py makes `mos.Group`s with the caller's own MOSFETs, in its own `MosRow`,
-Python's dataclass, whose data the crate's marked struct holds. The calls of the
-stages that sign-off reads (rows/redrawing.py) read the rules from
+divisions (`floor`, `ceil`), the arrays of cuts (`primitives::cuts`), the tap
+rows (`mos::tap_row`) and a row's gates (`mos::mos_row`), the stacks of vias and
+their rows (`via`, `row_regions`) and the pads' growth (`enclose_rects`,
+`at_least`) refuse it instead, as the rules refuse a length past 64 bits,
+Python's `OverflowError`. `Rect`'s methods check their own, as rustc compiles a
+small method into the crate that calls it, with that crate's flags, where it
+wrapped. The rows' declarations (rows/declarations.py) hold a `Declarations` of
+`_placement`, made with their classes and their errors, as `Tech` is made with
+`TechError`: it reads a declaration by its attributes, an argument that a check
+may find of the wrong type as its value, with its repr where it is none of
+Python's plain values, and the circuit's MOSFETs as their messages' bytes, and
+raises `DeclarationError` or `RowsError` with the crate's words. A planned row
+comes back as each planned group's device, fingers, turning and matching, of
+which native.py makes `mos.Group`s with the caller's own MOSFETs, in its own
+`MosRow`, Python's dataclass, whose data the crate's marked struct holds. The
+calls of the stages that sign-off reads (rows/redrawing.py) read the rules from
 `_placement`'s own `Rules`, made from the descriptor's bytes with `TechError`,
 `MosError` and `RowsError` and kept, weakly, by the `Tech`'s `_core`, which its
 copies share (`native.rules`). They read a row and a planned row by their
