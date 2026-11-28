@@ -3,7 +3,7 @@
 #
 # segment_cases' dogleg as an author writes it: R0's a to R1's a on m1,
 # right, up and right again, the spine ordered between the two resistors and
-# the first segment exported. lowered_graphs_test lowers it to the cell that
+# the first segment exported. lowered_graphs_cases lowers it to the cell that
 # segment_cases.build draws of its own graph.
 
 nodes { pin { name: "a" source: "R0.a" native_area: OFF } }

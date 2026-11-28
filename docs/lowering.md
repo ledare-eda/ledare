@@ -59,7 +59,7 @@ cell from edge to edge, its pin; metal that reaches neither is refused
 (decisions/routing.md, "The lowering takes the net of a graph's component from
 its terminals, ..."). `layout.finish()` still checks the completed cell; normal
 DRC, LVS, matching and the block's specification still apply. The
-`segment_cases.py` fixtures and `lowered_graphs_test.py` exercise such graphs,
+`segment_cases.py` fixtures and `lowered_graphs_cases` exercise such graphs,
 kept in textproto, on both supported PDKs, including an exact comparison with
 the explicit graph's cell.
 
@@ -1488,23 +1488,24 @@ Its exit status is numbered as the solver's kernel numbers its own:
   the messages' own rules is malformed before the lowering sees it: a graph that
   repeats a spacing's name is refused as
   `request.graph: graph.spacings: the name 'apart' repeats, ...`, which a
-  layout's lowering raises as a `LayoutError` in those words
-  (lowered_graphs_test's case), and so for each name that the lowering asks to
-  be unique: the nodes' and segments' together, the correspondences', the native
-  accesses', the widths', the same metals', the withins' and the distances'
-  (lowered_test's cases). A layout's lowering refuses too, as a `LayoutError` in
-  the message's words, a graph's record that its message can't hold, a word that
-  its enum doesn't hold, as it encodes the request: a same metal's coverage
-  "half" is refused as `coverage 'half': not one of none, equal`, and so a
-  segment's direction, a boundary's or a native access's side, an order's
-  direction, a pin's native area, a correspondence's transform or free axis and
-  a within's end outside their words, an object's role outside its words, a pin
-  shape's source that is none of cell.proto's and a pair or a landing of other
-  than two names; and, in any value of a first request's, a drawing request's or
-  a room's but the statements', a whole number past the 64 bits in which its
-  message holds it, but a conflict's factors, or a str that doesn't encode to
-  UTF-8, in words that name the field and its bound
-  (proposals/done/lowering_in_rust.md, step 10b, lists each);
+  layout's lowering raises as a `LayoutError` in those words (lowered_test's
+  case, and lowered_graphs_cases'), and so for each name that the lowering asks
+  to be unique: the nodes' and segments' together, the correspondences', the
+  native accesses', the widths', the same metals', the withins' and the
+  distances' (lowered_test's cases). A layout's lowering refuses too, as a
+  `LayoutError` in the message's words, a graph's record that its message can't
+  hold, a word that its enum doesn't hold, as it encodes the request: a same
+  metal's coverage "half" is refused as
+  `coverage 'half': not one of none, equal`, and so a segment's direction, a
+  boundary's or a native access's side, an order's direction, a pin's native
+  area, a correspondence's transform or free axis and a within's end outside
+  their words, an object's role outside its words, a pin shape's source that is
+  none of cell.proto's and a pair or a landing of other than two names; and, in
+  any value of a first request's, a drawing request's or a room's but the
+  statements', a whole number past the 64 bits in which its message holds it,
+  but a conflict's factors, or a str that doesn't encode to UTF-8, in words that
+  name the field and its bound (proposals/done/lowering_in_rust.md, step 10b,
+  lists each);
 - 2: its command line is wrong;
 - 3: a bug, a panic, whose message names the failed invariant on stderr, and it
   wrote no result; so too where its result holds what no message may, a

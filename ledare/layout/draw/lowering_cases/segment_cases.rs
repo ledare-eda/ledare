@@ -88,7 +88,7 @@ fn column_width(tech: &Tech, layer: &str) -> i64 {
 
 /// The least distance between the centres of columns on `layer` of the
 /// default width (`Layout.column_pitch`).
-fn column_pitch(tech: &Tech, layer: &str) -> i64 {
+pub fn column_pitch(tech: &Tech, layer: &str) -> i64 {
     let space = tech
         .drawn_space(layer, None, LeastRows::default())
         .expect("the layer's drawn space");

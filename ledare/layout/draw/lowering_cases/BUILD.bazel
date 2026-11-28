@@ -450,3 +450,104 @@ rust_binary(
         "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )
+
+# The authors' graphs that lowered_graphs.rs reads, by the variables
+# GRAPH_<NAME>.
+_GRAPHS = [
+    "cuts_order",
+    "dogleg",
+    "dogleg_on_m1",
+    "edge_bends",
+    "edge_past_routing",
+    "edge_run_away",
+    "edge_two_segments",
+    "edge_via",
+    "exported_terminal",
+    "mirrored_pads",
+    "mirrored_pads_about_ends",
+    "mirrored_pads_free_x",
+    "to_the_edges",
+    "unexported_terminal",
+    "wrong_port",
+]
+
+_GRAPHS_DATA = ["//ledare/layout/routing:%s_graph_binpb" % name for name in _GRAPHS]
+
+_GRAPHS_ENV = {
+    "GRAPH_%s" % name.upper(): "$(rlocationpath //ledare/layout/routing:%s_graph_binpb)" % name
+    for name in _GRAPHS
+}
+
+# lowered_graphs_test.py's cases built in Rust (lowered_graphs.rs): their
+# requests, in the order that their Python tests made them, of the same
+# inputs, on segment_cases' specimens and a layout of no rows. A test's
+# library of its own beside rows_cases, whose helpers it uses.
+rust_library(
+    name = "lowered_graphs_cases",
+    testonly = True,
+    srcs = ["lowered_graphs.rs"],
+    crate_root = "lowered_graphs.rs",
+    deps = [
+        ":rows_cases",
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "@crates//:buffa",
+    ],
+)
+
+# Each of their requests run through the lowering's program, as lowered.py's
+# `result_of` ran it, what it drew applied to its layout by the drawing's
+# own application and, where the Python finished the cell, finished by the
+# drawing's own; held to what the Python tests held, each refusal by its
+# kind and whole words.
+rust_test(
+    name = "lowered_graphs_test",
+    size = "small",
+    srcs = ["lowered_graphs_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "lowered_graphs_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _GRAPHS_DATA,
+    env = _ENV | _PROGRAM_ENV | _GRAPHS_ENV,
+    deps = [
+        ":lowered_graphs_cases",
+        ":rows_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:failure_words_rust",
+        "//ledare/layout/model:cell_library_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Their parity gate: each case's requests held byte for byte to those that
+# its Python test made, as the recorder of the lowering's requests recorded
+# them at a base (routing/lowering/cases/gate.rs says how). Manual: it
+# reads a recording that no build makes. Step 17 deletes it with the
+# recorder.
+rust_binary(
+    name = "lowered_graphs_parity",
+    testonly = True,
+    srcs = ["lowered_graphs_parity.rs"],
+    data = _DATA + _PROGRAM_DATA + _GRAPHS_DATA,
+    env = _ENV | _PROGRAM_ENV | _GRAPHS_ENV,
+    tags = ["manual"],
+    deps = [
+        ":lowered_graphs_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
