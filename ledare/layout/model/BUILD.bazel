@@ -134,7 +134,7 @@ rust_library(
     deps = [
         ":cell_tree_rust",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:python_text_rust",
+        "//ledare/layout/compat:python_text_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],

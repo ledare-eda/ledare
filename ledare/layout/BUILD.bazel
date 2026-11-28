@@ -495,80 +495,6 @@ buffa_rust_library(
     ],
 )
 
-# A vector's length as CPython's `math.hypot` computes it (python_hypot.rs):
-# a crate of its own, so that only the checks that compute one link it, the
-# intervening rows' and the spec's gradients, and no program that doesn't
-# reruns when it changes.
-rust_library(
-    name = "python_hypot_rust",
-    srcs = ["python_hypot.rs"],
-    crate_name = "python_hypot",
-)
-
-rust_test(
-    name = "python_hypot_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":python_hypot_rust",
-)
-
-# Python's text of a program's arguments and files, as a Rust program that
-# takes the place of a Python one reads and writes them: the crate
-# `python_text`, of an argument's bytes as Python's str of them, its repr and
-# its printing, `int()` and its limit of digits, a decoding's error,
-# `pathlib`'s paths and what CPython refuses to start of. Apart from
-# `python_format`, which `_core` links, so that its changes rerun nothing of
-# `_core`'s. A crate that judges nothing (proposals/layout_in_rust.md,
-# Decided 16), which sign-off's tests' program reads the limit by too.
-rust_library(
-    name = "python_text_rust",
-    srcs = [
-        "python_text.rs",
-        "python_text_tests.rs",
-        "python_words.rs",
-    ],
-    crate_name = "python_text",
-    visibility = [
-        "//ledare/layout:__subpackages__",
-        "//ledare/signoff/reading_tests:__pkg__",
-    ],
-    deps = [
-        "//ledare:python_format_rust",
-        "@crates//:unicode-ident",
-    ],
-)
-
-rust_test(
-    name = "python_text_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":python_text_rust",
-)
-
-# Python's hashes of ints, bools and tuples, by which `_core`'s value types
-# hash as their dataclasses did: the crate `python_hash`.
-rust_library(
-    name = "python_hash_rust",
-    srcs = [
-        "python_hash.rs",
-        "python_hash_tests.rs",
-    ],
-    crate_name = "python_hash",
-)
-
-rust_test(
-    name = "python_hash_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":python_hash_rust",
-)
-
 # KLayout's answers that the crate `cornered` is held to (cornered.proto):
 # cases chosen by what they tell apart, each with the meetings that
 # connectivity.py's `cornered` finds through KLayout (cornered_answers.py),
@@ -661,10 +587,10 @@ pyo3_module(
     py_deps = [":cell_py_pb2"],
     deps = [
         ":cell_rust_proto",
-        ":mirrored_rust",
-        ":python_hash_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/compat:mirrored_rust",
+        "//ledare/layout/compat:python_hash_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:dummies_rust",
         "//ledare/layout/devices:fingers_rust",
@@ -705,24 +631,6 @@ pyo3_module(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
-)
-
-# The registry of the Rust copies of Python's value types' methods, the
-# macro `mirrored!`, by which each extension lists its own for
-# mirrored_test (decisions/layout_library.md, "A value type's data may be
-# in both languages, ...").
-rust_library(
-    name = "mirrored_rust",
-    srcs = ["mirrored.rs"],
-    crate_name = "mirrored",
-)
-
-rust_test(
-    name = "mirrored_rust_test",
-    size = "small",
-    # One CPU; its test installs a recording hook of its own.
-    args = ["--test-threads=1"],
-    crate = ":mirrored_rust",
 )
 
 # Every Rust source of the repository's own that the core extension builds
