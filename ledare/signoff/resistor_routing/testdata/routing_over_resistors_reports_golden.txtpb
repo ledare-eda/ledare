@@ -19,6 +19,7 @@ reports {
       source: "a test\'s"
       guideline: true
       context: "20 % of a strip\'s body under m3 of x"
+      devices: "R"
     }
     checked: "routing_over_resistors"
   }
@@ -36,6 +37,7 @@ reports {
       source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
       guideline: true
       context: "20 % of a strip\'s body under m3 of x"
+      devices: "R"
     }
     checked: "routing_over_resistors"
   }
@@ -61,6 +63,7 @@ reports {
       source: "a test\'s"
       guideline: true
       context: "20 % of a strip\'s body under m3 of x"
+      devices: "R"
     }
     checked: "routing_over_resistors"
   }
@@ -78,6 +81,7 @@ reports {
       source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
       guideline: true
       context: "20 % of a strip\'s body under m3 of x"
+      devices: "R"
     }
     checked: "routing_over_resistors"
   }
@@ -95,6 +99,7 @@ reports {
       source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
       guideline: true
       context: "20 % of a strip\'s body under m4 of y and over diff of x"
+      devices: "R"
     }
     checked: "routing_over_resistors"
   }

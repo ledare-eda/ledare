@@ -409,9 +409,13 @@ class ProgramTest(unittest.TestCase):
         added to what main.py gave. gf180mcuD's matched_cuts and
         speed_critical_fanout reports were rewritten from the program's
         output when the butted taps' findings got their points (`x_um`,
-        `y_um`), which alone moved in them; and every report but the
+        `y_um`), which alone moved in them; every report but the
         routing over resistors' when the findings got their devices and
-        nets (`devices`, `nets`), which alone moved in them."""
+        nets (`devices`, `nets`), which alone moved in them; and every
+        report that holds a tap distance, matched cuts or routing over
+        resistors finding when those got their devices, which alone moved
+        in them (21 files, all but gf180mcuD's malformed and routing over
+        resistors' reports)."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(

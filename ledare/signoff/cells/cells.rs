@@ -625,7 +625,9 @@ pub fn tap_contacts_of(
 /// of `cells` and `package`, each run measured by `measure`, with the
 /// hazard's `source` and `guideline`, after its answer: none where there
 /// is no finger; else the classes, a cell placed within itself refused
-/// before any run is measured, then the runs.
+/// before any run is measured, then the runs. Each is of its device
+/// (`devices`), but a dummy that a cell reports and the circuit doesn't
+/// have (`tap_distance::findings_of`).
 pub fn tap_distance_of(
     fingers: &[tap_distance::Finger],
     cells: &tap_distance::Cells,
@@ -637,8 +639,16 @@ pub fn tap_distance_of(
     if fingers.is_empty() {
         return Ok(Vec::new());
     }
-    let classes = tap_distance::classes(cells, package).map_err(|_| Failure::Cycle)?;
-    tap_distance::findings(fingers, &classes, measure, source, guideline).map_err(|e| match e {
+    let devices = tap_distance::devices(cells, package).map_err(|_| Failure::Cycle)?;
+    tap_distance::findings_of(
+        fingers,
+        &devices.classes,
+        &devices.drawn,
+        measure,
+        source,
+        guideline,
+    )
+    .map_err(|e| match e {
         tap_distance::Error::Missing(path, device) => Failure::Missing(path, device),
         tap_distance::Error::ZeroDivision => Failure::ZeroDivision,
         tap_distance::Error::Measure(TapError::Tech(error)) => Failure::Tech(error),

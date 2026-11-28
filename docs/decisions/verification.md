@@ -6503,7 +6503,9 @@ among them, and writes the SignoffReport ("A sign-off report's findings are
 flat, ..."): of the tap distance, each device whose diffusion is further than
 the rules allow, worst first, or the one that comes nearest, each the worst of
 the runs of its fingers (`fingers.Finger.diffusion`), which the fingers that
-share one share; of the well bias, which reads the circuit alone, each device
+share one share, at its furthest point and of its device (`devices`), but a
+dummy that a cell reports and the circuit doesn't have, so that the sign-off
+view shows it; of the well bias, which reads the circuit alone, each device
 whose body breaks its rule ("The well bias is held on the circuit, ..."); and,
 since 8b, of the tap contacts and of the contact coverage, each region and each
 net's layer that falls short, or the nearest ("The tap contacts are held per
@@ -7014,8 +7016,9 @@ flat:
 - an item is a device and the cut's layer, "M1: contact", "M1: via1", "X1:R2:
   contact", its value its cuts' least enclosure by any conductor named for the
   layer, which must be at least the figure and may equal it (`at_least`,
-  `may_equal`), each item that falls short a finding, or the nearest; a listed
-  one is a trade-off, as the guideline is no rule.
+  `may_equal`), each item that falls short a finding, or the nearest, at its
+  worst cut and of its device (`devices`), so that the sign-off view shows it; a
+  listed one is a trade-off, as the guideline is no rule.
 
 The gates' contacts carry no current at DC, but CO.6iii holds every contact, and
 the user decided for compliance over the area (step 8c): sources and drains
@@ -7786,12 +7789,13 @@ resistor's terminals, a, b and its body, as the cell names them, over or under
 any of a body's area is a finding of its resistor, its ends on two nets or on
 one, as a dummy strip's, whose body couples to what crosses it all the same, an
 item as every check names a device ("R1", "X1:R1"), with how much of its worst
-strip and on which layers and nets. It accepts none: rcx.rst gives no figure,
-and any of a body under another net's wire is the routing that it asks to avoid,
-where the matching test's no unrelated conductors accepts 1 % of a matched
-device's area, a tolerance of its own. The finding is a guideline's, which a
-block declines with why (`guideline_decline` in its exceptions file), as a
-trade-off. GF180MCU's MP.10 and 5.4 item 3 ask it of matched resistors alone,
+strip and on which layers and nets, at that strip's middle and of its resistor
+(`devices`), so that the sign-off view shows it. It accepts none: rcx.rst gives
+no figure, and any of a body under another net's wire is the routing that it
+asks to avoid, where the matching test's no unrelated conductors accepts 1 % of
+a matched device's area, a tolerance of its own. The finding is a guideline's,
+which a block declines with why (`guideline_decline` in its exceptions file), as
+a trade-off. GF180MCU's MP.10 and 5.4 item 3 ask it of matched resistors alone,
 which the matching test holds by the schematic's groups, so gf180mcuD answers it
 unchecked with that reason. On today's blocks no strip of either PDK has another
 net's conductor over or under it. What the check leaves, a body's coupling to

@@ -25,6 +25,7 @@ reports {
       context: "m1 reaches 0.14 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -144,6 +145,7 @@ reports {
       context: "li reaches 0.12 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R1"
     }
     checked: "matched_cuts"
   }
@@ -167,6 +169,7 @@ reports {
       context: "m1 reaches 0.14 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -238,6 +241,7 @@ reports {
       context: "li reaches 0.12 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R1"
     }
     checked: "matched_cuts"
   }
@@ -272,6 +276,7 @@ reports {
       context: "m1 reaches 0.06 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R1"
     }
     findings {
       hazard: "matched_cuts"
@@ -287,6 +292,7 @@ reports {
       context: "m1 reaches 0.06 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R2"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -406,6 +412,7 @@ reports {
       context: "li reaches 0.01 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R1"
     }
     findings {
       hazard: "matched_cuts"
@@ -421,6 +428,7 @@ reports {
       context: "li reaches 0.01 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R2"
     }
     checked: "matched_cuts"
   }
@@ -444,6 +452,7 @@ reports {
       context: "m2 reaches 0.01 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "R1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -587,6 +596,7 @@ reports {
       context: "m1 reaches 0.12 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M3"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -682,6 +692,7 @@ reports {
       context: "li reaches 0.12 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M3"
     }
     checked: "matched_cuts"
   }
@@ -705,6 +716,7 @@ reports {
       context: "m1 reaches 0.005 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M3"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -799,6 +811,7 @@ reports {
       context: "li reaches 0 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M3"
     }
     checked: "matched_cuts"
   }
@@ -850,6 +863,7 @@ reports {
       context: "li reaches 0.12 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
   }
@@ -872,6 +886,7 @@ reports {
       context: "li reaches 0 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     findings {
       hazard: "matched_cuts"
@@ -886,6 +901,7 @@ reports {
       context: "li reaches 0 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M2"
     }
     checked: "matched_cuts"
   }
@@ -909,6 +925,7 @@ reports {
       context: "li reaches 0.12 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
   }
@@ -932,6 +949,7 @@ reports {
       context: "m1 reaches 0.12 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -1099,6 +1117,7 @@ reports {
       context: "m2 reaches 0.01 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -1289,6 +1308,7 @@ reports {
       context: "m1 reaches 0 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -1479,6 +1499,7 @@ reports {
       context: "m2 reaches 0.01 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -1670,6 +1691,7 @@ reports {
       context: "m2 reaches 0.025 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -1861,6 +1883,7 @@ reports {
       context: "m2 reaches 0.01 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -2052,6 +2075,7 @@ reports {
       context: "m1 reaches 0.005 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     findings {
       hazard: "matched_cuts"
@@ -2067,6 +2091,7 @@ reports {
       context: "m1 reaches 0.005 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M2"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -2234,6 +2259,7 @@ reports {
       context: "m2 reaches 0.025 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "X1:M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -2441,6 +2467,7 @@ reports {
       context: "m2 reaches 0.025 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -3292,6 +3319,7 @@ reports {
       context: "m2 reaches 0.025 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M3"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -3585,6 +3613,7 @@ reports {
       context: "m2 reaches 0.025 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
@@ -3878,6 +3907,7 @@ reports {
       context: "li reaches 0.12 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     checked: "matched_cuts"
   }

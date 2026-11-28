@@ -50,7 +50,8 @@
 //!
 //! Names are the message's text, compared and ordered as their UTF-8 bytes,
 //! which order as their code points do; a finding comes back as its item, place
-//! and words, of which the caller makes the report's finding. (Before step 15j
+//! and words, of which the caller makes the report's finding, of its item's
+//! resistor (`devices`), so that the sign-off view can show it. (Before step 15j
 //! the Python called the crate too, its text crossing as "surrogatepass" wrote
 //! it, which is why names are bytes.)
 

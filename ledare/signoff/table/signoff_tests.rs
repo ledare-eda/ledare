@@ -1369,16 +1369,96 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
         l.items[0].places[0].devices = vec!["M4".into()]
     });
 
-    // Another hazard's check names none.
+    // The tap distance's names its device beside its point, and no net;
+    // or its point alone, where its device is a dummy that a cell draws.
     let mut found = report("gf180mcuD", &["tap_distance"]);
+    found.findings = vec![
+        SignoffFinding {
+            x_um: Some(1.0),
+            y_um: Some(1.0),
+            devices: vec!["XC:M1".into()],
+            ..finding("tap_distance", "XC:M1", 30.0, 20.0, "um")
+        },
+        SignoffFinding {
+            x_um: Some(4.0),
+            y_um: Some(1.0),
+            ..finding("tap_distance", "dummy1", 25.0, 20.0, "um")
+        },
+    ];
+    let line = line_of("gf180mcuD", "tap_distance", &found, &none);
+    assert_eq!(
+        line.items[0].places,
+        [Place {
+            devices: vec!["XC:M1".into()],
+            x_um: Some(1.0),
+            y_um: Some(1.0),
+            ..Place::default()
+        }]
+    );
+    held_to_its_device(&line, named);
+
+    // The routing over resistors' names its resistor beside its point, and
+    // no net, not those that cross it.
+    let mut found = report("sky130A", &["routing_over_resistors"]);
+    found.findings = vec![SignoffFinding {
+        x_um: Some(2.0),
+        y_um: Some(3.0),
+        ..of_rule("routing_over_resistors", "X1:R1", &["X1:R1"], &[])
+    }];
+    let line = line_of("sky130A", "routing_over_resistors", &found, &none);
+    held_to_its_device(&line, named);
+
+    // The matched cuts' names the device of its item, before its cut's
+    // layer, and no net.
+    let mut found = report("sky130A", &["matched_cuts"]);
+    found.findings = vec![SignoffFinding {
+        ratio: 1.2,
+        at_least: true,
+        may_equal: true,
+        x_um: Some(0.5),
+        y_um: Some(0.25),
+        devices: vec!["X1:M3".into()],
+        ..finding("matched_cuts", "X1:M3: mcon", 0.1, 0.12, "um")
+    }];
+    let line = line_of("sky130A", "matched_cuts", &found, &none);
+    assert_eq!(line.items[0].places[0].devices, ["X1:M3"]);
+    held_to_its_device(&line, named);
+    // Its item whole, the layer with it, is no device.
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices = vec!["X1:M3: mcon".into()]
+    });
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices = vec!["X1".into()]
+    });
+
+    // Another hazard's check names none.
+    let mut found = report("gf180mcuD", &["contact_coverage"]);
     found.findings = vec![SignoffFinding {
         x_um: Some(1.0),
         y_um: Some(1.0),
-        ..finding("tap_distance", "M1", 3.0, 6.0, "um")
+        ..finding("contact_coverage", "vdd: diff", 3.0, 6.0, "um")
     }];
-    let line = line_of("gf180mcuD", "tap_distance", &found, &none);
+    let line = line_of("gf180mcuD", "contact_coverage", &found, &none);
+    assert_eq!(problems(&line), Vec::<String>::new());
     caught(&line, named, |l| {
         l.items[0].places[0].devices.push("M1".into())
+    });
+    caught(&line, named, |l| {
+        l.items[0].places[0].nets.push("vdd".into())
+    });
+}
+
+/// The first item of `line` names one device, its own, and no net: the
+/// gate refuses a net beside it, another device, and a second device.
+fn held_to_its_device(line: &Line, named: &str) {
+    caught(line, named, |l| {
+        l.items[0].places[0].nets = vec!["vdd".into()]
+    });
+    caught(line, named, |l| {
+        l.items[0].places[0].devices = vec!["M9".into()]
+    });
+    caught(line, named, |l| {
+        l.items[0].places[0].devices.push("M9".into())
     });
 }
 

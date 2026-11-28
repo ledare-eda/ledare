@@ -155,6 +155,10 @@ fn each_devices_gates_are_held_with_its_sources_and_drains() {
 fn the_least_metal_falls_short_and_an_unmatched_pair_isnt_held() {
     let found = found("pair_unheld_gf180mcuD");
     assert_eq!(items(&found), ["M1: contact", "M2: contact"]);
+    // Each of its item's device, and of no net.
+    let named: Vec<&[String]> = found.iter().map(|f| f.devices.as_slice()).collect();
+    assert_eq!(named, [["M1".to_owned()], ["M2".to_owned()]]);
+    assert!(found.iter().all(|f| f.nets.is_empty()));
     for finding in &found {
         assert!(close(finding.value, 0.005), "{}", finding.value);
         assert!(close(finding.ratio, 24.0), "{}", finding.ratio);
@@ -458,6 +462,12 @@ fn a_cut_that_another_group_shares_stays_its_own() {
     assert_eq!(via.owners, ["M1", "M2", "M3", "M4"]);
     let found = found("quad_m1m2_gf180mcuD");
     assert!(items(&found).contains(&"M3: via1"), "{:?}", items(&found));
+    // Of the device that holds it, not the first that it serves.
+    let via1 = found
+        .iter()
+        .find(|f| f.item == "M3: via1")
+        .expect("M3's via1");
+    assert_eq!(via1.devices, ["M3"]);
     assert!(
         !found
             .iter()

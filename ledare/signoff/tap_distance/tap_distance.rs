@@ -13,7 +13,10 @@
 //! which the fingers that share it share; its item is the device, by its
 //! path, as the matching test names a placed block's group
 //! (`signoff_items::flat_device`: "M3", "XC:M3"), a dummy that the cell
-//! reports ("dummy1") among them, the worst of its runs. A run is held to
+//! reports ("dummy1") among them, the worst of its runs; its `devices` the
+//! device, so that the sign-off view can show it, but a dummy that a cell
+//! reports and the circuit doesn't have, which no view of the circuit's
+//! devices names (`findings_of`). A run is held to
 //! the least that any of its devices' classes allows, and of classes that
 //! allow as little, the first by name (`least`), as !1217 broke the tie.
 //! The descriptor's answer says what it holds a run to: its figures, each
@@ -26,7 +29,7 @@
 //! cell reports (`classes`), read from what each cell records (`Cells`),
 //! with a stack of its own.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use circuit::modules::Modules;
 use circuit_rust_proto::ledare::{Package, device, module};
@@ -87,6 +90,16 @@ pub enum Error<E> {
     Measure(E),
 }
 
+/// The devices of the cells and the cells that they place that the check
+/// reads (`devices`): each one's class (`classes`), and the dummies that
+/// the cells report and the circuit doesn't have, by their items' names
+/// (`signoff_items::flat_device`: "dummy1", "XC:dummy1").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Devices {
+    pub classes: HashMap<(String, String), String>,
+    pub drawn: HashSet<String>,
+}
+
 /// The device class of each MOSFET of the cells and the cells that they
 /// place, and of each dummy that they report, by its path as `Cell.flat`
 /// names it and its name: of a cell whose module the circuit has, its
@@ -96,8 +109,15 @@ pub fn classes(
     cells: &Cells,
     package: &Package,
 ) -> Result<HashMap<(String, String), String>, Cycle> {
+    devices(cells, package).map(|d| d.classes)
+}
+
+/// The classes of `classes`, and the dummies that the cells report whose
+/// names no MOSFET of their cell's module in the circuit has: a dummy that
+/// a cell draws, which no view of the circuit's devices names.
+pub fn devices(cells: &Cells, package: &Package) -> Result<Devices, Cycle> {
     let modules = Modules::of(package);
-    let mut found = HashMap::new();
+    let mut found = Devices::default();
     if cells.is_empty() {
         return Ok(found);
     }
@@ -119,9 +139,17 @@ pub fn classes(
             .collect();
         if !mosfets.is_empty() || !placed.dummies.is_empty() {
             let path = walk.path(at).join("/");
+            let circuits: HashSet<&str> = mosfets.iter().map(|(name, _)| *name).collect();
+            for (name, _) in &placed.dummies {
+                if !circuits.contains(name.as_str()) {
+                    found.drawn.insert(signoff_items::flat_device(&path, name));
+                }
+            }
             let dummies = placed.dummies.iter().map(|(n, c)| (n.as_str(), c.as_str()));
             for (name, class) in mosfets.into_iter().chain(dummies) {
-                found.insert((path.clone(), name.to_owned()), class.to_owned());
+                found
+                    .classes
+                    .insert((path.clone(), name.to_owned()), class.to_owned());
             }
         }
         for (name, child) in placed.instances.iter().rev() {
@@ -162,6 +190,31 @@ fn least<E>(
 pub fn findings<E>(
     fingers: &[Finger],
     classes: &HashMap<(String, String), String>,
+    measure: impl FnMut(&Rect, &str) -> Result<Measured, E>,
+    source: &str,
+    guideline: bool,
+) -> Result<Vec<SignoffFinding>, Error<E>> {
+    findings_of(
+        fingers,
+        classes,
+        &HashSet::new(),
+        measure,
+        source,
+        guideline,
+    )
+}
+
+/// `findings`, where some of the fingers' devices are `drawn`
+/// (`Devices.drawn`): dummies that a cell draws and the circuit doesn't
+/// have. A finding is of its item's device (`devices`), so that the
+/// sign-off view can show it, but for such a dummy, which its item names
+/// and its `devices` doesn't, as they name the circuit's devices, which are
+/// all that a view of the layout's devices knows; a finding of one has its
+/// point alone.
+pub fn findings_of<E>(
+    fingers: &[Finger],
+    classes: &HashMap<(String, String), String>,
+    drawn: &HashSet<String>,
     mut measure: impl FnMut(&Rect, &str) -> Result<Measured, E>,
     source: &str,
     guideline: bool,
@@ -214,7 +267,17 @@ pub fn findings<E>(
     };
     Ok(chosen
         .into_iter()
-        .map(|(name, (ratio, measured))| finding(name, *ratio, measured, source, guideline))
+        .map(|(name, (ratio, measured))| {
+            let devices = if drawn.contains(name) {
+                Vec::new()
+            } else {
+                vec![name.clone()]
+            };
+            SignoffFinding {
+                devices,
+                ..finding(name, *ratio, measured, source, guideline)
+            }
+        })
         .collect())
 }
 

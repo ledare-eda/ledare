@@ -608,7 +608,10 @@ impl Cells {
     /// names enclose by less than its figure on some side, worst first, or,
     /// where none does, the one that comes nearest; none where the PDK
     /// doesn't answer the hazard by its figures, nor of the devices whose
-    /// cuts the cells state keep their least enclosures.
+    /// cuts the cells state keep their least enclosures. Each is of the
+    /// device that its item names (`devices`), the matched device that
+    /// holds its worst cut, a device of the circuit, as no dummy's finger
+    /// is matched, so that the sign-off view can show it.
     pub fn matched_findings(
         &self,
         hazard: &MatchedCuts,
@@ -623,10 +626,11 @@ impl Cells {
             .into_iter()
             .flat_map(|d| d.devices)
             .collect();
-        // By item, in the order of its first: the worst ratio, the value,
-        // the figure, the conductor and the cut; each item's place among
-        // them by its name, as the Python's dict kept them.
-        let mut worst: Vec<(String, Worst)> = Vec::new();
+        // By item, in the order of its first, with its device: the worst
+        // ratio, the value, the figure, the conductor and the cut; each
+        // item's place among them by its name, as the Python's dict kept
+        // them.
+        let mut worst: Vec<(String, String, Worst)> = Vec::new();
         let mut places: HashMap<String, usize> = HashMap::new();
         for (cut, layer, figure, value) in self.measured(hazard, digits)? {
             if waived(&cut, &excluded) {
@@ -637,15 +641,16 @@ impl Cells {
             } else {
                 f64::INFINITY
             };
-            let item = format!("{}: {}", held_by(&cut, &excluded), cut.layer);
+            let device = held_by(&cut, &excluded).to_string();
+            let item = format!("{device}: {}", cut.layer);
             let entry = (ratio, value, figure, layer, cut);
             match places.get(&item) {
                 None => {
                     places.insert(item.clone(), worst.len());
-                    worst.push((item, entry));
+                    worst.push((item, device, entry));
                 }
                 Some(&at) => {
-                    let before = &mut worst[at].1;
+                    let before = &mut worst[at].2;
                     // The worst, the first from the bottom left among the
                     // equally bad.
                     let lower =
@@ -658,8 +663,11 @@ impl Cells {
         }
         let mut keyed = worst
             .into_iter()
-            .map(|(item, (ratio, value, figure, layer, cut))| {
-                let found = finding(item, ratio, value, figure, &layer, &cut, hazard);
+            .map(|(item, device, (ratio, value, figure, layer, cut))| {
+                let found = SignoffFinding {
+                    devices: vec![device],
+                    ..finding(item, ratio, value, figure, &layer, &cut, hazard)
+                };
                 Ok((natural(&found.item, digits)?, found))
             })
             .collect::<Result<Vec<_>, Failure>>()?;
@@ -753,7 +761,10 @@ impl Cells {
     /// `findings`): each resistor of a class that the answer names over or
     /// under whose strips another net's conductor lies, worst first; none
     /// where the PDK doesn't answer the hazard by its classes; the passives'
-    /// UnitError where the cell's strips aren't its resistors'.
+    /// UnitError where the cell's strips aren't its resistors'. Each is of
+    /// its resistor (`devices`), its item, a device of the circuit, so that
+    /// the sign-off view can show it; of no net, as the nets that cross it
+    /// are what its words say of it.
     pub fn resistor_routing(
         &self,
         hazard: &RoutingOverResistors,
@@ -845,6 +856,7 @@ impl Cells {
             .into_iter()
             .map(|f| SignoffFinding {
                 hazard: resistor_routing::HAZARD.to_string(),
+                devices: vec![words(&f.item)],
                 item: words(&f.item),
                 x_um: Some(f.x_um),
                 y_um: Some(f.y_um),
