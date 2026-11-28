@@ -1607,9 +1607,13 @@ py_test(
     srcs = ["failure_words_test.py"],
     deps = [
         ":failure_words_testing_extension",
+        "//ledare/layout:cells",
+        "//ledare/layout:errors",
+        "//ledare/layout/routing:ir",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
     ],
 )
 

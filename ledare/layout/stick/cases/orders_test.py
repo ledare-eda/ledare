@@ -30,11 +30,12 @@ from pathlib import Path
 
 from ledare.layout import statements_pb2
 from ledare.layout.geometry import Rect, union_area
-from ledare.layout.routing import Lack, Unproven, graph_messages
 from ledare.layout.routing import graph as core
+from ledare.layout.routing import graph_messages
 from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2, messages
 from ledare.layout.routing.lowering.failures import Unseparated
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.routing.lowering.results import Lack, Unproven
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import Ordered, order

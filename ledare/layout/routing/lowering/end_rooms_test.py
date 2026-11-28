@@ -15,7 +15,7 @@ import unittest
 from ledare.layout import relaxed_rules
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import no_end_pads
+from ledare.layout.statements import no_end_pads
 
 
 class EndRoomsTest(unittest.TestCase):

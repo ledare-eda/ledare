@@ -123,8 +123,20 @@ py_test(
     ],
 )
 
-# The intent query that the inspection reads (assistance.py), the
-# lowering's caller's side (lowered.py), which builds the lowering's
+# The intent query that the inspection reads (assistance.py's `MatchedNets`),
+# apart from `:routing` so `:inspection` carries neither `lowered.py` nor
+# `layout.py`.
+py_library(
+    name = "assistance",
+    srcs = ["assistance.py"],
+    deps = [
+        "//ledare/circuit",
+        "//ledare/layout:errors",
+        "//ledare/schematic",
+    ],
+)
+
+# The lowering's caller's side (lowered.py), which builds the lowering's
 # requests from a snapshot of a layout, runs the lowering's program on each
 # as a process of its own, and applies what they drew, apart from the
 # lowering's records and messages.
@@ -132,7 +144,6 @@ py_library(
     name = "routing",
     srcs = [
         "__init__.py",
-        "assistance.py",
         "lowered.py",
     ],
     data = ["//ledare/layout/routing/lowering/program:lower"],
@@ -163,13 +174,10 @@ py_library(
     srcs = ["derived_gaps.py"],
     deps = [
         ":pins",
-        ":routing",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:choices",
         "//ledare/layout:statements",
         "//ledare/layout/routing/lowering",
-        "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
     ],
 )
@@ -417,8 +425,8 @@ py_library(
     name = "inspection",
     srcs = ["inspection.py"],
     deps = [
+        ":assistance",
         ":inspection_py_pb2",
-        ":routing",
         "//ledare/layout:cells",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placed_py_pb2",
@@ -432,9 +440,9 @@ py_library(
         size = "small",
         srcs = [name + "_test.py"],
         deps = [
+            ":assistance",
             ":inspection",
             ":inspection_py_pb2",
-            ":routing",
             "//ledare:units",
             "//ledare/layout:cells",
             "//ledare/layout:errors",

@@ -190,7 +190,6 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:statements",
-        "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -364,13 +363,34 @@ _GRAPHS = {
     )
     for name in [
         "capacitor_edges",
-        "conflict",
-        "end_rooms",
         "segments",
         "single_cut_vias",
         "within",
     ]
 ]
+
+# A conflict whose text can't be written is refused where its error is made.
+py_test(
+    name = "conflict_test",
+    size = "small",
+    srcs = ["conflict_test.py"],
+    deps = [
+        ":lowering",
+        "//ledare/layout:errors",
+    ],
+)
+
+# G13's reading of `no_end_pads` at the routing's vias (`relaxed_rules.covers`).
+py_test(
+    name = "end_rooms_test",
+    size = "small",
+    srcs = ["end_rooms_test.py"],
+    deps = [
+        "//ledare/layout:cells",
+        "//ledare/layout:relaxed_rules",
+        "//ledare/layout:statements",
+    ],
+)
 
 # Its tests of `Layout.state`'s sides, which go with `Layout`; the
 # lowering's of them are in Rust (cases/sides.rs, and

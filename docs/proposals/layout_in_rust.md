@@ -2976,6 +2976,28 @@ Each MR's hand-in bar, for its review's findings:
       `Layout` API tests and the pure-Python `StatedFieldTest`
       (`statements.py`'s parameter extraction and constructors) until Python
       `Layout` is deleted in MR 10.
+    - **Done in `ledare/layout/routing` (`assistance`, `inspection`,
+      `derived_gaps`) and unused `:routing` test deps:** split `assistance.py`
+      out of `//ledare/layout/routing` into `//ledare/layout/routing:assistance`
+      (importing `LayoutError` from `ledare.layout.errors`), disconnecting
+      `//ledare/layout/routing:inspection`, `:inspection_test`,
+      `:assistance_test`, and
+      `ledare/tests/assisted_pair:{inspection_example, inspection_test}` from
+      `:routing` and `layout.py` (and removing the `:inspection` path to them
+      from `blocks/double_tail`); deleted `derived_gaps.py`'s dead
+      Python-drawing helpers (`lowerings`, `discovered`, `stated`,
+      `Drawing.of_layout`) and dropped `:routing`, `//ledare/layout`, and
+      `//ledare/layout/rows:placement` from
+      `//ledare/layout/routing:derived_gaps`; moved
+      `ledare/layout/draw:failure_words_test`'s `ProgramError` import from
+      `lowered.py` to `ledare.layout.errors` (the test still reaches both legacy
+      targets through `stick:diagram`) and declared the libraries it imports
+      from; and dropped the trivial/unused `:routing` (and `:layout`) deps from
+      `ledare/layout/stick/cases:{orders_test, distances_met_test, widths_test}`,
+      and
+      `ledare/layout/routing/lowering:{messages_test, conflict_test, end_rooms_test}`
+      (with `conflict_test` and `end_rooms_test` also losing
+      `//ledare/layout:layout`).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

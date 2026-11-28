@@ -22,8 +22,7 @@ from google.protobuf.message import DecodeError
 
 from ledare.layout.cell import CellError
 from ledare.layout.draw import _failure_words_testing as rust
-from ledare.layout.errors import LayoutError
-from ledare.layout.routing.lowered import ProgramError
+from ledare.layout.errors import LayoutError, ProgramError
 from ledare.layout.routing.lowering import lowering_pb2, messages
 from ledare.layout.routing.lowering.failures import (
     KINDS,
