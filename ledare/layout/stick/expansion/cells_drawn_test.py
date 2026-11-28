@@ -6,14 +6,13 @@ cells, as the build's steps drew a parent, of what only the Python's step
 holds: the DAC of the rows' fixtures (rows/testdata/cells_circuit.txtpb's
 `dac`: a comparator XC, latch.txtpb's cell, over two arrays XP and XN,
 half.txtpb's, mirror images), a crossed `meet` refused, leaving the layout
-exactly as it was given (`Layout.transaction`); and its arrays, given areas
-that they state fill-sensitive, grouped, placed again alike by the drawing
-step, by the snapshot that a lowering reads and in the layout. What the
-drawing draws of them, the meets checked on the drawn cell and the arrays'
-exclusion over the gap between them, draw/'s drawers_test holds of the
-drawing program (`CellsDrawnTest`; proposals/layout_in_rust.md, "The tests
-of the Python drawing's own state"), as this package may not depend on it;
-the meets' necks, draw/applied_tests.rs.
+exactly as it was given (`Layout.transaction`). Its arrays grouped and placed
+again alike are held in Rust (`draw/lowering_cases/expansion_e1_tests.rs`,
+`grouped_arrays_are_placed_again_alike`). What the drawing draws of them, the
+meets checked on the drawn cell and the arrays' exclusion over the gap between
+them, draw/'s drawers_test holds of the drawing program (`CellsDrawnTest`;
+proposals/layout_in_rust.md, "The tests of the Python drawing's own state"),
+as this package may not depend on it; the meets' necks, draw/applied_tests.rs.
 
 The fixture's cells are pins and the metal that they block, with no
 devices, so where a case is drawn to its end, `finish`, which holds every
@@ -169,20 +168,6 @@ def chain(
         )
 
 
-def placed(block: Block, libraries: Sequence[cell_pb2.Library], found: Chain) -> Layout:
-    """`found`'s rows placed again in a layout of `block` given the
-    children's cells `libraries`, as the drawing step places them, nothing
-    else drawn."""
-    layout = Layout(
-        block,
-        pdk_lib.load(PDK),
-        ChildCells(ChildCell.of_library(c, f"//test:{c.top}") for c in libraries),
-    )
-    parameters = diagram.parameters_of(Path(_file("--descriptors")), PARAMETERS, b"")
-    diagram.place(layout, parameters, found.declared, found.statements, "fixture")
-    return layout
-
-
 def drawn(
     text: str,
     block: Block,
@@ -255,13 +240,6 @@ _DAC = """layout(
 _MEET_LINE = 16
 
 
-def _with(text: str, statement: str) -> str:
-    """`text` with `statement` last among its statements."""
-    found = text.replace("    ],\n)\n", f"        {statement},\n    ],\n)\n")
-    assert found != text
-    return found
-
-
 def _dac(*, clean: bool = False) -> tuple[Block, list[cell_pb2.Library]]:
     """The rows' fixture's `dac`, with its instances' blocks, each of its
     module alone, and its children's cells, latch.txtpb's and half.txtpb's;
@@ -332,61 +310,6 @@ class DacTest(unittest.TestCase):
         # (`Layout.transaction`).
         ((layout, before),) = given
         self.assertEqual(layout_state.state(layout), before)
-
-    def test_its_grouped_arrays_are_placed_again_alike(self) -> None:
-        # Each array states its box fill-sensitive (PMNDMY), as an array of
-        # capacitors states its own, and draws NDMY over it, the diffusion
-        # fill's exclusion, which keeps 20 um from another's (DE.4): the two
-        # areas, nearer each other than the exclusion's space, merge over
-        # the gap between them, and the rows' placement, grouping the
-        # arrays (`Declarations.fill_groups`), keeps no NDMY space between
-        # them, which the drawing step's places them by too.
-        block, libraries = _dac(clean=True)
-        for library in libraries:
-            if library.top != "half":
-                continue
-            (cell,) = library.cells
-            rects = [s.rect for s in cell.geometry.shapes]
-            for layer in ("pmndmy", "ndmy"):
-                area = cell.geometry.shapes.add(layer=layer)
-                area.rect.x0 = min(r.x0 for r in rects)
-                area.rect.y0 = min(r.y0 for r in rects)
-                area.rect.x1 = max(r.x1 for r in rects)
-                area.rect.y1 = max(r.y1 for r in rects)
-        text = _with(_DAC, 'exclude_fill(arrays, why = "the arrays keep the fill out")')
-        found = chain(text, block, libraries)
-        self.assertEqual(
-            [(list(f.members), f.why) for f in found.expanded.fill_exclusions],
-            [(["XP", "XN"], "the arrays keep the fill out")],
-        )
-        self.assertEqual(
-            [list(g.instances) for g in found.declared.fill_groups], [["XP", "XN"]]
-        )
-        # Placed again alike: by the drawing step, by the snapshot that a
-        # lowering reads, and in the layout.
-        again = placed(block, libraries, found)
-        native = again.native_rows
-        assert native is not None
-        self.assertEqual(diagram.rows_of(native), found.rows)
-        widened = again.snapshot().widened([0])
-        assert widened.native_rows is not None
-        self.assertEqual(diagram.rows_of(widened.native_rows), found.rows)
-        self.assertEqual(diagram.rows_of(again._widened([0])), found.rows)
-        # Without the group, the arrays' NDMY keeps its space, which the
-        # meets can't give them: refused, or placed otherwise.
-        ungrouped = Chain(Declarations(), found.statements, found.rows, found.expanded)
-        ungrouped.declared.CopyFrom(found.declared)
-        del ungrouped.declared.fill_groups[:]
-        other: bytes | None = None
-        try:
-            redrawn = placed(block, libraries, ungrouped).native_rows
-            if redrawn is not None:
-                other = diagram.rows_of(redrawn)
-        except LayoutError:
-            pass
-        self.assertNotEqual(other, found.rows)
-        # The arrays' exclusion drawn over the gap between them, which
-        # draw/'s drawers_test holds of the drawing program's drawing.
 
 
 def main() -> None:

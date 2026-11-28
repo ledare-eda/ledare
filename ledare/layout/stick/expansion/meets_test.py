@@ -1,17 +1,14 @@
-"""A stick diagram's `meet`s, from the text to the placed rows: the rows'
-declarations that `stick_declarations` writes of testdata/meets.stk hold
-its meets (`Declarations.meets`), and its rows placed by `place_rows`, the
-build's rows step, are, byte for byte, those that the drawing step places
-again in a `Layout` (`Layout.place_declarations`, through
-`diagram.place`), which carries the meets to the placement's request
-beside the rows, as the drawing holds them to be; and those that
-it places again, where a lowering's solve leaves the gap, by the snapshot
-that the lowering reads and in the layout, after a second placement that
-is refused and after the message is changed. That the drawn cell's pins
-meet, and a crossed meet's refusal at its place, draw/'s drawers_test holds
-of the drawing program (`CellsDrawnTest`; proposals/layout_in_rust.md, "The
-tests of the Python drawing's own state"), as this package may not depend
-on it.
+"""A stick diagram's `meet`s on the Python `Layout` API: testdata/meets.stk's
+rows placed by `place_rows`, the build's rows step, are, byte for byte, those
+that the drawing step places again in a `Layout` (`Layout.place_declarations`,
+through `diagram.place`), after a refused second placement and after the
+message is changed. Its `Declarations.meets`, `Expanded.meets`, and placement
+again through `draw_lowering::place_again_of` are held in Rust
+(`draw/lowering_cases/expansion_e1_tests.rs`, `rows_placed_again_keep_their_meets`).
+That the drawn cell's pins meet, and a crossed meet's refusal at its place,
+draw/'s drawers_test holds of the drawing program (`CellsDrawnTest`;
+proposals/layout_in_rust.md, "The tests of the Python drawing's own state"),
+as this package may not depend on it.
 
 The block is the rows' fixture's DAC (rows/testdata/cells_circuit.txtpb's
 `dac`): a comparator XC, the cell of rows/testdata/latch.txtpb, over two
@@ -37,7 +34,6 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.rows.declarations_pb2 import Declarations, PinSet
 from ledare.layout.stick import diagram
-from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 
@@ -101,8 +97,6 @@ class MeetsTest(unittest.TestCase):
     declared: Declarations
     statements: statements_pb2.Statements
     placed: bytes
-    # What `stick_expand` wrote on those rows.
-    expanded: expansion_pb2.Expanded
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -170,22 +164,6 @@ class MeetsTest(unittest.TestCase):
             cls.statements = statements_pb2.Statements.FromString(
                 statements.read_bytes()
             )
-            expanded = work / "expanded.binpb"
-            subprocess.run(
-                [
-                    _file("--stick_expand"),
-                    f"--diagram={_file('--diagram')}",
-                    f"--descriptors={_file('--descriptors')}",
-                    f"--message={PARAMETERS}",
-                    "--pdks=gf180mcuD,sky130A",
-                    f"--pdk-descriptors={_file('--pdk-descriptors')}",
-                    f"--variant={variant}",
-                    f"--rows={rows}",
-                    f"--output={expanded}",
-                ],
-                check=True,
-            )
-            cls.expanded = expansion_pb2.Expanded.FromString(expanded.read_bytes())
         cls.block, cls.libraries, cls.pdk = block, libraries, pdk
         cls.declared = declared
 
@@ -206,32 +184,6 @@ class MeetsTest(unittest.TestCase):
         )
         return diagram.place(layout, parameters, declared, self.statements, "dac")
 
-    def test_the_declarations_hold_the_diagrams_meets(self) -> None:
-        self.assertEqual(
-            [
-                (m.a.row, m.a.half, m.b.row, m.b.half, m.a.net, m.source)
-                for m in self.declared.meets
-            ],
-            [
-                (
-                    "comparator",
-                    PinSet.WHOLE,
-                    "arrays",
-                    PinSet.LEFT,
-                    "topp",
-                    "meets.stk:16",
-                ),
-                (
-                    "comparator",
-                    PinSet.WHOLE,
-                    "arrays",
-                    PinSet.RIGHT,
-                    "topn",
-                    "meets.stk:17",
-                ),
-            ],
-        )
-
     def test_a_diagrams_meets_place_alike_in_place_rows_and_in_python(self) -> None:
         self.assertEqual(
             diagram.rows_of(self.place(self.layout(), self.declared)), self.placed
@@ -248,16 +200,6 @@ class MeetsTest(unittest.TestCase):
         except LayoutError:
             other = None
         self.assertNotEqual(other, self.placed)
-
-    def test_the_rows_placed_again_keep_their_meets(self) -> None:
-        # At the stated gap, 0, where a lowering's solve leaves it: by the
-        # snapshot that the lowering reads, and in the layout.
-        layout = self.layout()
-        self.place(layout, self.declared)
-        widened = layout.snapshot().widened([0])
-        assert widened.native_rows is not None
-        self.assertEqual(diagram.rows_of(widened.native_rows), self.placed)
-        self.assertEqual(diagram.rows_of(layout._widened([0])), self.placed)
 
     def test_a_refused_placement_leaves_the_meets_placed_before(self) -> None:
         layout = self.layout()
@@ -280,28 +222,11 @@ class MeetsTest(unittest.TestCase):
         del declared.meets[1:]
         self.assertEqual(diagram.rows_of(layout._widened([0])), self.placed)
 
-    def test_the_expansion_gives_each_meets_pins(self) -> None:
-        self.assertEqual(
-            [(m.net, list(m.a), list(m.b)) for m in self.expanded.meets],
-            [
-                ("topp", ["comparator.XC.inp"], ["arrays.XP.top"]),
-                ("topn", ["comparator.XC.inn"], ["arrays.XN.top"]),
-            ],
-        )
-        self.assertEqual(
-            [m.name for m in self.expanded.meets],
-            [
-                'meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))',
-                'meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))',
-            ],
-        )
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     flags = (
         "--stick_declarations",
-        "--stick_expand",
         "--place_rows",
         "--descriptors",
         "--pdk-descriptors",

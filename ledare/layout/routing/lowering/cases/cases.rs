@@ -22,8 +22,12 @@ pub mod hand_written;
 pub mod no_rows;
 pub mod segments;
 
+use std::ffi::OsString;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
@@ -222,6 +226,110 @@ pub fn ways(choices: &lowering::Choices) -> Vec<(String, lowering::cut_choice::W
             (via.to_string(), named)
         })
         .collect()
+}
+
+/// Restores environment variables modified by `record_lowered_requests` on drop.
+struct RestoreEnv(Vec<(&'static str, Option<OsString>)>);
+
+impl Drop for RestoreEnv {
+    fn drop(&mut self) {
+        for (key, value) in &self.0 {
+            // SAFETY: serialized by `ENV_LOCK` in `record_lowered_requests`;
+            // test binaries run single-threaded (`--test-threads=1`).
+            unsafe {
+                match value {
+                    Some(v) => std::env::set_var(key, v),
+                    None => std::env::remove_var(key),
+                }
+            }
+        }
+    }
+}
+
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// Runs `f` with a recording stand-in for the lowering program in `RUNFILES_DIR`
+/// under `work` (as `draw_compare.py`'s `stand_in` does, forwarding each
+/// request's bytes to the real `lower`), returning `f`'s result and every
+/// `LoweringRequest` that `draw_lowering::lowered` / `lowered_from` actually
+/// wrote on stdin in order.
+pub fn record_lowered_requests<T>(
+    work: &Path,
+    f: impl FnOnce() -> T,
+) -> (T, Vec<lowering::LoweringRequest>) {
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    let _lock = ENV_LOCK.lock().expect("env lock");
+
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let rlocation = std::env::var("LOWER").expect("the lowering's program's rlocation");
+    let real_lower = runfiles
+        .rlocation(&rlocation)
+        .expect("the lowering's program in the runfiles");
+    let asked = work.join("requests");
+    let runfiles_root = work.join("runfiles");
+    // Must match `draw/lowering.rs`'s `PROGRAM`.
+    let stand_in = runfiles_root.join("_main/ledare/layout/routing/lowering/program/lower");
+    std::fs::create_dir_all(&asked).expect("requests dir");
+    std::fs::create_dir_all(stand_in.parent().expect("stand-in parent")).expect("runfiles dir");
+    let script = format!(
+        "#!/bin/sh\nset -eu\ndir={}\nn=$(ls -1 \"$dir\" | wc -l | tr -d ' ')\n\
+         req=\"$dir/$n.binpb\"\ncat > \"$req\"\nexec {} \"$@\" < \"$req\"\n",
+        sh_quote(asked.to_str().expect("utf-8 requests dir")),
+        sh_quote(real_lower.to_str().expect("utf-8 lower path")),
+    );
+    std::fs::write(&stand_in, script).expect("write lower stand-in");
+    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod lower stand-in");
+
+    const VARS: [&str; 4] = [
+        "RUNFILES_DIR",
+        "RUNFILES_MANIFEST_FILE",
+        "RUNFILES_MANIFEST_ONLY",
+        "TEST_SRCDIR",
+    ];
+    let saved = VARS
+        .iter()
+        .map(|&k| (k, std::env::var_os(k)))
+        .collect::<Vec<_>>();
+    let restore = RestoreEnv(saved);
+    // SAFETY: serialized by `ENV_LOCK` and restored by `RestoreEnv` on drop;
+    // test binaries run single-threaded (`--test-threads=1`).
+    unsafe {
+        for &k in &VARS[1..] {
+            std::env::remove_var(k);
+        }
+        std::env::set_var("RUNFILES_DIR", &runfiles_root);
+    }
+    let out = f();
+    drop(restore);
+
+    let mut entries = std::fs::read_dir(&asked)
+        .expect("read recorded requests")
+        .map(|e| e.expect("dir entry").path())
+        .collect::<Vec<_>>();
+    entries.sort_by_key(|p| {
+        p.file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.parse::<usize>().ok())
+            .expect("numeric request filename")
+    });
+    let requests = entries
+        .into_iter()
+        .map(|path| {
+            let bytes = std::fs::read(&path).expect("read recorded request");
+            let decoded =
+                lowering::LoweringRequest::decode_from_slice(&bytes).expect("decode request");
+            assert_eq!(
+                decoded.encode_to_vec(),
+                bytes,
+                "recorded LoweringRequest bytes did not round-trip"
+            );
+            decoded
+        })
+        .collect();
+    (out, requests)
 }
 
 /// Each ported case by the id of the Python test that made its requests,
