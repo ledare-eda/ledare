@@ -14,7 +14,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare import parameters_pb2, schematic_circuit
+from ledare import parameters_pb2
+from ledare.circuit import net_images
 from ledare.layout import cell_pb2, statements_pb2
 from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.devices import primitives
@@ -344,9 +345,9 @@ def rows(
         circuit_path.write_bytes(block.package.SerializeToString(deterministic=True))
         images_path = work / "images.binpb"
         images_path.write_bytes(
-            schematic_circuit.images(
-                block.package, block.module.name
-            ).SerializeToString(deterministic=True)
+            net_images.images(block.package, block.module.name).SerializeToString(
+                deterministic=True
+            )
         )
         descriptor_path = work / "descriptor.binpb"
         descriptor_path.write_bytes(

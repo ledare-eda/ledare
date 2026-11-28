@@ -67,9 +67,9 @@ py_library(
     data = [":circuit_answers"],
     deps = [
         ":parity_py_pb2",
-        "//ledare:schematic_circuit",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:net_images",
         "//ledare/circuit:net_images_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",

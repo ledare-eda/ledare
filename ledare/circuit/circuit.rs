@@ -20,7 +20,7 @@
 //! - [`floating`]: the gates whose net no port of their module reaches
 //!   through MOSFET channels and resistors (floating.py).
 //! - [`images`]: the images of a module's nets under its schematic's
-//!   pairs, which Stick's checks read (schematic_circuit.py's `images`).
+//!   pairs, which Stick's checks read (ledare/circuit/net_images.py's `images`).
 //! - [`intents`]: what validation reads of a module's intents, its
 //!   classified nets, the devices that carry a net's current, its clocks'
 //!   complements and a dummy switch's ratio (intents.py).

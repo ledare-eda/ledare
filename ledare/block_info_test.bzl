@@ -103,11 +103,10 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, bool(info.layout), bool(info.diagram or info.layout_script), "a block's layout is its stick diagram or its procedural layout")
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
     asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")
-    asserts.equals(env, ctx.attr.script or None, info.script.file.short_path if info.script else None)
-    if info.script:
-        asserts.equals(env, ctx.attr.parameters_type, info.script.parameters_type)
-        asserts.true(env, info.script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a schematic file's parameters are read by its block's descriptor set")
-    asserts.equals(env, not info.script, info.circuit_writer != None, "every block has its circuit writer but one whose schematic is a file")
+    asserts.true(env, info.script != None, "every block has a schematic file")
+    asserts.equals(env, ctx.attr.script, info.script.file.short_path)
+    asserts.equals(env, ctx.attr.parameters_type, info.script.parameters_type)
+    asserts.true(env, info.script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a schematic file's parameters are read by its block's descriptor set")
     asserts.true(env, info.requirements_checker != None, "every block has its requirements checker")
 
     # A variant's binaries are its block's.
@@ -147,7 +146,7 @@ block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
         # Dict from a field of the binaries (`parameters_merger`,
-        # `requirements_checker`, `parameters_encoder`, `circuit_writer`) to
+        # `requirements_checker`, `parameters_encoder`) to
         # the short path of its executable, which a variant's are its
         # block's; others aren't checked.
         "binaries": attr.string_dict(),
@@ -193,14 +192,13 @@ block_info_test = analysistest.make(
         # variant's is its block's, and its `layout` too.
         "layout_script": attr.string(),
         "parameters_files": attr.string_dict(mandatory = True),
-        # The full name of a schematic file's parameters message, checked
-        # where `script` is set.
-        "parameters_type": attr.string(),
+        # The full name of the schematic file's parameters message.
+        "parameters_type": attr.string(mandatory = True),
         "processes": attr.string_list(mandatory = True),
         "requirements_files": attr.string_dict(mandatory = True),
         # The short path of the block's schematic file, a script or a drawn
-        # schematic, or none; a variant's is its block's.
-        "script": attr.string(),
+        # schematic; a variant's is its block's.
+        "script": attr.string(mandatory = True),
         # The spec checks' schedule, as json.encode gives a
         # simulation_schedule(...).
         "simulations": attr.string(mandatory = True),

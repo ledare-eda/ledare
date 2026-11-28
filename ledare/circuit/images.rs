@@ -1,6 +1,6 @@
 //! The images of a module's nets under its schematic's pairs, which the
-//! action that writes a block's circuit writes beside it for Stick's
-//! checks: schematic_circuit.py's `images`.
+//! finish writes beside a block's circuit for Stick's checks:
+//! `ledare/circuit/net_images.py`'s `images`.
 
 use std::fmt;
 

@@ -168,22 +168,20 @@ def _is_module_name(name):
             return False
     return True
 
-def schematic_problems(name, generator, schematic, parameters_type, srcs):
+def schematic_problems(name, schematic, parameters_type, srcs):
     """What is wrong with how a block's BUILD states its schematic.
 
-    A block's schematic is a file in its package with its parameters
-    message's full name, `parameters_type`: a drawn schematic,
-    `schematic = "<name>.schi"`, or a script, `schematic = "<name>.schi.star"`;
-    or Python's, `generator = "<module>:<function>"`, whose decorator names
-    its class; never both. The build writes the Python module of a file's
-    generator, `<name>.py`, in the package, which holds the generator as
-    `<name>`, so the name is no keyword of Python's, nor a name that the
-    module imports, `ScriptGenerator` or the parameters' class, which the
-    generator would hide; and no file of the block's sources may have it.
+    A block's schematic is a file label with its parameters message's full
+    name, `parameters_type`: a drawn schematic, `schematic = "<name>.schi"`,
+    or a script, `schematic = "<name>.schi.star"`. The build writes the Python
+    module of the file's generator, `<name>.py`, in the package, which holds
+    the generator as `<name>`, so the basename stem is no keyword of Python's,
+    nor a name that the module imports, `ScriptGenerator` or the parameters'
+    class, which the generator would hide; and no file of the block's sources
+    may have it.
 
     Args:
       name: The block's name.
-      generator: Its `generator`, or None.
       schematic: Its `schematic`, or None.
       parameters_type: Its `parameters_type`, or None.
       srcs: Its `srcs`.
@@ -192,19 +190,12 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs):
       Each problem, a sentence that names the attribute; none where the
       attributes are well formed.
     """
-    if bool(generator) == bool(schematic):
-        return ["generator and schematic: %s names %s; its schematic is a file, a drawn schematic, `schematic = \"%s.schi\"`, or a script, `schematic = \"%s.schi.star\"`; or Python's, `generator = \"%s:%s\"`" % (
-            name,
-            "both" if generator else "neither",
-            name,
+    if not schematic:
+        return ["schematic: %s names no schematic; state a drawn schematic, `schematic = \"%s.schi\"`, or a script, `schematic = \"%s.schi.star\"`" % (
             name,
             name,
             name,
         )]
-    if generator:
-        if parameters_type:
-            return ["parameters_type: %s's schematic is Python's, `generator = %r`, whose decorator names its parameters' class; parameters_type is a schematic file's alone" % (name, generator)]
-        return []
     basename = _schematic_basename(schematic)
     misnamed = _misnamed(name, schematic) if basename != None and not schematic_kind(basename) else None
     if misnamed:
@@ -437,9 +428,9 @@ def _generated_module_impl(ctx):
     return [DefaultInfo(files = depset([out]))]
 
 # The Python module of a schematic file's generator, `<stem>.py` in the
-# file's package, for the Python that imports one: the layout, bench and
-# tests of each block that names the file
-# (ledare/schematic/procedural/generated_module.py). The file's target,
+# consuming block's package (for a local file, the file's own package), for
+# the Python that imports one: the layout, bench and tests of each block that
+# names the file (ledare/schematic/procedural/generated_module.py). The file's target,
 # `<stem>_schematic_module`, which the first block of a package that names
 # the file makes, and a later one depends on (`shared_module_problems`). It
 # holds a `ScriptGenerator` of the file's text, its parameters' class, which

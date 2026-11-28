@@ -4,7 +4,7 @@
 //! children's circuits (`procedural_finish`), and writes the package,
 //! canonical, a binary `ledare.Package`; the images of its nets under its
 //! schematic's pairs, a binary `ledare.NetImages`, as the circuit writer
-//! writes a drawing's (ledare/schematic_circuit.py); and, where asked, each
+//! writes net images (`ledare/circuit/net_images.py`); and, where asked, each
 //! intent as expanded with its source, a binary
 //! `ledare.procedural.IntentSources`; and exits 0. Where the script fails,
 //! it writes nothing, prints each error at its place, or at none, on stdout

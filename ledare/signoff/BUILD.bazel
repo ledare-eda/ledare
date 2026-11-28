@@ -1809,7 +1809,7 @@ py_library(
     ],
     deps = [
         "//ledare:parameters_py_pb2",
-        "//ledare:schematic_circuit",
+        "//ledare/circuit:net_images",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:statements_py_pb2",
