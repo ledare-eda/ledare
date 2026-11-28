@@ -3111,6 +3111,64 @@ Each MR's hand-in bar, for its review's findings:
       `declarations_tests.rs` and `text_tests.rs`, and updated
       `docs/decisions/rows.md`.
 
+    - **19c-4 (planned, owned by the Neon agent, in progress):** move
+      `ledare/layout/stick/stick_arguments.rs` and
+      `ledare/layout/draw/draw_arguments.rs` (which `draw` delegates to) onto
+      `lexopt`, retire the remaining `compat/python_text` callers (`draw`,
+      `model/child_cells.rs`, `stick_failures.rs`), and delete
+      `compat/python_text` and `python_words`.
+
+    - **19d, sign-off's own CPython quirks:**
+
+      - **19d-0, done:** added `lexopt` `0.3.2` (`default_features = False`,
+        zero dependencies) to `@crates` in `MODULE.bazel`, repinned
+        `//third_party/rust` with no changes to other crates, and recorded it in
+        `docs/decisions/pdks_and_tools.md`.
+      - **19d-1, done:** replaced `ledare/signoff/reading_tests/command.rs`'s
+        CPython `argparse.py` port with a `lexopt`-based `--option=value` parser
+        (keeping `@<rlocation>` argument files via `program::command_line` and
+        `-h`/`--help` refusal with usage and exit 2; dropping prefix
+        abbreviations, `--flag value`, `--`, chained short flags, Unicode `-١`
+        negative-number matching, and `COLUMNS`/terminal-width wrapping);
+        dropped `python_format_rust`, `items_rust`, and `@crates//:libc` from
+        `tests_program_rust` and added `@crates//:lexopt`; removed the
+        `command.rs` row from `third_party/licenses/README.md`; extended the
+        native-Rust-programs decision in `docs/decisions/layout_library.md`.
+      - **19d-2:** replace `//ledare/signoff:python_runfiles_rust` with
+        `@rules_rust//rust/runfiles` and a small `mkdtemp` helper in
+        `report_files.rs` (using `TEST_TMPDIR` then `std::env::temp_dir()`),
+        deleting `python_runfiles_rust` and its two license rows.
+      - **19d-3a:** retire `python_os_rust` (`fs_words`, `fs_repr`, `pathlib`,
+        `os_error`) from the judge, table, and DRC crates, switching to lossy
+        U+FFFD in messages, non-UTF-8 refusal for data arguments, paths as given
+        opened by `OsStr`, and Rust `io::Error` wording under `<Class>: <words>`
+        (simplifying `programs.py::raised`).
+      - **19d-3b:** retire `python_os_rust` from the sign-off action programs
+        (`program`, `pool_program`, `matching_report`, `symmetry_report`, unused
+        dep in `high_voltage_wells_report`) and delete `python_os_rust`.
+      - **19d-4:** switch `//ledare/signoff:items_rust` and all sign-off callers
+        (`matching_rules`, `symmetry/groups`, `cells`, `tap_contacts`,
+        `speed_critical_fanout`, `table`, `reading_tests/checks`,
+        `pool_program`) to ASCII digits and drop the 4300-digit cap / `NotAnInt`
+        / `Digits` / `Unicode`.
+      - **19d-5:** switch `//ledare:python_float_rust`,
+        `//ledare/circuit:external_spice_rust` (and `external_spice.py`
+        `re.ASCII`), and `//ledare/circuit:net_names_rust` to ASCII digits and
+        delete `//ledare:python_digits_rust` and `unicode_digits.*`.
+
+    - **19e, remaining `argparse` ports (planned):** move the remaining
+      `argparse` ports onto `lexopt`: on the sign-off side
+      `ledare/signoff/program/main.rs`,
+      `ledare/signoff/symmetry/symmetry_report.rs`,
+      `ledare/signoff/matching/matching_report.rs`,
+      `ledare/signoff/pool_program.rs`, `ledare/signoff/drc/adapt.rs`, and
+      `ledare/signoff/lvs/lvs_main.rs` (`answers_tests/answers.rs` already
+      delegates to `reading_tests/command.rs`, moved in 19d-1); on the layout
+      side `ledare/layout/golden/block_golden.rs`,
+      `ledare/layout/routing/lowering/program/lower.rs`, and
+      `ledare/layout/extraction/extract_main.rs`; and `ledare/exceptions/cli.rs`
+      (`exceptions_extract`).
+
 ### Follow-ups
 
 What the port found that its gates leave as they are, as each step's outputs are

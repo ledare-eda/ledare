@@ -1,80 +1,37 @@
-//! A tests' program's command line as its Python's argparse parser read
-//! it (Python 3.12's Lib/argparse.py), of the parsers that a `Program`
-//! names: reading.py's (`READING`) and answers_reading.py's: a command, and
-//! its options, each a value, `--name=value` or `--name value`, of a name
-//! or of any prefix of one that is no other's, a repeated one appended; the
-//! first `--` making what follows no option's. Where it refuses them, the
-//! words are argparse's, after the usage of the parser that refused them,
-//! wrapped as argparse wraps it, and the program exits 2.
+//! Command-line parser for the layout-check tests' programs (`reading` and
+//! `answers_reading`; proposals/layout_in_rust.md, step 19d-1), built on
+//! `lexopt` (not derived from CPython's `argparse.py`).
 //!
-//! `parse`, `usage` and the loop that they share are derived from CPython
-//! 3.12.12's Lib/argparse.py (`_parse_known_args`, `_parse_optional`,
-//! `_get_option_tuples`, `_SubParsersAction.__call__`,
-//! `HelpFormatter._format_usage`), Copyright (c) 2001 Python Software
-//! Foundation; All Rights Reserved; under the PSF License Agreement, as
-//! third_party/licenses/README.md says. Changed: translated into Rust for
-//! the parsers that reading.py and answers_reading.py make, of options of one value, appended or
-//! stored, and one command, its subparser's; mutually exclusive groups,
-//! types, choices but the command's, and the help that `-h` prints left
-//! out: `-h` is refused (`Refused::Help`).
+//! Each program takes a subcommand followed by exact `--option=value` flags
+//! (stored or appended). Argument files (`@<rlocation>`, one argument per
+//! line) are expanded by `program::command_line` before parsing. `-h` and
+//! `--help` are refused with the parser's single-line usage and exit status 2.
+//! CPython `argparse` quirks (prefix abbreviations, `--flag value`, `--`,
+//! chained short flags, Unicode `-١` negative-number matching, and `COLUMNS` /
+//! terminal-width wrapping) are not reproduced (decisions/layout_library.md,
+//! "The Rust programs behave as Rust programs: ...").
 
 use std::collections::BTreeMap;
 
-use signoff_items::{Digits, Unicode};
+use lexopt::Arg;
 
 #[cfg(test)]
 #[path = "command_tests.rs"]
 mod tests;
-
-/// The columns of the terminal of `fd`, as `os.get_terminal_size` reads
-/// them, None where it isn't one.
-fn terminal_columns(fd: i32) -> Option<i64> {
-    let mut size = libc::winsize {
-        ws_row: 0,
-        ws_col: 0,
-        ws_xpixel: 0,
-        ws_ypixel: 0,
-    };
-    // SAFETY: TIOCGWINSZ writes a `winsize` of the terminal of `fd`, or
-    // fails, writing nothing.
-    let done = unsafe { libc::ioctl(fd, libc::TIOCGWINSZ, &mut size) };
-    (done == 0).then_some(i64::from(size.ws_col))
-}
-
-/// The width of a usage's lines, as argparse's formatter takes it,
-/// columns less two: `COLUMNS` parsed with `str::parse::<usize>()` where
-/// positive, else the columns of stdout's terminal, else 80.
-fn terminal_width(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> i64 {
-    width_of(variable, &|| terminal_columns(1))
-}
-
-/// `terminal_width` of the columns that `terminal` gives stdout's
-/// terminal, None where it is none.
-fn width_of(
-    variable: &dyn Fn(&str) -> Option<std::ffi::OsString>,
-    terminal: &dyn Fn() -> Option<i64>,
-) -> i64 {
-    let given = variable("COLUMNS")
-        .and_then(|value| value.into_string().ok())
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|&columns| columns > 0)
-        .map(|columns| i64::try_from(columns).unwrap_or(i64::MAX));
-    let columns = given.unwrap_or_else(|| terminal().filter(|&columns| columns != 0).unwrap_or(80));
-    columns.saturating_sub(2)
-}
 
 /// How an option keeps its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     /// `-h`, `--help`, of no value.
     Help,
-    /// A value, the last given.
+    /// A single value, last given wins.
     Store,
-    /// Each value given, in their order.
+    /// Repeated values in the order given.
     Append,
 }
 
-/// An option of a parser: its names, its kind, and whether it is required.
+/// An option of a subcommand parser: its exact names, kind, and whether it is
+/// required.
 #[derive(Clone, Debug)]
 pub struct Option_ {
     names: Vec<&'static str>,
@@ -83,8 +40,7 @@ pub struct Option_ {
 }
 
 impl Option_ {
-    /// An option of one value, the last given: `required`, or None where
-    /// it isn't given.
+    /// A stored option (`--name=value`), required or optional.
     pub fn stored(name: &'static str, required: bool) -> Option_ {
         Option_ {
             names: vec![name],
@@ -93,7 +49,7 @@ impl Option_ {
         }
     }
 
-    /// An option of each value given, in their order.
+    /// An appended option (`--name=value`, repeatable in order).
     pub fn appended(name: &'static str) -> Option_ {
         Option_ {
             names: vec![name],
@@ -102,7 +58,7 @@ impl Option_ {
         }
     }
 
-    /// `-h`, `--help`, every parser's first.
+    /// `-h`, `--help`, refused with usage and exit status 2.
     pub fn help() -> Option_ {
         Option_ {
             names: vec!["-h", "--help"],
@@ -111,13 +67,7 @@ impl Option_ {
         }
     }
 
-    /// Its name as argparse's errors give it, its names joined by "/".
-    fn name(&self) -> String {
-        self.names.join("/")
-    }
-
-    /// Its value's name in a usage, its first name's without its dashes,
-    /// in capitals, "-" written "_", as argparse's `dest.upper()`.
+    /// Uppercase value placeholder for usage lines.
     fn metavar(&self) -> String {
         self.names[0]
             .trim_start_matches('-')
@@ -125,18 +75,17 @@ impl Option_ {
             .to_uppercase()
     }
 
-    /// Its parts of a usage: `[-h]`, `--name NAME` of a required one, else
-    /// `[--name NAME]`, each as argparse's wrapping splits them.
-    fn usage(&self) -> Vec<String> {
+    /// Token for a single-line usage summary.
+    fn usage_token(&self) -> String {
         match (self.kind, self.required) {
-            (Kind::Help, _) => vec![format!("[{}]", self.names[0])],
-            (_, true) => vec![self.names[0].to_string(), self.metavar()],
-            (_, false) => vec![format!("[{} {}]", self.names[0], self.metavar())],
+            (Kind::Help, _) => format!("[{}]", self.names[0]),
+            (_, true) => format!("{}={}", self.names[0], self.metavar()),
+            (_, false) => format!("[{}={}]", self.names[0], self.metavar()),
         }
     }
 }
 
-/// reading.py's commands, in the order that it adds them.
+/// `reading`'s commands, in declaration order.
 pub const COMMANDS: [&str; 12] = [
     "lvs",
     "symmetry",
@@ -152,22 +101,20 @@ pub const COMMANDS: [&str; 12] = [
     "diode_bias",
 ];
 
-/// A program's parsers: its commands, in the order that it adds them, and
-/// each one's options, in theirs, `-h` first.
+/// A program's subcommands and each subcommand's option table.
 #[derive(Clone, Copy)]
 pub struct Program {
     pub commands: &'static [&'static str],
     pub options: fn(&str) -> Vec<Option_>,
 }
 
-/// reading.py's parsers.
+/// `reading`'s parser table.
 pub const READING: Program = Program {
     commands: &COMMANDS,
     options,
 };
 
-/// The options of `command`'s parser, in the order that reading.py adds
-/// them, `-h` first.
+/// The options of `command` in `reading`.
 fn options(command: &str) -> Vec<Option_> {
     let store = |name: &'static str| Option_::stored(name, true);
     let append = Option_::appended;
@@ -213,8 +160,8 @@ fn options(command: &str) -> Vec<Option_> {
     found
 }
 
-/// What the command line gives a command: its name, and each option's
-/// values by the option's name, in the order given.
+/// Parsed command line: the chosen subcommand and each option's values in
+/// order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Arguments {
     pub command: String,
@@ -222,7 +169,7 @@ pub struct Arguments {
 }
 
 impl Arguments {
-    /// The value of a required option, which the parser required.
+    /// The last value given for a stored option, or `""` if omitted.
     pub fn one(&self, name: &str) -> &str {
         self.values
             .get(name)
@@ -230,7 +177,7 @@ impl Arguments {
             .map_or("", String::as_str)
     }
 
-    /// The values of an appended option, none where none is given.
+    /// All values given for an appended option, in order.
     pub fn all(&self, name: &str) -> Vec<&str> {
         self.values
             .get(name)
@@ -239,9 +186,8 @@ impl Arguments {
     }
 }
 
-/// Why the command line is refused: by a parser, its usage and its words,
-/// as argparse prints them; or `-h`, whose help argparse prints, which
-/// this program refuses, by the parser that took it.
+/// Why a command line was refused: a usage error or `-h`/`--help` (both exit
+/// with status 2 after printing usage).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
     Usage { usage: String, words: String },
@@ -249,8 +195,7 @@ pub enum Refused {
 }
 
 impl Refused {
-    /// What the program prints of it to stderr, as argparse's `error`
-    /// prints it: the usage, then `<prog>: error: <words>`.
+    /// Diagnostic printed to stderr: usage line followed by `<prog>: error: ...`.
     pub fn printed(&self) -> String {
         match self {
             Refused::Usage { usage, words } => format!("{usage}{words}\n"),
@@ -261,553 +206,177 @@ impl Refused {
     }
 }
 
-/// A parser: its program's name and its options.
-struct Parser {
-    prog: String,
-    options: Vec<Option_>,
+fn main_usage(prog: &str, commands: &[&str]) -> String {
+    format!("usage: {prog} [-h] {{{}}} ...\n", commands.join(","))
 }
 
-impl Parser {
-    /// Its option strings in their order, each by its option's place, as
-    /// argparse's `_option_string_actions` holds them.
-    fn strings(&self) -> Vec<(&'static str, usize)> {
-        self.options
-            .iter()
-            .enumerate()
-            .flat_map(|(at, option)| option.names.iter().map(move |name| (*name, at)))
-            .collect()
-    }
-
-    fn find(&self, name: &str) -> Option<usize> {
-        self.strings()
-            .into_iter()
-            .find(|(string, _)| *string == name)
-            .map(|(_, at)| at)
-    }
-
-    /// Its usage as argparse's `print_usage` prints it, of its options and
-    /// `positionals`, the parts of its positional arguments.
-    fn usage(&self, positionals: &[String]) -> String {
-        let optionals: Vec<String> = self.options.iter().flat_map(Option_::usage).collect();
-        usage(
-            terminal_width(&|name| std::env::var_os(name)),
-            &self.prog,
-            &optionals,
-            positionals,
-        )
-    }
-
-    fn refused(&self, positionals: &[String], words: String) -> Refused {
-        Refused::Usage {
-            usage: self.usage(positionals),
-            words: format!("{}: error: {words}", self.prog),
-        }
-    }
-}
-
-/// A usage as argparse's `_format_usage` writes it, "usage: " and the
-/// program's name, then the parts of its optionals and its positionals,
-/// on one line where it fits the width, else wrapped, each kind of part on
-/// lines of its own after the first, indented after the name; and a
-/// newline. Of `columns`, the formatter's width (`terminal_width`).
-fn usage(columns: i64, prog: &str, optionals: &[String], positionals: &[String]) -> String {
-    const PREFIX: &str = "usage: ";
-    let parts: Vec<&str> = std::iter::once(prog)
-        .chain(optionals.iter().map(String::as_str))
-        .chain(positionals.iter().map(String::as_str))
-        .collect();
-    let whole = parts.join(" ");
-    let width = |text: &str| text.chars().count() as i64;
-    if width(PREFIX) + width(&whole) <= columns {
-        return format!("{PREFIX}{whole}\n");
-    }
-    // The lines of `parts` from `indent`, the first's after `prefix` where
-    // one is given.
-    let lines_of = |parts: &[&str], indent: &str, prefix: Option<&str>| -> Vec<String> {
-        let mut lines: Vec<String> = Vec::new();
-        let mut line: Vec<&str> = Vec::new();
-        let start = |prefix: Option<&str>| match prefix {
-            Some(prefix) => width(prefix) - 1,
-            None => width(indent) - 1,
-        };
-        let mut length = start(prefix);
-        for part in parts {
-            if length + 1 + width(part) > columns && !line.is_empty() {
-                lines.push(format!("{indent}{}", line.join(" ")));
-                line.clear();
-                length = width(indent) - 1;
-            }
-            line.push(part);
-            length += width(part) + 1;
-        }
-        if !line.is_empty() {
-            lines.push(format!("{indent}{}", line.join(" ")));
-        }
-        if prefix.is_some() && !lines.is_empty() {
-            lines[0] = lines[0].chars().skip(indent.chars().count()).collect();
-        }
-        lines
-    };
-    let optionals: Vec<&str> = optionals.iter().map(String::as_str).collect();
-    let positionals: Vec<&str> = positionals.iter().map(String::as_str).collect();
-    let lines = if (width(PREFIX) + width(prog)) as f64 <= 0.75 * columns as f64 {
-        let indent = " ".repeat(PREFIX.len() + prog.chars().count() + 1);
-        let mut first: Vec<&str> = vec![prog];
-        if !optionals.is_empty() {
-            first.extend(&optionals);
-            let mut lines = lines_of(&first, &indent, Some(PREFIX));
-            lines.extend(lines_of(&positionals, &indent, None));
-            lines
-        } else if !positionals.is_empty() {
-            first.extend(&positionals);
-            lines_of(&first, &indent, Some(PREFIX))
-        } else {
-            vec![prog.to_string()]
-        }
+fn sub_usage(prog: &str, command: &str, options: &[Option_]) -> String {
+    let tokens: Vec<String> = options.iter().map(Option_::usage_token).collect();
+    if tokens.is_empty() {
+        format!("usage: {prog} {command}\n")
     } else {
-        let indent = " ".repeat(PREFIX.len());
-        let all: Vec<&str> = optionals.iter().chain(&positionals).copied().collect();
-        let mut lines = lines_of(&all, &indent, None);
-        if lines.len() > 1 {
-            lines = lines_of(&optionals, &indent, None);
-            lines.extend(lines_of(&positionals, &indent, None));
-        }
-        std::iter::once(prog.to_string()).chain(lines).collect()
-    };
-    format!("{PREFIX}{}\n", lines.join("\n"))
-}
-
-/// An argument as a parser reads it (`_parse_optional`): an option's,
-/// each way that it may be read, by the option's place where the parser
-/// has one, with the separator and the value that it holds; or None, an
-/// argument of none.
-type Reading = (Option<usize>, String, Option<String>, Option<String>);
-
-/// `text` partitioned at its first `separator`, as `str.partition` does.
-fn partition(text: &str, separator: char) -> (&str, Option<&str>, &str) {
-    match text.split_once(separator) {
-        Some((before, after)) => (before, Some("="), after),
-        None => (text, None, ""),
+        format!("usage: {prog} {command} {}\n", tokens.join(" "))
     }
 }
 
-/// Whether `text` reads as a negative number, as argparse's
-/// `^-\d+$|^-\d*\.\d+$` matches it, of Unicode's decimal digits, its `$`
-/// at the end or before a newline that ends it.
-fn negative_number(text: &str) -> bool {
-    let text = text.strip_suffix('\n').unwrap_or(text);
-    let Some(rest) = text.strip_prefix('-') else {
-        return false;
-    };
-    let digits = |part: &str| part.chars().all(|c| Unicode.decimal(c).is_some());
-    if !rest.is_empty() && digits(rest) {
-        return true;
-    }
-    match rest.split_once('.') {
-        Some((whole, fraction)) => digits(whole) && !fraction.is_empty() && digits(fraction),
-        None => false,
-    }
+fn next_is_double_dash(parser: &mut lexopt::Parser) -> bool {
+    parser
+        .try_raw_args()
+        .and_then(|raw| raw.peek().map(|arg| arg == "--"))
+        .unwrap_or(false)
 }
 
-/// How `parser` reads `argument` (`_parse_optional`), with each option
-/// that a prefix of it names (`_get_option_tuples`).
-fn reading(parser: &Parser, argument: &str) -> Option<Vec<Reading>> {
-    let chars: Vec<char> = argument.chars().collect();
-    if chars.first() != Some(&'-') {
-        return None;
-    }
-    if let Some(at) = parser.find(argument) {
-        return Some(vec![(Some(at), argument.to_string(), None, None)]);
-    }
-    if chars.len() == 1 {
-        return None;
-    }
-    let (name, separator, value) = partition(argument, '=');
-    if separator.is_some()
-        && let Some(at) = parser.find(name)
-    {
-        return Some(vec![(
-            Some(at),
-            name.to_string(),
-            separator.map(str::to_string),
-            Some(value.to_string()),
-        )]);
-    }
-    let mut found = Vec::new();
-    let explicit = separator.map(|_| value.to_string());
-    let separated = separator.map(str::to_string);
-    if chars[1] == '-' {
-        for (string, at) in parser.strings() {
-            if string.starts_with(name) {
-                found.push((
-                    Some(at),
-                    string.to_string(),
-                    separated.clone(),
-                    explicit.clone(),
-                ));
-            }
-        }
-    } else {
-        let short: String = chars[..2].iter().collect();
-        let tail: String = chars[2..].iter().collect();
-        for (string, at) in parser.strings() {
-            if string == short {
-                found.push((
-                    Some(at),
-                    string.to_string(),
-                    Some(String::new()),
-                    Some(tail.clone()),
-                ));
-            } else if string.starts_with(name) {
-                found.push((
-                    Some(at),
-                    string.to_string(),
-                    separated.clone(),
-                    explicit.clone(),
-                ));
-            }
-        }
-    }
-    if !found.is_empty() {
-        return Some(found);
-    }
-    if negative_number(argument) || argument.contains(' ') {
-        return None;
-    }
-    Some(vec![(None, argument.to_string(), None, None)])
-}
-
-/// What a parser makes of its arguments: their pattern, `O` of an option,
-/// `A` of another, `-` of the first `--`, and each option's readings by its
-/// place.
-fn pattern(parser: &Parser, arguments: &[String]) -> (Vec<char>, BTreeMap<usize, Vec<Reading>>) {
-    let mut kinds = Vec::with_capacity(arguments.len());
-    let mut options = BTreeMap::new();
-    let mut after = false;
-    for (at, argument) in arguments.iter().enumerate() {
-        if after {
-            kinds.push('A');
-        } else if argument == "--" {
-            kinds.push('-');
-            after = true;
-        } else {
-            match reading(parser, argument) {
-                None => kinds.push('A'),
-                Some(readings) => {
-                    options.insert(at, readings);
-                    kinds.push('O');
-                }
-            }
-        }
-    }
-    (kinds, options)
-}
-
-/// What a parser's loop found: what it took of each option, by its place,
-/// the options seen, and the arguments of none, in their order.
-#[derive(Default)]
-struct Taken {
-    values: BTreeMap<usize, Vec<String>>,
-    seen: Vec<bool>,
-    extras: Vec<String>,
-}
-
-/// A refusal of a parse, before its usage: argparse's words, of the
-/// option that refused it where there is one.
-enum Stop {
-    Words(String),
-    Help,
-}
-
-/// Takes the option at `start` (`consume_optional`): its value, of the
-/// next argument or of its own after `=`, or none of `-h`, several of a
-/// single dash's options joined as `-hh`, an argument of none an extra;
-/// where its next argument may be read, the place after what it took.
-fn consume(
-    parser: &Parser,
-    arguments: &[String],
-    kinds: &[char],
-    readings: &[Reading],
-    start: usize,
-    taken: &mut Taken,
-) -> Result<usize, Stop> {
-    if readings.len() > 1 {
-        let names: Vec<&str> = readings.iter().map(|r| r.1.as_str()).collect();
-        return Err(Stop::Words(format!(
-            "ambiguous option: {} could match {}",
-            arguments[start],
-            names.join(", ")
-        )));
-    }
-    let (mut option, mut string, mut separator, mut explicit) = readings[0].clone();
-    let mut takes: Vec<(usize, Vec<String>)> = Vec::new();
-    let stop;
-    loop {
-        let Some(at) = option else {
-            taken.extras.push(arguments[start].clone());
-            return Ok(start + 1);
-        };
-        let kind = parser.options[at].kind;
-        let named = || parser.options[at].name();
-        let arity = usize::from(kind != Kind::Help);
-        if let Some(value) = explicit.clone() {
-            let single = string.chars().nth(1) != Some('-');
-            if arity == 0 && single && !value.is_empty() {
-                if separator.as_deref().is_some_and(|s| !s.is_empty()) || value.starts_with('-') {
-                    return Err(Stop::Words(format!(
-                        "argument {}: ignored explicit argument {}",
-                        named(),
-                        python_format::repr(&value)
-                    )));
-                }
-                takes.push((at, Vec::new()));
-                let first = value.chars().next().expect("a value of a character");
-                string = format!("-{first}");
-                let rest: String = value.chars().skip(1).collect();
-                match parser.find(&string) {
-                    Some(next) => {
-                        option = Some(next);
-                        if rest.is_empty() {
-                            separator = None;
-                            explicit = None;
-                        } else if let Some(after) = rest.strip_prefix('=') {
-                            separator = Some("=".to_string());
-                            explicit = Some(after.to_string());
-                        } else {
-                            separator = Some(String::new());
-                            explicit = Some(rest);
-                        }
-                    }
-                    None => {
-                        taken.extras.push(format!("-{value}"));
-                        stop = start + 1;
-                        break;
-                    }
-                }
-            } else if arity == 1 {
-                takes.push((at, vec![value]));
-                stop = start + 1;
-                break;
-            } else {
-                return Err(Stop::Words(format!(
-                    "argument {}: ignored explicit argument {}",
-                    named(),
-                    python_format::repr(&value)
-                )));
-            }
-        } else {
-            let next = start + 1;
-            if arity == 1 && kinds.get(next) != Some(&'A') {
-                return Err(Stop::Words(format!(
-                    "argument {}: expected one argument",
-                    named()
-                )));
-            }
-            takes.push((at, arguments[next..next + arity].to_vec()));
-            stop = next + arity;
-            break;
-        }
-    }
-    for (at, values) in takes {
-        taken.seen[at] = true;
-        match parser.options[at].kind {
-            Kind::Help => return Err(Stop::Help),
-            Kind::Store => {
-                taken.values.insert(at, values);
-            }
-            Kind::Append => taken.values.entry(at).or_default().extend(values),
-        }
-    }
-    Ok(stop)
-}
-
-/// The arguments of the command's positional, which takes all from the
-/// first that is no option's, a leading `--` dropped (`PARSER`'s
-/// `-*A[-AO]*`), or None where they don't begin so.
-fn command_arguments(arguments: &[String], kinds: &[char], start: usize) -> Option<Vec<String>> {
-    let first = kinds[start..].iter().position(|&k| k != '-')?;
-    if kinds[start + first] != 'A' {
-        return None;
-    }
-    let mut taken = arguments[start..].to_vec();
-    if kinds[start] == '-' {
-        taken.remove(0);
-    }
-    Some(taken)
-}
-
-/// What takes a parser's positional at a place of its arguments, of their
-/// pattern: where its arguments end, None where it takes none there.
-type Positional<'a> = dyn FnMut(usize, &[char], &mut Taken) -> Result<Option<usize>, Stop> + 'a;
-
-/// Parses `arguments` by `parser` (`_parse_known_args`), each option and
-/// the arguments between them in turn, `positional` taking what the
-/// parser's positional takes at the first that is no option's and
-/// returning its extras; then the required options' refusal.
-fn parse_by(
-    parser: &Parser,
-    arguments: &[String],
-    positional: &mut Positional<'_>,
-) -> Result<Taken, Stop> {
-    let (kinds, options) = pattern(parser, arguments);
-    let mut taken = Taken {
-        seen: vec![false; parser.options.len()],
-        ..Taken::default()
-    };
-    let last = options.keys().next_back().copied();
-    let mut start = 0;
-    while last.is_some_and(|last| start <= last) {
-        let next = *options
-            .range(start..)
-            .next()
-            .expect("an option at or after the start")
-            .0;
-        if start != next
-            && let Some(end) = positional(start, &kinds, &mut taken)?
-        {
-            start = end;
-            continue;
-        }
-        if !options.contains_key(&start) {
-            taken.extras.extend_from_slice(&arguments[start..next]);
-            start = next;
-        }
-        start = consume(
-            parser,
-            arguments,
-            &kinds,
-            &options[&start],
-            start,
-            &mut taken,
-        )?;
-    }
-    let end = positional(start, &kinds, &mut taken)?.unwrap_or(start);
-    taken
-        .extras
-        .extend_from_slice(&arguments[end.min(arguments.len())..]);
-    let missing: Vec<String> = parser
-        .options
-        .iter()
-        .zip(&taken.seen)
-        .filter(|(option, seen)| option.required && !**seen)
-        .map(|(option, _)| option.name())
-        .collect();
-    if !missing.is_empty() {
-        return Err(Stop::Words(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        )));
-    }
-    Ok(taken)
-}
-
-/// A command that its parser read: its name, what the parser took, and the
-/// parser.
-type Command = (String, Taken, Parser);
-
-/// The program's arguments, `arguments`, of the program named `prog`, as
-/// reading.py's parser reads them (`parse_args`): its command, and the
-/// values of the command's options; or why they are refused.
+/// Parses `arguments` (after `@<file>` expansion) for `prog` and `program`
+/// using `lexopt`: first the subcommand, then exact `--option=value` flags.
 pub fn parse(prog: &str, program: Program, arguments: &[String]) -> Result<Arguments, Refused> {
-    let main = Parser {
-        prog: prog.to_string(),
-        options: vec![Option_::help()],
+    let usage = main_usage(prog, program.commands);
+    let main_error = |message: String| Refused::Usage {
+        usage: usage.clone(),
+        words: format!("{prog}: error: {message}"),
     };
-    let positionals = vec![
-        format!("{{{}}}", program.commands.join(",")),
-        "...".to_string(),
-    ];
-    let mut found: Option<Result<Command, Refused>> = None;
-    let mut sub_extras: Vec<String> = Vec::new();
-    let parsed = {
-        let mut command =
-            |start: usize, kinds: &[char], _: &mut Taken| -> Result<Option<usize>, Stop> {
-                if found.is_some() || start >= arguments.len() {
-                    return Ok(None);
-                }
-                let Some(given) = command_arguments(arguments, kinds, start) else {
-                    return Ok(None);
-                };
-                let name = given[0].clone();
-                if !program.commands.contains(&name.as_str()) {
-                    let choices = program.commands.join(", ");
-                    return Err(Stop::Words(format!(
-                        "argument command: invalid choice: {} (choose from {choices})",
-                        python_format::repr(&name)
-                    )));
-                }
-                let sub = Parser {
-                    prog: format!("{prog} {name}"),
-                    options: (program.options)(&name),
-                };
-                let parsed = match parse_by(&sub, &given[1..], &mut |_, _, _| Ok(None)) {
-                    Ok(taken) => {
-                        sub_extras = taken.extras.clone();
-                        Ok((name, taken, sub))
-                    }
-                    Err(Stop::Words(words)) => Err(sub.refused(&[], words)),
-                    Err(Stop::Help) => Err(Refused::Help {
-                        usage: sub.usage(&[]),
-                        prog: sub.prog.clone(),
-                    }),
-                };
-                let failed = parsed.is_err();
-                found = Some(parsed);
-                if failed {
-                    // The subparser exits: nothing after it is parsed.
-                    return Err(Stop::Words(String::new()));
-                }
-                Ok(Some(arguments.len()))
-            };
-        parse_by(&main, arguments, &mut command)
-    };
-    if let Some(Err(refused)) = found {
-        return Err(refused);
+
+    let mut parser = lexopt::Parser::from_args(arguments);
+    if next_is_double_dash(&mut parser) {
+        return Err(main_error("unexpected argument \"--\"".to_string()));
     }
-    let taken = match parsed {
-        Ok(taken) => taken,
-        Err(Stop::Words(words)) => return Err(main.refused(&positionals, words)),
-        Err(Stop::Help) => {
+    let command = match parser.next() {
+        Ok(None) => {
+            return Err(main_error(format!(
+                "missing command: expected {}",
+                program.commands.join(", ")
+            )));
+        }
+        Ok(Some(Arg::Short('h'))) | Ok(Some(Arg::Long("help"))) => {
+            if parser.optional_value().is_some() {
+                return Err(main_error("-h/--help does not take a value".to_string()));
+            }
             return Err(Refused::Help {
-                usage: main.usage(&positionals),
-                prog: main.prog.clone(),
+                usage,
+                prog: prog.to_string(),
             });
         }
+        Ok(Some(Arg::Long(flag))) => {
+            return Err(main_error(format!(
+                "unexpected option {:?}",
+                format!("--{flag}")
+            )));
+        }
+        Ok(Some(Arg::Short(ch))) => {
+            return Err(main_error(format!(
+                "unexpected option {:?}",
+                format!("-{ch}")
+            )));
+        }
+        Ok(Some(Arg::Value(raw))) => {
+            let text = raw.to_string_lossy().into_owned();
+            if !program.commands.contains(&text.as_str()) {
+                return Err(main_error(format!(
+                    "unknown command {text:?}: expected {}",
+                    program.commands.join(", ")
+                )));
+            }
+            text
+        }
+        Err(error) => {
+            return Err(main_error(
+                error.to_string().replace('\n', "\\n").replace('\r', "\\r"),
+            ));
+        }
     };
-    let Some(Ok((name, sub_taken, sub))) = found else {
-        return Err(main.refused(
-            &positionals,
-            "the following arguments are required: command".to_string(),
-        ));
+
+    let sub_prog = format!("{prog} {command}");
+    let options = (program.options)(&command);
+    let sub = sub_usage(prog, &command, &options);
+    let sub_error = |message: String| Refused::Usage {
+        usage: sub.clone(),
+        words: format!("{sub_prog}: error: {message}"),
     };
-    let mut extras = taken.extras;
-    extras.extend(sub_extras);
-    if !extras.is_empty() {
-        return Err(main.refused(
-            &positionals,
-            format!("unrecognized arguments: {}", extras.join(" ")),
-        ));
+
+    let has_help = options.iter().any(|o| o.kind == Kind::Help);
+    let mut seen = vec![false; options.len()];
+    let mut values: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
+    loop {
+        if next_is_double_dash(&mut parser) {
+            return Err(sub_error("unexpected argument \"--\"".to_string()));
+        }
+        match parser.next() {
+            Ok(None) => break,
+            Ok(Some(Arg::Short('h'))) | Ok(Some(Arg::Long("help"))) if has_help => {
+                if parser.optional_value().is_some() {
+                    return Err(sub_error("-h/--help does not take a value".to_string()));
+                }
+                return Err(Refused::Help {
+                    usage: sub,
+                    prog: sub_prog,
+                });
+            }
+            Ok(Some(Arg::Long(long_name))) => {
+                let flag = format!("--{long_name}");
+                let Some(index) = options
+                    .iter()
+                    .position(|o| o.kind != Kind::Help && o.names.contains(&flag.as_str()))
+                else {
+                    return Err(sub_error(format!("unexpected option {flag:?}")));
+                };
+                let Some(raw_value) = parser.optional_value() else {
+                    return Err(sub_error(format!("{flag} requires {flag}=<value>")));
+                };
+                let value = raw_value.to_string_lossy().into_owned();
+                seen[index] = true;
+                match options[index].kind {
+                    Kind::Store => {
+                        values.insert(options[index].names[0], vec![value]);
+                    }
+                    Kind::Append => {
+                        values
+                            .entry(options[index].names[0])
+                            .or_default()
+                            .push(value);
+                    }
+                    Kind::Help => unreachable!("help options handled above"),
+                }
+            }
+            Ok(Some(Arg::Short(ch))) => {
+                return Err(sub_error(format!(
+                    "unexpected option {:?}",
+                    format!("-{ch}")
+                )));
+            }
+            Ok(Some(Arg::Value(raw))) => {
+                return Err(sub_error(format!(
+                    "unexpected argument {:?}",
+                    raw.to_string_lossy()
+                )));
+            }
+            Err(error) => {
+                return Err(sub_error(
+                    error.to_string().replace('\n', "\\n").replace('\r', "\\r"),
+                ));
+            }
+        }
     }
-    let mut values = BTreeMap::new();
-    for (at, given) in sub_taken.values {
-        values.insert(sub.options[at].names[0], given);
+
+    let missing: Vec<&str> = options
+        .iter()
+        .zip(seen)
+        .filter(|(option, was_seen)| option.required && !*was_seen)
+        .map(|(option, _)| option.names[0])
+        .collect();
+    if !missing.is_empty() {
+        return Err(sub_error(format!("missing {}", missing.join(", "))));
     }
-    Ok(Arguments {
-        command: name,
-        values,
-    })
+
+    Ok(Arguments { command, values })
 }
 
-/// A refusal of the main parser's, of `words`, as `parser.error` prints
-/// it: of reading.py's files of arguments.
+/// Formats a main-parser refusal for pre-parse errors (e.g. `@` argument-file
+/// errors and non-UTF-8 arguments).
 pub fn refused(prog: &str, program: Program, words: String) -> Refused {
-    let main = Parser {
-        prog: prog.to_string(),
-        options: vec![Option_::help()],
-    };
-    let positionals = vec![
-        format!("{{{}}}", program.commands.join(",")),
-        "...".to_string(),
-    ];
-    main.refused(&positionals, words)
+    Refused::Usage {
+        usage: main_usage(prog, program.commands),
+        words: format!(
+            "{prog}: error: {}",
+            words.replace('\n', "\\n").replace('\r', "\\r")
+        ),
+    }
 }

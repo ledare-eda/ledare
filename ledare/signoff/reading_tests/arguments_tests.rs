@@ -296,7 +296,7 @@ fn the_mode_writes_its_refusal() {
     );
 }
 
-/// An `--in` after `--` is no option, which the parser refuses before any
+/// `--` and anything after it are refused by the parser before any `--in`
 /// file is read.
 #[test]
 fn an_in_after_the_options_is_refused() {
@@ -312,7 +312,7 @@ fn an_in_after_the_options_is_refused() {
         String::from_utf8_lossy(&ended.stderr)
     );
     assert!(
-        String::from_utf8_lossy(&ended.stderr).contains("unrecognized arguments"),
+        String::from_utf8_lossy(&ended.stderr).contains("unexpected argument \"--\""),
         "{}",
         String::from_utf8_lossy(&ended.stderr)
     );

@@ -772,11 +772,12 @@ for CPython scripts, and carrying CPython 3.12 shims (`PYTHONUTF8`,
 `PYTHONUNBUFFERED`, locale codeset checks, `TextIOWrapper`/`BufferedWriter`
 buffering, surrogate-escape error formatting, `pathlib` normalization, and
 frozen Unicode 15.0.0 character tables) is brittle to keep and couples unrelated
-packages to `ledare/layout/compat`. Step 19c-1 retires only the startup and
-text-I/O shims in sign-off's reading-test programs
-(`ledare/signoff/reading_tests`, `ledare/signoff/answers_tests`): they read and
-write UTF-8 directly on Rust's standard streams, ignore CPython's startup and
-text-I/O environment variables, parse `COLUMNS` with `str::parse::<usize>()`,
+packages to `ledare/layout/compat`. The programs parse their arguments with
+`lexopt` and write their own usage and error lines, rather than porting
+CPython's `argparse`. Step 19c-1 retires only the startup and text-I/O shims in
+sign-off's reading-test programs (`ledare/signoff/reading_tests`,
+`ledare/signoff/answers_tests`): they read and write UTF-8 directly on Rust's
+standard streams, ignore CPython's startup and text-I/O environment variables,
 and use `signoff_items::DEFAULT_MAX_DIGITS` without consulting
 `PYTHONINTMAXSTRDIGITS`. Step 19c-3 extends this to
 `ledare/layout/stick/stick_steps.rs` (and `stick_expand.rs`'s `args_os()` /
@@ -795,21 +796,27 @@ retires it: surrogate escapes (`\udcXX`) in its refusals, and Python's `int`
 grammar on any `--subcell-depth` value before the last (a single non-ASCII or
 underscore value is refused by `int_of`, whereas
 `--subcell-depth=1_0 --subcell-depth=2` lets the second overwrite the first
-before `int_of` runs). The drawing crate, `model/child_cells.rs`, and the shared
+before `int_of` runs). Step 19d-1 replaces
+`ledare/signoff/reading_tests/command.rs`'s CPython `argparse.py` port with a
+`lexopt`-based `--option=value` parser (keeping `@<rlocation>` argument files
+expanded in `program::command_line` and `-h`/`--help` refused with usage and
+exit 2), retiring prefix abbreviations, `--flag value`, `--`, chained short
+flags, Unicode `-١` negative-number matching, and `COLUMNS` / terminal-width
+wrapping. The drawing crate, `model/child_cells.rs`, and the shared
 `stick_arguments.rs` and `stick_failures.rs` helpers still keep
 `compat/python_text`'s startup, text-I/O, surrogate-escape, `pathlib`, and
-Unicode 15.0.0 quirks until steps 19c-2 and 19c-4 retire them
+Unicode 15.0.0 quirks until step 19c-4 retires them
 (proposals/layout_in_rust.md, step 19); sign-off's own programs still keep
 surrogate escapes and `pathlib` normalization in `ledare/signoff:python_os_rust`
 (and `python_runfiles_rust`) and frozen Unicode 15.0.0 digit tables in
-`ledare/signoff:items_rust` (`ledare:python_digits_rust`, used for example by
-`reading_tests/command.rs` to recognize `-١` as a negative number), which live
-outside `compat/python_text` and are left to a separate follow-up. *Rejected:*
-keeping CPython 3.12's startup, text-I/O, and Unicode 15.0.0 shims in Rust
-(retains brittle interpreter quirks for native binaries that no longer stand in
-for Python scripts, and breaks whenever a dependency updates Unicode); chasing
-later CPython releases' tables and startup checks (unending churn for behavior
-no block build depends on).
+`ledare/signoff:items_rust` (`ledare:python_digits_rust`, also used by
+`python_float` and `circuit/net_names`) until steps 19d-2 to 19d-5 retire them,
+and the remaining `argparse` ports in sign-off's and layout's programs move to
+`lexopt` in step 19e. *Rejected:* keeping CPython 3.12's startup, text-I/O, and
+Unicode 15.0.0 shims in Rust (retains brittle interpreter quirks for native
+binaries that no longer stand in for Python scripts, and breaks whenever a
+dependency updates Unicode); chasing later CPython releases' tables and startup
+checks (unending churn for behavior no block build depends on).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer

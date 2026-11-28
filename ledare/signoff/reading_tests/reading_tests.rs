@@ -67,7 +67,7 @@ fn a_report_s_path_that_isnt_utf_8_is_refused_by_its_name() {
     ];
     assert_eq!(
         refusal(&run(&argv)),
-        "reading: error: an argument isn't UTF-8: --report=_main/x/\\udcff.binpb"
+        "reading: error: an argument isn't UTF-8: \"--report=_main/x/\u{fffd}.binpb\""
     );
 }
 
@@ -76,11 +76,11 @@ fn what_the_program_refuses() {
     let argv = vec![OsString::from_vec(b"lvs\xff".to_vec())];
     assert_eq!(
         refusal(&run(&argv)),
-        "reading: error: an argument isn't UTF-8: lvs\\udcff"
+        "reading: error: an argument isn't UTF-8: \"lvs\u{fffd}\""
     );
     assert_eq!(
         refusal(&ran(&["lvs"])),
-        "reading lvs: error: the following arguments are required: --report, --netgen_report"
+        "reading lvs: error: missing --report, --netgen_report"
     );
 }
 

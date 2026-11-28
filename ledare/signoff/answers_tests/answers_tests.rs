@@ -1,6 +1,5 @@
-//! The program's command line as answers_reading.py's argparse parser
-//! reads it, each refusal's words as Python 3.12.12's argparse writes them
-//! of that parser; and both its commands run.
+//! Tests for `answers_reading`'s native `--option=value` command-line parser
+//! and command dispatch (proposals/layout_in_rust.md, step 19d-1).
 
 use tests_program::command;
 
@@ -10,61 +9,70 @@ fn strings(argv: &[&str]) -> Vec<String> {
     argv.iter().map(|a| a.to_string()).collect()
 }
 
-/// Each refusal as argparse writes it, of answers_reading.py's parser.
+/// Refusals report single-line usage and reject missing commands/flags, bare
+/// flags without `=value`, abbreviated flags, `--`, and explicit values on `-h`.
 #[test]
-fn a_refusal_is_argparse_s() {
-    let cases: &[(&[&str], &str)] = &[
+fn refusals_report_single_line_usage_and_error() {
+    let main = "usage: answers_reading [-h] {drc,signoff} ...\n";
+    let drc = "usage: answers_reading drc [-h] --report=REPORT --files=FILES [--listed=LISTED] [--listed-guidelines=LISTED_GUIDELINES] [--signoff-report=SIGNOFF_REPORT]\n";
+    let signoff = "usage: answers_reading signoff [-h] --report=REPORT [--listed=LISTED] [--declined-estimate=DECLINED_ESTIMATE] [--estimate-override=ESTIMATE_OVERRIDE] [--estimate-figure=ESTIMATE_FIGURE]\n";
+
+    let cases: &[(&[&str], String)] = &[
         (
             &[],
-            "usage: answers_reading [-h] {drc,signoff} ...\nanswers_reading: error: the following arguments are required: command\n",
+            format!("{main}answers_reading: error: missing command: expected drc, signoff\n"),
         ),
         (
             &["nope"],
-            "usage: answers_reading [-h] {drc,signoff} ...\nanswers_reading: error: argument command: invalid choice: 'nope' (choose from drc, signoff)\n",
+            format!(
+                "{main}answers_reading: error: unknown command \"nope\": expected drc, signoff\n"
+            ),
         ),
         (
             &["drc"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: the following arguments are required: --report, --files\n",
+            format!("{drc}answers_reading drc: error: missing --report, --files\n"),
         ),
         (
             &["drc", "--report=r"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: the following arguments are required: --files\n",
+            format!("{drc}answers_reading drc: error: missing --files\n"),
         ),
         (
             &["drc", "--report=r", "--files=f", "x"],
-            "usage: answers_reading [-h] {drc,signoff} ...\nanswers_reading: error: unrecognized arguments: x\n",
+            format!("{drc}answers_reading drc: error: unexpected argument \"x\"\n"),
         ),
         (
             &["drc", "--list=x", "--report=r", "--files=f"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: ambiguous option: --list=x could match --listed, --listed-guidelines\n",
+            format!("{drc}answers_reading drc: error: unexpected option \"--list\"\n"),
         ),
         (
             &["drc", "--report", "--files=f"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: argument --report: expected one argument\n",
+            format!("{drc}answers_reading drc: error: --report requires --report=<value>\n"),
         ),
         (
             &["signoff"],
-            "usage: answers_reading signoff [-h] --report REPORT [--listed LISTED]\n                               [--declined-estimate DECLINED_ESTIMATE]\n                               [--estimate-override ESTIMATE_OVERRIDE]\n                               [--estimate-figure ESTIMATE_FIGURE]\nanswers_reading signoff: error: the following arguments are required: --report\n",
+            format!("{signoff}answers_reading signoff: error: missing --report\n"),
         ),
         (
             &["signoff", "--report=r", "--e=1"],
-            "usage: answers_reading signoff [-h] --report REPORT [--listed LISTED]\n                               [--declined-estimate DECLINED_ESTIMATE]\n                               [--estimate-override ESTIMATE_OVERRIDE]\n                               [--estimate-figure ESTIMATE_FIGURE]\nanswers_reading signoff: error: ambiguous option: --e=1 could match --estimate-override, --estimate-figure\n",
+            format!("{signoff}answers_reading signoff: error: unexpected option \"--e\"\n"),
         ),
         (
             &["drc", "--report=r", "--files=f", "--signoff-report"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: argument --signoff-report: expected one argument\n",
+            format!(
+                "{drc}answers_reading drc: error: --signoff-report requires --signoff-report=<value>\n"
+            ),
         ),
         (
             &["drc", "--report=r", "--files=f", "-h=1"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: argument -h/--help: ignored explicit argument '1'\n",
+            format!("{drc}answers_reading drc: error: -h/--help does not take a value\n"),
         ),
         (
             &["--", "drc"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: the following arguments are required: --report, --files\n",
+            format!("{main}answers_reading: error: unexpected argument \"--\"\n"),
         ),
         (
             &["drc", "--sig"],
-            "usage: answers_reading drc [-h] --report REPORT --files FILES\n                           [--listed LISTED]\n                           [--listed-guidelines LISTED_GUIDELINES]\n                           [--signoff-report SIGNOFF_REPORT]\nanswers_reading drc: error: argument --signoff-report: expected one argument\n",
+            format!("{drc}answers_reading drc: error: unexpected option \"--sig\"\n"),
         ),
     ];
     for (argv, words) in cases {
@@ -75,7 +83,8 @@ fn a_refusal_is_argparse_s() {
     }
 }
 
-/// The drc command's options, its sign-off report one that may be none.
+/// The `drc` command's options require exact `--option=value` flags; optional
+/// `--signoff-report` defaults to empty and abbreviated flags are refused.
 #[test]
 fn the_drc_command_s_options() {
     let parsed = command::parse(
@@ -87,17 +96,24 @@ fn the_drc_command_s_options() {
             "--files=f",
             "--listed=drc|a",
             "--listed=antenna|b",
-            "--listed-g=g",
+            "--listed-guidelines=g",
         ]),
     )
     .expect("parsed");
     assert_eq!(parsed.all("--listed"), ["drc|a", "antenna|b"]);
     assert_eq!(parsed.all("--listed-guidelines"), ["g"]);
     assert_eq!(parsed.one("--signoff-report"), "");
+
+    let abbreviated = command::parse(
+        PROG,
+        ANSWERS,
+        &strings(&["drc", "--report=r", "--files=f", "--listed-g=g"]),
+    );
+    assert!(abbreviated.is_err(), "{abbreviated:?}");
 }
 
 /// Both commands run their tests: the sign-off test of a report that the
-/// runfiles don't hold raises as answers_reading.py's raised.
+/// runfiles don't hold raises as `answers_reading` raises it.
 #[test]
 fn the_signoff_test_runs() {
     let argv: Vec<std::ffi::OsString> = ["signoff", "--report=_main/no/report"]

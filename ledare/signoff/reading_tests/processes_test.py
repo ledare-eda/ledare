@@ -92,8 +92,10 @@ class ProcessesTest(unittest.TestCase):
         self.assertEqual(raised.exception.status, 2)
         self.assertRegex(
             str(raised.exception),
-            r"^reading: error: an argument isn't UTF-8: --report=",
+            r'^reading: error: an argument isn\'t UTF-8: "--report=',
         )
+        self.assertIn("\ufffd", str(raised.exception))
+        self.assertNotIn("\\udcff", str(raised.exception))
 
     def test_a_relative_path_in_the_runfiles(self) -> None:
         # A manifest's entry "./reader", relative to the directory that the
@@ -152,7 +154,7 @@ class ProcessesTest(unittest.TestCase):
         with contextlib.redirect_stderr(said), self.assertRaises(SystemExit) as raised:
             processes.run(processes.READING, ["lvs"], _directory())
         self.assertEqual(raised.exception.code, 2)
-        self.assertIn("the following arguments are required", said.getvalue())
+        self.assertIn("missing --report, --netgen_report", said.getvalue())
 
     def test_python_startup_and_text_io_env_vars_are_ignored(self) -> None:
         # Both programs ignore CPython's startup and text-I/O environment

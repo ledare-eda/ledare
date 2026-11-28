@@ -21,13 +21,14 @@
 //!
 //! `counts`, a mode of its own, which answers_reading.py has none of, gives
 //! a sweep the sign-off report's shortfalls (`counts`), as the tests'
-//! program's `counts` gives the other checks'. Its command line is answers_reading.py's, of both its commands, as
-//! argparse reads it, and its files of arguments as reading_tests read
-//! them. `drc` judges DRC's report (`drc`), and `signoff` the sign-off
+//! program's `counts` gives the other checks'. Its command line takes one of
+//! its subcommands followed by exact `--option=value` flags (step 19d-1),
+//! with `@<rlocation>` argument files expanded one argument per line before
+//! parsing. `drc` judges DRC's report (`drc`), and `signoff` the sign-off
 //! checks' (`signoff`), what the target takes of Ledare's estimates
 //! applied by the answers' crate. What the Python raised, it raises in the class and
-//! the words of the last line of Python's traceback, exiting 1; what
-//! argparse refused, it refuses in argparse's words, exiting 2. Its usage
+//! the words of the last line of Python's traceback, exiting 1; a refused
+//! command line prints single-line usage and exits 2. Its usage
 //! names it `answers_reading`, where Python named its module's file.
 
 use tests_program::command::{Option_, Program};
