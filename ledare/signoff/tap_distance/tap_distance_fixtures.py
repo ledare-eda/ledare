@@ -37,7 +37,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 
@@ -55,7 +55,7 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     block = inverter(units_pb2.Length(nm=1000), pdk)
-    return block, diagrams.of_block(block, "inverter.stk", pdk)
+    return block, placed_rows.of_block(block, "inverter.stk", pdk)
 
 
 def _drawn(name: str) -> Fixture:

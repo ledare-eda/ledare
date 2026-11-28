@@ -50,7 +50,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 # The ports of an inverter, and of every block here but where a case says.
@@ -300,7 +300,7 @@ def _child_ring(joined: str) -> fixture_files.Case:
 def _drawn(pdk: pdk_lib.Pdk) -> Fixture:
     """The inverter of the sign-off tests' diagram, drawn on `pdk`."""
     block = _inverter(pdk)
-    cells = diagrams.of_block(block, "inverter.stk", pdk).library(pdk.name)
+    cells = placed_rows.of_block(block, "inverter.stk", pdk).library(pdk.name)
     return Fixture(cells, block.package, pdk)
 
 

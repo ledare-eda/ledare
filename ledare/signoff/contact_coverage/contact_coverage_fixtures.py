@@ -26,7 +26,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 # The widths of the regions of `columns`, in nm.
@@ -47,7 +47,7 @@ def _inverter_block(pdk: pdk_lib.Pdk) -> Block:
 def _inverter(name: str) -> Fixture:
     pdk = pdk_lib.load(name)
     block = _inverter_block(pdk)
-    cell = diagrams.of_block(block, "inverter.stk", pdk)
+    cell = placed_rows.of_block(block, "inverter.stk", pdk)
     return Fixture(cell.library(pdk.name), block.package, pdk)
 
 
@@ -55,7 +55,7 @@ def _placed(name: str) -> Fixture:
     """The inverter placed as X1 in a parent."""
     pdk = pdk_lib.load(name)
     child = _inverter_block(pdk)
-    cell = diagrams.of_block(child, "inverter.stk", pdk)
+    cell = placed_rows.of_block(child, "inverter.stk", pdk)
     netlist = Netlist()
     netlist.add("X1", child, a="in", y="mid", vdd="vdd", vss="vss")
     parent = netlist.build(

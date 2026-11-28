@@ -30,7 +30,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
 from ledare.schematic.parts import Part
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 PORTS = (inp("a"), out("y"), supply("vdd"), ground("vss"))
@@ -231,7 +231,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Fixture]:
     netlist.add("MP", core.pmos(w=1_000, l=280), d="y", g="a", s="vdd", b="vdd")
     netlist.add("MN", core.nmos(w=1_000, l=280), d="y", g="a", s="vss", b="vss")
     block = netlist.build("inverter", PORTS)
-    cells = diagrams.of_block(block, "inverter.stk", pdk).library(pdk.name)
+    cells = placed_rows.of_block(block, "inverter.stk", pdk).library(pdk.name)
     return block, Fixture(cells, block.package, pdk)
 
 

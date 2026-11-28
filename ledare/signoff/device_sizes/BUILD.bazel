@@ -55,8 +55,8 @@ py_binary(
         "//ledare/pdk:sky130A_model_bins",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/signoff:diagrams",
         "//ledare/signoff:fixture_files",
+        "//ledare/signoff:placed_rows",
     ],
 )
 
