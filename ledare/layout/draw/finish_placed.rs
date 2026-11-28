@@ -7,7 +7,8 @@
 //!   anything;
 //! - finishing mode (`--gds`, `--cells`, `--drawing`, `--drawn-circuit`,
 //!   `--circuit`): expands `open_layers` statements via
-//!   `draw_lowering::applied::open_layers` and finishes through
+//!   `draw_lowering::applied::open_layers`, validates `fill_exclusions` via
+//!   `draw_lowering::applied::said`, and finishes through
 //!   `draw_finishing::checked` without rerunning row placement or routing
 //!   lowering (proposals/layout_in_rust.md, step 17).
 //!
@@ -38,6 +39,7 @@ use draw_placed_rust_proto::ledare::draw::Placed;
 use draw_rows::row_cells::RowCell;
 use draw_rows::{Drawing, Object, key_of};
 use draw_state::{Edge, Held, Native, Record, Statements};
+use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion as ExpandedFillExclusion};
 use geometry::{Rect, Transform};
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
@@ -660,6 +662,46 @@ fn main() -> ExitCode {
             &statement.why,
         ) {
             return print_failure(failure);
+        }
+    }
+    let fill_exclusions = std::mem::take(&mut drawing.fill_exclusions);
+    if !fill_exclusions.is_empty() {
+        let expanded = Expanded {
+            fill_exclusions: fill_exclusions
+                .into_iter()
+                .map(|(members, why)| ExpandedFillExclusion {
+                    members,
+                    why,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let said = draw_lowering::Said {
+            block: "",
+            name: "",
+            path: OsStr::new(""),
+            script: false,
+        };
+        // `draw_lowering::applied::said` delegates to `applied::cells`, which
+        // reads `drawing.rows.native` even when `expanded` carries only
+        // `fill_exclusions`. Supply an empty placeholder for rowless cells so
+        // production `applied.rs` stays untouched, and restore `None` before
+        // `draw_finishing::checked` so finishing still treats the cell as
+        // rowless.
+        let added_empty_rows = drawing.rows.native.is_none();
+        if added_empty_rows {
+            drawing.rows.native = Some(Native {
+                rows: Object::Message,
+                placed: None,
+            });
+        }
+        let validated = draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said);
+        if added_empty_rows {
+            drawing.rows.native = None;
+        }
+        if let Err(refusal) = validated {
+            return print_failure(refusal.failure);
         }
     }
 

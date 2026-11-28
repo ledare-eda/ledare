@@ -322,9 +322,8 @@ py_library(
     ],
 )
 
-# Blocks and rows of the tests' own, which the layout's tests read and the
-# routing pictures' cases route: a switch and its dummy switch
-# (switch_case.py), and a MIM capacitor over a resistor (capacitor_case.py).
+# Blocks and rows of the tests' own, which the layout's tests read: a switch
+# and its dummy switch (switch_case.py).
 py_library(
     name = "switch_case",
     testonly = True,
@@ -333,17 +332,6 @@ py_library(
         ":layout",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:dummy_switches",
-    ],
-)
-
-py_library(
-    name = "capacitor_case",
-    testonly = True,
-    srcs = ["capacitor_case.py"],
-    deps = [
-        ":layout",
-        "//ledare/layout/stick/cases:capacitors",
-        "//ledare/layout/stick/cases:case_drawing",
     ],
 )
 

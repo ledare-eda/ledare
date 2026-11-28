@@ -1646,10 +1646,11 @@ waives no space beside it. The placement waives the space only where it shows
 that the layer keeps it, else keeping the whole space (routing.md, "At a seam
 between two cells, ..."). A statement whose box would stand near its own cell's
 devices' exclusion names those devices too, as layout/fill's fixture of a MIM
-capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb) states both
-rows. The descriptor names the layers: `fill_exclusion`, NDMY, the dummy COMP's
-exclusion, and `stated_fill_exclusions`, the others that cover the stated areas
-alone: on GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
+capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb; stated in
+fill_exclusion_test.py's `test_passive_rows`) states both rows. The descriptor
+names the layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
+`stated_fill_exclusions`, the others that cover the stated areas alone: on
+GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
 (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for dummy poly2 and
 dummy metal; on SKY130 SkyWater's waffle drops of diffusion, poly and every
 metal (cfom 22:24, cp1m 33:24, cmm1 to cmm5's), which x.15a's exception allows

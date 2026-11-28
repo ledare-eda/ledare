@@ -84,8 +84,8 @@ _STICK_FILES = glob(["*.stk"]) + [
 
 _STICK_DATA = _STICK_FILES + ["//ledare/layout/draw:draw_for_tests"]
 
-# The capacitors' schematics, ledare/layout/capacitor_case.py's and those
-# moved from the pictures' capacitor_cases.py.
+# The capacitors' schematics: capacitor_over, and those moved from the
+# pictures' capacitor_cases.py.
 py_library(
     name = "capacitors",
     srcs = ["capacitors.py"],

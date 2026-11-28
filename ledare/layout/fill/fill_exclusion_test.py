@@ -1,37 +1,51 @@
-"""Tests fill_exclusion.py, `Layout.exclude_fill` and `Layout.leave_open`:
-the PDK's fill exclusions over every MIM capacitor's bottom plate and over
-the areas that a block states, by its own fixtures, turned and mirrored
-too, and nothing else; blocks' areas merged where their fill isn't; and a
-parent's shapes over a block only where its own fill isn't, or on a layer
-that it leaves open.
+"""Tests fill_exclusion.py, `exclude_fill` and `leave_open`: the PDK's fill
+exclusions over every MIM capacitor's bottom plate and over the areas that a
+block states, by its own fixtures, turned and mirrored too, and nothing else;
+blocks' areas merged where their fill isn't; and a parent's shapes over a
+block only where its own fill isn't, or on a layer that it leaves open.
 
-The fixtures' passives are passive rows placed from a procedural layout of
-rows alone, as the drawing step's script mode places them
-(`script_rows.rows`), their pins and the shapes that they add written into
-the cell, and their blocks placed by the cell (`Cell.place`), whose cells
-they draw first. A capacitor mirrored about the x axis, which no row
-states, is the crate's Rust tests' (finish/fill_exclusion_tests.rs), on
-the shapes that `Layout`'s own `capacitor` drew before rows replaced it."""
+The fixtures' passives are passive rows placed through `script_layout` +
+`draw --placed`, `testdata/capacitor_over.txtpb` lowered onto its rows-only
+diagram through `stick_declarations` -> `place_rows` -> `draw --lowered`, and
+every fixture finished through `//ledare/layout/draw:finish_placed` (with child
+blocks supplied via `--child-cells`). A capacitor mirrored about the x axis,
+which no row states, is the crate's Rust tests' (finish/fill_exclusion_tests.rs),
+on the shapes that `Layout`'s own `capacitor` drew before rows replaced it."""
 
 from __future__ import annotations
 
+import functools
 import re
+import subprocess
+import tempfile
 import unittest
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from google.protobuf import text_format
+
 from ledare import units, units_pb2
-from ledare.layout import capacitor_case, cell_pb2
-from ledare.layout.cell import Cell, CellError, Instance, OpenLayersStatement, Shape
+from ledare.layout import cell_pb2, placed_rows_testing
+from ledare.layout.cell import (
+    Cell,
+    CellError,
+    OpenLayersStatement,
+    Shape,
+    from_library,
+)
 from ledare.layout.devices import passives
+from ledare.layout.draw import placed_pb2 as draw_placed_pb2
+from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.fill.fill_exclusion import FillExclusion
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, NativeRows
-from ledare.layout.routing import graph_texts
-from ledare.layout.stick.cases import script_rows
+from ledare.layout.geometry import Rect, Transform
+from ledare.layout.routing import graph_pb2
+from ledare.layout.stick.cases import capacitors
+from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
+from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -42,6 +56,159 @@ GF = pdk_lib.load("gf180mcuD")
 NDMY = GF.descriptor.layout.fill_exclusion
 (PMNDMY,) = GF.descriptor.layout.stated_fill_exclusions
 WHY = "its parasitics would change"
+
+_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+_CAPACITOR_OVER_GRAPH = "_main/ledare/layout/fill/testdata/capacitor_over.txtpb"
+_SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"
+_DRAW = "_main/ledare/layout/draw/draw"
+_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
+
+# The capacitor's row above the resistor's, as a diagram of rows alone
+# (formerly ledare/layout/capacitor_case.py's `_ROWS`), which
+# `testdata/capacitor_over.txtpb` routes.
+_CAPACITOR_OVER_ROWS = """layout(
+    frames = [
+        frame(
+            columns = [left_end(cc, rz, body), right_end(cc, rz, body)],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+                rz := resistors("RZ", body := rail("vss"), turned = ["RZ"]),
+            ],
+        ),
+    ],
+)
+"""
+
+
+@dataclass(frozen=True)
+class _Finished:
+    """A finished cell and its deterministic Library bytes for `--child-cells`."""
+
+    cell: Cell
+    library_bytes: bytes
+
+
+@dataclass
+class _PlacedCase:
+    """An unfinished drawing ready for `finish_placed`."""
+
+    block: Block
+    pdk: Pdk
+    placed: draw_placed_pb2.Placed
+    declarations: bytes | None = None
+    children: tuple[_Finished, ...] = ()
+
+    def clone(self) -> _PlacedCase:
+        copied = draw_placed_pb2.Placed()
+        copied.CopyFrom(self.placed)
+        return _PlacedCase(
+            self.block, self.pdk, copied, self.declarations, self.children
+        )
+
+    def exclude_fill(self, *members: str, why: str) -> None:
+        self.placed.fill_exclusions.add(members=list(members), why=why)
+
+    def leave_open(self, *layers: str, why: str) -> None:
+        self.placed.cell.open_layers.add(layers=list(layers), why=why)
+
+    def add_shape(
+        self,
+        layer: str,
+        rect: Rect,
+        net: str = "",
+        source: cell_pb2.Shape.Source.ValueType = cell_pb2.Shape.BLOCK,
+    ) -> None:
+        _add_shape(self.placed, layer, rect, net, source)
+
+    def finish(self) -> _Finished:
+        return _finish(self)
+
+
+def _add_shape(
+    placed: draw_placed_pb2.Placed,
+    layer: str,
+    rect: Rect,
+    net: str,
+    source: cell_pb2.Shape.Source.ValueType = cell_pb2.Shape.BLOCK,
+) -> None:
+    shape = placed.cell.shapes.add(layer=layer, net=net, source=source)
+    shape.rect.CopyFrom(cell_pb2.Rect(x0=rect.x0, y0=rect.y0, x1=rect.x1, y1=rect.y1))
+
+
+def _add_pin(placed: draw_placed_pb2.Placed, net: str, layer: str, rect: Rect) -> None:
+    pin = placed.cell.pins.add(net=net, layer=layer)
+    pin.rect.CopyFrom(cell_pb2.Rect(x0=rect.x0, y0=rect.y0, x1=rect.x1, y1=rect.y1))
+
+
+def _place_child(
+    placed: draw_placed_pb2.Placed,
+    name: str,
+    child: _Finished,
+    transform: Transform,
+    suffix: str,
+) -> Rect:
+    """Places `child` as `name` at `transform`, exports its pins onto
+    `placed.cell` with `suffix`, and returns its placed bounding box."""
+    placed.cell.placements.add(
+        name=name,
+        cell=child.cell.name,
+        x=transform.x,
+        y=transform.y,
+        rotation=transform.rotation,
+        mirror=transform.mirror,
+    )
+    for pin in child.cell.pins:
+        rect = transform.rect(pin.rect)
+        net = pin.net + suffix
+        _add_shape(placed, pin.layer, rect, net)
+        _add_pin(placed, net, pin.layer, rect)
+    return transform.rect(child.cell.bbox)
+
+
+def _finish(case: _PlacedCase) -> _Finished:
+    """Finishes `case` through `//ledare/layout/draw:finish_placed`, raising
+    `LayoutError` with the binary's exact refusal words on non-zero exit."""
+    finish_bin = placed_rows_testing.runfile(_FINISH_PLACED)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        placed_path = work / "placed.binpb"
+        circuit_path = work / "circuit.binpb"
+        descriptor_path = work / "descriptor.binpb"
+        cells_path = work / "cells.binpb"
+        placed_path.write_bytes(case.placed.SerializeToString())
+        circuit_path.write_bytes(
+            case.block.package.SerializeToString(deterministic=True)
+        )
+        descriptor_path.write_bytes(
+            case.pdk.descriptor.SerializeToString(deterministic=True)
+        )
+        command = [
+            str(finish_bin),
+            f"--placed={placed_path}",
+            f"--circuit-in={circuit_path}",
+            f"--pdk-descriptor={descriptor_path}",
+            f"--cells={cells_path}",
+        ]
+        if case.declarations is not None:
+            decl_path = work / "declarations.binpb"
+            decl_path.write_bytes(case.declarations)
+            command.append(f"--declarations={decl_path}")
+        seen: set[str] = set()
+        for k, child in enumerate(case.children):
+            if child.cell.name in seen:
+                continue
+            seen.add(child.cell.name)
+            child_path = work / f"child_{k}.binpb"
+            child_path.write_bytes(child.library_bytes)
+            command.append(f"--child-cells={child.cell.name}|{child_path}")
+        ran = subprocess.run(command, capture_output=True, text=True, check=False)
+        if ran.returncode != 0:
+            output = (ran.stderr or ran.stdout).strip()
+            if ran.returncode != 1 or output.startswith("finish_placed:"):
+                raise RuntimeError(f"finish_placed exited {ran.returncode}: {output}")
+            raise LayoutError(output)
+        raw = cells_path.read_bytes()
+        return _Finished(from_library(cell_pb2.Library.FromString(raw)), raw)
 
 
 def _parts(pdk: Pdk, *, transistor: bool = False) -> Block:
@@ -69,48 +236,190 @@ def _parts(pdk: Pdk, *, transistor: bool = False) -> Block:
     return netlist.build("parts", [*(inout(n) for n in nets), ground("vss")])
 
 
-def _rows(layout: Layout, *rows: str, gaps: str = "") -> NativeRows:
-    """`rows`, each a script's passive row (`capacitors("c1", "C1")`), from
-    the top down, placed on `layout` from a procedural layout of the rows
-    alone, as the drawing step's script mode places them, with `gaps`, the
-    script's list of them (`least_gap("rs", "c1", 30000)`), each terminal of
-    theirs, their taps' rails among them, its net's pin, written into the
-    layout's cell."""
+def _place_script(
+    block: Block, pdk: Pdk, *rows: str, gaps: str = ""
+) -> tuple[_PlacedCase, dict[str, Rect]]:
+    """Places passive `rows` with `gaps` for `block` on `pdk` through
+    `script_layout` + `draw --placed`, pins every row contact and rail on
+    `placed.cell`, and returns the unfinished `_PlacedCase` with each row's
+    owned shapes' bounding box."""
     listed = "".join(f"        {row},\n" for row in rows)
     script = f"def layout():\n    place_rows([\n{listed}    ], gaps = [{gaps}])\n"
-    native = script_rows.rows(layout, "parts.stk.star", text=script)
-    for row in native.rows:
-        for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
+    script_bin = placed_rows_testing.runfile(_SCRIPT_LAYOUT)
+    draw_bin = placed_rows_testing.runfile(_DRAW)
+    descriptors = placed_rows_testing.runfile(_CASES_DESCRIPTORS)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        script_path = work / "parts.stk.star"
+        script_path.write_text(script)
+        params = NoParameters()
+        parameters_path = work / "parameters.binpb"
+        parameters_path.write_bytes(params.SerializeToString(deterministic=True))
+        parameters_text = work / "parameters.txtpb"
+        parameters_text.write_text("# proto-message: ledare.NoParameters\n")
+        circuit_path = work / "circuit.binpb"
+        circuit_path.write_bytes(block.package.SerializeToString(deterministic=True))
+        descriptor_path = work / "descriptor.binpb"
+        descriptor_path.write_bytes(
+            pdk.descriptor.SerializeToString(deterministic=True)
+        )
+        declarations_path = work / "declarations.binpb"
+        statements_path = work / "rows_statements.binpb"
+        rows_path = work / "rows.binpb"
+        expanded_path = work / "expanded.binpb"
+        placed_path = work / "placed.binpb"
+        placed_rows_testing.run(
+            [
+                str(script_bin),
+                f"--script={script_path}",
+                "--name=parts.stk.star",
+                f"--descriptors={descriptors}",
+                f"--parameters-text={parameters_text}",
+                f"--parameters={parameters_path}",
+                f"--circuit={circuit_path}",
+                f"--pdk-descriptor={descriptor_path}",
+                f"--declarations={declarations_path}",
+                f"--rows-statements={statements_path}",
+                f"--rows={rows_path}",
+                f"--expanded={expanded_path}",
+                f"--text={work / 'text.txt'}",
+            ],
+            "script_layout on parts.stk.star",
+        )
+        placed_rows_testing.run(
+            [
+                str(draw_bin),
+                "draw",
+                f"--block=//ledare/layout/fill:{block.name}",
+                f"--variant={block.name}",
+                f"--pdk={pdk.name}",
+                f"--script={script_path}",
+                f"--descriptors={descriptors}",
+                f"--pdks={','.join(placed_rows_testing.PDKS)}",
+                f"--parameters-text={parameters_text}",
+                f"--parameters={parameters_path}",
+                f"--circuit-in={circuit_path}",
+                f"--pdk-descriptor={descriptor_path}",
+                f"--declarations={declarations_path}",
+                f"--statements={statements_path}",
+                f"--rows={rows_path}",
+                f"--expanded={expanded_path}",
+                f"--gds={work / 'unused.gds'}",
+                f"--cells={work / 'unused_cells.binpb'}",
+                f"--drawing={work / 'unused_drawing.binpb'}",
+                f"--drawn-circuit={work / 'unused_drawn.binpb'}",
+                f"--circuit={work / 'unused_circuit.binpb'}",
+                f"--placed={placed_path}",
+            ],
+            "draw --placed on parts.stk.star",
+        )
+        pb = draw_placed_pb2.Placed.FromString(placed_path.read_bytes())
+        declarations = declarations_path.read_bytes()
+    for row in pb.rows.rows.rows:
+        for contact in [*row.contacts, *([row.rail] if row.HasField("rail") else [])]:
             shape = contact.shape
-            layout.cell.pin(shape.net, shape.layer, shape.rect)
-    return native
+            _add_pin(pb, shape.net, shape.layer, Rect.of(shape.rect))
+    by_row: dict[str, list[Rect]] = {}
+    for owner in pb.rows.rows.owners:
+        by_row.setdefault(owner.row, []).append(
+            Rect.of(pb.rows.rows.shapes[owner.shape].rect)
+        )
+    areas = {name: Rect.bounding(rects) for name, rects in by_row.items()}
+    return _PlacedCase(block, pdk, pb, declarations), areas
 
 
-def _area(native: NativeRows, row: str) -> Rect:
-    """The row `row`'s drawing's bounding box, its shapes', as `finish`
-    takes a passive row's devices' area."""
-    return Rect.bounding(s.rect for s, owner in native.owners.items() if owner == row)
-
-
-def _drawn(
-    pdk: Pdk, *, block: Block | None = None, rotation: int = 0
-) -> tuple[Layout, list[Rect]]:
-    """`_parts` laid out: R1 and R2 side by side in a row at least 30 um
-    above C1, as they stood 30 um above the capacitors, C1 turned
-    `rotation`, in a row of its own at least 22.34 um above C2's row, as C2
-    stood 22.34 um right of C1, past GF's 20 um between fill exclusions that
-    don't merge (DE.4), each pinned, R1 and R2's tap rail vss's pin; with
-    each row's area, C1's, C2's and the resistors'."""
-    layout = Layout(block or _parts(pdk), pdk)
+@functools.cache
+def _drawn_cached(
+    pdk_name: str, transistor: bool, rotation: int
+) -> tuple[_PlacedCase, tuple[Rect, Rect, Rect]]:
+    pdk = pdk_lib.load(pdk_name)
+    block = _parts(pdk, transistor=transistor)
     turned = f', turned = {{"C1": {rotation}}}' if rotation else ""
-    native = _rows(
-        layout,
+    case, areas = _place_script(
+        block,
+        pdk,
         'resistors("rs", "R1 R2")',
         f'capacitors("c1", "C1", contacts = "right"{turned})',
         'capacitors("c2", "C2", contacts = "right")',
         gaps='least_gap("rs", "c1", 30000), least_gap("c1", "c2", 22340)',
     )
-    return layout, [_area(native, "c1"), _area(native, "c2"), _area(native, "rs")]
+    return case, (areas["c1"], areas["c2"], areas["rs"])
+
+
+def _drawn(
+    pdk: Pdk, *, transistor: bool = False, rotation: int = 0
+) -> tuple[_PlacedCase, list[Rect]]:
+    """`_parts` laid out: R1 and R2 side by side in a row at least 30 um
+    above C1, C1 turned `rotation`, in a row of its own at least 22.34 um
+    above C2's row, past GF's 20 um between fill exclusions that don't merge
+    (DE.4), each pinned, R1 and R2's tap rail vss's pin; with each row's
+    area, C1's, C2's and the resistors'."""
+    case, areas = _drawn_cached(pdk.name, transistor, rotation)
+    return case.clone(), list(areas)
+
+
+def _lowered_capacitor_over() -> tuple[_PlacedCase, list[Rect]]:
+    """`capacitors.over(GF)` placed on `_CAPACITOR_OVER_ROWS` through
+    `stick_declarations` -> `place_rows`, then lowered on the authored graph
+    `testdata/capacitor_over.txtpb` through `draw --lowered`, with `rz` and
+    `cc`'s owned shape rectangles."""
+    block = capacitors.over(GF)
+    draw_bin = placed_rows_testing.runfile(_DRAW)
+    descriptors = placed_rows_testing.runfile(_CASES_DESCRIPTORS)
+    graph_path = placed_rows_testing.runfile(_CAPACITOR_OVER_GRAPH)
+    graph = text_format.Parse(graph_path.read_text(), graph_pb2.Graph())
+    expanded = expansion_pb2.Expanded(graph=graph)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        prep = placed_rows_testing.prepare_stick(
+            work,
+            block,
+            GF,
+            label="//ledare/layout/fill:capacitor_over",
+            descriptors=descriptors,
+            text=_CAPACITOR_OVER_ROWS,
+            name="capacitor_case.stk",
+        )
+        expanded_path = work / "expanded.binpb"
+        expanded_path.write_bytes(expanded.SerializeToString(deterministic=True))
+        lowered_path = work / "lowered.binpb"
+        placed_rows_testing.run(
+            [
+                str(draw_bin),
+                "draw",
+                f"--lowered={lowered_path}",
+                f"--block={prep.label}",
+                f"--variant={prep.variant}",
+                f"--pdk={GF.name}",
+                f"--diagram={prep.diagram}",
+                f"--descriptors={prep.descriptors}",
+                f"--pdks={prep.pdks_arg}",
+                f"--pdk-descriptors={prep.pdk_descriptors}",
+                f"--parameters-text={prep.parameters_text}",
+                f"--parameters={prep.parameters}",
+                f"--circuit-in={prep.circuit}",
+                f"--images={prep.images}",
+                f"--pdk-descriptor={prep.descriptor}",
+                f"--declarations={prep.declared}",
+                f"--statements={prep.statements}",
+                f"--rows={prep.rows}",
+                f"--expanded={expanded_path}",
+                f"--gds={work / 'unused.gds'}",
+                f"--cells={work / 'unused_cells.binpb'}",
+                f"--drawing={work / 'unused_drawing.binpb'}",
+                f"--drawn-circuit={work / 'unused_drawn.binpb'}",
+                f"--circuit={work / 'unused_circuit.binpb'}",
+            ],
+            "draw --lowered on testdata/capacitor_over.txtpb",
+        )
+        pb = draw_placed_pb2.Placed.FromString(lowered_path.read_bytes())
+        declarations = prep.declared.read_bytes()
+    owned = [
+        Rect.of(pb.rows.rows.shapes[owner.shape].rect)
+        for owner in pb.rows.rows.owners
+        if owner.row in ("rz", "cc")
+    ]
+    return _PlacedCase(block, GF, pb, declarations), owned
 
 
 def _gap(a: Rect, b: Rect) -> int:
@@ -138,29 +447,25 @@ def capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
     """
 
 
-def _capacitor(block: Block, margin: int | None) -> Cell:
+def _capacitor(block: Block, margin: int | None) -> _Finished:
     """The capacitor C of `block`, a capacitor row placed from a procedural
     layout of the row alone, with its terminals' pins; with a `margin`,
     strips of its terminal b's plate from its corner `margin` nm left of and
     below the capacitor, so that the cell's edges stand that far from its
     drawing there, and it stated fill-sensitive. Finished."""
-    layout = Layout(block, GF)
-    native = _rows(layout, 'capacitors("c", "C", contacts = "right")')
+    case, areas = _place_script(block, GF, 'capacitors("c", "C", contacts = "right")')
     if margin is not None:
-        (row,) = native.rows
-        plate = row.terminal("C", "b")
-        assert plate is not None
-        box, rect, net = _area(native, "c"), plate.shape.rect, plate.shape.net
+        plate = next(p.shape for p in case.placed.rows.rows.pins if p.name == "c.C.b")
+        box, rect, net = areas["c"], Rect.of(plate.rect), plate.net
         x, y = rect.x0 + 300, rect.y0 + 300
-        layer = plate.shape.layer
-        block_shape = cell_pb2.Shape.BLOCK
-        layout.cell.add(layer, Rect(box.x0 - margin, rect.y0, x, y), net, block_shape)
-        layout.cell.add(layer, Rect(rect.x0, box.y0 - margin, x, y), net, block_shape)
-        layout.exclude_fill("C", why=WHY)
-    return layout.finish()
+        case.add_shape(plate.layer, Rect(box.x0 - margin, rect.y0, x, y), net)
+        case.add_shape(plate.layer, Rect(rect.x0, box.y0 - margin, x, y), net)
+        case.exclude_fill("C", why=WHY)
+    return case.finish()
 
 
-def capacitor_cell(margin: int | None = 4000) -> Cell:
+@functools.cache
+def capacitor_cell(margin: int | None = 4000) -> _Finished:
     """`capacitor`'s cell, 6 um square: by default stated, 4 um inside its
     cell's left and bottom edges, the ring of GF's diffusion fill, the
     least of its rings; 5000 wider than the ring; None stating nothing."""
@@ -178,19 +483,11 @@ def plain_capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
     """
 
 
-def plain_capacitor_cell() -> Cell:
+@functools.cache
+def plain_capacitor_cell() -> _Finished:
     """`plain_capacitor`'s cell, 6 um square, stating nothing: its own NDMY
     over its bottom plate."""
     return _capacitor(plain_capacitor(units.um(6), GF), None)
-
-
-def _exported(layout: Layout, placed: Instance, suffix: str) -> None:
-    """`placed`'s pins the layout's own, each over the pin's metal, on its
-    net and `suffix`, written into the layout's cell."""
-    for pin in placed.pins():
-        net = pin.net + suffix
-        layout.cell.add(pin.layer, pin.rect, net, cell_pb2.Shape.BLOCK)
-        layout.cell.pin(net, pin.layer, pin.rect)
 
 
 # `capacitor` placed twice, as X1 and X2, and `plain_capacitor` as X3.
@@ -256,35 +553,36 @@ def _placed(
     *,
     margin: int | None = 4000,
     rise: int = 0,
-) -> Layout:
+) -> _PlacedCase:
     """`placed`'s X1, turned by `rotation` and mirrored if `mirror`, and
     X2, as turned, 1 um right of it and `rise` nm higher, each
     `capacitor_cell(margin)` placed, their pins their parent's, and stated
     together."""
     block = placed(units.um(6), GF)
     child = capacitor_cell(margin)
-    layout = Layout(block, GF)
-    x1 = layout.cell.place("X1", child)
-    x1.orient(rotation=rotation, mirror=mirror).move(7000, 3000)
-    x2 = layout.cell.place("X2", child)
-    x2.orient(rotation=rotation, mirror=mirror)
-    x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 + rise - x2.bbox.y0)
-    for x, suffix in ((x1, ""), (x2, "2")):
-        _exported(layout, x, suffix)
-    layout.exclude_fill("X1", "X2", why=WHY)
-    return layout
+    pb = draw_placed_pb2.Placed()
+    t1 = Transform(7000, 3000, rotation, mirror)
+    b1 = _place_child(pb, "X1", child, t1, "")
+    b2_origin = Transform(0, 0, rotation, mirror).rect(child.cell.bbox)
+    t2 = Transform(
+        b1.x1 + 1000 - b2_origin.x0, b1.y0 + rise - b2_origin.y0, rotation, mirror
+    )
+    _place_child(pb, "X2", child, t2, "2")
+    case = _PlacedCase(block, GF, pb, children=(child,))
+    case.exclude_fill("X1", "X2", why=WHY)
+    return case
 
 
 class DrawnTest(unittest.TestCase):
-    """The exclusions as a layout draws them on gf180mcuD."""
+    """The exclusions as `finish_placed` draws them on gf180mcuD and sky130A."""
 
     def test_a_stated_area_gets_both_layers(self) -> None:
         """A stated capacitor's area, its drawing's bounding box, gets the
         diffusion fill's exclusion and the poly and metal fill's; the
         unstated one only the first, over its bottom plate."""
-        layout, (c1, c2, _) = _drawn(GF)
-        layout.exclude_fill("C1", why=WHY)
-        cell = layout.finish()
+        case, (c1, c2, _) = _drawn(GF)
+        case.exclude_fill("C1", why=WHY)
+        cell = case.finish().cell
         self.assertEqual(_rects(cell, PMNDMY), [c1])
         self.assertEqual(_rects(cell, NDMY), sorted([c1, *_bottoms(cell)]))
         (unstated,) = [b for b in _bottoms(cell) if not c1.contains(b)]
@@ -293,8 +591,8 @@ class DrawnTest(unittest.TestCase):
     def test_unstated_areas_get_nothing(self) -> None:
         """Without a statement, only the bottom plates are covered, and
         resistors are not."""
-        layout, _ = _drawn(GF)
-        cell = layout.finish()
+        case, _ = _drawn(GF)
+        cell = case.finish().cell
         self.assertEqual(_rects(cell, PMNDMY), [])
         self.assertEqual(_rects(cell, NDMY), sorted(_bottoms(cell)))
         self.assertEqual(len(_bottoms(cell)), 2)
@@ -302,9 +600,9 @@ class DrawnTest(unittest.TestCase):
     def test_stated_resistors(self) -> None:
         """Resistors that one call draws are stated together, their
         drawing's bounding box one area."""
-        layout, (_, _, row) = _drawn(GF)
-        layout.exclude_fill("R1", "R2", why=WHY)
-        cell = layout.finish()
+        case, (_, _, row) = _drawn(GF)
+        case.exclude_fill("R1", "R2", why=WHY)
+        cell = case.finish().cell
         self.assertEqual(_rects(cell, PMNDMY), [row])
         self.assertIn(row, _rects(cell, NDMY))
 
@@ -312,42 +610,30 @@ class DrawnTest(unittest.TestCase):
         """Members stated together are one area, their bounding box, over
         the gap between them, though it is wider than the space that
         keeps exclusions apart where they don't merge (DE.4, 20 um)."""
-        layout, (c1, c2, _) = _drawn(GF)
+        case, (c1, c2, _) = _drawn(GF)
         self.assertGreater(_gap(c1, c2), 20000)
-        layout.exclude_fill("C1", "C2", why=WHY)
-        cell = layout.finish()
+        case.exclude_fill("C1", "C2", why=WHY)
+        cell = case.finish().cell
         self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding([c1, c2])])
 
     def test_passive_rows(self) -> None:
         """A device of a passive row is stated by its row's shapes, among
-        native rows routed from a graph kept as text
-        (testdata/capacitor_over.txtpb). The MIM capacitor's row stands the
-        resistor's clearance, 0.42 um, over the resistor's, whose areas'
-        fill exclusions DE.4 holds 20 um apart or merged, so the statement
-        names both, and its area is both rows' shapes; the resistor's alone
-        would stand its exclusion 0.835 um from the capacitor's bottom
-        plate's, which `finish` refuses."""
-        layout = Layout(capacitor_case.over(GF), GF)
-        native = capacitor_case.place(layout)
-        layout.exclude_fill("RZ", why=WHY)
-        graph_texts.drawn(
-            layout, Path(__file__).parent / "testdata" / "capacitor_over.txtpb"
-        )
+        native rows routed from `testdata/capacitor_over.txtpb`. The MIM
+        capacitor's row stands the resistor's clearance, 0.42 um, over the
+        resistor's, whose areas' fill exclusions DE.4 holds 20 um apart or
+        merged, so the statement names both, and its area is both rows'
+        shapes; the resistor's alone would stand its exclusion 0.835 um from
+        the capacitor's bottom plate's, which `finish` refuses."""
+        base, owned = _lowered_capacitor_over()
+        rz_only = base.clone()
+        rz_only.exclude_fill("RZ", why=WHY)
         with self.assertRaisesRegex(
             LayoutError, rf"{NDMY} .* face each other 0.835 um apart"
         ):
-            layout.finish()
-        layout = Layout(capacitor_case.over(GF), GF)
-        capacitor_case.place(layout)
-        layout.exclude_fill("RZ", "CC", why=WHY)
-        graph_texts.drawn(
-            layout, Path(__file__).parent / "testdata" / "capacitor_over.txtpb"
-        )
-        cell = layout.finish()
-        # The rows as drawn: the routing widens the gap between them.
-        native = layout.native_rows
-        assert native is not None
-        owned = [s.rect for s, row in native.owners.items() if row in ("rz", "cc")]
+            rz_only.finish()
+        both = base.clone()
+        both.exclude_fill("RZ", "CC", why=WHY)
+        cell = both.finish().cell
         self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding(owned)])
         self.assertEqual(
             _rects(cell, NDMY), sorted([Rect.bounding(owned), *_bottoms(cell)])
@@ -369,13 +655,13 @@ class DrawnTest(unittest.TestCase):
         their bottom plates where they land."""
         for rotation in (0, 90, 180, 270):
             with self.subTest(rotation=rotation):
-                layout, _ = _drawn(GF, rotation=rotation)
-                cell = layout.finish()
+                case, _ = _drawn(GF, rotation=rotation)
+                cell = case.finish().cell
                 self.assertEqual(_rects(cell, NDMY), sorted(_bottoms(cell)))
             for mirror in (False, True):
                 with self.subTest(rotation=rotation, mirror=mirror):
                     parent = _placed(rotation, mirror)
-                    cell = parent.finish()
+                    cell = parent.finish().cell
                     x1, x2 = cell.instances
                     areas = [
                         a
@@ -398,14 +684,14 @@ class DrawnTest(unittest.TestCase):
         clear space, more than 20 um from every shape of the cell."""
         for layer in (NDMY, PMNDMY):
             with self.subTest(layer=layer):
-                layout, (c1, _, _) = _drawn(GF)
-                layout.exclude_fill("C1", why=WHY)
+                case, (c1, _, _) = _drawn(GF)
+                case.exclude_fill("C1", why=WHY)
                 marker = c1.moved(-(c1.x1 - c1.x0) - 30000, 0)
-                for shape in layout.cell.shapes:
-                    self.assertGreater(_gap(marker, shape.rect), 20000)
-                layout.cell.add(layer, marker, "", cell_pb2.Shape.BLOCK)
+                for shape in case.placed.cell.shapes:
+                    self.assertGreater(_gap(marker, Rect.of(shape.rect)), 20000)
+                case.add_shape(layer, marker, "")
                 with self.assertRaisesRegex(LayoutError, f"{layer} at .* reaches"):
-                    layout.finish()
+                    case.finish()
 
     def test_sky130a_waffle_drops(self) -> None:
         """On a PDK whose exclusions cover the stated areas alone, as
@@ -415,14 +701,14 @@ class DrawnTest(unittest.TestCase):
         rules = sky.descriptor.layout
         self.assertEqual(rules.fill_exclusion, "")
         self.assertEqual(len(rules.stated_fill_exclusions), 7)
-        layout, (c1, _, _) = _drawn(sky)
-        layout.exclude_fill("C1", why=WHY)
-        cell = layout.finish()
+        case, (c1, _, _) = _drawn(sky)
+        case.exclude_fill("C1", why=WHY)
+        cell = case.finish().cell
         for layer in rules.stated_fill_exclusions:
             with self.subTest(layer=layer):
                 self.assertEqual(_rects(cell, layer), [c1])
-        layout, _ = _drawn(sky)
-        cell = layout.finish()
+        case, _ = _drawn(sky)
+        cell = case.finish().cell
         drawn = {s.layer for s in cell.shapes}
         self.assertEqual(drawn & set(rules.stated_fill_exclusions), set())
 
@@ -499,19 +785,31 @@ class BridgeTest(unittest.TestCase):
         # areas; X3, in no statement, its own NDMY over its bottom plate, 5
         # um above the box: refused, naming the statement and X3's NDMY;
         # 25 um above it, finished.
-        def placed_with(rise: int) -> Layout:
+        def placed_with(rise: int) -> _PlacedCase:
             block = beside(units.um(6), GF)
-            layout = Layout(block, GF)
             stated = capacitor_cell()
-            x1, x2 = (layout.cell.place(n, stated) for n in ("X1", "X2"))
-            x3 = layout.cell.place("X3", plain_capacitor_cell())
-            x1.move(7000, 3000)
-            x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
-            x3.move(x1.bbox.x0 - x3.bbox.x0, x1.bbox.y1 + rise - x3.bbox.y0)
-            for x, suffix in ((x1, ""), (x2, "2"), (x3, "3")):
-                _exported(layout, x, suffix)
-            layout.exclude_fill("X1", "X2", why=WHY)
-            return layout
+            plain = plain_capacitor_cell()
+            pb = draw_placed_pb2.Placed()
+            b1 = _place_child(pb, "X1", stated, Transform(7000, 3000), "")
+            b2_origin = stated.cell.bbox
+            _place_child(
+                pb,
+                "X2",
+                stated,
+                Transform(b1.x1 + 1000 - b2_origin.x0, b1.y0 - b2_origin.y0),
+                "2",
+            )
+            b3_origin = plain.cell.bbox
+            _place_child(
+                pb,
+                "X3",
+                plain,
+                Transform(b1.x0 - b3_origin.x0, b1.y1 + rise - b3_origin.y0),
+                "3",
+            )
+            case = _PlacedCase(block, GF, pb, children=(stated, plain))
+            case.exclude_fill("X1", "X2", why=WHY)
+            return case
 
         placed_with(25000).finish()
         with self.assertRaises(LayoutError) as refused:
@@ -548,24 +846,38 @@ class CrowdedTest(unittest.TestCase):
                 else:
                     self.assertEqual(found, [])
 
-    def _mixed(self, *, members: tuple[str, ...], apart: int) -> Layout:
+    def _mixed(self, *, members: tuple[str, ...], apart: int) -> _PlacedCase:
         """`mixed`: C a capacitor row of the cell's own, placed from a
         procedural layout of the row alone, and X1 and X2 1 um apart, their
         areas 5 um apart, X1's area `apart` nm right of C, level with it,
         each pinned, `members` stated."""
         block = mixed(units.um(6), GF)
-        layout = Layout(block, GF)
-        native = _rows(layout, 'capacitors("c", "C", contacts = "right")')
-        c = _area(native, "c")
+        case, areas = _place_script(
+            block, GF, 'capacitors("c", "C", contacts = "right")'
+        )
+        c = areas["c"]
         child = capacitor_cell()
-        x1, x2 = (layout.cell.place(n, child) for n in ("X1", "X2"))
-        (area,) = fill_exclusion.stated_areas(x1, GF.descriptor.layout)
-        x1.move(c.x1 + apart - area.x0, c.y0 - area.y0)
-        x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
-        for x, suffix in ((x1, ""), (x2, "2")):
-            _exported(layout, x, suffix)
-        layout.exclude_fill(*members, why=WHY)
-        return layout
+        (area,) = fill_exclusion.stated_areas(
+            Cell("tmp").place("X1", child.cell), GF.descriptor.layout
+        )
+        b1 = _place_child(
+            case.placed,
+            "X1",
+            child,
+            Transform(c.x1 + apart - area.x0, c.y0 - area.y0),
+            "",
+        )
+        b2_origin = child.cell.bbox
+        _place_child(
+            case.placed,
+            "X2",
+            child,
+            Transform(b1.x1 + 1000 - b2_origin.x0, b1.y0 - b2_origin.y0),
+            "2",
+        )
+        case.children = (child,)
+        case.exclude_fill(*members, why=WHY)
+        return case
 
     def test_a_statements_box_near_the_cells_own_exclusion(self) -> None:
         # The box over X1's and X2's areas, and C's own NDMY over its bottom
@@ -598,25 +910,60 @@ class CrowdedTest(unittest.TestCase):
 
 
 class StatementTest(unittest.TestCase):
-    """What `Layout.exclude_fill` refuses."""
+    """What `exclude_fill` refuses, held in exact words through
+    `draw_lowering::applied::said` inside `finish_placed`."""
 
     def test_refused(self) -> None:
-        layout, _ = _drawn(GF, block=_parts(GF, transistor=True))
-        for members, why, error in (
-            ((), WHY, "name the devices or blocks"),
-            (("C1", "C1"), WHY, "names C1 twice"),
-            (("C1",), " ", "say why"),
-            (("C9",), WHY, "C9 is not a resistor, capacitor or block"),
-            (("M1",), WHY, "M1 is not a resistor, capacitor or block"),
-        ):
-            with (
-                self.subTest(members=members),
-                self.assertRaisesRegex(LayoutError, error),
-            ):
-                layout.exclude_fill(*members, why=why)
-        layout.exclude_fill("C1", why=WHY)
-        with self.assertRaisesRegex(LayoutError, "C1 is in exclude_fill"):
-            layout.exclude_fill("C2", "C1", why=WHY)
+        base, _ = _drawn(GF, transistor=True)
+        name = base.block.module.name
+        cases: tuple[tuple[tuple[str, ...], str, str], ...] = (
+            (
+                (),
+                WHY,
+                f"{name}: exclude_fill(, why={WHY!r}): name the devices or blocks "
+                "whose area keeps the fill out",
+            ),
+            (
+                ("C1", "C1"),
+                WHY,
+                f'{name}: exclude_fill("C1", "C1", why={WHY!r}): names C1 twice',
+            ),
+            (
+                ("C1",),
+                " ",
+                f"{name}: exclude_fill(\"C1\", why=' '): say why the area keeps the "
+                "fill out (why=...), as fill is kept out only where it is needed",
+            ),
+            (
+                ("C9",),
+                WHY,
+                f'{name}: exclude_fill("C9", why={WHY!r}): C9 is not a resistor, '
+                f"capacitor or block of {name}",
+            ),
+            (
+                ("M1",),
+                WHY,
+                f'{name}: exclude_fill("M1", why={WHY!r}): M1 is not a resistor, '
+                f"capacitor or block of {name}",
+            ),
+        )
+        for members, why, expected in cases:
+            with self.subTest(members=members):
+                case = base.clone()
+                case.exclude_fill(*members, why=why)
+                with self.assertRaises(LayoutError) as refused:
+                    case.finish()
+                self.assertEqual(str(refused.exception), expected)
+        twice = base.clone()
+        twice.exclude_fill("C1", why=WHY)
+        twice.exclude_fill("C2", "C1", why=WHY)
+        with self.assertRaises(LayoutError) as refused:
+            twice.finish()
+        self.assertEqual(
+            str(refused.exception),
+            f'{name}: exclude_fill("C2", "C1", why={WHY!r}): C1 is in '
+            f'exclude_fill("C1", why={WHY!r})\'s area already',
+        )
 
     def test_blocks_merge_only_where_their_fill_isnt(self) -> None:
         """Blocks stated together merge their areas over the gap between
@@ -640,31 +987,46 @@ class StatementTest(unittest.TestCase):
         """A block drawn elsewhere, an external GDS, whose shapes Ledare
         doesn't read, states no area, so no statement draws a box over it:
         X3, `plain_capacitor`'s cell as its pins alone, stated with X1,
-        fails. Its own
-        fill exclusion is the block's DRC's to hold at sign-off, which
-        reads the written GDS (layout_library.md, "A block states where the
-        foundry's fill is kept out, ...")."""
+        fails. Its own fill exclusion is the block's DRC's to hold at
+        sign-off, which reads the written GDS (layout_library.md, "A block
+        states where the foundry's fill is kept out, ...")."""
         block = beside(units.um(6), GF)
-        layout = Layout(block, GF)
         stated = capacitor_cell()
-        x1, x2 = (layout.cell.place(n, stated) for n in ("X1", "X2"))
-        drawn = plain_capacitor_cell()
-        x3 = layout.cell.place("X3", Cell.from_gds(drawn.name, b"GDS", drawn.pins))
-        x1.move(7000, 3000)
-        x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
-        x3.move(x2.bbox.x1 + 1000 - x3.bbox.x0, x1.bbox.y0 - x3.bbox.y0)
-        for x, suffix in ((x1, ""), (x2, "2"), (x3, "3")):
-            _exported(layout, x, suffix)
-        layout.exclude_fill("X1", "X3", why=WHY)
+        drawn = plain_capacitor_cell().cell
+        external_cell = Cell.from_gds(drawn.name, b"GDS", drawn.pins)
+        external = _Finished(
+            external_cell,
+            external_cell.library(GF.name).SerializeToString(deterministic=True),
+        )
+        pb = draw_placed_pb2.Placed()
+        b1 = _place_child(pb, "X1", stated, Transform(7000, 3000), "")
+        b2_origin = stated.cell.bbox
+        b2 = _place_child(
+            pb,
+            "X2",
+            stated,
+            Transform(b1.x1 + 1000 - b2_origin.x0, b1.y0 - b2_origin.y0),
+            "2",
+        )
+        b3_origin = external.cell.bbox
+        _place_child(
+            pb,
+            "X3",
+            external,
+            Transform(b2.x1 + 1000 - b3_origin.x0, b1.y0 - b3_origin.y0),
+            "3",
+        )
+        case = _PlacedCase(block, GF, pb, children=(stated, external))
+        case.exclude_fill("X1", "X3", why=WHY)
         with self.assertRaisesRegex(LayoutError, "X3 states no area of its own"):
-            layout.finish()
+            case.finish()
 
     def test_a_drawing_is_stated_whole(self) -> None:
         """A resistor drawn with another names it too."""
-        layout, _ = _drawn(GF)
-        layout.exclude_fill("R1", why=WHY)
+        case, _ = _drawn(GF)
+        case.exclude_fill("R1", why=WHY)
         with self.assertRaisesRegex(LayoutError, "R1 is drawn with R2"):
-            layout.finish()
+            case.finish()
 
 
 class UnexcludedTest(unittest.TestCase):
@@ -866,20 +1228,28 @@ class ReservedTest(unittest.TestCase):
 
     def test_leave_open_as_written(self) -> None:
         """leave_open names drawn layers, once each, with a reason."""
-        layout, _ = _drawn(GF)
-        for layers, why, error in (
-            ((), WHY, "name each layer once"),
-            (("m9",), WHY, "gf180mcuD draws no m9"),
-            (("m4", "m4"), WHY, "name each layer once"),
-            (("m4",), " ", "say why"),
-        ):
-            with (
-                self.subTest(layers=layers),
-                self.assertRaisesRegex(LayoutError, error),
-            ):
-                layout.leave_open(*layers, why=why)
-        layout.leave_open("m4", "m5", why=WHY)
-        cell = layout.finish()
+        base, _ = _drawn(GF)
+        name = base.block.module.name
+        cases: tuple[tuple[tuple[str, ...], str, str], ...] = (
+            ((), WHY, f"{name}: leave_open: name each layer once"),
+            (("m9",), WHY, f"{name}: leave_open: gf180mcuD draws no m9"),
+            (("m4", "m4"), WHY, f"{name}: leave_open: name each layer once"),
+            (
+                ("m4",),
+                " ",
+                f"{name}: leave_open(m4): say why the layers stay open (why=...)",
+            ),
+        )
+        for layers, why, expected in cases:
+            with self.subTest(layers=layers):
+                case = base.clone()
+                case.leave_open(*layers, why=why)
+                with self.assertRaises(LayoutError) as refused:
+                    case.finish()
+                self.assertEqual(str(refused.exception), expected)
+        opened = base.clone()
+        opened.leave_open("m4", "m5", why=WHY)
+        cell = opened.finish().cell
         self.assertEqual(cell.opened(), {"m4", "m5"})
 
     def test_a_ring_less_than_0_and_a_box_past_64_bits(self) -> None:

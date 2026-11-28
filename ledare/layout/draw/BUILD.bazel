@@ -1449,6 +1449,7 @@ rust_binary(
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_rust",
         "//ledare/layout/statements:statements_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
