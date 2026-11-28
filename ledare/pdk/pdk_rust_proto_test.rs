@@ -1,6 +1,6 @@
 //! That pdk_rust_proto decodes each PDK's descriptor, `<pdk>.binpb`, which
-//! Python encoded in the build, with quantity.proto's `Quantity` from
-//! quantity_rust_proto, and encodes it back to the same bytes.
+//! `//tools/proto:binary_proto` encoded in the build, with quantity.proto's
+//! `Quantity` from quantity_rust_proto, and encodes it back to the same bytes.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;

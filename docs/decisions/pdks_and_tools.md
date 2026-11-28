@@ -321,22 +321,29 @@ tool of Ledare's (an integrator's stock LVS of a delivered block fails).
 programs load, so that an edit that changes no answer, as a comment's, reruns
 only their compile (asked for by the user, 2026-10-31: "It sounds like this
 textproto, and maybe also others, should be compiled to a binary proto and then
-other actions should read that instead").** `binary_proto`
-(ledare/pdk/binary_proto.bzl) parses `<pdk>.txtpb` and `<pdk>_signoff.txtpb` and
-writes `<pdk>.binpb` and `<pdk>_signoff.binpb`, deterministically, which
-`pdk.load`, `signoff.load` and the models' action read, so that no program's
-runfiles hold the textprotos. An edit of a comment writes the same bytes, so
-that no action that reads them runs again: in a build of every sign-off table,
-one in gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every layout,
+other actions should read that instead").** `//tools/proto:binary_proto`
+(tools/proto/binary_proto.bzl) parses `<pdk>.txtpb` and `<pdk>_signoff.txtpb`
+(and `<pdk>_cell_devices.txtpb` and `<pdk>_estimates.txtpb`) with protobuf's own
+C++ text-format parser and writes `<pdk>.binpb` and `<pdk>_signoff.binpb`,
+deterministically, with no Python on the build path, which `pdk.load`,
+`signoff.load` and the models' action read, so that no program's runfiles hold
+the textprotos. An edit of a comment writes the same bytes, so that no action
+that reads them runs again: in a build of every sign-off table, one in
+gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every layout,
 planning, DRC, LVS, extraction and check of the PDK, and one in
 gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor current and
 high-voltage wells' report (the poly checks' have read it since), where each now
 reruns its compile alone (!313). A file that doesn't parse fails at its compile,
-naming the textproto, the line and the column, as does a hazard answered in the
-wrong file, with where to answer it, and an error that names a PDK's file names
-its textproto, which a human edits. The descriptors' compiler depends on
-pdk.proto alone, so that an edit of signoff.proto reruns no descriptor's
-compile. The textprotos are private to ledare/pdk
+naming the textproto, the line and the column, including a sign-off-only hazard
+placed in the descriptor (`DescriptorSignoff` has no field for it); PDK-specific
+semantic checks — quantity units and dimensions, conditionally required figures
+(`high_voltage_wells.limits.above`), and a descriptor hazard misplaced in
+`<pdk>_signoff.txtpb` — live in `//ledare/pdk:pdk_files_test`, which reads the
+compiled `.binpb` files, and an error that names a PDK's file names its
+textproto, which a human edits. Each `binary_proto` action passes only its own
+`proto_library`'s transitive descriptor sets (`pdk_proto` alone for
+descriptors), so that an edit of signoff.proto reruns no descriptor's compile.
+The textprotos are private to ledare/pdk
 (`exports_files(..., visibility = ["//visibility:private"])`), as Bazel 9
 exports to every package a source file that a rule names, so that a target
 elsewhere that names one fails with a visibility error, and in the package only
@@ -349,12 +356,13 @@ textprotos are goldens, qualification tables and fixtures, each read by a few
 tests, and sweeps' inputs, which `bazel run` reads. *Rejected:* the textprotos
 in the runfiles, as they were (an edit of a comment reran every program that
 loads them); protoc's `--encode` (its errors name the file as `input`,
-`input:3:9`); one compiler for both messages (a new hazard would rerun the
-descriptors' compiles, for the same bytes); the textprotos visible, as Bazel
-exports them by default (a target elsewhere could read one again, and rerun on
-every comment, without a word); a block's built parameters compiled too (every
-reader of a block's parameters, the merge, the sweeps and the tools that print
-them, reads them as text, and writing a block's file again spares as much).
+`input:3:9`); a Python compiler per message (Python on the build path, and
+duplicated textproto compilation beside `//tools/proto:binary_proto`); the
+textprotos visible, as Bazel exports them by default (a target elsewhere could
+read one again, and rerun on every comment, without a word); a block's built
+parameters compiled too (every reader of a block's parameters, the merge, the
+sweeps and the tools that print them, reads them as text, and writing a block's
+file again spares as much).
 
 **The devices that ngspice builds of each subcircuit cell are a file of their
 own per PDK, `<pdk>_cell_devices.txtpb`, of a message of their own
@@ -380,52 +388,55 @@ guessed from the cell's (GF's MOSFETs' `m0` is no guess, and a resistor's
 elements are the PDK's choice).
 
 **A PDK's figures are quantities, each in the unit that its file states and of
-the dimension that its field states, which the compile of its descriptor, its
-sign-off file and its estimates checks; its layout rules stay whole nanometers,
-and a number of no unit, or a setting of the netlists, stays a double** (units
-step 3, proposals/done/units.md). A figure is a `ledare.Quantity`,
-`nominal_supply { value: 1.8 unit: "V" }`, wherever pdk.proto, signoff.proto,
-high_voltage_well_rule.proto and estimate_part.proto state a figure, and a
-field's name doesn't give its unit, which the quantity states: a class's supply,
-a resistor class's sheet and end resistances (`ohm/sq` and `ohm`), a MIM's
-`density` (`F/m^2`, stated in `fF/um^2`), the models' temperature and their
-diffusion's `diffusion_sheet_resistance` (`ohm/sq`, as a sheet resistance is per
-square, decisions/specs.md, "A square, `sq`, is the ratio of two lengths, ..."),
-a mismatch's `coefficient` and `pair_coefficient` (`%*um`; GF's `par_r`,
-`0.021 um`, as GF writes it, is 2.1 % µm), each voltage figure's `at_most`, each
-electromigration column's temperature, its limits (the next entry) and its
-resistances `typical`, `high` and `low` (Ω, of a square or of a cut alike, which
-one field states of either), a resistor's and poly's current `at_most` (`A/m`,
-stated in `mA/um`), the narrow poly's `drop` (mV), the hot carriers'
-`per_square` (nA), the MOS capacitors' `at_most` (`um^2`), the high-voltage
-wells' `above`, and a stress estimate's `kvth0` (`V*m`), `ku0`, `wkvth0`, `wku0`
-and `reference` (m). Each file states each figure in the unit that it stated it
-in, and each reader reads it through `value_in` in the unit that it read before,
-which is then exactly the stated double, so no figure, layout or report moved
-but where a report holds the PDK's message itself (the high-voltage wells'
-report holds the rule). A figure that a source doesn't give, as SKY130's
-bidirectional limits, is unset, where it was 0. binary_proto.py calls
-quantity.py's `check` on every file that it compiles, before it writes a byte,
-the earliest point that every PDK file passes through, so that a figure without
-its value or its unit, or in a unit of another dimension, fails the build,
-naming the textproto and the field's path, before any program reads it; the
-PDK's files are no block's parameters, which parameters.py checks where they are
-read (specs.md, "parameters.py calls the loader's checks ..."). What stays a
-number: the layout rules in whole nanometers (`*_nm`), which layout code reads
-exactly, as the proposal's "What stays out" keeps lengths; the numbers of no
-unit, ratios, fractions, multiples and counts (`supply_scale`,
-`at_most_squares`, `least_multiple`, `least_width_multiple`, `contact_ratio`,
-`max_aspect_ratio`); and `Simulation.length_unit_m`, the netlists' unit of
-length, 1 or 1e-6, a setting of their format that every netlister and copy of
-the models scales a length by, not a figure that a source states or a check
-holds. *Rejected:* the check in `pdk.load`, `signoff.load` and the estimates'
-loader (each program would check each file at each load, and a bad file would
-still build); the check in the readers' `value_in` alone (a figure that nothing
-reads would pass, and one read late would fail late); every figure restated in
-its normative unit (the files would no longer read as their sources state them);
-`length_unit_m` a quantity of `m` (every reader would read it in meters again,
-and a file could state the format's setting in µm, which would read as another
-format).
+the dimension that its field states, which `//ledare/pdk:pdk_files_test` checks
+on its compiled descriptor, sign-off file, cell-devices file and estimates; its
+layout rules stay whole nanometers, and a number of no unit, or a setting of the
+netlists, stays a double** (units step 3, proposals/done/units.md). A figure is
+a `ledare.Quantity`, `nominal_supply { value: 1.8 unit: "V" }`, wherever
+pdk.proto, signoff.proto, high_voltage_well_rule.proto and estimate_part.proto
+state a figure, and a field's name doesn't give its unit, which the quantity
+states: a class's supply, a resistor class's sheet and end resistances (`ohm/sq`
+and `ohm`), a MIM's `density` (`F/m^2`, stated in `fF/um^2`), the models'
+temperature and their diffusion's `diffusion_sheet_resistance` (`ohm/sq`, as a
+sheet resistance is per square, decisions/specs.md, "A square, `sq`, is the
+ratio of two lengths, ..."), a mismatch's `coefficient` and `pair_coefficient`
+(`%*um`; GF's `par_r`, `0.021 um`, as GF writes it, is 2.1 % µm), each voltage
+figure's `at_most`, each electromigration column's temperature, its limits (the
+next entry) and its resistances `typical`, `high` and `low` (Ω, of a square or
+of a cut alike, which one field states of either), a resistor's and poly's
+current `at_most` (`A/m`, stated in `mA/um`), the narrow poly's `drop` (mV), the
+hot carriers' `per_square` (nA), the MOS capacitors' `at_most` (`um^2`), the
+high-voltage wells' `above`, and a stress estimate's `kvth0` (`V*m`), `ku0`,
+`wkvth0`, `wku0` and `reference` (m). Each file states each figure in the unit
+that it stated it in, and each reader reads it through `value_in` in the unit
+that it read before, which is then exactly the stated double, so no figure,
+layout or report moved but where a report holds the PDK's message itself (the
+high-voltage wells' report holds the rule). A figure that a source doesn't give,
+as SKY130's bidirectional limits, is unset, where it was 0.
+`//ledare/pdk:pdk_files_test` calls `quantity.py`'s `check` on every compiled
+PDK binary proto (and holds conditionally required figures and misplaced
+descriptor hazards), so that a figure without its value or its unit, or in a
+unit of another dimension, fails the PDK test suite, naming the textproto and
+the field's path, while keeping the compile itself on C++
+`//tools/proto:binary_proto` with no Python on the build path; the PDK's files
+are no block's parameters, which parameters.py checks where they are read
+(specs.md, "parameters.py calls the loader's checks ..."). What stays a number:
+the layout rules in whole nanometers (`*_nm`), which layout code reads exactly,
+as the proposal's "What stays out" keeps lengths; the numbers of no unit,
+ratios, fractions, multiples and counts (`supply_scale`, `at_most_squares`,
+`least_multiple`, `least_width_multiple`, `contact_ratio`, `max_aspect_ratio`);
+and `Simulation.length_unit_m`, the netlists' unit of length, 1 or 1e-6, a
+setting of their format that every netlister and copy of the models scales a
+length by, not a figure that a source states or a check holds. *Rejected:* the
+check in `pdk.load`, `signoff.load` and the estimates' loader (each program
+would check each file at each load); the check in the readers' `value_in` alone
+(a figure that nothing reads would pass, and one read late would fail late);
+keeping a Python textproto compiler solely to run `quantity.check` during
+compilation (puts Python back on the build path of every target reading a PDK
+binary proto); every figure restated in its normative unit (the files would no
+longer read as their sources state them); `length_unit_m` a quantity of `m`
+(every reader would read it in meters again, and a file could state the format's
+setting in µm, which would read as another format).
 
 **A current limit's figures are of the dimension of its layer's kind, a current
 per length of a conductor's width, `mA/um`, a current of a cut layer's, `mA`, so
@@ -577,34 +588,33 @@ their sources, the DRC test, by which it tells a hazard's rules, and Ledare's
 tests. `signoff.load` (ledare/pdk/signoff.py) loads both files into the whole
 catalogue, fails, naming that library, where the file isn't in the runfiles, and
 refuses a hazard of the descriptor's answered in the sign-off file
-(`signoff.whole`), which `DescriptorTest` holds each PDK to, as the sign-off
-file's compile does; the descriptor's message has no field for another, so that
-the descriptor's compile fails on one, saying where to answer it
-(binary_proto.py). The messages of the answers that only the sign-off file holds
-are signoff.proto's, with the catalogue's, and pdk.proto imports nothing of it,
-so that no program that draws, plans or simulates imports their generated code,
-only the programs that load a sign-off file and, of the tests of a layout's
-checks, those whose verdicts read the PDK's answers, the DRC and sign-off tests,
-through their program, the answers program (signoff/answers_tests;
-verification.md, "The tests of a layout's checks whose verdicts read the PDK's
-sign-off answers have a program of their own, ..."). The high-voltage wells'
-rule, which its check's report holds too, is a message of a file of its own,
-high_voltage_well_rule.proto, which signoff.proto imports, so that the report's
-readers load none of signoff.proto. A cquery found it so (!313), and each
-block's `name_signoff_imports_test` holds it of its layout generator and of the
-programs of its checks that don't load a sign-off file, as ledare/pdk's
-`signoff_imports_test` does of the programs that every block's checks share, and
-ledare/signoff's `reading_signoff_crates_test` of the other tests' program,
-signoff/reading_tests, by the crates that it links (ledare/dependency_test.bzl).
-In a build of every sign-off table, a new message and field of `Signoff` in
-pdk.proto reran 2,513 actions, 3.8 h of action time, every planning, layout and
-check of both PDKs, where in signoff.proto they rerun 261, 0.29 h, the five
-reports of the programs that load a sign-off file and the compiles, and no
-planning (!313). So an edit of one of the file's answers reruns those checks'
-actions, every matching report of the PDK's blocks among them, and those tests,
-the sweep tests too, and no layout, DRC, LVS, extraction, planning or
-simulation, where an edit of a value of the descriptor reruns every layout and
-every check of both PDKs, as the blocks' generators load both descriptors
+(`signoff.whole`), which `DescriptorTest` and `pdk_files_test` hold each PDK to;
+the descriptor's message has no field for another, so that the descriptor's
+compile (`//tools/proto:binary_proto`) fails on one. The messages of the answers
+that only the sign-off file holds are signoff.proto's, with the catalogue's, and
+pdk.proto imports nothing of it, so that no program that draws, plans or
+simulates imports their generated code, only the programs that load a sign-off
+file and, of the tests of a layout's checks, those whose verdicts read the PDK's
+answers, the DRC and sign-off tests, through their program, the answers program
+(signoff/answers_tests; verification.md, "The tests of a layout's checks whose
+verdicts read the PDK's sign-off answers have a program of their own, ..."). The
+high-voltage wells' rule, which its check's report holds too, is a message of a
+file of its own, high_voltage_well_rule.proto, which signoff.proto imports, so
+that the report's readers load none of signoff.proto. A cquery found it so
+(!313), and each block's `name_signoff_imports_test` holds it of its layout
+generator and of the programs of its checks that don't load a sign-off file, as
+ledare/pdk's `signoff_imports_test` does of the programs that every block's
+checks share, and ledare/signoff's `reading_signoff_crates_test` of the other
+tests' program, signoff/reading_tests, by the crates that it links
+(ledare/dependency_test.bzl). In a build of every sign-off table, a new message
+and field of `Signoff` in pdk.proto reran 2,513 actions, 3.8 h of action time,
+every planning, layout and check of both PDKs, where in signoff.proto they rerun
+261, 0.29 h, the five reports of the programs that load a sign-off file and the
+compiles, and no planning (!313). So an edit of one of the file's answers reruns
+those checks' actions, every matching report of the PDK's blocks among them, and
+those tests, the sweep tests too, and no layout, DRC, LVS, extraction, planning
+or simulation, where an edit of a value of the descriptor reruns every layout
+and every check of both PDKs, as the blocks' generators load both descriptors
 (proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns every
 block's layout checks"). A step that builds a check answers its hazard in the
 sign-off file, with its message in signoff.proto, and makes its program depend
@@ -1431,14 +1441,16 @@ level (a reader would have to know which kinds are measured).
 extracts the part that programs read, so that an edit of one reruns its readers
 alone, an edit of what they don't read its compile and the extraction alone, and
 one that changes nothing, as a comment's, its compile alone.**
-`split_binary_proto` (ledare/pdk/binary_proto.bzl) compiles
-`<pdk>_estimates.txtpb` to `<pdk>_<name>.binpb`, one a name that `ESTIMATES`
-gives the PDK, and fails, naming the file and the line, where the file's names
-aren't those, each once, a file of none too (binary_proto.py, `--split`).
-`estimate_part` (estimates.bzl, estimate_part.py) extracts of each the part that
-programs read, `<pdk>_<name>_read.binpb`, its figure and the words that results
-quote, the library `//ledare/pdk:<pdk>_<name>`, on which a program that reads it
-depends, and of a mismatch's its form alone, without its coefficient,
+`//tools/proto:binary_proto` compiles `<pdk>_estimates.txtpb` to
+`<pdk>_estimates.binpb`, and `split_estimates` (`ledare/pdk/estimates.bzl`,
+running Rust `ledare/pdk/split_estimates.rs`) splits that binary into
+`<pdk>_<name>.binpb`, one per name that `ESTIMATES` gives the PDK, and fails,
+naming the file and `ESTIMATES`, where the file's names aren't those, each once,
+a file of none too (via `<name>.checked` in `_validation`). `estimate_part`
+(estimates.bzl, estimate_part.py) extracts of each the part that programs read,
+`<pdk>_<name>_read.binpb`, its figure and the words that results quote, the
+library `//ledare/pdk:<pdk>_<name>`, on which a program that reads it depends,
+and of a mismatch's its form alone, without its coefficient,
 `<pdk>_<name>_form.binpb`, which the copy of the models reads; the whole, with
 its citations, derivation, spread and pins, is `<pdk>_<name>_whole`'s, the
 estimates' test's. A program that loads no sign-off file, a spec check's
@@ -2009,16 +2021,22 @@ tools/proto/binary_proto_test.py holds each refusal and difference, and the
 program to Python's bytes on random messages of every kind of field of proto3
 and of edition 2023 (required fields, closed enums, delimited messages), as the
 blocks' requirements are, and on texts where the parsers could part. The PDK's
-files keep their own compiler, which checks quantities and splits a file
-(ledare/pdk/binary_proto.py, run by ledare/pdk/binary_proto.bzl; "A PDK's
-descriptor and sign-off file are compiled to binary protos, ..."). *Rejected:* a
-Python compiler of the message's `py_proto_library`, as there was (Python on the
-build path; a compiler per message, whose Python module a macro had to guess
-from the message's name where the message is derived, as a block's requirements'
-is); imitating Python's parser where it parts from C++'s (the specification and
-protobuf's own implementation define the format, and Python's compiler is gone);
-a hand-written parser (protobuf's own defines the format); protoc's `--encode`
-(its errors name the file `input`).
+four textproto families (`<pdk>.txtpb`, `<pdk>_signoff.txtpb`,
+`<pdk>_cell_devices.txtpb`, and `<pdk>_estimates.txtpb`) compile with
+`//tools/proto:binary_proto` too: a small Rust splitter
+(`ledare/pdk/split_estimates.rs`, run by `split_estimates` in
+`ledare/pdk/estimates.bzl`) splits the compiled `<pdk>_estimates.binpb` into
+per-estimate binaries, and `//ledare/pdk:pdk_files_test` holds the PDK-specific
+semantic checks (quantities, conditionally required figures, and misplaced
+descriptor hazards) on the compiled binaries ("A PDK's descriptor and sign-off
+file are compiled to binary protos, ..."). *Rejected:* a Python compiler of the
+message's `py_proto_library`, as there was (Python on the build path; a compiler
+per message, whose Python module a macro had to guess from the message's name
+where the message is derived, as a block's requirements' is); imitating Python's
+parser where it parts from C++'s (the specification and protobuf's own
+implementation define the format, and Python's compiler is gone); a hand-written
+parser (protobuf's own defines the format); protoc's `--encode` (its errors name
+the file `input`).
 
 **C and C++ follow Google's C++ Style Guide: the pinned LLVM toolchain's
 clang-format formats them in Google's style through `//:format` and

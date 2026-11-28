@@ -1,0 +1,297 @@
+"""Validates every PDK's compiled binary protos (`<pdk>.binpb`,
+`<pdk>_signoff.binpb`, `<pdk>_cell_devices.binpb`, `<pdk>_estimates.binpb` and
+its split `<pdk>_<name>.binpb` parts).
+
+The build compiles every PDK textproto with `//tools/proto:binary_proto`, which
+checks protobuf syntax, types and descriptor-pool rules with no Python on the
+build path. This test holds the PDK-specific semantic invariants on the
+compiled binaries:
+
+1. Every `ledare.Quantity` has both its value and its unit, and a unit of its
+   field's declared `(ledare.dimension)` (`quantity.check`).
+2. Conditionally required figures (`_REQUIRED`) are present wherever their
+   enclosing message is set, e.g. `high_voltage_wells.limits.above` on
+   `ledare.Signoff`.
+3. A PDK's sign-off file (`ledare.Signoff`) answers no hazard that belongs to
+   the descriptor (`ledare.DescriptorSignoff`).
+"""
+
+from __future__ import annotations
+
+import os
+import unittest
+from pathlib import Path
+
+from google.protobuf import text_format
+from google.protobuf.message import Message
+from python.runfiles import runfiles
+
+from ledare.pdk import (
+    cell_devices_pb2,
+    estimates_listing,
+    estimates_pb2,
+    pdk_pb2,
+    signoff_pb2,
+)
+from ledare.quantity import quantity
+
+# Of each message, by its full name, the figures that an answer of it requires
+# where it sets the field before them: a quantity has presence, so that one
+# left out is told apart from 0, and a check reads it only when it measures,
+# after layouts are drawn.
+_REQUIRED: dict[str, tuple[tuple[str, ...], ...]] = {
+    "ledare.Signoff": (("high_voltage_wells", "limits", "above"),),
+}
+
+
+def _descriptor(signoff: str) -> str:
+    """The descriptor beside the sign-off file at path `signoff`."""
+    return Path(signoff).name.removesuffix("_signoff.txtpb") + ".txtpb"
+
+
+def _missing_required(message: Message, source: str, prefix: str = "") -> list[str]:
+    """Each figure of `_REQUIRED` that `message`, from `source`, leaves out
+    though it sets the field that holds it."""
+    descriptor = message.DESCRIPTOR
+    assert descriptor is not None
+    found: list[str] = []
+    for path in _REQUIRED.get(descriptor.full_name, ()):
+        holder = message
+        for name in path[:-1]:
+            if not holder.HasField(name):
+                break
+            holder = getattr(holder, name)
+        else:
+            if not holder.HasField(path[-1]):
+                dotted = ".".join(path)
+                where = f"{prefix}.{dotted}" if prefix else dotted
+                found.append(f"{source}: {where} is required")
+    if isinstance(message, estimates_pb2.Estimates):
+        for index, estimate in enumerate(message.estimates):
+            if estimate.HasField("signoff"):
+                found.extend(
+                    _missing_required(
+                        estimate.signoff, source, f"estimates[{index}].signoff"
+                    )
+                )
+    elif isinstance(message, estimates_pb2.PdkEstimate):
+        if message.HasField("signoff"):
+            found.extend(_missing_required(message.signoff, source, "signoff"))
+    return found
+
+
+def _misplaced_hazards(message: signoff_pb2.Signoff, source: str) -> list[str]:
+    """Each hazard that `message`, a sign-off file's `Signoff`, answers though
+    the descriptor (`DescriptorSignoff`) holds it."""
+    held = pdk_pb2.DescriptorSignoff.DESCRIPTOR
+    assert held is not None
+    found: list[str] = []
+    for field, _ in message.ListFields():
+        if field.name not in held.fields_by_name:
+            continue
+        found.append(
+            f"{source}: answers {field.name}, which programs that draw or "
+            f"simulate read: answer it in {_descriptor(source)}"
+        )
+    return found
+
+
+def validate(message: Message, source: str) -> list[str]:
+    """Every PDK-specific semantic problem in `message`, naming `source`."""
+    problems: list[str] = []
+    try:
+        quantity.check(message, source)
+    except quantity.QuantityError as error:
+        problems.append(str(error))
+    problems.extend(_missing_required(message, source))
+    if isinstance(message, signoff_pb2.Signoff):
+        problems.extend(_misplaced_hazards(message, source))
+    return problems
+
+
+def _read_binpb[M: Message](rlocation: str, message: M) -> M:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    message.ParseFromString(Path(located).read_bytes())
+    return message
+
+
+def _pdks() -> list[str]:
+    raw = os.environ.get("PDKS", "")
+    pdks = raw.split()
+    assert pdks, "PDKS environment variable must list the PDKs to validate"
+    return pdks
+
+
+class CompiledPdkFilesTest(unittest.TestCase):
+    """Validates every compiled PDK binary proto in `//ledare/pdk`."""
+
+    def test_descriptors_are_valid(self) -> None:
+        for pdk in _pdks():
+            with self.subTest(pdk=pdk):
+                descriptor = _read_binpb(f"_main/ledare/pdk/{pdk}.binpb", pdk_pb2.Pdk())
+                self.assertEqual(descriptor.name, pdk)
+                self.assertEqual(validate(descriptor, f"ledare/pdk/{pdk}.txtpb"), [])
+
+    def test_signoff_files_are_valid(self) -> None:
+        for pdk in _pdks():
+            with self.subTest(pdk=pdk):
+                answers = _read_binpb(
+                    f"_main/ledare/pdk/{pdk}_signoff.binpb",
+                    signoff_pb2.Signoff(),
+                )
+                self.assertEqual(
+                    validate(answers, f"ledare/pdk/{pdk}_signoff.txtpb"), []
+                )
+
+    def test_cell_devices_files_are_valid(self) -> None:
+        for pdk in _pdks():
+            with self.subTest(pdk=pdk):
+                devices = _read_binpb(
+                    f"_main/ledare/pdk/{pdk}_cell_devices.binpb",
+                    cell_devices_pb2.CellDevices(),
+                )
+                self.assertTrue(devices.cells, pdk)
+                self.assertEqual(
+                    validate(devices, f"ledare/pdk/{pdk}_cell_devices.txtpb"),
+                    [],
+                )
+
+    def test_estimates_files_and_split_parts_are_valid(self) -> None:
+        for pdk in _pdks():
+            with self.subTest(pdk=pdk):
+                source = f"ledare/pdk/{pdk}_estimates.txtpb"
+                all_estimates = _read_binpb(
+                    f"_main/ledare/pdk/{pdk}_estimates.binpb",
+                    estimates_pb2.Estimates(),
+                )
+                self.assertEqual(validate(all_estimates, source), [])
+                by_name = {est.name: est for est in all_estimates.estimates}
+                expected_names = sorted(
+                    name
+                    for name, (pdks, *_) in estimates_listing.ESTIMATES.items()
+                    if pdk in pdks
+                )
+                self.assertEqual(sorted(by_name), expected_names)
+                for name in expected_names:
+                    with self.subTest(pdk=pdk, estimate=name):
+                        part = _read_binpb(
+                            f"_main/ledare/pdk/{pdk}_{name}.binpb",
+                            estimates_pb2.PdkEstimate(),
+                        )
+                        self.assertEqual(validate(part, source), [])
+                        self.assertEqual(part, by_name[name])
+
+
+class ValidatorTest(unittest.TestCase):
+    """Focused checks of `validate` on synthetic inputs."""
+
+    def test_a_figure_is_a_whole_quantity_of_its_fields_dimension(self) -> None:
+        """A figure without its value or its unit, or in a unit of another
+        dimension than its field's, fails validation naming the source and the
+        field's path; one in another unit of its dimension passes."""
+        source = "ledare/pdk/toy.txtpb"
+        supply = 'device_classes {\n  name: "core"\n  nominal_supply { %s }\n}\n'
+        valid = text_format.Parse(supply % 'value: 1800 unit: "mV"', pdk_pb2.Pdk())
+        self.assertEqual(validate(valid, source), [])
+
+        for stated, wrong in (
+            ("value: 1.8", "is a quantity without its unit"),
+            ('unit: "V"', "is a quantity without its value"),
+            ('value: 1.8 unit: "A"', '"A" is no unit of dimension "V"'),
+        ):
+            with self.subTest(stated=stated):
+                bad = text_format.Parse(supply % stated, pdk_pb2.Pdk())
+                problems = validate(bad, source)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(
+                    problems[0].startswith(
+                        f"{source}: device_classes[0].nominal_supply"
+                    ),
+                    problems[0],
+                )
+                self.assertIn(wrong, problems[0])
+
+    def test_a_signoff_files_figures_are_checked(self) -> None:
+        source = "ledare/pdk/toy_signoff.txtpb"
+        bad = text_format.Parse(
+            "resistor_currents {\n  limits {\n    resistors {\n"
+            '      device_class: "poly"\n'
+            '      at_most { value: 1 unit: "mA" }\n'
+            "    }\n  }\n}\n",
+            signoff_pb2.Signoff(),
+        )
+        problems = validate(bad, source)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(
+            problems[0].startswith(
+                f"{source}: resistor_currents.limits.resistors[0].at_most: "
+            ),
+            problems[0],
+        )
+        self.assertIn('"mA" is no unit of dimension "A/m"', problems[0])
+
+    def test_an_estimates_figures_are_checked(self) -> None:
+        source = "ledare/pdk/toy_estimates.txtpb"
+        bad = text_format.Parse(
+            'estimates {\n  name: "estimated_a"\n'
+            '  mismatch { cell: "r" coefficient { value: 1.0 unit: "V" } }\n}\n',
+            estimates_pb2.Estimates(),
+        )
+        problems = validate(bad, source)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(
+            problems[0].startswith(f"{source}: estimates[0].mismatch.coefficient: "),
+            problems[0],
+        )
+        self.assertIn('is no unit of dimension "%*um"', problems[0])
+
+    def test_an_answer_without_a_figure_it_requires_fails(self) -> None:
+        """The high-voltage wells' limits without the voltage that they name
+        fail validation, rather than the check once it measures."""
+        source = "ledare/pdk/toy_signoff.txtpb"
+        rule = 'high_voltage_wells {\n  limits { well: "nwell" %s}\n}\n'
+        missing = text_format.Parse(rule % "", signoff_pb2.Signoff())
+        self.assertEqual(
+            validate(missing, source),
+            [f"{source}: high_voltage_wells.limits.above is required"],
+        )
+        present = text_format.Parse(
+            rule % 'above { value: 1.8 unit: "V" } ', signoff_pb2.Signoff()
+        )
+        self.assertEqual(validate(present, source), [])
+
+    def test_a_misplaced_hazard_in_signoff_names_descriptor(self) -> None:
+        """A sign-off file answering a hazard that programs which draw or
+        simulate read fails, naming the descriptor file."""
+        source = "ledare/pdk/toy_signoff.txtpb"
+        misplaced = text_format.Parse(
+            'aging { unchecked { reason: "toy\'s" } }\n'
+            'voltages { unchecked { reason: "toy\'s" } }\n',
+            signoff_pb2.Signoff(),
+        )
+        self.assertEqual(
+            validate(misplaced, source),
+            [
+                f"{source}: answers voltages, which programs that draw or "
+                "simulate read: answer it in toy.txtpb"
+            ],
+        )
+        valid = text_format.Parse(
+            'aging { unchecked { reason: "toy\'s" } }\n',
+            signoff_pb2.Signoff(),
+        )
+        self.assertEqual(validate(valid, source), [])
+
+    def test_cell_devices_validates_cleanly(self) -> None:
+        devices = text_format.Parse(
+            'cells { cell: "nfet" devices: "m0" }\n',
+            cell_devices_pb2.CellDevices(),
+        )
+        self.assertEqual(validate(devices, "ledare/pdk/toy_cell_devices.txtpb"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2706,12 +2706,13 @@ diff -r scratch/before scratch/after
    its other figures quantities in the units that its sources state them,
    `nominal_supply { value: 1.8 unit: "V" }`,
    `density { value: 2.0 unit: "fF/um^2" }`, each of the dimension that its
-   field states, which the compile checks too (decisions/pdks_and_tools.md, "A
-   PDK's figures are quantities, ..."). A PDK that recommends wider than least
-   metal where room allows, as GF180MCU's 5.3 item 2 does, gives Ledare's
-   reading of it in the optional `relaxed_line_width_percent`, and the
-   conductors that its end-pad guideline reads at each cut in the cut's
-   `end_pad_layers`; G13 draws nothing on a PDK that leaves both out (see
+   field states, which `//ledare/pdk:pdk_files_test` checks
+   (decisions/pdks_and_tools.md, "A PDK's figures are quantities, ..."). A PDK
+   that recommends wider than least metal where room allows, as GF180MCU's 5.3
+   item 2 does, gives Ledare's reading of it in the optional
+   `relaxed_line_width_percent`, and the conductors that its end-pad guideline
+   reads at each cut in the cut's `end_pad_layers`; G13 draws nothing on a PDK
+   that leaves both out (see
    [G13: wider lines and end pads](#g13-wider-lines-and-end-pads)). Configure
    the DRC decks in `drc/<pdk>/decks.txtpb`; Ledare's `Verification` keeps only
    Magic's extraction setup and netgen's LVS setup. Its `tap_distance` gives

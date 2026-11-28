@@ -447,7 +447,7 @@ simulation {
             (spice / "models.spice").write_text(
                 _MIM + _MIM.replace("mim", "mim_extracted")
             )
-            # As the descriptor's compile writes it (binary_proto.py).
+            # As the descriptor's compile writes it (`//tools/proto:binary_proto`).
             (Path(directory) / "pdk.binpb").write_bytes(
                 text_format.Parse(descriptor, pdk_pb2.Pdk()).SerializeToString()
             )
