@@ -159,6 +159,37 @@ fn each_devices_worst_run_ranked() {
     );
 }
 
+/// The dummies that the cells report and the circuit doesn't have, by
+/// their items' names; a finding is of its device, but of such a dummy,
+/// whose finding has its point alone.
+#[test]
+fn a_finding_is_of_its_device_but_a_cells_dummy() {
+    let (cells, circuit) = block();
+    let found = devices(&cells, &circuit).unwrap();
+    assert_eq!(found.classes, classes(&cells, &circuit).unwrap());
+    assert_eq!(found.drawn, HashSet::from(["XC:dummy1".to_owned()]));
+    let fingers = [
+        finger("", "M1", (0, 1000)),
+        finger("XC", "M3", (2000, 3000)),
+        finger("XC", "dummy1", (5000, 6000)),
+    ];
+    let far = |_: &Rect, _: &str| -> Result<Measured, Infallible> { Ok(measured(16000.0, 10000)) };
+    let found = findings_of(&fingers, &found.classes, &found.drawn, far, "manual", true).unwrap();
+    let named: Vec<(&str, &[String])> = found
+        .iter()
+        .map(|f| (f.item.as_str(), f.devices.as_slice()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("M1", &["M1".to_owned()][..]),
+            ("XC:M3", &["XC:M3".to_owned()][..]),
+            ("XC:dummy1", &[][..]),
+        ]
+    );
+    assert!(found.iter().all(|f| f.nets.is_empty() && f.x_um.is_some()));
+}
+
 /// Of a run's classes that allow as little, the first by name, its words
 /// and its space to an n-well; each class measured, in their names' order.
 #[test]

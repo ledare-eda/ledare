@@ -23,6 +23,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "n-well 1.69 um from n-diffusion"
       well_space_um: 1.69
+      devices: "MP"
     }
     checked: "tap_distance"
   }
@@ -42,6 +43,7 @@ reports {
       ratio: 0.3807129642015243
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "MP"
     }
     checked: "tap_distance"
   }
@@ -124,6 +126,7 @@ reports {
       ratio: 4.568555570418291
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "MP"
     }
     findings {
       hazard: "tap_distance"
@@ -135,6 +138,7 @@ reports {
       ratio: 2.5906948874771034
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "MN"
     }
     checked: "tap_distance"
   }

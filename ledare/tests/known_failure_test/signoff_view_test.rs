@@ -1073,8 +1073,9 @@ fn signoff_views_match_signoff_data_line_by_line_on_unfinished_and_mismatched_fi
         &["DRC", "Antenna", "Tap distance", "Spec"],
     );
     // Hand-written expectation (independent of `focus_from_places`) on a real
-    // built fixture: `unfinished_gf180mcuD` Tap distance M1 maps `(x_um, y_um)`
-    // directly to `points: [[x_um*1000, y_um*1000]]` with `reveal: true`.
+    // built fixture: `unfinished_gf180mcuD` Tap distance M1 maps its device
+    // to `devices: ["M1"]` and `(x_um, y_um)` directly to
+    // `points: [[x_um*1000, y_um*1000]]`, with `reveal: true`.
     let unf_table = read_table(&locate(&rf, "UNFINISHED_GF180_DATA"));
     let tap_proto = unf_table.processes[0].parts[0]
         .lines
@@ -1082,6 +1083,8 @@ fn signoff_views_match_signoff_data_line_by_line_on_unfinished_and_mismatched_fi
         .find(|l| l.check == "Tap distance")
         .expect("Tap distance proto line");
     let tap_place = &tap_proto.items[0].places[0];
+    assert_eq!(tap_proto.items[0].item, "M1");
+    assert_eq!(tap_place.devices, ["M1"]);
     let exp_tap_x = (tap_place.x_um.unwrap() * 1000.0 * 1000.0).round() / 1000.0;
     let exp_tap_y = (tap_place.y_um.unwrap() * 1000.0 * 1000.0).round() / 1000.0;
     let unf_groups = unf_gf["layout_groups"]["shortfalls"]
@@ -1101,6 +1104,7 @@ fn signoff_views_match_signoff_data_line_by_line_on_unfinished_and_mismatched_fi
     assert!(json_eq_numeric(
         &unf_gf["parts"][tp]["rows"][tr]["items"][ti]["focus"],
         &serde_json::json!({
+            "devices": ["M1"],
             "points": [[exp_tap_x, exp_tap_y]],
             "reveal": true,
         }),

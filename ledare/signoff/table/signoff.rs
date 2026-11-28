@@ -753,8 +753,10 @@ fn members_in_order(names: &[String], item: &str) -> bool {
 /// alone, each name given once; and, where it names a
 /// device or a net, what its check names, as its item, its value or its
 /// detail says it: the well bias's one net, a body's of its device, its
-/// item, a second ring's of none; the device sizes', the butted taps' and a
-/// source's distance's its device, its item, and no net; the MOS
+/// item, a second ring's of none; the device sizes', the butted taps', a
+/// source's distance's, the tap distance's and the routing over resistors'
+/// its device, its item, and no net; the matched cuts' its device, its
+/// item's before ": " and its cut's layer, and no net; the MOS
 /// capacitors' no more devices than its detail counts, which counts the
 /// cells' dummies that it doesn't name, and no net; a
 /// speed-critical net's one net and as many devices as its fanout; a
@@ -797,7 +799,21 @@ fn finding_place_problem(key: &str, item: &Item) -> Option<&'static str> {
     let its_item = || devices == [item.item.clone()];
     let held = match key {
         "well_bias" => nets.len() == 1 && (devices.is_empty() || its_item()),
-        "device_sizes" | "butted_taps" | "source_tap_distance" => nets.is_empty() && its_item(),
+        "device_sizes"
+        | "butted_taps"
+        | "source_tap_distance"
+        | "tap_distance"
+        | "routing_over_resistors" => nets.is_empty() && its_item(),
+        "matched_cuts" => {
+            let layer = match devices {
+                [device] => item
+                    .item
+                    .strip_prefix(device.as_str())
+                    .and_then(|rest| rest.strip_prefix(": ")),
+                _ => None,
+            };
+            nets.is_empty() && layer.is_some_and(|layer| !layer.is_empty())
+        }
         "mos_capacitor_area" => {
             let counted = item.detail.split(' ').next().and_then(|n| n.parse().ok());
             nets.is_empty() && counted.is_some_and(|n: usize| devices.len() <= n)

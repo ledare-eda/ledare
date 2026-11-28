@@ -300,16 +300,17 @@ message SignoffFinding {
   // The devices and the nets that the finding is of, where the check knows
   // them, so that a view shows the finding on the layout by them, which
   // nobody reads out of `item` or `context`: the well bias's device and its
-  // body's net, a device of the device sizes, the butted taps or a source's
-  // distance to its taps, the MOS capacitors' devices that the circuit has
-  // (not a cell's dummy, which no view of the circuit's devices names), a
-  // speed-critical net
-  // and the devices whose gates it drives, the devices or the nets on a
-  // U-shaped diffusion's floor. Each named in the block's terms, as
-  // `VoltageFinding.device` and `VoltageCause.node` name one: of the block's
-  // own module by its name, "M3", "tail", and inside a placed block by the
-  // path of its instances and ":", "X1:M3", "X1/X3:mid". Empty where the
-  // check knows none, or the finding is of none, as a ring's side.
+  // body's net, a device of the device sizes, the butted taps, a source's
+  // distance to its taps, the tap distance, the matched cuts or the routing
+  // over resistors, the MOS capacitors' devices that the circuit has (not a
+  // cell's dummy, of theirs or the tap distance's, which no view of the
+  // circuit's devices names), a speed-critical net and the devices whose
+  // gates it drives, the devices or the nets on a U-shaped diffusion's
+  // floor. Each named in the block's terms, as `VoltageFinding.device` and
+  // `VoltageCause.node` name one: of the block's own module by its name,
+  // "M3", "tail", and inside a placed block by the path of its instances and
+  // ":", "X1:M3", "X1/X3:mid". Empty where the check knows none, or the
+  // finding is of none, as a ring's side.
   repeated string devices = 18;
   repeated string nets = 19;
 }

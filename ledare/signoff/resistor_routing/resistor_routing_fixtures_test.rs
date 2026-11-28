@@ -46,6 +46,9 @@ fn another_nets_wire_over_the_strip() {
         assert_eq!(found_x.len(), 1, "{pdk}");
         let finding = &found_x[0];
         assert_eq!(finding.item, "R");
+        // Of its resistor, and of no net, not those that cross it.
+        assert_eq!(finding.devices, ["R"]);
+        assert!(finding.nets.is_empty());
         assert_eq!(finding.hazard, "routing_over_resistors");
         assert_eq!(finding.source, "a test's");
         assert!(finding.guideline);

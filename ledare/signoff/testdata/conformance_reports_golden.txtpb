@@ -23,6 +23,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -132,6 +133,7 @@ reports {
       ratio: 0.12260199835239229
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -275,6 +277,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -391,6 +394,7 @@ reports {
       ratio: 0.12050583526566515
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -541,6 +545,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -652,6 +657,7 @@ reports {
       context: "m1 reaches 0.005 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     findings {
       hazard: "matched_cuts"
@@ -667,6 +673,7 @@ reports {
       context: "m1 reaches 0.005 um past a contact on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M2"
     }
     unchecked {
       hazard: "routing_over_resistors"
@@ -803,6 +810,7 @@ reports {
       ratio: 0.119061725354727
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -902,6 +910,7 @@ reports {
       context: "li reaches 0 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M1"
     }
     findings {
       hazard: "matched_cuts"
@@ -916,6 +925,7 @@ reports {
       context: "li reaches 0 um past a mcon on its narrowest side"
       at_least: true
       may_equal: true
+      devices: "M2"
     }
     checked: "tap_distance"
     checked: "well_bias"
@@ -988,6 +998,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -1088,6 +1099,7 @@ reports {
       ratio: 1.7128130316712704
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -1222,6 +1234,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -1340,6 +1353,7 @@ reports {
       ratio: 0.12260199835239229
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -1541,6 +1555,7 @@ reports {
       source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
       guideline: true
       context: "3 % of a strip\'s body under m3 of x"
+      devices: "R"
     }
     checked: "tap_distance"
     checked: "well_bias"
@@ -1612,6 +1627,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -2040,6 +2056,7 @@ reports {
       ratio: 0.11973350037107874
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -2384,6 +2401,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -2484,6 +2502,7 @@ reports {
       ratio: 2.14590429696576
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -2618,6 +2637,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "n-well 0.60 um from n-diffusion"
       well_space_um: 0.6
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -2727,6 +2747,7 @@ reports {
       ratio: 1.1516131393654125
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -2870,6 +2891,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "n-well 1.63 um from n-diffusion"
       well_space_um: 1.63
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -3084,6 +3106,7 @@ reports {
       ratio: 0.12260199835239229
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -3309,6 +3332,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "X1:M1"
     }
     findings {
       hazard: "well_bias"
@@ -3446,6 +3470,7 @@ reports {
       ratio: 0.8161073765136546
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "X1:M1"
     }
     findings {
       hazard: "well_bias"
@@ -3618,6 +3643,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -3766,6 +3792,7 @@ reports {
       ratio: 0.119061725354727
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -3923,6 +3950,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -4051,6 +4079,7 @@ reports {
       ratio: 0.12260199835239229
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -4213,6 +4242,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -4322,6 +4352,7 @@ reports {
       ratio: 0.12260199835239229
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "M1"
     }
     findings {
       hazard: "well_bias"
@@ -4465,6 +4496,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "X1:M1"
     }
     findings {
       hazard: "well_bias"
@@ -4624,6 +4656,7 @@ reports {
       ratio: 0.8161073765136546
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "X1:M1"
     }
     findings {
       hazard: "well_bias"
@@ -4806,6 +4839,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
+      devices: "X1:M1"
     }
     findings {
       hazard: "well_bias"
@@ -4965,6 +4999,7 @@ reports {
       ratio: 0.8161073765136546
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+      devices: "X1:M1"
     }
     findings {
       hazard: "well_bias"

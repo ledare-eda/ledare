@@ -42,6 +42,9 @@ fn the_device_that_comes_nearest_where_none_falls_short() {
             finding.item
         );
         assert_eq!(finding.hazard, "tap_distance");
+        // Of its device, the circuit's, and of no net.
+        assert_eq!(finding.devices, std::slice::from_ref(&finding.item));
+        assert!(finding.nets.is_empty());
         assert!(
             0.0 < finding.ratio && finding.ratio < 1.0,
             "{}",
