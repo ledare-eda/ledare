@@ -108,6 +108,24 @@ export function isSidebarHover(hover) {
   );
 }
 
+function deviceNetChips(view, deviceIndex) {
+  const dev = view.data.devices[deviceIndex];
+  if (!dev) return [];
+  const netChips = [];
+  for (const nname of dev.nets || []) {
+    const ni = view.data.nets.findIndex((n) => n.name === nname);
+    if (ni >= 0) netChips.push({ name: nname, index: ni });
+  }
+  return netChips;
+}
+
+function listCount(view, tab) {
+  if (tab === "devices") return view.data.devices.length;
+  if (tab === "nets") return view.data.nets.length;
+  if (tab === "statements") return view.data.statements.length;
+  return 0;
+}
+
 // Builds the plain view-model rendered by the declarative `.inspector` markup.
 export function buildInspectorModel(view) {
   const focus = activeFocus(view);
@@ -169,13 +187,30 @@ export function buildInspectorModel(view) {
   if (focus.kind === "layer") {
     const layer = activeLayers(view)[focus.index];
     if (!layer) return empty;
+    // While keyboard focus sits on a layer checkbox with something pinned,
+    // keep the pin's inspector controls (`net-jump` chips and `Unpin (Esc)`)
+    // mounted so forward Tab from the checkbox reaches them in order instead
+    // of skipping past unmounted buttons. Pointer hover (`view.hover`) stays
+    // untouched.
+    const keepPinControls = !view.hover && view.pinned !== null;
+    const tags = [
+      `GDS ${layer.layer}/${layer.datatype}`,
+      layer.empty ? "empty" : layer.visible ? "visible" : "hidden",
+    ];
+    let netChips = [];
+    if (keepPinControls && view.pinned.kind === "device") {
+      netChips = deviceNetChips(view, view.pinned.index);
+      const dev = view.data.devices[view.pinned.index];
+      if (netChips.length > 0 && dev && dev.name) {
+        tags.push(`pinned: ${dev.name}`);
+      }
+    }
     return {
       ...empty,
       title: layer.name,
-      tags: [
-        `GDS ${layer.layer}/${layer.datatype}`,
-        layer.empty ? "empty" : layer.visible ? "visible" : "hidden",
-      ],
+      tags,
+      netChips,
+      pinned: keepPinControls,
       desc: layer.empty
         ? view.mode === "mask"
           ? "No polygon geometry on this layer in the GDS (cannot be shown)."
@@ -189,11 +224,7 @@ export function buildInspectorModel(view) {
   if (focus.kind === "device") {
     const dev = view.data.devices[focus.index];
     if (!dev) return empty;
-    const netChips = [];
-    for (const nname of dev.nets || []) {
-      const ni = view.data.nets.findIndex((n) => n.name === nname);
-      if (ni >= 0) netChips.push({ name: nname, index: ni });
-    }
+    const netChips = deviceNetChips(view, focus.index);
     const noMaskGeom =
       view.mode === "mask" && !deviceHasMaskGeometry(view, focus.index);
     return {
@@ -817,6 +848,81 @@ export function followSelection(view, detail) {
   }
 }
 
+function tabForKind(kind) {
+  if (kind === "device") return "devices";
+  if (kind === "net") return "nets";
+  if (kind === "statement") return "statements";
+  return null;
+}
+
+function matchesFocusVisible(el) {
+  if (!el || typeof el.matches !== "function") return false;
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
+function focusWithoutScroll(el) {
+  if (!el || typeof el.focus !== "function") return;
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+}
+
+// Captures whether DOM focus currently sits inside `.inspector` (and whether
+// it is keyboard-visible) before an unpin or net jump removes that button.
+export function inspectorFocusState(view) {
+  const active = view.sr ? view.sr.activeElement : null;
+  const inInspector = Boolean(
+    active && view.inspector && view.inspector.contains(active),
+  );
+  return {
+    inInspector,
+    focusVisible: inInspector && matchesFocusVisible(active),
+  };
+}
+
+// Restores focus after a pinned inspector button unmounts so keyboard focus
+// returns to the sidebar's roving item (or active tab / `.shell`) instead of
+// dropping to `document.body`, while pointer clicks move focus to `.shell`
+// without flashing a keyboard ring on the sidebar.
+export function restoreFocusFromInspector(
+  view,
+  state,
+  targetSelector = null,
+  { defer = false } = {},
+) {
+  if (!state || !state.inInspector || view.destroyed) return;
+  const run = () => {
+    if (view.destroyed) return;
+    if (!state.focusVisible) {
+      focusWithoutScroll(view.shell);
+      return;
+    }
+    const next =
+      (targetSelector &&
+        view.sidebar &&
+        view.sidebar.querySelector(targetSelector)) ||
+      (view.sidebar &&
+        view.sidebar.querySelector(
+          'ul.panel input[type="checkbox"][tabindex="0"]:not(:disabled), ul.panel button.row-btn[tabindex="0"]:not(:disabled)',
+        )) ||
+      (view.sidebar &&
+        view.sidebar.querySelector('.tabs button.tab[tabindex="0"]')) ||
+      view.shell;
+    focusWithoutScroll(next);
+  };
+  if (defer && view.chrome && typeof view.chrome.$nextTick === "function") {
+    view.chrome.$nextTick(run);
+  } else {
+    run();
+  }
+}
+
 // Alpine component for `.chrome`. Every property is declared explicitly so a
 // host page's enclosing `x-data` component never leaks into or shares state
 // with this fragment.
@@ -842,12 +948,16 @@ export function chromeComponent(view) {
     },
   ];
   const cleanups = [];
+  let cachedListRoving = { tab: null, saved: null, len: -1, index: -1 };
+  let cachedLayerRoving = { layers: null, saved: null, index: -1 };
 
   return {
     version: 0,
     mode: view.mode,
     modeT: view.modeT,
     activeTab: view.activeTab,
+    focusedLayerByMode: { mask: null, nonmask: null },
+    focusedItemByTab: { devices: 0, nets: 0, statements: 0 },
     compact: Boolean(root && root.classList.contains("compact")),
     tip: {
       visible: false,
@@ -934,6 +1044,194 @@ export function chromeComponent(view) {
       if (text) appendFormatted(el.ownerDocument, el, text);
     },
 
+    tabSelected(id) {
+      return String(this.activeTab === id);
+    },
+
+    tabTabIndex(id) {
+      return this.activeTab === id ? 0 : -1;
+    },
+
+    activeLayerFocusIndex() {
+      const layers = activeLayers(view);
+      const bucket = this.mode === "mask" ? "mask" : "nonmask";
+      const saved = this.focusedLayerByMode[bucket];
+      if (
+        cachedLayerRoving.layers === layers &&
+        cachedLayerRoving.saved === saved
+      ) {
+        return cachedLayerRoving.index;
+      }
+      let index;
+      if (
+        Number.isInteger(saved) &&
+        saved >= 0 &&
+        saved < layers.length &&
+        layers[saved] &&
+        !layers[saved].empty
+      ) {
+        index = saved;
+      } else {
+        index = layers.findIndex((layer) => layer && !layer.empty);
+      }
+      cachedLayerRoving = { layers, saved, index };
+      return index;
+    },
+
+    layerTabIndex(entry) {
+      if (!entry || entry.groupHeading || !entry.layer || entry.layer.empty) {
+        return -1;
+      }
+      return entry.index === this.activeLayerFocusIndex() ? 0 : -1;
+    },
+
+    activeListFocusIndex(tab = this.activeTab) {
+      const len = listCount(view, tab);
+      const saved = this.focusedItemByTab[tab];
+      if (
+        cachedListRoving.tab === tab &&
+        cachedListRoving.saved === saved &&
+        cachedListRoving.len === len
+      ) {
+        return cachedListRoving.index;
+      }
+      const index =
+        len === 0
+          ? -1
+          : Number.isInteger(saved) && saved >= 0 && saved < len
+            ? saved
+            : 0;
+      cachedListRoving = { tab, saved, len, index };
+      return index;
+    },
+
+    itemTabIndex(item) {
+      if (!item) return -1;
+      return item.index === this.activeListFocusIndex(this.activeTab) ? 0 : -1;
+    },
+
+    itemPressed(item) {
+      return String(Boolean(item && this.isPinned(item.kind, item.index)));
+    },
+
+    onItemFocus(kind, index) {
+      if (view.destroyed) return;
+      const tab = tabForKind(kind);
+      if (tab && this.focusedItemByTab[tab] !== index) {
+        this.focusedItemByTab[tab] = index;
+      }
+    },
+
+    onTabsKey(event) {
+      if (view.destroyed || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+      const key = event.key;
+      if (
+        key !== "ArrowRight" &&
+        key !== "ArrowLeft" &&
+        key !== "Home" &&
+        key !== "End"
+      ) {
+        return;
+      }
+      const visible = this.tabs.filter((t) => !t.hidden);
+      if (visible.length === 0) return;
+      const cur = Math.max(
+        0,
+        visible.findIndex((t) => t.id === this.activeTab),
+      );
+      let nextIdx = cur;
+      if (key === "ArrowRight") nextIdx = (cur + 1) % visible.length;
+      else if (key === "ArrowLeft")
+        nextIdx = (cur - 1 + visible.length) % visible.length;
+      else if (key === "Home") nextIdx = 0;
+      else if (key === "End") nextIdx = visible.length - 1;
+      const nextTab = visible[nextIdx];
+      if (!nextTab) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.setTab(nextTab.id);
+      const btn =
+        view.sidebar &&
+        view.sidebar.querySelector(
+          `.tabs button.tab[data-tab="${nextTab.id}"]`,
+        );
+      focusWithoutScroll(btn);
+    },
+
+    onPanelKey(event) {
+      if (view.destroyed || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+      const key = event.key;
+      if (
+        key !== "ArrowDown" &&
+        key !== "ArrowUp" &&
+        key !== "ArrowRight" &&
+        key !== "ArrowLeft" &&
+        key !== "Home" &&
+        key !== "End"
+      ) {
+        return;
+      }
+      const panel = view.sidebar && view.sidebar.querySelector("ul.panel");
+      if (!panel) return;
+      const isLayers = this.activeTab === "layers";
+      const controls = Array.from(
+        panel.querySelectorAll(
+          isLayers
+            ? 'input[type="checkbox"]:not(:disabled)'
+            : "button.row-btn:not(:disabled)",
+        ),
+      );
+      if (controls.length === 0) return;
+      const active =
+        (view.sr && view.sr.activeElement) ||
+        (panel.ownerDocument && panel.ownerDocument.activeElement);
+      let cur = controls.indexOf(active);
+      if (cur < 0) {
+        cur = Math.max(
+          0,
+          controls.findIndex((c) => c.tabIndex === 0),
+        );
+      }
+      let nextIdx = cur;
+      if (key === "ArrowDown" || key === "ArrowRight") {
+        nextIdx = Math.min(controls.length - 1, cur + 1);
+      } else if (key === "ArrowUp" || key === "ArrowLeft") {
+        nextIdx = Math.max(0, cur - 1);
+      } else if (key === "Home") {
+        nextIdx = 0;
+      } else if (key === "End") {
+        nextIdx = controls.length - 1;
+      }
+      const target = controls[nextIdx];
+      if (!target) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (isLayers) {
+        const idx = Number(target.dataset.layerIndex);
+        if (Number.isInteger(idx)) {
+          this.focusedLayerByMode[this.mode === "mask" ? "mask" : "nonmask"] =
+            idx;
+        }
+      } else {
+        const idx = Number(target.dataset.index);
+        const tab = tabForKind(target.dataset.kind);
+        if (tab && Number.isInteger(idx)) this.focusedItemByTab[tab] = idx;
+      }
+      focusWithoutScroll(target);
+      const scrollEl =
+        (isLayers &&
+          typeof target.closest === "function" &&
+          target.closest(".layer-row")) ||
+        target;
+      if (scrollEl && typeof scrollEl.scrollIntoView === "function") {
+        scrollEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    },
+
     setTab(next) {
       if (view.destroyed || !next) return;
       view.activeTab = next;
@@ -988,13 +1286,11 @@ export function chromeComponent(view) {
       if (view.destroyed) return;
       const layer = activeLayers(view)[index];
       if (!layer) return;
-      let visible = false;
-      try {
-        visible = box.matches(":focus-visible");
-      } catch {
-        // Ignore selector errors in environments without :focus-visible.
+      const bucket = this.mode === "mask" ? "mask" : "nonmask";
+      if (this.focusedLayerByMode[bucket] !== index) {
+        this.focusedLayerByMode[bucket] = index;
       }
-      if (visible) {
+      if (matchesFocusVisible(box)) {
         view.focusedLayer = index;
         showSwatchTip(view, labelEl, layer);
         syncInspectorLock(view);
@@ -1077,6 +1373,8 @@ export function chromeComponent(view) {
 
     onItemClick(kind, index) {
       if (view.destroyed) return;
+      const tab = tabForKind(kind);
+      if (tab) this.focusedItemByTab[tab] = index;
       const wasSet = view.pinned?.kind === "set";
       if (
         view.pinned &&
@@ -1096,14 +1394,22 @@ export function chromeComponent(view) {
 
     jumpNet(netIndex) {
       if (view.destroyed) return;
+      const focusState = inspectorFocusState(view);
       const wasSet = view.pinned?.kind === "set";
       view.hover = null;
       view.pinned = { kind: "net", index: netIndex };
       view.activeTab = "nets";
       this.activeTab = "nets";
+      this.focusedItemByTab.nets = netIndex;
       hideSwatchTip(view);
       syncInspectorLock(view);
       this.version += 1;
+      restoreFocusFromInspector(
+        view,
+        focusState,
+        `button.row-btn[data-kind="net"][data-index="${netIndex}"]`,
+        { defer: true },
+      );
       if (wasSet) notifyHostFocusCleared(view);
       announceSelection(view);
       requestDraw(view);
@@ -1111,10 +1417,12 @@ export function chromeComponent(view) {
 
     unpin() {
       if (view.destroyed) return;
+      const focusState = inspectorFocusState(view);
       const wasSet = view.pinned?.kind === "set";
       view.pinned = null;
       syncInspectorLock(view);
       this.version += 1;
+      restoreFocusFromInspector(view, focusState);
       if (wasSet) {
         notifyHostFocusCleared(view);
       } else {
@@ -1271,6 +1579,61 @@ export function setMode(view, mode, instant) {
     refreshReadout(view);
   };
 
+  const activeBefore = view.sr ? view.sr.activeElement : null;
+  const panelBefore = view.sidebar
+    ? view.sidebar.querySelector("ul.panel")
+    : null;
+  const inPanelBefore = Boolean(
+    activeBefore && panelBefore && panelBefore.contains(activeBefore),
+  );
+  const inspFocusBefore = inspectorFocusState(view);
+
+  const syncAndPreserveFocus = () => {
+    syncChrome(view);
+    if (!inPanelBefore && !inspFocusBefore.inInspector) return;
+    const restore = () => {
+      if (view.destroyed) return;
+      if (inPanelBefore) {
+        const cur = view.sr ? view.sr.activeElement : null;
+        const panelNow = view.sidebar
+          ? view.sidebar.querySelector("ul.panel")
+          : null;
+        if (
+          cur &&
+          panelNow &&
+          panelNow.contains(cur) &&
+          cur.isConnected &&
+          !cur.disabled
+        ) {
+          return;
+        }
+        const next =
+          (view.sidebar &&
+            view.sidebar.querySelector(
+              'ul.panel input[type="checkbox"][tabindex="0"]:not(:disabled), ul.panel button.row-btn[tabindex="0"]:not(:disabled)',
+            )) ||
+          (view.sidebar &&
+            view.sidebar.querySelector('.tabs button.tab[tabindex="0"]')) ||
+          view.shell;
+        focusWithoutScroll(next);
+      } else if (
+        inspFocusBefore.inInspector &&
+        (!activeBefore || !activeBefore.isConnected || activeBefore.disabled)
+      ) {
+        restoreFocusFromInspector(view, inspFocusBefore);
+      }
+    };
+    // Alpine's `x-for` flushes via `queueMicrotask` while pausing its
+    // MutationObserver, so `$nextTick` falls back to `setTimeout(0)`. Queue a
+    // microtask after `syncChrome` so focus restores right after `x-for`
+    // reconciles (before the next paint), with `$nextTick` as a fallback.
+    restore();
+    Promise.resolve().then(restore);
+    if (view.chrome && typeof view.chrome.$nextTick === "function") {
+      view.chrome.$nextTick(restore);
+    }
+  };
+
   if (mode === "mask") {
     view.animStart = null;
     view.modeT = 1;
@@ -1280,7 +1643,7 @@ export function setMode(view, mode, instant) {
     } else {
       applyCamera(view, cam);
     }
-    syncChrome(view);
+    syncAndPreserveFocus();
     draw(view);
     return;
   }
@@ -1294,7 +1657,7 @@ export function setMode(view, mode, instant) {
     } else {
       applyFit(view);
     }
-    syncChrome(view);
+    syncAndPreserveFocus();
     draw(view);
     return;
   }
@@ -1308,18 +1671,18 @@ export function setMode(view, mode, instant) {
     view.modeT = view.targetT;
     view.animStart = null;
     applyCamera(view, cam);
-    syncChrome(view);
+    syncAndPreserveFocus();
     draw(view);
     return;
   }
   if (Math.abs(view.modeT - view.targetT) < 1e-4) {
     view.animStart = null;
     applyCamera(view, cam);
-    syncChrome(view);
+    syncAndPreserveFocus();
     draw(view);
     return;
   }
-  syncChrome(view);
+  syncAndPreserveFocus();
   view.animFrom = visualFromModeT(view, view.modeT);
   view.animStart = null;
   view.animating = true;

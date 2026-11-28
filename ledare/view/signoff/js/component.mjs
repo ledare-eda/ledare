@@ -15,7 +15,10 @@ import {
   tipStyle,
 } from "../../common/js/tip.mjs";
 import {
+  EXIT_EVENT,
   PICK_EVENT,
+  TIP_EVENT,
+  hasStops,
   isPickClick,
   isStrip,
   setPick,
@@ -71,6 +74,30 @@ function findRow(sr, rowId) {
     if (tr.dataset.row === rowId) return tr;
   }
   return null;
+}
+
+// Accessible description placed on a row's disclosure button when its strip
+// has reachable keyboard stops (`tabStop: false`, entered via ArrowRight).
+const STRIP_ENTER_HINT = "Right arrow enters the strip";
+
+// Finds a row's keyboard-reachable strip host, if any.
+function rowStripHost(tr) {
+  const host = tr ? tr.querySelector(".strip-slot > *") : null;
+  return isStrip(host) && hasStops(host) ? host : null;
+}
+
+// Keeps the enclosing row disclosure's `aria-description` in sync with whether
+// its mounted strip has reachable stops.
+function syncRowStripHint(slot, host) {
+  const tr =
+    slot && typeof slot.closest === "function" ? slot.closest("tr.row") : null;
+  const disc = tr ? tr.querySelector("button.disc") : null;
+  if (!disc) return;
+  if (hasStops(host)) {
+    disc.setAttribute("aria-description", STRIP_ENTER_HINT);
+  } else {
+    disc.removeAttribute("aria-description");
+  }
 }
 
 // Moves focus to the disclosure button of row `rowId` inside Shadow Root `sr`
@@ -387,6 +414,8 @@ export function signoffComponent(data, sr, layoutView = null) {
 
     init() {
       this.$el.addEventListener(PICK_EVENT, (event) => this.onStripPick(event));
+      this.$el.addEventListener(TIP_EVENT, (event) => this.onStripTip(event));
+      this.$el.addEventListener(EXIT_EVENT, (event) => this.onStripExit(event));
       this.$el.addEventListener("ledare:focus", (event) =>
         this.onLayoutFocus(event),
       );
@@ -408,17 +437,30 @@ export function signoffComponent(data, sr, layoutView = null) {
     mountRowStrip(slot, row) {
       if (!slot || !row || !row.share || !row.share.strip) return;
       const desc = row.share.strip;
-      if (slot._soStrip === desc && isStrip(slot.firstElementChild)) return;
+      if (slot._soStrip === desc && isStrip(slot.firstElementChild)) {
+        syncRowStripHint(slot, slot.firstElementChild);
+        return;
+      }
       slot._soStrip = desc;
+      const stripDesc = {
+        ...desc,
+        keyboard: true,
+        tabStop: false,
+        label: row.check || null,
+      };
       const chosen = activeOpen === row.id ? activePick : null;
       const existing = slot.firstElementChild;
+      let host;
       if (isStrip(existing)) {
-        updateStrip(existing, desc);
+        updateStrip(existing, stripDesc);
         setPick(existing, chosen);
+        host = existing;
       } else {
+        host = drawStrip(stripDesc, chosen);
         slot.textContent = "";
-        slot.append(drawStrip(desc, chosen));
+        slot.append(host);
       }
+      syncRowStripHint(slot, host);
     },
 
     mountStaticStrip(slot, desc) {
@@ -455,6 +497,10 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (!rowId) return;
       const idx = Number(event.detail && event.detail.id);
       if (!Number.isInteger(idx) || idx < 0) return;
+      const fromStrip = Boolean(
+        event.target && sr && sr.activeElement === event.target,
+      );
+      if (fromStrip) hideTip(this.tip);
       event.stopPropagation();
       this.focus = rowId;
       const needAll = idx >= INITIAL_ITEMS_SHOWN;
@@ -477,7 +523,7 @@ export function signoffComponent(data, sr, layoutView = null) {
       }
       this.syncStripPicks();
       const afterPaint = () => {
-        focusRowButton(sr, rowId);
+        if (!fromStrip) focusRowButton(sr, rowId);
         if (!opening && !sliding) {
           revealItem(rowId, idx);
         }
@@ -487,6 +533,41 @@ export function signoffComponent(data, sr, layoutView = null) {
       } else {
         afterPaint();
       }
+    },
+
+    onStripTip(event) {
+      if (inEmbeddedEvent(event)) return;
+      const detail = event && event.detail;
+      const text = detail && detail.text ? String(detail.text) : "";
+      if (!text) {
+        hideTip(this.tip);
+        return;
+      }
+      placeTip(
+        this.tip,
+        text,
+        {
+          clientX: Number.isFinite(detail.x) ? detail.x : 0,
+          clientY: Number.isFinite(detail.y) ? detail.y : 0,
+        },
+        this.$el.querySelector(":scope > .tip"),
+        getWin(),
+        { placement: "below" },
+      );
+    },
+
+    onStripExit(event) {
+      if (inEmbeddedEvent(event)) return;
+      const tr =
+        event && event.target && typeof event.target.closest === "function"
+          ? event.target.closest("tr.row")
+          : null;
+      const rowId = tr && tr.dataset.row ? tr.dataset.row : null;
+      if (!rowId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.focus = rowId;
+      focusRowButton(sr, rowId);
     },
 
     onClick(event) {
@@ -1465,6 +1546,45 @@ export function signoffComponent(data, sr, layoutView = null) {
         return;
       }
       if (this.tab !== "lines") return;
+      if (
+        key === "Tab" &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        isStrip(target)
+      ) {
+        // Move focus back to this row's disclosure without preventing default
+        // so both Tab and Shift+Tab advance from the row's roving tab stop
+        // (leaving the table rather than Shift+Tab landing on this row's disc).
+        const tr =
+          typeof target.closest === "function"
+            ? target.closest("tr.row")
+            : null;
+        const disc = tr ? tr.querySelector("button.disc") : null;
+        if (disc) disc.focus({ preventScroll: true });
+        return;
+      }
+      if (
+        key === "ArrowRight" &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
+        const disc =
+          target && typeof target.closest === "function"
+            ? target.closest("button.disc")
+            : null;
+        if (disc) {
+          const tr = disc.closest("tr.row");
+          const stripHost = rowStripHost(tr);
+          if (stripHost) {
+            event.preventDefault();
+            if (tr && tr.dataset.row) this.focus = tr.dataset.row;
+            stripHost.focus({ preventScroll: true });
+          }
+        }
+        return;
+      }
       if (key === "Escape") {
         if (
           this.legendOpen &&

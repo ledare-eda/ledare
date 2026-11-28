@@ -350,7 +350,7 @@ function viewerMarkup(
   { shadow = false, probeGroup = defaultProbeGroup(data), height = 600 } = {},
 ) {
   const groupAttr = probeGroup ? ` data-probe-group="${probeGroup}"` : "";
-  return `<div id="${id}" class="ledare-view layout-view" tabindex="-1" style="display:block;height:${height}px"${groupAttr}>
+  return `<div id="${id}" class="ledare-view layout-view" style="display:block;height:${height}px"${groupAttr}>
       ${shadow ? `<template shadowrootmode="open">${PROD_SHADOW_INNER}</template>` : PROD_SHELL_HTML}
       <script type="application/json">${JSON.stringify(data)}</script>
     </div>`;
@@ -3674,7 +3674,7 @@ test("bidirectional ledare:select cross-probing announces pins and follows sibli
   assert.deepEqual(pinOf(), { kind: "entity", index: 2 });
 
   // Own Escape key clears the pin and announces null.
-  root.focus();
+  (root.shadowRoot || root).querySelector(".shell").focus();
   window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
   await tick(window);
   assert.equal(api.view.pinned, null);
@@ -3980,8 +3980,15 @@ test("same-named targets from different packages stay isolated for cross-probing
   otaB.shadowRoot.querySelector(".zoom-in").click();
   assert.equal(otaA._layoutView.view.fitted, false);
   assert.equal(otaB._layoutView.view.fitted, false);
-  otaB.focus();
-  otaB.dispatchEvent(
+  const shellB = otaB.shadowRoot.querySelector(".shell");
+  assert.equal(
+    otaB.hasAttribute("tabindex"),
+    false,
+    "layout shadow host omits tabindex so Tab reaches inside the shadow tree",
+  );
+  assert.equal(shellB.getAttribute("tabindex"), "-1");
+  shellB.focus();
+  shellB.dispatchEvent(
     new window.KeyboardEvent("keydown", {
       key: "0",
       bubbles: true,
@@ -4211,7 +4218,7 @@ test("host focus switches to Mask, updates inspector, clears via Unpin/Escape, y
   api.focus({ boxes: [[-1000, 500, 1000, 1500]] });
   await tick(window);
   assert.equal(api.view.pinned?.kind, "set");
-  root.focus();
+  (root.shadowRoot || root).querySelector(".shell").focus();
   window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
   await tick(window);
   assert.equal(api.view.pinned, null);
@@ -4529,5 +4536,348 @@ test("root._layoutView.configure controls title badge and slim inspector without
   assert.equal(root.classList.contains("slim-inspector"), false);
   assert.equal(inspector.classList.contains("hover-locked"), false);
   assert.equal(inspector.style.height, "");
+  window.close();
+});
+
+test("keyboard navigation: host omits tabindex, Tab order flows toolbar -> sidebar tabs -> roving lists -> inspector, and Escape unpins cleanly", async () => {
+  const data = sampleSceneData();
+  // Add a large Devices list (40 devices) so roving tabindex is tested at scale.
+  const baseDev = data.devices[0];
+  data.devices = Array.from({ length: 40 }, (_, i) => ({
+    ...baseDev,
+    name: `M${i + 1}`,
+    summary: `dev ${i + 1}`,
+  }));
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><body>${viewerMarkup("rv-kbd", data, { shadow: true })}</body></html>`,
+    { runScripts: "outside-only", pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+  window.devicePixelRatio = 1;
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 16, 16);
+    return el;
+  };
+  const root = document.getElementById("rv-kbd");
+  Object.defineProperty(root, "clientWidth", {
+    value: 1000,
+    configurable: true,
+  });
+  const tpl = root.querySelector('template[shadowrootmode="open"]');
+  const sr = root.attachShadow({ mode: "open" });
+  sr.appendChild(tpl.content.cloneNode(true));
+  tpl.remove();
+  attachCanvas(sr.querySelector("canvas"), 720, 520);
+  const scriptEl = document.createElement("script");
+  root.append(scriptEl);
+  Object.defineProperty(document, "currentScript", {
+    value: scriptEl,
+    configurable: true,
+  });
+  window.eval(scriptSource);
+  window.eval(ALPINE);
+  await tick(window);
+
+  const api = root._layoutView;
+  const shell = sr.querySelector(".shell");
+  assert.equal(
+    root.hasAttribute("tabindex"),
+    false,
+    "shadow host carries no tabindex so Tab enters the shadow tree",
+  );
+  assert.equal(
+    shell.getAttribute("tabindex"),
+    "-1",
+    ".shell carries tabindex=-1 for pointer focus scoping",
+  );
+
+  // Collect all tabbable controls in shadow DOM order (excluding disabled,
+  // hidden, and tabindex=-1).
+  const tabbables = () =>
+    Array.from(sr.querySelectorAll("button, input, [tabindex]")).filter(
+      (el) => {
+        if (el.disabled) return false;
+        if (el.classList.contains("hidden")) return false;
+        const ti = el.getAttribute("tabindex");
+        if (ti !== null && Number(ti) < 0) return false;
+        return true;
+      },
+    );
+
+  // At Fit on Layers tab: Logical, Proportional, Mask, `+` (`-` and `Fit`
+  // disabled), 1 active tab ("Layers"), 1 active non-empty layer checkbox.
+  const initialStops = tabbables();
+  assert.deepEqual(
+    initialStops.map((el) =>
+      el.tagName === "INPUT"
+        ? `layer:${el.getAttribute("aria-label")}`
+        : el.textContent.trim(),
+    ),
+    ["Logical", "Proportional", "Mask", "+", "Layers", "layer:diff"],
+  );
+
+  const describeEl = (el) =>
+    el
+      ? `<${el.tagName.toLowerCase()} class="${el.className}" data-tab="${el.dataset?.tab || ""}" data-index="${el.dataset?.index || ""}" data-layer="${el.dataset?.layerIndex || ""}">`
+      : String(el);
+  const assertFocused = (expected, msg) => {
+    assert.ok(
+      sr.activeElement === expected,
+      `${msg}: expected ${describeEl(expected)}, got ${describeEl(sr.activeElement)}`,
+    );
+  };
+
+  // Canvas mousedown focuses `.shell` for view-scoped shortcuts without
+  // making the shadow host itself `tabindex="-1"`.
+  sr.querySelector("canvas").dispatchEvent(
+    new window.MouseEvent("mousedown", { button: 0, bubbles: true }),
+  );
+  assertFocused(shell, "canvas mousedown focuses .shell");
+
+  const press = async (target, key) => {
+    target.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    await tick(window);
+  };
+
+  // Sidebar tablist is a single roving tab stop: ArrowRight moves to Devices
+  // and updates aria-selected + tabindex.
+  const layersTab = sr.querySelector('.tabs button[data-tab="layers"]');
+  const devicesTab = sr.querySelector('.tabs button[data-tab="devices"]');
+  layersTab.focus();
+  await press(layersTab, "ArrowRight");
+  assertFocused(devicesTab, "ArrowRight moves focus to Devices tab");
+  assert.equal(devicesTab.getAttribute("tabindex"), "0");
+  assert.equal(devicesTab.getAttribute("aria-selected"), "true");
+  assert.equal(layersTab.getAttribute("tabindex"), "-1");
+  assert.equal(layersTab.getAttribute("aria-selected"), "false");
+
+  // Even with 40 devices, Devices list is ONE tab stop (`tabindex="0"` on one
+  // row-btn, `tabindex="-1"` on the other 39).
+  const devBtns = Array.from(sr.querySelectorAll("ul.panel button.row-btn"));
+  assert.equal(devBtns.length, 40);
+  assert.equal(
+    devBtns.filter((b) => b.getAttribute("tabindex") === "0").length,
+    1,
+    "40 devices expose exactly 1 roving tab stop",
+  );
+  assert.equal(devBtns[0].getAttribute("tabindex"), "0");
+
+  // ArrowDown / ArrowRight / End / Home move roving focus within the list.
+  devBtns[0].focus();
+  await press(devBtns[0], "ArrowDown");
+  assertFocused(devBtns[1], "ArrowDown moves to second device");
+  assert.equal(devBtns[1].getAttribute("tabindex"), "0");
+  assert.equal(devBtns[0].getAttribute("tabindex"), "-1");
+  await press(devBtns[1], "End");
+  assertFocused(devBtns[39], "End moves to last device");
+  assert.equal(devBtns[39].getAttribute("tabindex"), "0");
+  await press(devBtns[39], "Home");
+  assertFocused(devBtns[0], "Home moves to first device");
+
+  // Pinning device 0 mounts inspector controls AFTER the sidebar in Tab order.
+  devBtns[0].click();
+  await tick(window);
+  assert.deepEqual({ ...api.view.pinned }, { kind: "device", index: 0 });
+  assert.equal(devBtns[0].getAttribute("aria-pressed"), "true");
+  const pinnedStops = tabbables();
+  const labels = pinnedStops.map((el) =>
+    el.classList.contains("row-btn")
+      ? `row:${el.dataset.index}`
+      : el.textContent.trim(),
+  );
+  const rowPos = labels.indexOf("row:0");
+  const unpinPos = labels.indexOf("Unpin (Esc)");
+  assert.ok(
+    rowPos >= 0 && unpinPos > rowPos,
+    `Unpin follows sidebar: ${labels}`,
+  );
+
+  // Escape from a focused Devices row unpins cleanly.
+  devBtns[0].focus();
+  await press(devBtns[0], "Escape");
+  assert.equal(api.view.pinned, null);
+  assertFocused(devBtns[0], "focus stays on Devices row");
+
+  // Re-pin, move focus to Unpin button, press Escape -> unpins and restores
+  // focus to the sidebar roving item rather than dropping to document.body.
+  devBtns[0].click();
+  await tick(window);
+  const unpinBtn = sr.querySelector(".inspector button.unpin");
+  assert.ok(unpinBtn);
+  unpinBtn.focus();
+  await press(unpinBtn, "Escape");
+  assert.equal(api.view.pinned, null);
+  assertFocused(
+    devBtns[0],
+    "focus returns to sidebar roving control after focused Unpin unmounts",
+  );
+
+  // Switch back to Layers (Home on tabs): roving focus across non-empty layers,
+  // and Escape still unpins while focus sits on a layer checkbox.
+  devicesTab.focus();
+  await press(devicesTab, "Home");
+  assertFocused(layersTab, "Home moves focus back to Layers tab");
+  const layerBoxes = Array.from(
+    sr.querySelectorAll('ul.panel input[type="checkbox"]:not(:disabled)'),
+  );
+  assert.ok(layerBoxes.length >= 2);
+  assert.equal(
+    layerBoxes.filter((b) => b.getAttribute("tabindex") === "0").length,
+    1,
+    "Layers list is a single roving tab stop",
+  );
+  layerBoxes[0].focus();
+  await press(layerBoxes[0], "ArrowDown");
+  assertFocused(layerBoxes[1], "ArrowDown moves to second non-empty layer");
+  assert.equal(layerBoxes[1].getAttribute("tabindex"), "0");
+
+  api.pin({ kind: "device", index: 0 });
+  await tick(window);
+  await press(layerBoxes[1], "Escape");
+  assert.equal(
+    api.view.pinned,
+    null,
+    "Escape works when focus is on a layer checkbox (not blocked by isEditableKeyTarget)",
+  );
+
+  // Item 2: Mode shortcut digits (`3`, `2`, `1`) typed while focus sits on a
+  // layer checkbox keep focus on the new mode's roving layer checkbox instead
+  // of dropping to `document.body`.
+  layerBoxes[1].focus();
+  await press(layerBoxes[1], "3");
+  assert.equal(api.view.mode, "mask");
+  const maskBox = sr.querySelector(
+    'ul.panel input[type="checkbox"][tabindex="0"]:not(:disabled)',
+  );
+  assert.ok(maskBox, "Mask mode mounts a roving non-empty layer checkbox");
+  assertFocused(
+    maskBox,
+    "digit 3 on a layer checkbox keeps focus on Mask mode's roving checkbox",
+  );
+  await press(maskBox, "2");
+  assert.equal(api.view.mode, "prop");
+  const propBox = sr.querySelector(
+    'ul.panel input[type="checkbox"][tabindex="0"]:not(:disabled)',
+  );
+  assert.ok(propBox, "Proportional mode mounts a roving layer checkbox");
+  assertFocused(
+    propBox,
+    "digit 2 from Mask keeps focus on Proportional mode's roving checkbox",
+  );
+  await press(propBox, "1");
+  assert.equal(api.view.mode, "logical");
+  const logBox = sr.querySelector(
+    'ul.panel input[type="checkbox"][tabindex="0"]:not(:disabled)',
+  );
+  assertFocused(
+    logBox,
+    "digit 1 from Proportional keeps focus on Logical mode's roving checkbox",
+  );
+
+  // Item 2 (zoom controls): pressing `0` (Fit) while focus sits on the now-
+  // disabled Fit button moves focus to an enabled zoom sibling instead of
+  // dropping to `document.body`.
+  const zoomIn = sr.querySelector(".zoom-in");
+  const fitBtn = sr.querySelector(".fit");
+  zoomIn.click();
+  assert.equal(fitBtn.disabled, false);
+  fitBtn.focus();
+  await press(fitBtn, "0");
+  assert.equal(fitBtn.disabled, true);
+  assertFocused(
+    zoomIn,
+    "Fit shortcut moves focus off the newly disabled Fit button to Zoom in",
+  );
+
+  // Item 3: When something is pinned (a device with net chips, or a host set
+  // focus) and keyboard focus moves to a layer checkbox (setting
+  // `view.focusedLayer`), the pin's inspector controls (`net-jump` chips and
+  // `Unpin (Esc)`) remain mounted in Tab order after the checkbox while
+  // pointer hover over a layer keeps its non-pinned preview unchanged.
+  api.pin({ kind: "device", index: 0 });
+  await tick(window);
+  // jsdom does not track `:focus-visible`, so stub `matches(':focus-visible')`
+  // on the checkbox to exercise the keyboard-focus layer preview path.
+  const origMatches = logBox.matches.bind(logBox);
+  logBox.matches = (sel) =>
+    sel === ":focus-visible" ? true : origMatches(sel);
+  logBox.blur();
+  logBox.focus();
+  await tick(window);
+  assert.equal(api.view.focusedLayer, Number(logBox.dataset.layerIndex));
+  assert.ok(
+    sr.querySelector(".inspector button.unpin"),
+    "Unpin stays mounted during keyboard focus on a layer checkbox",
+  );
+  const kbdNetChips = sr.querySelectorAll(".inspector button.net-jump");
+  assert.ok(
+    kbdNetChips.length > 0,
+    "pinned device net chips stay mounted during keyboard focus on a layer checkbox",
+  );
+  const stopsWhileLayerFocused = tabbables();
+  const cbPos = stopsWhileLayerFocused.indexOf(logBox);
+  const chipPos = stopsWhileLayerFocused.indexOf(kbdNetChips[0]);
+  const unpinKbdPos = stopsWhileLayerFocused.indexOf(
+    sr.querySelector(".inspector button.unpin"),
+  );
+  assert.ok(
+    cbPos >= 0 && chipPos > cbPos && unpinKbdPos > chipPos,
+    "Tab order flows layer checkbox -> pinned net chips -> Unpin (Esc)",
+  );
+  // Moving focus from the layer checkbox onto the first net chip blurs the
+  // layer and restores the pinned device in the inspector without unmounting
+  // the focused chip button.
+  const firstChip = kbdNetChips[0];
+  firstChip.focus();
+  await tick(window);
+  assert.equal(api.view.focusedLayer, null);
+  assert.equal(firstChip.isConnected, true);
+  assertFocused(firstChip, "Tab onto net chip keeps focus after layer blur");
+
+  // Same for a host set focus (as in sign-off "On the layout"): api.focus
+  // switches to Mask mode, so query the Mask layer checkbox and check that
+  // Unpin stays mounted during keyboard layer focus while pointer hover over
+  // the layer still omits Unpin.
+  api.focus({ devices: ["M1"] });
+  await tick(window);
+  assert.equal(api.view.mode, "mask");
+  const maskLayerBox = sr.querySelector(
+    'ul.panel input[type="checkbox"]:not(:disabled)',
+  );
+  assert.ok(maskLayerBox);
+  const origMaskMatches = maskLayerBox.matches.bind(maskLayerBox);
+  maskLayerBox.matches = (sel) =>
+    sel === ":focus-visible" ? true : origMaskMatches(sel);
+  maskLayerBox.focus();
+  await tick(window);
+  assert.equal(api.view.focusedLayer, Number(maskLayerBox.dataset.layerIndex));
+  assert.ok(
+    sr.querySelector(".inspector button.unpin"),
+    "Unpin stays mounted for host set focus during keyboard layer focus",
+  );
+  const layerRow = maskLayerBox.closest(".layer-row");
+  layerRow.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.equal(
+    sr.querySelector(".inspector button.unpin"),
+    null,
+    "pointer hover preview over a layer keeps its non-pinned inspector",
+  );
+  layerRow.dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+  maskLayerBox.matches = origMaskMatches;
+  logBox.matches = origMatches;
+
   window.close();
 });

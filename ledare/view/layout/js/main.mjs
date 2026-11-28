@@ -41,8 +41,10 @@ import {
   chromeComponent,
   devicePoint,
   hideSwatchTip,
+  inspectorFocusState,
   notifyHostFocusCleared,
   resize,
+  restoreFocusFromInspector,
   setMode,
   syncChrome,
   syncInspectorLock,
@@ -57,6 +59,7 @@ function mount(root) {
   );
   if (!dataNode) return;
   const data = decode(JSON.parse(dataNode.textContent || "{}"));
+  const shell = sr.querySelector(".shell");
   const body = sr.querySelector(".body");
   const canvas = sr.querySelector("canvas");
   const scroller = sr.querySelector(".scroller");
@@ -111,10 +114,14 @@ function mount(root) {
   }
 
   const startT = data.initialMode === "logical" ? 0 : 1;
-  if (!root.hasAttribute("tabindex")) root.tabIndex = -1;
+  // Keep programmatic focus scoping on `.shell` inside the shadow root rather
+  // than `tabindex="-1"` on the shadow host (which excludes the shadow tree
+  // from sequential Tab navigation in Chromium).
+  if (shell && !shell.hasAttribute("tabindex")) shell.tabIndex = -1;
   const view = {
     root,
     sr,
+    shell,
     body,
     sidebar: null,
     swatchTip: null,
@@ -415,7 +422,7 @@ function mount(root) {
 
   const onMouseDown = (event) => {
     if (event.button !== 0) return;
-    focusHostWithoutScroll(root, doc);
+    focusHostWithoutScroll(shell || root, doc);
     view.dragging = true;
     view.dragMoved = false;
     view.dragStart = { x: event.clientX, y: event.clientY };
@@ -536,9 +543,12 @@ function mount(root) {
     if (isEditableKeyTarget(event)) return;
     if (!ownsKeyEvent(event, root, doc)) return;
     if (event.key === "Escape" && view.pinned) {
+      event.preventDefault();
+      const focusState = inspectorFocusState(view);
       const wasSet = view.pinned.kind === "set";
       view.pinned = null;
       syncChrome(view);
+      restoreFocusFromInspector(view, focusState);
       if (wasSet) {
         notifyHostFocusCleared(view);
       } else {

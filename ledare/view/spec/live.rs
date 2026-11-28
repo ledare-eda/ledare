@@ -22,7 +22,8 @@ pub fn live() -> Markup {
     html! {
         template.live {
             div.results tabindex="0" x-bind:aria-label="label" x-data="$el.ledareSpecView()"
-                x-on:click="click($event)" x-on:keydown="key($event)"
+                x-on:click="click($event)" x-on:focusin="focusin($event)"
+                x-on:keydown="key($event)"
                 x-on:mousemove="hover($event)" x-on:mouseleave="unhover()"
                 x-on:change="select($event)" {
                 // The top row, as the layout's and the schematic's views
@@ -165,7 +166,7 @@ fn line_row() -> Markup {
             x-bind:data-line="item.key" x-bind:aria-expanded="String(item.key === sel)" {
             td.chev {
                 button.disc type="button" x-bind:aria-expanded="String(item.key === sel)"
-                    x-bind:aria-label="item.key" x-bind:tabindex="item.key === focus ? 0 : -1" {
+                    x-bind:aria-label="item.key" x-bind:tabindex="rowTabIndex(item.key)" {
                 // A chevron of two smooth strokes, centred in its 7 px
                 // square, so that a quarter turn keeps it in place.
                 svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" {
