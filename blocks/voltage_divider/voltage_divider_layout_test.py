@@ -12,8 +12,10 @@ golden; the tests of Ledare on its diagram are
 
     voltage_divider_layout_test --diagram=<rlocation> --parent=<rlocation>
         --cells=<target>|<pdk>|<rlocation> ...
+        --drawing=<target>|<pdk>|<rlocation> ...
         --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
+        --draw=<rlocation> --stick-files <rlocation> ...
 """
 
 from __future__ import annotations
@@ -32,10 +34,11 @@ from blocks.voltage_divider import (
 )
 from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, golden_pb2
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import NativeRow
+from ledare.layout.rows import placed_pb2
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out
@@ -65,8 +68,11 @@ class _Files:
     diagram: Path
     parent: Path
     descriptors: Path
-    # The cells that each target's layout action drew on each PDK.
+    # The cells, drawings and placed rows that each target's layout action
+    # drew on each PDK.
     cells: dict[tuple[str, str], Path]
+    drawings: dict[tuple[str, str], Path]
+    rows: dict[tuple[str, str], Path]
     programs: diagram.Programs
 
 
@@ -96,9 +102,21 @@ def _parent() -> diagram.DiagramLayout:
     )
 
 
-def _drawn(target: str, pdk_name: str) -> diagram.DrawnLayout:
-    """The block drawn from its diagram at `target`'s parameters."""
-    return _layout().draw(params(target, pdk_name), pdks.load(pdk_name))
+def _cell(target: str, pdk_name: str) -> Cell:
+    """The cell that `target`'s layout action drew on `pdk_name`."""
+    return from_library(
+        cell_pb2.Library.FromString(_Files.cells[target, pdk_name].read_bytes())
+    )
+
+
+def _drawing(target: str, pdk_name: str) -> golden_pb2.Drawing:
+    """The golden's Drawing that `target`'s layout action wrote on `pdk_name`."""
+    return golden_pb2.Drawing.FromString(_Files.drawings[target, pdk_name].read_bytes())
+
+
+def _rows(target: str, pdk_name: str) -> placed_pb2.Rows:
+    """The placed rows that `target`'s rows action wrote on `pdk_name`."""
+    return placed_pb2.Rows.FromString(_Files.rows[target, pdk_name].read_bytes())
 
 
 @generator(
@@ -111,11 +129,11 @@ def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
     netlist.add("X", child, **{port: port for port in child.pins})
 
 
-def at(row: NativeRow, unit: str, end: str) -> Rect:
+def at(row: placed_pb2.Row, unit: str, end: str) -> Rect:
     """The m1 of terminal ``end`` of ``unit`` in ``row``."""
-    contact = row.terminal(unit, end)
-    assert contact is not None
-    return contact.shape.rect
+    name = f"{row.name}.{unit}.{end}"
+    (contact,) = [c for c in row.contacts if c.name == name]
+    return Rect.of(contact.shape.rect)
 
 
 class DividerLayoutTest(unittest.TestCase):
@@ -124,13 +142,15 @@ class DividerLayoutTest(unittest.TestCase):
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    layout = _drawn(target, pdk_name)
-                    native = layout.native_rows
-                    assert native is not None
+                    drawing = _drawing(target, pdk_name)
+                    cell = _cell(target, pdk_name)
                     units = p.top_units + p.bottom_units
-                    self.assertEqual(native.strips, {f"R{i}": 1 for i in range(units)})
                     self.assertEqual(
-                        {(pin.net, pin.layer) for pin in layout.cell.pins},
+                        {d.device: d.count for d in drawing.devices},
+                        {f"R{i}": 1 for i in range(units)},
+                    )
+                    self.assertEqual(
+                        {(pin.net, pin.layer) for pin in cell.pins},
                         {("vin", "m3"), ("out", "m3"), ("vss", "m3")},
                     )
 
@@ -144,11 +164,14 @@ class DividerLayoutTest(unittest.TestCase):
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    layout = _drawn(target, pdk_name)
-                    cell = layout.cell
-                    native = layout.native_rows
-                    assert native is not None
-                    (row,) = native.rows
+                    cell = _cell(target, pdk_name)
+                    placed = _rows(target, pdk_name)
+                    (row,) = placed.rows
+                    (bound,) = [
+                        Rect.of(o.rect)
+                        for o in placed.objects
+                        if o.name == f"row.{row.name}"
+                    ]
                     box = cell.bbox
                     pins = {pin.net: pin.rect for pin in cell.pins}
                     last = f"R{p.top_units + p.bottom_units - 1}"
@@ -163,14 +186,14 @@ class DividerLayoutTest(unittest.TestCase):
                     self.assertTrue(
                         left.x0 <= pins["out"].x0 < pins["out"].x1 <= right.x1
                     )
-                    joint_on_top = left.cy > row.active.cy
+                    joint_on_top = left.cy > bound.cy
                     if joint_on_top:
                         self.assertEqual(pins["out"].y1, box.y1)
                     else:
                         self.assertEqual(pins["out"].y0, box.y0)
                     end, head = at(row, last, "b"), at(row, last, "a")
-                    assert row.rail is not None
-                    self.assertTrue(row.rail.shape.rect.cy < end.cy < head.cy)
+                    assert row.HasField("rail")
+                    self.assertTrue(Rect.of(row.rail.shape.rect).cy < end.cy < head.cy)
                     even = (p.top_units + p.bottom_units) % 2 == 0
                     first = at(row, "R0", "a")
                     self.assertEqual(first.cy < at(row, "R0", "b").cy, even)
@@ -244,6 +267,8 @@ def main(argv: list[str]) -> None:
     p.add_argument("--diagram", required=True)
     p.add_argument("--parent", required=True)
     p.add_argument("--cells", action="append", default=[])
+    p.add_argument("--drawing", action="append", default=[])
+    p.add_argument("--stick-files", nargs="*", default=[])
     p.add_argument("--descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
@@ -256,6 +281,16 @@ def main(argv: list[str]) -> None:
     for argument in args.cells:
         target, pdk, rlocation = argument.split("|")
         _Files.cells[target, pdk] = _runfile(rlocation)
+    _Files.drawings = {}
+    for argument in args.drawing:
+        target, pdk, rlocation = argument.split("|")
+        _Files.drawings[target, pdk] = _runfile(rlocation)
+    _Files.rows = {}
+    for rlocation in args.stick_files:
+        for target in _TARGETS:
+            for pdk in _PDKS:
+                if rlocation.endswith(f"/{target}_{pdk}_stick_rows.binpb"):
+                    _Files.rows[target, pdk] = _runfile(rlocation)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),

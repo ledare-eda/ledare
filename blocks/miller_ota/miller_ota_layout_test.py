@@ -14,6 +14,7 @@ Ledare that use the diagram are in framework_tests
     miller_ota_layout_test --cells=<pdk>=<rlocation> ... --diagram=<rlocation>
         --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
+        --draw=<rlocation> --stick-files <rlocation> ...
 """
 
 from __future__ import annotations
@@ -33,8 +34,11 @@ from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
-from ledare.layout.layout import NativeRows, Taps
+from ledare.layout.geometry import Rect
+from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.stick import diagram
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.units import length_nm
 
@@ -56,10 +60,13 @@ def _runfile(rlocation: str) -> Path:
 
 
 class _Files:
-    """The test's files, from its arguments: each PDK's cells as the layout
-    action wrote them, and what draws the diagram in the test's process."""
+    """The test's files, from its arguments: each PDK's cells and stick steps
+    as the layout actions wrote them, and what draws the diagram in the test's
+    process."""
 
     cells: dict[str, Path] = {}
+    declarations: dict[str, Path] = {}
+    rows: dict[str, Path] = {}
     layout: diagram.DiagramLayout
 
 
@@ -78,16 +85,28 @@ def _cell(name: str) -> Cell:
 
 
 @cache
+def _declarations(name: str) -> Declarations:
+    """The rows' declarations that the front-end action wrote on `name`."""
+    return Declarations.FromString(_Files.declarations[name].read_bytes())
+
+
+@cache
+def _built_rows(name: str) -> Rows:
+    """The placed rows that the rows action wrote on `name`."""
+    return Rows.FromString(_Files.rows[name].read_bytes())
+
+
+@cache
 def _drawn(name: str, extra: str = "") -> diagram.DrawnLayout:
     """The block drawn from its diagram in the test's process on `name`, at
     its parameters with `extra` over them."""
     return _Files.layout.draw(params(name, extra), pdks.load(name))
 
 
-def _native(layout: diagram.DrawnLayout) -> NativeRows:
-    native = layout.native_rows
-    assert native is not None
-    return native
+def _lowered_rows(layout: diagram.DrawnLayout) -> Rows:
+    rows = layout.lowered_rows
+    assert rows is not None
+    return rows
 
 
 class MillerOtaLayoutTest(unittest.TestCase):
@@ -136,7 +155,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
                 wide = length_nm(p.wire_width) if p.HasField("wire_width") else None
                 self.assertEqual(wide is not None, name == "gf180mcuD")
                 cell = _cell(name)
-                tech = _drawn(name).tech
+                tech = Tech(pdks.load(name))
                 straps = {
                     pin.rect.width
                     for pin in cell.pins
@@ -166,19 +185,20 @@ class MillerOtaLayoutTest(unittest.TestCase):
                 p = params(name)
                 tall = length_nm(p.rail_width) if p.HasField("rail_width") else None
                 self.assertEqual(tall is not None, name == "gf180mcuD")
-                native = _native(_drawn(name))
+                rows = _built_rows(name)
+                decl = _declarations(name)
                 rails = {
-                    r.declaration.name: r.rail.shape.rect.height
-                    for r in native.rows
-                    if r.rail is not None and r.declaration.name != "rz"
+                    r.name: Rect.of(r.rail.shape.rect).height
+                    for r in rows.rows
+                    if r.HasField("rail") and r.name != "rz"
                 }
                 declared = {
-                    r.declaration.name: r.declaration.rail_width
-                    for r in native.rows
-                    if isinstance(r.declaration, Taps)
-                    and r.declaration.rail_width is not None
+                    r.taps.name: r.taps.rail_width.int
+                    for f in decl.frames
+                    for r in f.rows
+                    if r.HasField("taps")
+                    and r.taps.rail_width.WhichOneof("value") == "int"
                 }
-                self.assertEqual(dict(native.rail_widths), {})
                 if tall is None:
                     self.assertEqual(declared, {})
                     continue
@@ -194,14 +214,14 @@ class MillerOtaLayoutTest(unittest.TestCase):
                 # the stated 0.9 um.
                 matched = {
                     (r.frame, c.shape.net)
-                    for r in native.rows
+                    for r in rows.rows
                     for c in r.contacts
                     if c.matched
                 }
                 grown = {
-                    r.declaration.name
-                    for r in native.rows
-                    if r.rail is not None and (r.frame, r.rail.shape.net) in matched
+                    r.name
+                    for r in rows.rows
+                    if r.HasField("rail") and (r.frame, r.rail.shape.net) in matched
                 }
                 self.assertTrue(grown & set(loaded))
                 for rail, height in loaded.items():
@@ -222,18 +242,18 @@ class MillerOtaLayoutTest(unittest.TestCase):
         # PDK.
         for extra, least in (("", 5860), ("stage_gap { um: 7 }", 7000)):
             with self.subTest(extra=extra):
-                native = _native(_drawn("gf180mcuD", extra))
-                core, second, _ = native.frames
+                rows = _lowered_rows(_drawn("gf180mcuD", extra))
+                core, second, _ = rows.frames
                 self.assertEqual(second.envelope.x0 - core.envelope.x1, least)
                 wells = sorted(
-                    (s.rect for s in native.shapes if s.layer == "nwell"),
+                    (Rect.of(s.rect) for s in rows.shapes if s.layer == "nwell"),
                     key=lambda r: r.x0,
                 )
                 self.assertEqual(wells[1].x0 - wells[0].x1, least - 860)
         for name, before in (("gf180mcuD", "second"), ("sky130A", "core")):
             with self.subTest(pdk=name):
-                native = _native(_drawn(name, "compensation_gap { um: 9 }"))
-                frames = {f.name: f for f in native.frames}
+                rows = _lowered_rows(_drawn(name, "compensation_gap { um: 9 }"))
+                frames = {f.name: f for f in rows.frames}
                 self.assertEqual(
                     frames["compensation"].envelope.x0 - frames[before].envelope.x1,
                     9000,
@@ -251,11 +271,10 @@ class MillerOtaLayoutTest(unittest.TestCase):
             ("sky130A", ("ground", "rz")),
         ):
             with self.subTest(pdk=name):
-                native = _native(_drawn(name))
+                rows = _lowered_rows(_drawn(name))
+                pins = {p.name: Rect.of(p.shape.rect) for p in rows.pins}
                 rails = {
-                    r.declaration.name: native.pins[r.rail.name].rect
-                    for r in native.rows
-                    if r.rail is not None
+                    r.name: pins[r.rail.name] for r in rows.rows if r.HasField("rail")
                 }
                 self.assertEqual(
                     {rails[rail].cy for rail in level}, {rails["ground"].cy}
@@ -299,6 +318,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--cells", action="append", default=[], help="pdk=rlocation")
+    p.add_argument("--stick-files", nargs="*", default=[])
     p.add_argument("--diagram", required=True)
     p.add_argument("--descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
@@ -309,6 +329,12 @@ def main(argv: list[str]) -> None:
     for item in args.cells:
         pdk, _, rlocation = item.partition("=")
         _Files.cells[pdk] = _runfile(rlocation)
+    for rlocation in args.stick_files:
+        for pdk in PDKS:
+            if rlocation.endswith(f"/miller_ota_{pdk}_stick_declarations.binpb"):
+                _Files.declarations[pdk] = _runfile(rlocation)
+            elif rlocation.endswith(f"/miller_ota_{pdk}_stick_rows.binpb"):
+                _Files.rows[pdk] = _runfile(rlocation)
     _Files.layout = diagram.DiagramLayout(
         miller_ota,
         diagram.Diagram(

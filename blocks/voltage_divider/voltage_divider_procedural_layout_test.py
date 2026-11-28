@@ -34,6 +34,7 @@ from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import parameters
 from ledare.layout import child_cells
+from ledare.layout.geometry import Rect
 from ledare.layout.procedural.script_layout import ScriptLayout
 from ledare.layout.stick import diagram
 from ledare.layout.stick.diagram import Diagram
@@ -173,12 +174,12 @@ class DividerProceduralLayoutTest(unittest.TestCase):
                     if legs is not None:
                         p.top_units, p.bottom_units = legs
                     layout = script_layout().draw(p, pdk)
-                    native = layout.native_rows
-                    assert native is not None
+                    rows = layout.lowered_rows
+                    assert rows is not None
                     box = layout.cell.bbox
                     pins = {pin.net: pin.rect for pin in layout.cell.pins}
                     # The row's terminals, by the row's names of them.
-                    placed = {name: shape.rect for name, shape in native.pins.items()}
+                    placed = {pin.name: Rect.of(pin.shape.rect) for pin in rows.pins}
                     units = p.top_units + p.bottom_units
                     heads = [
                         placed[f"chain.R{k}.{end}"]

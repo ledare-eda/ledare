@@ -182,9 +182,16 @@ py_test(
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+        "--stick-files",
+    ] + [
+        "$(rlocationpaths :miller_ota_%s_stick)" % pdk
+        for pdk in _PARAMETERS_FILES
     ],
     data = [
         ":miller_ota_%s_cells.binpb" % pdk
+        for pdk in _PARAMETERS_FILES
+    ] + [
+        ":miller_ota_%s_stick" % pdk
         for pdk in _PARAMETERS_FILES
     ] + [
         "miller_ota.stk",
@@ -199,13 +206,15 @@ py_test(
         ":miller_ota_parameters",
         ":miller_ota_py_pb2",
         "//ledare:units",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

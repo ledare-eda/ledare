@@ -117,6 +117,7 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--place-rows=$(rlocationpath //ledare/layout/rows:place_rows)",
     ],
     data = [
         ":power_switch_%s_%s.binpb" % (pdk, kind)
@@ -125,6 +126,7 @@ py_test(
     ] + [
         "power_switch.stk",
         ":power_switch_parameters_descriptors",
+        "//ledare/layout/rows:place_rows",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -134,16 +136,14 @@ py_test(
         ":power_switch_parameters",
         ":power_switch_py_pb2",
         "//ledare:units_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

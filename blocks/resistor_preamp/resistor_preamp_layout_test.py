@@ -6,7 +6,8 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 landing of two cuts, vdd's strap spans strap to strap as wide as the
 parameters state and the outputs' as wide as the diagram states, a parent
 reaches every pin from outside the cell that the build drew (a diagram
-parent each net's only pin, a Python parent both of each supply's), its
+parent each net's only pin, a procedural script parent both of each
+supply's), its
 `require`s refuse the tail ratio and finger counts that it isn't written
 for and parameters without a vdd width, it draws other sizes, and the rows
 refuse longer bias devices, as the written order or the tap distance does.
@@ -15,8 +16,10 @@ What the layout draws is pinned by the block's layout golden. The tests
 of Ledare that use the diagram are in framework_tests.
 
     resistor_preamp_layout_test --cells=<rlocation> --diagram=<rlocation>
-        --parent=<rlocation> --descriptors=<rlocation> --stick-declarations=<rlocation>
+        --parent=<rlocation> --supply-parent=<rlocation> --host=<rlocation>
+        --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
+        --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -35,12 +38,12 @@ from blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ledare import units
 from ledare.layout import cell_pb2
-from ledare.layout.cell import from_library
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
+from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import (
     Netlist,
@@ -66,12 +69,15 @@ def _runfile(rlocation: str) -> Path:
 
 class _Files:
     """The test's files, from its arguments: the cells that the layout
-    action drew, and what draws the diagram and its test's parent's
-    (resistor_preamp_parent.stk) in the test's process."""
+    action drew, and what draws the diagram and its test's parents
+    (resistor_preamp_parent.stk, resistor_preamp_supply_parent.stk.star) in
+    the test's process."""
 
     cells: Path
     diagram: diagram.Diagram
     parent: diagram.Diagram
+    supply_parent: diagram.Diagram
+    host: Path
     programs: diagram.Programs
 
 
@@ -88,6 +94,12 @@ def _layout() -> diagram.DiagramLayout:
 def _draw(p: ResistorPreampParameters) -> diagram.DrawnLayout:
     """The block drawn from its diagram at `p`."""
     return _layout().draw(p, pdks.load(_PDK))
+
+
+@functools.cache
+def _built_cell() -> Cell:
+    """The cell that the layout action drew."""
+    return from_library(cell_pb2.Library.FromString(_Files.cells.read_bytes()))
 
 
 @functools.cache
@@ -121,7 +133,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # left one of outn and the right one of outp; the inputs and ibias
         # from the rows to the bottom edge, where it joins them, inn's on the
         # left, inp's on the right and ibias's on the axis. All m3.
-        cell = from_library(cell_pb2.Library.FromString(_Files.cells.read_bytes()))
+        cell = _built_cell()
         box = cell.bbox
         pins = sorted(
             (pin.net, pin.layer, pin.rect.y0 == box.y0, pin.rect.y1 == box.y1)
@@ -153,15 +165,17 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # their terminals' and the landings' pads. So vdd's two upper
         # terminals hold four cuts of via1, and each output's lower one two.
         drawn = _drawn()
-        native = drawn.native_rows
-        assert native is not None
-        (loads,) = [r.envelope for r in native.rows if r.declaration.name == "loads"]
+        rows = drawn.lowered_rows
+        assert rows is not None
+        (loads,) = [Rect.of(r.envelope) for r in rows.rows if r.name == "loads"]
         for net, count in (("vdd", 4), ("outn", 2), ("outp", 2)):
             with self.subTest(net=net):
                 terminals = Rect.bounding(
-                    s.rect
-                    for s in native.shapes
-                    if s.net == net and s.layer == "m1" and s.rect.overlaps(loads)
+                    Rect.of(s.rect)
+                    for s in rows.shapes
+                    if s.net == net
+                    and s.layer == "m1"
+                    and Rect.of(s.rect).overlaps(loads)
                 )
                 near = [
                     s
@@ -186,7 +200,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # width carried 1.03 of SKY130's limit, steered; the outputs' other
         # m2, their crossing's and the quads' tracks, stays at m2's least
         # width, 140 nm.
-        cell = _drawn().cell
+        cell = _built_cell()
         straps = sorted(
             (pin.rect for pin in cell.pins if pin.net == "vdd"), key=lambda r: r.x0
         )
@@ -284,9 +298,16 @@ class ResistorPreampLayoutTest(unittest.TestCase):
                 self.assertGreater(_draw(p).cell.bbox.width, 0)
         p = params()
         p.load_multiplier = 1
-        native = _draw(p).native_rows
-        assert native is not None
-        self.assertEqual(native.strips, {"R1": 1, "R2": 1})
+        drawn = _draw(p)
+        non_resistors = {
+            d.name
+            for d in drawn.schematic.module.netlist.devices
+            if not d.HasField("pdk_resistor")
+        }
+        self.assertEqual(
+            {k: v for k, v in drawn.drawn.items() if k not in non_resistors},
+            {"R1": 1, "R2": 1},
+        )
 
     def test_draws_longer_bias_devices_up_to_the_tap_distance(self) -> None:
         # Bias devices 1 um long widen the tail's rows, whose outer tail
@@ -336,54 +357,26 @@ class ResistorPreampLayoutTest(unittest.TestCase):
     def test_a_parent_joins_both_pins_of_each_supply(self) -> None:
         # vdd's and vss's two pins each, of which a diagram parent can't pick
         # one (test_a_diagram_parent_reaches_its_single_pins), reach both of
-        # the cell's edges: a parent whose shapes the test writes into its
-        # cell, then finishes, places the cell that the build drew
-        # (`Cell.place`), runs each pin on in m3 past an edge,
-        # vdd's past the top and vss's past the bottom, and joins the two by
-        # m4 beyond the box, a via on each, the others' pins its own. The
-        # child joins each pair inside it, so `finish` would pass with one of
-        # them taken: each pin's run and via are asserted.
+        # the cell's edges: a procedural parent
+        # (resistor_preamp_supply_parent.stk.star) places the cell that the
+        # build drew, runs each pin on in m3 past an edge, vdd's past the top
+        # and vss's past the bottom, and joins the two by m4 beyond the box,
+        # a via on each, passing the others' pins through. The child joins
+        # each pair inside it, so `finish` would pass with one of them taken:
+        # each pin's run and via are asserted.
         pdk = pdks.load(_PDK)
-        block = parent(params(), pdk)
         built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-        given = ChildCell(resistor_preamp, params(), built, "the preamplifier's build")
-        enclosing = Layout(block, pdk, ChildCells([given]))
-        placed = enclosing.cell.place(
-            "X", enclosing.children.cell("X", block.instance("X"), pdk)
-        )
-        # Written into the enclosing cell, then finished, which checks it.
-        own = enclosing.cell
-        block_shape = cell_pb2.Shape.BLOCK
-        generated = cell_pb2.Shape.GENERATED
-        for pin in placed.pins():
-            if pin.net not in ("vdd", "vss"):
-                own.add(pin.layer, pin.rect, pin.net, block_shape)
-                own.pin(pin.net, pin.layer, pin.rect)
-        tech = enclosing.tech
+        children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+        drawn = script_layout.ScriptLayout(
+            parent,
+            _Files.supply_parent,
+            _Files.host,
+            draw_program=_Files.programs.draw,
+        ).draw(params(), pdk, children)
+        cell = drawn.cell
+        (placed,) = cell.instances
         box = placed.bbox
-        half = tech.width("m4") // 2
-
-        def even(width: int) -> int:
-            """`width` rounded up to an even number of grid steps, as a
-            wire is drawn, so that it is centred on its points."""
-            return -(-width // (2 * tech.grid)) * 2 * tech.grid
-
-        for net, edge, y in (
-            ("vdd", box.y1, tech.snap_up(box.y1 + 1000)),
-            ("vss", box.y0, tech.snap_down(box.y0 - 1000)),
-        ):
-            xs = [tech.snap_down(pin.rect.cx) for pin in placed.pins(net)]
-            for x, pin in zip(xs, placed.pins(net), strict=True):
-                w = even(pin.rect.width) // 2
-                run = Rect(x - w, min(edge, y) - w, x + w, max(edge, y) + w)
-                own.add("m3", run, net, generated)
-                for s in primitives.via(tech, "m3", "m4", x, y, net):
-                    own.add(s.layer, s.rect, s.net, generated)
-            w = even(tech.width("m4")) // 2
-            own.add("m4", Rect(min(xs) - w, y - w, max(xs) + w, y + w), net, generated)
-            own.pin(net, "m4", Rect(min(xs) - half, y - half, max(xs) + half, y + half))
-        cell = enclosing.finish()
-        cut = tech.cut_between("m3", "m4").name
+        cut = Tech(pdk).cut_between("m3", "m4").name
         for net in ("vdd", "vss"):
             pins = placed.pins(net)
             self.assertEqual(len(pins), 2, net)
@@ -419,6 +412,8 @@ def main(argv: list[str]) -> None:
     p.add_argument("--cells", required=True)
     p.add_argument("--diagram", required=True)
     p.add_argument("--parent", required=True)
+    p.add_argument("--supply-parent", required=True)
+    p.add_argument("--host", required=True)
     p.add_argument("--descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
@@ -435,6 +430,14 @@ def main(argv: list[str]) -> None:
         (_PDK,),
         "//blocks/resistor_preamp:resistor_preamp_layout_test's parent",
     )
+    _Files.supply_parent = diagram.Diagram(
+        _runfile(args.supply_parent),
+        _runfile(args.descriptors),
+        (_PDK,),
+        "//blocks/resistor_preamp:resistor_preamp_layout_test's supply parent",
+        script=True,
+    )
+    _Files.host = _runfile(args.host)
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
