@@ -399,6 +399,27 @@ fn a_file_s_declines_and_their_refusals() {
             "w".to_string()
         )]
     );
+    // A decline of two outputs, each counted, with its reason, as
+    // guidelines_test.py's file held it.
+    let two = decline(
+        "DFM.2",
+        "measured route capacitance",
+        vec![
+            output(Some("DFM.2_Metal3"), Some(2)),
+            output(Some("DFM.2_Metal4"), Some(1)),
+        ],
+    );
+    assert_eq!(
+        declines(path, &[two], &[]).unwrap(),
+        [(
+            "DFM.2".to_string(),
+            vec![
+                ("DFM.2_Metal3".to_string(), 2),
+                ("DFM.2_Metal4".to_string(), 1)
+            ],
+            "measured route capacitance".to_string()
+        )]
+    );
     let refused = |entries: Vec<ExtractedGuideline>, earlier: &[&str]| -> Bytes {
         declines(path, &entries, earlier).unwrap_err()
     };
@@ -756,4 +777,836 @@ fn text_of_lower(text: &str) -> String {
 
 fn text_bytes(bytes: &[u8]) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+// The cases that guidelines_test.py held of the verdict through the binding,
+// each as it held it, moved here when 16i-15i deleted the binding: of
+// gf180mcuD's package guidelines, as its sign-off file names them
+// (package_guidelines).
+
+const GF_MATCHED: &[&[u8]] = &[b"CO.6iii", b"V1.3iii", b"V1.4iii"];
+const GF_JUDGED: &[&[u8]] = &[b"CO.6iii", b"V1.3iii", b"V1.4iii", b"DMF.3"];
+const GF_RELAXED_WIDTHS: &[&[u8]] = &[b"DFM.2"];
+const GF_END_PADS: &[&[u8]] = &[b"DMF.5"];
+
+/// A marker's place over (x, 0) to (x + 1, 1) in the cell `top`, as the
+/// package writes a polygon's.
+fn unit_place(x: i64) -> Place {
+    Place {
+        cell: "top".into(),
+        value: format!("polygon: ({x},0;{x},1;{0},1;{0},0)", x + 1),
+        bounds_nm: Some(bounds(x, 0, x + 1, 1)).into(),
+        ..Default::default()
+    }
+}
+
+fn origin(source: i64) -> GuidelineOrigin {
+    GuidelineOrigin {
+        source: (source as i32).into(),
+        ..Default::default()
+    }
+}
+
+/// A report of the output `name`, of the guideline before its first `_`,
+/// with a marker for each of `sources`, the next one a nanometre to the
+/// right.
+fn gf_report(name: &str, sources: &[i64]) -> DrcReport {
+    let guideline = name.split('_').next().unwrap();
+    let violations = (0..sources.len() as i64)
+        .map(|x| violation(vec![unit_place(x)]))
+        .collect();
+    let mut found = report(vec![rule(name, guideline, violations)], &[]);
+    found.guideline_origins = sources.iter().map(|&s| origin(s)).collect();
+    found
+}
+
+/// Adds to `found` a generated landing's marker of the output `name` over
+/// (x, 0) to (x + 1, 1), after its others.
+fn add_marker(found: &mut DrcReport, name: &str, x: i64) {
+    let guideline = name.split('_').next().unwrap();
+    found
+        .guidelines
+        .push(rule(name, guideline, vec![violation(vec![unit_place(x)])]));
+    found.guideline_origins.push(origin(GENERATED));
+    found.guideline_findings += 1;
+}
+
+/// The verdict's words of `found` by gf180mcuD's package guidelines, but
+/// for its relaxed widths' and end pads' guidelines, which are given.
+fn gf_words(
+    found: &DrcReport,
+    accepted: &Accepted<'_>,
+    signoff: Option<&SignoffReport>,
+    relaxed_widths: &[&[u8]],
+    end_pads: &[&[u8]],
+) -> Vec<String> {
+    let package = Package {
+        judged: GF_JUDGED,
+        matched: GF_MATCHED,
+        relaxed_widths,
+        end_pads,
+    };
+    problems(found, accepted, package, signoff)
+        .unwrap()
+        .iter()
+        .map(|w| text(w))
+        .collect()
+}
+
+/// The verdict's words of `found` by gf180mcuD's package guidelines.
+fn gf(found: &DrcReport, accepted: &Accepted<'_>, signoff: Option<&SignoffReport>) -> Vec<String> {
+    gf_words(found, accepted, signoff, GF_RELAXED_WIDTHS, GF_END_PADS)
+}
+
+fn signoff_of(cell: &str) -> SignoffReport {
+    SignoffReport {
+        cell: cell.into(),
+        pdk: "gf180mcuD".into(),
+        ..Default::default()
+    }
+}
+
+fn clk_cut(layer: &str, x: i64) -> Shape {
+    Shape {
+        layer: layer.into(),
+        net: "clk".into(),
+        rect: Some(rect(x, 0, x + 1, 1)).into(),
+        ..Default::default()
+    }
+}
+
+/// A sign-off report whose block states the least width of a line on m3,
+/// and no end pad at a via1 on m1, both over (0, 0) to (1, 1), with the
+/// block's own line that lands on the cut there, the end that the
+/// statement keeps.
+fn stated() -> SignoffReport {
+    SignoffReport {
+        stated_least_widths: vec![StatedLeastWidth {
+            cell: "top".into(),
+            net: "clk".into(),
+            layer: "m3".into(),
+            line: Some(rect(0, 0, 1, 1)).into(),
+            why: "the measured clock load needs the least width".into(),
+            ..Default::default()
+        }],
+        stated_no_end_pads: vec![StatedNoEndPad {
+            cell: "top".into(),
+            net: "clk".into(),
+            metal: "m1".into(),
+            cut: Some(clk_cut("via1", 0)).into(),
+            why: "the measured coupling needs this landing".into(),
+            ..Default::default()
+        }],
+        end_pad_landings: vec![EndPadLanding {
+            cell: "top".into(),
+            cut: Some(clk_cut("via1", 0)).into(),
+            metal: "m1".into(),
+            along: "y".into(),
+            ..Default::default()
+        }],
+        ..signoff_of("top")
+    }
+}
+
+fn none() -> Vec<String> {
+    Vec::new()
+}
+
+/// The one finding of `found`'s one guideline, DMF.5, as guidelines_test.py
+/// unpacked it: exactly one of each.
+fn only_finding(found: &DrcReport) -> Finding<'_> {
+    let groups = grouped(found).unwrap();
+    assert_eq!(groups.len(), 1, "{groups:?}");
+    let (id, findings) = &groups[0];
+    assert_eq!(*id, "DMF.5");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    findings[0]
+}
+
+#[test]
+fn findings_are_grouped_by_the_report_s_guideline_id() {
+    let mut found = gf_report("PRECISION_ROUTING_m2", &[BLOCK]);
+    found.guidelines[0].guideline = "PRECISION_ROUTING".into();
+    let ids: Vec<&str> = grouped(&found).unwrap().iter().map(|(id, _)| *id).collect();
+    assert_eq!(ids, ["PRECISION_ROUTING"]);
+    found.guidelines[0].guideline = String::new();
+    let refused = grouped(&found).unwrap_err();
+    assert!(refused.contains("names no guideline ID"), "{refused}");
+}
+
+#[test]
+fn a_decline_pins_outputs_of_its_guideline() {
+    let found = gf_report("DFM.2_Metal3", &[BLOCK]);
+    let words = gf(&found, &[(b"DFM.2", vec![(b"DMF.5_Via1_Metal1", 1)])], None).join(" ");
+    assert!(
+        words.contains("DMF.5_Via1_Metal1 is not an output of DFM.2"),
+        "{words}"
+    );
+}
+
+/// Where the PDK names no guideline of relaxed widths or end pads, its
+/// deck's findings of the same outputs are as any guideline's: a
+/// `least_widths` or `no_end_pads` statement covers none, and a generated
+/// landing needs a decline, not a recorded blocker.
+#[test]
+fn a_pdk_without_g13_s_guidelines_judges_none_as_g13_s() {
+    let signoff = stated();
+    for name in ["DFM.2_Metal3", "DMF.5_Via1_Metal1"] {
+        let found = gf_report(name, &[GENERATED]);
+        let words = gf_words(&found, &[], Some(&signoff), &[], &[]).join(" ");
+        assert!(
+            words.contains("1 undeclined guideline finding(s)"),
+            "{name}: {words}"
+        );
+        assert!(!words.contains("no recorded blocker"), "{name}: {words}");
+    }
+}
+
+/// A PDK that names other guidelines as its relaxed widths' and end pads'
+/// gets G13's judgement under those: its statements cover their findings,
+/// and a generated landing needs the blocker that G13 recorded; the IDs
+/// that are gf180mcuD's are then any guideline's.
+#[test]
+fn g13_s_judgement_under_the_pdk_s_ids() {
+    let signoff = stated();
+    let (widths, pads): (&[&[u8]], &[&[u8]]) = (&[b"XW.1"], &[b"XP.5"]);
+    let width = gf_report("XW.1_Metal3", &[BLOCK]);
+    let pad = gf_report("XP.5_Via1_Metal1", &[BLOCK]);
+    assert_eq!(gf_words(&width, &[], Some(&signoff), widths, pads), none());
+    assert_eq!(gf_words(&pad, &[], Some(&signoff), widths, pads), none());
+    let generated = gf_report("XP.5_Via1_Metal1", &[GENERATED]);
+    let words = gf_words(&generated, &[], None, widths, pads).join(" ");
+    assert!(
+        words.contains("XP.5: 1 generated landing(s) with no recorded blocker"),
+        "{words}"
+    );
+    for name in ["DFM.2_Metal3", "DMF.5_Via1_Metal1"] {
+        let found = gf_report(name, &[BLOCK]);
+        let words = gf_words(&found, &[], Some(&signoff), widths, pads).join(" ");
+        assert!(words.contains("undeclined"), "{name}: {words}");
+    }
+}
+
+#[test]
+fn a_decline_pins_each_output_count() {
+    let mut found = gf_report("DFM.2_Metal3", &[BLOCK]);
+    let accepted: &Accepted<'_> = &[(b"DFM.2", vec![(b"DFM.2_Metal3", 1)])];
+    assert_eq!(gf(&found, accepted, None), none());
+    found.guidelines[0].violations.push(violation(vec![Place {
+        cell: "top".into(),
+        value: "new metal place".into(),
+        ..Default::default()
+    }]));
+    found.guideline_origins.push(origin(BLOCK));
+    found.guideline_findings += 1;
+    let words = gf(&found, accepted, None).join(" ");
+    assert!(words.contains("differ"), "{words}");
+    assert!(words.contains("new metal place"), "{words}");
+}
+
+#[test]
+fn an_undeclined_guideline_fails() {
+    let words = gf(&gf_report("DFM.2_Metal3", &[BLOCK]), &[], None).join(" ");
+    assert!(words.contains("undeclined"), "{words}");
+    assert!(words.contains("DFM.2_Metal3: top"), "{words}");
+}
+
+/// A DMF.5 marker on a cut that Ledare generated, where its end-pad pass
+/// recorded no blocker, is where Ledare's reading of DMF.5 and the deck's
+/// differ: it fails. A blocker that it measured explains it; a pad that it
+/// drew, or found already covered, doesn't; nor does a blocker of another
+/// metal's; a pad that a `no_notch_fill` statement keeps out is explained by
+/// it, with its reason.
+#[test]
+fn a_generated_landing_without_a_recorded_blocker_fails() {
+    let found = gf_report("DMF.5_Via1_Metal1", &[GENERATED]);
+    let words = gf(&found, &[], None).join(" ");
+    assert!(
+        words.contains("1 generated landing(s) with no recorded blocker"),
+        "{words}"
+    );
+    let blocked = "metal or cut spacing, or abutment";
+    let mut signoff = SignoffReport {
+        end_pads: vec![EndPadFinding {
+            cell: "top".into(),
+            cut: Some(Shape {
+                layer: "via1".into(),
+                rect: Some(rect(0, 0, 1, 1)).into(),
+                ..Default::default()
+            })
+            .into(),
+            metal: "m1".into(),
+            blocker: blocked.into(),
+            ..Default::default()
+        }],
+        ..signoff_of("top")
+    };
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    let first = only_finding(&found);
+    assert_eq!(measured_pad_blocker(&first, Some(&signoff)), blocked);
+    for (drawn, blocker) in [(true, ""), (false, "already covered")] {
+        signoff.end_pads[0].drawn = drawn;
+        signoff.end_pads[0].blocker = blocker.into();
+        let words = gf(&found, &[], Some(&signoff)).join(" ");
+        assert!(
+            words.contains("no recorded blocker"),
+            "{drawn} {blocker}: {words}"
+        );
+    }
+    signoff.end_pads[0].blocker = "same-net notch spacing".into();
+    signoff.end_pads[0].metal = "m2".into();
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("no recorded blocker"), "{words}");
+    signoff.end_pads[0].metal = "m1".into();
+    signoff.end_pads[0].blocker = NO_NOTCH_FILL.into();
+    signoff.end_pads[0].statement_why = "measured clock coupling".into();
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    assert_eq!(
+        stated_fill_why(&first, Some(&signoff)),
+        "measured clock coupling"
+    );
+}
+
+/// A DMF.5 marker at a cut that a flattened subcell `first` drew, whose
+/// statement keeps its own end, along x, without a pad, where its placer's
+/// metal lands on the cut along y: the statement explains the marker where
+/// the placer padded its end; where the placer left its end without one,
+/// that end's own blocker does, and where that end says no reason, nothing
+/// does, nor a fill statement of the subcell's. A statement of the
+/// placer's at the cut explains the placer's end, not the subcell's.
+#[test]
+fn a_statement_explains_its_own_drawing_s_ends_alone() {
+    let found = gf_report("DMF.5_Via1_Metal1", &[GENERATED]);
+    let finding = only_finding(&found);
+    let cut = clk_cut("via1", 0);
+    let why = "the subcell's measured coupling";
+    let blocked = "metal or cut spacing, or abutment";
+    let mut signoff = SignoffReport {
+        stated_no_end_pads: vec![StatedNoEndPad {
+            cell: "top".into(),
+            net: "clk".into(),
+            metal: "m1".into(),
+            cut: Some(cut.clone()).into(),
+            why: why.into(),
+            scope: "first".into(),
+            ..Default::default()
+        }],
+        end_pads: vec![
+            EndPadFinding {
+                cell: "top".into(),
+                cut: Some(cut.clone()).into(),
+                metal: "m1".into(),
+                statement_why: why.into(),
+                along: "x".into(),
+                scope: "first".into(),
+                ..Default::default()
+            },
+            EndPadFinding {
+                cell: "top".into(),
+                cut: Some(cut.clone()).into(),
+                metal: "m1".into(),
+                drawn: true,
+                along: "y".into(),
+                ..Default::default()
+            },
+        ],
+        ..signoff_of("top")
+    };
+    assert_eq!(stated_pad_why(&finding, Some(&signoff)), why);
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    signoff.end_pads[1].drawn = false;
+    signoff.end_pads[1].blocker = blocked.into();
+    assert_eq!(stated_pad_why(&finding, Some(&signoff)), "");
+    assert_eq!(measured_pad_blocker(&finding, Some(&signoff)), blocked);
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    signoff.end_pads[1].blocker = String::new();
+    assert_eq!(stated_pad_why(&finding, Some(&signoff)), "");
+    assert_eq!(measured_pad_blocker(&finding, Some(&signoff)), "");
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("no recorded blocker"), "{words}");
+    signoff.end_pads[0].blocker = NO_NOTCH_FILL.into();
+    signoff.stated_no_end_pads.clear();
+    assert_eq!(stated_fill_why(&finding, Some(&signoff)), "");
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("no recorded blocker"), "{words}");
+    // A statement of the placer's at the cut: with the subcell's end saying
+    // no reason, the marker stands unexplained; with its own statement,
+    // both ends are their statements'.
+    signoff.stated_no_end_pads.push(StatedNoEndPad {
+        cell: "top".into(),
+        net: "clk".into(),
+        metal: "m1".into(),
+        cut: Some(cut).into(),
+        why: "the placer's".into(),
+        ..Default::default()
+    });
+    signoff.end_pads[0].blocker = String::new();
+    signoff.end_pads[0].statement_why = String::new();
+    assert_eq!(stated_pad_why(&finding, Some(&signoff)), "");
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("no recorded blocker"), "{words}");
+    signoff.end_pads[0].statement_why = why.into();
+    assert_eq!(stated_pad_why(&finding, Some(&signoff)), why);
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+}
+
+/// A via1 and a via2 can share one box, each with ends on m2: a via1's
+/// blocker or statement explains no Via2_Metal2 marker, the via2's own
+/// does. A statement explains a marker only with evidence of each end
+/// there: none where no end is known, its own drawing's landing, and
+/// another drawing's landing only with its own reason; each end by its
+/// direction too.
+#[test]
+fn a_reason_is_its_cut_s_and_its_ends_alone() {
+    let lone = gf_report("DMF.5_Via2_Metal2", &[GENERATED]);
+    let finding = only_finding(&lone);
+    // The via1's own end on m2, which its blocker explains.
+    let mut found = lone.clone();
+    add_marker(&mut found, "DMF.5_Via1_Metal2", 0);
+    let (via1, via2) = (clk_cut("via1", 0), clk_cut("via2", 0));
+    let stated_at = |cut: &Shape, why: &str, scope: &str| StatedNoEndPad {
+        cell: "top".into(),
+        net: "clk".into(),
+        metal: "m2".into(),
+        cut: Some(cut.clone()).into(),
+        why: why.into(),
+        scope: scope.into(),
+        ..Default::default()
+    };
+    let landing = |cut: &Shape, along: &str, scope: &str| EndPadLanding {
+        cell: "top".into(),
+        cut: Some(cut.clone()).into(),
+        metal: "m2".into(),
+        along: along.into(),
+        scope: scope.into(),
+        ..Default::default()
+    };
+    let pad = |cut: &Shape| EndPadFinding {
+        cell: "top".into(),
+        cut: Some(cut.clone()).into(),
+        metal: "m2".into(),
+        ..Default::default()
+    };
+    let mut signoff = SignoffReport {
+        end_pads: vec![EndPadFinding {
+            blocker: "no room".into(),
+            ..pad(&via1)
+        }],
+        stated_no_end_pads: vec![stated_at(&via1, "the via1's", "")],
+        end_pad_landings: vec![landing(&via1, "x", "")],
+        ..signoff_of("top")
+    };
+    assert_eq!(measured_pad_blocker(&finding, Some(&signoff)), "");
+    assert_eq!(stated_pad_why(&finding, Some(&signoff)), "");
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("no recorded blocker"), "{words}");
+    signoff.end_pads.push(EndPadFinding {
+        blocker: "contested".into(),
+        ..pad(&via2)
+    });
+    assert_eq!(measured_pad_blocker(&finding, Some(&signoff)), "contested");
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    // A statement of the via2's: no end known, no evidence; its own
+    // drawing's landing, its own; a subcell's landing beside it, no reason
+    // of its own, none.
+    let block = gf_report("DMF.5_Via2_Metal2", &[BLOCK]);
+    let marker = only_finding(&block);
+    let mut by_via2 = SignoffReport {
+        stated_no_end_pads: vec![stated_at(&via2, "the via2's", "")],
+        ..signoff_of("top")
+    };
+    assert_eq!(stated_pad_why(&marker, Some(&by_via2)), "");
+    by_via2.end_pad_landings.push(landing(&via2, "y", ""));
+    assert_eq!(stated_pad_why(&marker, Some(&by_via2)), "the via2's");
+    assert_eq!(gf(&block, &[], Some(&by_via2)), none());
+    by_via2.end_pad_landings.push(landing(&via2, "x", "first"));
+    assert_eq!(stated_pad_why(&marker, Some(&by_via2)), "");
+    let words = gf(&block, &[], Some(&by_via2)).join(" ");
+    assert!(words.contains("undeclined"), "{words}");
+    // A via1's statement at the box explains no via2 end there.
+    let other = SignoffReport {
+        stated_no_end_pads: vec![stated_at(&via1, "the via1's", "")],
+        end_pad_landings: vec![landing(&via2, "y", "")],
+        ..signoff_of("top")
+    };
+    assert_eq!(stated_pad_why(&marker, Some(&other)), "");
+    // Each end by its direction: a subcell's statement and its own landing,
+    // and the placer's end along x, padded, and its line along y, which no
+    // outcome says anything of: the end along y has no reason, whatever the
+    // end along x's pad.
+    let mut sub = SignoffReport {
+        stated_no_end_pads: vec![stated_at(&via2, "the subcell's", "first")],
+        end_pad_landings: vec![landing(&via2, "y", "first")],
+        end_pads: vec![EndPadFinding {
+            drawn: true,
+            along: "x".into(),
+            ..pad(&via2)
+        }],
+        ..signoff_of("top")
+    };
+    assert_eq!(stated_pad_why(&marker, Some(&sub)), "the subcell's");
+    sub.end_pad_landings.push(landing(&via2, "y", ""));
+    assert_eq!(stated_pad_why(&marker, Some(&sub)), "");
+}
+
+/// The other way of a generated marker without a recorded blocker: an end
+/// that G13's end-pad pass left without a pad, in the cell that DRC
+/// checked, where the deck finds no marker of its cut's layer on its metal
+/// at its cut, whatever kept the pad out, a blocker or a statement; a pad
+/// that the pass drew, or found already covered, is no such end, nor is one
+/// that it recorded under a placed block's own cell. A PDK whose end pads
+/// are no guideline's has nothing to compare.
+#[test]
+fn an_end_left_without_a_pad_where_the_deck_finds_none_fails() {
+    let mut found = gf_report("DMF.5_Via1_Metal1", &[GENERATED]);
+    add_marker(&mut found, "DMF.5_Via1_Metal2", 5);
+    let blocked = "metal or cut spacing, or abutment";
+    let pad = |cell: &str, x: i64, metal: &str| EndPadFinding {
+        cell: cell.into(),
+        cut: Some(clk_cut("via1", x)).into(),
+        metal: metal.into(),
+        ..Default::default()
+    };
+    let mut signoff = SignoffReport {
+        end_pads: vec![
+            EndPadFinding {
+                blocker: blocked.into(),
+                ..pad("top", 0, "m1")
+            },
+            EndPadFinding {
+                blocker: blocked.into(),
+                ..pad("top", 5, "m2")
+            },
+        ],
+        ..signoff_of("top")
+    };
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    // Padded, already covered, or a placed block's own cell's: no end.
+    signoff.end_pads.push(EndPadFinding {
+        drawn: true,
+        ..pad("top", 9, "m1")
+    });
+    signoff.end_pads.push(EndPadFinding {
+        blocker: ALREADY_COVERED.into(),
+        ..pad("top", 9, "m2")
+    });
+    signoff.end_pads.push(EndPadFinding {
+        blocker: blocked.into(),
+        ..pad("inverter", 9, "m1")
+    });
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    for (metal, why) in [("m1", ""), ("m2", "measured coupling")] {
+        // A via1 on m2 where the marker is of m1 alone, or a stated end
+        // where no marker stands.
+        let mut unflagged = signoff.clone();
+        unflagged.end_pads.push(EndPadFinding {
+            blocker: (if why.is_empty() { blocked } else { "" }).into(),
+            statement_why: why.into(),
+            along: "y".into(),
+            ..pad("top", if metal == "m2" { 0 } else { 7 }, metal)
+        });
+        let words = gf(&found, &[], Some(&unflagged));
+        assert_eq!(words.len(), 1, "{metal}: {words:?}");
+        assert!(
+            words[0].contains(
+                "DMF.5: 1 end(s) that G13's end-pad pass left without a pad, where the deck \
+                 finds none"
+            ),
+            "{}",
+            words[0]
+        );
+        assert!(
+            words[0].contains(&format!("top via1 of clk on {metal} at")),
+            "{}",
+            words[0]
+        );
+        assert!(
+            words[0].contains(if why.is_empty() { blocked } else { why }),
+            "{}",
+            words[0]
+        );
+        let without = gf_words(&found, &[], Some(&unflagged), GF_RELAXED_WIDTHS, &[]).join(" ");
+        assert!(!without.contains("end-pad pass"), "{without}");
+    }
+    // A report whose deck finds no end pad at all still reads the ends.
+    let empty = gf_report("DMF.5_Via1_Metal1", &[]);
+    let words = gf(&empty, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("DMF.5: 2 end(s)"), "{words}");
+}
+
+#[test]
+fn a_generated_route_s_reason_cannot_cover_a_hand_drawn_pad() {
+    let words = gf(&gf_report("DMF.5_Via1_Metal1", &[BLOCK]), &[], None).join(" ");
+    assert!(words.contains("undeclined"), "{words}");
+    let unknown = gf(&gf_report("DMF.5_Via1_Metal1", &[UNKNOWN]), &[], None).join(" ");
+    assert!(unknown.contains("no recorded source"), "{unknown}");
+    assert!(unknown.contains("DMF.5_Via1_Metal1: top"), "{unknown}");
+}
+
+/// A deck polygon may merge adjacent rectangles into one marker, and
+/// KLayout can extend a cut marker's high edge by one nanometre; a marker
+/// past the statement's place is no longer its.
+#[test]
+fn stated_relaxations_cover_only_their_marked_places() {
+    let signoff = stated();
+    let mut width = gf_report("DFM.2_Metal3", &[BLOCK]);
+    let mut pad = gf_report("DMF.5_Via1_Metal1", &[BLOCK]);
+    assert_eq!(gf(&width, &[], Some(&signoff)), none());
+    assert_eq!(gf(&pad, &[], Some(&signoff)), none());
+    let set_bounds = |found: &mut DrcReport, x0: i64, x1: i64| {
+        found.guidelines[0].violations[0].places[0].bounds_nm = Some(bounds(x0, 0, x1, 1)).into();
+    };
+    set_bounds(&mut width, 0, 2);
+    set_bounds(&mut pad, 0, 2);
+    assert_eq!(gf(&width, &[], Some(&signoff)), none());
+    assert_eq!(gf(&pad, &[], Some(&signoff)), none());
+    set_bounds(&mut width, 5, 2);
+    set_bounds(&mut pad, 5, 2);
+    let words = gf(&width, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("undeclined"), "{words}");
+    let words = gf(&pad, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("undeclined"), "{words}");
+}
+
+/// A G13 finding with no statement and no recorded outcome fails; the
+/// block's statement, the pass's outcome, or a decline pinned to its count
+/// explains it, and a pin that the findings no longer meet fails.
+#[test]
+fn a_g13_finding_needs_a_statement_an_outcome_or_a_decline() {
+    let found = gf_report("DFM.2_Metal3", &[]);
+    let mut signoff = SignoffReport {
+        g13_lines: vec![G13LineFinding {
+            cell: "top".into(),
+            net: "clk".into(),
+            layer: "m3".into(),
+            line: Some(rect(0, 0, 280, 2000)).into(),
+            target_width_nm: 310,
+            drawn_width_nm: 280,
+            ..Default::default()
+        }],
+        ..signoff_of("top")
+    };
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("G13: 1 line(s) with room"), "{words}");
+    let declined: &Accepted<'_> = &[(b"G13", vec![(b"G13_m3", 1)])];
+    assert_eq!(gf(&found, declined, Some(&signoff)), none());
+    let words = gf(&found, &[(b"G13", vec![(b"G13_m3", 2)])], Some(&signoff)).join(" ");
+    assert!(words.contains("differ"), "{words}");
+    for statement in ["least_widths", "outcome"] {
+        signoff.g13_lines[0].statement = statement.into();
+        signoff.g13_lines[0].why = "measured clock coupling".into();
+        assert_eq!(gf(&found, &[], Some(&signoff)), none(), "{statement}");
+        let words = gf(&found, declined, Some(&signoff)).join(" ");
+        assert!(words.contains("differ"), "{statement}: {words}");
+    }
+    signoff.g13_lines[0].why = String::new();
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("G13"), "{words}");
+}
+
+/// An end cap's or an enclosure's finding that nothing explains fails under
+/// its kind, and a decline pins it by kind and layer (`G13_end_cap_poly`);
+/// its statement or outcome explains it.
+#[test]
+fn g13_s_end_caps_and_enclosures_count_by_kind() {
+    let found = gf_report("DFM.2_Metal3", &[]);
+    let mut signoff = SignoffReport {
+        g13_lines: vec![G13LineFinding {
+            cell: "top".into(),
+            net: "clk".into(),
+            layer: "poly".into(),
+            line: Some(rect(0, 0, 280, 1440)).into(),
+            target_width_nm: 245,
+            drawn_width_nm: 220,
+            kind: "end_cap".into(),
+            ..Default::default()
+        }],
+        ..signoff_of("top")
+    };
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(
+        words.contains("G13: 1 gate end cap(s) with room"),
+        "{words}"
+    );
+    let declined: &Accepted<'_> = &[(b"G13", vec![(b"G13_end_cap_poly", 1)])];
+    assert_eq!(gf(&found, declined, Some(&signoff)), none());
+    signoff.g13_lines[0].statement = "least_end_caps".into();
+    signoff.g13_lines[0].why = "measured gate load".into();
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    signoff.g13_lines.push(G13LineFinding {
+        cell: "top".into(),
+        net: "a".into(),
+        layer: "m2".into(),
+        kind: "enclosure".into(),
+        target_width_nm: 70,
+        ..Default::default()
+    });
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(
+        words.contains("G13: 1 cut enclosure(s) with room"),
+        "{words}"
+    );
+}
+
+fn judgement(enclosure_nm: i64) -> MatchedCutJudgement {
+    MatchedCutJudgement {
+        output: "CO.6iii".into(),
+        cut: Some(rect(0, 0, 1, 1)).into(),
+        enclosure_nm,
+        required_nm: 120,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_matched_cuts_judges_must_agree() {
+    let found = gf_report("CO.6iii", &[UNKNOWN]);
+    let mut signoff = SignoffReport {
+        matched_cut_guidelines: vec![judgement(100)],
+        ..signoff_of("top")
+    };
+    assert_eq!(gf(&found, &[], Some(&signoff)), none());
+    assert_eq!(scope(&found, &signoff, GF_MATCHED).unwrap().0, []);
+    signoff.matched_cut_guidelines[0].enclosure_nm = 120;
+    let words = gf(&found, &[], Some(&signoff)).join(" ");
+    assert!(words.contains("disagree"), "{words}");
+    signoff.matched_cut_guidelines.clear();
+    assert_eq!(
+        scope(&found, &signoff, GF_MATCHED).unwrap().0,
+        [("CO.6iii", 1)]
+    );
+    // Another PDK's matched cuts' check judges no CO.6iii.
+    assert_eq!(scope(&found, &signoff, &[]).unwrap().0, []);
+}
+
+#[test]
+fn the_matched_cuts_scope_counts_findings_outside_the_intent() {
+    let found = gf_report("CO.6iii", &[UNKNOWN, UNKNOWN, UNKNOWN]);
+    let signoff = SignoffReport {
+        matched_cut_guidelines: vec![judgement(100)],
+        ..signoff_of("top")
+    };
+    let (outside, errors) = scope(&found, &signoff, GF_MATCHED).unwrap();
+    assert_eq!(outside, [("CO.6iii", 2)]);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// The deck's redundant cuts' finding is evidence for Ledare's own judge,
+/// which no decline answers; where no check of Ledare's judges it, the
+/// deck's finding is the block's.
+#[test]
+fn the_redundant_cuts_deck_is_evidence_for_ledare_s_judge() {
+    let found = gf_report("DMF.3_Via1", &[UNKNOWN]);
+    assert_eq!(gf(&found, &[], None), none());
+    let words = gf(&found, &[(b"DMF.3", vec![(b"DMF.3_Via1", 1)])], None).join(" ");
+    assert!(words.contains("decline has no findings"), "{words}");
+    let words: Vec<String> = problems(&found, &[], Package::default(), None)
+        .unwrap()
+        .iter()
+        .map(|w| text(w))
+        .collect();
+    assert!(words.join(" ").contains("undeclined"), "{words:?}");
+}
+
+/// A DMF.5 marker's cut layer read as Python lowers it, a final sigma by
+/// its context: a blocker recorded at the cut of Python's spelling
+/// explains a generated marker, and one at another's doesn't.
+#[test]
+fn a_final_sigma_s_cut_either_way() {
+    let found = gf_report("DMF.5_AΣ\u{897}A_Metal1", &[GENERATED]);
+    for (layer, explained) in [("aς\u{897}a", true), ("aσ\u{897}a", false)] {
+        let signoff = SignoffReport {
+            end_pads: vec![EndPadFinding {
+                cell: "top".into(),
+                cut: Some(Shape {
+                    layer: layer.into(),
+                    rect: Some(rect(0, 0, 1, 1)).into(),
+                    ..Default::default()
+                })
+                .into(),
+                metal: "m1".into(),
+                blocker: "no room".into(),
+                ..Default::default()
+            }],
+            ..signoff_of("top")
+        };
+        let words = gf(&found, &[], Some(&signoff)).join(" ");
+        assert_eq!(
+            !words.contains("no recorded blocker"),
+            explained,
+            "{layer}: {words}"
+        );
+    }
+}
+
+/// The DFM.2 markers that each drawing's least-width lines waive, on the
+/// sign-off program's records of gaps_alike_test.py's cells, which that test
+/// holds the records to: a subcell `first` states its m1 line, and the cell
+/// continues it with a line of its own and draws another beside it, which
+/// it states or doesn't; then a placed block X1 continues the cell's stated
+/// line by one that it doesn't state, under the cell by X1's path. A marker
+/// on the subcell's line alone is waived by its statement; one that meets
+/// a line that its drawing doesn't state isn't.
+#[test]
+fn a_dfm2_marker_s_waiver_by_each_drawing_s_records() {
+    let line = |cell: &str, r: Rect, why: &str, scope: &str| StatedLeastWidth {
+        cell: cell.into(),
+        layer: "m1".into(),
+        line: Some(r).into(),
+        why: why.into(),
+        scope: scope.into(),
+        ..Default::default()
+    };
+    let marker = |r: drc_proto::drc::Rect| violation(vec![place("top", Some(r))]);
+    let waived = |v: &Violation, signoff: &SignoffReport| {
+        let finding = Finding {
+            output: b"DFM.2_Metal1",
+            violation: v,
+            source: BLOCK,
+        };
+        !stated_width_why(&finding, Some(signoff)).is_empty()
+    };
+    // gf180mcuD's least width of m1, 230 nm: the subcell's line, the cell's
+    // continuation of it, and the cell's line beside it, 230 nm apart.
+    let (theirs, continued, beside) = (
+        rect(0, 0, 230, 3000),
+        rect(0, 3000, 230, 6000),
+        rect(460, 0, 690, 3000),
+    );
+    let markers = [
+        marker(bounds(0, 1000, 230, 2000)),
+        marker(bounds(0, 2500, 230, 3500)),
+        marker(bounds(0, 1000, 690, 2000)),
+    ];
+    let unstated = SignoffReport {
+        stated_least_widths: vec![line("top", theirs.clone(), "the subcell's", "first")],
+        unstated_least_widths: vec![
+            line("top", continued.clone(), "", ""),
+            line("top", beside.clone(), "", ""),
+        ],
+        ..Default::default()
+    };
+    let by_markers = |signoff: &SignoffReport| -> Vec<bool> {
+        markers.iter().map(|m| waived(m, signoff)).collect()
+    };
+    assert_eq!(by_markers(&unstated), [true, false, false]);
+    let stated = SignoffReport {
+        stated_least_widths: vec![
+            line("top", theirs.clone(), "the subcell's", "first"),
+            line("top", continued.clone(), "the cell's", ""),
+            line("top", beside, "the cell's", ""),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(by_markers(&stated), [true, true, true]);
+    let placed = SignoffReport {
+        stated_least_widths: vec![line("top", theirs.clone(), "the cell's", "")],
+        unstated_least_widths: vec![
+            line("block", theirs, "", ""),
+            line("top", continued, "", "X1"),
+        ],
+        ..Default::default()
+    };
+    assert!(!waived(&markers[1], &placed));
+    assert!(waived(&markers[0], &placed));
 }

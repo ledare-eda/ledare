@@ -6,14 +6,17 @@ gap's width as its cell records it, equal where the cell draws them so and
 apart where it records them apart, which the table's line rates OK and Not
 OK (its words are held by the crate signoff_table's
 `gaps_held_equal_are_listed_with_their_widths_and_reason`,
-ledare/signoff/table/relaxed_tests.rs)."""
+ledare/signoff/table/relaxed_tests.rs); and each drawing's least-width lines,
+stated or not, which the DFM.2 markers that they waive are read by, on these
+records (the crate guidelines's `a_dfm2_marker_s_waiver_by_each_drawing_s_records`,
+ledare/signoff/guidelines/guidelines_tests.rs)."""
 
 from __future__ import annotations
 
 import unittest
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-from drc import report_pb2 as package_report_pb2
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, subcells
@@ -37,7 +40,6 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.signoff import diagrams, measuring, report_pb2
-from ledare.signoff.guidelines import guidelines
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
 # symmetry statements (ledare/layout/stick/expansion/symmetry.rs).
@@ -266,35 +268,37 @@ class SubcellTest(unittest.TestCase):
         self.assertNotIn(both.rect, [r for r, _ in widths])
 
 
-def _dfm2(r: Rect) -> guidelines.Finding:
-    """A DFM.2 marker on m1 in the cell `top` over `r`."""
-    violation = package_report_pb2.Violation()
-    violation.places.add(
-        cell="top",
-        bounds_nm=package_report_pb2.Rect(x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1),
-    )
-    return guidelines.Finding("DFM.2_Metal1", (), violation, cell_pb2.Shape.BLOCK)
+Record = tuple[str, str, tuple[int, int, int, int], str, str]
+
+
+def _whole(lines: Iterable[report_pb2.StatedLeastWidth]) -> list[Record]:
+    """Each least-width line's record whole, in the report's order: its
+    cell, layer, line, reason and scope, all that the guidelines crate's
+    waiver reads of it, so that the Rust test's records are these."""
+    return [
+        (x.cell, x.layer, (x.line.x0, x.line.y0, x.line.x1, x.line.y1), x.why, x.scope)
+        for x in lines
+    ]
 
 
 class EachDrawingTest(unittest.TestCase):
-    def test_a_marker_is_waived_where_each_drawing_states_its_lines(self) -> None:
+    def test_each_drawing_s_lines_are_recorded_with_its_statement(self) -> None:
         """A subcell `first` that states its m1 least widths draws a line of
         n; the cell continues it with a line of n of its own, and draws a
-        line of m beside it, neither of which it states. The sign-off
-        gives each line with its drawing (the program's records): the
-        subcell's stated, the cell's unstated. A DFM.2 marker on the
-        subcell's line alone is waived by its statement; one that meets
-        the cell's continuation, or its line beside, isn't, as the cell
-        states neither; where the cell states its lines too, both are."""
+        line of m beside it, which it states or doesn't. The sign-off gives
+        each line with its drawing (the program's records): the subcell's
+        stated; the cell's unstated, or stated with its reason where the
+        cell states them. The waivers of DFM.2 markers on these records are
+        the crate guidelines's test
+        (`a_dfm2_marker_s_waiver_by_each_drawing_s_records`), which writes
+        them as they are here, gf180mcuD's m1 230 nm wide."""
         tech = Tech(pdk_lib.load("gf180mcuD"))
         w = tech.width("m1")
+        self.assertEqual(w, 230)
         theirs = Rect(0, 0, w, 3000)
         continued = Rect(0, 3000, w, 6000)
         beside = Rect(w + 230, 0, 2 * w + 230, 3000)
-        for cells_own, waived in (
-            ((), (True, False, False)),
-            ((RelaxationStatement((), ("m1",), "the cell's"),), (True, True, True)),
-        ):
+        for cells_own in ((), (RelaxationStatement((), ("m1",), "the cell's"),)):
             with self.subTest(cells_own=bool(cells_own)):
                 top = Cell("top")
                 top.add("m1", theirs, "n", scope="first")
@@ -314,44 +318,40 @@ class EachDrawingTest(unittest.TestCase):
                 top.freeze()
                 found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
                 _record(found, tech.pdk, top.library("gf180mcuD"))
-                self.assertEqual(
-                    [
-                        (Rect.of(x.line), x.why)
-                        for x in found.stated_least_widths
-                        if x.scope == "first"
-                    ],
-                    [(theirs, "the subcell's")],
+                subcell: Record = (
+                    "top",
+                    "m1",
+                    (0, 0, 230, 3000),
+                    "the subcell's",
+                    "first",
                 )
-                if not cells_own:
-                    self.assertEqual(
-                        sorted(
-                            (Rect.of(x.line).x0, Rect.of(x.line).y0, x.scope)
-                            for x in found.unstated_least_widths
-                        ),
-                        [(0, 3000, ""), (beside.x0, 0, "")],
-                    )
-                markers = (
-                    Rect(0, 1000, w, 2000),
-                    Rect(0, 2500, w, 3500),
-                    Rect(0, 1000, beside.x1, 2000),
-                )
-                self.assertEqual(
-                    tuple(
-                        bool(guidelines.stated_width_why(_dfm2(m), found))
-                        for m in markers
-                    ),
-                    waived,
-                )
+                if cells_own:
+                    stated = [
+                        subcell,
+                        ("top", "m1", (0, 3000, 230, 6000), "the cell's", ""),
+                        ("top", "m1", (460, 0, 690, 3000), "the cell's", ""),
+                    ]
+                    unstated = []
+                else:
+                    stated = [subcell]
+                    unstated = [
+                        ("top", "m1", (0, 3000, 230, 6000), "", ""),
+                        ("top", "m1", (460, 0, 690, 3000), "", ""),
+                    ]
+                self.assertEqual(_whole(found.stated_least_widths), stated)
+                self.assertEqual(_whole(found.unstated_least_widths), unstated)
 
     def test_a_placed_blocks_line_is_its_parents_to_read(self) -> None:
         """A cell states its m1 least widths and draws a line of n, which
         a placed block X1 continues by a line of its own that it doesn't
         state: under the cell, X1's line stands in the cell's frame by X1's
-        path, unstated, so a DFM.2 marker along the wire that the two make,
-        which the deck reads as one, isn't waived; one on the cell's line
-        alone is."""
+        path, unstated, beside the cell's stated line, so that a DFM.2
+        marker along the wire that the two make, which the deck reads as
+        one, isn't waived, and one on the cell's line alone is (the crate
+        guidelines's `a_dfm2_marker_s_waiver_by_each_drawing_s_records`)."""
         tech = Tech(pdk_lib.load("gf180mcuD"))
         w = tech.width("m1")
+        self.assertEqual(w, 230)
         block = Cell("block")
         block.add("m1", Rect(0, 0, w, 3000), "n")
         block.freeze()
@@ -363,16 +363,15 @@ class EachDrawingTest(unittest.TestCase):
         found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
         _record(found, tech.pdk, top.library("gf180mcuD"))
         self.assertEqual(
-            [(x.cell, Rect.of(x.line), x.scope) for x in found.unstated_least_widths],
-            [("block", Rect(0, 0, w, 3000), ""), ("top", Rect(0, 3000, w, 6000), "X1")],
+            _whole(found.unstated_least_widths),
+            [
+                ("block", "m1", (0, 0, 230, 3000), "", ""),
+                ("top", "m1", (0, 3000, 230, 6000), "", "X1"),
+            ],
         )
         self.assertEqual(
-            bool(guidelines.stated_width_why(_dfm2(Rect(0, 2500, w, 3500)), found)),
-            False,
-        )
-        self.assertEqual(
-            bool(guidelines.stated_width_why(_dfm2(Rect(0, 1000, w, 2000)), found)),
-            True,
+            _whole(found.stated_least_widths),
+            [("top", "m1", (0, 0, 230, 3000), "the cell's", "")],
         )
 
 

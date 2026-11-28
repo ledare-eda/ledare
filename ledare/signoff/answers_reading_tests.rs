@@ -726,3 +726,86 @@ fn a_refusal_gives_its_python_class_and_words() {
         b"\xed\xb3\xbf"
     );
 }
+
+/// A deck's words name its kind as pdk.proto's `DeckRules.Deck` names it,
+/// lower-cased, of every kind that the enum has, so that a kind added to it
+/// fails here until `deck_name` names it (answers_reading_test.py held the
+/// Python's words to the enum until 16i-15i deleted the binding).
+#[test]
+fn every_deck_is_named_as_pdk_proto_names_it() {
+    use buffa::Enumeration;
+    use pdk_rust_proto::ledare::deck_rules::Deck as Kind;
+    assert!(!Kind::values().is_empty());
+    let decked = [("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1"]))];
+    let m1 = rule("M1.1", "", 1);
+    for kind in Kind::values() {
+        assert_eq!(
+            deck_name(kind.to_i32()).unwrap(),
+            kind.proto_name().to_lowercase(),
+            "{kind:?}"
+        );
+        let named = DrcDeck {
+            kind: kind.to_i32().into(),
+            deck: "d".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            drc_finding(&decked, &named, &m1).unwrap().deck,
+            format!("{} d", kind.proto_name().to_lowercase()),
+            "{kind:?}"
+        );
+    }
+}
+
+/// A figure of nought raises ZeroDivisionError as answers_reading.py did,
+/// after the findings before it were held, their limits and ratios set to
+/// the block's figures, its own limit set and its ratio as it was, and with
+/// none dropped (answers_reading_test.py's case until 16i-15i).
+#[test]
+fn a_division_by_nought_after_the_findings_before_it() {
+    let at = |item: &str, value: f64, limit: f64, ratio: f64, estimate: &str| SignoffFinding {
+        hazard: "h".into(),
+        item: item.into(),
+        value,
+        limit,
+        ratio,
+        estimate: estimate.into(),
+        ..Default::default()
+    };
+    let held = |name: &str| EstimatedFigure {
+        estimate: name.into(),
+        held: 1,
+        ..Default::default()
+    };
+    let figure = |value: f64| {
+        let mut figures = Dict::new();
+        figures.set(b"", value);
+        figures
+    };
+    let mut report = SignoffReport {
+        pdk: "p".into(),
+        findings: vec![
+            at("a", 2.0, 1.0, 2.0, "f"),
+            at("b", 3.0, 1.0, 3.0, "e"),
+            at("c", 0.0, 0.0, 0.0, "d"),
+        ],
+        estimated: vec![held("e"), held("f")],
+        ..Default::default()
+    };
+    let mut taken = Taken::default();
+    taken.declined.set(b"d", b"why".to_vec());
+    taken.overridden.set(b"e", b"own".to_vec());
+    taken.overridden.set(b"f", b"own".to_vec());
+    taken.figures.set(b"e", figure(0.0));
+    taken.figures.set(b"f", figure(4.0));
+    assert_eq!(
+        apply_taken(&mut report, &taken),
+        Err(Raised::new("ZeroDivisionError", "float division by zero"))
+    );
+    let after: Vec<(&str, f64, f64)> = report
+        .findings
+        .iter()
+        .map(|f| (f.item.as_str(), f.limit, f.ratio))
+        .collect();
+    assert_eq!(after, [("a", 4.0, 0.5), ("b", 0.0, 3.0), ("c", 0.0, 0.0)]);
+}

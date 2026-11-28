@@ -170,6 +170,38 @@ fn the_declines_are_guidelines_py_s() {
     let found = listed_declines(&[&path("a"), &path("b")]).expect("read");
     let names: Vec<&str> = found.iter().map(|(name, _, _)| name.as_str()).collect();
     assert_eq!(names, ["G1", "G2"]);
+    // A decline of two outputs, each counted, with its reason, whole, as
+    // guidelines_test.py's file held it.
+    let output = |name: &str, count: i32| GuidelineOutput {
+        name: Some(name.into()),
+        count: Some(count),
+        ..Default::default()
+    };
+    std::fs::write(
+        at.join("two"),
+        GuidelineDeclines {
+            declines: vec![ExtractedGuideline {
+                guideline: "DFM.2".into(),
+                why: "measured route capacitance".into(),
+                outputs: vec![output("DFM.2_Metal3", 2), output("DFM.2_Metal4", 1)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
+    assert_eq!(
+        listed_declines(&[&path("two")]).expect("read"),
+        [(
+            "DFM.2".to_string(),
+            vec![
+                ("DFM.2_Metal3".to_string(), 2),
+                ("DFM.2_Metal4".to_string(), 1)
+            ],
+            "measured route capacitance".to_string()
+        )]
+    );
     let raised = listed_declines(&["_main/no/declines"]).unwrap_err();
     assert_eq!(
         raised,
