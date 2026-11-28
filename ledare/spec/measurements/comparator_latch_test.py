@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import unittest
 
+import numpy as np
 from google.protobuf.message import Message
 
-from ledare import units
+from ledare import analysis, units
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
@@ -34,16 +35,33 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+from ledare.sim import kernel, rawfile
+from ledare.sim.simulator import Result, Tran, _ngspice
+from ledare.spec import preparation_pb2
+from ledare.spec.conditions import nominal
+from ledare.spec.measurements import figure as figure_lib
+from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.comparator_cycles_pb2 import (
     ComparatorCyclesParameters,
     ComparatorCyclesResult,
 )
+from ledare.spec.measurements.comparator_offset import ComparatorOffset
 from ledare.spec.measurements.comparator_offset_pb2 import (
     ComparatorOffsetParameters,
     ComparatorOffsetResult,
 )
-from ledare.spec.measurements.measured import measured
-from ledare.spec.measurements.protocol import unpack
+from ledare.spec.measurements.figure_pb2 import CurveKind, Side
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measured import library_program, measured, shown
+from ledare.spec.measurements.measurement_type import Fixture, Results
+from ledare.spec.measurements.protocol import (
+    condition_proto,
+    fixture_proto,
+    pack,
+    results_of,
+    simulation_result,
+    unpack,
+)
 from ledare.spec.measurements.regeneration_offset_pb2 import (
     RegenerationOffsetParameters,
     RegenerationOffsetResult,
@@ -194,10 +212,10 @@ class LatchTest(unittest.TestCase):
             commit_fraction=Quantity(value=0.1, unit="1"),
         )
         _bound(parameters)
-        found = unpack(
-            measured("comparator_cycles", parameters, _clocked(dac=False), _PDK),
-            ComparatorCyclesResult,
-        ).cycles
+        packed, figure = shown(
+            "comparator_cycles", parameters, _clocked(dac=False), _PDK
+        )
+        found = unpack(packed, ComparatorCyclesResult).cycles
         for k, (cycle, difference) in enumerate(zip(found, sequence, strict=True)):
             with self.subTest(cycle=k):
                 self.assertEqual(cycle.decision, 1 if difference > 0 else -1)
@@ -211,31 +229,310 @@ class LatchTest(unittest.TestCase):
                 )
                 if k > 0:
                     self.assertGreater(value_in(cycle.energy, "J"), _LOAD * _V**2)
+        # Figure: four shared-x panels (kickback omitted because ideal voltage
+        # sources drive the inputs directly so kickback is zero in every cycle),
+        # with the lowest precharged net per cycle and every marker sitting on
+        # its cycle's curve.
+        self.assertTrue(all(value_in(c.kickback, "V") == 0.0 for c in found))
+        self.assertTrue(figure.shared_x)
+        self.assertEqual(len(figure.panels), 4)
+        self.assertNotIn("cycles.kickback", {f.field for f in figure.fields})
+        self.assertNotIn("kickback", figure.caption)
+        p_sep, p_out, p_pre, p_en = figure.panels
+        self.assertEqual(len(p_pre.curves), len(sequence))
+        pre_by_key = {c.key: c for c in p_pre.curves}
+        sep_by_key = {c.key: c for c in p_sep.curves}
+        en_by_key = {c.key: c for c in p_en.curves}
+        sep_markers = {m.key: m for m in p_sep.markers}
+        pre_markers = {m.key: m for m in p_pre.markers}
+        en_markers = {m.key: m for m in p_en.markers}
+        for k, cycle in enumerate(found):
+            key = str(k)
+            with self.subTest(figure_cycle=k):
+                dt_mk = sep_markers[key]
+                self.assertAlmostEqual(
+                    dt_mk.x, value_in(cycle.decision_time, "s"), delta=1e-18
+                )
+                self.assertAlmostEqual(
+                    float(np.interp(dt_mk.x, sep_by_key[key].x, sep_by_key[key].y)),
+                    dt_mk.y,
+                    delta=1e-9,
+                )
+                pre_mk = pre_markers[key]
+                self.assertAlmostEqual(
+                    pre_mk.y,
+                    float(np.interp(pre_mk.x, pre_by_key[key].x, pre_by_key[key].y)),
+                    delta=1e-12,
+                )
+                en_mk = en_markers[key]
+                self.assertEqual(en_by_key[key].y[-1], en_mk.y)
+        self.assertEqual(len(p_out.curves), 2 * len(sequence))
 
     def test_the_offset_from_its_decisions(self) -> None:
         """Of 12 cycles 3 mV either way of 0, which the symmetric latch's
         decisions change between at its two middle inputs, 0 between them,
         and the latch with its gate's source between the two either side
-        of the source's voltage, below 0."""
+        of the source's voltage, below 0; and its figure showing the scan's
+        transient coordinates, half-supply references, vertical offset anchor
+        and marker."""
         parameters = ComparatorOffsetParameters(
             span=Quantity(value=3e-3, unit="V"), steps=12
         )
         _bound(parameters)
         step = 6e-3 / 11
+        (condition,) = nominal.resolve(_PDK)
+        path = program(library_program("comparator_offset"))
+        ngspice, environment = _ngspice()
+        rising = [_T / 2 + k * _T for k in range(12)]
+        width = _T / 2 - _EDGE
         for source in (0.0, 2e-3):
             with self.subTest(gate_source=source):
-                found = unpack(
-                    measured(
-                        "comparator_offset",
-                        parameters,
-                        _clocked(dac=False, gate_source=source),
-                        _PDK,
+                testbench = _clocked(dac=False, gate_source=source)
+                fixture = fixture_proto(testbench)
+                (plan,) = run(
+                    path,
+                    protocol_pb2.Requests(
+                        pdk=_PDK.descriptor,
+                        fixtures={"fixture": fixture},
+                        requests=[
+                            protocol_pb2.Request(
+                                id="plan",
+                                parameters=pack(parameters),
+                                fixture="fixture",
+                                plan=protocol_pb2.Plan(
+                                    condition=condition_proto(condition)
+                                ),
+                            )
+                        ],
                     ),
-                    ComparatorOffsetResult,
+                ).responses
+                self.assertEqual(plan.WhichOneof("outcome"), "planned")
+                sim_results = [
+                    simulation_result(
+                        sim.session,
+                        kernel.execute(
+                            sim.request,
+                            pdk_lib.models_root(_PDK),
+                            ngspice,
+                            environment,
+                            timeout=60,
+                        ),
+                    )
+                    for sim in plan.planned.simulations
+                ]
+                (extracted,) = run(
+                    path,
+                    protocol_pb2.Requests(
+                        pdk=_PDK.descriptor,
+                        fixtures={"fixture": fixture},
+                        requests=[
+                            protocol_pb2.Request(
+                                id="extract",
+                                parameters=pack(parameters),
+                                fixture="fixture",
+                                extract=protocol_pb2.Extract(results=sim_results),
+                            )
+                        ],
+                    ),
+                ).responses
+                self.assertEqual(extracted.WhichOneof("outcome"), "result")
+                (shown_resp,) = run(
+                    path,
+                    protocol_pb2.Requests(
+                        pdk=_PDK.descriptor,
+                        fixtures={"fixture": fixture},
+                        requests=[
+                            protocol_pb2.Request(
+                                id="show",
+                                parameters=pack(parameters),
+                                fixture="fixture",
+                                show=protocol_pb2.Show(
+                                    results=sim_results, result=extracted.result
+                                ),
+                            )
+                        ],
+                    ),
+                ).responses
+                self.assertEqual(shown_resp.WhichOneof("outcome"), "figure")
+                found = unpack(extracted.result, ComparatorOffsetResult)
+                figure = shown_resp.figure
+                offset_v = value_in(found.offset, "V")
+                self.assertLessEqual(abs(offset_v + source), step / 2 + 1e-12)
+                self.assertFalse(figure.shared_x)
+                self.assertEqual(len(figure.panels), 1)
+                (panel,) = figure.panels
+                self.assertEqual(
+                    (panel.x.label, panel.x.unit, panel.y.label, panel.y.unit),
+                    ("input difference at clock edge", "V", "output difference", "V"),
                 )
-                self.assertLessEqual(
-                    abs(value_in(found.offset, "V") + source), step / 2 + 1e-12
+                (scan_curve,) = panel.curves
+                self.assertEqual(scan_curve.kind, CurveKind.POINTS)
+                self.assertEqual(len(scan_curve.x), 12)
+                # Compare every plotted (x, y) against readings taken directly
+                # from the simulated transient.
+                (tran,) = results_of(
+                    sim_results, preparation_pb2.WorkflowState()
+                ).sessions[0]
+                inputs = np.real(tran.v("inp")) - np.real(tran.v("inn"))
+                outputs = np.real(tran.v("outp")) - np.real(tran.v("outn"))
+                expected_x = [
+                    analysis.value_at(tran.x, inputs, start) for start in rising
+                ]
+                expected_y = [
+                    analysis.value_at(tran.x, outputs, start + width)
+                    for start in rising
+                ]
+                for k in range(12):
+                    self.assertAlmostEqual(scan_curve.x[k], expected_x[k], delta=1e-12)
+                    self.assertAlmostEqual(scan_curve.y[k], expected_y[k], delta=1e-12)
+                # Verify real latch outputs differ from synthetic ±supply so
+                # replacing y by decision * supply would fail the check above.
+                self.assertTrue(
+                    any(abs(abs(y) - _V) > 1e-9 for y in expected_y),
+                    expected_y,
                 )
+                self.assertEqual(len(panel.references), 3)
+                self.assertEqual(
+                    [(r.axis, r.value, r.label) for r in panel.references[:2]],
+                    [
+                        (Side.Y, _V / 2, "+half supply"),
+                        (Side.Y, -_V / 2, "−half supply"),
+                    ],
+                )
+                anchor = panel.references[2]
+                self.assertEqual((anchor.axis, anchor.label), (Side.X, ""))
+                self.assertAlmostEqual(anchor.value, offset_v, delta=1e-15)
+                (mk,) = panel.markers
+                self.assertEqual((mk.field, mk.label, mk.y), ("offset", "offset", 0.0))
+                self.assertAlmostEqual(mk.x, offset_v, delta=1e-15)
+                self.assertEqual(
+                    [(f.field, f.panel, f.axis) for f in figure.fields],
+                    [("offset", 0, Side.X)],
+                )
+                self.assertIn("first change", figure.caption)
+                self.assertNotIn("This call's bracket", figure.caption)
+        # Every Quantity field of ComparatorOffsetResult is placed.
+        descriptor = ComparatorOffsetResult.DESCRIPTOR
+        assert descriptor is not None
+        quantities = {
+            f.name
+            for f in descriptor.fields
+            if f.message_type is not None
+            and f.message_type.full_name == "ledare.Quantity"
+        }
+        self.assertEqual(quantities - {f.field for f in figure.fields}, set())
+
+    def test_offset_figure_first_transition_and_bracket_caption(self) -> None:
+        """`ComparatorOffset` takes the first negative-to-positive transition,
+        anchors `offset` with an unlabelled vertical reference line, notes
+        missing or undecided outputs that take part in the bracket, and fails
+        extraction when decisions never change sign."""
+        parameters = ComparatorOffsetParameters(
+            span=Quantity(value=3.0, unit="V"), steps=4
+        )
+        _bound(parameters)
+        fixture = Fixture(_clocked(dac=False))
+        measurement = ComparatorOffset()
+        width = _T / 2 - _EDGE
+        # Sample each of 4 cycles at its rising edge and evaluation end.
+        t = np.array(
+            [
+                0.0,
+                0.5 * _T,
+                0.5 * _T + width,
+                1.5 * _T,
+                1.5 * _T + width,
+                2.5 * _T,
+                2.5 * _T + width,
+                3.5 * _T,
+                3.5 * _T + width,
+                4.0 * _T,
+            ]
+        )
+        inp_v = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0])
+
+        def run_case(finals: tuple[float, float, float, float]) -> tuple[float, str]:
+            outp = np.array(
+                [
+                    0.0,
+                    0.0,
+                    finals[0],
+                    0.0,
+                    finals[1],
+                    0.0,
+                    finals[2],
+                    0.0,
+                    finals[3],
+                    finals[3],
+                ]
+            )
+            vectors = {
+                "time": t,
+                "v(outp)": outp,
+                "v(outn)": np.zeros_like(t),
+                "v(inp)": inp_v,
+                "v(inn)": np.zeros_like(t),
+            }
+            res = Results(
+                sessions=(
+                    (
+                        Result(
+                            Tran(_T / 400, 4.0 * _T),
+                            rawfile.Plot("transient", vectors, list(vectors)),
+                        ),
+                    ),
+                )
+            )
+            extracted = measurement.extract(parameters, fixture, res)
+            figure = measurement.show(parameters, fixture, res, extracted)
+            figure_lib.check(figure, extracted, "comparator_offset")
+            offset_v = value_in(extracted.offset, "V")
+            (panel,) = figure.panels
+            x_refs = [r for r in panel.references if r.axis == Side.X]
+            self.assertEqual(len(x_refs), 1)
+            self.assertEqual(x_refs[0].label, "")
+            self.assertAlmostEqual(x_refs[0].value, offset_v, delta=1e-15)
+            return offset_v, figure.caption
+
+        # Non-monotonic [-, +, -, +]: first transition at [0, 1] -> 0.5 V.
+        offset_v, caption = run_case((-_V, _V, -_V, _V))
+        self.assertAlmostEqual(offset_v, 0.5, delta=1e-15)
+        self.assertIn("first change", caption)
+        self.assertNotIn("last cycle that decides negative", caption)
+        self.assertNotIn("This call's bracket", caption)
+
+        # Undecided cycle inside bracket [-, 0, +, +] -> 1.0 V.
+        offset_v, caption = run_case((-_V, 0.1, _V, _V))
+        self.assertAlmostEqual(offset_v, 1.0, delta=1e-15)
+        self.assertIn("This call's bracket passes over an undecided cycle.", caption)
+
+        # Two undecided cycles inside bracket [-, 0, 0, +] -> 1.5 V (plural).
+        offset_v, caption = run_case((-_V, 0.1, -0.1, _V))
+        self.assertAlmostEqual(offset_v, 1.5, delta=1e-15)
+        self.assertIn("This call's bracket passes over undecided cycles.", caption)
+
+        # Missing (NaN) output as negative end [nan, +, +, +] -> 0.5 V.
+        offset_v, caption = run_case((float("nan"), _V, _V, _V))
+        self.assertAlmostEqual(offset_v, 0.5, delta=1e-15)
+        self.assertIn("This call's bracket starts at a missing (NaN) output.", caption)
+
+        # Both NaN negative end and undecided cycle inside bracket [nan, 0, +, +].
+        offset_v, caption = run_case((float("nan"), 0.1, _V, _V))
+        self.assertAlmostEqual(offset_v, 1.0, delta=1e-15)
+        self.assertIn(
+            "This call's bracket starts at a missing (NaN) output and passes "
+            "over an undecided cycle.",
+            caption,
+        )
+
+        # Missing / undecided outputs outside the bracket [nan, -, +, 0] -> 1.5 V.
+        offset_v, caption = run_case((float("nan"), -_V, _V, 0.1))
+        self.assertAlmostEqual(offset_v, 1.5, delta=1e-15)
+        self.assertNotIn("This call's bracket", caption)
+
+        # Never changes sign -> extraction raises (show is never called by the view).
+        with self.assertRaisesRegex(ValueError, "never change from -1 to \\+1"):
+            run_case((_V, _V, _V, _V))
 
     def test_the_offset_from_the_regeneration_s_start(self) -> None:
         """0 within a tenth of a microvolt for the symmetric latch, and the

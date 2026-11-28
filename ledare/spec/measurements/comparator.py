@@ -266,6 +266,13 @@ class _Decided:
     end: float
 
 
+def decision_of(final: float, supply: float) -> int:
+    """1 or -1 where `final`, the signed outputs' difference at an
+    evaluation's end, is at least half `supply` in magnitude, and 0
+    otherwise."""
+    return 0 if abs(final) < supply / 2 else (1 if final > 0 else -1)
+
+
 def _decided(
     t: np.ndarray,
     outputs: np.ndarray,
@@ -283,7 +290,7 @@ def _decided(
     end = start + timing.width
     window = (t >= start) & (t <= end)
     final = analysis.value_at(t, outputs, end)
-    decision = 0 if abs(final) < supply / 2 else (1 if final > 0 else -1)
+    decision = decision_of(final, supply)
     edge_middle = start + timing.edge / 2
     try:
         crossed = analysis.crossing(t[window], separation[window], supply / 2, "rising")
@@ -291,6 +298,35 @@ def _decided(
     except ValueError:
         decision_time = float("inf")
     return _Decided(decision, decision_time, window, end)
+
+
+@dataclass(frozen=True)
+class Scan:
+    """The per-cycle readings of a scan: each cycle's inputs' difference at
+    the clock's rising edge, its signed outputs' difference at the
+    evaluation's end, and its decision (`decision_of`)."""
+
+    at_edges: list[float]
+    finals: list[float]
+    decided: list[int]
+
+
+def scan(result: Result, fixture: Fixture, reading: Reading, count: int) -> Scan:
+    """Reads `count` cycles of a scan: each cycle's inputs' difference at
+    the clock's rising edge, its signed outputs' difference at the
+    evaluation's end, and its decision."""
+    rising = reading.timing.rising(count)
+    _covering(result, rising[-1] + reading.timing.width)
+    outputs = _difference(
+        result, fixture, reading.positive_output, reading.negative_output
+    )
+    finals = [
+        analysis.value_at(result.x, outputs, start + reading.timing.width)
+        for start in rising
+    ]
+    decided = [decision_of(final, reading.supply) for final in finals]
+    at_edges = inputs_at_edges(result, fixture, reading, rising)
+    return Scan(at_edges=at_edges, finals=finals, decided=decided)
 
 
 def decisions(
@@ -320,7 +356,24 @@ def inputs_at_edges(
     return [analysis.value_at(result.x, inputs, start) for start in starts]
 
 
-def cycles(
+@dataclass(frozen=True)
+class CyclesData:
+    """The waveforms and per-cycle readings that `read_cycles` reads from a
+    transient, shared by `ComparatorCycles.extract` and `.show`."""
+
+    time: np.ndarray
+    outp: np.ndarray
+    outn: np.ndarray
+    separation: np.ndarray
+    inputs: np.ndarray
+    drawn: np.ndarray
+    precharged: tuple[tuple[str, np.ndarray], ...]
+    rising: list[float]
+    committed: list[float]
+    cycles: list[Cycle]
+
+
+def read_cycles(
     result: Result,
     fixture: Fixture,
     reading: Reading,
@@ -330,16 +383,9 @@ def cycles(
     clocks: Sequence[Source],
     precharged: Sequence[Probe],
     commit_fraction: float,
-) -> list[Cycle]:
-    """The cycles at `differences` of one transient, `result`: each one's
-    decision and its time; the inputs' difference at the clock's rising
-    edge, and how far it moves until the latch commits, its outputs
-    `commit_fraction` of the supply apart, or the evaluation ends; the
-    outputs' and the precharged nets' levels at the reset's end; where the
-    next cycle's difference is the same, how far its input at the edge is
-    from this one's; and the energy that the cycle draws from `supply` and
-    `clocks`, each clock's while it drives a current into the circuit, at
-    the supply's voltage."""
+) -> CyclesData:
+    """Reads the waveforms and per-cycle figures of `differences` from one
+    transient (`cycles`)."""
     t = result.x
     timing = reading.timing
     period = timing.period
@@ -360,6 +406,7 @@ def cycles(
         for clock in clocks
     )
     found: list[Cycle] = []
+    commits: list[float] = []
     for k, (difference, start) in enumerate(zip(differences, rising)):
         outcome = _decided(t, outp - outn, separation, start, timing, supplied)
         window, end = outcome.window, outcome.end
@@ -369,6 +416,7 @@ def cycles(
             )
         except ValueError:
             committed = end
+        commits.append(committed)
         before = (t >= start) & (t <= committed)
         kickback = max(
             float(np.max(np.abs(inputs[before] - at_edges[k]), initial=0.0)),
@@ -403,7 +451,52 @@ def cycles(
                 decided=outcome.decision == (1 if difference > 0 else -1),
             )
         )
-    return found
+    return CyclesData(
+        time=t,
+        outp=outp,
+        outn=outn,
+        separation=separation,
+        inputs=inputs,
+        drawn=drawn,
+        precharged=tuple(
+            (node.name, level) for node, level in zip(nodes, levels, strict=True)
+        ),
+        rising=rising,
+        committed=commits,
+        cycles=found,
+    )
+
+
+def cycles(
+    result: Result,
+    fixture: Fixture,
+    reading: Reading,
+    differences: Sequence[float],
+    *,
+    supply: Source,
+    clocks: Sequence[Source],
+    precharged: Sequence[Probe],
+    commit_fraction: float,
+) -> list[Cycle]:
+    """The cycles at `differences` of one transient, `result`: each one's
+    decision and its time; the inputs' difference at the clock's rising
+    edge, and how far it moves until the latch commits, its outputs
+    `commit_fraction` of the supply apart, or the evaluation ends; the
+    outputs' and the precharged nets' levels at the reset's end; where the
+    next cycle's difference is the same, how far its input at the edge is
+    from this one's; and the energy that the cycle draws from `supply` and
+    `clocks`, each clock's while it drives a current into the circuit, at
+    the supply's voltage."""
+    return read_cycles(
+        result,
+        fixture,
+        reading,
+        differences,
+        supply=supply,
+        clocks=clocks,
+        precharged=precharged,
+        commit_fraction=commit_fraction,
+    ).cycles
 
 
 def regeneration(
@@ -437,20 +530,26 @@ def regeneration(
     return offset, at_edges[1]
 
 
-def offset(decided: Sequence[int], at_edges: Sequence[float], span: float) -> float:
-    """The middle between the inputs at the edge of the last cycle that
-    decides negative and the first after it that decides positive, of a
-    scan whose cycles decide `decided`; undecided cycles, metastable near
-    the threshold, are passed over. Raises ValueError where none does."""
+def offset_bracket(decided: Sequence[int], span: float) -> tuple[int, int]:
+    """The indices `(negative, positive)` of the first transition from a
+    negative decision to a positive one in `decided`, passing over any
+    undecided cycles between them. Raises ValueError where none occurs."""
     last_negative: int | None = None
     for k, decision in enumerate(decided):
         if decision < 0:
             last_negative = k
         elif decision > 0 and last_negative is not None:
-            return (at_edges[last_negative] + at_edges[k]) / 2
+            return last_negative, k
     raise ValueError(
         f"the decisions never change from -1 to +1 within +-{span} V: {list(decided)}"
     )
+
+
+def offset(decided: Sequence[int], at_edges: Sequence[float], span: float) -> float:
+    """The midpoint between the edge input differences of the scan's first
+    negative-to-positive transition (`offset_bracket`)."""
+    negative, positive = offset_bracket(decided, span)
+    return (at_edges[negative] + at_edges[positive]) / 2
 
 
 def check_reading(fixture: Fixture, roles: Sequence[Net | Source]) -> None:
