@@ -36,12 +36,24 @@ py_library(
     ],
 )
 
+# Flattening a stick diagram's subcells into their placer's cell
+# (subcells.py), apart from layout.py so that sign-off fixtures and tests
+# that flatten subcells don't carry Python's Layout.
+py_library(
+    name = "subcells",
+    srcs = ["subcells.py"],
+    deps = [
+        ":cells",
+        ":core_extension",
+        "//ledare/circuit:circuit_py_pb2",
+    ],
+)
+
 py_library(
     name = "layout",
     srcs = [
         "layout.py",
         "placed_gates.py",
-        "subcells.py",
     ],
     deps = [
         ":abutment",
@@ -57,6 +69,7 @@ py_library(
         ":pinning",
         ":relaxed_rules",
         ":statements",
+        ":subcells",
         ":techniques",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
@@ -267,6 +280,38 @@ py_library(
     ],
 )
 
+# Shared test-only runner that places stick rows and draws scripts through
+# Ledare's Rust binaries (`stick_declarations`, `place_rows`, `script_layout`,
+# `draw`), without Python's `Layout` or `case_drawing`/`script_rows`. Visible
+# to `ledare/signoff` (via `//ledare:users`); callers supply the fixture label
+# and parameter descriptor set.
+py_library(
+    name = "placed_rows_testing",
+    testonly = True,
+    srcs = ["placed_rows_testing.py"],
+    data = [
+        "//ledare/layout/draw",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":errors",
+        "//ledare:parameters_py_pb2",
+        "//ledare:schematic_circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout/draw:draw_placed_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # Blocks and rows of the tests' own, which the layout's tests read and the
 # routing pictures' cases route: a switch and its dummy switch
 # (switch_case.py), and a MIM capacitor over a resistor (capacitor_case.py).
@@ -415,6 +460,7 @@ py_test(
     srcs = ["statements_test.py"],
     deps = [
         ":cells",
+        ":errors",
         ":statements",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -1895,26 +1941,21 @@ py_test(
     name = "places_test",
     size = "small",
     srcs = ["places_test.py"],
-    args = stick_args([
+    data = [
         "testdata/places_plain.stk",
         "testdata/places_quad.stk",
-    ]),
-    data = stick_data([
-        "testdata/places_plain.stk",
-        "testdata/places_quad.stk",
-    ]),
+        "//ledare/layout/stick/cases:cases_descriptors",
+    ],
     deps = [
         ":cells",
         ":fingers",
-        ":layout",
+        ":placed_rows_testing",
         ":places",
         "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:cases_py_pb2",
-        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2380,20 +2421,22 @@ py_test(
             "$(rlocationpath //tools/netgen)",
         ],
         data = [
+            "//ledare/layout/stick/cases:cases_descriptors",
             "//tools/magic",
             "//tools/netgen",
         ],
         main = "turned_passives_test.py",
         deps = [
+            ":cells",
             ":dummies",
+            ":errors",
             ":extraction_check",
             ":gds",
-            ":layout",
+            ":placed_rows_testing",
             ":turned",
             "//ledare:units",
             "//ledare/circuit:external_spice",
-            "//ledare/layout/devices",
-            "//ledare/layout/stick/cases:script_rows",
+            "//ledare/layout/rows:placed_py_pb2",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/schematic",
@@ -2480,18 +2523,19 @@ py_test(
             pdk,
             "$(rlocationpath //tools/magic)",
         ],
-        data = ["//tools/magic"],
+        data = [
+            "//ledare/layout/stick/cases:cases_descriptors",
+            "//tools/magic",
+        ],
         main = "extraction_devices_test.py",
         deps = [
             ":cells",
             ":extraction_check",
             ":gds",
-            ":layout",
             ":names",
+            ":placed_rows_testing",
             "//ledare/circuit",
             "//ledare/layout/devices",
-            "//ledare/layout/stick/cases:case_drawing",
-            "//ledare/layout/stick/cases:script_rows",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/schematic",

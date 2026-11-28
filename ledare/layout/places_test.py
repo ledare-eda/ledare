@@ -9,24 +9,22 @@ and check_test does on extractions of its own.
 
 The pair's rows are placed natively and not routed: places reads the
 fingers' channels, which routing doesn't change. They are stick diagrams of
-rows alone (testdata/places_*.stk), placed as the drawing step places them
-(`case_drawing.rows`)."""
+rows alone (testdata/places_*.stk), placed through Stick's and the drawing
+program's Rust binaries (`placed_rows_testing.stick_placed`)."""
 
 from __future__ import annotations
 
-import sys
 import unittest
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import Spice
-from ledare.layout import places
+from ledare.layout import placed_rows_testing, places
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.fingers import fingers
-from ledare.layout.layout import Layout
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -115,19 +113,27 @@ def _pair(pdk: Pdk) -> Block:
     return pair(NoParameters(), pdk)
 
 
+_TESTDATA = Path(__file__).parent / "testdata"
+_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+
+
 def _drawn(
     block: Block, pdk: Pdk, rows: str, parameters: CaseParameters | None = None
 ) -> Cell:
     """The cell of `block` with the rows of the diagram `rows` placed
     natively, at `parameters`, unrouted, and the dummies that they drew
-    reported in it, named as `Layout.finish` names them; frozen, as a
-    finished cell is."""
-    layout = Layout(block, pdk)
-    case_drawing.rows(layout, rows, parameters)
-    for k, mosfet in enumerate(layout.dummies, start=1):
-        layout.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
-    layout.cell.freeze()
-    return layout.cell
+    reported in it, named as `finish` names them; frozen, as a finished cell
+    is."""
+    placed = placed_rows_testing.stick_placed(
+        block,
+        pdk,
+        label=f"//ledare/layout:{rows.removesuffix('.stk')}",
+        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+        path=_TESTDATA / rows,
+        name=rows,
+        parameters=parameters if parameters is not None else CaseParameters(),
+    )
+    return placed_rows_testing.cell_of_placed(block, placed)
 
 
 def _centroids(found: Sequence[Place]) -> dict[str, tuple[float, float]]:
@@ -588,5 +594,4 @@ class AttachTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    unittest.main(argv=[sys.argv[0], *rest])
+    unittest.main()

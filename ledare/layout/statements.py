@@ -46,7 +46,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from typing import cast
+from typing import TypeVar, cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
@@ -880,3 +880,321 @@ def unshielded_columns(
     LayoutError where another net's column between a shielded column and
     its shield is of a net or on a layer whose name holds a space."""
     return _core.unshielded_columns(tech._core, shapes, pins, statements, LayoutError)
+
+
+_S = TypeVar(
+    "_S",
+    TwoCuts,
+    CutChoices,
+    NoMatchedEnclosures,
+    AllowUnrelatedConductors,
+    Ordered,
+    Sided,
+    Shielded,
+    Cleared,
+    Alike,
+    Spaced,
+    Widened,
+    SameMetal,
+    SingleCuts,
+    LeastWidths,
+    NoEndPads,
+    NoNotchFill,
+    LeastEndCaps,
+    LeastEnclosures,
+    LeastSpaces,
+)
+
+
+def _written(statement: _S) -> _S:
+    wrong = stated_problem(statement)
+    if wrong:
+        raise LayoutError(wrong)
+    return statement
+
+
+def shield(net: str, *, by: str) -> Shielded:
+    """A statement for `Layout.state`: `net`'s columns flanked by `by`'s, a
+    supply's or ground's, which land on its tap rails or are its pin (see
+    `unshielded_columns`). A LayoutError if it names no net, or `net` shields
+    itself."""
+    return _written(Shielded(net, by))
+
+
+def clear(*rows: str) -> Cleared:
+    """A statement for `Layout.state`: native `rows`, next to each other,
+    over which no metal of a net but theirs crosses (see
+    `techniques.uncleared_rows`). A LayoutError if it names no rows, or a
+    row twice."""
+    return _written(Cleared(tuple(rows)))
+
+
+def alike(*gaps: tuple[str, str], why: str) -> Alike:
+    """A statement for `Layout.state`: the gaps between native rows
+    `gaps` held equal, each named by the row above it and the row below
+    it, two adjacent rows of one frame, for `why`, as the drawing step
+    states it of the gaps that a stick diagram's symmetry statements keep
+    each other's images. A LayoutError if it names fewer than two gaps, or
+    one twice, or gives no reason."""
+    return _written(Alike(tuple(gaps), why))
+
+
+def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Spaced:
+    """A statement for `Layout.state`: the metal of nets `a` (a net, or
+    nets) kept from that of nets `b`, on each metal from "m2" up, at least
+    `times` that layer's least spacing apart, edge to edge (see
+    `techniques.unspaced_nets`). A LayoutError if a side names no net, a net
+    is on both sides, or `times` isn't a whole number of at least 2."""
+    return _written(spaced(a, b, times))
+
+
+def width(
+    nets: str | Sequence[str], nm: int, *, layers: str | Iterable[str] | None = None
+) -> Widened:
+    """A statement for `Layout.state`: the routed wires of nets `nets` (a
+    net, or nets), on each metal from "m2" up, or on the metals `layers`
+    names (a metal, or a collection of metals, each from "m2" up), `nm`
+    wide (see `techniques.narrow_wires`), which the routing lowering draws
+    them; their wires on other metals keep their least. A LayoutError if it
+    names no net, `nm` isn't a whole number of nm, or `layers` names no
+    layer (an empty collection, which reads as the default, is refused) or
+    something that isn't a layer's name; the layout and the lowering refuse
+    a layer that isn't a metal from "m2" up."""
+    on, wrong = given_layers(layers)
+    if wrong:
+        raise LayoutError(f"{widened(nets, nm)}: {wrong}")
+    return _written(widened(nets, nm, on))
+
+
+def same_metal(*members: str, coverage: str) -> SameMetal:
+    """A statement for `Layout.state`: the same metal over the gates of
+    devices `members`, a matched group of the schematic's that asks for the
+    same metal, or of a block that it places, named by its members' paths
+    from the layout's cell ("X1/M1", "X1/X3/M1"), never both, held by
+    `coverage`, over the whole finished group, a placed block's own metal
+    among it: "none", no metal of any net over any member's gate, on any
+    conductor that the matching test reads (see `techniques.covered_gates`),
+    which the routing lowering keeps its metal off; "equal", the same share
+    of each member's gate area under each of them, which it places the
+    columns and tracks that cross the gates for. A subcell's own drawing
+    (`Layout.part`) may name part of such a group, the members that it draws,
+    at "none", where the block's own layout states the whole group at "none"
+    too, which the block's `finish` checks (`Cell.partial_same_metal`).
+    A LayoutError if it names no device, one twice, or a coverage that is
+    neither."""
+    return _written(SameMetal(tuple(members), coverage))
+
+
+def single_cuts(
+    nets: str | Sequence[str], *, at: str | Sequence[str] = (), why: str
+) -> SingleCuts:
+    """A statement for `Layout.state`: nets `nets` (a net, or nets) whose
+    connections keep one cut where the layout would draw two, for `why`, a
+    reason, which the sign-off table names: the routing lowering and the
+    rows' gate heads don't make room for a second cut on them, and the
+    redundant cuts' check takes their single cuts as the block's stated
+    answer (decisions/verification.md, "The redundant cuts hold every
+    connection to two cuts ..."). With `at` (a via, or vias), only the
+    routing's vias that it names keep one cut, by the names of the routing
+    objects, a diagram's as docs/stick_format.md, "Names", gives them: the
+    lowering makes room for a second cut at every other via of the nets, the
+    rows' heads on them hold two, and the check accepts the single cuts of
+    the named vias alone. A LayoutError if it names no net, gives no reason,
+    or names a via twice."""
+    return _written(single_cut_nets(nets, why, at))
+
+
+def two_cuts(at: str | Sequence[str], *, along: str) -> TwoCuts:
+    """A statement for `Layout.state`, before the routing is lowered: vias
+    of the routing `at` (a via, or vias), by the names of the routing
+    objects, whose cuts stand two side by side along `along`, "x" or "y",
+    at each of their cuts that a connection would have alone: the exact
+    value of the open choice that the lowering's solve otherwise makes
+    (proposals/done/lowering.md, "Open choices"), for a block whose solve is
+    too large or that pins what it chose: each room that a lowering took,
+    which it reports with its vias and its way (`Layout.lowered_choices`,
+    `RoomTaken`), as routing/pins.py's `pinning` states it. Mirror images,
+    and a crossing's coupled vias, are named together along one axis;
+    `single_cuts` states one cut, with its reason. A LayoutError if it
+    names no via, a via twice, or another axis."""
+    return _written(two_cut_vias(at, along))
+
+
+def cut_choices(mode: str) -> CutChoices:
+    """A statement for `Layout.state`, before the routing is lowered: the
+    mode in which the lowering's solve chooses the vias' cuts, "auto", one
+    cut or two along either axis, its default, or "heuristic", one cut or
+    two along the wires' axis, a smaller solve that may keep more single
+    cuts. A LayoutError for another mode."""
+    return _written(CutChoices(mode))
+
+
+def no_matched_enclosures(
+    devices: str | Sequence[str] = (), *, why: str
+) -> NoMatchedEnclosures:
+    """A statement for `Layout.state`, before anything is drawn: matched
+    devices `devices` (a device, or devices; every matched device of the
+    block where it names none) whose cuts keep their layers' own least
+    enclosures, where the PDK asks for more around a matched device's, for
+    `why`, a reason, which the sign-off table names: the block declines the
+    matched cuts' guideline there, as its spec or its picture forbids what
+    the figure costs. The rows and the resistors draw those devices' cuts
+    as any other device's, and the matched cuts' check takes their
+    shortfalls as the block's stated answer (decisions/verification.md,
+    "The matched cuts hold each matched device's contacts ..."). A
+    LayoutError if it gives no reason."""
+    return _written(no_matched_enclosure_devices(devices, why))
+
+
+def order(
+    first: str, second: str, relation: str, *, layers: str | Sequence[str] = ()
+) -> Ordered:
+    """A statement for `Layout.state`, before the routing is lowered: two
+    objects of the routing, by name (a diagram's as docs/stick_format.md,
+    "Names", gives them, or a native row's object), `first` "left of",
+    "right of", "below" or "above" `second`, on `layers` (a layer, or
+    layers; every layer by default): the exact value of an order that a
+    layout leaves open between them, which the lowering's solve otherwise
+    takes, and reports as it took it, open or not and stated or not
+    (`Layout.lowered_choices`, `OrderTaken`), so that a layout can pin what
+    it took (routing/pins.py's `pinning`); a lowering of a graph that has
+    both objects states it among the graph's orders. A via's larger pad's
+    side of a shape is `side`'s. A LayoutError for another relation, or one
+    object named twice."""
+    on = (layers,) if isinstance(layers, str) else tuple(layers)
+    return _written(Ordered(first, second, relation, on))
+
+
+def side(
+    via: str, other: str, relation: str, *, layer: str, shape: int | None = None
+) -> Sided:
+    """A statement for `Layout.state`, before the routing that draws `via`
+    is lowered: the pads of via `via` on `layer` "left of", "right of",
+    "below" or "above" the shapes of `other`, a node or a segment of the
+    routing (a straight run of several segments by its first), a native
+    row's object, for the shapes drawn before the routing that it holds, or
+    "existing geometry", for those that no object holds, each pad apart from
+    each of them on `layer`, and on each layer that the rules keep a space
+    from it, by the space that the lowering's choice of that side keeps, but
+    where an object, or "existing geometry", holds several shapes there,
+    from the one at place `shape` among them alone, from 0, row by row, by
+    the native rows that draw them in the layout's order and then those
+    that no row draws, and within each by their rectangles' left, bottom
+    and right edges, then their layers, then the request's order, which no
+    offsets of the rows change (decisions/routing.md says why): the
+    exact value of a choice of the lowering's solve, the side of a via's
+    larger pad of a shape that its room brings it near, which the drawing
+    reports where the solve chose it (`Layout.lowered_choices`, `SideTaken`),
+    so that a layout can pin what it took (routing/pins.py's `pinning`;
+    decisions/routing.md, "A pad's side is stated by `side`, ..."). The
+    lowering of the graph that holds `via` holds it in its decide and draw
+    passes and its builds of a room, in place of that choice, whether or not
+    the room brings the pad near; it refuses an item that neither the graph
+    nor the native rows hold, a via with no pad, or an item with no shape,
+    on `layer`, a `shape` of a node or a segment, and, of an object's or
+    "existing geometry"'s shapes, none named where it holds several or a
+    place past them. A LayoutError for another relation, a via named as its
+    own item, a `shape` that isn't a whole number from 0, or a side of the
+    same via, layer, item and shape stated already otherwise."""
+    return _written(Sided(via, other, relation, layer, shape))
+
+
+def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConductors:
+    """A statement for `Layout.state`, before the routing is lowered: the
+    matched group of devices `members`, all its members, that asks for no
+    unrelated conductors (GF180MCU's MP.10), the schematic's own or a placed
+    block's, named by its members' paths from the layout's cell ("X1/M1"),
+    over whose gates the layout allows its own routing's other nets'
+    conductors, for `why`, a reason, which the sign-off table names on the
+    matching line: the routing lowering doesn't keep other nets' routing off
+    their gates, as it keeps it off the gates of every other such group,
+    within MP.10's 1 % of each member's gate area (decisions/routing.md,
+    "The lowering keeps other nets' routing off the gates of a matched group
+    that asks for no unrelated conductors ..."). Nothing else changes: the
+    matching test measures the group, and the target's known violations
+    record a shortfall. A LayoutError if it gives no reason, names fewer
+    than two devices or one twice, or names devices that aren't one matched
+    group that asks for no unrelated conductors, of the schematic's or of a
+    block that it places, which `Layout.state` refuses."""
+    return _written(allowed_unrelated(members, why))
+
+
+def least_widths(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastWidths:
+    """State why these nets or layers retain their least metal widths.
+
+    An empty scope means every net or every metal layer. The statement
+    governs G13 drawing and is reported in the Guidelines sign-off.
+    """
+    on, metals = relaxation_scope(nets, layers)
+    return _written(LeastWidths(on, metals, why))
+
+
+def no_end_pads(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+    at: str | Sequence[str] = (),
+) -> NoEndPads:
+    """State why these nets or layers omit G13 route end pads, and the
+    room that the routing lowering keeps for them; with `at`, only the
+    cuts of the routing's vias that it names, by name, as `single_cuts`
+    names them (decisions/routing.md, "The lowering keeps the room of the
+    end pad ...")."""
+    on, metals = relaxation_scope(nets, layers)
+    return _written(NoEndPads(on, metals, why, no_end_pad_vias(at)))
+
+
+def no_notch_fill(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> NoNotchFill:
+    """State why these nets or layers take no G13 same-net notch fill, so
+    that an end pad that would leave a notch beside more of its net goes
+    without (decisions/layout_library.md, "G13 fills with a net's metal
+    the notch ...")."""
+    on, metals = relaxation_scope(nets, layers)
+    return _written(NoNotchFill(on, metals, why))
+
+
+def least_end_caps(nets: str | Sequence[str] = (), *, why: str) -> LeastEndCaps:
+    """State why these gate nets' fingers keep their end caps at the least
+    past the diffusion, which G13 otherwise lengthens where room allows
+    (decisions/layout_library.md, "G13 lengthens a gate's end cap ...")."""
+    on, _ = relaxation_scope(nets, ())
+    return _written(LeastEndCaps(on, (), why))
+
+
+def least_enclosures(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastEnclosures:
+    """State why these nets' or layers' cuts keep their metal's least
+    enclosure, which G13 otherwise relaxes where room allows
+    (decisions/layout_library.md, "G13 lengthens a gate's end cap ...")."""
+    on, metals = relaxation_scope(nets, layers)
+    return _written(LeastEnclosures(on, metals, why))
+
+
+def least_spaces(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastSpaces:
+    """State why the pairs of different nets that these nets are in, on
+    these layers, may stand at the PDK's least space, where the layout
+    otherwise draws two nets' metal at its relaxed space
+    (decisions/layout_library.md, "The layout draws two nets' metal at
+    Ledare's relaxed space ...")."""
+    on, metals = relaxation_scope(nets, layers)
+    return _written(LeastSpaces(on, metals, why))

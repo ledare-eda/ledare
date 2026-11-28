@@ -22,11 +22,9 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import devices
-from ledare.layout import extraction_check, gds, names
+from ledare.layout import extraction_check, gds, names, placed_rows_testing
 from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
-from ledare.layout.layout import Layout
-from ledare.layout.stick.cases import case_drawing, script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
@@ -102,19 +100,22 @@ def _devices(spice: str, unit_m: float, mosfets: frozenset[str]) -> Counter[_Key
     return found
 
 
+_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+
+
 def _passive(block: Block, pdk: pdk_lib.Pdk, script: str) -> Cell:
-    """`block`'s passive row, placed from the procedural layout `script` of
-    the row alone, as the drawing step's script mode places it
-    (`script_rows.rows`), finished, with a pin of each port on a terminal
-    of the row, its tap's rail among them."""
-    layout = Layout(block, pdk)
-    native = script_rows.rows(layout, "passive.stk.star", text=script)
-    (row,) = native.rows
-    for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
-        shape = contact.shape
-        if shape.net not in {pin.net for pin in layout.cell.pins}:
-            layout.cell.pin(shape.net, shape.layer, shape.rect)
-    return layout.finish()
+    """`block`'s passive row, exporting its terminals (and tap rail, where
+    it has one) directly in `script`, drawn and finished through
+    `script_layout` and `draw`."""
+    cell, _ = placed_rows_testing.draw_script(
+        block,
+        pdk,
+        script,
+        label="//ledare/layout:passive",
+        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+        name="passive.stk.star",
+    )
+    return cell
 
 
 class ExtractionDevicesTest(unittest.TestCase):
@@ -150,11 +151,19 @@ class ExtractionDevicesTest(unittest.TestCase):
                 )
 
                 def mosfet(block: Block = block, bulk: str = bulk) -> Cell:
-                    layout = Layout(block, self.pdk)
-                    rows = case_drawing.picture(f"M1\ntap {bulk}", sd="down")
-                    case_drawing.rows(layout, "mosfet.stk", text=rows)
-                    layout.cell.freeze()
-                    return layout.cell
+                    rows = placed_rows_testing.frame_of(
+                        'm1 := row("M1", sd = "down")',
+                        f'tap_row := rail("{bulk}")',
+                    )
+                    placed = placed_rows_testing.stick_placed(
+                        block,
+                        self.pdk,
+                        label="//ledare/layout:mosfet",
+                        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+                        text=rows,
+                        name="mosfet.stk",
+                    )
+                    return placed_rows_testing.cell_of_placed(block, placed)
 
                 yield f"{c.name}_{'n' if nmos else 'p'}", mosfet
         for c in self.pdk.descriptor.resistor_classes:
@@ -167,7 +176,11 @@ class ExtractionDevicesTest(unittest.TestCase):
                 def drawn(block: Block = block, turned: bool = turned) -> Cell:
                     turn = ', turned = {"R1": 90}' if turned else ""
                     script = (
-                        f'def layout():\n    place_rows([resistors("r", "R1"{turn})])\n'
+                        "def layout():\n"
+                        f'    place_rows([resistors("r", "R1"{turn})])\n'
+                        '    export("a", contacts("r", "a")[0])\n'
+                        '    export("b", contacts("r", "b")[0])\n'
+                        '    export("vss", terminal("r_rail", source = "r.rail"))\n'
                     )
                     return _passive(block, self.pdk, script)
 
@@ -184,6 +197,8 @@ class ExtractionDevicesTest(unittest.TestCase):
                 script = (
                     "def layout():\n"
                     '    place_rows([capacitors("c", "C1", contacts = "right")])\n'
+                    '    export("a", contacts("c", "a")[0])\n'
+                    '    export("b", contacts("c", "b")[0])\n'
                 )
                 return _passive(block, self.pdk, script)
 

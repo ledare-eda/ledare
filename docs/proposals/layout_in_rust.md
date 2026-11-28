@@ -2202,6 +2202,26 @@ Each MR's hand-in bar, for its review's findings:
       fixture to export `a`, `b` and `vss` directly in its script and draw
       through `//ledare/layout/procedural:script_layout` and
       `//ledare/layout/draw` (including `finish`).
+    - **Done in `ledare/layout` root (second cut):** rehomed all 19 statement
+      constructors (`shield`, `clear`, `alike`, `spacing`, `width`,
+      `same_metal`, `single_cuts`, `two_cuts`, `cut_choices`,
+      `no_matched_enclosures`, `order`, `side`, `allow_unrelated_conductors`,
+      `least_widths`, `no_end_pads`, `no_notch_fill`, `least_end_caps`,
+      `least_enclosures`, `least_spaces`) from `layout.py` into `statements.py`
+      (keeping re-exports in `layout.py` until deletion, with `statements_test`
+      covering all 19 with whole refusal diagnostics and restoring the cyclic
+      `width` constructor check on `statements.width`); split `:subcells`
+      (`subcells.py`) out of `:layout` (keeping `:subcells` in `:layout`'s
+      `deps`) so sign-off targets that flatten subcells carry no Python
+      `Layout`; added shared test-only `:placed_rows_testing`
+      (`placed_rows_testing.py`, visible to `ledare/signoff`, with
+      caller-supplied fixture label and parameter descriptors, running
+      `stick_declarations`, `place_rows`, `script_layout`, and `draw`); and
+      moved `places_test`, `extraction_devices_test_{gf180mcuD,sky130A}`, and
+      `turned_passives_test_{gf180mcuD,sky130A}` completely off Python `Layout`,
+      `case_drawing`, and `script_rows` (zero transitive path to
+      `//ledare/layout:layout`), drawing every finished passive fixture through
+      `script_layout` + `draw`.
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.
