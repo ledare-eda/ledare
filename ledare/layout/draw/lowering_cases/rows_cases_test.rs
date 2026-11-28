@@ -14,6 +14,8 @@ mod own_orders;
 mod paths;
 #[path = "pins_alone_tests.rs"]
 mod pins_alone;
+#[path = "plate_reach_words_tests.rs"]
+mod plate_reach_words;
 #[path = "rail_continues_tests.rs"]
 mod rail_continues;
 #[path = "requests_tests.rs"]

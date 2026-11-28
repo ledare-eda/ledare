@@ -20,6 +20,7 @@ pub mod end_rooms;
 pub mod gate;
 pub mod hand_written;
 pub mod no_rows;
+pub mod plate_reach;
 pub mod segments;
 pub mod sides;
 
@@ -398,6 +399,7 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(no_rows::cases());
     all.extend(segments::cases());
     all.extend(end_rooms::cases());
+    all.extend(plate_reach::cases());
     all.extend(sides::cases());
     all
 }

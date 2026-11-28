@@ -1874,9 +1874,9 @@ Each MR's hand-in bar, for its review's findings:
       its Python gives, so that the tests, the sweep and table.py call it as
       they call the Python; the bindings are temporary, and go in 16i-15, when
       the sweep and the tests read the programs' results. The sign-off table
-      links the crates themselves
+      linked the crates themselves
       ([signoff_table_in_rust.md](done/signoff_table_in_rust.md)), whose last MR
-      deletes table.py, so 16i-15 waits on the sweep and the tests alone. The
+      deleted table.py, so 16i-15 waited on the sweep and the tests alone. The
       electromigration judge's crate and the poly currents reading's each leave
       their marks on a `&mut` report, or give a plain function that does, beside
       what their bindings need, with a test in the crate's package, so that the
@@ -2313,23 +2313,29 @@ Each MR's hand-in bar, for its review's findings:
     (routing/lowering/cases/sides.rs), its stated-back reports recorded in
     pins_cases.txtpb with 17g's; and its `SideStatementTest`'s refusal at
     `finish` of a side whose via no lowering held
-    (draw/lowering_cases/side_statements.rs). 17k, done: matched_gates_test.py's
-    `LoweringTest`, `MatchingTest`, `BranchTest`, `EqualTest`, `KeepOffTest` and
-    `PlacedGatesTest`, and ledare/layout's `matched_pair_case.py`, deleted: the
-    matched pair and its `fixture_pdk`/`drawn_cuts_pdk` variants built on
-    `rows_cases::declared` and `rows_cases::place_on`
-    (draw/lowering_cases/matched_pair.rs), all 17 recorded lowering cases and 3
-    constant/predicate checks ported to draw/lowering_cases/matched_gates.rs and
-    matched_gates_tests.rs (running `matching_check::report` in-process and
-    checking `statements` constants against `matching_measures`, with their own
-    17-id parity gate, `:matched_gates_parity`). These Python tests of the
-    package stay, the Python's own, which nothing in Rust holds but where said:
-    lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
-    requests_test.py (its hooks, its reuse of a first request's encoding, its
-    nesting and its threads), `RecordsTest`, of the records that `request_of`
-    carries, `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes
-    into a request, and `DrawingMessageTest`, of messages.py's reading of a
-    drawing request's message whose alignment and frames' rows name no row;
+    (draw/lowering_cases/side_statements.rs). 17j, done: plate_reach_test.py, a
+    layout of no rows written by hand, its units drawn by the device library's
+    `capacitor_unit` into a cell of their own and its blocks built as
+    `Netlist.build` builds them (routing/lowering/cases/plate_reach.rs), the
+    words of its two refusals the drawing's (plate_reach_words_tests.rs);
+    plate_reach_case.py stays for plate_reach_check_test.py. 17k, done:
+    matched_gates_test.py's `LoweringTest`, `MatchingTest`, `BranchTest`,
+    `EqualTest`, `KeepOffTest` and `PlacedGatesTest`, and ledare/layout's
+    `matched_pair_case.py`, deleted: the matched pair and its
+    `fixture_pdk`/`drawn_cuts_pdk` variants built on `rows_cases::declared` and
+    `rows_cases::place_on` (draw/lowering_cases/matched_pair.rs), all 17
+    recorded lowering cases and 3 constant/predicate checks ported to
+    draw/lowering_cases/matched_gates.rs and matched_gates_tests.rs (running
+    `matching_check::report` in-process and checking `statements` constants
+    against `matching_measures`, with their own 17-id parity gate,
+    `:matched_gates_parity`). These Python tests of the package stay, the
+    Python's own, which nothing in Rust holds but where said: lowered.py's
+    encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
+    hooks, its reuse of a first request's encoding, its nesting and its
+    threads), `RecordsTest`, of the records that `request_of` carries,
+    `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes into a
+    request, and `DrawingMessageTest`, of messages.py's reading of a drawing
+    request's message whose alignment and frames' rows name no row;
     single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
@@ -3856,7 +3862,7 @@ Python for good, as it isn't production code or is Python by decision (Decided
 their shapes directly (Decided 5); and the render, with KLayout's Python module
 (Decided 9). What is distributed as binaries is the rest. The sweep, a tool too,
 is ledare/sweep's, Python for this proposal, and runs the checks' and judges'
-programs. The sign-off table (table.py) moves to Rust by
+programs. The sign-off table (table.py) moved to Rust by
 [signoff_table_in_rust.md](done/signoff_table_in_rust.md) (Decided 18).
 
 Of sign-off's code, what reads the pool stays with ledare/spec and ledare/sim

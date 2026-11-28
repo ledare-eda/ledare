@@ -543,6 +543,13 @@ type CircuitDevices = (
     BTreeMap<String, Diode>,
 );
 
+/// The module's PDK capacitors, by name, as the rows read them
+/// ([`circuit_of`]): for a test that draws a unit of one as a row of
+/// capacitor units draws it.
+pub fn capacitors_of(circuit: &Module) -> BTreeMap<String, Capacitor> {
+    circuit_of(circuit).2
+}
+
 /// The module's MOSFETs, PDK resistors, PDK capacitors and PDK diodes, by
 /// name.
 fn circuit_of(circuit: &Module) -> CircuitDevices {
