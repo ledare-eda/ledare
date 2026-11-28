@@ -1023,7 +1023,6 @@ py_binary(
         "//ledare/layout/stick/frontend:stick_check",
     ],
     deps = [
-        "//ledare/layout/routing:native_access_tests",
         "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/routing/lowering:recording",

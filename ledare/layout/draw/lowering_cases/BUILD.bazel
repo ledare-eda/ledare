@@ -381,3 +381,72 @@ py_binary(
         "@rules_python//python/runfiles",
     ],
 )
+
+# native_access_test.py's `ContactCutsTest` and `CutChoicesTest`, built in
+# Rust (contact_cuts.rs): their requests, in the order that their Python
+# tests made them, of the same inputs, on layouts of no rows of
+# segment_cases.py's bend's block, drawn as the tests drew them and their
+# statements checked by the statements' own check. A test's library of its
+# own beside rows_cases, whose helpers it uses.
+rust_library(
+    name = "contact_cuts_cases",
+    testonly = True,
+    srcs = ["contact_cuts.rs"],
+    crate_root = "contact_cuts.rs",
+    deps = [
+        ":rows_cases",
+        "//ledare:parameters_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/statements:statements_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# Each of their requests run through the lowering's program, as lowered.py's
+# `result_of` ran it, what it drew applied to its layout by the drawing's
+# own application, and held to what the Python tests held of the drawing
+# and the layout, each refusal by its kind and whole words.
+rust_test(
+    name = "contact_cuts_test",
+    size = "small",
+    srcs = ["contact_cuts_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "contact_cuts_tests.rs",
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    deps = [
+        ":contact_cuts_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+    ],
+)
+
+# Their parity gate: each case's requests held byte for byte to those that
+# its Python test made, as the recorder of the lowering's requests recorded
+# them at a base (routing/lowering/cases/gate.rs says how). Manual: it
+# reads a recording that no build makes. Step 17 deletes it with the
+# recorder.
+rust_binary(
+    name = "contact_cuts_parity",
+    testonly = True,
+    srcs = ["contact_cuts_parity.rs"],
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    tags = ["manual"],
+    deps = [
+        ":contact_cuts_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)

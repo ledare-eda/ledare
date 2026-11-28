@@ -3812,7 +3812,7 @@ faces it within the fill's gap, so where the least width is at least the space,
 as on every metal of both PDKs but gf180mcuD's `m5`, it is too narrow to fill.
 No layout that the blocks, their size variants or Ledare's fixtures draw had a
 fill too narrow or such a gap, under the completion's rule or the soundness
-test's perturbation (measured in !491); `native_access_test`'s strap beside a
+test's perturbation (measured in !491); `native_access_cases`' strap beside a
 landing is one. So does it lack where a net's merged metal on a conductor, its
 routed shapes, the fills among them and its metal drawn before the routing,
 meets itself corner to corner, at a corner of a routed shape, nearer than the
@@ -3865,7 +3865,7 @@ to another piece on the layer (on gf180mcuD the mirror bank stands 0.73 µm
 taller and fails its picture's check of symmetric gaps, the folded cascode
 stands 0.635 µm taller and its pictures relabelled or renamed no longer draw,
 and the fill between an access's pad and other native metal of its net that
-`native_access_test` draws is `Unproven`); pieces joined across layers by the
+`native_access_cases` draw is `Unproven`); pieces joined across layers by the
 cuts drawn before the routing (it takes as one what the graph joins on another
 layer only: a via at a capacitor's terminal b, on the metal above the plate,
 with the plate below it); raising where a fill would be too narrow, as a native

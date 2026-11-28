@@ -193,6 +193,37 @@ pub fn choices(result: &lowering::Result) -> lowering::Choices {
     messages::encoding::choices_message(&read.choices)
 }
 
+/// The way of each via's cuts that `choices` took, a lowering's choices
+/// as the drawing holds them once applied, by via's name: the lowering's
+/// own reading of a drawing's choices (`messages::drawn_of_message`) and
+/// its own ways of them (`Choices::ways`, results.py's `Choices.ways`),
+/// each way as the message names it.
+pub fn ways(choices: &lowering::Choices) -> Vec<(String, lowering::cut_choice::Way)> {
+    use lowering::cut_choice::Way as Named;
+    // A drawing of these choices alone, the other fields that its reading
+    // requires given empty, as the ways read the choices alone.
+    let drawn = lowering::Drawn {
+        choices: buffa::MessageField::some(choices.clone()),
+        discovery: buffa::MessageField::some(Default::default()),
+        objective: buffa::MessageField::some(Default::default()),
+        work: buffa::MessageField::some(Default::default()),
+        ..Default::default()
+    };
+    let read = messages::drawn_of_message(&drawn).expect("the choices read");
+    read.choices
+        .ways()
+        .into_iter()
+        .map(|(via, way)| {
+            let named = match way {
+                results::Way::X => Named::X,
+                results::Way::Y => Named::Y,
+                results::Way::One => Named::ONE_CUT,
+            };
+            (via.to_string(), named)
+        })
+        .collect()
+}
+
 /// Each ported case by the id of the Python test that made its requests,
 /// as the recorder names its entry, with the requests that it made, in
 /// their order: what the parity gate holds to a recording.

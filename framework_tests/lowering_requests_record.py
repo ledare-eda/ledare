@@ -41,8 +41,8 @@ _LOWERING = "ledare.layout.routing.lowering"
 _CASES = "ledare.layout.stick.cases"
 # The routing's tests outside the lowering's package that lower a `Layout`
 # built in Python, each recorded for the parity gate of the Rust cases that
-# it moves to (proposals/layout_in_rust.md, step 17).
-_MODULES = ("ledare.layout.routing.native_access_test",)
+# it moves to (proposals/layout_in_rust.md, step 17); none at present.
+_MODULES: tuple[str, ...] = ()
 
 
 def _ran(test: str) -> tuple[list[lowering_pb2.LoweringRequest], bool]:
