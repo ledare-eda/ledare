@@ -20,8 +20,8 @@ from pathlib import Path
 from unittest import mock
 
 from ledare.layout import cell_pb2
-from ledare.layout.draw import draw_compare, draw_expected, placed_pb2
-from ledare.layout.draw.draw_compare import Left, Outcome
+from ledare.layout.draw import draw_expected, draw_runs, placed_pb2
+from ledare.layout.draw.draw_runs import Left, Outcome
 
 _TEST = "__main__.Some.test_a_case"
 
@@ -71,7 +71,7 @@ def _library(scope: str = "outer/body", x: int = 0) -> bytes:
 
 def _wrote(cells: bytes) -> dict[str, Left]:
     """A run written whole that left `cells` (`--cells`) and nothing else."""
-    written: dict[str, Left] = dict.fromkeys(draw_compare.WRITTEN)
+    written: dict[str, Left] = dict.fromkeys(draw_runs.WRITTEN)
     written["--cells"] = cells
     return written
 

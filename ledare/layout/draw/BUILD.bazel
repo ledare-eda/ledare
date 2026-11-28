@@ -156,14 +156,14 @@ py_test(
 
 # The drawing program (proposals/layout_in_rust.md, step 6), which the
 # build's drawing steps run in place of stick_layout.py's `draw` step since
-# step 7b (ledare/layout/layout.bzl), held to that step by draw_test
-# (draw_reference.py): its command line and its inputs, read as the
-# Python's step reads them, and the rows placed on step 5's state.
+# step 7b (ledare/layout/layout.bzl), held by draw_test to its recorded
+# expectations, which its comparison with that step recorded until the
+# Python drawing went: its command line and its inputs, read as the
+# Python's step read them, and the rows placed on step 5's state.
 
 # The command line, as stick_layout's parser and its `run` read a `draw`
-# step's (draw_reference.py's `parser` and `run`), each refusal in its
-# words: the parser's reading stick/'s `stick_arguments`, which
-# `stick_steps` reads by too.
+# step's, each refusal in its words: the parser's reading stick/'s
+# `stick_arguments`, which `stick_steps` reads by too.
 rust_library(
     name = "draw_arguments_rust",
     srcs = [
@@ -1228,60 +1228,26 @@ py_test(
     ],
 )
 
-# stick_layout.py's `draw` step, the Python's drawing that the build's
-# actions ran until step 7b (draw_reference.py; proposals/layout_in_rust.md,
-# step 8b): what draw_test holds the program to, on stick_layout's command
-# line, until the Python drawing goes.
+# The drawing program run by draw_test on one command line, stopped at one
+# of its step's points or run whole, each run's outcome as the test's
+# expectations record it, its lowering's program a stand-in that hands each
+# request to that program itself but where a case changes what it returned
+# (draw_runs.py).
 py_library(
-    name = "draw_reference",
+    name = "draw_runs",
     testonly = True,
-    srcs = ["draw_reference.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:errors",
-        "//ledare/layout:generate",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/procedural:script",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick:diagram_choices",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
-    ],
-)
-
-# The program against the Python's drawing step, draw_reference.py, on one
-# command line: each run's outcome, compared whole, which draw_test holds.
-py_library(
-    name = "draw_compare",
-    testonly = True,
-    srcs = ["draw_compare.py"],
+    srcs = ["draw_runs.py"],
     deps = [
         ":draw_placed_py_pb2",
-        ":draw_reference",
         ":read_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:statements",
-        "//ledare/layout/procedural:script",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/schematic",
+        "//ledare/layout/routing/lowering:lower_stand_in",
+        "@rules_python//python/runfiles",
     ],
 )
 
 # What draw_test expects of the program, case by case (expectation.proto,
-# draw_expected.py): each run as its comparison with the Python saw it,
-# which the test holds the program to, and to which it holds alone once the
-# Python drawing goes.
+# draw_expected.py): each run as its comparison with the Python's drawing
+# step saw it, which the test holds the program to.
 proto_library(
     name = "expectation_proto",
     srcs = ["expectation.proto"],
@@ -1299,8 +1265,8 @@ py_library(
     testonly = True,
     srcs = ["draw_expected.py"],
     deps = [
-        ":draw_compare",
         ":draw_placed_py_pb2",
+        ":draw_runs",
         ":expectation_py_pb2",
         ":read_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -1316,21 +1282,21 @@ py_test(
     size = "small",
     srcs = ["draw_expected_test.py"],
     deps = [
-        ":draw_compare",
         ":draw_expected",
         ":draw_placed_py_pb2",
+        ":draw_runs",
     ],
 )
 
-# The program against the Python's drawing step, draw_reference.py, on the
-# same command lines: what each reads, a diagram's and a script's, a block's and a
-# subcell's, and each refusal, its exit status and its whole output, on
-# made command lines and seeded changes to them; and the rows that each
-# places, the drawing's state field by field, and each refusal of them, on
-# a made inverter's rows and seeded changes to them; and a script's build
-# lines, drawn_nested's, level by level, every file written byte for byte.
-# Each run of the program that it compares is held to the golden file of its
-# expectations (draw_test_expected.txtpb, draw_expected.py), which
+# The program on made command lines and seeded changes to them: what it
+# reads, a diagram's and a script's, a block's and a subcell's, and each
+# refusal, its exit status and its whole output; the rows that it places,
+# the drawing's state, and each refusal of them, on a made inverter's rows
+# and seeded changes to them; its lowering, `finish`'s checks and what it
+# writes, on the stick fixtures and a script's build lines, drawn_nested's,
+# level by level. Each run is held to the golden file of its expectations
+# (draw_test_expected.txtpb, draw_expected.py), which its comparison with
+# the Python's drawing step recorded until that step went, and which
 # `bazel run //ledare/layout:golden_update` rewrites, as the test is tagged
 # `layout_golden`, or `bazel run :draw_test -- --update`.
 py_test(
@@ -1380,26 +1346,28 @@ py_test(
     },
     tags = ["layout_golden"],
     deps = [
-        ":draw_compare",
         ":draw_expected",
         ":draw_placed_py_pb2",
-        ":draw_reference",
+        ":draw_runs",
         ":drawing_lines",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:child_cells",
         "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout:errors",
         "//ledare/layout:layout_test_py_pb2",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/procedural:script",
         "//ledare/layout/routing:graph_py_pb2",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lower_stand_in",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/rows:inputs",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/rows:testing",
@@ -1441,13 +1409,18 @@ py_test(
     ],
 )
 
-# draw_compare.py's stand-in for the lowering's program, which takes the
-# program's own command line alone.
+# draw_runs.py's stand-in for the lowering's program, which takes the
+# program's own command line alone, replays a given run and hands any other
+# request to the lowering's program, keeping each request and its run.
+# Small: its stand-in of the lowering's program is a script of a few lines.
 py_test(
-    name = "draw_compare_test",
+    name = "draw_runs_test",
     size = "small",
-    srcs = ["draw_compare_test.py"],
-    deps = [":draw_compare"],
+    srcs = ["draw_runs_test.py"],
+    deps = [
+        ":draw_runs",
+        "//ledare/layout/routing/lowering:lower_stand_in",
+    ],
 )
 
 # A command line written to a file, a word a line, which a subcell level's

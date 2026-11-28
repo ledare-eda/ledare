@@ -981,19 +981,6 @@ py_test(
     ],
 )
 
-py_library(
-    name = "generate",
-    srcs = ["generate.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":dummies",
-        ":gds",
-        ":layout",
-        ":turned",
-        "//ledare/layout/golden",
-    ],
-)
-
 # A parent's parameters with two fields of its children's, for
 # child_cells_test.
 proto_library(

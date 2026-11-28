@@ -1791,26 +1791,27 @@ it finds no open where each piece overlaps a pin of that net on its own layer
 (`connectivity.check`'s `exports`), as its placer joins them; shorts and
 floating pieces stay checked. No layout's file holds a subcell's own drawing or
 its cell, which is marked a subcell as its drawing makes it (`Cell.subcell`,
-`Geometry.subcell` in its Library): `generate.write` refuses either, `gds.write`
-a subcell's cell, alone or placed, and a golden drawing a cell that places one,
-which no finished cell does, as `finish` flattens it last (next entry). The
-build writes them as intermediate files alone, a subcell's drawing step its
-cells' Library and its Drawing (`generate.write_cells`, into its level's `cells`
-and `drawings` directories; routing.md, "A diagram's subcells are drawn by
-chains of their own, ..."), of which its placer's steps read the cells and the
-`_stick` group shows both: never a GDS, a netlist or a circuit. **A subcell is
-never exported as a block:** no target gives its cells to another block or
-outside its placer's layout target (no `name_<pdk>_gds`, no LedareCellsInfo),
-and nothing checks or golden-tests it apart, as its placer's flattened cell is
-what its checks, golden and parents read; a part of a block that others are to
-place is a block of its own, a child. *Rejected:* a subcell skipped by the
-fill's checks (the blocks that it places would hide from the checks that their
-own fill needs); its native rows checked again by the placer (its own drawing
-checked them, and the placer's rows don't hold its devices); a subcell's drawing
-held to the block's edges and its opens (its pins stand at no edge, and its
-placer joins its pieces); the block's ports as a subcell's lowering's exports (a
-net inside the block that crosses the cut is one that the subcell pins); the
-root's opens relaxed alike (nothing joins them after it).
+`Geometry.subcell` in its Library): the drawing program refuses to write either
+(draw/finishing_files.rs), `gds.write` a subcell's cell, alone or placed, and a
+golden drawing a cell that places one, which no finished cell does, as `finish`
+flattens it last (next entry). The build writes them as intermediate files
+alone, a subcell's drawing step its cells' Library and its Drawing
+(draw/finishing_files.rs, into its level's `cells` and `drawings` directories;
+routing.md, "A diagram's subcells are drawn by chains of their own, ..."), of
+which its placer's steps read the cells and the `_stick` group shows both: never
+a GDS, a netlist or a circuit. **A subcell is never exported as a block:** no
+target gives its cells to another block or outside its placer's layout target
+(no `name_<pdk>_gds`, no LedareCellsInfo), and nothing checks or golden-tests it
+apart, as its placer's flattened cell is what its checks, golden and parents
+read; a part of a block that others are to place is a block of its own, a child.
+*Rejected:* a subcell skipped by the fill's checks (the blocks that it places
+would hide from the checks that their own fill needs); its native rows checked
+again by the placer (its own drawing checked them, and the placer's rows don't
+hold its devices); a subcell's drawing held to the block's edges and its opens
+(its pins stand at no edge, and its placer joins its pieces); the block's ports
+as a subcell's lowering's exports (a net inside the block that crosses the cut
+is one that the subcell pins); the root's opens relaxed alike (nothing joins
+them after it).
 
 **A layout flattens each subcell of its stick diagram as `finish`'s last step,
 after its checks and before `freeze`, so that its block is one cell; each record
@@ -1981,65 +1982,65 @@ as the draw step's check of the two needs; no block's layout is a Python parent
 since the last was ported to a diagram (proposals/done/stick_hierarchy.md, step
 9). A parent's layout code imports no child's layout module. The build gives a
 parent's layout action the cells that its children's own layout actions drew
-(`--child-cells`, ledare/layout/generate.py), and a diagram's parent's rows'
-step and drawing (routing.md, "A block's stick diagram is drawn by a chain of
-build actions, ..."): a block's `name_<pdk>_gds`, which is what its package
-gives others of its layout and fails to build for a block that no other may use,
-returns its cells too (`LedareCellsInfo`); its `name_cells`, which every block
-has, gathers them on each of its processes, none without a layout; and the
-parent's `name` depends on its children's `name_cells`, so that its
-LedareBlockInfo gives them, by the child's field (`children`, `cells`), to its
-layout action and its variants', its profiler and its picture's explain. A
-dependency between targets builds nothing: only an action that reads the cells
-builds the child's layout. In a parent's own checks, every cell of another
-block's code is one that a block's own tests check, of a module at a child's
-parameters, whose `name_<pdk>_gds` those tests check: the children test holds
-the schematic's modules to the children's parameters (schematics.md, "A parent
-names its children's targets, ..."), and the matching test fails for a cell
-placed that no block's own test checks (verification.md, "A cell placed that
-another block's code made ..."). Only tools and tests need cells that no target
-draws: a sweep of the parent varies a child's fields, and a test draws a block
-at other sizes (`buffer_layout_test`). They are no block code, so they draw the
-children first, in their process, with the children's own layout generators, and
-give the parent their cells as data, as the build does (`child_cells.drawn`): a
-sweep and a golden test that draws a layout in its process
-(`layout_golden_test`) are given the layouts of the children that the block's
-target declares, by their fields, and theirs in turn (`--child-layout`), and
-draw each block that a layout places with its child's target's layout, at the
-parameters that the schematic gave it: a child drawn from its stick diagram by
-the framework's steps, run in the tool's process, as its own actions run them
-(routing.md, "A tool that draws a diagram block at parameters that no target
-declares runs the same steps in its process, ..."). Which layout draws a child
-is its target's, so they don't take any layout of a block that the parent
-depends on: two such layouts lay out one schematic generator where a block has a
-variant with another layout, as the low-offset OTA is the OTA's; where two
-children's targets do, the child whose field holds the block's parameters draws
-it. A parent's matching action reads the cells that blocks' own tests check as
-data too: those that its children's layout actions drew, at any depth, which its
-layout action placed, from the children in its LedareBlockInfo (`_tested_cells`;
-verification.md, "A cell placed that another block's code made ..."), never
-drawing a child again. So a child's lowering solves once, in its own action,
-however many ancestors place it; drawn in each ancestor's matching action, as it
-was at first, a diagram child's solve ran once more for each. On 2026-11-18, it
-cut the DAC comparator's layout action from 3.9 s to 0.6 s on gf180mcuD, and 1.4
-s to 0.3 s on sky130A, as the action no longer drew the StrongARM's cell, its
-lowering's solves included, nor the arrays'; and its cells, GDS, Drawing and
-netlists stayed byte for byte the same. *Rejected:* the parent's process drawing
-each child with the child's layout generator, as it did (every layout action of
-a parent drew its children again, their routing's solves included, and a
-grandparent its children's children too, once per ancestor; and a child drawn by
-a chain of build actions, as a stick diagram is, or a parent whose layout runs
-sandboxed with nothing but Ledare, has no generator to call); reading the
-child's GDS (its shapes have no nets, which every shape of Ledare's cells has);
-depending on the children's `name_<pdk>_layout` targets (private to their
-packages, and a block that no other may use would give its layout all the same);
-depending on the children's `name_<pdk>_gds` targets directly (a child without a
-layout, or without one of the parent's processes, has none, and Bazel's "no such
-target" came before the parameters' reason, so every block has a `name_cells`
-that gathers them, empty without a layout); carrying a block's cells in its own
-LedareBlockInfo (its `name` would depend on its own layout, which depends on its
-`name`); for a row of cells, finding a cell by the generator and the parameters,
-as `ChildCells.cell` does (a diagram parent's blocks have none); refusing two
+(`--child-cells`), and a diagram's parent's rows' step and drawing (routing.md,
+"A block's stick diagram is drawn by a chain of build actions, ..."): a block's
+`name_<pdk>_gds`, which is what its package gives others of its layout and fails
+to build for a block that no other may use, returns its cells too
+(`LedareCellsInfo`); its `name_cells`, which every block has, gathers them on
+each of its processes, none without a layout; and the parent's `name` depends on
+its children's `name_cells`, so that its LedareBlockInfo gives them, by the
+child's field (`children`, `cells`), to its layout action and its variants', its
+profiler and its picture's explain. A dependency between targets builds nothing:
+only an action that reads the cells builds the child's layout. In a parent's own
+checks, every cell of another block's code is one that a block's own tests
+check, of a module at a child's parameters, whose `name_<pdk>_gds` those tests
+check: the children test holds the schematic's modules to the children's
+parameters (schematics.md, "A parent names its children's targets, ..."), and
+the matching test fails for a cell placed that no block's own test checks
+(verification.md, "A cell placed that another block's code made ..."). Only
+tools and tests need cells that no target draws: a sweep of the parent varies a
+child's fields, and a test draws a block at other sizes (`buffer_layout_test`).
+They are no block code, so they draw the children first, in their process, with
+the children's own layout generators, and give the parent their cells as data,
+as the build does (`child_cells.drawn`): a sweep and a golden test that draws a
+layout in its process (`layout_golden_test`) are given the layouts of the
+children that the block's target declares, by their fields, and theirs in turn
+(`--child-layout`), and draw each block that a layout places with its child's
+target's layout, at the parameters that the schematic gave it: a child drawn
+from its stick diagram by the framework's steps, run in the tool's process, as
+its own actions run them (routing.md, "A tool that draws a diagram block at
+parameters that no target declares runs the same steps in its process, ...").
+Which layout draws a child is its target's, so they don't take any layout of a
+block that the parent depends on: two such layouts lay out one schematic
+generator where a block has a variant with another layout, as the low-offset OTA
+is the OTA's; where two children's targets do, the child whose field holds the
+block's parameters draws it. A parent's matching action reads the cells that
+blocks' own tests check as data too: those that its children's layout actions
+drew, at any depth, which its layout action placed, from the children in its
+LedareBlockInfo (`_tested_cells`; verification.md, "A cell placed that another
+block's code made ..."), never drawing a child again. So a child's lowering
+solves once, in its own action, however many ancestors place it; drawn in each
+ancestor's matching action, as it was at first, a diagram child's solve ran once
+more for each. On 2026-11-18, it cut the DAC comparator's layout action from 3.9
+s to 0.6 s on gf180mcuD, and 1.4 s to 0.3 s on sky130A, as the action no longer
+drew the StrongARM's cell, its lowering's solves included, nor the arrays'; and
+its cells, GDS, Drawing and netlists stayed byte for byte the same. *Rejected:*
+the parent's process drawing each child with the child's layout generator, as it
+did (every layout action of a parent drew its children again, their routing's
+solves included, and a grandparent its children's children too, once per
+ancestor; and a child drawn by a chain of build actions, as a stick diagram is,
+or a parent whose layout runs sandboxed with nothing but Ledare, has no
+generator to call); reading the child's GDS (its shapes have no nets, which
+every shape of Ledare's cells has); depending on the children's
+`name_<pdk>_layout` targets (private to their packages, and a block that no
+other may use would give its layout all the same); depending on the children's
+`name_<pdk>_gds` targets directly (a child without a layout, or without one of
+the parent's processes, has none, and Bazel's "no such target" came before the
+parameters' reason, so every block has a `name_cells` that gathers them, empty
+without a layout); carrying a block's cells in its own LedareBlockInfo (its
+`name` would depend on its own layout, which depends on its `name`); for a row
+of cells, finding a cell by the generator and the parameters, as
+`ChildCells.cell` does (a diagram parent's blocks have none); refusing two
 Libraries of one module when they are given, rather than when a row of cells
 looks one up (a parent's children given at two sets of parameters that make one
 module, as buffer_layout_test gives a second stage at the first's widths with a
@@ -3448,7 +3449,7 @@ reads what its layout actions drew.** A block's golden test, which
 package (blocks.md, "A variant is made from its block's target, ..."), draw
 nothing: the block's layout action on each process (`name_<pdk>_layout`) writes
 the golden test's Drawing of the layout beside its GDS, its cells and its
-circuit (ledare/layout/generate.py), as only a layout being drawn knows what it
+circuit (draw/finishing_files.rs), as only a layout being drawn knows what it
 drew of each device and its rows' description, and a rule, `<test>_arguments`,
 writes the test's arguments from the layouts' LedareLayoutInfo, each of the
 block's, on its processes in order: the Drawing, which gives the process's
@@ -3646,24 +3647,35 @@ matching tests (each block's checks that read its layout take as long); stating
 the gaps that the lowering derives, to draw in fewer lowerings (`auto` is the
 normal form; decisions.md, "Routing is authored on placed terminals, ...").
 
-**draw_test records each run of the drawing program that its comparison holds as
-an expectation in a golden file, and holds the program to it beside the
-comparison.** draw_test compares the program with the Python's drawing step
-(draw/draw_reference.py) case by case. Each run of the program that a comparison
-holds is recorded too (draw/draw_expected.py, expectation.proto) and held, after
-its test, to its expectation in draw_test_expected.txtpb, named after the test
-and its place among the test's runs, so that the expectations hold the program
-alone once the Python drawing goes (proposals/layout_in_rust.md, Follow-ups,
-"draw_test, as recorded expectations"). An expectation holds the run's exit
-status; each stream whole where it is at most 512 bytes, else its SHA-256, size
-and last line, where a refusal's own words stand; what it read; a traceback's
-class, input and words; the drawing's state, its SHA-256 beside its statements,
-devices drawn, rows, cell, lowerings and checks; the SHA-256 of each request
-that it handed the lowering's program; and each file that it wrote: a small text
-whole, the Drawing's devices, box and description, and the cells as their
-SHA-256 beside each cell's shapes by layer, pins and placements (each by its
-name, cell and transform), so that a failure says where they differ; a file that
-doesn't decode keeps its SHA-256 beside why. Each SHA-256 is of the bytes
+**draw_test holds each run of the drawing program to its expectation in a golden
+file, which its comparison with the Python's drawing step recorded until that
+step went.** Each run of the program that draw_test makes (draw/draw_runs.py) is
+recorded (draw/draw_expected.py, expectation.proto) and held, after its test, to
+its expectation in draw_test_expected.txtpb, named after the test and its place
+among the test's runs (proposals/layout_in_rust.md, Follow-ups, "draw_test, as
+recorded expectations"). While the Python's step stood, each run was compared
+with it case by case and recorded so, and its comparison went with it, the file
+unchanged but for its comparison's own tests; each case's assertions hold the
+program alone, in its words. Where a case changes what the lowering's program
+returned, it changes a result that that program returned live: the program's
+lowering's program is a stand-in that its runfiles give it (draw_runs.py's
+`stand_in`), which replays a case's changed run by its request's bytes and hands
+any other request to the lowering's program itself, keeping each request and its
+run, never a stored run of another's; a changed run that no request of the
+program's consumed fails the case, as its change would reach nothing unseen. The
+case's live run that it changes is its setting up, which bypasses the recorder
+on purpose: the case's change is the run that it holds, as the Python's first
+run was no expectation either. A case's rows' file is placed by the build's rows
+step itself (rows/inputs.py's `placed_rows`). An expectation holds the run's
+exit status; each stream whole where it is at most 512 bytes, else its SHA-256,
+size and last line, where a refusal's own words stand; what it read; a
+traceback's class, input and words; the drawing's state, its SHA-256 beside its
+statements, devices drawn, rows, cell, lowerings and checks; the SHA-256 of each
+request that it handed the lowering's program; and each file that it wrote: a
+small text whole, the Drawing's devices, box and description, and the cells as
+their SHA-256 beside each cell's shapes by layer, pins and placements (each by
+its name, cell and transform), so that a failure says where they differ; a file
+that doesn't decode keeps its SHA-256 beside why. Each SHA-256 is of the bytes
 exactly as the program wrote or sent them, the drawing's state's among them,
 never of a message parsed and written again, so that a change of any byte fails,
 one within a path, a field written twice or one unknown among them; the
@@ -3675,16 +3687,21 @@ written as placeholders, no other part of a path, so that an expectation holds
 from one run to the next and over an edit of the test elsewhere. The test takes
 golden.py's flags and is tagged `layout_golden`, so `golden_update` rewrites it
 ("One tool updates every golden file, ..."); its `--update` writes only once
-every test ran and every comparison passed, so that each expectation is what the
-comparison held alike of the Python and the program. The test never writes into
-the source tree: a difference fails it with the commands that rewrite the file,
-and it writes the file that `--update` would write into its outputs. *Rejected:*
-the SHA-256 alone of every output (a failure would say only "differs"); hashing
-the binary outputs with the run's paths normalized (a change within a path would
-pass; Sol's review of !1630); the text form of every output (the cells would
-make a golden file of tens of MB); recording the command line (it is the test's
-input); recording only once the Python drawing goes (the expectations would have
-nothing to agree with when they were written).
+every test ran and passed, so that each expectation is what the test's
+assertions held of the program. The test never writes into the source tree: a
+difference fails it with the commands that rewrite the file, and it writes the
+file that `--update` would write into its outputs. *Rejected:* the SHA-256 alone
+of every output (a failure would say only "differs"); hashing the binary outputs
+with the run's paths normalized (a change within a path would pass; Sol's review
+of !1630); the text form of every output (the cells would make a golden file of
+tens of MB); recording the command line (it is the test's input); recording only
+once the Python drawing goes (the expectations would have nothing to agree with
+when they were written); replaying the Python's stored runs of the lowering, or
+a run recorded beside the golden file, once the Python drawing went (a case's
+change would hold to a result that no program returned any more); extending the
+shared stand-in, routing/lowering's lower_proxy, with a result's edit (its users
+rewrite requests, and draw_test's stand-in replays, renames and keeps flags of
+its own).
 
 ## Deferred
 
