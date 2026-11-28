@@ -509,6 +509,157 @@ rust_test(
     ],
 )
 
+# Standalone test of `Layout.abut` and `Layout.pins_at` lowering and finishing
+# checks on the kept graphs in `ledare/layout/testdata/` (moved from
+# ledare/layout/abutting_pins_test.py).
+rust_test(
+    name = "draw_abutting_pins_test",
+    size = "small",
+    srcs = ["draw_abutting_pins_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/layout:edges_sides_graph_binpb",
+        "//ledare/layout:supplies_jogged_graph_binpb",
+        "//ledare/layout:supplies_rails_graph_binpb",
+        "//ledare/layout:supplies_rails_plain_graph_binpb",
+        "//ledare/layout:supplies_rails_unarrowed_graph_binpb",
+        "//ledare/layout:supplies_strap_graph_binpb",
+        "//ledare/layout:supplies_strap_unexported_graph_binpb",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "EDGES_SIDES": "$(rlocationpath //ledare/layout:edges_sides_graph_binpb)",
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "SUPPLIES_JOGGED": "$(rlocationpath //ledare/layout:supplies_jogged_graph_binpb)",
+        "SUPPLIES_RAILS": "$(rlocationpath //ledare/layout:supplies_rails_graph_binpb)",
+        "SUPPLIES_RAILS_PLAIN": "$(rlocationpath //ledare/layout:supplies_rails_plain_graph_binpb)",
+        "SUPPLIES_RAILS_UNARROWED": "$(rlocationpath //ledare/layout:supplies_rails_unarrowed_graph_binpb)",
+        "SUPPLIES_STRAP": "$(rlocationpath //ledare/layout:supplies_strap_graph_binpb)",
+        "SUPPLIES_STRAP_UNEXPORTED": "$(rlocationpath //ledare/layout:supplies_strap_unexported_graph_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_lowering_rust",
+        ":draw_rows_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare:units_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:margins_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Standalone test of rows of cells (`Instances` declarations) through placement,
+# gap widening, real CP-SAT lowering, `object_crosses`, and `draw_finishing`
+# (moved from ledare/layout/cell_rows_test.py).
+rust_test(
+    name = "draw_cell_rows_test",
+    size = "small",
+    srcs = ["draw_cell_rows_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/layout:inverter_graph_binpb",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "INVERTER_GRAPH": "$(rlocationpath //ledare/layout:inverter_graph_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_lowering_rust",
+        ":draw_rows_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/routing/lowering/values:messages_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Standalone test of passive rows (resistors and MIM capacitors) through
+# `rows_placing::placement`, `draw_rows::placed`, `rows::messages::place`,
+# `draw_lowering::lowered`, and `draw_lowering::applied::placed_again` (moved
+# from ledare/layout/passive_rows_test.py).
+rust_test(
+    name = "draw_passive_rows_test",
+    size = "small",
+    srcs = ["draw_passive_rows_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_inputs_rust",
+        ":draw_lowering_rust",
+        ":draw_rows_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Standalone test of `draw_finishing::checked`'s intervening-row checks on
 # real placed rows (moved from ledare/layout/intervening_rows_test.py's
 # FinishTest). Medium: finishes 12 cells with 77 to 85 um MIM capacitors on

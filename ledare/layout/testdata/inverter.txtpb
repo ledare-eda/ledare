@@ -11,6 +11,13 @@
 # vss), from the bottom edge to the top, lands on its rail beyond the tap's
 # bracket, on the rail's m1 taken on to it.
 #
+# A manually maintained IR fixture: the program that wrote it from the
+# routing picture below went with the pictures
+# (docs/proposals/done/routing_pictures.md), and the picture stays as a sketch
+# of the graph. To change it, edit the graph by hand, format it with
+# `bazel run //:format -- <this file>`, and run the tests that lower it, which
+# `git grep -l <this file's name> -- ledare framework_tests` lists.
+#
 #                   A     V            Y         W
 #   top             ↑     ↑            ↑         ↑
 #                   ║@a   ║@vdd↕       ║@y  @vss↕║

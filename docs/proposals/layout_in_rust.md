@@ -2331,6 +2331,41 @@ Each MR's hand-in bar, for its review's findings:
       `draw_rows::placed` -> `draw_finishing::checked` in Rust (dropping the 6
       `testdata/intervening_*.stk` files and shrinking `intervening_rows_test`
       to `size = "small"`).
+    - **Done in `ledare/layout` root (fifth cut, part b):** moved
+      `passive_rows_test`, `pinning_test`, `abutting_pins_test`'s graph-lowering
+      and finishing cases, and `cell_rows_test`'s domain cell-row cases off
+      Python `Layout`, `capacitor_case`, `graph_texts`, `case_drawing`,
+      `fixture_goldens`, and `stick:diagram`:
+      `//ledare/layout/draw:draw_passive_rows_test` holds all 7 passive-row
+      cases through `rows_placing`, `draw_rows`, `rows::messages`, and
+      `draw_lowering` (deleting `passive_rows_test.py` and the 5
+      `testdata/passive_rows_*.stk` files); `pinning_test` draws
+      `testdata/pinning_{inverter,stage,stage_unexported}.stk.star` through
+      `script_layout`, `draw`, and `finish_placed` (`pinning_inverter` and
+      `pinning_stage` byte-identical to `inverter_case` on both PDKs, and
+      `pinning_stage_unexported` with the hand-added `y` pin compared on
+      `gf180mcuD` alone, deleting `testdata/stage_unexported.txtpb`);
+      `//ledare/layout/draw:draw_abutting_pins_test` holds all 11 abutment and
+      `pins_at` graph-lowering/finishing cases on binary-encoded kept graphs
+      while `abutting_pins_test` keeps `abutment`'s unit tests, draws
+      `testdata/abutting_stated.stk` through `stick_declarations` ->
+      `place_rows` -> `stick_expand` -> `draw`, and keeps Python
+      `Layout.abut()`'s empty-call refusal until Python `Layout` is deleted in
+      MR 10 (deleting the 4 rows-only
+      `testdata/abutting_{all,bottom,none,top_bottom}.stk` files); and
+      `//ledare/layout/draw:draw_cell_rows_test` holds all 7 domain cell-row
+      cases (plus duplicate-instance refusal) while `cell_rows_test` keeps the
+      two `//ledare/tests/chain_fixture:testing` tests plus the three
+      Python-`Layout`-API tests (`test_rows_placed_again_in_a_transaction`,
+      `test_an_instance_is_placed_once` on pre-placed `Cell.place`, and
+      `test_a_row_from_its_message_places_the_cells_alike`, keeping
+      `testdata/cell_rows_{loaded,two}.stk` and deleting the other 5
+      `testdata/cell_rows_*.stk` files) until Python `Layout` is deleted in MR
+      10\. Zero transitive path to `//ledare/layout:layout` on `pinning_test`,
+      `draw_passive_rows_test`, `draw_abutting_pins_test`, and
+      `draw_cell_rows_test` (`abutting_pins_test` and `cell_rows_test` keep
+      `:layout` only for those MR 10 Python-`Layout`-API tests, plus
+      `//ledare/tests/chain_fixture:testing` on `cell_rows_test`).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

@@ -1,0 +1,72 @@
+"""pinning_test's stage (`inverter_case.STAGE`): a pinned down to the bottom
+edge, y exported as the whole of its column from the NMOS drain to the top."""
+
+def layout():
+    """Place vdd/MP/MN/vss rows and draw the stage's m1-m3 routing."""
+    place_rows([
+        rail("vdd", "vdd"),
+        row("pmos", "MP", sd = "up"),
+        row("nmos", "MN", sd = "down"),
+        rail("vss", "vss"),
+    ])
+    leave_open("m3", "m4", why = "a parent routes over it on m4 and lands on its pins on m3")
+
+    py_acc = access("pmos.y.sd.access", contacts("pmos", "y")[0], layer = "m3", side = "down")
+    pa_acc = access("pmos.a.gate.access", gate("pmos", "a")[0], layer = "m2", side = "down")
+    ny_acc = access("nmos.y.sd.access", contacts("nmos", "y")[0], layer = "m3", side = "down")
+
+    vdd_r = terminal("vdd.rail.0", source = "vdd.rail")
+    vss_r = terminal("vss.rail.1", source = "vss.rail")
+    segment("pmos.vdd.sd.strap", contacts("pmos", "vdd")[0], vdd_r, layer = "m1", direction = "up")
+    segment("nmos.vss.sd.strap", contacts("nmos", "vss")[0], vss_r, layer = "m1", direction = "down")
+
+    vdd_end = terminal("vdd.rail.left.end", source = "vdd.rail")
+    vdd_land = via("vdd.landing", bottom = "m1", top = "m3")
+    vss_end = terminal("vss.rail.right.end", source = "vss.rail")
+    vss_land = via("vss.landing", bottom = "m1", top = "m3")
+    na_gate = gate("nmos", "a")[0]
+    via_a = via("via.A.pmos+4", bottom = "m2", top = "m3")
+
+    ev_t = boundary("edge.V.top", layer = "m3", side = "top")
+    ey_t = boundary("edge.Y.top", layer = "m3", side = "top")
+    ew_t = boundary("edge.W.top", layer = "m3", side = "top")
+    ev_b = boundary("edge.V.bottom", layer = "m3", side = "bottom")
+    ea_b = boundary("edge.A.bottom", layer = "m3", side = "bottom")
+    ew_b = boundary("edge.W.bottom", layer = "m3", side = "bottom")
+
+    segment("rail.vdd.left", vdd_end, vdd_land, layer = "m1", direction = "left", continues = True)
+    segment("rail.vss.right", vss_end, vss_land, layer = "m1", direction = "right", continues = True)
+    segment("nmos.a.gate.stub", na_gate, pa_acc.landing, layer = "m1", direction = "up")
+    segment("wire.pmos+4.A-V+4", via_a, pa_acc.landing, layer = "m2", direction = "right")
+
+    wv_t = segment("wire.V.top-vdd", vdd_land, ev_t, layer = "m3", direction = "up")
+    wy_t = segment("wire.Y.top-pmos+1", py_acc.landing, ey_t, layer = "m3", direction = "up")
+    ww_t = segment("wire.W.top-vss", vss_land, ew_t, layer = "m3", direction = "up")
+    wv_b = segment("wire.V.vdd-bottom", ev_b, vdd_land, layer = "m3", direction = "up")
+    wy_m = segment("wire.Y.pmos+1-nmos+1", ny_acc.landing, py_acc.landing, layer = "m3", direction = "up")
+    wa_b = segment("wire.A.pmos+4-bottom", ea_b, via_a, layer = "m3", direction = "up")
+    ww_b = segment("wire.W.vss-bottom", ew_b, vss_land, layer = "m3", direction = "up")
+
+    above(bound("pmos"), ny_acc.landing, name = "order.nmos.y.sd.access.via.row.pmos")
+    above(rail_bound("vdd"), py_acc.landing, name = "order.pmos.y.sd.access.via.native.vdd.rail")
+    above(via_a, bound("nmos"), name = "order.row.nmos.via.A.pmos+4")
+    above(vdd_land, bound("pmos"), name = "order.row.pmos.vdd.landing")
+    above(bound("pmos"), via_a, name = "order.via.A.pmos+4.row.pmos")
+    above(bound("nmos"), vss_land, name = "order.vss.landing.row.nmos")
+
+    left_of(wa_b, wv_b, layers = ["m3"], name = "order.wire.A.pmos+4-bottom.wire.V.vdd-bottom")
+    left_of(wv_t, wy_t, layers = ["m3"], name = "order.wire.V.top-vdd.wire.Y.top-pmos+1")
+    left_of(wv_b, ny_acc.landing, layers = ["m3"], name = "order.wire.V.vdd-bottom.nmos.y.sd.access.via")
+    left_of(wv_b, py_acc.landing, layers = ["m3"], name = "order.wire.V.vdd-bottom.pmos.y.sd.access.via")
+    left_of(wv_b, vss_land, layers = ["m3"], name = "order.wire.V.vdd-bottom.vss.landing")
+    left_of(wv_b, ww_t, layers = ["m3"], name = "order.wire.V.vdd-bottom.wire.W.top-vss")
+    left_of(wv_b, ww_b, layers = ["m3"], name = "order.wire.V.vdd-bottom.wire.W.vss-bottom")
+    left_of(wv_b, wy_m, layers = ["m3"], name = "order.wire.V.vdd-bottom.wire.Y.pmos+1-nmos+1")
+    left_of(wv_b, wy_t, layers = ["m3"], name = "order.wire.V.vdd-bottom.wire.Y.top-pmos+1")
+    left_of(wy_m, ww_t, layers = ["m3"], name = "order.wire.Y.pmos+1-nmos+1.wire.W.top-vss")
+    left_of(wy_t, ww_t, layers = ["m3"], name = "order.wire.Y.top-pmos+1.wire.W.top-vss")
+
+    export("vdd", wv_t, run = True)
+    export("y", wy_t, run = True)
+    export("vss", ww_t, run = True)
+    export("a", wa_b)
