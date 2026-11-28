@@ -1604,3 +1604,92 @@ test("discrete points series support x padding, extent: chosen, panel title keys
   assert.equal(node.querySelectorAll("circle.sp.main").length, 2);
   assert.equal(node.querySelectorAll("polygon.sp.main.s1").length, 3);
 });
+
+test("thinTicks and readoutTicks are opt-in: crowded given ticks keep all labels without thinTicks, and thin/reappear on zoom with it", () => {
+  const names = Array.from({ length: 12 }, (_, i) => "branch_" + i);
+  const desc = {
+    panels: [
+      {
+        x: {
+          label: "member",
+          title: "member",
+          domain: [-0.5, names.length - 0.5],
+          ticks: names.map((name, i) => [i, name]),
+          thinTicks: true,
+          readoutTicks: true,
+        },
+        y: { label: "v", unit: "V" },
+        series: [
+          {
+            kind: "points",
+            role: "chosen",
+            name: "bound",
+            x: names.map((_, i) => i),
+            y: names.map((_, i) => 0.2 + i * 0.05),
+            readout: true,
+            data: { member: names },
+          },
+        ],
+      },
+    ],
+  };
+  const [drawn] = resolve(desc);
+  assert.equal(drawn.x.thinTicks, true);
+  assert.equal(drawn.x.readoutTicks, true);
+  const host = figure(desc);
+  const fullLabels = texts(host, "svg.plot text").filter((t) =>
+    t.startsWith("branch_"),
+  );
+  assert.ok(fullLabels.length < names.length, fullLabels.join("|"));
+  // Zooming into three members reveals every visible name.
+  redraw(host, { panels: [{ x: [1.5, 4.5], y: [0, 1] }] });
+  const zoomedLabels = texts(host, "svg.plot text").filter((t) =>
+    t.startsWith("branch_"),
+  );
+  assert.deepEqual(zoomedLabels, ["branch_2", "branch_3", "branch_4"]);
+
+  // Reviewer case: Across conditions supply ticks at 0.75, 0.997, 0.998, 0.999
+  // and 1 WITHOUT thinTicks/readoutTicks draw all five labels unchanged.
+  const supplyTicks = [
+    [0.75, "0.75x supply"],
+    [0.997, "0.997x supply"],
+    [0.998, "0.998x supply"],
+    [0.999, "0.999x supply"],
+    [1, "nominal"],
+  ];
+  const acrossDesc = {
+    panels: [
+      {
+        x: {
+          label: "supply",
+          title: "supply",
+          domain: [0.72, 1.03],
+          ticks: supplyTicks,
+        },
+        y: { label: "gain", unit: "dB", domain: [30, 40] },
+        series: [
+          {
+            kind: "curve",
+            role: "chosen",
+            x: [0.75, 0.997, 0.998, 0.999, 1],
+            y: [32, 35, 36, 37, 38],
+            readout: true,
+          },
+        ],
+      },
+    ],
+  };
+  const [acrossDrawn] = resolve(acrossDesc);
+  assert.equal(acrossDrawn.x.thinTicks, false);
+  assert.equal(acrossDrawn.x.readoutTicks, false);
+  const acrossHost = figure(acrossDesc);
+  const acrossLabels = texts(acrossHost, "svg.plot text");
+  for (const [, label] of supplyTicks)
+    assert.ok(acrossLabels.includes(label), acrossLabels.join("|"));
+
+  // Existing figures with object ticks stay opted out and emit no .sphit.
+  const [plain] = resolve(EVERY);
+  assert.equal(plain.x.thinTicks, false);
+  assert.equal(plain.x.readoutTicks, false);
+  assert.equal(figure(EVERY).querySelectorAll("rect.sphit").length, 0);
+});

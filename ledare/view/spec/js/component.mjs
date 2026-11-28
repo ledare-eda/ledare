@@ -37,7 +37,7 @@ import { PICK_EVENT, isPickClick } from "../../common/strip/js/strip.mjs";
 import { changed, resolve, show, toggleLine } from "./selectors.mjs";
 import { R, setDetail, setR, setUnwatched, unwatchedState } from "./state.mjs";
 import { fillStrip, markPick } from "./strip.mjs";
-import { sampleFigures } from "./tab_samples.mjs";
+import { hasSampleView, sampleFigures } from "./tab_samples.mjs";
 import { opModel } from "./tab_schematic.mjs";
 import {
   factsOf,
@@ -82,6 +82,7 @@ export function component() {
     ov: null,
     opm: null,
     dev: null,
+    member: null,
     open: new Set(),
     rest: false,
     more: false,
@@ -223,12 +224,24 @@ export function component() {
       if (!row || !row.c || tabShown() !== "samples") return fillIn(target);
       const pick = pickOf(row);
       const found = samplesOf(row, pick);
+      const cell = row.c.cells[pick];
+      const activeEl =
+        (sr && sr.activeElement) ||
+        (target.ownerDocument && target.ownerDocument.activeElement);
+      const keepFocus = !!(
+        activeEl &&
+        target.contains(activeEl) &&
+        activeEl.matches &&
+        activeEl.matches("select[data-member-select]")
+      );
       fillIn(
         target,
-        found && !found.e && found.v.length
-          ? sampleFigures(row, pick, found)
-          : null,
+        hasSampleView(cell, found) ? sampleFigures(row, pick, found) : null,
       );
+      if (keepFocus) {
+        const next = target.querySelector("select[data-member-select]");
+        if (next) next.focus({ preventScroll: true });
+      }
     },
     layout(target) {
       if (layoutView && layoutView.parentElement !== target)
@@ -270,6 +283,17 @@ export function component() {
         this.set(set.dataset.set, set.dataset.v);
         return;
       }
+      const memberReset = event.target.closest("[data-member-reset]");
+      if (memberReset) {
+        this.member = null;
+        changed();
+        return;
+      }
+      const memberPick = event.target.closest("[data-member]");
+      if (memberPick) {
+        this.pickMember(memberPick.dataset.member);
+        return;
+      }
       // A condition: a cell of the conditions, a switch or a plot's point.
       const cond = event.target.closest("[data-cond]");
       if (cond) {
@@ -288,8 +312,22 @@ export function component() {
         focusRow(tr);
       }
     },
+    pickMember(key) {
+      const row = chosenRow();
+      const cell = row && row.c ? row.c.cells[pickOf(row)] : null;
+      const judged = cell && typeof cell.ek === "string" ? cell.ek : null;
+      this.member = key === judged ? null : key;
+      changed();
+    },
     select(event) {
       if (inEmbedded(event.target)) return;
+      const member =
+        event.target.closest &&
+        event.target.closest("select[data-member-select]");
+      if (member) {
+        this.pickMember(member.value);
+        return;
+      }
       const chosen =
         event.target.closest && event.target.closest("select[data-vec]");
       if (chosen) this.set("vec", chosen.value);

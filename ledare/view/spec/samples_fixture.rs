@@ -387,6 +387,50 @@ spec(
                 at_most(mean(m.high * layout().area), q("1 V*m^2"), label = "lay_mean"),
             ],
         ),
+        "spread": test(
+            conditions = corners("tt", "ss"),
+            measures = [m := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(every(3 * sigma(m.linearity)), q("1 1"), label = "lin_spread"),
+            ],
+        ),
+        "missing_judged": test(
+            measures = [m := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(every(3 * sigma(m.linearity)), q("1 1"), label = "lin_missing"),
+            ],
+        ),
+        "nonfinite": test(
+            measures = [
+                m_one := monte_carlo(bench().gain, samples = 3),
+                m_all := monte_carlo(bench().gain, samples = 3),
+                m_ends := monte_carlo(bench().gain, samples = 3),
+            ],
+            expect = [
+                at_least(every(mean(m_one.linearity)), q("0.5 1"), label = "lin_nonfinite"),
+                at_least(every(mean(m_all.linearity)), q("0.5 1"), label = "all_nonfinite"),
+                at_least(every(3 * sigma(m_ends.linearity)), q("0.5 1"), label = "ends_nonfinite"),
+            ],
+        ),
+        "empty_key": test(
+            measures = [m := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(every(mean(m.outputs.low)), q("2 V"), label = "empty_map_every"),
+            ],
+        ),
+        "tiny_spread": test(
+            measures = [m := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(every(3 * sigma(m.linearity)), q("1e-11 1"), label = "tight_lim"),
+                at_most(every(3 * sigma(m.linearity)), q("0.25 1"), label = "wide_lim"),
+            ],
+        ),
+        "scaled_ulps": test(
+            measures = [m := monte_carlo(bench().gain, samples = 2)],
+            expect = [
+                at_most(every(3 * sigma(m.outputs.low)), q("2 V"), label = "high_mv_ulps"),
+            ],
+        ),
     },
 )
 "#;
@@ -570,6 +614,77 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         [("outa", 0.3, 3.0), ("outb", 0.4, 3.0)],
     ];
     let form_lin = [[0.1, 0.2, 0.9], [0.15, 0.4, 0.9], [0.12, 0.3, 0.9]];
+    // Spread test: member [0] is unspread (all 0.0), [1] moderate, [2] judged
+    // (widest), [3] small; condition 1 is marked budgeted after `fill::view`.
+    let sp0 = [
+        [0.0, 0.10, -0.08, 0.02],
+        [0.0, 0.12, 0.00, 0.03],
+        [0.0, 0.14, 0.08, 0.04],
+    ];
+    let sp1 = [
+        [0.0, 0.05, -0.04, 0.01],
+        [0.0, 0.06, 0.00, 0.02],
+        [0.0, 0.07, 0.04, 0.03],
+    ];
+    // Missing-judged test: real evaluation runs on 5 elements where [4] is
+    // widest (so the recorder judges [4]), then the view's `Check.extracted`
+    // drops index 4 to simulate a pool extraction missing the judged key.
+    let miss_eval = [
+        [0.0, 0.10, -0.08, 0.02, -0.15],
+        [0.0, 0.12, 0.00, 0.03, 0.00],
+        [0.0, 0.14, 0.08, 0.04, 0.15],
+    ];
+    // Non-finite tests produced straight by the real recorder from finite
+    // samples (the runner refuses non-finite input quantities, while finite
+    // samples that overflow sum or squared deviation yield +/-inf or NaN
+    // statistics):
+    // - `m_one` (`at_least(every(mean(...)))`): [0] and [3] finite; [1] sums to
+    //   +inf -> estimate +inf, lower bound (+inf - +inf) = NaN, judged first;
+    //   [2] has finite mean 0.0 and overflowing deviation -> estimate 0.0,
+    //   lower bound -inf (partial non-finite).
+    // - `m_all` (`at_least(every(mean(...)))`): [0, 1, 3] sum to -inf -> bound
+    //   -inf, estimate -inf, margin -inf; [2] sums to +inf -> bound NaN,
+    //   estimate +inf, margin NaN (judged before any other).
+    // - `m_ends` (`at_least(every(3 * sigma(...)))`): [0, 3] overflow sigma to
+    //   +inf (pass `at_least` with +inf margin); [1] has the smallest finite
+    //   spread and is judged.
+    let nf_one = [
+        [0.10, 1e308, 0.0, 0.80],
+        [0.20, 1e308, 1e200, 0.90],
+        [0.30, 0.0, -1e200, 1.00],
+    ];
+    let nf_all = [
+        [-1e308, -1e308, 1e308, -1e308],
+        [-1e308, -1e308, 1e308, -1e308],
+        [0.0, 0.0, 0.0, 0.0],
+    ];
+    let nf_ends = [
+        [0.0, 0.10, -0.08, 0.0],
+        [1e200, 0.12, 0.00, 1e200],
+        [-1e200, 0.14, 0.08, -1e200],
+    ];
+    // Empty map key test: keys "", "outa", "outb".
+    let empty_out = [
+        [("", 0.15, 3.0), ("outa", 0.25, 3.0), ("outb", 0.45, 3.0)],
+        [("", 0.20, 3.0), ("outa", 0.30, 3.0), ("outb", 0.50, 3.0)],
+        [("", 0.25, 3.0), ("outa", 0.35, 3.0), ("outb", 0.55, 3.0)],
+    ];
+    // Tiny-spread test: samples [1 - 1e-13, 1, 1 + 1e-13] (differ by ~450 ULPs).
+    let tiny = [
+        [1.0 - 1e-13, 1.0 - 5e-14],
+        [1.0, 1.0],
+        [1.0 + 1e-13, 1.0 + 5e-14],
+    ];
+    // Scaled-ULP test: `outb` puts the line's shown unit in V so `outa`'s
+    // samples [0.10028, 0.10028000000000001] arrive on the page in V and round
+    // to one float64 when tab_samples.mjs scales them to mV (* 1000).
+    let scaled_ulps = [
+        [("outa", 0.10028_f64, 3.0), ("outb", 0.4_f64, 3.0)],
+        [
+            ("outa", 0.10028000000000001_f64, 3.0),
+            ("outb", 2.0_f64, 3.0),
+        ],
+    ];
     for s in 0..3 {
         add(
             format!("merged/0/m/{s}"),
@@ -595,10 +710,48 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             format!("unreadable/0/m/{s}"),
             probe_outcome(&pool, 2.0, [0.2, 0.4, 0.6][s], &[], &[]),
         );
+        add(
+            format!("spread/0/m/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &sp0[s], &[]),
+        );
+        add(
+            format!("spread/1/m/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &sp1[s], &[]),
+        );
+        add(
+            format!("missing_judged/0/m/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &miss_eval[s], &[]),
+        );
+        add(
+            format!("nonfinite/0/m_one/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &nf_one[s], &[]),
+        );
+        add(
+            format!("nonfinite/0/m_all/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &nf_all[s], &[]),
+        );
+        add(
+            format!("nonfinite/0/m_ends/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &nf_ends[s], &[]),
+        );
+        add(
+            format!("empty_key/0/m/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &[], &empty_out[s]),
+        );
+        add(
+            format!("tiny_spread/0/m/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &tiny[s], &[]),
+        );
+    }
+    for (s, out) in scaled_ulps.iter().enumerate() {
+        add(
+            format!("scaled_ulps/0/m/{s}"),
+            probe_outcome(&pool, 2.0, 1.0, &[], out),
+        );
     }
     let extracted_bytes = responses.encode_to_vec();
 
-    // Run real spec_runner Evaluation for all 4 tests (including `unreadable`,
+    // Run real spec_runner Evaluation for all 9 tests (including `unreadable`,
     // giving the runner `layout().area` while leaving it out of the view's
     // `Check.block_under_test` below).
     let block = spec_fixtures::BlockUnderTest {
@@ -648,7 +801,18 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         module: "amp_0".into(),
         ..Default::default()
     };
-    for test_name in ["merged", "log_unit", "formulas", "unreadable"] {
+    for test_name in [
+        "merged",
+        "log_unit",
+        "formulas",
+        "unreadable",
+        "spread",
+        "missing_judged",
+        "nonfinite",
+        "empty_key",
+        "tiny_spread",
+        "scaled_ulps",
+    ] {
         let spec_test = loaded_spec
             .spec
             .tests
@@ -671,6 +835,76 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             report.measurements.extend(rec.measurements);
         }
     }
+    // Every `SpecReport` measurement comes straight out of `Evaluation::test`
+    // (`Made::record`) with zero hand edits. Verify the recorder's invariants
+    // on every `every(...)` measurement and assert the judged keys our tests
+    // rely on.
+    let same_f64 = |a: f64, b: f64| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan());
+    for m in &report.measurements {
+        if let Some(ev) = m.every.as_option() {
+            assert_eq!(
+                ev.count,
+                i32::try_from(ev.members.len()).unwrap(),
+                "{}/{} count vs members.len",
+                m.test,
+                m.label
+            );
+            let judged = ev
+                .members
+                .iter()
+                .find(|x| x.key == ev.key)
+                .expect("judged member in every.members");
+            assert!(
+                same_f64(judged.value, m.value),
+                "{}/{}: member {} value {} != measurement value {}",
+                m.test,
+                m.label,
+                ev.key,
+                judged.value,
+                m.value
+            );
+            let est_ok = match (judged.estimate, m.sampled.as_option()) {
+                (Some(e), Some(s)) => same_f64(e, s.estimate),
+                (None, None) => true,
+                _ => false,
+            };
+            assert!(
+                est_ok,
+                "{}/{}: member {} estimate {:?} != sampled {:?}",
+                m.test,
+                m.label,
+                ev.key,
+                judged.estimate,
+                m.sampled.as_option().map(|s| s.estimate)
+            );
+        }
+    }
+    let judged_key_of = |test: &str, label: &str| -> String {
+        report
+            .measurements
+            .iter()
+            .find(|m| m.test == test && m.label == label)
+            .and_then(|m| m.every.as_option())
+            .expect("every measurement")
+            .key
+            .clone()
+    };
+    assert_eq!(judged_key_of("test_missing_judged", "lin_missing"), "4");
+    assert_eq!(judged_key_of("test_nonfinite", "lin_nonfinite"), "1");
+    assert_eq!(judged_key_of("test_nonfinite", "all_nonfinite"), "2");
+    assert_eq!(judged_key_of("test_nonfinite", "ends_nonfinite"), "1");
+
+    // Build the view's `Check.extracted`: identical to evaluation's responses
+    // except `missing_judged` drops element [4] so the view genuinely fails to
+    // read the report's judged key [4] while keeping the report untouched.
+    let mut view_responses = responses;
+    for r in &mut view_responses.responses {
+        if let Some(rest) = r.id.strip_prefix("missing_judged/0/m/") {
+            let s: usize = rest.parse().expect("sample index");
+            r.outcome = Some(probe_outcome(&pool, 2.0, 1.0, &sp0[s], &[]));
+        }
+    }
+    let view_extracted_bytes = view_responses.encode_to_vec();
     let mut keys: Vec<(String, String)> = Vec::new();
     for m in &report.measurements {
         let pair = (m.test.clone(), m.label.clone());
@@ -712,7 +946,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             (fixture.name.clone(), resolved.scene)
         })
         .collect();
-    view(Inputs {
+    let mut built = view(Inputs {
         block: "amp",
         pdk_name: "test",
         bench: Text {
@@ -734,7 +968,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         scenes,
         schematic: Some(Check {
             reports: vec![report],
-            extracted: extracted_bytes,
+            extracted: view_extracted_bytes,
             pool: None,
             figures: Vec::new(),
             block_under_test: None,
@@ -744,7 +978,19 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         block_scene: None,
         block_levels: None,
     })
-    .unwrap_or_else(|errors| panic!("fixes view: {}", errors.join("\n")))
+    .unwrap_or_else(|errors| panic!("fixes view: {}", errors.join("\n")));
+    // Mark condition 1 of `spread/lin_spread` as budgeted so JS tests exercise
+    // clicking a member whose samples were dropped by the size budget.
+    if let Some(res) = built.schematic.as_option_mut()
+        && let Some(smp) = res
+            .samples
+            .iter_mut()
+            .find(|s| s.test == "spread" && s.label == "lin_spread" && s.condition == 1)
+    {
+        smp.members.clear();
+        smp.members_budgeted = true;
+    }
+    built
 }
 
 fn main() -> ExitCode {

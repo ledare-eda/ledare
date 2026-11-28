@@ -1077,3 +1077,249 @@ test("readout y tie-break applies to discrete point series only, not continuous 
   assert.equal(readoutAt(discRead, 255, 20).name, "high");
   assert.equal(readoutAt(discRead, 255, 160).name, "low");
 });
+
+test("thinTicks and readoutTicks are opt-in: given ticks keep every label and numeric readout unless opted in", () => {
+  document.body.replaceChildren();
+  const names = Array.from({ length: 12 }, (_, i) => "output_channel_" + i);
+  const ticks = names.map((name, i) => [i, name]);
+  const svg = draw(
+    {
+      series: [
+        {
+          kind: "points",
+          role: "chosen",
+          name: "95% bound",
+          x: names.map((_, i) => i),
+          y: names.map((_, i) => 0.1 + i * 0.05),
+          readout: true,
+        },
+        {
+          kind: "points",
+          role: "chosen",
+          name: "estimate",
+          x: names.map((_, i) => i),
+          y: names.map((_, i) => 0.08 + i * 0.04),
+          mark: 1,
+          readout: true,
+        },
+      ],
+    },
+    [-0.5, names.length - 0.5],
+    [0, 1],
+    { ticks, thinTicks: true, readoutTicks: true },
+    { unit: "V" },
+  );
+  // Every named tick keeps its grid line, while overlapping labels are skipped.
+  assert.equal(svg.querySelectorAll("line.gridl").length, names.length);
+  const drawnLabels = [...svg.querySelectorAll("text")].map(
+    (t) => t.textContent,
+  );
+  assert.ok(drawnLabels.includes("output_channel_0"));
+  assert.ok(drawnLabels.length < names.length, drawnLabels.join("|"));
+  // Crosshair readout prints the tick's label rather than its numeric index.
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.appendChild(svg);
+  const X = (v) => 52 + ((v - -0.5) / names.length) * 406;
+  const text = crosshair({ target: svg, clientX: X(3), clientY: 10 });
+  assert.match(text, /^output_channel_3: 95% bound /);
+
+  // Without thinTicks / readoutTicks, crowded supply ticks keep all five labels
+  // and crosshair reads out the numeric x value rather than the tick's label.
+  const supplyTicks = [
+    [0.75, "0.75x supply"],
+    [0.997, "0.997x supply"],
+    [0.998, "0.998x supply"],
+    [0.999, "0.999x supply"],
+    [1, "nominal"],
+  ];
+  const unopted = draw(
+    {
+      series: [
+        {
+          kind: "curve",
+          role: "chosen",
+          x: [0.75, 0.997, 0.998, 0.999, 1],
+          y: [0.2, 0.4, 0.5, 0.6, 0.8],
+          readout: true,
+        },
+      ],
+    },
+    [0.72, 1.03],
+    [0, 1],
+    { ticks: supplyTicks },
+    { unit: "V" },
+  );
+  const unoptedLabels = [...unopted.querySelectorAll("text")].map(
+    (t) => t.textContent,
+  );
+  for (const [, label] of supplyTicks)
+    assert.ok(unoptedLabels.includes(label), unoptedLabels.join("|"));
+  unopted.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.appendChild(unopted);
+  const Xs = (v) => 52 + ((v - 0.72) / (1.03 - 0.72)) * 406;
+  assert.equal(
+    crosshair({ target: unopted, clientX: Xs(1), clientY: 50 }),
+    "1: 800 mV",
+  );
+
+  // Display label "[]" for an empty map key appears on both the axis tick and
+  // the crosshair readout (never falling back to numeric index "0").
+  const emptyKeySvg = draw(
+    {
+      series: [
+        {
+          kind: "points",
+          role: "chosen",
+          name: "95% bound",
+          x: [0, 1, 2],
+          y: [0.2, 0.4, 0.6],
+          readout: true,
+        },
+      ],
+    },
+    [-0.5, 2.5],
+    [0, 1],
+    {
+      ticks: [
+        [0, "[]"],
+        [1, "outa"],
+        [2, "outb"],
+      ],
+      thinTicks: true,
+      readoutTicks: true,
+    },
+    { unit: "V" },
+  );
+  const emptyLabels = [...emptyKeySvg.querySelectorAll("text")].map(
+    (t) => t.textContent,
+  );
+  assert.ok(emptyLabels.includes("[]"), emptyLabels.join("|"));
+  emptyKeySvg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.appendChild(emptyKeySvg);
+  const Xe = (v) => 52 + ((v - -0.5) / 3) * 406;
+  assert.match(
+    crosshair({ target: emptyKeySvg, clientX: Xe(0), clientY: 150 }),
+    /^\[\]: 200 mV$/,
+  );
+});
+
+test("clickable discrete point series carry data attributes, column hit targets (including non-finite columns) and chosen ring markers", () => {
+  const svg = draw(
+    {
+      series: [
+        {
+          kind: "points",
+          role: "chosen",
+          name: "bound",
+          x: [1, 2, 3, 4],
+          y: [0.4, 0.8, Infinity, 0.5],
+          mark: 0,
+          data: {
+            member: ["1", "2", "3", "4"],
+            tip: [null, null, "3: bound ∞, estimate NaN", null],
+          },
+        },
+        {
+          kind: "points",
+          role: "chosen",
+          name: "estimate",
+          x: [1, 2, 3, 4],
+          y: [0.3, 0.6, NaN, 0.4],
+          mark: 1,
+          data: {
+            member: ["1", "2", "3", "4"],
+            tip: [null, null, "3: bound ∞, estimate NaN", null],
+          },
+        },
+      ],
+      markers: [
+        { x: 2, y: 0.8, ring: true, label: "judged [2]" },
+        { x: 1, y: 0.4, ring: true, role: "chosen" },
+      ],
+    },
+    [0.5, 4.5],
+    [0, 1],
+  );
+  // Finite points carry data-member and .click; agreeing columns (including
+  // wholly non-finite column 3) add rect.sphit with its data-tip.
+  const pts = [...svg.querySelectorAll(".sp.click")];
+  assert.equal(pts.length, 6);
+  assert.deepEqual(
+    pts.slice(0, 3).map((n) => n.getAttribute("data-member")),
+    ["1", "2", "4"],
+  );
+  const hits = [...svg.querySelectorAll("rect.sphit")];
+  assert.deepEqual(
+    hits.map((r) => r.getAttribute("data-member")),
+    ["1", "2", "3", "4"],
+  );
+  assert.equal(hits[2].getAttribute("data-tip"), "3: bound ∞, estimate NaN");
+  assert.equal(hits[0].getAttribute("data-tip"), null);
+  // Default judged ring and accent chosen ring are distinct classes and radii.
+  const judged = svg.querySelector("circle.mk.ring:not(.pick)");
+  const chosen = svg.querySelector("circle.mk.ring.pick");
+  assert.ok(judged && chosen);
+  assert.equal(judged.getAttribute("r"), "6");
+  assert.equal(chosen.getAttribute("r"), "6.5");
+
+  // Zoomed vertically past a finite point drops its .sphit, while non-finite
+  // columns on the x axis remain clickable.
+  const zoomedOutY = draw(
+    {
+      series: [
+        {
+          kind: "points",
+          role: "chosen",
+          name: "bound",
+          x: [1, 2],
+          y: [0.2, Infinity],
+          data: { member: ["1", "2"] },
+        },
+      ],
+    },
+    [0.5, 2.5],
+    [0.5, 1.0],
+  );
+  assert.deepEqual(
+    [...zoomedOutY.querySelectorAll("rect.sphit")].map((r) =>
+      r.getAttribute("data-member"),
+    ),
+    ["2"],
+  );
+
+  // Series without `data` emit no .sphit and no .click (existing figures unchanged).
+  const plain = draw(
+    {
+      series: [
+        {
+          kind: "points",
+          role: "chosen",
+          name: "DNL",
+          x: [1, 2],
+          y: [0.2, 0.4],
+        },
+      ],
+      markers: [{ x: 2, y: 0.4, ring: true }],
+    },
+    [0.5, 2.5],
+    [0, 1],
+  );
+  assert.equal(plain.querySelectorAll("rect.sphit").length, 0);
+  assert.equal(plain.querySelectorAll(".sp.click").length, 0);
+  assert.equal(plain.querySelectorAll("circle.mk.ring.pick").length, 0);
+});

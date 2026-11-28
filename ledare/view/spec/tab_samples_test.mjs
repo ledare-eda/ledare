@@ -339,10 +339,10 @@ test("merged conditions, logarithmic units and spec formulas through the real Ru
   await click(dom, detail.querySelector('td[data-cond="1"]'));
   assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
   assert.equal(detail.querySelector(".pane p.bad"), null);
+  assert.equal(detail.querySelector("select[data-member-select]").value, "2");
   const unmergedRows = Array.from(
     detail.querySelectorAll(".cgrid.stat tr"),
   ).map((r) => r.textContent);
-  assert.equal(unmergedRows[0], "member[2]");
   assert.ok(unmergedRows.includes("mean0.3"), unmergedRows.join("|"));
   assert.ok(unmergedRows.includes("σ0.2"), unmergedRows.join("|"));
   assert.ok(unmergedRows.includes("estimate0.6"), unmergedRows.join("|"));
@@ -381,10 +381,13 @@ test("merged conditions, logarithmic units and spec formulas through the real Ru
   await click(dom, row(root, "formulas/weighted_every"));
   assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
   assert.equal(detail.querySelector(".pane p.bad"), null);
+  assert.equal(
+    detail.querySelector("select[data-member-select]").value,
+    "outb",
+  );
   const wRows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
     (r) => r.textContent,
   );
-  assert.equal(wRows[0], "member[outb]");
   assert.ok(wRows.includes("mean700 mV"), wRows.join("|"));
   const wLabels = texts(detail, "svg.plot text.lab, svg.plot text.badt");
   assert.ok(wLabels.includes("95% bound"), wLabels.join("|"));
@@ -406,4 +409,495 @@ test("merged conditions, logarithmic units and spec formulas through the real Ru
   assert.equal(detail.querySelector(".pane p.bad"), null);
   assert.equal(detail.querySelector(".cgrid.stat"), null);
   assert.match(detail.querySelector(".pane p.dim").textContent, /layout data/);
+});
+
+test("every(...) spread figure, click and keyboard select to inspect a member, way back, unspread, named keys and budgeted condition", async () => {
+  const dom = await load(SAMPLES_FIXES_FIXTURE);
+  const root = viewOf(dom.window.document, "fx");
+  const detail = pane(root).querySelector(".rdetail");
+  const memberSelect = () => detail.querySelector("select[data-member-select]");
+  const chooseSelect = async (value) => {
+    const sel = memberSelect();
+    sel.focus();
+    sel.value = value;
+    sel.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    await new Promise((r) => dom.window.setTimeout(r, 0));
+  };
+
+  // Open `spread/lin_spread` (condition 0 = tt, 4 whole-number members:
+  // [0] unspread 0.0, [1] moderate, [2] judged widest, [3] small).
+  await click(dom, row(root, "spread/lin_spread"));
+  const figs = () => detail.querySelectorAll(".pane .lv-figure");
+  assert.equal(figs().length, 2, "spread figure above histogram");
+  const spreadSvg = () => figs()[0].querySelector("svg.plot");
+  const histSvg = () => figs()[1].querySelector("svg.plot");
+
+  // Spread draws two discrete point series (bound circles + estimate diamonds),
+  // no connecting polylines, inline legend keys, limit + forbidden band, and
+  // the judged member [2] ringed.
+  assert.equal(spreadSvg().querySelectorAll("polyline").length, 0);
+  assert.equal(spreadSvg().querySelectorAll("circle.sp.main.click").length, 4);
+  assert.equal(
+    spreadSvg().querySelectorAll("polygon.sp.main.s1.click").length,
+    4,
+  );
+  assert.equal(spreadSvg().querySelectorAll("rect.sphit").length, 4);
+  assert.deepEqual(texts(figs()[0], ".ptitle .pkeys > span"), [
+    "95% bound",
+    "estimate",
+  ]);
+  assert.equal(spreadSvg().querySelectorAll("line.lim").length, 1);
+  assert.equal(spreadSvg().querySelectorAll("rect.zonef").length, 1);
+  assert.equal(
+    spreadSvg().querySelectorAll("circle.mk.ring:not(.pick)").length,
+    1,
+  );
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 0);
+  assert.equal(detail.querySelector(".smback"), null);
+  assert.equal(memberSelect().getAttribute("aria-label"), "Member");
+  assert.equal(memberSelect().value, "2");
+  assert.deepEqual(
+    Array.from(memberSelect().options).map((o) => [o.value, o.textContent]),
+    [
+      ["0", "[0]"],
+      ["1", "[1]"],
+      ["2", "[2] (judged)"],
+      ["3", "[3]"],
+    ],
+  );
+  assert.match(detail.querySelector(".smember").textContent, /at \[2\]/);
+
+  // Finding 5: judged member [2]'s histogram bound mark uses exact float64
+  // from cell.em rather than 6-digit rounded cell.v.
+  const spreadDesc = figs()[0].ledareFigure.description;
+  const histDesc = figs()[1].ledareFigure.description;
+  const judgedPackedBound = spreadDesc.panels[0].series[0].y[2];
+  const histBoundLines = histDesc.panels[0].lines
+    .filter((l) => l.role === "bound")
+    .map((l) => l.at);
+  assert.equal(histBoundLines.length, 2);
+  assert.ok(
+    Math.abs((histBoundLines[1] - histBoundLines[0]) / 2 - judgedPackedBound) <
+      1e-15,
+    `expected exact ${judgedPackedBound}, got ${histBoundLines}`,
+  );
+
+  // Finding 7: choosing member [1] via the keyboard-accessible native select
+  // switches the histogram, table, sentence and spread highlight identically
+  // to clicking, and keeps keyboard focus on the select.
+  await chooseSelect("1");
+  assert.equal(memberSelect().value, "1");
+  assert.equal(
+    root.activeElement || dom.window.document.activeElement,
+    memberSelect(),
+  );
+  assert.match(
+    detail.querySelector(".smember").textContent,
+    /Samples at \[1\] \(judged: \[2\]\)/,
+  );
+  assert.ok(detail.querySelector(".smback"));
+  assert.equal(
+    detail.querySelector(".smback").textContent,
+    "Back to judged [2]",
+  );
+  assert.equal(
+    spreadSvg().querySelectorAll("circle.mk.ring:not(.pick)").length,
+    1,
+  );
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 1);
+  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
+  const m1Rows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.ok(m1Rows.includes("mean0.12"), m1Rows.join("|"));
+  assert.ok(m1Rows.includes("σ0.02"), m1Rows.join("|"));
+
+  // Click member [0] (all three samples literally 0.0): select follows click,
+  // draws one centered bar with truthful tooltip, keeps all report marks,
+  // and says all samples are equal.
+  await click(dom, spreadSvg().querySelector('.sp[data-member="0"]'));
+  assert.equal(memberSelect().value, "0");
+  const unspreadBars = histSvg().querySelectorAll("rect.barx");
+  assert.equal(unspreadBars.length, 1);
+  assert.equal(unspreadBars[0].getAttribute("data-tip"), "3 of 3 samples at 0");
+  const unspreadLabels = texts(histSvg(), "text.lab, text.badt");
+  for (const label of ["mean", "estimate", "95% bound", "limit"])
+    assert.ok(unspreadLabels.includes(label), unspreadLabels.join("|"));
+  assert.match(
+    figs()[1].querySelector(".fcap").textContent,
+    /All 3 samples are equal \(0\)\./,
+  );
+
+  // Way back #1: click the "Back to judged [2]" button; select follows.
+  await click(dom, detail.querySelector(".smback"));
+  assert.equal(memberSelect().value, "2");
+  assert.equal(detail.querySelector(".smback"), null);
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 0);
+
+  // Way back #2: click [1], then click the judged member [2] directly in the spread.
+  await click(dom, spreadSvg().querySelector('rect.sphit[data-member="1"]'));
+  assert.equal(memberSelect().value, "1");
+  await click(dom, spreadSvg().querySelector('rect.sphit[data-member="2"]'));
+  assert.equal(memberSelect().value, "2");
+  assert.equal(detail.querySelector(".smback"), null);
+
+  // Way back #3: pick [1] in select, then pick judged [2] in select.
+  await chooseSelect("1");
+  assert.ok(detail.querySelector(".smback"));
+  await chooseSelect("2");
+  assert.equal(memberSelect().value, "2");
+  assert.equal(detail.querySelector(".smback"), null);
+
+  // Budgeted condition (condition 1 = ss): judged member [2] still has its
+  // histogram; clicking [1] keeps the spread and explains why samples were dropped.
+  await click(dom, detail.querySelector('td[data-cond="1"]'));
+  assert.equal(figs().length, 2);
+  assert.ok(histSvg().querySelectorAll("rect.barx").length > 0);
+  await click(dom, spreadSvg().querySelector('rect.sphit[data-member="1"]'));
+  assert.equal(figs().length, 1, "spread stays visible without histogram");
+  assert.match(
+    detail.querySelector(".pane p.dim").textContent,
+    /not kept at this condition to stay within the page's size budget/,
+  );
+  assert.equal(memberSelect().value, "1");
+  const bRows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.ok(bRows.includes("samplesnot kept"), bRows.join("|"));
+  assert.ok(detail.querySelector(".smback"));
+
+  // Named map keys (`formulas/weighted_every`, keys "outa" and "outb"):
+  // names appear as x ticks, and clicking "outa" switches the histogram and table.
+  await click(dom, row(root, "formulas/weighted_every"));
+  assert.equal(figs().length, 2);
+  const namedTexts = texts(spreadSvg(), "text");
+  assert.ok(namedTexts.includes("outa"), namedTexts.join("|"));
+  assert.ok(namedTexts.includes("outb"), namedTexts.join("|"));
+  assert.equal(memberSelect().value, "outb");
+  await click(dom, spreadSvg().querySelector('rect.sphit[data-member="outa"]'));
+  assert.equal(memberSelect().value, "outa");
+  const outaRows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.ok(outaRows.includes("mean250 mV"), outaRows.join("|"));
+
+  // Older report without `Every.members` (`SAMPLES_FIXTURE`) renders no spread figure
+  // and no member select.
+  const older = await load(SAMPLES_FIXTURE);
+  const olderRoot = viewOf(older.window.document, "ev");
+  const olderDetail = pane(olderRoot).querySelector(".rdetail");
+  assert.equal(olderDetail.querySelectorAll(".pane .lv-figure").length, 1);
+  assert.equal(olderDetail.querySelector(".smember"), null);
+  assert.equal(olderDetail.querySelector("select[data-member-select]"), null);
+});
+
+test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () => {
+  const dom = await load(SAMPLES_FIXES_FIXTURE);
+  const root = viewOf(dom.window.document, "fx");
+  const detail = pane(root).querySelector(".rdetail");
+  const figs = () => detail.querySelectorAll(".pane .lv-figure");
+  const spreadSvg = () => figs()[0].querySelector("svg.plot");
+  const histSvg = () => figs()[1].querySelector("svg.plot");
+  const memberSelect = () => detail.querySelector("select[data-member-select]");
+
+  // Verify embedded JSON for every non-finite & missing-judged line: the
+  // judged member in `cell.em` agrees with the cell's own recorded measurement.
+  const embedded = JSON.parse(
+    Array.from(
+      dom.window.document.querySelectorAll('script[type="application/json"]'),
+    )
+      .map((s) => s.textContent)
+      .find((t) => t.includes('"results"')),
+  );
+  const unpackF64 = (b64) => {
+    const buf = globalThis.Buffer.from(b64, "base64");
+    return Array.from(
+      new Float64Array(buf.buffer, buf.byteOffset, buf.byteLength / 8),
+    );
+  };
+  const assertJudgedAgrees = (testName, label, expectedKey) => {
+    const line = embedded.results.s.lines.find(
+      (l) => l.t === testName && l.l === label,
+    );
+    assert.ok(line, `missing line ${testName}/${label}`);
+    const cell = line.c[0];
+    assert.equal(cell.ek, expectedKey, `${testName}/${label} judged key`);
+    const [keys, valsB64, estsB64] = cell.em;
+    const idx = keys.indexOf(expectedKey);
+    assert.ok(idx >= 0, `${testName}/${label} judged key in em`);
+    const val = unpackF64(valsB64)[idx];
+    const est = unpackF64(estsB64)[idx];
+    const nonFiniteText = (x) =>
+      Number.isNaN(x) ? "NaN" : x > 0 ? "inf" : "-inf";
+    if (Number.isFinite(val)) {
+      assert.ok(
+        Math.abs(val - cell.v) <= Math.abs(val) * 1e-5 + 1e-12,
+        `${testName}/${label}: member ${val} vs cell ${cell.v}`,
+      );
+    } else {
+      assert.equal(cell.v, null, `${testName}/${label}: non-finite cell.v`);
+      assert.equal(cell.t, nonFiniteText(val));
+    }
+    if (Number.isFinite(est)) {
+      assert.ok(
+        Math.abs(est - cell.est) <= Math.abs(est) * 1e-5 + 1e-12,
+        `${testName}/${label}: member est ${est} vs cell est ${cell.est}`,
+      );
+    } else {
+      assert.equal(cell.est, null, `${testName}/${label}: non-finite cell.est`);
+      assert.equal(cell.estt, nonFiniteText(est));
+    }
+  };
+  assertJudgedAgrees("missing_judged", "lin_missing", "4");
+  assertJudgedAgrees("nonfinite", "lin_nonfinite", "1");
+  assertJudgedAgrees("nonfinite", "all_nonfinite", "2");
+  assertJudgedAgrees("nonfinite", "ends_nonfinite", "1");
+
+  // Finding 1: judged key [4] (recorded on 5-element evaluation) missing from
+  // the view's extracted samples still draws the full 5-member spread, shows
+  // [4]'s note where the histogram would be, keeps the figures table & select
+  // visible, and lets the reader inspect [1]'s histogram.
+  await click(dom, row(root, "missing_judged/lin_missing"));
+  assert.equal(figs().length, 1, "spread shown even when judged samples fail");
+  assert.equal(spreadSvg().querySelectorAll("circle.sp.main.click").length, 5);
+  assert.match(detail.querySelector(".pane p.dim").textContent, /\[4\]/);
+  assert.equal(memberSelect().value, "4");
+  assert.ok(
+    Array.from(detail.querySelectorAll(".cgrid.stat tr")).some(
+      (r) => r.textContent === "samplesunavailable",
+    ),
+  );
+  await click(dom, spreadSvg().querySelector('rect.sphit[data-member="1"]'));
+  assert.equal(figs().length, 2, "readable member [1] shows its histogram");
+  assert.equal(memberSelect().value, "1");
+  assert.ok(histSvg().querySelectorAll("rect.barx").length > 0);
+  const m1Rows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.ok(m1Rows.includes("samples3"), m1Rows.join("|"));
+  assert.ok(m1Rows.includes("mean0.12"), m1Rows.join("|"));
+
+  // Finding 2: real-recorder non-finite members:
+  // - [1] overflows sum -> estimate +∞ and lower bound NaN, judged first by the
+  //   recorder; omitted from plotting (heading "3 of 4"), marked with a vertical
+  //   line (no ring), clickable via its column hit target with data-tip.
+  // - [2] has finite mean 0 and overflowing sigma -> partial non-finite (bound
+  //   −∞, estimate 0), plotted at estimate 0 and noted as partially omitted.
+  // - finite member [3] remains inspectable with its histogram and accent ring.
+  await click(dom, row(root, "nonfinite/lin_nonfinite"));
+  assert.equal(
+    figs().length,
+    1,
+    "judged [1] has non-finite mean -> spread + note",
+  );
+  assert.equal(memberSelect().value, "1");
+  assert.equal(
+    figs()[0].querySelector(".ptitle > span").textContent,
+    "Spread across 3 of 4 members",
+  );
+  const nfNotes = Array.from(figs()[0].querySelectorAll(":scope > .fcap")).map(
+    (e) => e.textContent,
+  );
+  assert.ok(
+    nfNotes.some((t) => /Not plotted \(non-finite\): \[1\].*NaN.*∞/.test(t)),
+    nfNotes.join("|"),
+  );
+  assert.ok(
+    nfNotes.some((t) => /Non-finite figure omitted: \[2\].*−∞/.test(t)),
+    nfNotes.join("|"),
+  );
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring").length, 0);
+  assert.equal(spreadSvg().querySelectorAll("line.ref").length, 1);
+  const hit1 = spreadSvg().querySelector('rect.sphit[data-member="1"]');
+  assert.ok(hit1, "non-finite column still has a click target");
+  assert.match(hit1.getAttribute("data-tip"), /NaN.*∞/);
+  const nfRows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.ok(nfRows.includes("samplesunavailable"), nfRows.join("|"));
+  assert.ok(nfRows.includes("estimate∞"), nfRows.join("|"));
+  assert.ok(nfRows.includes("95% boundNaN"), nfRows.join("|"));
+  assert.match(detail.querySelector(".pane p.dim").textContent, /not finite/);
+  await click(dom, spreadSvg().querySelector('rect.sphit[data-member="3"]'));
+  assert.equal(figs().length, 2, "finite member [3] shows its histogram");
+  assert.equal(memberSelect().value, "3");
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 1);
+  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
+  assert.ok(histSvg().querySelectorAll("rect.barx").length > 0);
+
+  // Finding 4: empty map key "" displays as "[]" on tick, hover, sentence,
+  // markers and select option while keeping raw "" as its selection value.
+  await click(dom, row(root, "empty_key/empty_map_every"));
+  assert.equal(figs().length, 2);
+  const emptyTickTexts = texts(spreadSvg(), "text");
+  assert.ok(emptyTickTexts.includes("[]"), emptyTickTexts.join("|"));
+  assert.ok(emptyTickTexts.includes("outa"), emptyTickTexts.join("|"));
+  assert.ok(emptyTickTexts.includes("outb"), emptyTickTexts.join("|"));
+  assert.equal(memberSelect().options[0].value, "");
+  assert.equal(memberSelect().options[0].textContent, "[]");
+  // Hover readout on column 0 prints "[]: ..." rather than "0: ...".
+  const svgEl = spreadSvg();
+  svgEl.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 470,
+    height: 175,
+  });
+  const x0 = 64 + ((0 - -0.5) / 3) * (470 - 64 - 12);
+  svgEl.dispatchEvent(
+    new dom.window.MouseEvent("mousemove", {
+      bubbles: true,
+      composed: true,
+      clientX: x0,
+      clientY: 80,
+    }),
+  );
+  await new Promise((r) => dom.window.setTimeout(r, 0));
+  const hoverText = pane(root).querySelector(".tip").textContent;
+  assert.match(hoverText, /^\[\]: /, hoverText);
+  assert.ok(!hoverText.startsWith("0:"), hoverText);
+  // Clicking column "" selects raw "" and names it [] in sentence and markers.
+  await click(dom, spreadSvg().querySelector('rect.sphit[data-member=""]'));
+  assert.equal(memberSelect().value, "");
+  assert.match(
+    detail.querySelector(".smember").textContent,
+    /Samples at \[\] \(judged: \[outb\]\)\./,
+  );
+  assert.ok(
+    texts(spreadSvg(), "text.lab").includes("shown []"),
+    texts(spreadSvg(), "text.lab").join("|"),
+  );
+
+  // Finding 6: samples [1 - 1e-13, 1, 1 + 1e-13] against a tight limit (1e-11)
+  // bin into multiple bars rather than collapsing into one bar, keeping all marks;
+  // against a wide limit (0.25) they draw one centered bar, keep all marks, and
+  // report their true span rather than "within numerical rounding" or "all equal".
+  await click(dom, row(root, "tiny_spread/tight_lim"));
+  assert.equal(figs().length, 2);
+  assert.ok(
+    histSvg().querySelectorAll("rect.barx").length > 1,
+    "real 1e-13 spread over 1.0 must bin when axis allows it",
+  );
+  for (const label of ["mean", "estimate", "95% bound", "limit"])
+    assert.ok(
+      texts(histSvg(), "text.lab, text.badt").includes(label),
+      texts(histSvg(), "text.lab, text.badt").join("|"),
+    );
+  assert.equal(figs()[1].querySelector(":scope > .fcap"), null);
+
+  await click(dom, row(root, "tiny_spread/wide_lim"));
+  assert.equal(figs().length, 2);
+  assert.equal(histSvg().querySelectorAll("rect.barx").length, 1);
+  for (const label of ["mean", "estimate", "95% bound", "limit"])
+    assert.ok(
+      texts(histSvg(), "text.lab, text.badt").includes(label),
+      texts(histSvg(), "text.lab, text.badt").join("|"),
+    );
+  const wideNote = figs()[1].querySelector(":scope > .fcap").textContent;
+  assert.match(wideNote, /^All 3 samples lie within 2e−13 of 1\.$/);
+  assert.ok(!/rounding|equal/i.test(wideNote), wideNote);
+
+  // Re-check 1: numbered spreads with all members non-finite or non-finite
+  // members at the ends keep every member on the x axis (ticks and hit
+  // targets), and the axis does not shift when choosing another member.
+  const chooseSelect = async (value) => {
+    const sel = memberSelect();
+    sel.focus();
+    sel.value = value;
+    sel.dispatchEvent(
+      new dom.window.Event("change", { bubbles: true, composed: true }),
+    );
+    await new Promise((r) => dom.window.setTimeout(r, 0));
+  };
+  const xTickLayout = () =>
+    Array.from(spreadSvg().querySelectorAll("text"))
+      .filter(
+        (t) =>
+          Number(t.getAttribute("x")) >= 64 && /^[0-3]$/.test(t.textContent),
+      )
+      .map((t) => [t.textContent, t.getAttribute("x")]);
+  const hitMembers = () =>
+    Array.from(spreadSvg().querySelectorAll("rect.sphit")).map((r) =>
+      r.getAttribute("data-member"),
+    );
+
+  await click(dom, row(root, "nonfinite/all_nonfinite"));
+  assert.equal(figs().length, 1, "all non-finite -> spread + judged note");
+  assert.equal(memberSelect().value, "2");
+  assert.equal(
+    figs()[0].querySelector(".ptitle").textContent,
+    "Spread across 0 of 4 members",
+  );
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring").length, 0);
+  assert.equal(spreadSvg().querySelectorAll("line.ref").length, 1);
+  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
+  const allInitialTicks = xTickLayout();
+  assert.deepEqual(
+    allInitialTicks.map(([label]) => label),
+    ["0", "1", "2", "3"],
+  );
+  await chooseSelect("0");
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 0);
+  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
+  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
+  assert.deepEqual(xTickLayout(), allInitialTicks);
+  const all0Rows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.ok(all0Rows.includes("estimate−∞"), all0Rows.join("|"));
+  assert.ok(all0Rows.includes("95% bound−∞"), all0Rows.join("|"));
+  await chooseSelect("3");
+  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
+  assert.deepEqual(xTickLayout(), allInitialTicks);
+
+  await click(dom, row(root, "nonfinite/ends_nonfinite"));
+  assert.equal(figs().length, 2, "finite judged [1] opens with histogram");
+  assert.equal(memberSelect().value, "1");
+  assert.equal(
+    figs()[0].querySelector(".ptitle > span").textContent,
+    "Spread across 2 of 4 members",
+  );
+  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
+  const endsInitialTicks = xTickLayout();
+  assert.deepEqual(
+    endsInitialTicks.map(([label]) => label),
+    ["0", "1", "2", "3"],
+  );
+  await chooseSelect("0");
+  assert.equal(figs().length, 1, "non-finite end [0] shows note, no histogram");
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 0);
+  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
+  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
+  assert.deepEqual(xTickLayout(), endsInitialTicks);
+  await chooseSelect("3");
+  assert.equal(figs().length, 1);
+  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
+  assert.deepEqual(xTickLayout(), endsInitialTicks);
+  await chooseSelect("2");
+  assert.equal(figs().length, 2, "finite [2] draws histogram and accent ring");
+  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 1);
+  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
+  assert.deepEqual(xTickLayout(), endsInitialTicks);
+  assert.ok(histSvg().querySelectorAll("rect.barx").length > 0);
+
+  // Re-check 2: unequal samples [0.10028 V, 0.10028000000000001 V] that round
+  // to one float64 when scaled to mV draw one centered bar without falsely
+  // claiming all samples are equal, using the pre-scaling span scaled to mV.
+  await click(dom, row(root, "scaled_ulps/high_mv_ulps"));
+  await chooseSelect("outa");
+  assert.equal(figs().length, 2);
+  const ulpFig = figs()[1];
+  assert.equal(ulpFig.ledareFigure.description.panels[0].x.unit, "mV");
+  const ulpBars = ulpFig.querySelectorAll("svg.plot rect.barx");
+  assert.equal(ulpBars.length, 1);
+  assert.match(
+    ulpBars[0].getAttribute("data-tip"),
+    /^2 of 2 samples within 1\.388e−14 mV of 100\.3 mV$/,
+  );
+  const ulpNote = ulpFig.querySelector(":scope > .fcap").textContent;
+  assert.match(
+    ulpNote,
+    /^All 2 samples lie within 1\.388e−14 mV of 100\.3 mV\.$/,
+  );
+  assert.ok(!/equal/i.test(ulpNote), ulpNote);
 });

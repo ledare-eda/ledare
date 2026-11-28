@@ -26,6 +26,9 @@ export let R = {
   ov: null,
   opm: null,
   dev: null,
+  // The chosen member on the Samples tab of an `every(...)` line, or null
+  // for the judged member.
+  member: null,
   // The line that the keyboard's marker is on.
   focus: null,
   // The tests whose heading rows are open, whether "What the results

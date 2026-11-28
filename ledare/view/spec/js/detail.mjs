@@ -25,6 +25,7 @@ const DETAIL = {
   ov: null,
   opm: null,
   dev: null,
+  member: null,
   more: false,
   read: false,
 };

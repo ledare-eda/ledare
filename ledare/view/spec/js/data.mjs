@@ -17,6 +17,71 @@ function bytesOf(text) {
   return bytes;
 }
 
+// Little-endian IEEE-754 float64 values from base64 text.
+function f64Of(text) {
+  if (!text) return [];
+  const bytes = bytesOf(text);
+  const view = new DataView(bytes.buffer);
+  const out = [];
+  for (let i = 0; i + 8 <= bytes.length; i += 8)
+    out.push(view.getFloat64(i, true));
+  return out;
+}
+
+const membersCache = new WeakMap();
+// Every member of an `every(...)` statistic cell, decoded from `cell.em`
+// (`[keys, f64ValuesB64, f64EstimatesB64]`): `[{key, value, estimate}]`, or
+// null where the report kept no members.
+export function everyMembers(cell) {
+  if (!cell || !Array.isArray(cell.em)) return null;
+  if (membersCache.has(cell.em)) return membersCache.get(cell.em);
+  const [keys, valsB64, estsB64] = cell.em;
+  if (!Array.isArray(keys) || !keys.length) return null;
+  const vals = f64Of(valsB64);
+  const ests = estsB64 ? f64Of(estsB64) : null;
+  const out = keys.map((key, i) => ({
+    key,
+    value: vals[i],
+    estimate: ests ? ests[i] : undefined,
+  }));
+  membersCache.set(cell.em, out);
+  return out;
+}
+
+const memberSamplesCache = new WeakMap();
+// A non-judged member's samples from `found.ms[key]`, decoded to
+// `{values: number[], error: string, note: string}`, or null where not kept.
+export function memberSampleData(found, key) {
+  if (
+    !found ||
+    !found.ms ||
+    !Object.prototype.hasOwnProperty.call(found.ms, key)
+  )
+    return null;
+  const packed = found.ms[key];
+  if (!Array.isArray(packed)) return null;
+  if (memberSamplesCache.has(packed)) return memberSamplesCache.get(packed);
+  let out;
+  if (packed[0] === "e") {
+    out = { values: [], error: String(packed[1] || ""), note: "" };
+  } else if (packed[0] === "n") {
+    out = { values: [], error: "", note: String(packed[1] || "") };
+  } else if (packed[0] === "c") {
+    const n = Number(packed[2]) || 0;
+    out = {
+      values: new Array(n).fill(packed[1] === null ? NaN : Number(packed[1])),
+      error: "",
+      note: "",
+    };
+  } else if (packed[0] === "d") {
+    out = { values: f64Of(packed[1]), error: "", note: "" };
+  } else {
+    out = { values: [], error: "", note: "" };
+  }
+  memberSamplesCache.set(packed, out);
+  return out;
+}
+
 const decoded = new WeakMap();
 
 // The numbers of a series, `["f",<float32>]`, `["q",<low>,<high>,<uint16>]`

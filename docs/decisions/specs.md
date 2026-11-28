@@ -3821,26 +3821,59 @@ of `each(...)` across a collection samples its own key's element, by the
 runner's crossing of the collection (`member_path`), and a line of `every(...)`
 over a statistic samples at each condition the element that the report judged
 (`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
-shows no samples where the report gives no key. Where a cell merges several
-runner conditions that the report records alike (`Condition.indices` holds more
-than one), or where the view cannot evaluate the judged samples' expression, the
-Samples tab shows no histogram and no sample figures with a plain sentence of
-why, never another condition's samples or a runner error that reads as a fault
-of the spec. A limit is converted against the axis of each panel and side that
-its own call's figure places its field on, and drawn in each; another call's
-figure is overlaid only where it has the same panels with the same axes in the
-same roles, each axis by its label, unit and scale, converted where only a
-prefix differs, the rest left out, which the figure says; both domains take
-everything drawn: the chosen curve, the faint ones, the other stage's dashed,
-the overlaid, and every finite limit, reference line and marker. A figure's
-continuous curve is thinned to at most 120 points (`figures.rs`): an evenly
-spaced sweep with no gaps keeps its shared stride across conditions whenever
-every dropped point stands within 1 % of the curve's finite y span of the
-straight line between its two kept neighbours (interpolated in log x on a
-logarithmic x axis, as the plot draws), which holds any marker on the curve
-within 1 % without depending on markers; else `along` keeps both ends, the
-curve's samples either side of each panel marker's x (or the sample at it), a
-non-finite sample in each gap between finite runs where they all fit the 120
+shows no samples where the report gives no key. When the report also holds
+`Measurement.every.members`, the Samples tab shows a spread figure above the
+histogram whenever the cell is not merged (even when reading the judged member's
+samples fails, in which case the failure appears where the histogram would be
+while readable members stay inspectable): every finite member's bound and
+estimate as discrete point series (never joined), the line's limit with its
+forbidden side, the judged member marked (ringed when finite, else a vertical
+line), whole-number keys at their numbers spanning every member and named keys
+at equal steps with their names as tick labels (with an empty map key displayed
+as `[]` while keeping `""` for selection). Non-finite members are noted under
+the spread, reflected in the heading count when omitted from plotting, and stay
+selectable on the axis and in the table to inspect their report figures and
+samples. Clicking a member on the spread or choosing one in the
+keyboard-accessible native `<select>` in the figures table's `member` row (with
+the judged member marked `(judged)`) switches the histogram, its marks, its
+sentence and the figures table to that member, marking the chosen member with a
+vertical line (and an accent ring where it has a finite value) distinct from the
+judged mark, with a click on the judged member, choosing it in the select, or a
+reset button returning to it; the chosen member lives in the Alpine component's
+per-line detail state, not in the URL hash, like `tab`, `vec` and `dev`.
+Per-member bounds, estimates and non-judged samples are packed in page JSON as
+little-endian float64 base64 (or constant runs `["c", value, count]`), and the
+judged member's histogram marks use its packed float64 values too (with the
+cell's values as fallback where a report has no members) so every figure and
+histogram mark matches the report without losing digits on small spreads over a
+DC offset; plain `every(...)` lines omit them because their Curve tab already
+shows their spread; non-judged member samples share `curves::BUDGET` (2 MB a
+check), keeping the judged member's samples at every condition and all members'
+on each line's favoured conditions past the budget, with the tab saying so where
+a member's samples were dropped. Report marks are never removed from the
+histogram; one centered bar at the mean is drawn only when all samples are equal
+(noted as equal) or cannot be binned visibly on the axis that the marks and
+limit give (noted as all samples lying within their span of the mean). Where a
+cell merges several runner conditions that the report records alike
+(`Condition.indices` holds more than one), the Samples tab shows only a plain
+sentence of why; where the view cannot evaluate a member's samples expression,
+it shows no histogram or sample statistics (keeping the spread and report
+figures where `every.members` is present), never another condition's samples or
+a runner error that reads as a fault of the spec. A limit is converted against
+the axis of each panel and side that its own call's figure places its field on,
+and drawn in each; another call's figure is overlaid only where it has the same
+panels with the same axes in the same roles, each axis by its label, unit and
+scale, converted where only a prefix differs, the rest left out, which the
+figure says; both domains take everything drawn: the chosen curve, the faint
+ones, the other stage's dashed, the overlaid, and every finite limit, reference
+line and marker. A figure's continuous curve is thinned to at most 120 points
+(`figures.rs`): an evenly spaced sweep with no gaps keeps its shared stride
+across conditions whenever every dropped point stands within 1 % of the curve's
+finite y span of the straight line between its two kept neighbours (interpolated
+in log x on a logarithmic x axis, as the plot draws), which holds any marker on
+the curve within 1 % without depending on markers; else `along` keeps both ends,
+the curve's samples either side of each panel marker's x (or the sample at it),
+a non-finite sample in each gap between finite runs where they all fit the 120
 points after the pins, else a separating non-finite sample wherever two adjacent
 kept points would join across missing data, so thinning bridges no missing
 interval, the extremes of equal stretches along the curve's length, and
@@ -3858,7 +3891,12 @@ other stage's wider curve, past the frame); an even stride for every even sweep
 (the buffer's gain peak of 104.8 V/V was drawn at 35 V/V); an extreme-only
 fallback test for the even stride (a monotone step two samples wide kept the
 stride and put the buffer's threshold marker at 1.815 V over a curve drawn at
-1.096 V); a gap encoded as the minimum (a false dip).
+1.096 V); a gap encoded as the minimum (a false dip); a separate tab for an
+`every(...)` statistic's spread (splits clicking a member from seeing its
+histogram and figures); float32 or quantized uint16 for per-member samples
+(loses precision on small spreads over a DC offset and drifts from the report's
+estimate); encoding arbitrary member keys in the URL hash (complicates
+`#test/line@condition` and mirrors no other per-tab choice).
 
 **A line's operating point is its own measure's call's, joined to the block's
 schematic by the netlister's own names, and the page and the summary name the
@@ -4206,22 +4244,29 @@ how they are written in the axis's unit (format.mjs, the twin of
 format_test.mjs), where labels go, the legend row, the crosshair and its
 readout, and drawing again at another range (`redraw`): curves, bars and bands
 cut to the plot area, markers, points, lines and labels outside it left out,
-ticks taken anew. A figure's state, its description, its visible range and
-whether its caption is open, is its host's (`ledareFigure`), changed through the
-renderer (`update`, `redraw`) and never by swapping the host's children, as a
-view that morphed them in place kept an earlier condition's description to be
-drawn again. Its rules (figure.css, with the figures' inks) are under the host's
-class, `.lv-figure`, so they reach nothing else, and a view that draws figures
-adds them to its shadow root after the shared chrome
-(`view_figure::FIGURE_CSS`), as the spec view does; they ride in no chrome, so a
-view without figures carries none of them. The renderer builds on the views'
-shared modules (ledare/view/common: the element builder and the writing of
-numbers), which know nothing of it. What is a view's own stays in the code that
-fills in the description: of the spec view, a line's limit and its sibling's,
-the chosen condition highlighted, the others faint, the other stage dashed,
-which conditions keep curves, and whether "how this is read" first opens. The
-spec view's plots became descriptions without a pixel of change, measured on
-four blocks' pages at 728 px, dark and light. _Rejected:_ a plotting library (a
+ticks taken anew. When an x axis opts in, `thinTicks` skips colliding given tick
+labels (reappearing on zoom) and `readoutTicks` supplies a matching given tick's
+label to the crosshair readout (descriptions without these options draw every
+label and format crosshair x values in the axis's unit unchanged); discrete
+point series accept parallel `data` maps making each point and agreeing columns
+(including wholly non-finite columns on the x axis) clickable; and ring markers
+accept `role: "chosen"` for an accent selection ring distinct from the neutral
+focus ring. A figure's state, its description, its visible range and whether its
+caption is open, is its host's (`ledareFigure`), changed through the renderer
+(`update`, `redraw`) and never by swapping the host's children, as a view that
+morphed them in place kept an earlier condition's description to be drawn again.
+Its rules (figure.css, with the figures' inks) are under the host's class,
+`.lv-figure`, so they reach nothing else, and a view that draws figures adds
+them to its shadow root after the shared chrome (`view_figure::FIGURE_CSS`), as
+the spec view does; they ride in no chrome, so a view without figures carries
+none of them. The renderer builds on the views' shared modules
+(ledare/view/common: the element builder and the writing of numbers), which know
+nothing of it. What is a view's own stays in the code that fills in the
+description: of the spec view, a line's limit and its sibling's, the chosen
+condition highlighted, the others faint, the other stage dashed, which
+conditions keep curves, and whether "how this is read" first opens. The spec
+view's plots became descriptions without a pixel of change, measured on four
+blocks' pages at 728 px, dark and light. _Rejected:_ a plotting library (a
 dependency in every page for what a few hundred lines draw, in a look that isn't
 the chrome's, and zoom on its terms); each view its own plot code (the next view
 would copy the spec view's, and zoom would be written once per copy); a

@@ -35,7 +35,9 @@
 //     x: Axis,                // its own, where the figure states none
 //     y: Axis,
 //     series: [Series],
-//     markers: [{x, y, label, below, ring}], // ring: focus ring round a drawn point
+//     markers: [{x, y, label, below, ring, role}],
+//                             // ring: focus ring round a drawn point;
+//                             // role "chosen" draws an accent selection ring
 //     lines: [Line],          // across it (axis "y") or up it ("x")
 //     rowLabels: [{y, text}], // a label at the left of each row
 //   }
@@ -62,10 +64,14 @@
 //                             // though nothing is drawn at them
 //     ticks: {count, style: "engineering" | "number"}
 //          | [[value, label]],// given ones, of those within the domain
+//     thinTicks: bool,        // of x: skip colliding tick labels (they
+//                             // reappear on zoom); else draw every label
+//     readoutTicks: bool,     // of x: the crosshair reads a matching given
+//                             // tick's label out; else formats in unit
 //   }
 //   Series = {kind: "curve", role, name, x: [number], y: [number], readout}
 //          | {kind: "points", role, name, x: [number], y: [number], readout,
-//             mark}
+//             mark, data: {key: [value]}}
 //          | {kind: "points", points: [{x, y, size, tip, on, chosen,
 //                                       failing, data: {key: value}}]}
 //          | {kind: "bars", bars: [{x0, x1, n, tip}]}
@@ -75,7 +81,10 @@
 //           or "plain";
 //     readout: whether the crosshair reads this series out;
 //     mark: optional index (0 circle, 1 diamond, 2 square) distinguishing
-//           named discrete series on one panel.
+//           named discrete series on one panel;
+//     data: optional map of `data-<key>` attribute values parallel to `x`,
+//           making each point clickable and each agreeing column clickable
+//           even where it has no finite y to plot.
 //   Line = {axis: "x" | "y", at, role: "limit" | "sibling" | "ref" |
 //           "bound", label, forbidden: "lower" | "upper" | null,
 //           left, right, below}  // where its label prefers to stand
@@ -306,6 +315,8 @@ export function resolve(description, range = {}) {
         title: xAxis.title || "",
         hide,
         ticks: axisTicks(xAxis, xdom),
+        thinTicks: !!xAxis.thinTicks,
+        readoutTicks: !!xAxis.readoutTicks,
       },
       y: {
         dom: ydom,

@@ -67,7 +67,8 @@ a:hover {
   text-decoration-color: var(--bv-acc);
 }
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--ring, var(--bv-acc));
   outline-offset: 1px;
 }
@@ -747,11 +748,26 @@ table.cgrid {
 .cgrid.list td.nm {
   text-align: left;
 }
+.cgrid.stat:has(select.smselect) {
+  width: 100%;
+}
 .cgrid.stat td {
   cursor: default;
 }
 .cgrid.stat td:hover {
   background: none;
+}
+.cgrid.stat select.smselect {
+  font: inherit;
+  font-weight: 500;
+  color: var(--bv-fg);
+  background: var(--bv-solid);
+  border: 1px solid var(--bv-bd);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin: -1px 0;
+  max-width: 150px;
+  cursor: pointer;
 }
 .clistbox {
   max-height: 320px;
@@ -897,6 +913,35 @@ table.devs .share {
   border: 1px solid var(--bv-bd);
   border-radius: 4px;
   padding: 1px 4px;
+}
+
+/* The Samples tab: the active member's sentence and reset control between
+ * the spread and its histogram (tab_samples.mjs).
+ */
+.smember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 480px;
+  margin: 8px 0 2px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  color: var(--bv-ink-2);
+}
+.smback {
+  margin-left: auto;
+  appearance: none;
+  border: 1px solid var(--bv-bd);
+  border-radius: 4px;
+  background: var(--bv-solid);
+  color: var(--bv-fg);
+  font: inherit;
+  padding: 1px 7px;
+  cursor: pointer;
+}
+.smback:hover {
+  background: var(--bv-soft);
 }
 
 /* How it is measured (tab_how.mjs).

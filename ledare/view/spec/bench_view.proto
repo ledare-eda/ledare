@@ -355,6 +355,11 @@ message Cell {
   // Of `every(...)`: the judged member's key (map key or decimal index),
   // with explicit presence so an empty map key is distinguishable from none.
   optional string every_key = 24;
+  // Of `every(...)`: every member held to the limit, in the runner's order
+  // of the keys, its value and (for a statistic) estimate converted to the
+  // line's display unit as `value` and `estimate` are; empty of an older
+  // report that kept no members.
+  repeated EveryMember every_members = 25;
   // Why the cell has no measurement: the test's error at the condition, or
   // the call's refusal.
   string error = 13;
@@ -436,6 +441,33 @@ message Samples {
   // Why no histogram is shown, where the view cannot identify or evaluate
   // the judged samples, rather than a simulation or extraction failure.
   string note = 11;
+  // Of `every(...)` over a statistic whose report kept members: each
+  // member's samples at this condition, in `unit`, in the cell's member
+  // order; cleared on non-favoured conditions when over the size budget.
+  repeated MemberSamples members = 12;
+  // Set where non-judged members' samples were dropped at this non-favoured
+  // condition to stay within the view's size budget (`curves::BUDGET`).
+  bool members_budgeted = 13;
+}
+
+// One member of an `every(...)` expectation in a cell, in the line's unit.
+message EveryMember {
+  string key = 1;
+  double value = 2;
+  optional double estimate = 3;
+}
+
+// One member's samples of an `every(...)` statistic line at a condition,
+// in its parent `Samples.unit`.
+message MemberSamples {
+  string key = 1;
+  repeated double values = 2;
+  // Why this member's samples cannot be shown, where view-side evaluation
+  // failed for this member alone.
+  string note = 3;
+  // Why this member's samples could not be extracted, where a pool or
+  // extraction failure occurred for this member.
+  string error = 4;
 }
 
 // A figure as the view shows it: its value in its unit as the expression
