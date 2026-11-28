@@ -893,32 +893,6 @@ py_test(
     ]
 ]
 
-# Some cases drawn with the shapes drawn before the routing in reverse, and
-# at the gaps that they derive pinned, as the pictures' shapes_before_test
-# holds their fixtures: the crossings' latch_below_resets on both PDKs and
-# quad on sky130A, and the frames' top on gf180mcuD and bottom on sky130A. A
-# class a case, dealt to the shards. Medium: the longest shard took 13.4 s
-# alone at a 1-minute load of 21 on 32 cores (2026-11-21), which didn't fall
-# below 12; by the decision's rule for a run alone, up to 27 s in a run of
-# many, four times which, 107 s, is past small's 60 s.
-py_test(
-    name = "shapes_before_test",
-    size = "medium",
-    srcs = ["shapes_before_test.py"],
-    args = _STICK_ARGS,
-    data = _STICK_DATA,
-    shard_count = 5,
-    deps = [
-        ":fixture_goldens",
-        "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:derived_gaps",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//tools/python:sharded_unittest",
-    ],
-)
-
 # DRC and LVS of the frames' cases on each PDK, at the gaps between them that
 # the lowering derives and at stated ones, the symmetry statements' points
 # but mirrored's each with its image, and their names reversed, a test a case
@@ -1068,27 +1042,20 @@ py_test(
 )
 
 # What the passives' cases draw (passives_test.py), as the pictures'
-# terminals_test and capacitor_terminals_test hold their pictures. Small, in
-# four shards: in a run of //ledare/... and //framework_tests/... that started
-# at a 1-minute load of 34 on 32 cores (2026-11-21), the longest shard took
-# 1.9 s; four times that is within small's 60 s.
+# terminals_test and capacitor_terminals_test hold their pictures (its four
+# lowering checks moved to //ledare/layout/draw/lowering_cases:stick_cases_test).
+# Small: three drawing tests, a few seconds.
 py_test(
     name = "passives_test",
     size = "small",
     srcs = ["passives_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
-    shard_count = 4,
     deps = [
         ":case_drawing",
         ":fixture_goldens",
         "//ledare/layout",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
     ],
@@ -1148,7 +1115,6 @@ py_test(
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/rows:testing",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
@@ -1302,34 +1268,25 @@ py_test(
     ],
 )
 
-# The lowering's requests on the cases (requests_test.py), as requests_test
-# held the pictures' named fixtures, beside the invariants: a decision built
-# again, its fields, selection and discovery, a report stated back, the
-# program's paths and the rows of the cases' placements. Medium, in four
-# shards: its longest took 28.4 s in a run of //ledare/... and
-# //framework_tests/... that started at a 1-minute load near 30 on 32 cores
-# (2026-11-22); four times that, 114 s, is past small's 60 s.
+# The lowering's rows of the cases' placements (`lowered.rows_of`;
+# requests_test.py). Its requests, stated-back and program-path tests moved to
+# //ledare/layout/draw/lowering_cases:stick_cases_test. Medium: its three
+# `RowsOfTest` tests took 16.9 s alone (2026-11-28); four times that, 68 s,
+# is past small's 60 s.
 py_test(
     name = "requests_test",
     size = "medium",
     srcs = ["requests_test.py"],
     args = _STICK_ARGS,
-    data = _STICK_DATA + ["//ledare/layout/routing/lowering/program:lower"],
-    shard_count = 4,
+    data = _STICK_DATA,
     deps = [
         ":case_drawing",
         ":fixture_goldens",
         "//ledare/layout",
-        "//ledare/layout:statements",
         "//ledare/layout/routing",
-        "//ledare/layout/routing:pins",
-        "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:request_checks",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
     ],
 )
 

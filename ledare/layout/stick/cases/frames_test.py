@@ -5,13 +5,13 @@ as the frames are placed again, aligned, as far apart as the lowering
 derives or the rules ask; a run between two frames' rails holding them at
 one height; the room that a failed lowering needs between the frames; a
 frame's rows kept clear and checked on their own; the frames abutting
-their neighbours; the room of two gaps of one frame held equal, and held
-equal only within a frame; named rows held as the bottom rows are; pinned
-gaps between frames held, off the grid too; the frames placed again with a
-gap between each two; the error naming only the pinned gaps that need
-room; and the room said by the diagram's statement that pins a gap too
-narrow, at its line, and a gap below 0 between frames refused at its
-statement (stick_blocks.md, 6d).
+their neighbours; gaps held equal only within a frame; named rows held as
+the bottom rows are; pinned gaps between frames held, off the grid too; the
+frames placed again with a gap between each two; the error naming only the
+pinned gaps that need room; and the room said by the diagram's statement
+that pins a gap too narrow, at its line, and a gap below 0 between frames
+refused at its statement (stick_blocks.md, 6d). The two room checks moved
+to `ledare/layout/draw/lowering_cases/stick_frames_rooms_tests.rs`.
 
 Usage: frames_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
@@ -25,16 +25,12 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Sequence
-from dataclasses import replace
 from pathlib import Path
 
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import NativeRows, alike, clear
 from ledare.layout.routing import graph_pb2
-from ledare.layout.routing.lowered import objects_of, room
 from ledare.layout.routing.lowering.metric import ConstraintError
-from ledare.layout.rows import facing
-from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import message_of
 from ledare.layout.stick.cases import fixture_goldens
@@ -158,15 +154,6 @@ def _pinned(frames: Sequence[int], rows: Sequence[Sequence[int]]) -> Placing:
                 frame.gaps.add(nm=gap)
 
     return placing
-
-
-def _frame(native: NativeRows, name: str, dx: int = 0) -> NativeRows:
-    """The frame ``name`` of ``native``, as a placement of its own, moved
-    ``dx`` across."""
-    placed = next(f for f in native.frames if f.name == name)
-    rows = tuple(r for r in native.rows if r.frame == name)
-    own = replace(native, rows=rows, shapes=placed.shapes)
-    return rows_testing.shifted(own, dx, 0)
 
 
 def _between_frames(expanded: expansion_pb2.Expanded) -> None:
@@ -372,66 +359,6 @@ class LowerTest(unittest.TestCase):
 
 
 class FreeGapsTest(unittest.TestCase):
-    def test_frames_are_placed_again_by_the_rules_at_their_new_heights(
-        self,
-    ) -> None:
-        # WIDE's second stage, as placed first, faces only the capacitor;
-        # widened, its lower rows face the wide resistor below it, which
-        # the rules keep further from them. The solve stands the frames
-        # apart by the rules at those heights, further than the room of the
-        # rows as placed: none broken. On sky130A the rules ask as much,
-        # 960 nm, of the frames as first placed, so the gap stays.
-        for pdk in ("gf180mcuD",):
-            with self.subTest(pdk=pdk):
-                layout, native, graph = prepared("frames", "wide gaps=auto", pdk)
-                found = room(layout.snapshot(), graph, native.pins, objects_of(native))
-                assert found is not None
-                after = drawn("frames", "wide gaps=auto", pdk).rows
-                (_, before), _ = _gaps(native)
-                (_, gap), _ = _gaps(after)
-                self.assertLess(found.frames[1].least, gap)
-                self.assertLess(before, gap)
-                tech = layout.tech
-                left = [_frame(after, "first"), _frame(after, "second")]
-                self.assertEqual(
-                    facing.clearance(tech, left, _frame(after, "compensation")), 0
-                )
-
-                def faces(placed: NativeRows) -> bool:
-                    # The second stage's lowest row within the resistor's
-                    # clearance of its envelope, across y.
-                    rows = {r.declaration.name: r for r in placed.rows}
-                    resistor = rows["rz"]
-                    lowest = rows["ground2"].envelope
-                    return lowest.y0 < resistor.envelope.y1 + resistor.clearance
-
-                self.assertFalse(faces(native))
-                self.assertTrue(faces(after))
-
-    def test_a_frames_room_holds_gaps_of_a_frame_equal(self) -> None:
-        # WIDE's room for the rows as placed, of two gaps of one frame that
-        # it gives apart, and with those two held equal (`alike`, as the
-        # expansion states a frame's gaps that a symmetry keeps images):
-        # equal, and the gaps between the frames still found.
-        layout, native, graph = prepared("frames", "wide gaps=auto", "gf180mcuD")
-        given = (graph, native.pins, objects_of(native))
-        alone = room(layout.snapshot(), *given)
-        assert alone is not None and alone.gaps is not None
-        apart = [
-            (i, j)
-            for i, a in enumerate(alone.gaps)
-            for j, b in enumerate(alone.gaps)
-            if i < j and a.frame == b.frame and a.free and b.free and a.least != b.least
-        ]
-        self.assertTrue(apart)
-        i, j = apart[0]
-        gaps = [(g.upper, g.lower) for g in (alone.gaps[i], alone.gaps[j])]
-        layout.state(alike(*gaps, why="the test's subject"))
-        held = room(layout.snapshot(), *given)
-        assert held is not None and held.gaps is not None
-        self.assertEqual(held.gaps[i].least, held.gaps[j].least)
-        self.assertEqual(len(held.frames), len(alone.frames))
-
     def test_gaps_held_equal_are_each_of_one_frame(self) -> None:
         # The last row of WIDE's first frame and the first of its second
         # stand next to each other in the rows' order, but no gap of one

@@ -79,6 +79,7 @@ buffa_rust_library(
     visibility = [
         ":users",
         "//ledare/layout/draw:__pkg__",
+        "//ledare/layout/draw/lowering_cases:__pkg__",
         "//ledare/layout/procedural:__pkg__",
         "//ledare/view/layout:__pkg__",
     ],
