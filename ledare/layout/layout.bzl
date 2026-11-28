@@ -590,12 +590,6 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
                 "chain": json.encode(chain),
                 "level": level,
             },
-            # With the PATH that genrules have, in which the Python steps'
-            # wrappers found bash before every step was Rust's: a level's
-            # steps share it, as they share the mnemonic, and an
-            # `--action_env` reaches them, as it doesn't the block's steps
-            # (decisions/routing.md, the entry of a diagram's subcells).
-            use_default_shell_env = True,
             mnemonic = "LedareSubcellsLevel%d" % level,
             implementation = _subcells_level,
         )

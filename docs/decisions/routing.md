@@ -9603,23 +9603,21 @@ directories a consumer's sandbox lacks, which each step reads as none
 its own layout with the formulas that it reads, is the diagram itself but for
 its note, as the front end refuses a formula that nothing reads, so its steps
 read the same bytes as before and its drawing draws the same cells. A level's
-three steps share the template's mnemonic, `LedareSubcellsLevel<k>`, and its
-environment, the default shell's, in which the Python steps' wrappers found bash
-before each step was a program of Rust's (proposals/layout_in_rust.md, 8c-2): so
-an `--action_env` change reaches a level's steps and reruns them, as it doesn't
-the block's, and `stick_steps` runs where it sets a Python variable whose value
-changes nothing that Python would read or write (its `text_io_refusal`); each
-step is named in its progress message. Each output's name is its def's and its
-step's, unique within the level, as two actions that declare one output crash
-Bazel's server. *Rejected:* three templates per level, one per step (each a
-barrier on the whole level's directory between steps, which the spike found
-needless: steps declared in one template's output directories chain); the
-block's steps reading the front end's whole directory (an edit of any subcell's
-text would rerun the block's drawing, a CP-SAT solve, though its cells were the
-same bytes); the parts copied by an action of the template's per subcell (an
-action and a program for what the front end's step holds already); the parts as
-a directory of the front end's own (a flag of `stick_declarations`, in the files
-that Stick's ports edit, for a copy that its wrapper makes).
+three steps share the template's mnemonic, `LedareSubcellsLevel<k>`, and run
+without the default shell's environment, as the block's own steps do, each being
+a program of Rust's run directly: so an `--action_env` change reaches neither
+the block's steps nor its subcells' levels; each step is named in its progress
+message. Each output's name is its def's and its step's, unique within the
+level, as two actions that declare one output crash Bazel's server. *Rejected:*
+three templates per level, one per step (each a barrier on the whole level's
+directory between steps, which the spike found needless: steps declared in one
+template's output directories chain); the block's steps reading the front end's
+whole directory (an edit of any subcell's text would rerun the block's drawing,
+a CP-SAT solve, though its cells were the same bytes); the parts copied by an
+action of the template's per subcell (an action and a program for what the front
+end's step holds already); the parts as a directory of the front end's own (a
+flag of `stick_declarations`, in the files that Stick's ports edit, for a copy
+that its wrapper makes).
 
 A procedural layout's subcells ("A script's subcell is a call of a top-level
 function that a row of cells places, ...") are drawn by this shape too, as the
