@@ -6,9 +6,12 @@ don't; the arrays' space where the decks read cuts near each other as one
 array; a rail as tall as stated; wide metal's spacing; and `finish`'s and
 the lowering's refusals of a width that the cell doesn't hold.
 
-Each test draws a case through the drawing step (`diagram.draw`), on its
-expansion as `stick_expand` gives it, or with what a test changes of it:
-the graph's widths and the statements that go with them, or the rows' gap.
+Each test draws a case by the drawing program (`Fixture.drawn`), on its
+expansion as `stick_expand` gives it, or with what a test changes of it,
+the graph's widths and the statements that go with them, or the rows' gap,
+edited between the steps (`Fixture.edited`, `TestEdits`), and reads what
+the program wrote: its cell, what its lowering drew (`--drawn`) and the rows
+that it drew on (`DrawnLayout`), or its refusal (`DrawingRefused`).
 
 Usage: widths_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
@@ -32,12 +35,13 @@ from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import graph_messages
 from ledare.layout.routing.graph import Width
-from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import Widened
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
+from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from tools.python import sharded_unittest
@@ -61,40 +65,54 @@ def drawn(
     pdk: str,
     change: Change | None = None,
     placing: Placing | None = None,
-) -> tuple[Layout, DrawnGraph]:
-    """The case ``name`` drawn on ``pdk`` and finished, as the drawing step
-    draws it (`diagram.draw`), with what ``change`` changes of its
-    expansion and ``placing`` of its rows' declarations: its layout and
-    what the lowering drew."""
-    layout, _, lowered = placed_and_drawn(name, pdk, change, placing)
-    return layout, lowered
+) -> tuple[diagram.DrawnLayout, Drawn]:
+    """The case ``name`` drawn on ``pdk`` and finished by the drawing
+    program, with what ``change`` changes of its expansion and ``placing``
+    of its rows' declarations, edited between the steps (`Fixture.edited`):
+    what the program drew (`DrawnLayout`) and what its lowering drew
+    (`--drawn`). A DrawingRefused where it refuses the case."""
+    fixture = case(name)
+    if change is None and placing is None:
+        found = fixture.drawn(pdk)
+    else:
+        found = fixture.edited(pdk, _edits(change, placing))
+    return found, found.lowered
 
 
-def placed_and_drawn(
-    name: str,
-    pdk: str,
-    change: Change | None = None,
-    placing: Placing | None = None,
-) -> tuple[Layout, NativeRows, DrawnGraph]:
-    """As `drawn`, with the rows as the drawing step first placed them,
-    before the lowering placed them again where it widened a gap."""
+def _edits(change: Change | None, placing: Placing | None) -> TestEdits:
+    """``change`` of the expansion and ``placing`` of the rows'
+    declarations as the drawing program's data edited between the steps."""
+
+    def declarations(declared: Declarations) -> Declarations:
+        assert placing is not None
+        placing(declared)
+        return declared
+
+    def expanded(found: expansion_pb2.Expanded) -> expansion_pb2.Expanded:
+        assert change is not None
+        change(found)
+        return found
+
+    return TestEdits(
+        declarations=declarations if placing is not None else None,
+        expanded=expanded if change is not None else None,
+    )
+
+
+def placed(name: str, pdk: str, placing: Placing | None = None) -> NativeRows:
+    """The case ``name``'s rows on ``pdk`` as the steps first place them in
+    the process, with ``placing`` of their declarations, before a lowering
+    places them again where it widens a gap (`diagram.place`)."""
     fixture = case(name)
     steps = fixture.steps(pdk)
-    expanded = expansion_pb2.Expanded()
-    expanded.CopyFrom(steps.expanded)
-    if change is not None:
-        change(expanded)
     declared = Declarations()
     declared.CopyFrom(steps.declared)
     if placing is not None:
         placing(declared)
-    parameters = fixture.on(pdk)
     layout = Layout(fixture.block(pdk), fixture.pdk(pdk))
-    native = diagram.place(
-        layout, parameters, declared, steps.statements, fixture.label()
+    return diagram.place(
+        layout, fixture.on(pdk), declared, steps.statements, fixture.label()
     )
-    lowered = diagram.draw(layout, parameters, native, expanded, fixture.stick())
-    return layout, native, lowered
 
 
 def widths(*stated: Widened, drawn: Sequence[Widened] | None = None) -> Change:
@@ -117,7 +135,7 @@ def widths(*stated: Widened, drawn: Sequence[Widened] | None = None) -> Change:
     return change
 
 
-def runs(drawn: DrawnGraph) -> set[str]:
+def runs(drawn: Drawn) -> set[str]:
     """The names of the lowering's runs, whose shapes are the routing's
     wires."""
     return {first for first, _ in drawn.runs}
@@ -134,7 +152,7 @@ def cuts(
     }
 
 
-def widths_by_layer(drawn: DrawnGraph) -> dict[tuple[str, str], set[int]]:
+def widths_by_layer(drawn: Drawn) -> dict[tuple[str, str], set[int]]:
     """The widths of out's and vss's routed wires, by net and layer, from
     m2 up."""
     found: dict[tuple[str, str], set[int]] = {}
@@ -255,9 +273,8 @@ class WidthsTest(unittest.TestCase):
     def test_the_rail_is_as_tall_as_stated_and_its_landing_fills_it(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                layout, lowered = drawn("arrays", pdk)
-                native = lowered.native or layout.native_rows
-                assert native is not None
+                layout, _ = drawn("arrays", pdk)
+                native = layout.native_rows
                 rail = next(r.rail for r in native.rows if r.rail is not None)
                 self.assertEqual(rail.shape.rect.height, 2400)
                 landing = [
@@ -458,17 +475,16 @@ class RailsTest(unittest.TestCase):
         # the lowering (`auto`) rather than stated: the wide track needs more
         # room than the rules leave, so the lowering places the rows again,
         # wider, the tap's declaration as it was and its rail as tall as
-        # stated there too, and the cell finishes (`diagram.draw` ends by
-        # `Layout.finish`, which would raise).
+        # stated there too, and the cell finishes (the drawing program ends
+        # by `finish`, which would refuse it).
         def placing(declared: Declarations) -> None:
             declared.frames[0].gaps[0].at_least = 0
 
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                layout, first, _ = placed_and_drawn("arrays", pdk, placing=placing)
-                again = layout.native_rows
-                assert again is not None
-                self.assertIsNot(again, first)
+                first = placed("arrays", pdk, placing)
+                again = drawn("arrays", pdk, placing=placing)[0].native_rows
+                self.assertNotEqual(diagram.rows_of(again), diagram.rows_of(first))
                 rails = [r.rail for r in again.rows if r.rail is not None]
                 self.assertEqual([r.shape.rect.height for r in rails], [2400])
                 self.assertEqual(again.rows[-1].declaration, first.rows[-1].declaration)
@@ -493,8 +509,9 @@ class RefusalsTest(unittest.TestCase):
             # diagram states exactly, at the wires' width alone.
             declared.frames[0].gaps[0].nm = 2400
 
-        with self.assertRaises(ConstraintError) as raised:
+        with self.assertRaises(diagram.DrawingRefused) as raised:
             drawn("neighbours", "gf180mcuD", placing=placing)
+        self.assertIsInstance(raised.exception.lowering, ConstraintError)
         message = str(raised.exception)
         # The width as the diagram writes it.
         self.assertIn('2.4 um wide by width(["out", "vss"], p().width)', message)
