@@ -371,3 +371,51 @@ fn names_past_utf8_in_a_problem() {
     ];
     assert_eq!(error.problems, [words.concat()]);
 }
+
+/// `units_with_modules` and `units_of_with_modules` match `units` /
+/// `units_of` across duplicate module names (last-wins), unplaced modules,
+/// missing modules, unread rules and unit errors.
+#[test]
+fn units_with_modules_matches_package_lookup_including_duplicates_and_errors() {
+    let mut pkg = package(vec![resistor("R1", "a", "b", 1000, 4000)]);
+    // Insert a wrong decoy with the same name before the real module, plus
+    // extra unplaced modules.
+    let decoy = Module {
+        name: "cell".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![resistor("R_DECOY", "x", "y", 1000, 4000)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    pkg.modules.insert(0, decoy);
+    pkg.modules.push(Module {
+        name: "unused".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![capacitor("C_UNUSED", "top", "bot", 2000, 1000)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let by_name: HashMap<&str, &Module> =
+        pkg.modules.iter().map(|m| (m.name.as_str(), m)).collect();
+    let at = placed(strip(0, "a", "b", 1));
+    assert_eq!(
+        units_with_modules("cell", &at, &[], &by_name, &rules()),
+        units("cell", &at, &[], &pkg, &rules())
+    );
+    assert_eq!(
+        units_of_with_modules("cell", &at, &[], &by_name, None),
+        units_of("cell", &at, &[], &pkg, None)
+    );
+    // Missing module error matches too.
+    let gone = vec![Placed {
+        path: b"X1".to_vec(),
+        name: b"gone".to_vec(),
+        ..Default::default()
+    }];
+    assert_eq!(
+        units_with_modules("top", &gone, &[], &by_name, &rules()),
+        units("top", &gone, &[], &pkg, &rules())
+    );
+}

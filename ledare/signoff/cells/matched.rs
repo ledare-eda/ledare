@@ -727,7 +727,7 @@ impl Cells {
     fn placed(
         &self,
         reading: &Reading<'_>,
-        package: &Package,
+        modules: &HashMap<&str, &Module>,
     ) -> Result<(Vec<passive_units::Placed>, Vec<Rect>), Failure> {
         let wells: Vec<Rect> = reading
             .on("nwell")
@@ -746,7 +746,7 @@ impl Cells {
                     net: message.net.clone(),
                 });
         }
-        Ok((placed_of(&self.tree, &by_path, package)?, wells))
+        Ok((placed_of(&self.tree, &by_path, modules)?, wells))
     }
 
     /// The routing over resistors' findings (the routing over resistors' Python's
@@ -800,23 +800,24 @@ impl Cells {
                 )
             })
             .collect();
-        let (placed, wells) = self.placed(&reading, package)?;
+        let modules: HashMap<&str, &Module> = package
+            .modules
+            .iter()
+            .map(|m| (m.name.as_str(), m))
+            .collect();
+        let (placed, wells) = self.placed(&reading, &modules)?;
         let rules = self.rules_read.then(|| &*self.tech.pdk().layout);
-        let units =
-            passive_units::units_of("", &placed, &wells, package, rules).map_err(|refused| {
-                match refused {
-                    passive_units::Refused::Units(error) => {
-                        Failure::Units(passive_units::UnitError {
-                            cell: self.tree.name(0).to_string(),
-                            problems: error.problems,
-                        })
-                    }
-                    passive_units::Refused::Rules => Failure::Unread(
-                        "rules's bytes don't decode and encode back to themselves, as protobuf's \
+        let units = passive_units::units_of_with_modules("", &placed, &wells, &modules, rules)
+            .map_err(|refused| match refused {
+                passive_units::Refused::Units(error) => Failure::Units(passive_units::UnitError {
+                    cell: self.tree.name(0).to_string(),
+                    problems: error.problems,
+                }),
+                passive_units::Refused::Rules => Failure::Unread(
+                    "rules's bytes don't decode and encode back to themselves, as protobuf's \
                      serializer writes them"
-                            .to_string(),
-                    ),
-                }
+                        .to_string(),
+                ),
             })?;
         let mut strips = Vec::new();
         for unit in units {
@@ -963,14 +964,13 @@ fn finding(
 fn placed_of(
     tree: &Tree,
     by_path: &HashMap<&str, Vec<passive_units::Shape>>,
-    package: &Package,
+    modules: &HashMap<&str, &Module>,
 ) -> Result<Vec<passive_units::Placed>, Failure> {
     let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
     for placed in tree.placed(0, "") {
         let (path, _, transform) = placed?;
         placements.insert(path.to_string(), transform);
     }
-    let names: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
     let identity = geometry::Transform {
         x: 0,
         y: 0,
@@ -984,7 +984,7 @@ fn placed_of(
         }
         let placement = placements.get(&*path).copied().unwrap_or(identity);
         let name = tree.name(at);
-        let read = names.contains(name);
+        let read = modules.contains_key(name);
         let mut recorded = Vec::new();
         if read {
             for turned in &tree.geometry(at).turned {
@@ -1021,6 +1021,21 @@ pub fn passive_units_of(
     package: &Package,
     rules: &LayoutRules,
 ) -> Result<Vec<passive_units::Unit>, Failure> {
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    passive_units_with_modules(tree, &modules, rules)
+}
+
+/// As [`passive_units_of`], reading the circuit's modules from `modules`, a
+/// map by name holding the last module of each name in the package.
+pub fn passive_units_with_modules(
+    tree: &Tree,
+    modules: &HashMap<&str, &Module>,
+    rules: &LayoutRules,
+) -> Result<Vec<passive_units::Unit>, Failure> {
     let mut paths: Vec<(std::rc::Rc<str>, passive_units::Shape)> = Vec::new();
     let mut wells = Vec::new();
     for shape in tree.flat(0) {
@@ -1042,6 +1057,7 @@ pub fn passive_units_of(
     for (path, shape) in &paths {
         by_path.entry(path).or_default().push(shape.clone());
     }
-    let placed = placed_of(tree, &by_path, package)?;
-    passive_units::units(tree.name(0), &placed, &wells, package, rules).map_err(Failure::Units)
+    let placed = placed_of(tree, &by_path, modules)?;
+    passive_units::units_with_modules(tree.name(0), &placed, &wells, modules, rules)
+        .map_err(Failure::Units)
 }

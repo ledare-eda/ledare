@@ -267,6 +267,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_check_rust",
+    # The differential test reads gf180mcuD's descriptor for passives and
+    # same wiring (report_tests.rs).
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/signoff:passive_units_rust",
+        "//ledare/signoff/cells:tree_fingers_rust",
+        "//ledare/signoff/electromigration:check_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The check's program, of blocks' `<block>_<pdk>_matching_report` actions

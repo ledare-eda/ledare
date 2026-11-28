@@ -20,8 +20,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use circuit::modules::Modules;
-use circuit_rust_proto::ledare::{Package, PdkCapacitor, PdkResistor, device, module};
+use circuit_rust_proto::ledare::{Module, Package, PdkCapacitor, PdkResistor, device, module};
 use geometry::{Rect, Region, Within};
 use passive_shapes::Direction;
 use pdk_rust_proto::ledare::LayoutRules;
@@ -351,6 +350,23 @@ pub fn units(
     })
 }
 
+/// As [`units`], reading the circuit's modules from `modules`, a map by
+/// name holding the last module of each name in the package.
+pub fn units_with_modules(
+    cell: &str,
+    placed: &[Placed],
+    wells: &[Rect],
+    modules: &HashMap<&str, &Module>,
+    rules: &LayoutRules,
+) -> Result<Vec<Unit>, UnitError> {
+    units_of_with_modules(cell, placed, wells, modules, Some(rules)).map_err(
+        |refused| match refused {
+            Refused::Units(error) => error,
+            Refused::Rules => unreachable!("the rules are read"),
+        },
+    )
+}
+
 /// [`units`] of `rules` where they could be read, else None: refused
 /// ([`Refused::Rules`]) at the first placed cell whose module the circuit
 /// has, as the Python's `passive_shapes` refused them there.
@@ -361,9 +377,25 @@ pub fn units_of(
     package: &Package,
     read: Option<&LayoutRules>,
 ) -> Result<Vec<Unit>, Refused> {
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    units_of_with_modules(cell, placed, wells, &modules, read)
+}
+
+/// As [`units_of`], reading the circuit's modules from `modules`, a map by
+/// name holding the last module of each name in the package.
+pub fn units_of_with_modules(
+    cell: &str,
+    placed: &[Placed],
+    wells: &[Rect],
+    modules: &HashMap<&str, &Module>,
+    read: Option<&LayoutRules>,
+) -> Result<Vec<Unit>, Refused> {
     let unread = LayoutRules::default();
     let rules = read.unwrap_or(&unread);
-    let modules = Modules::of(package);
     let wells = Region::new(wells.to_vec());
     let heads: BTreeSet<&str> = rules.resistors.iter().map(|r| r.head.as_str()).collect();
     let cut_layers: BTreeSet<&str> = rules
@@ -399,7 +431,7 @@ pub fn units_of(
         // A name past UTF-8 is no module's, as the circuit's are text.
         let module = std::str::from_utf8(&at.name)
             .ok()
-            .and_then(|name| modules.get(name));
+            .and_then(|name| modules.get(name).copied());
         let Some(module) = module else {
             let mut said = problem(&where_, ": the circuit has no module ".to_owned());
             said.extend_from_slice(&at.name);

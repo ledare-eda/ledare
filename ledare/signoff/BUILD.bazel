@@ -461,7 +461,6 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
-        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/model:geometry_rust",
