@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -105,6 +105,74 @@ def frame_of(*rows: str, statements: Sequence[str] = ()) -> str:
         + (f"    statements = [\n{stated}    ],\n" if statements else "")
         + ")\n"
     )
+
+
+def picture(
+    text: str,
+    *,
+    sd: str = "up",
+    alternate: bool = False,
+    dummies: Mapping[int, int] | None = None,
+    contact_rows: Mapping[int, int] | None = None,
+    butted: Collection[int] = (),
+    rings: Sequence[tuple[int, int]] = (),
+) -> str:
+    """A picture of rows (`rows/testing.py`'s `rows_of`), from the top down,
+    as a stick diagram of rows alone: each line a row named after its line
+    (`line3`), a tap line `tap <net>` a rail; each row of transistors turned
+    `sd`, or alternating when `alternate` is set; with `dummies`,
+    `contact_rows`, `butted` row indices, and `rings` (top and bottom rail
+    indices)."""
+    names: list[str] = []
+    lines: list[str] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        words = line.split()
+        if words[0] == "tap" and len(words) != 2:
+            raise LayoutError(f"line {number}: a tap row is `tap <net>`")
+        if words.count("|") > 1:
+            raise LayoutError(f"line {number}: a row has at most one `|`")
+        names.append(f"line{number}")
+        lines.append(line)
+    for i, (top, bottom) in enumerate(rings):
+        where = f"ring{i}, rows {top} to {bottom}"
+        if not 0 <= top < bottom < len(lines):
+            raise LayoutError(
+                f"{where}: a ring's top and bottom are two of the {len(lines)} "
+                "rows, its top above its bottom"
+            )
+        for end in (top, bottom):
+            if not lines[end].startswith("tap "):
+                raise LayoutError(
+                    f"{where}: a ring's top and bottom are rails, but row {end} "
+                    f"({names[end].replace('line', 'line ')}) is a row of transistors"
+                )
+    dummies, contact_rows = dummies or {}, contact_rows or {}
+    tops = {bottom: top for top, bottom in rings}
+    other = {"up": "down", "down": "up"}
+    written: list[str] = []
+    turned = 0
+    for k, (name, line) in enumerate(zip(names, lines, strict=True)):
+        words = line.split()
+        if words[0] == "tap":
+            options = [f'"{words[1]}"']
+            if k in contact_rows:
+                options.append(f"contact_rows = {contact_rows[k]}")
+            if k in tops:
+                options.append(f"ring = {names[tops[k]]}")
+            written.append(f"{name} := rail({', '.join(options)})")
+            continue
+        side = other[sd] if alternate and turned % 2 else sd
+        options = [f'"{line}"', f'sd = "{side}"']
+        if dummies.get(k):
+            options.append(f"dummies = {dummies[k]}")
+        if k in butted:
+            options.append("butted = True")
+        written.append(f"{name} := row({', '.join(options)})")
+        turned += 1
+    return frame_of(*written)
 
 
 @dataclass(frozen=True)

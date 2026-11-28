@@ -14,25 +14,21 @@ fingers of its layouts too (see block_golden.py)."""
 from __future__ import annotations
 
 import itertools
-import sys
 import unittest
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import Any, cast
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, rows_check_test
+from ledare.layout import cell_pb2, placed_rows_testing, rows_check_test
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.devices import mos
 from ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.rows import testing
-from ledare.layout.rows.declarations import CellRow, Taps, Transistors
-from ledare.layout.rows.native import MosRow
+from ledare.layout.rows import placement_pb2, testing
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -50,6 +46,9 @@ from ledare.schematic.schematic import (
 from ledare.schematic.testing import fragment
 from ledare.tests.chain_fixture import testing as shared_chain
 from ledare.tests.chain_fixture.chain import chain
+
+_TESTDATA = Path(__file__).parent / "testdata"
+_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
 
 # The side of a channel that each side is on in its mirror image across a
 # vertical axis.
@@ -76,32 +75,26 @@ def _package(devices: Mapping[str, circuit_pb2.Mosfet]) -> circuit_pb2.Package:
     return circuit_pb2.Package(modules=[module], top="rows")
 
 
-def _cell(placed: NativeRows) -> Cell:
+def _cell(placed: placement_pb2.Placed) -> Cell:
     """The shapes of rows placed on their own, as a cell of the module
     "rows"."""
     cell = Cell("rows")
-    for shape in placed.shapes:
-        cell.add(shape.layer, shape.rect, shape.net)
+    for shape in placed.rows.shapes:
+        cell.add(shape.layer, Rect.of(shape.rect), shape.net)
     cell.freeze()
     return cell
 
 
-def _declared(placed: NativeRows) -> list[CellRow]:
-    """The declarations of `placed`'s rows of transistors and taps, from
-    the top down."""
-    return [
-        r.declaration
-        for r in placed.rows
-        if isinstance(r.declaration, (Transistors, Taps))
-    ]
-
-
-def _sides(group: mos.Group) -> list[tuple[str, Side | None]]:
+def _sides(
+    group: placement_pb2.PlannedGroup,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+) -> list[tuple[str, Side | None]]:
     """Each finger of `group`, left to right, with the side of its source:
     a group's regions alternate between its source and drain, from the
     source unless it is flipped."""
-    m = group.mosfet
-    regions = group.regions
+    m = devices[group.device]
+    first, second = (m.d, m.s) if group.flipped else (m.s, m.d)
+    regions = [first if i % 2 == 0 else second for i in range(group.fingers + 1)]
     sides: list[tuple[str, Side | None]] = []
     for k in range(group.fingers):
         side: Side | None = None
@@ -111,13 +104,16 @@ def _sides(group: mos.Group) -> list[tuple[str, Side | None]]:
     return sides
 
 
-def _planned(placed: NativeRows) -> list[MosRow]:
+def _planned(placed: placement_pb2.Placed) -> list[placement_pb2.Plan]:
     """The transistor rows of `placed`, bottom up, as native placement
-    planned them (`NativeRow.plan`)."""
-    return [r.plan for r in reversed(placed.rows) if r.plan is not None]
+    planned them (`PlacedRow.plan`)."""
+    return [r.plan for r in reversed(placed.placed_rows) if r.HasField("plan")]
 
 
-def _flips(placed: NativeRows) -> list[list[tuple[str, Side | None]]]:
+def _flips(
+    placed: placement_pb2.Placed,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+) -> list[list[tuple[str, Side | None]]]:
     """The fingers of each transistor row of `placed`, bottom up, from left
     to right, with their sources' sides, as the rows' flips put them: a
     mirrored row's right half is its images' groups, mirrored; and the
@@ -125,18 +121,19 @@ def _flips(placed: NativeRows) -> list[list[tuple[str, Side | None]]]:
     drains are on one net."""
     found: list[list[tuple[str, Side | None]]] = []
     for row in _planned(placed):
-        places = [place for group in row.groups for place in _sides(group)]
+        places = [place for group in row.groups for place in _sides(group, devices)]
         if row.symmetric:
             for group in reversed(row.images):
                 places += [
-                    (device, _ACROSS[side]) for device, side in reversed(_sides(group))
+                    (device, _ACROSS[side])
+                    for device, side in reversed(_sides(group, devices))
                 ]
         dummies: list[tuple[str, Side | None]] = [("dummy", None)] * row.dummies
         found.append(dummies + places + dummies)
     return found
 
 
-def _runs(placed: NativeRows) -> list[tuple[list[int], dict[int, str]]]:
+def _runs(placed: placement_pb2.Placed) -> list[tuple[list[int], dict[int, str]]]:
     """The run of diffusion of each finger of each transistor row of
     `placed`, bottom up, from left to right, numbered from 0 in each row,
     and the steps between runs, as the rows drew them: each channel of the
@@ -151,16 +148,18 @@ def _runs(placed: NativeRows) -> list[tuple[list[int], dict[int, str]]]:
     (rows/planning_tests.rs's
     `the_rows_draw_their_runs_where_their_neighbours_share`)."""
     found: list[tuple[list[int], dict[int, str]]] = []
-    for row in reversed(placed.rows):
-        if row.plan is None:
+    diff_shapes = [
+        (Rect.of(s.rect), s.net) for s in placed.rows.shapes if s.layer == "diff"
+    ]
+    for row in reversed(placed.placed_rows):
+        if not row.HasField("plan"):
             continue
-        diffusion = [
-            s
-            for s in placed.shapes
-            if s.layer == "diff" and row.active.contains(s.rect)
-        ]
-        channels = sorted((s.rect for s in diffusion if not s.net), key=lambda r: r.x0)
-        regions = [s.rect for s in diffusion if s.net]
+        active = Rect.of(row.active)
+        diffusion = [(rect, net) for rect, net in diff_shapes if active.contains(rect)]
+        channels = sorted(
+            (rect for rect, net in diffusion if not net), key=lambda r: r.x0
+        )
+        regions = [rect for rect, net in diffusion if net]
         runs: list[int] = [0]
         steps: dict[int, str] = {}
         run = 0
@@ -241,6 +240,19 @@ _BUTTED = {"gf180mcuD": (440, 470, 495), "sky130A": (265, 285, 320)}
 _STEP_END = {("gf180mcuD", 440): 485, ("sky130A", 265): 265}
 
 
+def _declared_butted(picture: str, butted: Collection[int] = ()) -> list[bool]:
+    """Whether each transistor row of `picture`, bottom up, is declared
+    `butted` in the fixture's declaration (never read from the placement's own
+    plan)."""
+    lines = [
+        clean for raw in picture.splitlines() if (clean := raw.split("#", 1)[0].strip())
+    ]
+    flagged = set(butted)
+    return [k in flagged for k, line in enumerate(lines) if line.split()[0] != "tap"][
+        ::-1
+    ]
+
+
 class RowsTest(unittest.TestCase):
     """The fingers of rows of transistors: as many of each device as the
     rows drew, their gates along y, their sources where the rows' flips put
@@ -253,11 +265,14 @@ class RowsTest(unittest.TestCase):
         tech: Tech,
         cell: Cell,
         package: circuit_pb2.Package,
-        placed: NativeRows,
+        placed: placement_pb2.Placed,
         devices: Mapping[str, circuit_pb2.Mosfet],
+        declared_butted: Sequence[bool],
     ) -> list[Finger]:
         found = fingers_lib.fingers(cell, package)
-        self.assertEqual(_counts(found), dict(placed.fingers), name)
+        self.assertEqual(
+            _counts(found), {c.name: c.count for c in placed.fingers}, name
+        )
         self.assertEqual(
             sum(_dummies(found).values()), sum(m.fingers for m in placed.dummies), name
         )
@@ -265,20 +280,20 @@ class RowsTest(unittest.TestCase):
             {d.name: d.mosfet.fingers for d in cell.dummies}, _dummies(found), name
         )
         self.assertEqual({f.direction for f in found}, {"y"}, name)
-        rows = _declared(placed)
-        self.assertEqual(_rows(found), _flips(placed), name)
+        self.assertEqual(_rows(found), _flips(placed, devices), name)
         # The lengths of diffusion at a run's ends and between runs don't
         # depend on the gates' length.
         d = mos.dimensions(tech, min(m.length_nm for m in devices.values()))
         clusters, runs = _clusters(found), _runs(placed)
         # Bottom up, as the clusters and the runs are.
-        transistors = [r for r in rows if isinstance(r, Transistors)][::-1]
-        for k, (row, (numbers, steps)) in enumerate(zip(clusters, runs, strict=True)):
+        for k, (row, (numbers, steps), is_butted) in enumerate(
+            zip(clusters, runs, declared_butted, strict=True)
+        ):
             # A butted row's ends hold its contacts within its diffusion by
             # the PDK's figure, and its outer ends are as long as its
             # butted taps need (`_BUTTED`).
             butted_end, outer = None, 0
-            if transistors[k].butted:
+            if is_butted:
                 least, butted_end, outer = _BUTTED[tech.pdk.name]
                 self.assertEqual(d.end, least, name)
             self._check_runs(
@@ -365,7 +380,10 @@ class RowsTest(unittest.TestCase):
                 tech = at_15 if name == "cascoded_load" else testing.tech(pdk)
                 with self.subTest(pdk=pdk, picture=name):
                     placed = testing.placed(tech, picture, devices)
-                    self._parallel(name, tech, placed, devices)
+                    assert placed.placed is not None
+                    self._parallel(
+                        name, tech, placed.placed, devices, _declared_butted(picture)
+                    )
 
     def test_random_pictures(self) -> None:
         """The random pictures (`testing.random_pictures`), all of which
@@ -379,14 +397,18 @@ class RowsTest(unittest.TestCase):
             for name, picture, devices in testing.random_pictures(tech):
                 with self.subTest(pdk=pdk, picture=name):
                     placed = testing.placed(tech, picture, devices)
-                    self._parallel(name, tech, placed, devices)
+                    assert placed.placed is not None
+                    self._parallel(
+                        name, tech, placed.placed, devices, _declared_butted(picture)
+                    )
 
     def _parallel(
         self,
         name: str,
         tech: Tech,
-        placed: NativeRows,
+        placed: placement_pb2.Placed,
         devices: Mapping[str, circuit_pb2.Mosfet],
+        declared_butted: Sequence[bool],
     ) -> None:
         """Checks the fingers of rows placed on their own, as `_check` does;
         or, where devices are on the same nets, that the error names
@@ -397,7 +419,7 @@ class RowsTest(unittest.TestCase):
         parallel = [names for names in nets.values() if len(names) > 1]
         cell, package = _cell(placed), _package(devices)
         if not parallel:
-            self._check(name, tech, cell, package, placed, devices)
+            self._check(name, tech, cell, package, placed, devices, declared_butted)
             return
         with self.assertRaises(FingerError) as raised:
             fingers_lib.fingers(cell, package)
@@ -429,7 +451,15 @@ class RowsTest(unittest.TestCase):
                         cell, placed = rows_check_test._placed(rows, pdk)
                         devices = _mosfets(rows.block)
                         package = rows.block.package
-                        found = self._check(name, tech, cell, package, placed, devices)
+                        found = self._check(
+                            name,
+                            tech,
+                            cell,
+                            package,
+                            placed.rows,
+                            devices,
+                            _declared_butted(rows.picture, rows.butted),
+                        )
                         self.assertEqual(
                             _counts(found),
                             {n: m.fingers * m.multiplier for n, m in devices.items()},
@@ -1026,12 +1056,18 @@ def stage(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 def _stage_cell(pdk: Pdk) -> Cell:
     """The stage's rows placed, MP above MN between their taps, and nothing
-    routed, which fingers don't need (testdata/fingers_stage.stk, placed as
-    the drawing step places it): the layout's cell, frozen."""
-    layout = Layout(stage(NoParameters(), pdk), pdk)
-    case_drawing.rows(layout, "fingers_stage.stk")
-    layout.cell.freeze()
-    return layout.cell
+    routed, which fingers don't need (testdata/fingers_stage.stk, placed
+    through Rust): the cell, frozen."""
+    block = stage(NoParameters(), pdk)
+    placed = placed_rows_testing.stick_placed(
+        block,
+        pdk,
+        label="//ledare/layout:fingers_stage",
+        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+        path=_TESTDATA / "fingers_stage.stk",
+        name="fingers_stage.stk",
+    )
+    return placed_rows_testing.cell_of_placed(block, placed)
 
 
 # Each instance's orientation: its rotation, and whether it is mirrored.
@@ -1295,5 +1331,4 @@ class BoundaryTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    unittest.main(argv=[sys.argv[0], *rest])
+    unittest.main()

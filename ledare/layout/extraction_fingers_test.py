@@ -12,7 +12,6 @@ are ...")."""
 from __future__ import annotations
 
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,13 +19,11 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import fingers as fingers_lib
-from ledare.layout import gds, rows_check_test
+from ledare.layout import gds, placed_rows_testing, rows_check_test
 from ledare.layout.cell import Cell
 from ledare.layout.fingers import Finger
 from ledare.layout.geometry import Rect
-from ledare.layout.rows import testing
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 
@@ -116,7 +113,7 @@ class ExtractionFingersTest(unittest.TestCase):
         extraction's sa and sb are its SA and SB, and the length of a tap
         butted to its run's end beyond it; some cases butt taps, on both
         PDKs."""
-        for pdk_name in testing.PDKS:
+        for pdk_name in placed_rows_testing.PDKS:
             butted = 0
             for at_15 in (False, True):
                 pdk = fixture_pdk(pdk_name) if at_15 else pdk_lib.load(pdk_name)
@@ -141,5 +138,4 @@ class ExtractionFingersTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    unittest.main(argv=[sys.argv[0], *rest])
+    unittest.main()
