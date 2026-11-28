@@ -569,16 +569,19 @@ function openWindowOf(panels, axisName, wholeAxis, givenAxis, sharedX) {
     : null;
 }
 
-// Format a data extreme as `axis` formats values.
+// Format a data extreme or unlabelled line coordinate as `axis` formats values.
 function formatExtreme(axis, panels, axisName, value) {
   if (Array.isArray(axis.ticks)) {
-    const hit = axis.ticks.find(
-      ([tv, label]) =>
-        Math.abs(tv - value) <= 1e-9 &&
-        label !== undefined &&
-        label !== null &&
-        label !== "",
-    );
+    // The labelled tick nearest `value`, where one stands at it.
+    let hit = null;
+    for (const tick of axis.ticks) {
+      if (!tick) continue;
+      const [tv, label] = tick;
+      if (label === undefined || label === null || label === "") continue;
+      const off = Math.abs(tv - value);
+      if (!(off <= 1e-9 * Math.max(Math.abs(tv), Math.abs(value)))) continue;
+      if (!hit || off < Math.abs(hit[0] - value)) hit = tick;
+    }
     if (hit) return String(hit[1]);
   }
   if (axisName === "y" && panels.length === 1) {
@@ -590,6 +593,21 @@ function formatExtreme(axis, panels, axisName, value) {
   if ((axis.ticks || {}).style === "number")
     return axis.unit ? withUnit(num(value), axis.unit) : num(value);
   return eng(value, axis.unit || "");
+}
+
+const EDGE_ORDER = ["bottom", "top", "left", "right"];
+// Maximum number of off-panel sibling/reference lines named per edge in a
+// chip's tooltip and accessible name before collapsing the rest to a count.
+const MAX_BEYOND_LINES = 3;
+
+function edgeArrow(edge, body) {
+  return edge === "bottom"
+    ? "\u2193 " + body
+    : edge === "top"
+      ? "\u2191 " + body
+      : edge === "left"
+        ? "\u2190 " + body
+        : body + " \u2192";
 }
 
 // Off-panel data extremes and own limits beyond either end of `drawnAxis`
@@ -634,14 +652,6 @@ function edgeTear(panels, axisName, givenAxis, drawnAxis, wholeDom, sharedX) {
       else pushUnique(highLimits, text);
     }
   }
-  const arrow = (edge, body) =>
-    edge === "bottom"
-      ? "\u2193 " + body
-      : edge === "top"
-        ? "\u2191 " + body
-        : edge === "left"
-          ? "\u2190 " + body
-          : body + " \u2192";
   const make = (edge, val, limits) => {
     if (val === null && !limits.length) return null;
     const extreme =
@@ -652,14 +662,98 @@ function edgeTear(panels, axisName, givenAxis, drawnAxis, wholeDom, sharedX) {
     const parts = extreme ? [extreme, ...limits] : limits;
     return {
       torn: true,
-      note: arrow(edge, parts.join(", ")),
-      shortNote: extreme && limits.length ? arrow(edge, extreme) : "",
+      note: edgeArrow(edge, parts.join(", ")),
+      shortNote: extreme && limits.length ? edgeArrow(edge, extreme) : "",
     };
   };
   return {
     low: make(axisName === "x" ? "left" : "bottom", lowVal, lowLimits),
     high: make(axisName === "x" ? "right" : "top", highVal, highLimits),
   };
+}
+
+// Off-panel sibling limits, reference lines and bounds beyond either end of
+// `drawnAxis` across `panels`: `{low, high}`, each a formatted edge clause or
+// "". Siblings precede references and bounds; repeated copies of the same line
+// (coordinate and label) deduplicate, while distinct coordinates sharing a
+// label stay separate; at most `MAX_BEYOND_LINES` entries are named per edge,
+// followed by "and N more".
+function edgeBeyondLines(panels, axisName, givenAxis, drawnAxis) {
+  const lowSib = [];
+  const lowRef = [];
+  const highSib = [];
+  const highRef = [];
+  for (const p of panels) {
+    for (const l of p.lines || []) {
+      if (
+        l.role === "limit" ||
+        l.axis !== axisName ||
+        !isValue(l.at) ||
+        (drawnAxis.log && !(l.at > 0))
+      )
+        continue;
+      const side = beyondSide(drawnAxis.dom, drawnAxis.log, l.at);
+      if (!side) continue;
+      const raw = typeof l.label === "string" ? l.label.trim() : "";
+      const text = raw || formatExtreme(givenAxis, panels, axisName, l.at);
+      if (!text) continue;
+      const entry = { key: (l.at === 0 ? 0 : l.at) + "\0" + text, text };
+      const isSib = l.role === "sibling";
+      if (side === "low") (isSib ? lowSib : lowRef).push(entry);
+      else (isSib ? highSib : highRef).push(entry);
+    }
+  }
+  const format = (edge, sibs, refs) => {
+    const seen = new Set();
+    const items = [];
+    for (const entry of [...sibs, ...refs]) {
+      if (seen.has(entry.key)) continue;
+      seen.add(entry.key);
+      items.push(entry.text);
+    }
+    if (!items.length) return "";
+    const body =
+      items.length > MAX_BEYOND_LINES
+        ? [
+            ...items.slice(0, MAX_BEYOND_LINES),
+            "and " + (items.length - MAX_BEYOND_LINES) + " more",
+          ].join(", ")
+        : items.join(", ");
+    return edgeArrow(edge, body);
+  };
+  return {
+    low: format(axisName === "x" ? "left" : "bottom", lowSib, lowRef),
+    high: format(axisName === "x" ? "right" : "top", highSib, highRef),
+  };
+}
+
+// Per-panel off-panel sibling, reference and bound clauses for `state` at
+// `drawn`: null on any panel with none. On a shared x axis, left and right
+// clauses speak for every panel along x, matching `tearsOf`.
+function beyondOf(state, drawn, windows) {
+  const panels = state.description.panels || [];
+  const shared = state.description.x || null;
+  let sharedX = null;
+  if (shared && panels.length && !isWhole(windows[0].x))
+    sharedX = edgeBeyondLines(panels, "x", shared, drawn[0].x);
+  return panels.map((panel, k) => {
+    const d = drawn[k];
+    const w = windows[k];
+    const xBeyond = shared
+      ? sharedX
+      : !isWhole(w.x)
+        ? edgeBeyondLines([panel], "x", panel.x || {}, d.x)
+        : null;
+    const yBeyond = !isWhole(w.y)
+      ? edgeBeyondLines([panel], "y", panel.y || {}, d.y)
+      : null;
+    const beyond = {};
+    if (xBeyond && xBeyond.low) beyond.left = xBeyond.low;
+    if (xBeyond && xBeyond.high) beyond.right = xBeyond.high;
+    if (yBeyond && yBeyond.low) beyond.bottom = yBeyond.low;
+    if (yBeyond && yBeyond.high) beyond.top = yBeyond.high;
+    return Object.keys(beyond).length ? beyond : null;
+  });
 }
 
 // Per-panel torn-edge descriptors for `state` at `drawn`: null on any panel
@@ -707,20 +801,26 @@ function tearsOf(state, drawn, windows, axes) {
   });
 }
 
-function tearSummary(tear) {
-  if (!tear) return "";
+function chipSummary(tear, beyond) {
   const parts = [];
-  for (const edge of ["bottom", "top", "left", "right"]) {
-    const side = tear[edge];
-    if (side && side.torn && (side.summary || side.note))
-      parts.push(side.summary || side.note);
+  if (tear) {
+    for (const edge of EDGE_ORDER) {
+      const side = tear[edge];
+      if (side && side.torn && (side.summary || side.note))
+        parts.push(side.summary || side.note);
+    }
+  }
+  if (beyond) {
+    for (const edge of EDGE_ORDER) {
+      if (beyond[edge]) parts.push(beyond[edge]);
+    }
   }
   return parts.join("; ");
 }
 
 // Chip state for panel `k`: null when neither zoomed nor carrying an opening
 // range (on a shared x axis, shared-x-only state is shown once on panel 0).
-function chipStateOf(state, k, windows, axes, tear) {
+function chipStateOf(state, k, windows, axes, tear, beyond) {
   const shared = !!state.description.x;
   const w = windows[k];
   const ax = axes[k];
@@ -733,10 +833,11 @@ function chipStateOf(state, k, windows, axes, tear) {
     yOpen ||
     (shared ? k === 0 && (xZoomed || xOpen) : xZoomed || xOpen);
   if (!show) return null;
+  const zoomed = xZoomed || yZoomed;
   return {
-    zoomed: xZoomed || yZoomed,
+    zoomed,
     hasOpen: xOpen || yOpen,
-    summary: tearSummary(tear),
+    summary: zoomed ? chipSummary(tear, beyond) : "",
   };
 }
 
@@ -793,13 +894,13 @@ function buildTitle(panel, chipState) {
 
 // Keep each panel's title row and zoom chip in sync without replacing an
 // existing chip button so keyboard focus stays on it across toggles.
-function syncTitles(host, state, windows, axes, tears) {
+function syncTitles(host, state, windows, axes, tears, beyond) {
   const panels = state.description.panels || [];
   const wrappers = wrappersOf(host);
   panels.forEach((panel, k) => {
     const wrapper = wrappers[k];
     if (!wrapper) return;
-    const chipState = chipStateOf(state, k, windows, axes, tears[k]);
+    const chipState = chipStateOf(state, k, windows, axes, tears[k], beyond[k]);
     const prev = wrapper.previousElementSibling;
     let titleEl = prev && prev.classList.contains("ptitle") ? prev : null;
     if (!chipState) {
@@ -844,10 +945,11 @@ function nodesOf(state) {
   const windows = windowsOf(state);
   const drawn = resolve(description, state.range, widthOf(state));
   const tears = tearsOf(state, drawn, windows, axes);
+  const beyond = beyondOf(state, drawn, windows);
   (description.panels || []).forEach((panel, k) => {
     const title = buildTitle(
       panel,
-      chipStateOf(state, k, windows, axes, tears[k]),
+      chipStateOf(state, k, windows, axes, tears[k], beyond[k]),
     );
     if (title) nodes.push(title);
     nodes.push(
@@ -915,7 +1017,8 @@ function draw(host, state, whole = true, measure = true) {
     const windows = windowsOf(state);
     const drawn = resolve(state.description, state.range, widthOf(state));
     const tears = tearsOf(state, drawn, windows, axes);
-    syncTitles(host, state, windows, axes, tears);
+    const beyond = beyondOf(state, drawn, windows);
+    syncTitles(host, state, windows, axes, tears, beyond);
     panels.forEach((panel, k) => {
       const old = svgOf(wrappers[k]);
       const svg = panelSvg(

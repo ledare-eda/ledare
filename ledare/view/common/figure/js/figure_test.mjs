@@ -2692,7 +2692,14 @@ test("opening range activates when only a sibling limit or reference line lies b
   assert.ok(sibChip);
   assert.ok(sibChip.classList.contains("on"));
   assert.equal(sibChip.textContent, "Zoomed in · show all");
-  assert.equal(sibChip.getAttribute("title"), null);
+  assert.equal(
+    sibChip.getAttribute("title"),
+    "↑ drive_energy_budget ≤ 16.5 pJ",
+  );
+  assert.equal(
+    sibChip.getAttribute("aria-label"),
+    "Zoomed in on driver energy, J (↑ drive_energy_budget ≤ 16.5 pJ): show whole range",
+  );
   assert.equal(plotOf(withSibling).querySelectorAll("path.torn").length, 0);
   assert.equal(
     plotOf(withSibling).querySelectorAll("text.torn-note").length,
@@ -2700,18 +2707,27 @@ test("opening range activates when only a sibling limit or reference line lies b
   );
   assert.equal(plotOf(withSibling).querySelectorAll("line.lim.sib").length, 1);
 
-  // Clicking "show all" reveals the off-panel sibling limit; clicking again
-  // returns to the opening range.
+  // Clicking "show all" reveals the off-panel sibling limit and clears the
+  // chip title; clicking again returns to the opening range and tooltip.
   sibChip.click();
   assert.deepEqual(rangeOf(withSibling), {});
   assert.equal(sibChip.textContent, "Whole range · zoom to reading");
+  assert.equal(sibChip.getAttribute("title"), null);
+  assert.equal(
+    sibChip.getAttribute("aria-label"),
+    "Whole range of driver energy, J: zoom to reading",
+  );
   assert.equal(plotOf(withSibling).querySelectorAll("line.lim.sib").length, 2);
   sibChip.click();
   tight(rangeOf(withSibling).panels[0].y, [0, 1.46e-12]);
+  assert.equal(
+    sibChip.getAttribute("title"),
+    "↑ drive_energy_budget ≤ 16.5 pJ",
+  );
   assert.equal(plotOf(withSibling).querySelectorAll("path.torn").length, 0);
 
-  // Reference line alone beyond open_y: opens on open_y with chip, no tear or
-  // note, and "show all" reveals the reference line.
+  // Reference line alone beyond open_y: opens on open_y with chip naming it,
+  // no tear or note, and "show all" reveals the reference line.
   const withRef = mounted({
     panels: [
       {
@@ -2727,11 +2743,17 @@ test("opening range activates when only a sibling limit or reference line lies b
   const refChip = withRef.querySelector(":scope > .ptitle > button.zchip");
   assert.ok(refChip);
   assert.equal(refChip.textContent, "Zoomed in · show all");
+  assert.equal(refChip.getAttribute("title"), "↑ supply");
+  assert.equal(
+    refChip.getAttribute("aria-label"),
+    "Zoomed in on output, V (↑ supply): show whole range",
+  );
   assert.equal(plotOf(withRef).querySelectorAll("path.torn").length, 0);
   assert.equal(plotOf(withRef).querySelectorAll("text.torn-note").length, 0);
   assert.equal(plotOf(withRef).querySelectorAll("line.ref").length, 0);
   refChip.click();
   assert.deepEqual(rangeOf(withRef), {});
+  assert.equal(refChip.getAttribute("title"), null);
   assert.equal(plotOf(withRef).querySelectorAll("line.ref").length, 1);
 
   // When nothing (data, own limits, sibling limits, reference lines) lies
@@ -2766,7 +2788,8 @@ test("opening range activates when only a sibling limit or reference line lies b
   assert.equal(hostNothing.outerHTML, hostPlain.outerHTML);
 
   // Own limit and data still tear and name their edges while a sibling limit
-  // beyond the opposite edge does not tear that edge.
+  // beyond the opposite edge does not tear that edge, and the chip lists the
+  // torn edge before the sibling.
   const mixed = mounted({
     panels: [
       {
@@ -2781,6 +2804,15 @@ test("opening range activates when only a sibling limit or reference line lies b
     ],
   });
   nearAll(rangeOf(mixed).panels[0].y, [0, 1.5]);
+  const mixedChip = mixed.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(
+    mixedChip.getAttribute("title"),
+    "↓ continues to −2 V; ↑ sibling ≤ 10 V",
+  );
+  assert.equal(
+    mixedChip.getAttribute("aria-label"),
+    "Zoomed in on output, V (↓ continues to −2 V; ↑ sibling ≤ 10 V): show whole range",
+  );
   assert.deepEqual(
     [...plotOf(mixed).querySelectorAll("path.torn")].map((p) =>
       p.getAttribute("data-edge"),
@@ -2793,5 +2825,396 @@ test("opening range activates when only a sibling limit or reference line lies b
       t.textContent,
     ]),
     [["bottom", "↓ continues to −2 V"]],
+  );
+});
+
+test("chip lists torn edges before off-panel siblings and references, including on manual zoom", () => {
+  // Torn top edge and sibling beyond bottom: torn edge still comes first.
+  const flipped = mounted({
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns", title: "time" },
+        y: { label: "output", unit: "V", open: [0, 2] },
+        series: [curve([0, 10, 20], [0.5, 1.0, 10.0])],
+        lines: [
+          { axis: "y", at: -5.0, role: "sibling", label: "floor ≥ −5 V" },
+        ],
+      },
+    ],
+  });
+  const flipChip = flipped.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(
+    flipChip.getAttribute("title"),
+    "↑ continues to 10 V; ↓ floor ≥ −5 V",
+  );
+  assert.equal(
+    flipChip.getAttribute("aria-label"),
+    "Zoomed in on output, V (↑ continues to 10 V; ↓ floor ≥ −5 V): show whole range",
+  );
+  assert.deepEqual(
+    [...plotOf(flipped).querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["top"],
+  );
+  assert.deepEqual(
+    [...plotOf(flipped).querySelectorAll("text.torn-note")].map(
+      (t) => t.textContent,
+    ),
+    ["↑ continues to 10 V"],
+  );
+
+  // Torn right edge and sibling beyond the same right edge: torn note stays
+  // unchanged in the frame while the chip appends the sibling after it.
+  const sameEdge = mounted({
+    panels: [
+      {
+        title: "error, LSB",
+        x: { label: "time", unit: "s", title: "time", open: [-2e-9, 5e-9] },
+        y: { label: "error", unit: "LSB" },
+        series: [curve([-2e-9, 1e-9, 6e-7], [0.1, 0.05, 0])],
+        lines: [
+          { axis: "x", at: 5e-7, role: "sibling", label: "settling ≤ 500 ns" },
+        ],
+      },
+    ],
+  });
+  const sameChip = sameEdge.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(
+    sameChip.getAttribute("title"),
+    "continues to 600 ns →; settling ≤ 500 ns →",
+  );
+  assert.equal(
+    sameChip.getAttribute("aria-label"),
+    "Zoomed in on error, LSB (continues to 600 ns →; settling ≤ 500 ns →): show whole range",
+  );
+  assert.deepEqual(
+    [...plotOf(sameEdge).querySelectorAll("text.torn-note")].map(
+      (t) => t.textContent,
+    ),
+    ["continues to 600 ns →"],
+  );
+
+  // Reader manual zoom on a panel without `open` treats off-panel siblings
+  // the same, and leaves `title` absent when nothing lies beyond the zoom.
+  const manual = mounted({
+    panels: [
+      {
+        title: "manual, V",
+        x: { label: "time", unit: "ns" },
+        y: { label: "v", unit: "V", domain: [0, 20] },
+        series: [curve([0, 5, 10], [2, 5, 8])],
+        lines: [{ axis: "y", at: 15, role: "sibling", label: "sib ≤ 15 V" }],
+      },
+    ],
+  });
+  assert.equal(manual.querySelector("button.zchip"), null);
+  redraw(manual, { panels: [{ y: [1, 10] }] });
+  const manChip = manual.querySelector(":scope > .ptitle > button.zchip");
+  assert.ok(manChip);
+  assert.equal(manChip.getAttribute("title"), "↑ sib ≤ 15 V");
+  assert.equal(
+    manChip.getAttribute("aria-label"),
+    "Zoomed in on manual, V (↑ sib ≤ 15 V): show whole range",
+  );
+  assert.equal(plotOf(manual).querySelectorAll("path.torn").length, 0);
+  // Zoomed to [1, 18] inside domain [0, 20]: data and sibling all inside,
+  // nothing lies beyond, so title is cleared.
+  redraw(manual, { panels: [{ y: [1, 18] }] });
+  assert.equal(manChip.getAttribute("title"), null);
+  assert.equal(
+    manChip.getAttribute("aria-label"),
+    "Zoomed in on manual, V: show whole range",
+  );
+});
+
+test("chip names unlabeled reference lines formatted by their axis and orders siblings before references", () => {
+  const engRef = mounted({
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "s", open: [0, 1e-8] },
+        y: { label: "output", unit: "V", open: [0, 1e-3] },
+        series: [curve([0, 5e-9, 1e-8], [0, 5e-4, 8e-4])],
+        lines: [
+          { axis: "y", at: 5e-3, role: "ref" },
+          { axis: "y", at: 4e-3, role: "sibling", label: "sib ≤ 4 mV" },
+          { axis: "x", at: 5e-7, role: "ref", label: "" },
+        ],
+      },
+    ],
+  });
+  const chip = engRef.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(chip.getAttribute("title"), "↑ sib ≤ 4 mV, 5 mV; 500 ns →");
+  assert.equal(
+    chip.getAttribute("aria-label"),
+    "Zoomed in on output, V (↑ sib ≤ 4 mV, 5 mV; 500 ns →): show whole range",
+  );
+  assert.equal(plotOf(engRef).querySelectorAll("path.torn").length, 0);
+
+  // Number-style ticks format unlabeled reference lines as numbers with unit.
+  const numRef = mounted({
+    panels: [
+      {
+        title: "error, LSB",
+        x: { label: "code", unit: "1" },
+        y: {
+          label: "error",
+          unit: "LSB",
+          ticks: { count: 5, style: "number" },
+          open: [-1, 1],
+        },
+        series: [curve([0, 1, 2], [-0.5, 0, 0.5])],
+        lines: [{ axis: "y", at: 12, role: "ref" }],
+      },
+    ],
+  });
+  const numChip = numRef.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(numChip.getAttribute("title"), "↑ 12 LSB");
+  assert.equal(
+    numChip.getAttribute("aria-label"),
+    "Zoomed in on error, LSB (↑ 12 LSB): show whole range",
+  );
+});
+
+test("chip caps off-panel siblings and references at three per edge with a remainder count", () => {
+  const host = mounted({
+    panels: [
+      {
+        title: "limits, V",
+        x: { label: "time", unit: "ns", open: [0, 10] },
+        y: { label: "v", unit: "V", open: [0, 1] },
+        series: [curve([0, 5, 10], [0.2, 0.5, 0.8])],
+        lines: [
+          { axis: "y", at: -1, role: "sibling", label: "b1 ≥ −1 V" },
+          { axis: "y", at: -2, role: "sibling", label: "b2 ≥ −2 V" },
+          { axis: "y", at: -3, role: "sibling", label: "b3 ≥ −3 V" },
+          { axis: "y", at: 2, role: "sibling", label: "t1 ≤ 2 V" },
+          { axis: "y", at: 2, role: "sibling", label: "t1 ≤ 2 V" },
+          { axis: "y", at: 3, role: "sibling", label: "t2 ≤ 3 V" },
+          { axis: "y", at: 4, role: "sibling", label: "t3 ≤ 4 V" },
+          { axis: "y", at: 5, role: "sibling", label: "t4 ≤ 5 V" },
+          { axis: "y", at: 6, role: "ref", label: "supply" },
+          { axis: "x", at: 20, role: "sibling", label: "r1 ≤ 20 ns" },
+          { axis: "x", at: 30, role: "sibling", label: "r2 ≤ 30 ns" },
+          { axis: "x", at: 40, role: "sibling", label: "r3 ≤ 40 ns" },
+          { axis: "x", at: 50, role: "sibling", label: "r4 ≤ 50 ns" },
+        ],
+      },
+    ],
+  });
+  const chip = host.querySelector(":scope > .ptitle > button.zchip");
+  const expected =
+    "↓ b1 ≥ −1 V, b2 ≥ −2 V, b3 ≥ −3 V; ↑ t1 ≤ 2 V, t2 ≤ 3 V, t3 ≤ 4 V, and 2 more; r1 ≤ 20 ns, r2 ≤ 30 ns, r3 ≤ 40 ns, and 1 more →";
+  assert.equal(chip.getAttribute("title"), expected);
+  assert.equal(
+    chip.getAttribute("aria-label"),
+    "Zoomed in on limits, V (" + expected + "): show whole range",
+  );
+  assert.equal(plotOf(host).querySelectorAll("path.torn").length, 0);
+});
+
+test("shared x chip speaks for off-panel siblings and references across all panels", () => {
+  // Only siblings and references on x lie beyond open_x, including on panel 1:
+  // panel 0 alone gets the chip, no tears are drawn, duplicates collapse, and
+  // toggling to whole range clears the title.
+  const onlyLines = mounted({
+    x: { label: "time", unit: "ns", title: "time", open: [0, 10] },
+    panels: [
+      {
+        title: "error, LSB",
+        y: { label: "error", unit: "LSB" },
+        series: [curve([0, 5, 10], [0.2, 0.1, 0])],
+        lines: [{ axis: "x", at: 500, role: "ref", label: "sample" }],
+      },
+      {
+        title: "code, 1",
+        y: { label: "code", unit: "1" },
+        series: [curve([0, 5, 10], [0, 1, 1])],
+        lines: [
+          { axis: "x", at: 400, role: "sibling", label: "settling ≤ 400 ns" },
+          { axis: "x", at: 500, role: "ref", label: "sample" },
+        ],
+      },
+    ],
+  });
+  assert.equal(onlyLines.querySelectorAll("button.zchip").length, 1);
+  const chip0 = onlyLines.querySelector("button.zchip");
+  assert.equal(chip0.getAttribute("title"), "settling ≤ 400 ns, sample →");
+  assert.equal(
+    chip0.getAttribute("aria-label"),
+    "Zoomed in on error, LSB (settling ≤ 400 ns, sample →): show whole range",
+  );
+  assert.equal(onlyLines.querySelectorAll("path.torn").length, 0);
+  chip0.click();
+  assert.equal(chip0.getAttribute("title"), null);
+  assert.equal(
+    chip0.getAttribute("aria-label"),
+    "Whole range of error, LSB: zoom to reading",
+  );
+
+  // With torn shared x edges and an off-panel x sibling on panel 1: panel 0's
+  // chip puts torn notes before the sibling, while panel 1's SVG note stays
+  // free of the sibling.
+  const withTears = mounted({
+    x: { label: "time", unit: "ns", title: "time", open: [-1, 5] },
+    panels: [
+      {
+        title: "error, LSB",
+        y: { label: "error", unit: "LSB" },
+        series: [curve([-2, 1, 5, 600], [0.3, 0.1, 0.02, 0])],
+        lines: [{ axis: "x", at: 500, role: "limit", label: "limit ≤ 500 ns" }],
+      },
+      {
+        title: "code, 1",
+        y: { label: "code", unit: "1" },
+        series: [curve([-2, 5, 600], [0, 1, 1])],
+        lines: [
+          { axis: "x", at: 400, role: "sibling", label: "other ≤ 400 ns" },
+        ],
+      },
+    ],
+  });
+  const tornChip = withTears.querySelector("button.zchip");
+  const expected =
+    "← continues to −2 ns; continues to 600 ns, limit ≤ 500 ns →; other ≤ 400 ns →";
+  assert.equal(tornChip.getAttribute("title"), expected);
+  assert.equal(
+    tornChip.getAttribute("aria-label"),
+    "Zoomed in on error, LSB (" + expected + "): show whole range",
+  );
+  assert.deepEqual(
+    [...plotOf(withTears, 1).querySelectorAll("text.torn-note")].map((t) => [
+      t.getAttribute("data-edge"),
+      t.textContent,
+    ]),
+    [
+      ["right", "continues to 600 ns, limit ≤ 500 ns →"],
+      ["left", "← continues to −2 ns"],
+    ],
+  );
+});
+
+test("distinct off-panel lines sharing one label stay separate while identical copies deduplicate", () => {
+  const host = mounted({
+    panels: [
+      {
+        title: "levels, V",
+        x: { label: "time", unit: "ns" },
+        y: { label: "level", unit: "V", domain: [0, 10], open: [0, 1] },
+        series: [curve([0, 5, 10], [0.2, 0.5, 0.8])],
+        lines: [
+          { axis: "y", at: 2, role: "ref", label: "trip" },
+          { axis: "y", at: 2, role: "ref", label: "trip" },
+          { axis: "y", at: 3, role: "ref", label: "trip" },
+          { axis: "y", at: 4, role: "ref", label: "trip" },
+          { axis: "y", at: 5, role: "ref", label: "trip" },
+        ],
+      },
+    ],
+  });
+  const chip = host.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(chip.getAttribute("title"), "↑ trip, trip, trip, and 1 more");
+  assert.equal(
+    chip.getAttribute("aria-label"),
+    "Zoomed in on levels, V (↑ trip, trip, trip, and 1 more): show whole range",
+  );
+  assert.equal(plotOf(host).querySelectorAll("path.torn").length, 0);
+});
+
+test("unlabelled off-panel line formats a nonzero coordinate without snapping tiny values to zero", () => {
+  const host = mounted({
+    panels: [
+      {
+        title: "pulse, V",
+        x: { label: "time", unit: "s", domain: [0, 1000], open: [1, 3] },
+        y: { label: "v", unit: "V" },
+        series: [curve([1, 2, 3], [0, 1, 0])],
+        lines: [{ axis: "x", at: 5e-10, role: "ref" }],
+      },
+    ],
+  });
+  const chip = host.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(chip.getAttribute("title"), "← 500 ps");
+  assert.equal(
+    chip.getAttribute("aria-label"),
+    "Zoomed in on pulse, V (← 500 ps): show whole range",
+  );
+  assert.equal(plotOf(host).querySelectorAll("path.torn").length, 0);
+});
+
+test("tick label lookup uses relative rounding so small-scale values do not borrow another tick", () => {
+  const ticks = [
+    [0, "0 s"],
+    [0.5e-9, "Half a nanosecond"],
+    [1e-9, "1 ns"],
+    [1.5e-9, "Sample tick"],
+    [2e-9, "2 ns"],
+  ];
+
+  // Unlabelled off-panel reference at 1.25 ns must format as 1.25 ns rather
+  // than borrowing the 0.5 ns tick within a fixed 1e-9 tolerance.
+  const refBetween = mounted({
+    panels: [
+      {
+        title: "timing, V",
+        x: { label: "time", unit: "s", ticks, open: [0, 1e-9] },
+        y: { label: "v", unit: "V" },
+        series: [curve([0, 0.5e-9, 1e-9], [0, 1, 0])],
+        lines: [{ axis: "x", at: 1.25e-9, role: "ref" }],
+      },
+    ],
+  });
+  const refChip = refBetween.querySelector(":scope > .ptitle > button.zchip");
+  assert.equal(refChip.getAttribute("title"), "1.25 ns →");
+  assert.equal(
+    refChip.getAttribute("aria-label"),
+    "Zoomed in on timing, V (1.25 ns →): show whole range",
+  );
+
+  // An unlabelled reference matching a tick within float rounding still uses
+  // that tick's label.
+  const refAtTick = mounted({
+    panels: [
+      {
+        title: "timing, V",
+        x: { label: "time", unit: "s", ticks, open: [0, 1e-9] },
+        y: { label: "v", unit: "V" },
+        series: [curve([0, 0.5e-9, 1e-9], [0, 1, 0])],
+        lines: [{ axis: "x", at: 1.5e-9 * (1 + 1e-15), role: "ref" }],
+      },
+    ],
+  });
+  assert.equal(
+    refAtTick
+      .querySelector(":scope > .ptitle > button.zchip")
+      .getAttribute("title"),
+    "Sample tick →",
+  );
+
+  // A data extreme at 1.25 ns on the same axis must also format as 1.25 ns
+  // rather than borrowing the 0.5 ns tick's label.
+  const extremeBetween = mounted({
+    panels: [
+      {
+        title: "timing, V",
+        x: { label: "time", unit: "s", ticks, open: [0, 1e-9] },
+        y: { label: "v", unit: "V" },
+        series: [curve([0, 0.5e-9, 1.25e-9], [0, 1, 0.5])],
+      },
+    ],
+  });
+  assert.deepEqual(
+    [...plotOf(extremeBetween).querySelectorAll("text.torn-note")].map(
+      (t) => t.textContent,
+    ),
+    ["continues to 1.25 ns →"],
+  );
+  assert.equal(
+    extremeBetween
+      .querySelector(":scope > .ptitle > button.zchip")
+      .getAttribute("title"),
+    "continues to 1.25 ns →",
   );
 });
