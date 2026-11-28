@@ -11,8 +11,8 @@ use declarations_rust_proto::ledare::procedural::{
     DeclaredIntent, DeclaredPort, Pair, Preset, declared_intent,
 };
 use placement_rust_proto::ledare::rows::{
-    Declarations, DeclaredFrame, DeclaredRow, Names, Resistors, StatedGap, Taps, Transistors,
-    Value, Values, declared_row, stated_gap, value,
+    Capacitors, Declarations, DeclaredFrame, DeclaredRow, Names, Resistors, StatedGap, Taps,
+    Transistors, Turn, Value, Values, declared_row, stated_gap, value,
 };
 use procedural_finish::netlist::{Connected, Netlist};
 
@@ -152,6 +152,34 @@ pub fn resistors(name: &str, left: &[&str]) -> DeclaredRow {
             left: left.iter().map(|&s| s.into()).collect(),
             name: MessageField::some(of(value::Value::Str(name.into()))),
             flipped: MessageField::some(of(value::Value::Tuple(Box::default()))),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// A row of a capacitor `name`: `names`, its contacts on its `contacts`
+/// side, each of `turned` turned by its degrees (case_drawing.py's
+/// `capacitors`, and a test's `row.capacitors.turned.add`).
+pub fn capacitors(
+    name: &str,
+    names: &[&str],
+    contacts: &str,
+    turned: &[(&str, i64)],
+) -> DeclaredRow {
+    DeclaredRow {
+        row: Some(declared_row::Row::Capacitors(Box::new(Capacitors {
+            names: names.iter().map(|&s| s.into()).collect(),
+            name: MessageField::some(of(value::Value::Str(name.into()))),
+            contacts: MessageField::some(of(value::Value::Str(contacts.into()))),
+            turned: turned
+                .iter()
+                .map(|&(instance, degrees)| Turn {
+                    instance: instance.into(),
+                    degrees,
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         }))),
         ..Default::default()

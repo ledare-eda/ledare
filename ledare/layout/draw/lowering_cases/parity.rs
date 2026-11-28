@@ -12,11 +12,15 @@ use std::process::ExitCode;
 /// case: within_test.py's by their ids, as the Python keeps its test of
 /// graph_messages.py's refusal, which sends no request.
 const PORTED: &[&str] = &[
+    "ledare.layout.routing.lowering.capacitor_edges_test.CapacitorEdgesTest.test_an_order_can_abut_a_projected_bound_without_a_margin",
+    "ledare.layout.routing.lowering.capacitor_edges_test.CapacitorEdgesTest.test_lowering_accepts_disjoint_and_refuses_inside_and_crossing",
+    "ledare.layout.routing.lowering.capacitor_edges_test.CapacitorEdgesTest.test_lowering_proves_enclosure_of_the_whole_plate",
     "ledare.layout.routing.lowering.completion_test.HolderLayersTest",
     "ledare.layout.routing.lowering.completion_test.UnheldTest.test_an_item_or_an_object_named_as_the_unheld_shapes_is_refused",
     "ledare.layout.routing.lowering.end_rooms_test.BoxWithoutBoundaryTest",
     "ledare.layout.routing.lowering.end_rooms_test.EndRoomsTest.test_images_keep_mirrored_rooms_and_no_second_cut_is_lost",
     "ledare.layout.routing.lowering.matched_vias_test",
+    "ledare.layout.routing.lowering.notch_test",
     "ledare.layout.routing.lowering.own_orders_test",
     "ledare.layout.routing.lowering.rail_continues_test",
     "ledare.layout.routing.lowering.requests_test.PathsTest",

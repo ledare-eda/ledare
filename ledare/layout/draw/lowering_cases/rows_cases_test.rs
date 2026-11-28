@@ -2,12 +2,16 @@
 //! run through the lowering's program and held to what its Python test held
 //! of what the program gave, its refusal's words whole.
 
+#[path = "capacitor_edges_tests.rs"]
+mod capacitor_edges;
 #[path = "completion_tests.rs"]
 mod completion;
 #[path = "end_rooms_tests.rs"]
 mod end_rooms;
 #[path = "matched_vias_tests.rs"]
 mod matched_vias;
+#[path = "notch_tests.rs"]
+mod notch;
 #[path = "own_orders_tests.rs"]
 mod own_orders;
 #[path = "paths_tests.rs"]

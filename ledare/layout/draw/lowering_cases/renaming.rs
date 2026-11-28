@@ -243,6 +243,10 @@ pub fn renamed_request(request: &lowering::Request) -> (lowering::Request, Names
                     m.s = net_of(nets, &m.s);
                     m.b = net_of(nets, &m.b);
                 }
+                Some(device::Kind::PdkCapacitor(c)) => {
+                    c.a = net_of(nets, &c.a);
+                    c.b = net_of(nets, &c.b);
+                }
                 other => panic!("a device that the renaming doesn't rename: {other:?}"),
             }
         }

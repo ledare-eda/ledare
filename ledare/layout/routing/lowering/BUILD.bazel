@@ -328,21 +328,11 @@ py_test(
     ],
 )
 
-# The graphs that capacitor_edges_test lowers, kept in textproto.
-_GRAPHS = {
-    "capacitor_edges": [
-        "testdata/plate_abutting.txtpb",
-        "testdata/plate_across.txtpb",
-        "testdata/plate_enclosing.txtpb",
-    ],
-}
-
 [
     py_test(
         name = name + "_test",
         size = "small",
         srcs = [name + "_test.py"],
-        data = _GRAPHS.get(name, []),
         deps = [
             ":lowering",
             ":lowering_py_pb2",
@@ -478,8 +468,9 @@ py_test(
 )
 
 # Two-cut vias either side of an axis over a via between them, whose
-# notches the lowering fills: the fill and finish's check of it
-# (notch_test), and DRC and LVS of the specimen on each PDK.
+# notches the lowering fills: DRC and LVS of the specimen on each PDK. The
+# fill and finish's check of it are held in Rust
+# (draw/lowering_cases/notch_tests.rs).
 py_library(
     name = "notch_case",
     testonly = True,
@@ -546,21 +537,6 @@ py_library(
         "gf180mcuD",
     ]
 ]
-
-py_test(
-    name = "notch_test",
-    size = "small",
-    srcs = ["notch_test.py"],
-    deps = [
-        ":lowering",
-        ":notch_case",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
 
 [
     py_test(
@@ -689,7 +665,7 @@ py_library(
         "testdata/rows.txtpb",
         "//tools/magic",
         "//tools/netgen",
-    ] + _GRAPHS["capacitor_edges"],
+    ],
     visibility = ["//framework_tests:__pkg__"],
     deps = [
         ":array_conformance_py",

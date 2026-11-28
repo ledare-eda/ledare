@@ -23,11 +23,13 @@
 )]
 
 pub mod asked;
+pub mod capacitor_edges;
 pub mod completion;
 pub mod decisions;
 pub mod declared;
 pub mod end_rooms;
 pub mod matched_vias;
+pub mod notch;
 pub mod own_orders;
 pub mod paths;
 pub mod rail_continues;
@@ -86,6 +88,8 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(segments::cases());
     all.extend(single_cut_vias::cases());
     all.extend(side_statements::cases());
+    all.extend(notch::cases());
+    all.extend(capacitor_edges::cases());
     all.extend(end_rooms::cases());
     all.extend(room_of::cases());
     all.extend(requests::cases());
