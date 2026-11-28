@@ -18,6 +18,7 @@
 
 pub mod expansion_e2;
 pub mod expansion_e3;
+pub mod expansion_e4;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
@@ -25,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use buffa::{Message, MessageField};
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::{Package, Port, port};
 use declarations_rust_proto::ledare::procedural::{
     DeclaredIntent, DeclaredPort, Pair, declared_intent,
@@ -66,6 +68,54 @@ pub fn e3_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
 /// separately by `expansion_e3_parity`.
 pub fn e3_direct_room_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e3::direct_room_cases()
+}
+
+/// All E4 drawer-captured lowering cases by base Python test ID, for
+/// `expansion_e4_parity`.
+pub fn e4_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
+    expansion_e4::cases()
+}
+
+/// Fixtures whose rows of cells place `cells_block`'s children
+/// (`lowered_test.py::_CELLS`).
+pub const CELLS_FIXTURES: &[&str] = &[
+    "cells_flush",
+    "cells_flush_unordered",
+    "cells_half_turn_unordered",
+    "cells_flush_both",
+    "cells_flush_both_open",
+    "cells_flush_pair",
+    "cells_flush_wide",
+    "cells_layers",
+    "cells_lowered",
+    "cells_through",
+    "cells_upright",
+    "cells_upright_between",
+    "cells_upright_blocked",
+    "cells_reserved",
+    "cells_over_terminal",
+    "cells_outside_ends",
+    "cells_unordered_open",
+    "cells_unordered_beside",
+    "cells_unordered_across",
+    "cells_mixed_layers",
+    "cells_order_pin",
+    "cells_most_gap_pin",
+    "cells_most_gap_pin_tight",
+    "cells_order_pin_shared",
+    "cells_order_pin_shared_reversed",
+    "cells_order_pin_via",
+    "cells_twin_columns",
+    "cells_twin_columns_turned",
+    "cells_twin_mixed",
+    "cells_pin_terminal",
+    "cells_pin_wide",
+    "cells_pin_wide_gap",
+    "cells_rail_pin_columns",
+];
+
+pub fn is_cells_fixture(fixture: &str) -> bool {
+    CELLS_FIXTURES.contains(&fixture)
 }
 
 /// A runfile resolved via the environment variable `var` (`$(rlocationpath ...)`).
@@ -154,6 +204,24 @@ fn mirrored_intent(a: &str, b: &str) -> DeclaredIntent {
         }))),
         ..Default::default()
     }
+}
+
+fn symmetric_intent(a: &str, b: &str) -> DeclaredIntent {
+    DeclaredIntent {
+        intent: Some(declared_intent::Intent::Symmetric(Box::new(Pair {
+            a: a.into(),
+            b: b.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn conn_map(pairs: &[(&str, &str)]) -> BTreeMap<String, Connected> {
+    pairs
+        .iter()
+        .map(|&(pin, net)| (pin.to_string(), Connected::Net(net.to_string())))
+        .collect()
 }
 
 fn mos_pins(d: &str, g: &str, s: &str, b: &str) -> BTreeMap<String, Connected> {
@@ -283,6 +351,235 @@ pub fn block(desc: PdkDescriptor, mirrored: bool, pairs: &[(&str, &str)]) -> Pac
         .expect("stick_lowered")
 }
 
+/// The cells block of `lowered_test.py::cells_block` and its children's module
+/// names keyed by their short names in `fixtures/library.txtpb`.
+pub fn cells_block(
+    desc: PdkDescriptor,
+    only: Option<&[&str]>,
+) -> (Package, HashMap<String, String>) {
+    let classes = Pdk::new(desc).expect("pdk classes");
+    let core = classes.device_class("core").expect("core");
+    let nmos = core
+        .nmos(MosfetSize {
+            width_nm: 1000.into(),
+            length_nm: 500,
+            fingers: 1,
+            multiplier: 1,
+        })
+        .expect("nmos 1um/500nm");
+    let pmos = core
+        .pmos(MosfetSize {
+            width_nm: 2000.into(),
+            length_nm: 500,
+            fingers: 1,
+            multiplier: 1,
+        })
+        .expect("pmos 2um/500nm");
+
+    let mut blocks: HashMap<&'static str, Package> = HashMap::new();
+    {
+        let mut stage = Netlist::default();
+        stage
+            .place_device("MP", pmos, &mos_pins("y", "a", "vdd", "vdd"))
+            .expect("MP");
+        stage
+            .place_device("MN", nmos.clone(), &mos_pins("y", "a", "vss", "vss"))
+            .expect("MN");
+        blocks.insert(
+            "stage",
+            stage
+                .build(
+                    "stage",
+                    &[input("a"), output("y"), supply("vdd"), ground("vss")],
+                )
+                .expect("stage"),
+        );
+    }
+    for (name, port) in [
+        ("plug", ground("vss")),
+        ("bar", ground("vss")),
+        ("tab", ground("vss")),
+        ("big", output("p")),
+    ] {
+        let mut one = Netlist::default();
+        let net = port.port.name.clone();
+        one.place_device("MN", nmos.clone(), &mos_pins(&net, &net, &net, &net))
+            .expect(name);
+        blocks.insert(name, one.build(name, &[port]).expect(name));
+    }
+    {
+        let mut twin = Netlist::default();
+        twin.place_device("MN", nmos.clone(), &mos_pins("p", "l", "q", "r"))
+            .expect("twin");
+        blocks.insert(
+            "twin",
+            twin.build("twin", &[input("l"), input("r"), output("p"), output("q")])
+                .expect("twin"),
+        );
+    }
+    {
+        let mut turn = Netlist::default();
+        turn.place_device("MN", nmos.clone(), &mos_pins("u", "w", "u", "u"))
+            .expect("turn");
+        blocks.insert(
+            "turn",
+            turn.build("turn", &[input("u"), output("w")])
+                .expect("turn"),
+        );
+    }
+    {
+        let mut tie = Netlist::default();
+        tie.place_device("MN", nmos.clone(), &mos_pins("c", "c", "c", "c"))
+            .expect("tie");
+        blocks.insert("tie", tie.build("tie", &[input("c")]).expect("tie"));
+    }
+    {
+        let mut plank = Netlist::default();
+        plank
+            .place_device("MN", nmos.clone(), &mos_pins("p", "p", "p", "p"))
+            .expect("plank");
+        blocks.insert("plank", plank.build("plank", &[input("p")]).expect("plank"));
+    }
+    {
+        let mut strip = Netlist::default();
+        strip
+            .place_device("MN", nmos, &mos_pins("s", "h", "o", "d"))
+            .expect("strip");
+        blocks.insert(
+            "strip",
+            strip
+                .build("strip", &[input("d"), input("h"), input("o"), input("s")])
+                .expect("strip"),
+        );
+    }
+
+    type InstanceSpec = (
+        &'static str,
+        &'static str,
+        &'static [(&'static str, &'static str)],
+    );
+    let instances: &[InstanceSpec] = &[
+        (
+            "X1",
+            "stage",
+            &[("a", "bias"), ("y", "mid"), ("vdd", "vdd"), ("vss", "vss")],
+        ),
+        (
+            "X2",
+            "stage",
+            &[("a", "mid"), ("y", "tail"), ("vdd", "vdd"), ("vss", "vss")],
+        ),
+        ("X3", "plug", &[("vss", "vss")]),
+        ("X4", "bar", &[("vss", "vss")]),
+        ("X5", "big", &[("p", "bias")]),
+        ("X6", "tab", &[("vss", "vss")]),
+        (
+            "X7",
+            "twin",
+            &[("l", "outp"), ("r", "outn"), ("p", "inp"), ("q", "inn")],
+        ),
+        ("XK", "plank", &[("p", "bias")]),
+        (
+            "XS",
+            "strip",
+            &[("d", "tail"), ("h", "mid"), ("o", "bias"), ("s", "vss")],
+        ),
+        (
+            "XU",
+            "strip",
+            &[("d", "tail"), ("h", "mid"), ("o", "bias"), ("s", "vss")],
+        ),
+        (
+            "XV",
+            "strip",
+            &[("d", "tail"), ("h", "mid"), ("o", "bias"), ("s", "vss")],
+        ),
+        (
+            "XW",
+            "strip",
+            &[("d", "tail"), ("h", "mid"), ("o", "bias"), ("s", "vss")],
+        ),
+    ];
+
+    let mut netlist = Netlist::default();
+    let mut placed: BTreeSet<&str> = BTreeSet::new();
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    for &(name, child, nets) in instances {
+        if let Some(allowed) = only
+            && !allowed.contains(&name)
+        {
+            continue;
+        }
+        netlist
+            .place_instance(name, &blocks[child], &conn_map(nets))
+            .expect(name);
+        placed.insert(name);
+        for &(_, net) in nets {
+            used.insert(net);
+        }
+    }
+    if placed.contains("XS") && placed.contains("XU") {
+        let expanded =
+            procedural_finish::intents::expand(&symmetric_intent("XS", "XU")).expect("XS/XU");
+        netlist.add_intents(&expanded);
+    }
+    let all_ports = [
+        bias("bias"),
+        input("inp"),
+        input("inn"),
+        output("outp"),
+        output("outn"),
+        output("mid"),
+        output("tail"),
+        supply("vdd"),
+        ground("vss"),
+    ];
+    let ports: Vec<DeclaredPort> = all_ports
+        .into_iter()
+        .filter(|p| used.contains(p.port.name.as_str()))
+        .collect();
+    let parent = netlist
+        .build("stick_lowered_cells", &ports)
+        .expect("stick_lowered_cells");
+    let modules = blocks
+        .into_iter()
+        .map(|(k, b)| (k.to_string(), b.top))
+        .collect();
+    (parent, modules)
+}
+
+/// Encoded single-cell `Library` for each child cell in `fixtures/library.binpb`,
+/// renamed to its module digest from `modules` on `pdk_name`
+/// (`lowered_test.py::children`).
+pub fn child_libraries(
+    modules: &HashMap<String, String>,
+    pdk_name: &str,
+) -> Vec<(String, Vec<u8>)> {
+    let bytes = std::fs::read(runfile("EXPANSION_LIBRARY")).expect("fixture library");
+    let library = Library::decode_from_slice(&bytes).expect("decode fixture library");
+    library
+        .cells
+        .into_iter()
+        .map(|mut cell| {
+            let short = cell.name.clone();
+            let module = modules
+                .get(&short)
+                .unwrap_or_else(|| panic!("no module digest for fixture cell {short}"));
+            cell.name.clone_from(module);
+            let alone = Library {
+                pdk: pdk_name.to_string(),
+                top: module.clone(),
+                cells: vec![cell],
+                ..Default::default()
+            };
+            (
+                format!("fixtures/library.txtpb's {short}"),
+                alone.encode_to_vec(),
+            )
+        })
+        .collect()
+}
+
 fn write_variant(work: &Path, pdk_name: &str, desc: &PdkDescriptor, package: &Package) -> String {
     let params_file = work.join("parameters.binpb");
     let params_text_file = work.join("parameters.txtpb");
@@ -317,8 +614,9 @@ fn read_inputs(
     diagram_path: &Path,
     decl_path: &Path,
     stmt_path: &Path,
+    children: &[(String, Vec<u8>)],
 ) -> Inputs {
-    let argv: Vec<OsString> = vec![
+    let mut argv: Vec<OsString> = vec![
         "draw".into(),
         "--block=fixture".into(),
         "--variant=fixture".into(),
@@ -354,6 +652,11 @@ fn read_inputs(
         .into(),
         format!("--circuit={}", work.join("out.circuit.binpb").display()).into(),
     ];
+    for (k, (target, bytes)) in children.iter().enumerate() {
+        let path = work.join(format!("child_{k}.cells.binpb"));
+        std::fs::write(&path, bytes).expect("write child cells");
+        argv.push(format!("--child-cells={target}|{}", path.display()).into());
+    }
     let arguments = draw_arguments::parse(&argv)
         .unwrap_or_else(|r| panic!("draw_arguments::parse failed: {}", r.words()));
     draw_inputs::read(&arguments)
@@ -444,7 +747,13 @@ impl PlacedFixture {
     /// `lowered_test.py::LoweredTest.placed`.
     pub fn place(fixture: &str, pdk_name: &str, mirrored: bool) -> PlacedFixture {
         let desc = descriptor(pdk_name);
-        let package = block(desc.clone(), mirrored, pairs_of(fixture));
+        let (package, children) = if is_cells_fixture(fixture) {
+            let (parent, modules) = cells_block(desc.clone(), None);
+            let kids = child_libraries(&modules, pdk_name);
+            (parent, kids)
+        } else {
+            (block(desc.clone(), mirrored, pairs_of(fixture)), Vec::new())
+        };
         let diagram_path = fixture_path(fixture);
         let work = WorkDir::new(fixture);
         let variant_flag = write_variant(&work.0, pdk_name, &desc, &package);
@@ -453,7 +762,24 @@ impl PlacedFixture {
         let stmt_path = work.0.join("statements.binpb");
         run_stick_declarations(&diagram_path, &variant_flag, &decl_path, &stmt_path);
 
-        let mut inputs = read_inputs(&work.0, pdk_name, &diagram_path, &decl_path, &stmt_path);
+        let mut inputs = read_inputs(
+            &work.0,
+            pdk_name,
+            &diagram_path,
+            &decl_path,
+            &stmt_path,
+            &children,
+        );
+        let child_libs: Vec<Library> = inputs
+            .children
+            .iter()
+            .filter_map(|c| c.library().cloned())
+            .collect();
+        let carried = rows_placing::Carried {
+            modules: !child_libs.is_empty(),
+            cells: child_libs,
+            subcells: Vec::new(),
+        };
         let found = rows_placing::placement(
             &rows_placing::Inputs {
                 block: "fixture",
@@ -465,7 +791,7 @@ impl PlacedFixture {
                 part: None,
                 form: rows_placing::Form::Diagram,
             },
-            rows_placing::Carried::default(),
+            carried,
         )
         .unwrap_or_else(|failed| {
             panic!("rows_placing failed for {fixture} ({pdk_name}): {failed:?}")
@@ -711,6 +1037,67 @@ impl LoweredFixture {
             .map(|p| (p.net.as_str(), cell_tree::rect(p.rect.as_option())))
             .collect()
     }
+
+    /// Map from placed row pin name to its `Shape` (`self.rows.pins`).
+    pub fn row_pins(&self) -> HashMap<&str, &cell_rust_proto::ledare::Shape> {
+        self.rows
+            .rows
+            .as_option()
+            .map(|r| {
+                r.pins
+                    .iter()
+                    .filter_map(|p| Some((p.name.as_str(), p.shape.as_option()?)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Rectangle of the placed row pin named `name` (`self.rows.pins[name].rect`).
+    pub fn pin_rect(&self, name: &str) -> Rect {
+        let pins = self.row_pins();
+        let shape = pins
+            .get(name)
+            .unwrap_or_else(|| panic!("placed row pin {name:?} missing"));
+        cell_tree::rect(shape.rect.as_option())
+    }
+
+    /// First drawn shape's `Rect` for `(owner, layer)` (`lowered_test.py::LoweredTest.box`).
+    pub fn shape_box(&self, owner: &str, layer: &str) -> Rect {
+        self.drawn
+            .shapes
+            .iter()
+            .find_map(|o| {
+                let s = o.shape.as_option()?;
+                (o.owner == owner && s.layer == layer).then(|| cell_tree::rect(s.rect.as_option()))
+            })
+            .unwrap_or_else(|| panic!("{owner} draws nothing on {layer}"))
+    }
+
+    /// Production `draw_finishing::over_reserved` over `self.drawing` assembled
+    /// with its placed child blocks and subcells, matching
+    /// `fill_exclusion.over_reserved(layout._assembled(), rings)`.
+    pub fn over_reserved(&mut self) -> Vec<String> {
+        draw_finishing::over_reserved(&mut self.drawing, &mut self.inputs)
+            .unwrap_or_else(|f| panic!("draw_finishing::over_reserved: {}", f.said()))
+    }
+}
+
+/// Renders the unlocated lowering failure text from a structured
+/// `draw_lowering::LoweringRefusal` via production `failure_words::text`.
+pub fn unlocated_words(refusal: &draw_lowering::LoweringRefusal) -> String {
+    let failure = refusal
+        .failure
+        .as_ref()
+        .expect("structured lowering failure");
+    let result = lowering::Result {
+        result: Some(lowering_cases::Given::Failure(Box::new(failure.clone()))),
+        limits: refusal
+            .limits
+            .as_ref()
+            .map_or_else(MessageField::none, |l| MessageField::some(l.clone())),
+        ..Default::default()
+    };
+    failure_words::text(&lowering_cases::failure(&result))
 }
 /// The gaps between `placed`'s rows, top to bottom, between their envelopes
 /// (`lowered_test.py::LoweredTest.gaps`).

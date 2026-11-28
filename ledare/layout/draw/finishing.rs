@@ -1197,3 +1197,16 @@ pub fn kept_off_gates(drawing: &mut Drawing, inputs: &mut Inputs) -> Result<Vec<
         })
     })
 }
+
+/// Production `fill_exclusion::over_reserved` over the unfinished drawing
+/// assembled with its subcells (`Finishing::over_reserved`), matching
+/// `fill_exclusion.over_reserved(layout._assembled(), rings)`: for lowering
+/// tests that check reserved metal before a full block's connectivity finishes.
+pub fn over_reserved(drawing: &mut Drawing, inputs: &mut Inputs) -> Result<Vec<String>, Failure> {
+    with_finishing(drawing, inputs, |steps| {
+        steps.over_reserved().map_err(|stop| match stop {
+            Stop::Failed(failure) => failure,
+            Stop::RaisedAs(_, words) | Stop::Refused(words) => Failure::Refused(words),
+        })
+    })
+}

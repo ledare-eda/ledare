@@ -170,6 +170,15 @@ pub struct Block<'t> {
     pub transform: Transform,
 }
 
+/// `fill_exclusion::over_reserved`'s findings over the assembled cell together
+/// with each block's box and open layers reused by `blocks_fill`'s remaining
+/// checks.
+struct AssembledOverReserved {
+    problems: Vec<String>,
+    boxes: Vec<Rect>,
+    opened: Vec<Vec<String>>,
+}
+
 /// The cell assembled with the subcells that it places (`_assembled`): its
 /// own shapes and each subcell's where it stands, each with whether it is a
 /// relaxed strip, and its own blocks and those that its subcells place.
@@ -822,11 +831,8 @@ impl Finishing<'_, '_> {
             .ok_or_else(|| self.overflow())
     }
 
-    /// The fill's checks of the blocks placed, over the cell assembled with
-    /// its subcells (`blocks_fill`).
-    fn blocks_fill(&self) -> Result<Vec<String>, Stop> {
-        let rules = self.rules().clone();
-        // The PDK's fill's rings, by layer, as a dict of them keeps them.
+    /// The PDK's fill rings, by layer, as a dict of them keeps them.
+    fn fill_rings(&self) -> Vec<(String, i64)> {
         let mut rings: Vec<(String, i64)> = Vec::new();
         if let Some(fill) = self
             .inputs
@@ -843,9 +849,17 @@ impl Finishing<'_, '_> {
                 }
             }
         }
-        let rings: Vec<(&str, i64)> = rings.iter().map(|(l, n)| (l.as_str(), *n)).collect();
-        let assembled = self.assembled()?;
-        let mut problems = Vec::new();
+        rings
+    }
+
+    /// `fill_exclusion::over_reserved` over `assembled` (`blocks_fill`'s first
+    /// check), returning its problems together with the blocks' boxes and open
+    /// layers that `blocks_fill`'s remaining checks reuse.
+    fn assembled_over_reserved(
+        &self,
+        assembled: &Assembled<'_>,
+        rings: &[(&str, i64)],
+    ) -> Result<AssembledOverReserved, Stop> {
         // over_reserved: each block's box, its open layers, its transform,
         // its cell's shapes, flat, in its cell, and its pins where they are.
         let mut boxes = Vec::new();
@@ -912,8 +926,8 @@ impl Finishing<'_, '_> {
                 relaxed_strip: *strip,
             })
             .collect();
-        problems.extend(
-            fill_exclusion::over_reserved(&cell, &reserving, &rings).map_err(|o| match o {
+        let problems =
+            fill_exclusion::over_reserved(&cell, &reserving, rings).map_err(|o| match o {
                 fill_exclusion::Overflow::Negated => {
                     self.raised("OverflowError", "Python int too large to convert to C long")
                 }
@@ -921,8 +935,50 @@ impl Finishing<'_, '_> {
                     "OverflowError",
                     "a coordinate past the 64 bits that a Rect or a Transform holds",
                 ),
-            })?,
-        );
+            })?;
+        Ok(AssembledOverReserved {
+            problems,
+            boxes,
+            opened,
+        })
+    }
+
+    /// `fill_exclusion::over_reserved` over the cell assembled with its
+    /// subcells, matching `fill_exclusion.over_reserved(layout._assembled(), rings)`.
+    pub(crate) fn over_reserved(&self) -> Result<Vec<String>, Stop> {
+        let rings = self.fill_rings();
+        let rings: Vec<(&str, i64)> = rings.iter().map(|(l, n)| (l.as_str(), *n)).collect();
+        let assembled = self.assembled()?;
+        Ok(self.assembled_over_reserved(&assembled, &rings)?.problems)
+    }
+
+    /// The fill's checks of the blocks placed, over the cell assembled with
+    /// its subcells (`blocks_fill`).
+    fn blocks_fill(&self) -> Result<Vec<String>, Stop> {
+        let rules = self.rules().clone();
+        let rings = self.fill_rings();
+        let rings: Vec<(&str, i64)> = rings.iter().map(|(l, n)| (l.as_str(), *n)).collect();
+        let assembled = self.assembled()?;
+        let AssembledOverReserved {
+            mut problems,
+            boxes,
+            opened,
+        } = self.assembled_over_reserved(&assembled, &rings)?;
+        let opened_ref: Vec<Vec<&str>> = opened
+            .iter()
+            .map(|o| o.iter().map(String::as_str).collect())
+            .collect();
+        let names: Vec<&str> = assembled.blocks.iter().map(|b| b.tree.name(b.at)).collect();
+        let blocks: Vec<fill_exclusion::Block<'_>> = assembled
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(k, b)| fill_exclusion::Block {
+                name: b.name,
+                cell: names[k],
+                opened: &opened_ref[k],
+            })
+            .collect();
         let open = cells::opened_of(&self.drawing.cell.open_layers);
         let open: Vec<&str> = open.iter().map(String::as_str).collect();
         let filled: Vec<&str> = rings.iter().map(|(l, _)| *l).collect();
