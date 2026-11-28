@@ -136,6 +136,30 @@ rust_test(
     ],
 )
 
+# What the drawing makes of native_access_test.py's `NativeAccessTest`'s
+# drawings and failures, which the lowering's cases of no rows build
+# (//ledare/layout/routing/lowering:native_access_cases): the collector's
+# drawing applied, its blocked refusal handed to the application, and the
+# proofs' lacks said in the drawing's own words.
+rust_test(
+    name = "native_access_applied_test",
+    size = "small",
+    srcs = ["native_access_applied_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "native_access_applied_tests.rs",
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    deps = [
+        ":rows_cases",
+        "//ledare/layout/draw:failure_words_rust",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/routing/lowering:native_access_cases",
+    ],
+)
+
 # The parity gate of these cases: each one's requests held byte for byte to
 # those that its Python test made, as the recorder of the lowering's
 # requests (//framework_tests:lowering_requests_record) recorded them at a

@@ -9,7 +9,9 @@ of the lowering's package and of Ledare's cases on Stick
 (ledare/layout/stick/cases), run in this process, is an entry of each that
 lowers, the cases' given the diagrams, Stick's programs and the drawing
 program that the target's arguments give (fixture_goldens.configured),
-`<dir>/tests/<test's id>.binpb`, failing ones included. A case that a test
+`<dir>/tests/<test's id>.binpb`, failing ones included, and so is each
+test of the routing's modules that `_MODULES` names, whose cases move to
+the lowering's Rust cases. A case that a test
 draws by the drawing program hands its requests within it, which runs
 `lower` as its own process, and makes no entry. No block's layout of Python's lowers since the resistor-load
 preamplifier, the last, draws from its stick diagram
@@ -37,6 +39,10 @@ from ledare.layout.routing.lowering import (
 
 _LOWERING = "ledare.layout.routing.lowering"
 _CASES = "ledare.layout.stick.cases"
+# The routing's tests outside the lowering's package that lower a `Layout`
+# built in Python, each recorded for the parity gate of the Rust cases that
+# it moves to (proposals/layout_in_rust.md, step 17).
+_MODULES = ("ledare.layout.routing.native_access_test",)
 
 
 def _ran(test: str) -> tuple[list[lowering_pb2.LoweringRequest], bool]:
@@ -83,12 +89,14 @@ def full(output: Path) -> int:
         print(f"{output} exists; give a new directory", file=sys.stderr)
         return 2
     (output / "tests").mkdir(parents=True)
-    for package in (_LOWERING, _CASES):
-        for test in _tests(package):
-            requests, _ = _ran(test)
-            if requests:
-                (output / "tests" / f"{test}.binpb").write_bytes(_entry(test, requests))
-                print(f"{test}: {len(requests)} requests")
+    tests = [test for package in (_LOWERING, _CASES) for test in _tests(package)]
+    for module in _MODULES:
+        tests.extend(_ids(unittest.defaultTestLoader.loadTestsFromName(module)))
+    for test in tests:
+        requests, _ = _ran(test)
+        if requests:
+            (output / "tests" / f"{test}.binpb").write_bytes(_entry(test, requests))
+            print(f"{test}: {len(requests)} requests")
     return 0
 
 
