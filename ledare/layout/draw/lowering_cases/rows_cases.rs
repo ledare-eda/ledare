@@ -61,6 +61,7 @@ use draw_rows::Drawing;
 use draw_state::Edge;
 use graph_rust_proto::ledare::routing as graph;
 use lowering_rust_proto::ledare::lowering;
+use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::Declarations;
 use statements_rust_proto::ledare::{Statement, Statements};
 use stick_failures::Source;
@@ -227,7 +228,19 @@ pub fn place_stated(
     declarations: Declarations,
     statements: Statements,
 ) -> Placed {
-    let tech = Tech::new(descriptor(pdk)).expect("the PDK's rules");
+    place_on(package, descriptor(pdk), declarations, statements)
+}
+
+/// The rows of `declarations` placed as `place_stated` places them, on the
+/// PDK descriptor `descriptor` directly: for fixtures whose PDK descriptor
+/// differs from the stock one (such as `fixture_pdk` or `drawn_cuts_pdk`).
+pub fn place_on(
+    package: Package,
+    descriptor: Pdk,
+    declarations: Declarations,
+    statements: Statements,
+) -> Placed {
+    let tech = Tech::new(descriptor).expect("the PDK's rules");
     let block = package.top.clone();
     let parameters = no_parameters();
     let found = rows_placing::placement(

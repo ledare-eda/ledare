@@ -2088,12 +2088,16 @@ py_test(
         out = name + "_graph.binpb",
         message = "ledare.routing.Graph",
         proto = "//ledare/layout/routing:graph_proto",
-        visibility = ["//ledare/layout/draw:__pkg__"],
+        visibility = [
+            "//ledare/layout/draw:__pkg__",
+            "//ledare/layout/draw/lowering_cases:__pkg__",
+        ],
     )
     for name in [
         "edges_sides",
         "inverter",
         "inverter_dummy_gate",
+        "matched_fixed",
         "matched_free",
         "shielded",
         "shielded_strapped",
