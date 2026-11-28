@@ -8,7 +8,8 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # requests built by the drawing's own code, so below the drawing, as no part
 # of the routing may depend on it; run and held to the base's recordings by
 # the lowering's cases' (//ledare/layout/routing/lowering:lowering_cases).
-# Tests alone, which no action's program links.
+# Test-only targets alone (tests and the test-only sign-off fixture generator
+# `three_vias_fixture`); no production action's program links them.
 package(default_visibility = ["//visibility:private"])
 
 # The PDKs' descriptors, which the cases' rules are, by the variables that
@@ -549,5 +550,44 @@ rust_binary(
     deps = [
         ":lowered_graphs_cases",
         "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
+
+# Draws and finishes `segment_cases::three_vias` with a `single_cuts`
+# statement naming the given vias, writing its finished `Library` (`--cells`)
+# and `Package` (`--circuit`) for `//ledare/signoff/redundant_cuts` so that
+# sign-off fixtures carry no Python `Layout` or `segment_cases.py`
+# (three_vias_fixture.rs; proposals/layout_in_rust.md, step 17).
+rust_binary(
+    name = "three_vias_fixture",
+    testonly = True,
+    srcs = ["three_vias_fixture.rs"],
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    visibility = ["//ledare/signoff/redundant_cuts:__pkg__"],
+    deps = [
+        ":rows_cases",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "three_vias_fixture_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":three_vias_fixture",
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    deps = [
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
     ],
 )

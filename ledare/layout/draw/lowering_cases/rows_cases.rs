@@ -12,8 +12,10 @@
 //! finished the cell, the cell is finished by the drawing's own `finish`
 //! (draw_finishing's `checked`). They are run and held to the
 //! recording by the lowering's cases' (lowering_cases' `result_of` and
-//! `gate`). A test's library alone, which no action's program links; here,
-//! below the drawing, as no part of the routing may depend on it.
+//! `gate`). A test-only library (linked by tests and the test-only sign-off
+//! fixture generator `three_vias_fixture`), which no production action's
+//! program links; here, below the drawing, as no part of the routing may
+//! depend on it.
 
 #![allow(
     dead_code,

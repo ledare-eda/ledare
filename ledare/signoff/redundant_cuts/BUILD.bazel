@@ -39,16 +39,18 @@ py_binary(
     name = "redundant_cuts_fixtures",
     testonly = True,
     srcs = ["redundant_cuts_fixtures.py"],
+    data = ["//ledare/layout/draw/lowering_cases:three_vias_fixture"],
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout/routing:segment_cases",
+        "//ledare/layout:subcells",
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",
+        "@rules_python//python/runfiles",
     ],
 )
 
