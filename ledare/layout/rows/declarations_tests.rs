@@ -543,11 +543,17 @@ fn a_row_of_cells_names_its_instances_and_how_each_stands() {
 #[test]
 fn a_frames_name_is_a_word() {
     assert_eq!(check_frame(&Value::from("_core2"), 1), Ok(()));
-    // Python's \w takes in a letter or number beyond ASCII, but not a
-    // combining mark that Rust's alphabetic takes, nor a symbol.
+    // Subsequent characters follow Rust's `char::is_alphanumeric() || '_'`,
+    // accepting letters and numbers beyond ASCII (including Unicode
+    // `Alphabetic` characters such as the `So` symbol U+24B6) while refusing
+    // punctuation, spaces and non-alphanumeric symbols.
     assert_eq!(check_frame(&Value::from("aµ²٣Ⅻ"), 1), Ok(()));
-    assert!(check_frame(&Value::from("a\u{345}"), 1).is_err());
-    assert!(check_frame(&Value::from("a\u{24b6}"), 1).is_err());
+    assert_eq!(check_frame(&Value::from("a\u{345}"), 1), Ok(()));
+    assert_eq!(check_frame(&Value::from("a\u{24b6}"), 1), Ok(()));
+    assert!(check_frame(&Value::from("a-b"), 1).is_err());
+    assert!(check_frame(&Value::from("a b"), 1).is_err());
+    assert!(check_frame(&Value::from("a.b"), 1).is_err());
+    assert!(check_frame(&Value::from("a\u{2603}"), 1).is_err());
     assert!(check_frame(&Value::from("µa"), 1).is_err());
     assert!(check_frame(&Value::Int(5), 1).is_err());
     assert_eq!(

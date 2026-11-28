@@ -1170,8 +1170,8 @@ The crates, each a `rust_library` with its tests beside it:
 
 - `rows` (rows/): the declarations' checks and patterns, the rows' checks and
   each stage, a row of cells among them, the assembly and `place`, the rows'
-  problems in words (`messages::rendered`), and Python's words and set order
-  (`text`);
+  problems in words (`messages::rendered`), and Python's words, the whitespace
+  that `str.split()` splits at and a frame name's word characters (`text`);
 - `rows_inputs` (rows/): the request's derivation and the rows' pairs' check, on
   `rows`, `circuit` and `statements`, a crate of its own so that `rows` depends
   on neither the circuit's library nor the statements';
@@ -1370,10 +1370,13 @@ nm: a length is the square root of the sum of the squares, as is
 `Rect.distance`; no array of floats is summed in an order that a library
 chooses, as NumPy's was; a selection orders its ties by index, as Dijkstra's
 queue does; and the whole nm that the rows take of a distance is its floor. The
-rows' words are Python's too: the crate writes a str as Python's repr does,
-splits a row's string at `str.split`'s whitespace and reads a frame's name by
-`\w` as Python's regular expressions do, by tables of the hermetic interpreter's
-Unicode that placement_extension_test holds to it over every character; and a
+rows' words are Python's too: the crate writes a str as Python's repr does and
+splits a row's string at `str.split`'s whitespace (by tables of the hermetic
+interpreter's Unicode that placement_extension_test holds to it over every
+character), while reading a frame's name after its leading ASCII letter or `_`
+by Rust's `char::is_alphanumeric() || '_'` rather than CPython 3.12's frozen
+Unicode 15.0.0 `\w` table (so no frame name accepted before is refused apart
+from Unicode-version deltas, without carrying a CPython character table); and a
 row's widths are checked as sorted unique widths (`building::Widths::of`), so
 that the narrowest too-narrow width is reported first deterministically.
 *Rejected:* `math.hypot` and `np.hypot` (libm's and Python's own algorithms,

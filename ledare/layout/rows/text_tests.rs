@@ -134,3 +134,15 @@ fn the_text_is_the_joining_writers() {
         assert_eq!(value.repr(), joined(&value, true), "value {k}");
     }
 }
+
+#[test]
+fn is_word_accepts_alphanumeric_and_underscore() {
+    for c in [
+        'a', 'Z', '0', '9', '_', 'µ', '²', '٣', 'Ⅻ', '\u{345}', '\u{24b6}',
+    ] {
+        assert!(is_word(c), "expected word char: {c:?}");
+    }
+    for c in ['-', '.', ' ', '\t', '\n', '!', '/', '\u{2603}'] {
+        assert!(!is_word(c), "expected non-word char: {c:?}");
+    }
+}

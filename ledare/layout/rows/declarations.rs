@@ -1495,8 +1495,9 @@ pub fn frame_call(name: &Value) -> String {
 }
 
 /// What is wrong with a frame of `rows` rows named `name` (native.py's
-/// `Frame.__post_init__`): a name that isn't a letter or `_`, then
-/// letters, digits or `_` (a regular expression's `\w`), and no rows.
+/// `Frame.__post_init__`): a name that isn't an ASCII letter or `_`, then
+/// alphanumeric characters or `_` (`char::is_alphanumeric() || '_'`), and no
+/// rows.
 pub fn check_frame(name: &Value, rows: usize) -> Result<(), Wrong> {
     let named = name.str().is_some_and(|name| {
         let mut chars = name.chars();
