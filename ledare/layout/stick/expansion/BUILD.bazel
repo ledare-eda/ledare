@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -655,46 +654,9 @@ rust_test(
     ],
 )
 
-# Some fixtures expanded by stick_expand and lowered through
-# routing/lowered.py on rows that `Layout` places, on blocks of the test's
-# own (lowered_test.py), its rows the diagram's declarations, which
-# stick_declarations writes and Layout.place_declarations places, a row of
-# cells' cells the child's (fixtures/library.txtpb): 2a's facing
-# contacts on shared vias, columns and wires to the cell's edges, their pins
-# reaching them, under a mirror_x, a mirror_y and a half_turn too, a shared track between its rows and two contacts
-# on one too near for a via each, and facing gate straps on one, mirrored too, a capacitor's and a resistor's terminals, and a
-# wire that takes one terminal alone, which stick_expand refuses as the
-# lowering refuses its pin; 2b's columns, landings, `over`, rails, straps, a
-# diode, edges with their pins and passive terminals joined by straps; 2d's
-# orders that the text binds, a `left_of` and an `above`, each drawn as it
-# orders; 2e's mirror_x, mirror_y and half_turn, a written `about`, a
-# strap's vias on terminals, pinned images and free ends, with their
-# correspondences, a column on the axis, free ends reaching towards their
-# images, two frames' statements each about its own frame, and gaps that are
-# images held equal, pinned, apart and refused; 2f's statements, the joins' cuts and the abutting edges,
-# stated on the layout, those that the rows draw by before they are placed;
-# step 8's straps held at their rails' ends and columns held within their
-# bands' ends; a column over a part of a set and columns ordered against
-# a part's supports; the cuts of a wire's joins on parts of a set; and
-# the cuts of straps' landings on rails; and step 4's row of cells, a track
-# over it, its rails continued, a continuation stopped at a terminal, an
-# upright rail continued by a column, between two such rails and stopped at
-# one that a wire crosses, a
-# track kept off a child's reserved metal, columns beyond rows of cells'
-# ends and columns standing on a cell's pin on their own metal; and a
-# column unordered against a row, on a gate via less than half its width
-# outside the row's end, and one unordered against rows of cells, over
-# them on a layer that their cells leave open, and on one that a cell fills
-# beside the row, and refused across the cell where `over` holds it there.
-# Medium: in runs of
-# //ledare/... and //framework_tests/... on 32 cores (2026-11-21), it took 27.5
-# s with 7e5a's cases, at a 1-minute load of 34, 13.3 s with 7e5b's, at a load
-# near 26, and 22.8 s with its review's, at a load near 34; four times the
-# longest, 110 s, is past small's 60 s. Each load was above the decision's 12,
-# which slows a test, so the figure is conservative. Before 7e4's cases, 14.4 s in such a run.
-# With stick_column_places.md step 7's cases, 46.8 s in a run of 202 tests of
-# the lowering, the rows, the expansion and the layouts of rows of cells, at a
-# 1-minute load near 30 (2026-11-22), under medium's 75 s.
+# The fixtures expanded by stick_expand and lowered by the Rust expansion
+# lowering tests in `//ledare/layout/draw/lowering_cases` (`expansion_e2_test`..
+# `expansion_e5_test`, moved from `lowered_test.py` in layout_in_rust step 17).
 _LOWERED = [
     "above",
     "abut",
@@ -1003,8 +965,8 @@ py_test(
     ],
 )
 
-# The fixtures read by `lowered_test` and its Rust port in
-# `//ledare/layout/draw/lowering_cases`, plus `//framework_tests:lowering_requests_record`.
+# The fixtures read by the Rust expansion lowering tests in
+# `//ledare/layout/draw/lowering_cases`.
 filegroup(
     name = "lowered_fixtures",
     testonly = True,
@@ -1013,82 +975,5 @@ filegroup(
         "testdata/subcell_mixed.stk",
         "testdata/subcell_reserved.stk",
     ],
-    visibility = [
-        "//framework_tests:__pkg__",
-        "//ledare/layout/draw/lowering_cases:__pkg__",
-    ],
-)
-
-_LOWERED_DEPS = [
-    ":expansion_py_pb2",
-    "//ledare:units",
-    "//ledare/layout",
-    "//ledare/layout:abutment",
-    "//ledare/layout:cell_py_pb2",
-    "//ledare/layout:cells",
-    "//ledare/layout:statements_py_pb2",
-    "//ledare/layout/fill:fill_exclusion",
-    "//ledare/layout/model:part_py_pb2",
-    "//ledare/layout/routing",
-    "//ledare/layout/rows:placement_py_pb2",
-    "//ledare/layout/stick:diagram",
-    "//ledare/pdk",
-    "//ledare/pdk:gf180mcuD_descriptor",
-    "//ledare/pdk:sky130A_descriptor",
-    "//ledare/schematic",
-    "//tools/python:protobuf",
-    "@rules_python//python/runfiles",
-]
-
-# `lowered_test` as a library for `//framework_tests:lowering_requests_record`
-# so its base Python LoweringRequests can be recorded in-process before each
-# slice moves to Rust (proposals/layout_in_rust.md, step 17).
-py_library(
-    name = "lowered_test_lib",
-    testonly = True,
-    srcs = ["lowered_test.py"],
-    data = [
-        ":expansion_test_descriptors",
-        ":lowered_fixtures",
-        ":stick_declarations",
-        ":stick_expand",
-        "//ledare/layout/routing/lowering/program:lower",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-    ],
-    visibility = ["//framework_tests:__pkg__"],
-    deps = _LOWERED_DEPS,
-)
-
-py_test(
-    name = "lowered_test",
-    size = "medium",
-    srcs = ["lowered_test.py"],
-    args = [
-        "--stick_expand=$(rlocationpath :stick_expand)",
-        "--stick_declarations=$(rlocationpath :stick_declarations)",
-        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--gf180mcuD=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "--sky130A=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
-        "--library=$(rlocationpath fixtures/library.txtpb)",
-        "--subcell_reserved=$(rlocationpath testdata/subcell_reserved.stk)",
-        "--subcell_mixed=$(rlocationpath testdata/subcell_mixed.stk)",
-    ] + [
-        "--%s=$(rlocationpath fixtures/%s.stk)" % (fixture, fixture)
-        for fixture in _LOWERED
-    ],
-    data = ["fixtures/%s.stk" % fixture for fixture in _LOWERED] + [
-        "fixtures/library.txtpb",
-        "testdata/subcell_mixed.stk",
-        "testdata/subcell_reserved.stk",
-        ":expansion_test_descriptors",
-        ":stick_declarations",
-        ":stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-    ],
-    deps = _LOWERED_DEPS,
+    visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
 )

@@ -999,11 +999,6 @@ py_binary(
         "--stick-check=$(rlocationpath //ledare/layout/stick/frontend:stick_check)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--draw=$(rlocationpath //ledare/layout/draw)",
-        "--expansion-descriptors=$(rlocationpath //ledare/layout/stick/expansion:expansion_test_descriptors)",
-        "--expansion-fixtures",
-        "$(rlocationpaths //ledare/layout/stick/expansion:lowered_fixtures)",
-        "--gf180mcuD=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "--sky130A=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     ],
     data = [
         "//ledare/layout/draw",
@@ -1011,12 +1006,8 @@ py_binary(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/cases:cases_descriptors",
         "//ledare/layout/stick/cases:diagrams",
-        "//ledare/layout/stick/expansion:expansion_test_descriptors",
-        "//ledare/layout/stick/expansion:lowered_fixtures",
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/layout/stick/frontend:stick_check",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
     ],
     deps = [
         "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
@@ -1025,7 +1016,6 @@ py_binary(
         "//ledare/layout/routing/lowering:tests",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/stick/cases:tests",
-        "//ledare/layout/stick/expansion:lowered_test_lib",
     ],
 )
 

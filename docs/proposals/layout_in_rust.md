@@ -2749,20 +2749,31 @@ Each MR's hand-in bar, for its review's findings:
       `layout_test`), and pure-`Cell` `gds.write` / `golden.cell_drawing`
       subcell refusals (`SubcellFilesRefusedTest`). Zero transitive path to
       `//ledare/layout:layout` on both `subcells_test` and `draw_subcells_test`.
-    - **Done in `ledare/layout/stick/expansion` (MRs E1–E4):** moved
+    - **Done in `ledare/layout/stick/expansion` (MRs E1–E5):** moved
       `strap_span_drawn_test.py` and the `place_again_of` / subcell cases of
       `cells_drawn_test.py`, `meets_test.py`, and `subcells_rows_test.py` into
       `//ledare/layout/draw/lowering_cases:expansion_e1_test` (MR E1, 2/2 parity
-      cases / 10 requests), and moved 110 of `lowered_test.py`'s 122 tests into
+      cases / 10 requests), and moved all 122 of `lowered_test.py`'s tests into
       `//ledare/layout/draw/lowering_cases:expansion_e2_test` (MR E2, 36 cases /
       129 requests), `expansion_e3_test` (MR E3, 39 cases: 36 drawer-captured /
-      134 requests + 1 direct `NeededRoom` / 4 requests, exposing
-      `draw_finishing::gaps_alike_record`), and `expansion_e4_test` (MR E4, 35
-      cases: 34 drawer-captured / 84 requests including both `Room` payloads on
-      `cells_most_gap_pin_tight` + 1 pure `stick_steps` expand-step stdout test,
-      exposing `draw_finishing::over_reserved` over `Finishing::assembled()`).
-      12 tests remain in `lowered_test.py` (9 strap-pin/width/lone-terminal
-      `LoweredTest` cases and 3 `SubcellReservedTest` cases, moving in MR E5).
+      134 requests, 1 direct `NeededRoom` / 4 requests, and 2 request-free cases
+      — placement-pairs-nothing and the centroid refusal — both in Rust,
+      exposing `draw_finishing::gaps_alike_record`), `expansion_e4_test` (MR E4,
+      35 cases: 34 drawer-captured / 84 requests including both `Room` payloads
+      on `cells_most_gap_pin_tight` + 1 pure `stick_steps` expand-step stdout
+      test, exposing `draw_finishing::over_reserved` over
+      `Finishing::assembled()`), and `expansion_e5_test` (MR E5, 12 cases: 9
+      strap-pin/width/lone-terminal `LoweredTest` cases and 3
+      `SubcellReservedTest` cases, 12/12 parity cases / 34 requests; regenerate
+      the E5 baseline at E4's head with
+      `//framework_tests:lowering_requests_record --output=scratch/e4_baseline --module=ledare.layout.stick.expansion.lowered_test`
+      and run `expansion_e5_parity scratch/e4_baseline`; known limit matching
+      the Python test's boundary: the depth-two `nested` case starts from a
+      prebuilt `wrap` cell that already places `X5`, so placement and finishing
+      of `held` inside `wrap` are not exercised), deleting
+      `ledare/layout/stick/expansion/lowered_test.py`, `lowered_test`,
+      `lowered_test_lib`, and its wiring in
+      `framework_tests/lowering_requests_record.py`.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

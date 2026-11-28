@@ -19,6 +19,7 @@
 pub mod expansion_e2;
 pub mod expansion_e3;
 pub mod expansion_e4;
+pub mod expansion_e5;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
@@ -26,7 +27,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use buffa::{Message, MessageField};
-use cell_rust_proto::ledare::Library;
+use cell_rust_proto::ledare::{
+    Cell, Geometry, Library, OpenLayers, Pin, Placement, Rect as RectMessage, Shape, cell,
+};
 use circuit_rust_proto::ledare::{Package, Port, port};
 use declarations_rust_proto::ledare::procedural::{
     DeclaredIntent, DeclaredPort, Pair, declared_intent,
@@ -35,7 +38,7 @@ use draw_inputs::Inputs;
 use draw_lowering::Said;
 use draw_rows::{Drawing, Object};
 use expansion_rust_proto::ledare::stick::Expanded;
-use geometry::Rect;
+use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing as graph;
 use lowering_cases::record_lowered_requests;
 use lowering_rust_proto::ledare::lowering;
@@ -74,6 +77,12 @@ pub fn e3_direct_room_cases() -> Vec<(&'static str, Vec<lowering::LoweringReques
 /// `expansion_e4_parity`.
 pub fn e4_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e4::cases()
+}
+
+/// All E5 drawer-captured lowering cases (9 remaining `LoweredTest` + 3
+/// `SubcellReservedTest`) by base Python test ID, for `expansion_e5_parity`.
+pub fn e5_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
+    expansion_e5::cases()
 }
 
 /// Fixtures whose rows of cells place `cells_block`'s children
@@ -135,6 +144,20 @@ pub fn fixture_path(name: &str) -> PathBuf {
         .expect("fixture anchor parent")
         .join(format!("{name}.stk"));
     assert!(path.exists(), "fixture not found: {}", path.display());
+    path
+}
+
+/// Path to `testdata/<name>.stk` in `//ledare/layout/stick/expansion:lowered_fixtures`.
+pub fn testdata_path(name: &str) -> PathBuf {
+    let anchor = runfile("EXPANSION_FIXTURE_ANCHOR");
+    let path = anchor
+        .parent()
+        .expect("fixture anchor parent")
+        .parent()
+        .expect("expansion package dir")
+        .join("testdata")
+        .join(format!("{name}.stk"));
+    assert!(path.exists(), "testdata not found: {}", path.display());
     path
 }
 
@@ -615,6 +638,7 @@ fn read_inputs(
     decl_path: &Path,
     stmt_path: &Path,
     children: &[(String, Vec<u8>)],
+    subcells: Option<(&Path, &Path)>,
 ) -> Inputs {
     let mut argv: Vec<OsString> = vec![
         "draw".into(),
@@ -657,27 +681,43 @@ fn read_inputs(
         std::fs::write(&path, bytes).expect("write child cells");
         argv.push(format!("--child-cells={target}|{}", path.display()).into());
     }
+    if let Some((parts_dir, cells_dir)) = subcells {
+        argv.push(format!("--subcells={}", parts_dir.display()).into());
+        argv.push(format!("--subcell-cells={}", cells_dir.display()).into());
+    }
     let arguments = draw_arguments::parse(&argv)
         .unwrap_or_else(|r| panic!("draw_arguments::parse failed: {}", r.words()));
     draw_inputs::read(&arguments)
         .unwrap_or_else(|f| panic!("draw_inputs::read failed: {}", f.said()))
 }
 
-fn run_stick_declarations(diagram: &Path, variant_flag: &str, decl_out: &Path, stmt_out: &Path) {
+fn run_stick_declarations(
+    diagram: &Path,
+    variant_flag: &str,
+    decl_out: &Path,
+    stmt_out: &Path,
+    subcells: Option<(usize, &Path, &Path)>,
+) {
+    let mut args = vec![
+        format!("--diagram={}", diagram.display()),
+        format!(
+            "--descriptors={}",
+            runfile("EXPANSION_DESCRIPTORS").display()
+        ),
+        format!("--message={EXPANSION_MESSAGE}"),
+        format!("--pdks={EXPANSION_PDKS}"),
+        format!("--pdk-descriptors={}", runfile("PDK_DESCRIPTORS").display()),
+        variant_flag.to_string(),
+        format!("--output={}", decl_out.display()),
+        format!("--statements={}", stmt_out.display()),
+    ];
+    if let Some((depth, subcells_dir, source_dir)) = subcells {
+        args.push(format!("--subcell-depth={depth}"));
+        args.push(format!("--subcells={}", subcells_dir.display()));
+        args.push(format!("--source={}", source_dir.display()));
+    }
     let ran = Command::new(runfile("STICK_DECLARATIONS"))
-        .args([
-            format!("--diagram={}", diagram.display()),
-            format!(
-                "--descriptors={}",
-                runfile("EXPANSION_DESCRIPTORS").display()
-            ),
-            format!("--message={EXPANSION_MESSAGE}"),
-            format!("--pdks={EXPANSION_PDKS}"),
-            format!("--pdk-descriptors={}", runfile("PDK_DESCRIPTORS").display()),
-            variant_flag.to_string(),
-            format!("--output={}", decl_out.display()),
-            format!("--statements={}", stmt_out.display()),
-        ])
+        .args(&args)
         .output()
         .expect("stick_declarations runs");
     assert!(
@@ -694,21 +734,26 @@ pub fn run_stick_expand_raw(
     variant_flag: &str,
     rows_path: &Path,
     expanded_out: &Path,
+    subcells_parts: Option<&Path>,
 ) -> Output {
+    let mut args = vec![
+        format!("--diagram={}", diagram.display()),
+        format!(
+            "--descriptors={}",
+            runfile("EXPANSION_DESCRIPTORS").display()
+        ),
+        format!("--message={EXPANSION_MESSAGE}"),
+        format!("--pdks={EXPANSION_PDKS}"),
+        format!("--pdk-descriptors={}", runfile("PDK_DESCRIPTORS").display()),
+        variant_flag.to_string(),
+        format!("--rows={}", rows_path.display()),
+        format!("--output={}", expanded_out.display()),
+    ];
+    if let Some(parts) = subcells_parts {
+        args.push(format!("--subcells={}", parts.display()));
+    }
     Command::new(runfile("STICK_EXPAND"))
-        .args([
-            format!("--diagram={}", diagram.display()),
-            format!(
-                "--descriptors={}",
-                runfile("EXPANSION_DESCRIPTORS").display()
-            ),
-            format!("--message={EXPANSION_MESSAGE}"),
-            format!("--pdks={EXPANSION_PDKS}"),
-            format!("--pdk-descriptors={}", runfile("PDK_DESCRIPTORS").display()),
-            variant_flag.to_string(),
-            format!("--rows={}", rows_path.display()),
-            format!("--output={}", expanded_out.display()),
-        ])
+        .args(&args)
         .output()
         .expect("stick_expand runs")
 }
@@ -718,8 +763,15 @@ pub fn run_stick_expand(
     variant_flag: &str,
     rows_path: &Path,
     expanded_out: &Path,
+    subcells_parts: Option<&Path>,
 ) -> Expanded {
-    let ran = run_stick_expand_raw(diagram, variant_flag, rows_path, expanded_out);
+    let ran = run_stick_expand_raw(
+        diagram,
+        variant_flag,
+        rows_path,
+        expanded_out,
+        subcells_parts,
+    );
     assert!(
         ran.status.success(),
         "stick_expand failed on {}:\n{}\n{}",
@@ -729,6 +781,161 @@ pub fn run_stick_expand(
     );
     Expanded::decode_from_slice(&std::fs::read(expanded_out).expect("expanded.binpb"))
         .expect("Expanded decode")
+}
+
+/// Copies `level_1/<def>/part.binpb` from `subcells_dir` to `parts_dir`,
+/// matching `diagram.py::called_parts`.
+fn copy_called_parts(subcells_dir: &Path, parts_dir: &Path) {
+    std::fs::create_dir_all(parts_dir).expect("parts dir");
+    let level = subcells_dir.join("level_1");
+    if !level.is_dir() {
+        return;
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(&level)
+        .expect("read level_1")
+        .map(|e| e.expect("level_1 entry").path())
+        .collect();
+    entries.sort();
+    for at in entries {
+        let name = at.file_name().expect("subcell dir name");
+        let dst = parts_dir.join("level_1").join(name);
+        std::fs::create_dir_all(&dst).expect("part dir");
+        std::fs::copy(at.join("part.binpb"), dst.join("part.binpb")).expect("copy part.binpb");
+    }
+}
+
+/// Single derived source file written into `source_dir` by `stick_declarations`,
+/// matching `diagram.py::derived_source`.
+fn derived_source(source_dir: &Path) -> PathBuf {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(source_dir)
+        .expect("read source dir")
+        .map(|e| e.expect("source entry").path())
+        .collect();
+    entries.sort();
+    assert_eq!(
+        entries.len(),
+        1,
+        "{}: expected 1 derived source file, found {}",
+        source_dir.display(),
+        entries.len()
+    );
+    entries.pop().expect("single derived source")
+}
+
+/// Hand-drawn subcell `Library` (`lowered_test.py::_subcell_cells`): each
+/// instance of `placed` at its transform, its child's cell among the library's
+/// cells, its pins passed through on the block's nets, marked `subcell = true`,
+/// leaving `opened` open and drawing `own` shapes of its own.
+fn subcell_cells(
+    package: &Package,
+    kids: &[(String, Vec<u8>)],
+    name: &str,
+    placed: &[(&str, Transform)],
+    pdk_name: &str,
+    opened: &[&str],
+    own: &[Shape],
+) -> Library {
+    let top_name = format!("{}/{name}", package.top);
+    let mut top_geom = Geometry {
+        subcell: true,
+        shapes: own.to_vec(),
+        ..Default::default()
+    };
+    if !opened.is_empty() {
+        top_geom.open_layers.push(OpenLayers {
+            layers: opened.iter().map(|s| (*s).to_string()).collect(),
+            why: "its placer's track joins its pins over it".into(),
+            ..Default::default()
+        });
+    }
+    let by_module: HashMap<String, Library> = kids
+        .iter()
+        .map(|(_, bytes)| {
+            let lib = Library::decode_from_slice(bytes).expect("decode child library");
+            (lib.top.clone(), lib)
+        })
+        .collect();
+    let top_module = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("top module");
+    let instances: HashMap<&str, &circuit_rust_proto::ledare::Instance> =
+        draw_finishing::instances(top_module)
+            .iter()
+            .map(|i| (i.name.as_str(), i))
+            .collect();
+    let mut extra_cells: Vec<Cell> = Vec::new();
+    let mut copied: BTreeSet<String> = BTreeSet::new();
+    for &(instance_name, t) in placed {
+        let inst = instances[instance_name];
+        let module = &inst.module;
+        let child = &by_module[module];
+        if copied.insert(module.clone()) {
+            extra_cells.extend(child.cells.iter().cloned());
+        }
+        top_geom.placements.push(Placement {
+            name: instance_name.into(),
+            cell: module.clone(),
+            x: t.x,
+            y: t.y,
+            rotation: t.rotation,
+            mirror: t.mirror,
+            ..Default::default()
+        });
+        let nets: HashMap<&str, &str> = inst
+            .connections
+            .iter()
+            .map(|c| (c.port.as_str(), c.net.as_str()))
+            .collect();
+        let matching: Vec<&Cell> = child.cells.iter().filter(|c| &c.name == module).collect();
+        let [child_cell] = matching.as_slice() else {
+            panic!("expected 1 cell {module}, got {}", matching.len());
+        };
+        let Some(cell::Body::Geometry(child_geom)) = &child_cell.body else {
+            panic!("child cell {module} has no geometry");
+        };
+        for pin in &child_geom.pins {
+            let moved = t.rect(&cell_tree::rect(pin.rect.as_option()));
+            top_geom.pins.push(Pin {
+                net: nets[pin.net.as_str()].into(),
+                layer: pin.layer.clone(),
+                rect: MessageField::some(RectMessage {
+                    x0: moved.x0,
+                    y0: moved.y0,
+                    x1: moved.x1,
+                    y1: moved.y1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+    }
+    let mut cells = Vec::with_capacity(1 + extra_cells.len());
+    cells.push(Cell {
+        name: top_name.clone(),
+        body: Some(cell::Body::Geometry(Box::new(top_geom))),
+        ..Default::default()
+    });
+    cells.extend(extra_cells);
+    Library {
+        pdk: pdk_name.into(),
+        top: top_name,
+        cells,
+        ..Default::default()
+    }
+}
+
+/// Parameters for a `SubcellReservedTest` lowering case.
+pub struct SubcellSpec<'a> {
+    pub tag: &'a str,
+    pub text: &'a str,
+    pub pdk_name: &'a str,
+    pub only: &'a [&'a str],
+    pub cells: &'a [(&'a str, &'a [(&'a str, Transform)])],
+    pub depth: usize,
+    pub opened: &'a [&'a str],
+    pub shapes: &'a [Shape],
 }
 
 /// Placed rows and drawing before expansion (`lowered_test.py::LoweredTest.placed`).
@@ -760,7 +967,7 @@ impl PlacedFixture {
 
         let decl_path = work.0.join("declarations.binpb");
         let stmt_path = work.0.join("statements.binpb");
-        run_stick_declarations(&diagram_path, &variant_flag, &decl_path, &stmt_path);
+        run_stick_declarations(&diagram_path, &variant_flag, &decl_path, &stmt_path, None);
 
         let mut inputs = read_inputs(
             &work.0,
@@ -769,6 +976,7 @@ impl PlacedFixture {
             &decl_path,
             &stmt_path,
             &children,
+            None,
         );
         let child_libs: Vec<Library> = inputs
             .children
@@ -829,6 +1037,7 @@ impl PlacedFixture {
             &self.variant_flag,
             &self.rows_path,
             &self.work.0.join("expanded.binpb"),
+            None,
         )
     }
 
@@ -839,6 +1048,7 @@ impl PlacedFixture {
             &self.variant_flag,
             &self.rows_path,
             &self.work.0.join("expanded.binpb"),
+            None,
         )
     }
 }
@@ -849,6 +1059,7 @@ impl PlacedFixture {
 pub struct LoweringFailed {
     pub refusal: draw_lowering::Refusal,
     pub expanded: Expanded,
+    pub rows: Placed,
 }
 
 /// A lowered fixture matching `lowered_test.py::LoweredTest.lowered`: its
@@ -864,21 +1075,20 @@ pub struct LoweredFixture {
 }
 
 impl LoweredFixture {
-    /// Expands, places, lowers and applies `fixture` on `pdk_name` (recording
-    /// every `LoweringRequest` that production `draw_lowering::lowered` sends
-    /// to `lower`), mirroring `lowered_test.py::LoweredTest.lowered`.
-    pub fn lower(
-        fixture: &str,
-        pdk_name: &str,
-        mirrored: bool,
+    /// Lowers and applies an explicit `Expanded` message on `placed`,
+    /// recording every `LoweringRequest` production `draw_lowering::lowered`
+    /// sends to `lower`. When `require_shapes` is true, asserts that at least
+    /// one routed shape was drawn.
+    pub fn lower_expanded(
+        mut placed: PlacedFixture,
+        diagram_name: &str,
+        expanded: Expanded,
+        require_shapes: bool,
         recorded: &mut Vec<lowering::LoweringRequest>,
     ) -> Result<LoweredFixture, Box<LoweringFailed>> {
-        let mut placed = PlacedFixture::place(fixture, pdk_name, mirrored);
-        let expanded = placed.expand();
-        let diagram_name = format!("{fixture}.stk");
         let said = Said {
             block: "fixture",
-            name: &diagram_name,
+            name: diagram_name,
             path: placed.diagram_path.as_os_str(),
             script: false,
         };
@@ -890,10 +1100,12 @@ impl LoweredFixture {
 
         match outcome {
             Ok(lowered) => {
-                assert!(
-                    !lowered.drawn.shapes.is_empty(),
-                    "{fixture} ({pdk_name}): no routed shapes"
-                );
+                if require_shapes {
+                    assert!(
+                        !lowered.drawn.shapes.is_empty(),
+                        "{diagram_name}: no routed shapes"
+                    );
+                }
                 draw_lowering::applied::applied(
                     &mut placed.drawing,
                     &placed.inputs,
@@ -901,7 +1113,9 @@ impl LoweredFixture {
                     lowered.moved,
                     &lowered.choices,
                 )
-                .unwrap_or_else(|r| panic!("applied failed for {fixture}: {}", r.failure.said()));
+                .unwrap_or_else(|r| {
+                    panic!("applied failed for {diagram_name}: {}", r.failure.said())
+                });
                 let rows =
                     draw_lowering::placed_of(&placed.drawing).expect("placed_of after apply");
                 let graph = expanded.graph.as_option().cloned().unwrap_or_default();
@@ -914,8 +1128,168 @@ impl LoweredFixture {
                     rows,
                 })
             }
-            Err(refusal) => Err(Box::new(LoweringFailed { refusal, expanded })),
+            Err(refusal) => Err(Box::new(LoweringFailed {
+                refusal,
+                expanded,
+                rows: placed.rows,
+            })),
         }
+    }
+
+    /// Expands, places, lowers and applies `fixture` on `pdk_name` (recording
+    /// every `LoweringRequest` that production `draw_lowering::lowered` sends
+    /// to `lower`), mirroring `lowered_test.py::LoweredTest.lowered`.
+    pub fn lower(
+        fixture: &str,
+        pdk_name: &str,
+        mirrored: bool,
+        recorded: &mut Vec<lowering::LoweringRequest>,
+    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+        let placed = PlacedFixture::place(fixture, pdk_name, mirrored);
+        let expanded = placed.expand();
+        let diagram_name = format!("{fixture}.stk");
+        Self::lower_expanded(placed, &diagram_name, expanded, true, recorded)
+    }
+
+    /// Like `lower`, but allows the lowering to draw zero routed shapes (e.g.
+    /// `strap_pin_mim` on `gf180mcuD`, whose lone terminal is its own pin).
+    pub fn lower_allowing_empty(
+        fixture: &str,
+        pdk_name: &str,
+        mirrored: bool,
+        recorded: &mut Vec<lowering::LoweringRequest>,
+    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+        let placed = PlacedFixture::place(fixture, pdk_name, mirrored);
+        let expanded = placed.expand();
+        let diagram_name = format!("{fixture}.stk");
+        Self::lower_expanded(placed, &diagram_name, expanded, false, recorded)
+    }
+
+    /// Places and lowers a diagram with hand-drawn subcells
+    /// (`lowered_test.py::SubcellReservedTest.lowered`).
+    pub fn lower_subcell(
+        spec: &SubcellSpec<'_>,
+        recorded: &mut Vec<lowering::LoweringRequest>,
+    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+        let desc = descriptor(spec.pdk_name);
+        let (package, modules) = cells_block(desc.clone(), Some(spec.only));
+        let kids = child_libraries(&modules, spec.pdk_name);
+
+        let work = WorkDir::new(spec.tag);
+        let block_diagram = work.0.join("block.stk");
+        std::fs::write(&block_diagram, spec.text).expect("write block.stk");
+        let variant_flag = write_variant(&work.0, spec.pdk_name, &desc, &package);
+
+        let subcells_dir = work.0.join("subcells");
+        let parts_dir = work.0.join("parts");
+        let source_dir = work.0.join("source");
+        let decl_path = work.0.join("declarations.binpb");
+        let stmt_path = work.0.join("statements.binpb");
+        run_stick_declarations(
+            &block_diagram,
+            &variant_flag,
+            &decl_path,
+            &stmt_path,
+            Some((spec.depth, &subcells_dir, &source_dir)),
+        );
+        copy_called_parts(&subcells_dir, &parts_dir);
+
+        // Build each subcell's `Library` directly from `spec.cells` (matching
+        // `lowered_test.py::SubcellReservedTest`'s boundary: for the depth-two
+        // case `wrap`, `wrap`'s cell already places `X5`, so placement and
+        // finishing of `held` inside `wrap` are not exercised here).
+        let subcell_cells_dir = work.0.join("subcell_cells");
+        for &(subcell_name, placed_list) in spec.cells {
+            let lib = subcell_cells(
+                &package,
+                &kids,
+                subcell_name,
+                placed_list,
+                spec.pdk_name,
+                spec.opened,
+                spec.shapes,
+            );
+            let dir = subcell_cells_dir.join(subcell_name);
+            std::fs::create_dir_all(&dir).expect("subcell cells dir");
+            std::fs::write(dir.join("cells.binpb"), lib.encode_to_vec())
+                .expect("write subcell cells.binpb");
+        }
+
+        let derived = derived_source(&source_dir);
+        let mut inputs = read_inputs(
+            &work.0,
+            spec.pdk_name,
+            &derived,
+            &decl_path,
+            &stmt_path,
+            &kids,
+            Some((&parts_dir, &subcell_cells_dir)),
+        );
+        let child_libs: Vec<Library> = inputs
+            .children
+            .iter()
+            .filter_map(|c| c.library().cloned())
+            .collect();
+        let carried = rows_placing::Carried {
+            modules: !child_libs.is_empty(),
+            cells: child_libs,
+            subcells: inputs.subcells.clone(),
+        };
+        let found = rows_placing::placement(
+            &rows_placing::Inputs {
+                block: "fixture",
+                parameters: &inputs.parameters,
+                package: &inputs.package,
+                tech: &inputs.tech,
+                declarations: &inputs.declarations,
+                statements: &inputs.statements,
+                part: None,
+                form: rows_placing::Form::Diagram,
+            },
+            carried,
+        )
+        .unwrap_or_else(|failed| {
+            panic!(
+                "rows_placing failed for subcell {} ({}): {failed:?}",
+                spec.tag, spec.pdk_name
+            )
+        });
+        let rows_bytes = found
+            .placed
+            .rows
+            .as_option()
+            .map(Message::encode_to_vec)
+            .unwrap_or_default();
+        let rows_path = work.0.join("rows.binpb");
+        std::fs::write(&rows_path, &rows_bytes).expect("write rows");
+
+        let drawing = draw_rows::placed("fixture", rows_path.as_os_str(), &mut inputs)
+            .unwrap_or_else(|failure| {
+                panic!("draw_rows::placed failed for {}: {failure:?}", spec.tag)
+            });
+        let rows = draw_lowering::placed_of(&drawing).expect("placed_of");
+        let expanded = run_stick_expand(
+            &derived,
+            &variant_flag,
+            &rows_path,
+            &work.0.join("expanded.binpb"),
+            Some(&parts_dir),
+        );
+        let diagram_name = derived
+            .file_name()
+            .expect("derived source name")
+            .to_string_lossy()
+            .into_owned();
+        let placed = PlacedFixture {
+            drawing,
+            inputs,
+            rows,
+            work,
+            variant_flag,
+            diagram_path: derived,
+            rows_path,
+        };
+        Self::lower_expanded(placed, &diagram_name, expanded, false, recorded)
     }
 
     /// Statements of the expansion (`lowered_test.py::LoweredTest.statements`).

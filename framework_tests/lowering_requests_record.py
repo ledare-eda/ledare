@@ -48,7 +48,7 @@ _CASES = "ledare.layout.stick.cases"
 # The tests outside the lowering's and stick/cases' packages that lower a
 # `Layout` built in Python, each recorded for the parity gate of the Rust cases
 # that it moves to (proposals/layout_in_rust.md, step 17).
-_MODULES: tuple[str, ...] = ("ledare.layout.stick.expansion.lowered_test",)
+_MODULES: tuple[str, ...] = ()
 
 
 def _ran(test: str) -> tuple[list[lowering_pb2.LoweringRequest], bool]:
@@ -146,47 +146,11 @@ def main(argv: Sequence[str]) -> int:
         default=[],
         help="the cases' diagrams, by their rlocation paths",
     )
-    parser.add_argument(
-        "--expansion-descriptors",
-        default=None,
-        help="rlocation path of expansion_test_descriptors for lowered_test",
-    )
-    parser.add_argument(
-        "--expansion-fixtures",
-        nargs="+",
-        default=[],
-        help="rlocation paths of lowered_test's fixtures",
-    )
-    parser.add_argument("--gf180mcuD", default=None)
-    parser.add_argument("--sky130A", default=None)
     args, stick = parser.parse_known_args(argv)
     # The cases' files, as each of their tests is given them.
     from ledare.layout.stick.cases import fixture_goldens
 
     fixture_goldens.configured([*(f"--diagram={d}" for d in args.diagrams), *stick])
-    if args.expansion_descriptors is not None:
-        from ledare.layout.stick.expansion import lowered_test
-
-        stick_flags: dict[str, str] = {}
-        for item in stick:
-            if "=" in item:
-                k, v = item.split("=", 1)
-                stick_flags[k] = v
-        files: dict[str, str] = {
-            "--descriptors": args.expansion_descriptors,
-            "--stick_declarations": stick_flags["--stick-declarations"],
-            "--stick_expand": stick_flags["--stick-expand"],
-            "--pdk-descriptors": stick_flags["--pdk-descriptors"],
-            "--gf180mcuD": args.gf180mcuD,
-            "--sky130A": args.sky130A,
-        }
-        for path in args.expansion_fixtures:
-            name = Path(path).name
-            if name == "library.txtpb":
-                files["--library"] = path
-            else:
-                files[f"--{Path(path).stem}"] = path
-        lowered_test.FILES.update(files)
     here = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     return full(here / args.output, only_module=args.module)
 
