@@ -228,3 +228,330 @@ fn read_listed(
         Err(_) => panic!("the file reads"),
     }
 }
+
+fn sky130_report(declared: &[&str], no_activity: &str) -> Declared {
+    Declared {
+        cell: "block".into(),
+        pdk: "sky130A".into(),
+        declared: declared.iter().map(|d| (*d).to_string()).collect(),
+        no_operating_point: if no_activity.is_empty() {
+            ""
+        } else {
+            "clocked"
+        }
+        .into(),
+        no_activity: no_activity.into(),
+        unchecked: String::new(),
+    }
+}
+
+#[test]
+fn an_opt_out_of_electromigration_itself_is_refused_where_a_hook_is_declared() {
+    let declaring = sky130_report(&["the DC state typical"], "");
+    assert_eq!(
+        words(opt_out_problem(
+            &declaring,
+            OPT_OUT.as_bytes(),
+            b"its nets",
+            given("logic", "", false)
+        )),
+        Some(
+            "//t:block's unchecked names electromigration ('logic'), but its spec declares the DC \
+             state typical, at which the check reads its nets: remove it from its exceptions file, \
+             or, where the file's other targets keep it, narrow its entry's `target` to them"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        opt_out_problem(
+            &declaring,
+            OPT_OUT.as_bytes(),
+            b"its nets",
+            given("", "", false)
+        ),
+        None
+    );
+}
+
+#[test]
+fn an_opt_out_is_required_with_both_reasons_and_satisfied_by_one() {
+    let refusing = sky130_report(&[], "idle");
+    assert_eq!(
+        words(opt_out_problem(
+            &refusing,
+            b"voltages",
+            b"its nets",
+            given("", "", false)
+        )),
+        Some(
+            "//t:block has a spec that declares no DC state and no activity \
+             (no_operating_point='clocked', no_activity='idle'), so the voltages check has \
+             nothing to read: its target says so, with why, in its exceptions file, by the \
+             electromigration check's opt-out, which the voltages check follows: unchecked { \
+             check: \"electromigration\" target: \"block\" why: \"<why>\" }"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        words(opt_out_problem(
+            &refusing,
+            OPT_OUT.as_bytes(),
+            b"its nets",
+            given("", "", false)
+        )),
+        Some(
+            "//t:block has a spec that declares no DC state and no activity \
+             (no_operating_point='clocked', no_activity='idle'), so the electromigration check \
+             has nothing to read: its target says so, with why, in its exceptions file: unchecked \
+             { check: \"electromigration\" target: \"block\" why: \"<why>\" }"
+                .to_string()
+        )
+    );
+    let bare = sky130_report(&[], "");
+    assert_eq!(
+        words(opt_out_problem(
+            &bare,
+            b"voltages",
+            b"its nets",
+            given("", "", false)
+        )),
+        Some(
+            "//t:block has no spec, so the voltages check has nothing to read: its target says \
+             so, with why, in its exceptions file, by the electromigration check's opt-out, which \
+             the voltages check follows: unchecked { check: \"electromigration\" target: \"block\" \
+             why: \"<why>\" }"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        opt_out_problem(&bare, b"voltages", b"its nets", given("why", "", false)),
+        None
+    );
+}
+
+#[test]
+fn an_opt_out_is_waived_when_unanswered_but_still_refused_with_a_hook() {
+    assert_eq!(
+        opt_out_problem(
+            &sky130_report(&[], "idle"),
+            b"voltages",
+            b"its nets",
+            given("", "", true)
+        ),
+        None
+    );
+    assert_eq!(
+        opt_out_problem(
+            &sky130_report(&[], ""),
+            b"voltages",
+            b"its nets",
+            given("", "", true)
+        ),
+        None
+    );
+    assert_eq!(
+        opt_out_problem(
+            &sky130_report(&[], ""),
+            b"voltages",
+            b"its nets",
+            given("why", "", true)
+        ),
+        None
+    );
+    assert_eq!(
+        words(opt_out_problem(
+            &sky130_report(&["the DC state typical"], ""),
+            b"voltages",
+            b"its nets",
+            given("why", "", true)
+        )),
+        Some(
+            "//t:block's unchecked names electromigration ('why'), which the voltages check \
+             follows, but its spec declares the DC state typical, at which the voltages check \
+             reads its nets: remove it from its exceptions file, or, where the file's other \
+             targets keep it, narrow its entry's `target` to them"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        opt_out_problem(
+            &sky130_report(&[], ""),
+            b"voltages",
+            b"its nets",
+            given("why", "device", true)
+        ),
+        None
+    );
+}
+
+#[test]
+fn the_opt_out_verdict_refuses_a_wrong_opt_out_and_accepts_a_bare_one() {
+    let declaring = sky130_report(&["the DC state typical"], "");
+    let expected_own = opt_out_problem(
+        &declaring,
+        OPT_OUT.as_bytes(),
+        b"its nets",
+        given("logic", "", false),
+    )
+    .unwrap();
+    assert_eq!(
+        opt_out_verdict(
+            &declaring,
+            OPT_OUT.as_bytes(),
+            b"its nets",
+            given("logic", "", false),
+            &[b"vdd: m1"],
+        ),
+        (Some(vec![expected_own]), None)
+    );
+    let expected_follow = opt_out_problem(
+        &declaring,
+        b"voltages",
+        b"its nets",
+        given("logic", "", false),
+    )
+    .unwrap();
+    assert_eq!(
+        opt_out_verdict(
+            &declaring,
+            b"voltages",
+            b"its nets",
+            given("logic", "", false),
+            &[b"M1: V_GS"],
+        ),
+        (Some(vec![expected_follow]), None)
+    );
+    let bare = sky130_report(&[], "");
+    assert_eq!(
+        opt_out_verdict(
+            &bare,
+            b"voltages",
+            b"its nets",
+            given("a test block", "", false),
+            &[],
+        ),
+        (Some(Vec::new()), Some(b"a test block".to_vec()))
+    );
+}
+
+#[test]
+fn no_concern_where_the_block_has_none_of_what_the_check_holds() {
+    for declared in [&[][..], &["the DC state typical"][..]] {
+        for no_check in ["", "a test block"] {
+            let found = sky130_report(declared, "");
+            assert_eq!(
+                opt_out_problem(
+                    &found,
+                    b"voltages",
+                    b"its nets",
+                    given(no_check, "device", false),
+                ),
+                None,
+                "{declared:?} {no_check:?}"
+            );
+            assert_eq!(
+                opt_out_verdict(
+                    &found,
+                    b"voltages",
+                    b"its nets",
+                    given(no_check, "device", false),
+                    &[b"M1: V_GS"],
+                ),
+                (
+                    Some(vec![
+                        b"the target lists M1: V_GS for voltages, but block has no device on \
+                          sky130A: remove it"
+                            .to_vec()
+                    ]),
+                    None
+                ),
+                "{declared:?} {no_check:?}"
+            );
+        }
+    }
+    // A PDK that answers the hazard unchecked leaves its reason.
+    let mut unanswered = sky130_report(&[], "");
+    unanswered.unchecked = "sky130A answers it unchecked: none".into();
+    assert_eq!(
+        opt_out_verdict(
+            &unanswered,
+            b"voltages",
+            b"its nets",
+            given("a test block", "device", false),
+            &[],
+        ),
+        (Some(Vec::new()), None)
+    );
+}
+
+/// Edge cases of `first_upper` (empty, uncased in Python 3.12, multi-char
+/// upper-casing); `pool_first_upper_test.py` holds every Unicode scalar value
+/// against CPython's `str.upper` independently through `pool_first_upper_probe`.
+#[test]
+fn first_upper_edge_cases() {
+    assert_eq!(first_upper(""), "");
+    assert_eq!(first_upper("ƛ estimate"), "ƛ estimate");
+    assert_eq!(first_upper("ßharp"), "SSharp");
+}
+
+#[test]
+fn a_check_s_entries_pin_and_another_check_s_file_is_refused() {
+    use buffa::Message;
+    use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
+    let voltages_file = CheckExceptions {
+        check: "voltages".into(),
+        items: vec![ExtractedItem {
+            name: "M1: V_GS".into(),
+            at_most: Some(1.2),
+            why: "a switch".into(),
+            ..Default::default()
+        }],
+        unchecked_why: Some("no spec".into()),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let em_file = CheckExceptions {
+        check: "electromigration".into(),
+        items: vec![ExtractedItem {
+            name: "vdd: m1".into(),
+            at_most: Some(1.2),
+            why: "why".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let mut read = |rlocation: &[u8]| -> Result<listing::Read, listing::Unread<()>> {
+        match rlocation {
+            b"voltages.binpb" => Ok((b"/runfiles/voltages.binpb".to_vec(), voltages_file.clone())),
+            b"electromigration.binpb" => Ok((
+                b"/runfiles/electromigration.binpb".to_vec(),
+                em_file.clone(),
+            )),
+            other => panic!("unexpected rlocation: {other:?}"),
+        }
+    };
+    let (entries, why) = read_listed(&[b"voltages|voltages.binpb"], "voltages", &mut read);
+    assert_eq!(why, "no spec");
+    assert_eq!(entries.len(), 1);
+    let entry = entries.get(b"M1: V_GS").expect("M1: V_GS");
+    assert_eq!(entry.why, "a switch");
+    assert_eq!(entry.at_most, Some(1.2));
+    assert!(entry.at_most.unwrap().is_finite());
+    let (empty, why) = read_listed(&[], "voltages", &mut read);
+    assert!(empty.is_empty() && why.is_empty());
+    let refused = super::read(
+        &[b"electromigration|electromigration.binpb"],
+        "voltages",
+        &mut read,
+    );
+    match refused {
+        Err(listing::Failure::Value(msg)) => assert_eq!(
+            String::from_utf8(msg).unwrap(),
+            "--listed=electromigration|electromigration.binpb names 'electromigration', which \
+             this test doesn't read: it reads voltages"
+        ),
+        Ok(_) => panic!("expected refusal for another check"),
+        Err(_) => panic!("expected Failure::Value"),
+    }
+}

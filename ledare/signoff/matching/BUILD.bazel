@@ -1,8 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -58,6 +60,58 @@ rust_library(
     ],
 )
 
+# CPython's `three_digits` outputs across special floats, magnitude boundaries,
+# and `matching_reading_test.py`'s 3,000 seeded random samples, built for
+# `matching_reading_rust_test` alone so `matching_rules::three_digits` is held
+# directly to CPython without stored digests or any binding.
+proto_library(
+    name = "three_digits_cases_proto",
+    testonly = True,
+    srcs = ["three_digits_cases.proto"],
+    visibility = ["//visibility:private"],
+)
+
+py_proto_library(
+    name = "three_digits_cases_py_pb2",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":three_digits_cases_proto"],
+)
+
+buffa_rust_library(
+    name = "three_digits_cases_rust_proto",
+    testonly = True,
+    proto = ":three_digits_cases_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_binary(
+    name = "three_digits_cases_gen",
+    testonly = True,
+    srcs = ["three_digits_cases.py"],
+    main = "three_digits_cases.py",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":matching_rules",
+        ":three_digits_cases_py_pb2",
+    ],
+)
+
+genrule(
+    name = "three_digits_cases",
+    testonly = True,
+    outs = ["fixtures/three_digits_cases.binpb"],
+    cmd = "$(execpath :three_digits_cases_gen) $@",
+    tools = [":three_digits_cases_gen"],
+    visibility = ["//visibility:private"],
+)
+
+no_judging_test(
+    name = "three_digits_cases_judging_imports_test",
+    size = "small",
+    actions = [":three_digits_cases"],
+)
+
 rust_test(
     name = "matching_reading_rust_test",
     size = "small",
@@ -65,6 +119,12 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_reading_rust",
+    data = [":three_digits_cases"],
+    deps = [
+        ":three_digits_cases_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "@crates//:buffa",
+    ],
 )
 
 # The crate's binding for matching_reading.py, until the tests' program is

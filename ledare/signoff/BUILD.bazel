@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test", "no_target_test")
 load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
 load("//ledare:threads.bzl", "threads_main")
@@ -1486,6 +1486,28 @@ rust_test(
         "//ledare:exceptions_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+# The crate's upper case of a str's first character (`first_upper`), printed
+# for pool_first_upper_test.py, which holds it to the interpreter's
+# `str.upper` of every code point: a test's program, which no action runs.
+rust_binary(
+    name = "pool_first_upper_probe",
+    testonly = True,
+    srcs = ["pool_first_upper_probe.rs"],
+    tags = ["judges"],
+    visibility = ["//visibility:private"],
+    deps = [":pool_reading_rust"],
+)
+
+# The crate's upper case of every non-surrogate code point's first character
+# against the interpreter's `str.upper`, independently of Rust's Unicode.
+py_test(
+    name = "pool_first_upper_test",
+    size = "small",
+    srcs = ["pool_first_upper_test.py"],
+    data = [":pool_first_upper_probe"],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # The crate's binding for pool_reading.py, `ledare.signoff._pool_reading`,

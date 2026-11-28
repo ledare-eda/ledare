@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:listing.bzl", "CHECKS")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -190,6 +191,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":reading_program_rust",
+    # Which checks follow another's opt-out in CHECKS (ledare/listing.bzl),
+    # held to pool_reading::OPT_OUT and the pool checks' keys
+    # (checks_tests.rs's `the_checks_of_the_pool_follow_the_electromigration_opt_out`).
+    env = {
+        "POOL_OPT_OUT_FOLLOWS": "\n".join([
+            "%s|%s" % (
+                check,
+                rules.opt_out_follows,
+            )
+            for check, rules in CHECKS.items()
+            if rules.opt_out_follows
+        ]),
+    },
     # The reports and the listings that the tests write.
     deps = [
         "//ledare:exceptions_rust_proto",
