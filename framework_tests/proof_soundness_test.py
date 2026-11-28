@@ -69,7 +69,6 @@ from ledare.layout import (
     block_golden,
     cell_pb2,
     connectivity,
-    golden,
     references,
     statements_messages,
 )
@@ -84,6 +83,7 @@ from ledare.layout.statements import LeastSpaces
 from ledare.layout.stick.diagram import DiagramError, DiagramLayout, DrawingRefused
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from tools.python.shard import Shard
 
 # The solve's preferences perturbed: each choice's tie takes the relations
 # that the completion's rule offers the other way round.
@@ -453,7 +453,7 @@ def main(argv: Sequence[str]) -> int:
             generator.schematic.parameters_type,
             rlocation,
         )
-    shard = golden.Shard.from_env()
+    shard = Shard.from_env()
     failed: list[str] = []
     outcomes: list[tuple[str, _Outcome]] = []
     intercepted = 0

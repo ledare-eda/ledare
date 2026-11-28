@@ -11,7 +11,7 @@ import sys
 from collections.abc import Iterator
 
 from framework_tests import current_mirror_case
-from ledare.layout import golden
+from ledare.layout.golden import golden
 from ledare.pdk import pdk as pdks
 
 

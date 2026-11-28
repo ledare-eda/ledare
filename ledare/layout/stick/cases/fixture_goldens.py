@@ -36,8 +36,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import golden
 from ledare.layout.abutment import SIDES
+from ledare.layout.golden import golden
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message

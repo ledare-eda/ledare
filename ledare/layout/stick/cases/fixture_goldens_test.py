@@ -5,7 +5,7 @@ nothing, so it takes no arguments."""
 import unittest
 from unittest.mock import patch
 
-from ledare.layout import golden
+from ledare.layout.golden import golden
 from ledare.layout.stick.cases.fixture_goldens import (
     FAMILIES,
     GUARDED,

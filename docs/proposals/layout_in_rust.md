@@ -1319,25 +1319,23 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     - **12c, the `cell_drawing` users and the size variants' and drawn goldens**
       (`layout_golden_test`), after step 8 and its follow-up, once nothing in
       Python draws them.
+    - **12d, golden.py out of `ledare/layout`,** done, so that `golden/` can
+      hold Python: a module of that name hid the directory, as Python took
+      `ledare.layout.golden` to be golden.py. golden.py is golden/golden.py, its
+      test golden/golden_test.py, and its `Shard`, which tests shard their draws
+      by too, tools/python/shard.py; its readers import it from there and change
+      nothing else: the stick cases' fixture_golden_test, fixture_goldens and
+      fixture_goldens_test, framework_tests' current_mirror_golden_test and
+      stick_layouts_check_test, generate.py and generate_test, block_golden.py
+      and block_golden_test, layout_test and subcells_test, and of `Shard` alone
+      framework_tests' proof_soundness_test and buck_stage_stick_test. golden.py
+      goes when they do: 12c's `cell_drawing` users and `layout_golden_test`'s
+      goldens, and the Python drawing that the stick cases' goldens and the
+      framework tests draw by.
     - **The cornered answers** (cornered_answers, cornered_update and
-      cornered_answers_test) move to `golden/` once golden.py leaves
-      `ledare/layout`, since a module of that name hides the directory: Python
-      takes `ledare.layout.golden` to be golden.py, so nothing in `golden/` can
-      be imported until then. golden.py leaves when the last of its users is
-      gone or reads what it needs from elsewhere, which 12c alone doesn't do:
-      12c names the `cell_drawing` users (`geometry_golden_test.py` among them,
-      which built its cells with Python `Layout` until step 17's R7 deleted it,
-      ledare/tests/segment_fixture's golden in its place) and
-      `layout_golden_test`'s goldens, which block_golden.py runs, and golden.py
-      still has users that read other parts of it, each of which needs its own
-      step, or a home for what it reads, first: the stick cases'
-      fixture_golden_test, its `parser`, `run` and `Shard`; and the tests that
-      shard by its `Shard`, framework_tests' proof_soundness_test and
-      buck_stage_stick_test and the stick cases' fixture_goldens_test.
-      (report_goldens.py, unfinished_edit.py and cut_goldens_alike_test no
-      longer import golden.py.) corner_cases.py stays with its readers,
-      connectivity_test and corner_check_test; cornered_answers reads it from
-      there.
+      cornered_answers_test) move to `golden/`, after 12d. corner_cases.py stays
+      with its readers, connectivity_test and corner_check_test;
+      cornered_answers reads it from there.
 13. **The render** moved as it is to `ledare/view/layout/`, beside the GDS view
     that is held to its images: render.py, KLayout's view and
     `<block>_<pdk>_render` stay (Decided 9), with the PNG that agents read and
@@ -3495,6 +3493,12 @@ is an MR of its own, at the point that it names.
   `subcell_is_drawn_as_its_cell_and_placed_again`) asserts the count,
   `StatedGap.source` and subcells of the `PlaceRequest`s it sends, read from
   `drawing.again`, in the MR after !1578 merges (stick/cases 3c).
+
+- **golden.proto's comment that names ledare/layout/golden.py** (12d): its
+  header names golden.py at the package root, which is golden/golden.py. An edit
+  of golden.proto may change the code that buffa generates of its comments and
+  rebuild every crate that reads a Drawing, the drawing program among them, so
+  the next MR that edits golden.proto names golden/golden.py.
 
 ## What stays Python
 

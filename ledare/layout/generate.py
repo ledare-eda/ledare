@@ -20,8 +20,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from ledare.layout import cell_pb2, dummies, gds, golden, turned
+from ledare.layout import cell_pb2, dummies, gds, turned
 from ledare.layout.errors import LayoutError
+from ledare.layout.golden import golden
 from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
 

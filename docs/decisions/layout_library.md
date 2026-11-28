@@ -3351,7 +3351,7 @@ its entry pins it, not shortened. The summary, also when updating, names the
 entries that drew before and now fail, so accepting new errors doesn't hide lost
 coverage; `--dump` writes each entry's Drawing with a shape, pin or placement
 per line, so that a diff of two runs shows each one that changed whole, with its
-layer and net. `layout:golden_test`, `block_golden_test` and
+layer and net. `layout/golden:golden_test`, `block_golden_test` and
 `golden:golden_update_test` test the machinery itself, so that a mistake in it
 doesn't first show when the golden files are needed. *Rejected:* hashing GDS
 bytes (they follow the order in which shapes were added, which a refactor may

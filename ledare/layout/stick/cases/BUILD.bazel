@@ -224,9 +224,9 @@ py_library(
         ":widths",
         "//ledare/layout",
         "//ledare/layout:abutment",
-        "//ledare/layout:golden",
         "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/golden",
         "//ledare/layout/routing",
         "//ledare/layout/routing:renaming",
         "//ledare/layout/routing/lowering",
@@ -249,7 +249,7 @@ py_test(
     srcs = ["fixture_goldens_test.py"],
     deps = [
         ":fixture_goldens",
-        "//ledare/layout:golden",
+        "//ledare/layout/golden",
     ],
 )
 
@@ -289,7 +289,7 @@ py_test(
         tags = ["layout_golden"],
         deps = [
             ":fixture_goldens",
-            "//ledare/layout:golden",
+            "//ledare/layout/golden",
             "//ledare/pdk:gf180mcuD",
             "//ledare/pdk:sky130A",
         ],
@@ -1349,12 +1349,12 @@ py_library(
         "//ledare/layout:extracted_marks",
         "//ledare/layout:extraction_check",
         "//ledare/layout:gds",
-        "//ledare/layout:golden",
         "//ledare/layout:names",
         "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout:techniques",
         "//ledare/layout/devices",
+        "//ledare/layout/golden",
         "//ledare/layout/routing",
         "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/routing:graph_py_pb2",

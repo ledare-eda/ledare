@@ -29,9 +29,8 @@ import hashlib
 import os
 import re
 import sys
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -43,37 +42,10 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, Pin, Shape
 from ledare.layout.geometry import Rect
+from tools.python.shard import Shard as Shard
 
 # Updates every golden file at once.
 UPDATE_ALL = "bazel run //ledare/layout:golden_update"
-
-
-@dataclass(frozen=True)
-class Shard:
-    """A Bazel shard's round-robin share of an ordered entry list."""
-
-    count: int = 1
-    index: int = 0
-
-    def __post_init__(self) -> None:
-        if self.count <= 0 or not 0 <= self.index < self.count:
-            raise ValueError("invalid test shard coordinates")
-
-    @classmethod
-    def from_env(cls) -> Shard:
-        """Read Bazel's coordinates and acknowledge support for sharding."""
-        shard = cls(
-            count=int(os.environ.get("TEST_TOTAL_SHARDS", "1")),
-            index=int(os.environ.get("TEST_SHARD_INDEX", "0")),
-        )
-        status_file = os.environ.get("TEST_SHARD_STATUS_FILE")
-        if status_file:
-            Path(status_file).touch()
-        return shard
-
-    def select[T](self, entries: Iterable[T]) -> Iterator[T]:
-        """Select entries before evaluating any expensive layout callbacks."""
-        return islice(entries, self.index, None, self.count)
 
 
 @dataclass(frozen=True)

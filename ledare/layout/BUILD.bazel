@@ -912,19 +912,6 @@ buffa_rust_library(
     deps = [":cell_rust_proto"],
 )
 
-py_library(
-    name = "golden",
-    srcs = ["golden.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":cells",
-        ":golden_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # What draws a block's layout in a tool's or a test's process, from the
 # reference that the build gives: a block's stick diagram or procedural
 # layout, drawn by the framework's steps (references.py). Not for the checks' programs, which draw nothing:
@@ -947,7 +934,6 @@ py_library(
         ":cells",
         ":child_cells",
         ":fingers",
-        ":golden",
         ":golden_py_pb2",
         ":references",
         "//ledare:arguments",
@@ -955,6 +941,7 @@ py_library(
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout/golden",
         "//ledare/pdk",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -966,31 +953,6 @@ py_library(
 alias(
     name = "golden_update",
     actual = "//ledare/layout/golden:golden_update",
-)
-
-py_test(
-    name = "golden_test",
-    size = "small",
-    srcs = ["golden_test.py"],
-    # What the schematic front ends' fixtures render, whose diagnostics the
-    # test normalises as a golden entry's error.
-    data = [
-        "//ledare/schematic/format:declare_fixtures_golden.txt",
-        "//ledare/schematic/procedural:fixtures_golden.txt",
-    ],
-    env = {
-        "DECLARE_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/format:declare_fixtures_golden.txt)",
-        "SCRIPT_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/procedural:fixtures_golden.txt)",
-    },
-    deps = [
-        ":cell_py_pb2",
-        ":cells",
-        ":golden",
-        ":golden_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # Parameters with sizes where no block's have them yet, for
@@ -1033,12 +995,12 @@ py_test(
         ":block_golden",
         ":block_golden_test_py_pb2",
         ":cells",
-        ":golden",
         ":golden_py_pb2",
         ":layout",
         "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout/golden",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
@@ -1057,9 +1019,9 @@ py_library(
         ":cell_py_pb2",
         ":dummies",
         ":gds",
-        ":golden",
         ":layout",
         ":turned",
+        "//ledare/layout/golden",
     ],
 )
 
@@ -1178,11 +1140,11 @@ py_test(
         ":child_cells",
         ":dummies",
         ":errors",
-        ":golden",
         ":golden_py_pb2",
         ":turned",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout/golden",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2059,7 +2021,6 @@ py_test(
     deps = [
         ":cells",
         ":choices",
-        ":golden",
         ":inverter_case",
         ":layout",
         ":layout_state",
@@ -2069,6 +2030,7 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/devices",
+        "//ledare/layout/golden",
         "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:inputs",
         "//ledare/layout/rows:matched_cuts_testing",
@@ -2250,13 +2212,13 @@ py_test(
         ":fingers",
         ":gds",
         ":generate",
-        ":golden",
         ":layout",
         ":switch_case",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/devices",
+        "//ledare/layout/golden",
         "//ledare/layout/model:part_py_pb2",
         "//ledare/layout/routing",
         "//ledare/layout/routing:ir",

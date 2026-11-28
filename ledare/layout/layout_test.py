@@ -27,7 +27,6 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import (
     _core,
     cell_pb2,
-    golden,
     inverter_case,
     layout_state,
     statements,
@@ -43,6 +42,7 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices, OrderTaken, RoomTaken, RoomVia
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import covered
+from ledare.layout.golden import golden
 from ledare.layout.layout import (
     Cell,
     Layout,

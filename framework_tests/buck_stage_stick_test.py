@@ -14,7 +14,7 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
   draws the same cell, its widths included.
 
 The test draws four times, the diagram and the relabelled copy on each
-PDK, and each Bazel shard draws one of them (`golden.Shard`), so that no
+PDK, and each Bazel shard draws one of them (`Shard`), so that no
 shard draws on sky130A twice. The two are compared through the cell that
 the block's layout action drew from the diagram on the PDK
 (`buck_stage_<pdk>_cells.binpb`): the diagram's draw in the test's process
@@ -52,10 +52,11 @@ from python.runfiles import runfiles
 from blocks.buck_stage import buck_stage_parameters
 from blocks.buck_stage.buck_stage import buck_stage
 from blocks.buck_stage.buck_stage_pb2 import BuckStageParameters
-from ledare.layout import cell_pb2, golden
+from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+from tools.python.shard import Shard
 
 _BLOCK = "//blocks/buck_stage:buck_stage"
 
@@ -239,7 +240,7 @@ def main(argv: list[str]) -> None:
         )
         for name in buck_stage_parameters.PROCESSES
     }
-    _Files.draws = tuple(golden.Shard.from_env().select(_DRAWS))
+    _Files.draws = tuple(Shard.from_env().select(_DRAWS))
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)
         ran = unittest.main(argv=[argv[0], *rest], exit=False)
