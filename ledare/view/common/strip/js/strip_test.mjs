@@ -24,13 +24,22 @@ const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
 globalThis.document = dom.window.document;
 
 // Evaluate a CSS position expression at a concrete strip width in pixels,
-// including jsdom's canonicalized calc() forms (e.g. "calc(25% + 8.5px)").
+// including jsdom's canonicalized calc() forms (e.g. "calc(25% + 8.5px)")
+// and CSS min()/max() math expressions.
 function across(expr, width) {
   const formula = expr
-    .replace(/calc/g, "")
+    .replace(/\bmax\(/g, "Math.max(")
+    .replace(/\bmin\(/g, "Math.min(")
+    .replace(/\bcalc\(/g, "(")
     .replace(/(-?[\d.eE+-]+)%/g, "($1 * W / 100)")
     .replace(/px/g, "");
   return new Function("W", "return " + formula)(width);
+}
+function markSpan(markEl, width) {
+  return [
+    across(markEl.style.left, width),
+    width - across(markEl.style.right, width),
+  ];
 }
 const close = (a, b) => Math.abs(a - b) < 1e-4;
 
@@ -1032,9 +1041,14 @@ test("sign-off-like row: 221 items against limit 1 with accepted bound at 1.25 d
   // lie between the limit and the accepted bound mark at 1.25 (at 240 - 14).
   const width = 240;
   const limX = across(host.querySelector(".lim").style.left, width);
-  const markX = across(host.querySelector(".mark").style.left, width);
+  const markX = across(host.querySelector(".mark-pin").style.left, width);
+  const [markL, markR] = markSpan(host.querySelector(".mark"), width);
   const worstX = across(host.querySelector(".dot.w").style.left, width);
-  assert.ok(close(markX, width - 14), "accepted mark at right band edge");
+  assert.ok(close(markX, width - 14), "accepted mark pin at right band edge");
+  assert.ok(
+    close(markL, width - 18) && close(markR, width - 10),
+    `accepted mark hover box centered on right band edge: [${markL}, ${markR}]`,
+  );
   assert.ok(limX < worstX && worstX < markX, `${limX} < ${worstX} < ${markX}`);
 
   // Picking any of the 221 dots by opaque string id works without redrawing.
@@ -1120,5 +1134,294 @@ test("a count of beyond-scale dots is three characters at most, over a break tha
       Number(line.getAttribute("y2")),
     ),
     [11, 11],
+  );
+});
+
+test("close marks share hover space at their midpoint at every width (two marks, three marks, and scale edges)", () => {
+  const xOf = (d0, d1, left, right, v, w) =>
+    left + ((w - left - right) * (v - d0)) / (d1 - d0);
+  // scaleOf rounds fractions to 5 decimals (<= 5e-6 of scale, < 0.006 px at 1200 px).
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+
+  // Two close marks (mirroring strongarm's 1.03 and 1.06 on [0, 1.5]), passed
+  // out of order so sorting is verified too.
+  const two = strip({
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [
+      { at: 1.06, tip: "bound 1.06" },
+      { at: 1.03, tip: "bound 1.03" },
+    ],
+    dots: [{ id: "d", value: 1.045, tip: "dot 1.045" }],
+  });
+  const twoMarks = [...two.querySelectorAll(".mark")];
+  const twoPins = [...two.querySelectorAll(".mark-pin")];
+  assert.equal(twoMarks.length, 2);
+  assert.equal(twoPins.length, 2);
+  assert.deepEqual(
+    twoMarks.map((m) => m.getAttribute("data-tip")),
+    ["bound 1.03", "bound 1.06"],
+  );
+  // Every mark and pin sits before every dot in DOM order so dots stay on top.
+  const children = [...two.children];
+  const dotIdx = children.indexOf(two.querySelector(".dot"));
+  for (const el of [...twoMarks, ...twoPins]) {
+    assert.ok(children.indexOf(el) < dotIdx);
+  }
+  for (const w of [60, 140, 190, 400, 1200]) {
+    const x0 = xOf(0, 1.5, 26, 26, 1.03, w);
+    const x1 = xOf(0, 1.5, 26, 26, 1.06, w);
+    const mid = (x0 + x1) / 2;
+    assert.ok(near(across(twoPins[0].style.left, w), x0));
+    assert.ok(near(across(twoPins[1].style.left, w), x1));
+    const [l0, r0] = markSpan(twoMarks[0], w);
+    const [l1, r1] = markSpan(twoMarks[1], w);
+    assert.ok(0 <= l0 && l0 < x0 && x0 < r0);
+    assert.ok(r0 <= l1 + 1e-4, `no overlap at w=${w}: ${r0} vs ${l1}`);
+    assert.ok(l1 < x1 && x1 < r1 && r1 <= w);
+    assert.ok(near(l0, Math.max(0, x0 - 4)));
+    assert.ok(near(r1, Math.min(w, x1 + 4)));
+    if (x1 - x0 < 8) {
+      assert.ok(near(r0, mid), `r0 meets midpoint at w=${w}: ${r0} vs ${mid}`);
+      assert.ok(near(l1, mid), `l1 meets midpoint at w=${w}: ${l1} vs ${mid}`);
+      assert.ok(close(r0, l1), `exact boundary at w=${w}: ${r0} vs ${l1}`);
+    } else {
+      assert.ok(near(r0, x0 + 4));
+      assert.ok(near(l1, x1 - 4));
+    }
+  }
+
+  // Three close marks: the middle mark spans midpoint-to-midpoint when close
+  // and expands to ±4 px when wide; a mixed close+far triple clamps only the
+  // close side.
+  const three = strip({
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [
+      { at: 1.03, tip: "a" },
+      { at: 1.06, tip: "b" },
+      { at: 1.09, tip: "c" },
+    ],
+    dots: [],
+  });
+  const m3 = [...three.querySelectorAll(".mark")];
+  assert.equal(m3.length, 3);
+  for (const w of [60, 190, 400, 1200]) {
+    const xs = [1.03, 1.06, 1.09].map((v) => xOf(0, 1.5, 26, 26, v, w));
+    const spans = m3.map((m) => markSpan(m, w));
+    for (let i = 0; i < 3; i++) {
+      const [l, r] = spans[i];
+      assert.ok(0 <= l && l < xs[i] && xs[i] < r && r <= w, `w=${w} i=${i}`);
+      if (i > 0) {
+        assert.ok(spans[i - 1][1] <= l + 1e-4, `non-overlapping at w=${w}`);
+      }
+    }
+    if (xs[1] - xs[0] < 8) {
+      assert.ok(near(spans[0][1], (xs[0] + xs[1]) / 2));
+      assert.ok(near(spans[1][0], (xs[0] + xs[1]) / 2));
+      assert.ok(close(spans[0][1], spans[1][0]));
+      assert.ok(near(spans[1][1], (xs[1] + xs[2]) / 2));
+      assert.ok(near(spans[2][0], (xs[1] + xs[2]) / 2));
+      assert.ok(close(spans[1][1], spans[2][0]));
+    } else {
+      for (let i = 0; i < 3; i++) {
+        assert.ok(near(spans[i][0], xs[i] - 4));
+        assert.ok(near(spans[i][1], xs[i] + 4));
+      }
+    }
+  }
+
+  const mixed = strip({
+    domain: [0, 1.5],
+    marks: [
+      { at: 1.03, tip: "a" },
+      { at: 1.06, tip: "b" },
+      { at: 1.4, tip: "c" },
+    ],
+    dots: [],
+  });
+  const mm = [...mixed.querySelectorAll(".mark")];
+  const [ml0, mr0] = markSpan(mm[0], 190);
+  const [ml1, mr1] = markSpan(mm[1], 190);
+  const [ml2, mr2] = markSpan(mm[2], 190);
+  const xm = [1.03, 1.06, 1.4].map((v) => xOf(0, 1.5, 26, 26, v, 190));
+  assert.ok(near(ml0, xm[0] - 4));
+  assert.ok(near(mr0, (xm[0] + xm[1]) / 2));
+  assert.ok(close(mr0, ml1));
+  assert.ok(near(mr1, xm[1] + 4), "far right side stays unclamped");
+  assert.ok(near(ml2, xm[2] - 4) && near(mr2, xm[2] + 4));
+
+  // Marks right at the scale's edges (both auto-fitted EDGE=8 and explicit
+  // domain with close edge pairs) stay strictly inside [0, w] and split cleanly.
+  const autoEdges = strip({
+    dots: [{ value: 0 }, { value: 1 }],
+    marks: [
+      { at: 0, tip: "left edge" },
+      { at: 1, tip: "right edge" },
+    ],
+  });
+  const ae = [...autoEdges.querySelectorAll(".mark")];
+  for (const w of [60, 190, 1200]) {
+    const [l0, r0] = markSpan(ae[0], w);
+    const [l1, r1] = markSpan(ae[1], w);
+    assert.ok(close(l0, 4) && close(r0, 12), `left edge at w=${w}`);
+    assert.ok(close(l1, w - 12) && close(r1, w - 4), `right edge at w=${w}`);
+  }
+
+  const closeEdges = strip({
+    domain: [0, 1.5],
+    marks: [
+      { at: 0, tip: "lo0" },
+      { at: 0.02, tip: "lo1" },
+      { at: 1.48, tip: "hi0" },
+      { at: 1.5, tip: "hi1" },
+    ],
+    dots: [],
+  });
+  const ce = [...closeEdges.querySelectorAll(".mark")];
+  for (const w of [60, 190, 1200]) {
+    const xs = [0, 0.02, 1.48, 1.5].map((v) => xOf(0, 1.5, 26, 26, v, w));
+    const spans = ce.map((m) => markSpan(m, w));
+    for (let i = 0; i < 4; i++) {
+      assert.ok(spans[i][0] >= 0 && spans[i][1] <= w);
+      assert.ok(spans[i][0] < xs[i] && xs[i] < spans[i][1]);
+      if (i > 0) assert.ok(spans[i - 1][1] <= spans[i][0] + 1e-4);
+    }
+  }
+});
+
+test("coincident marks merge into one pin with distinct non-empty tips joined by '; '", () => {
+  const host = strip({
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [
+      { at: 1.25, tip: "M1: V_GB: at most 1.25" },
+      { at: 1.25, tip: null },
+      { at: 1.25, tip: "" },
+      { at: 1.25, tip: "M2: V_GS: at most 1.25" },
+      { at: 1.25, tip: "M1: V_GB: at most 1.25" },
+      { at: -0, tip: "neg zero" },
+      { at: 0, tip: "pos zero" },
+      { at: 0.5, tip: null },
+      { at: 0.5, tip: "" },
+    ],
+    dots: [],
+  });
+  const marks = [...host.querySelectorAll(".mark")];
+  const pins = [...host.querySelectorAll(".mark-pin")];
+  assert.equal(marks.length, 3);
+  assert.equal(pins.length, 3);
+  assert.equal(marks[0].getAttribute("data-tip"), "neg zero; pos zero");
+  assert.equal(marks[1].hasAttribute("data-tip"), false);
+  assert.equal(
+    marks[2].getAttribute("data-tip"),
+    "M1: V_GB: at most 1.25; M2: V_GS: at most 1.25",
+  );
+  // Draws identically after a round trip through JSON.
+  const copy = JSON.parse(
+    JSON.stringify({
+      domain: [0, 1.5],
+      limits: { high: 1 },
+      marks: [
+        { at: 1.25, tip: "M1: V_GB: at most 1.25" },
+        { at: 1.25, tip: "M2: V_GS: at most 1.25" },
+      ],
+      dots: [],
+    }),
+  );
+  assert.equal(
+    strip(copy).querySelector(".mark").getAttribute("data-tip"),
+    "M1: V_GB: at most 1.25; M2: V_GS: at most 1.25",
+  );
+});
+
+test("a mark without a tip has no data-tip and no hover area, and bounds its tipped neighbors' at the midpoints", () => {
+  const host = strip({
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [
+      { at: 1.03, tip: "first" },
+      { at: 1.04, tip: null },
+      { at: 1.06, tip: "second" },
+    ],
+    dots: [],
+  });
+  const marks = [...host.querySelectorAll(".mark")];
+  const pins = [...host.querySelectorAll(".mark-pin")];
+  assert.equal(marks.length, 3);
+  assert.equal(pins.length, 3);
+  assert.equal(marks[0].getAttribute("data-tip"), "first");
+  assert.equal(marks[1].hasAttribute("data-tip"), false);
+  assert.equal(marks[2].getAttribute("data-tip"), "second");
+  // The untipped mark at 1.04 has no hover area of its own, but neither
+  // neighbour's reaches past the midpoint to its pin: pointing at it shows
+  // the strip's tip, not a neighbour's.
+  const w = 190;
+  const at = (v) => 26 + ((w - 52) * v) / 1.5;
+  const [l0, r0] = markSpan(marks[0], w);
+  const [l2, r2] = markSpan(marks[2], w);
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  assert.ok(near(l0, at(1.03) - 4));
+  assert.ok(near(r0, at(1.035)), `r0 stops halfway to the untipped pin: ${r0}`);
+  assert.ok(
+    near(l2, at(1.05)),
+    `l2 starts halfway from the untipped pin: ${l2}`,
+  );
+  assert.ok(
+    r0 < at(1.04) && at(1.04) < l2,
+    "the untipped pin is in no hover area",
+  );
+  assert.ok(near(r2, at(1.06) + 4));
+  assert.equal(marks[1].style.right, "");
+});
+
+test("a strip with no marks produces the exact same DOM as before", () => {
+  const plain = strip({
+    mode: "scale",
+    tip: "shown on margin",
+    limits: { low: 0.8, high: 1.0 },
+    dots: [
+      { id: 0, value: 0.9, typical: true, tip: "nom: 0.9" },
+      { id: 1, value: 1.05, failing: true, worst: true, tip: "worst: 1.05" },
+    ],
+    comparison: {
+      kind: "range",
+      low: 0.82,
+      high: 0.96,
+      tip: "base: 0.82 to 0.96",
+      typical: { at: 0.89, tip: "base nom: 0.89" },
+    },
+    estimate: { from: 0.98, to: 1.05, tip: "est" },
+  });
+  assert.equal(
+    plain.outerHTML,
+    '<div class="lv-strip" data-tip="shown on margin">' +
+      '<div class="zone" style="left:0;width:14px"></div>' +
+      '<div class="lim" style="left:14px"></div>' +
+      '<div class="zone" style="left:calc(14px + (100% - 28px) * 0.8);right:0"></div>' +
+      '<div class="lim" style="left:calc(14px + (100% - 28px) * 0.8)"></div>' +
+      '<div class="rng o" style="left:calc(14px + (100% - 28px) * 0.08);width:calc(0px + (100% - 28px) * 0.56)" data-tip="base: 0.82 to 0.96"></div>' +
+      '<div class="otyp" style="left:calc(14px + (100% - 28px) * 0.36)" data-tip="base nom: 0.89"></div>' +
+      '<div class="rng c" style="left:calc(14px + (100% - 28px) * 0.4);width:calc(0px + (100% - 28px) * 0.6)"></div>' +
+      '<div class="est" style="left:calc(14px + (100% - 28px) * 0.72);width:calc(0px + (100% - 28px) * 0.28)" data-tip="est"></div>' +
+      '<div class="dot typ1 pickable" style="left:calc(14px + (100% - 28px) * 0.4)" data-tip="nom: 0.9"></div>' +
+      '<div class="dot out w pickable" style="left:calc(14px + (100% - 28px) * 1)" data-tip="worst: 1.05"></div>' +
+      "</div>",
+  );
+  // Explicit domain with empty marks array also emits no mark or pin nodes.
+  const emptyMarks = strip({
+    domain: [0, 1.5],
+    limits: { high: 1 },
+    marks: [],
+    dots: [{ id: 0, value: 0.5 }],
+  });
+  assert.equal(emptyMarks.querySelectorAll(".mark, .mark-pin").length, 0);
+  assert.equal(
+    emptyMarks.outerHTML,
+    strip({
+      domain: [0, 1.5],
+      limits: { high: 1 },
+      dots: [{ id: 0, value: 0.5 }],
+    }).outerHTML,
   );
 });

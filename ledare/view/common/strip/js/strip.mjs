@@ -32,7 +32,10 @@
 //       high: number | null,  // upper bound; values above it are forbidden
 //     },
 //     marks: [                // optional extra marks on the scale without a
-//                             // forbidden side (e.g. an accepted bound)
+//                             // forbidden side (e.g. an accepted bound);
+//                             // coincident marks merge into one, and close
+//                             // tipped marks share hover space at their
+//                             // midpoints (see "Marks" below)
 //       { at: number, tip: string | null },
 //     ],
 //     dots: [                 // the main series' dots, drawn in array order,
@@ -127,6 +130,27 @@
 //   narrow (8 px of it at 60 px wide, 38 px at 90 px): its in-scale dots
 //   merge there and one at the domain's edge touches the break; below 60 px
 //   the widget promises nothing.
+// - Marks: valid in-domain marks are sorted ascending by `at`, and any marks
+//   at the exact same `at` (with `-0` normalized to `0`) merge into one mark
+//   whose `data-tip` joins their distinct non-empty tips in input order with
+//   `"; "` (or is omitted when none has a tip). Marks at different `at`
+//   never merge, however close: two on one pixel draw as one pin whose
+//   hover is split between their tips. Each drawn mark renders a thin solid
+//   vertical stem topped with a narrow downward notch in the single mark
+//   ink (`--lv-strip-mark`; the stem at about half of it, thinner than the
+//   limit and neutral where the limit is red, so that the limit stays the
+//   strongest line, and narrow enough that marks a few pixels apart stay
+//   visibly distinct as two pins) at its exact scale position, beneath
+//   `.dot` elements so dots on or beside a mark remain pickable and win
+//   hover. Each mark with a tip owns a separate hover element (`.mark`)
+//   spanning up to 4 px on each side of `at`, clipped to `[0, 100%]` and
+//   bounded on each side by the exact midpoint to the adjacent mark, tipped
+//   or not, in CSS `max()`, so that no mark's hover area reaches past the
+//   midpoint to another's pin at any strip width; a mark's area is
+//   therefore half the distance between its neighbours at most, and one
+//   between two marks on its own pixel can't be hovered. Marks without a
+//   tip have no `data-tip` and no hover area: the strip's own tip shows
+//   over them.
 //
 // A strip's state is plain data on its host element (`host.ledareStrip`:
 // `{description, pick, ids}`), with no module-private per-host table, so
@@ -173,6 +197,10 @@ const BAND = 14;
 const EDGE = 8;
 const OUT = 26;
 const BREAK_AT = 19;
+// Half-width in pixels of a tipped mark's nominal hover area on each side
+// of `at` (clamped at the strip's edges and split at the midpoint between
+// adjacent tipped marks).
+const MARK_HALF = 4;
 
 const isValue = (v) => typeof v === "number" && Number.isFinite(v);
 const isId = (id) =>
@@ -197,20 +225,32 @@ function widenIfPoint(d0, d1) {
 }
 
 // A strip's scale from `d0` to `d1`, `left` and `right` pixels kept at its
-// edges: where a value stands (`at`), how wide a span is (`wide`), and how
-// wide the span from `px0` px from the left edge to a value is (`fromLeft`),
-// each as CSS of the strip's width.
+// edges: where a value stands (`at`), how wide a span is (`wide`), how wide
+// the span from `px0` px from the left edge to a value is (`fromLeft`), and
+// unwrapped math expressions from either edge shifted by `dx` px (`atExpr`,
+// `fromRightExpr`) for CSS `max()`, each as CSS of the strip's width.
 function scaleOf(d0, d1, left, right) {
+  const spanPx = left + right;
   const fraction = (v) => (v - d0) / (d1 - d0);
+  const kOf = (v) => Number(fraction(v).toFixed(5));
+  const expr = (px, k) => {
+    if (k === 0) return px + "px";
+    return px + "px + (100% - " + spanPx + "px) * " + k;
+  };
   const css = (px, f) => {
     const k = Number(f.toFixed(5));
     if (k === 0) return px + "px";
-    return "calc(" + px + "px + (100% - " + (left + right) + "px) * " + k + ")";
+    return "calc(" + expr(px, k) + ")";
   };
   return {
     at: (v) => css(left, fraction(v)),
     wide: (a, b) => css(0, fraction(b) - fraction(a)),
     fromLeft: (px0, v) => css(left - px0, fraction(v)),
+    atExpr: (v, dx = 0) => expr(left + dx, kOf(v)),
+    fromRightExpr: (v, dx = 0) => {
+      const kr = Number((1 - kOf(v)).toFixed(5));
+      return expr(right + dx, kr);
+    },
   };
 }
 
@@ -387,6 +427,50 @@ function makeBeyondArrow(side) {
   );
 }
 
+// Normalize, filter to `[d0, d1]`, sort ascending by `at`, and merge marks
+// at the exact same `at` (joining distinct non-empty tips in input order
+// with `"; "`).
+function prepareMarks(rawMarks, d0, d1) {
+  const valid = [];
+  for (const m of rawMarks || []) {
+    if (!m || !isValue(m.at) || m.at < d0 || m.at > d1) continue;
+    valid.push({
+      at: m.at === 0 ? 0 : m.at,
+      tip: m.tip ? String(m.tip) : null,
+    });
+  }
+  valid.sort((a, b) => a.at - b.at);
+  const merged = [];
+  for (const m of valid) {
+    const prev = merged.length > 0 ? merged[merged.length - 1] : null;
+    if (prev && prev.at === m.at) {
+      if (m.tip && !prev.tips.includes(m.tip)) prev.tips.push(m.tip);
+    } else {
+      merged.push({ at: m.at, tips: m.tip ? [m.tip] : [] });
+    }
+  }
+  return merged.map((m) => ({
+    at: m.at,
+    tip: m.tips.length > 0 ? m.tips.join("; ") : null,
+  }));
+}
+
+// Visual pin of a scale mark: thin solid vertical stem topped with a narrow
+// downward notch, centered at `left` (`x(at)`).
+function makeMarkPin(left) {
+  return el(
+    "svg:svg",
+    {
+      class: "mark-pin",
+      style: "left:" + left,
+      viewBox: "0 0 7 22",
+      "aria-hidden": "true",
+    },
+    el("svg:line", { class: "stem", x1: 3.5, y1: 2.2, x2: 3.5, y2: 22 }),
+    el("svg:polygon", { class: "head", points: "2.1,0 4.9,0 3.5,3.4" }),
+  );
+}
+
 // A dot element (in-scale, even, or beyond-scale).
 function makeDot(dot, left, side) {
   const pickable = isId(dot.id);
@@ -498,14 +582,34 @@ function buildNodes(description) {
       );
   }
 
-  for (const m of desc.marks || []) {
-    if (!m || !isValue(m.at) || !inDomain(m.at)) continue;
+  const marks = prepareMarks(desc.marks, d0, d1);
+  for (let i = 0; i < marks.length; i++) {
+    const m = marks[i];
+    const pinLeft = x(m.at);
+    let style;
+    if (m.tip !== null) {
+      const prev = i > 0 ? marks[i - 1] : null;
+      const next = i < marks.length - 1 ? marks[i + 1] : null;
+      const leftTerms = ["0px", scale.atExpr(m.at, -MARK_HALF)];
+      if (prev) leftTerms.push(scale.atExpr((prev.at + m.at) / 2, 0));
+      const rightTerms = ["0px", scale.fromRightExpr(m.at, -MARK_HALF)];
+      if (next) rightTerms.push(scale.fromRightExpr((m.at + next.at) / 2, 0));
+      style =
+        "left:max(" +
+        leftTerms.join(", ") +
+        ");right:max(" +
+        rightTerms.join(", ") +
+        ")";
+    } else {
+      style = "left:" + pinLeft;
+    }
     nodes.push(
       el("div", {
         class: "mark",
-        style: "left:" + x(m.at),
-        "data-tip": m.tip || null,
+        style,
+        "data-tip": m.tip,
       }),
+      makeMarkPin(pinLeft),
     );
   }
 
