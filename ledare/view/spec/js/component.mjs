@@ -31,7 +31,7 @@ import { blockView, placeBlock } from "./embedded.mjs";
 import { claimForms, fitForms, followDetail, readoutForms } from "./fit.mjs";
 import { chosenRow, measuredBy, ordered, pickOf, rows } from "./model.mjs";
 import { fillPane, saidOf } from "./panes.mjs";
-import { crosshair } from "../../common/figure/js/figure.mjs";
+import { crosshairDetail } from "../../common/figure/js/figure.mjs";
 import { findTipTarget, hideTip, placeTip } from "../../common/js/tip.mjs";
 import {
   EXIT_EVENT,
@@ -97,7 +97,7 @@ export function component() {
     squeeze: 0,
     fitWidth: 0,
     cut: false,
-    tip: { on: false, text: "", x: 0, y: 0 },
+    tip: { on: false, text: "", swatch: "", x: 0, y: 0 },
     // The pill, as the other views write it, and the view's name.
     badge: data.bd || [data.block, data.pdk].filter(Boolean).join(" · "),
     label:
@@ -498,17 +498,18 @@ export function component() {
       const name = event.target.closest?.("td[data-whole]");
       if (name?.getRootNode() === sr) fitWholeName(name);
       const t = findTipTarget(event, sr);
-      const read = t ? null : crosshair(event);
+      const read = t ? null : crosshairDetail(event);
       if (!t && !read) {
         hideTip(this.tip);
         return;
       }
       placeTip(
         this.tip,
-        read || t.getAttribute("data-tip"),
+        read ? read.text : t.getAttribute("data-tip"),
         event,
         this.$el.querySelector(":scope > .tip"),
         win,
+        read ? { swatch: read.swatch } : {},
       );
     },
     unhover() {

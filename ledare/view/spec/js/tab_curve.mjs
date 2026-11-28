@@ -403,7 +403,6 @@ function figureOf(row, measure, pick) {
     const otherMains = panelKeyed
       ? mains.filter((c) => !isJudgedMember(c))
       : [];
-    const judgedHasPoints = judgedMains.some((c) => c.kind === "points");
     if (panelKeyed) {
       keyedPanels++;
       if (own ? judgedMains.length === 0 : !faint.some(isJudgedMember))
@@ -529,14 +528,14 @@ function figureOf(row, measure, pick) {
         .concat(
           panelKeyed
             ? otherMains.map(seriesOf("plain")).concat(
-                judgedMains.map((c, i) => ({
+                judgedMains.map((c) => ({
                   ...seriesOf("chosen")(c),
-                  readout: judgedHasPoints ? c.kind === "points" : i === 0,
+                  readout: true,
                 })),
               )
-            : mains.map((c, i) => ({
+            : mains.map((c) => ({
                 ...seriesOf("chosen")(c),
-                readout: hasPoints ? c.kind === "points" : i === 0,
+                readout: true,
               })),
         ),
       markers,
