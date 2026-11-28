@@ -3058,6 +3058,23 @@ Each MR's hand-in bar, for its review's findings:
       `third_party/licenses/README.md`). Kept `MODULUS`, `int`, `bool`, and
       `tuple` in `python_hash_rust` for `core_extension.rs`.
 
+    - **19c-1, done:** dropped CPython startup and text-I/O emulation from
+      `//ledare/signoff/reading_tests:tests_program_rust` (`program.rs`'s
+      `startup_of`, `stdout_encoding`, `stdout_encoding_of`,
+      `int_max_str_digits`, `PYTHONUNBUFFERED` handling, and `Stdout`
+      buffering/exit-120 shim; `command.rs`'s `COLUMNS` `python_int` and
+      digit-limit shim, now parsed with `str::parse::<usize>()`) and through
+      `tests_program::main_with` from `reading` and `answers_reading`; switched
+      `checks.rs`'s `symmetry` and `matching` to
+      `signoff_items::DEFAULT_MAX_DIGITS` directly; dropped
+      `//ledare/layout/compat:python_text_rust` from
+      `ledare/signoff/reading_tests/BUILD.bazel` (removing `//ledare/signoff`'s
+      last direct dependency on `//ledare/layout/compat:python_text_rust`);
+      removed the `Stdout` CPython translation row from
+      `third_party/licenses/README.md`; and recorded the native-Rust-programs
+      decision in `docs/decisions/layout_library.md` and
+      `docs/decisions/verification.md`.
+
 ### Follow-ups
 
 What the port found that its gates leave as they are, as each step's outputs are

@@ -6,9 +6,9 @@ line of the test's, its undeclared outputs a directory of the test's; its
 exit status and what it printed; and what it raised, as the Python's `main`
 raised it, of the last line of its traceback on stderr, `<class>: <words>`
 (ledare/signoff/programs.py's `raised`), or of a command line that it
-refused, the SystemExit of argparse's status. Any other failure, a refusal
-of its start among them, is a ProgramError of its status, or of the signal
-that stopped it, and of what it wrote.
+refused, the SystemExit of argparse's status. Any other failure is a
+ProgramError of its status, or of the signal that stopped it, and of what it
+wrote.
 
 The helper keeps the program's departure from the Python's command line:
 the program refuses an argument that isn't UTF-8, where the Python took a

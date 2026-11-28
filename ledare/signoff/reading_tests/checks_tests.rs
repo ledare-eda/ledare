@@ -875,25 +875,31 @@ fn the_symmetry_test_judges_the_drops_opt_out() {
     }
 }
 
-/// Python's limit of an int's digits, as PYTHONINTMAXSTRDIGITS sets it,
-/// by which both tests read a group's name.
+/// `symmetry` and `matching` ignore `PYTHONINTMAXSTRDIGITS` and always use
+/// `signoff_items::DEFAULT_MAX_DIGITS`.
 #[test]
-fn the_tests_read_names_within_python_s_limit() {
+fn the_tests_ignore_pythonintmaxstrdigits_and_use_default_limit() {
     use buffa::Message;
     let at = directory("digits");
-    let long = format!("M{}/M2", "1".repeat(641));
+    let medium = format!("M{}/M2", "1".repeat(641));
+    let over = format!("M{}/M2", "1".repeat(signoff_items::DEFAULT_MAX_DIGITS + 1));
     let symmetry_path = at.join("symmetry_report.binpb");
     std::fs::write(&symmetry_path, symmetry_report().encode_to_vec()).unwrap();
     let matching_path = at.join("matching_report.binpb");
     std::fs::write(&matching_path, matching_report().encode_to_vec()).unwrap();
-    let parasitics = listing_file(
-        &at,
-        "symmetry",
-        &[(&format!("{long}: same coupling"), "w")],
-        None,
-    );
-    let rules = listing_file(&at, "matching", &[(&format!("{long}: dummies"), "w")], None);
-    let run = |limit: Option<&str>| {
+    let run = |group: &str, limit: Option<&str>| {
+        let parasitics = listing_file(
+            &at,
+            "symmetry",
+            &[(&format!("{group}: same coupling"), "w")],
+            None,
+        );
+        let rules = listing_file(
+            &at,
+            "matching",
+            &[(&format!("{group}: dummies"), "w")],
+            None,
+        );
         // SAFETY: the tests run on one thread, which alone reads the
         // environment.
         unsafe {
@@ -924,10 +930,15 @@ fn the_tests_read_names_within_python_s_limit() {
         unsafe { std::env::remove_var("PYTHONINTMAXSTRDIGITS") };
         found
     };
+    for limit in [Some("640"), Some("1"), None] {
+        let (symmetry_read, matching_read) = run(&medium, limit);
+        assert!(
+            symmetry_read.is_ok() && matching_read.is_ok(),
+            "limit={limit:?}: {symmetry_read:?} {matching_read:?}"
+        );
+    }
     let refused = Err("ValueError".to_string());
-    assert_eq!(run(Some("640")), (refused.clone(), refused));
-    let (symmetry_read, matching_read) = run(None);
-    assert!(symmetry_read.is_ok() && matching_read.is_ok());
+    assert_eq!(run(&over, Some("0")), (refused.clone(), refused));
 }
 
 /// A rule whose estimate the target declines dropped from the report that

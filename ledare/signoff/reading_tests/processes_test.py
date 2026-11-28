@@ -154,19 +154,38 @@ class ProcessesTest(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
         self.assertIn("the following arguments are required", said.getvalue())
 
-    def test_a_refusal_of_its_start_is_no_command_line_s(self) -> None:
-        # A stdout that the program won't write, which it refuses, exiting
-        # 2, before it reads its command line: a ProgramError of its words
-        # and its status, not argparse's exit.
-        with mock.patch.dict(os.environ, {"PYTHONIOENCODING": "ascii"}):
-            with self.assertRaises(programs.ProgramError) as raised:
+    def test_python_startup_and_text_io_env_vars_are_ignored(self) -> None:
+        # Both programs ignore CPython's startup and text-I/O environment
+        # variables and run normally on UTF-8 standard streams, printing
+        # non-ASCII output paths verbatim even under PYTHONIOENCODING=ascii.
+        env = {
+            "PYTHONUTF8": "2",
+            "PYTHONINTMAXSTRDIGITS": "100",
+            "PYTHONIOENCODING": "ascii",
+            "PYTHONCOERCECLOCALE": "0",
+            "PYTHONUNBUFFERED": "1",
+            "LC_ALL": "C",
+            "LC_CTYPE": "C",
+        }
+        outputs = Path(tempfile.mkdtemp(dir=_directory())) / "výstup"
+        outputs.mkdir()
+        expected_report = outputs / "lvs_report.txtpb"
+        missing = str(outputs / "no_such_report.binpb")
+        with mock.patch.dict(os.environ, env):
+            code, printed = processes.run(
+                processes.READING,
+                _lvs(Path(tempfile.mkdtemp(dir=_directory())), True),
+                outputs,
+            )
+            self.assertEqual(code, 0, printed)
+            self.assertIn(f"Report: {expected_report}\n", printed)
+            with self.assertRaises(FileNotFoundError) as raised:
                 processes.run(
-                    processes.READING,
-                    _lvs(Path(tempfile.mkdtemp(dir=_directory())), True),
+                    processes.ANSWERS,
+                    ["signoff", f"--report={missing}"],
                     _directory(),
                 )
-        self.assertEqual(raised.exception.status, 2)
-        self.assertIn("UTF-8", str(raised.exception))
+            self.assertIn(str(outputs / "no_such_report.binpb"), str(raised.exception))
 
     def test_a_program_that_says_what_no_test_says(self) -> None:
         # A program that wrote to stderr and exited 0, exited with a status

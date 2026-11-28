@@ -23,7 +23,6 @@ use tests_program::files::{
     Raised, coded, copyfile, listing_failure, print, print_problems, read_report, reader, runfile,
     taken, words, write_report,
 };
-use tests_program::int_max_str_digits;
 use voltages_report_rust_proto::ledare::VoltagesReport;
 
 #[cfg(test)]
@@ -105,7 +104,7 @@ pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         "SymmetryReport",
         |r: &SymmetryReport| r.cell.as_str(),
     )?;
-    let max_digits = int_max_str_digits();
+    let max_digits = signoff_items::DEFAULT_MAX_DIGITS;
     let listed = args.all("--listed");
     let mut read = reader();
     let (entries, unchecked) =
@@ -183,7 +182,7 @@ pub fn matching(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         let (taking, groups) = matching::as_taken(&report, &taken);
         matching::apply_taking(&mut report, &groups).map_err(matching_raised)?;
         problems = taking;
-        let max_digits = int_max_str_digits();
+        let max_digits = signoff_items::DEFAULT_MAX_DIGITS;
         let (entries, _) = pool_read(args, matching::CHECK)?;
         let entries: Vec<(Bytes, Bytes)> = entries
             .items
