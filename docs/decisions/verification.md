@@ -466,35 +466,37 @@ failing rule on the layout (the owner's decision of 2026-11-28): every place of
 them that has geometry, a KLayout marker's bounds or Magic's rectangle, in nm in
 its cell's frame, without the marker's string (`DrcRule.places`); a rule's item
 in the sign-off table keeps the first 100 (`RULE_PLACES`, signoff/table/drc.rs),
-as a deck can report thousands, and its words count them all. A marker's cell is
-framed as the package's report names it: a hierarchical KLayout run may report
-one in a variant of a cell, named by the cell and the variant ("child:r90"),
-which the package's report gives as the marker's cell without saying that it is
-a variant, or where it is placed; its box then shows nothing, the layout view
-answers that no such cell is placed, and the sign-off view says so under the
-entry, until the package's report tells a variant and its placements. No
-configured deck reports one today. *Rejected:* no place for a cell whose name
-holds a colon (a cell imported from an external GDS file keeps its name, which
-may hold one); the box framed in the cell before the colon (shown at placements
-of another variant, where nothing is wrong); both read structure out of a name.
-The sign-off table, the conformance suite and step 2d match a hazard to the
-rules of the deck that ran it exactly. The electromigration report says the
-spec's reasons for declaring no DC state or no activity (`no_operating_point`,
-`no_activity`), and the symmetry report the typical DC state at which it took
-the groups' drops, or the spec's reason for declaring none (`typical_state`,
-`no_operating_point`). The decks' string (`deck`) stays as it was, for people.
-Of the decks' files, the action keeps KLayout's native reports
-(`<name>_drc_files/drc.lyrdb` for the PDK's deck, `own.lyrdb` for the
-package's), the GDS named by its file's name and each deck by its configured
-path, so that they are the same wherever they ran; the logs, which name the
-run's paths and time, print where a deck fails. *Rejected:* a deck's tool as a
-string ("klayout"), which a reader would map to an answer's deck by a table of
-its own; an enum of the report's own, mirroring `DeckRules.Deck` (two lists of
-decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
-signoff/drc/drc_report.proto imports pdk.proto instead, which every reader of a
-report loads already); rules by description alone (a hazard's rules would be
-found by their descriptions' prefixes); the decks' whole directory (its logs and
-Magic's script differ from run to run).
+as a deck can report thousands, and its words count them all; where it leaves
+some out, it says how many places it has in all (`Item.places_in_all`), as
+places can outnumber violations, so the words' count doesn't tell whether all
+are shown (the owner's decision of 2026-11-28). A marker's cell is framed as the
+package's report names it: a hierarchical KLayout run may report one in a
+variant of a cell, named by the cell and the variant ("child:r90"), which the
+package's report gives as the marker's cell without saying that it is a variant,
+or where it is placed; its box then shows nothing, the layout view answers that
+no such cell is placed, and the sign-off view says so under the entry, until the
+package's report tells a variant and its placements. No configured deck reports
+one today. *Rejected:* no place for a cell whose name holds a colon (a cell
+imported from an external GDS file keeps its name, which may hold one); the box
+framed in the cell before the colon (shown at placements of another variant,
+where nothing is wrong); both read structure out of a name. The sign-off table,
+the conformance suite and step 2d match a hazard to the rules of the deck that
+ran it exactly. The electromigration report says the spec's reasons for
+declaring no DC state or no activity (`no_operating_point`, `no_activity`), and
+the symmetry report the typical DC state at which it took the groups' drops, or
+the spec's reason for declaring none (`typical_state`, `no_operating_point`).
+The decks' string (`deck`) stays as it was, for people. Of the decks' files, the
+action keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
+PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's name and
+each deck by its configured path, so that they are the same wherever they ran;
+the logs, which name the run's paths and time, print where a deck fails.
+*Rejected:* a deck's tool as a string ("klayout"), which a reader would map to
+an answer's deck by a table of its own; an enum of the report's own, mirroring
+`DeckRules.Deck` (two lists of decks to keep in step, as step 4 adds
+`MAGIC_ANTENNA`; signoff/drc/drc_report.proto imports pdk.proto instead, which
+every reader of a report loads already); rules by description alone (a hazard's
+rules would be found by their descriptions' prefixes); the decks' whole
+directory (its logs and Magic's script differ from run to run).
 
 **A report is in a file that only its readers load.** Each check's report is in
 a file of its own, which its check's program and the readers of reports load:

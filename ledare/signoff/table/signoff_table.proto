@@ -728,6 +728,20 @@ message Item {
   // guideline finding's several places. None where the report says nothing
   // of where it is: never an empty `Place`.
   repeated Place places = 17;
+  // How many places its record has in all, where the item carries fewer
+  // than that (`places` its first): of a failing deck rule's item, the
+  // places of the rule in its report that have a box (`DrcRule.places`),
+  // of which the item carries the first `RULE_PLACES`
+  // (signoff/table/drc.rs). Set exactly where some were left out, so more
+  // than `places`' length; 0 where the item carries all of its places. A
+  // view says "the first N of M places" from `places`' length and this,
+  // never from the words' count of violations, which places can outnumber
+  // (Magic's antenna check gives a violation two, a KLayout item one for
+  // each of its geometric values). Only a failing deck rule's item sets
+  // it today, on DRC's line and on a deck hazard's (the antenna rules'),
+  // of families DRC and DECK; any composer that caps an item's places
+  // sets it.
+  uint64 places_in_all = 28;
   // What else the report gives of it, in words: "0.45 µm wide", "2 cuts",
   // "193 cuts of 14 devices", "X1's rows". Words alone: no code that
   // another field names (what accepts it is `accepted_by`).

@@ -138,7 +138,10 @@ pub const ANTENNA: &str = "antenna";
 /// first in the report's order (`rule_item`): a deck can report thousands
 /// of violations of one rule, every one of whose places the report keeps
 /// (`DrcRule.places`), and a view shows a rule's first hundred as well as
-/// all of them, while the item's words count them all ("N violation(s)").
+/// all of them, while the item's words count every violation ("N
+/// violation(s)"). Where it leaves some out, the item says how many places
+/// with a box the rule has in all (`Item.places_in_all`), as places can
+/// outnumber violations.
 pub const RULE_PLACES: usize = 100;
 
 /// A place of a deck's report as an item's (`Place`): its box in nm, a
@@ -181,21 +184,29 @@ pub fn deck_place(place: &drc_proto::drc::Place, top: &str) -> Place {
 
 /// A failing rule as an item of its line, of `role`: its item, its rule's
 /// name and description, how many violations, over as every failing rule
-/// is, the first `RULE_PLACES` of its places, of a report whose top cell
-/// is `top`, and what accepts it, the entry that the block lists of it
-/// under `key`, with its reason and the bound that it states.
+/// is, the first `RULE_PLACES` of its places that have a box, of a report
+/// whose top cell is `top`, with how many have one in all where it leaves
+/// some out (`places_in_all`), and what accepts it, the entry that the
+/// block lists of it under `key`, with its reason and the bound that it
+/// states.
 fn rule_item(finding: &DrcFinding<'_>, listed: &Listed, key: &str, role: &str, top: &str) -> Item {
     let entries = listed.entries(key);
     let entry = entries.get(finding.item.as_bytes());
+    let mut boxed = finding
+        .rule
+        .places
+        .iter()
+        .map(|place| deck_place(place, top))
+        .filter(|place| place.box_nm.is_set());
+    let places: Vec<Place> = boxed.by_ref().take(RULE_PLACES).collect();
+    let left_out = boxed.count();
     Item {
-        places: finding
-            .rule
-            .places
-            .iter()
-            .map(|place| deck_place(place, top))
-            .filter(|place| *place != Place::default())
-            .take(RULE_PLACES)
-            .collect(),
+        places_in_all: if left_out == 0 {
+            0
+        } else {
+            u64::try_from(places.len() + left_out).unwrap_or(u64::MAX)
+        },
+        places,
         at_most: entry.and_then(|entry| entry.at_most),
         item: finding.item.to_string(),
         quantity: finding.rule.name.clone(),

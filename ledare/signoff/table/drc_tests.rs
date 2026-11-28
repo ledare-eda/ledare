@@ -635,24 +635,140 @@ fn a_markers_cell_is_framed_as_the_report_names_it() {
     assert_eq!(contract(&drc), Vec::<String>::new());
 }
 
-/// A rule's item keeps the first `RULE_PLACES` of its places, in the
-/// report's order, and its words count every violation.
+/// A rule's item keeps the first `RULE_PLACES` of its places that have a
+/// box, in the report's order, and says how many have one in all where it
+/// leaves some out (`places_in_all`), 0 where it carries them all: of 100,
+/// 101 and 250 boxed places, every fourth followed by places with no box
+/// (of a role, of a cell's own frame), which count for nothing; on DRC's
+/// line and a deck hazard's alike. Its words count every violation, fewer
+/// than its places here, and the composed lines pass the whole gate.
 #[test]
 fn a_rule_keeps_its_first_hundred_places() {
-    let mut many = rule("M1.1", "width", 150);
+    for (boxed, in_all) in [(100, 0), (101, 101), (250, 250)] {
+        let places = |cell: &str| {
+            let mut places = Vec::new();
+            for i in 0..boxed {
+                places.push(place(cell, Some([i, 0, i + 1, 1]), None, ""));
+                if i % 4 == 0 {
+                    places.push(place("toy", None, None, "error area"));
+                    places.push(place("child", None, None, ""));
+                }
+            }
+            places
+        };
+        let mut many = rule("M1.1", "width", 7);
+        many.places = places("toy");
+        let mut failing = report(vec![many]);
+        failing.violations += 7;
+        let plane = &mut failing.decks[1].rules[0];
+        plane.violations = 7;
+        plane.places = places("child");
+        failing.decks[1].violations = 7;
+        let (drc, antenna) = lines_of(&failing, &[]);
+        for (line, frame) in [(&drc, ""), (&antenna, "child")] {
+            let item = &line.items[0];
+            assert_eq!(item.places.len(), RULE_PLACES, "{boxed}");
+            assert_eq!(item.places_in_all, in_all, "{boxed}");
+            assert_eq!(boxes(item)[0], ((0, 0, 1, 1), frame, ""));
+            assert_eq!(boxes(item)[RULE_PLACES - 1].0, (99, 0, 100, 1));
+            assert!(
+                item.detail.starts_with("7 violation(s) of "),
+                "{}",
+                item.detail
+            );
+            assert_eq!(
+                crate::gate::consistent_line(line),
+                Vec::<String>::new(),
+                "{boxed}: {}",
+                line.check
+            );
+        }
+    }
+    // Fewer than the cap: all carried, none said left out.
+    let mut few = rule("M1.1", "width", 1);
+    few.places = vec![
+        place("toy", Some([1, 2, 3, 4]), None, ""),
+        place("toy", None, None, "error area"),
+    ];
+    let (drc, _) = lines_of(&report(vec![few]), &[]);
+    assert_eq!(drc.items[0].places.len(), 1);
+    assert_eq!(drc.items[0].places_in_all, 0);
+}
+
+/// The gate refuses an item that says places were left out
+/// (`places_in_all`) but carries fewer than `RULE_PLACES`, says no more
+/// than it carries, or is of another family or kind: an antenna
+/// violation's, the electromigration line's.
+#[test]
+fn the_gate_holds_the_places_left_out() {
+    let mut many = rule("M1.1", "width", 1);
     many.places = (0..150)
         .map(|i| place("toy", Some([i, 0, i + 1, 1]), None, ""))
         .collect();
-    let (drc, _) = lines_of(&report(vec![many]), &[]);
-    let item = &drc.items[0];
-    assert_eq!(item.places.len(), RULE_PLACES);
-    assert_eq!(boxes(item)[RULE_PLACES - 1].0, (99, 0, 100, 1));
-    assert!(
-        item.detail.starts_with("150 violation(s) of "),
-        "{}",
-        item.detail
-    );
+    let mut failing = report(vec![many]);
+    failing.violations += 1;
+    let plane = &mut failing.decks[1].rules[0];
+    plane.violations = 1;
+    plane.description = "Antenna violation detected at plane poly".into();
+    failing.decks[1].violations = 1;
+    failing.decks[1].antennas = vec![AntennaViolation {
+        cell: "toy".into(),
+        plane: "poly".into(),
+        ratio: 450.0,
+        limit: 200.0,
+        figure: 2.25,
+        gate: cell_rust_proto::ledare::Rect {
+            x1: 1,
+            y1: 1,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }];
+    let (drc, antenna) = lines_of(&failing, &[]);
+    assert_eq!(drc.items[0].places_in_all, 150);
     assert_eq!(contract(&drc), Vec::<String>::new());
+    let problem = |item: &str| {
+        format!(
+            "its item `{item}` says that places were left out, but isn't a rule's first \
+             {RULE_PLACES} of more"
+        )
+    };
+    type Change = fn(&mut Item);
+    let changes: [Change; 4] = [
+        |i| {
+            i.places.pop();
+        },
+        |i| i.places_in_all = 100,
+        |i| i.places_in_all = 99,
+        |i| {
+            i.places.truncate(3);
+            i.places_in_all = 2;
+        },
+    ];
+    for (at, change) in changes.iter().enumerate() {
+        let mut changed = drc.clone();
+        change(&mut changed.items[0]);
+        let found = contract(&changed);
+        assert!(found.contains(&problem("M1.1")), "{at}: {found:?}");
+    }
+    // An antenna violation's item, which carries its two places.
+    let antenna_at = antenna
+        .items
+        .iter()
+        .position(|i| i.role == crate::drc::ANTENNA)
+        .expect("an antenna violation");
+    let mut changed = antenna.clone();
+    changed.items[antenna_at].places_in_all = 3;
+    assert!(contract(&changed).contains(&problem("toy")));
+    // Another family's item, even of a hundred places.
+    let mut other = drc.clone();
+    other.family = Family::ELECTROMIGRATION.into();
+    assert!(
+        crate::gate::drc_family_problems(&other).contains(&problem("M1.1")),
+        "{:?}",
+        crate::gate::drc_family_problems(&other)
+    );
 }
 
 /// The gate refuses a failing rule placed by other than its report's

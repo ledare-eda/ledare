@@ -224,8 +224,11 @@ fn sentence_problems(line: &Line) -> Vec<String> {
 /// layer's, scopes' and why's; each item that an acceptance names accepted
 /// so, with DRC's listed bound, and each item of its kind, accepted by what
 /// its line's acceptances state (`contract_problems` holds what they count
-/// and name); and a G13 item that a figure holds a least's comparison of
-/// it.
+/// and name); a failing rule's places its report's boxes, at most
+/// `RULE_PLACES`, and an item that says how many places it left out
+/// (`Item.places_in_all`) a failing rule's that carries exactly
+/// `RULE_PLACES` of more, of any family's line; and a G13 item that a
+/// figure holds a least's comparison of it.
 pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
     let by = line.checked_by.as_option().cloned().unwrap_or_default();
@@ -428,6 +431,22 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
         if rule && (!boxes_alone || item.places.len() > crate::drc::RULE_PLACES) {
             found.push(format!(
                 "its rule `{}` is placed by other than at most {} of its report's boxes",
+                item.item,
+                crate::drc::RULE_PLACES
+            ));
+        }
+        // Places left out are a failing rule's alone, which the composer
+        // caps: its item then carries the first `RULE_PLACES` exactly, of
+        // more in all. Another item carries every place of its record.
+        let carried = u64::try_from(item.places.len()).unwrap_or(u64::MAX);
+        if item.places_in_all != 0
+            && (!rule
+                || item.places.len() != crate::drc::RULE_PLACES
+                || item.places_in_all <= carried)
+        {
+            found.push(format!(
+                "its item `{}` says that places were left out, but isn't a rule's first {} of \
+                 more",
                 item.item,
                 crate::drc::RULE_PLACES
             ));
