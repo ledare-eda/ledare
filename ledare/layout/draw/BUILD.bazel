@@ -860,3 +860,71 @@ py_test(
         "//ledare/layout/stick:diagram",
     ],
 )
+
+# Writes the row finishing records (`guard_rings`, `tap_rows`,
+# `transistor_rows`) of a `ledare.draw.Placed` drawing via
+# `draw_finishing::row_records`: for rows-only sign-off fixtures
+# (finish_placed.rs; proposals/layout_in_rust.md, step 17).
+rust_binary(
+    name = "finish_placed",
+    testonly = True,
+    srcs = ["finish_placed.rs"],
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_placed_rust_proto",
+        ":draw_rows_rust",
+        ":draw_state_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/compat:python_text_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/statements:statements_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# That `finish_placed --records` writes the same `guard_rings`, `tap_rows` and
+# `transistor_rows` as `draw`'s own `finish`, handles nested rings on
+# gf180mcuD, handles rowless cells without `--declarations`, and refuses rows
+# without `--declarations`.
+rust_test(
+    name = "finish_placed_test",
+    size = "small",
+    srcs = ["finish_placed_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":draw",
+        ":finish_placed",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "DRAW": "$(rlocationpath :draw)",
+        "FINISH_PLACED": "$(rlocationpath :finish_placed)",
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "PLACE_ROWS": "$(rlocationpath //ledare/layout/rows:place_rows)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "STICK_DECLARATIONS": "$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
+    },
+    deps = [
+        ":draw_placed_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)

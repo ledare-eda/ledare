@@ -31,7 +31,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 
@@ -46,7 +46,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     block = netlist.build(
         "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
     )
-    return block, diagrams.of_block(block, "inverter.stk", pdk)
+    return block, placed_rows.of_block(block, "inverter.stk", pdk)
 
 
 def inverter(name: str) -> Fixture:
@@ -88,19 +88,19 @@ def _contact_rows(n: int) -> fixture_files.Case:
         of `n` rows of contacts, unrouted."""
         pdk = pdk_lib.load(name)
         block, _ = _inverter(pdk)
-        layout, _ = diagrams.rows(
+        placed = placed_rows.rows(
             block,
             f"contact_rows_{n}.stk",
             pdk,
-            diagrams.frame_of(
+            placed_rows.frame_of(
                 f'vdd := rail("vdd", contact_rows = {n})',
                 'pmos := row("MP", sd = "up")',
                 'nmos := row("MN", sd = "down")',
                 f'vss := rail("vss", contact_rows = {n})',
             ),
         )
-        layout.cell.freeze()
-        return Fixture(layout.cell.library(pdk.name), block.package, pdk)
+        placed.cell.freeze()
+        return Fixture(placed.cell.library(pdk.name), block.package, pdk)
 
     return drawn
 

@@ -26,7 +26,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 _PORTS = ("y", "g", "z", "h", "s", "w", "k", "a", "ga", "b", "gb")
@@ -66,11 +66,11 @@ def _drawn(pdk: pdk_lib.Pdk, butted: bool, up: bool) -> tuple[Block, Cell]:
     block = _block(pdk)
     sd, other = ("up", "down") if up else ("down", "up")
     butt = f", butted = {butted}"
-    layout, _ = diagrams.rows(
+    placed = placed_rows.rows(
         block,
         "butted.stk",
         pdk,
-        diagrams.frame_of(
+        placed_rows.frame_of(
             'power := rail("vdd")',
             f'mp := row("MP", sd = "{sd}"{butt})',
             'well := rail("vdd")',
@@ -83,8 +83,8 @@ def _drawn(pdk: pdk_lib.Pdk, butted: bool, up: bool) -> tuple[Block, Cell]:
             'bottom := rail("vss")',
         ),
     )
-    layout.cell.freeze()
-    return block, layout.cell
+    placed.cell.freeze()
+    return block, placed.cell
 
 
 def _rows(butted: bool, up: bool) -> fixture_files.Case:

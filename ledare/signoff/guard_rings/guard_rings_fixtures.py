@@ -49,7 +49,6 @@ from __future__ import annotations
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, subcells
-from ledare.layout import layout as layout_module
 from ledare.layout.cell import Cell, GuardRingStatement, Shape
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
@@ -57,7 +56,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 # The tests' rules: gf180mcuD's answer, by 14.3.4 items 4 and 5.
@@ -161,11 +160,11 @@ def _drawn(
         ("n", "bottom", 0),
     )
     # Each ring named by its top rail, as a diagram names it.
-    layout, native = diagrams.rows(
+    placed = placed_rows.rows(
         block,
         "guarded.stk",
         pdk,
-        diagrams.frame_of(
+        placed_rows.frame_of(
             f'pring := rail("vdd", {taps})',
             f'p := row("MP", sd = "{p_sd}")',
             f'well := rail("vdd", {taps}, ring = pring)',
@@ -177,10 +176,10 @@ def _drawn(
             else [],
         ),
     )
-    layout.cell.guard_rings = layout_module._guard_rings(native)
-    layout.cell.tap_rows = layout_module._tap_rows(layout.tech, native)
-    layout.cell.freeze()
-    return block, layout.cell
+    placed.cell.guard_rings = placed.guard_rings
+    placed.cell.tap_rows = placed.tap_rows
+    placed.cell.freeze()
+    return block, placed.cell
 
 
 def _nring(cell: Cell) -> GuardRingStatement:

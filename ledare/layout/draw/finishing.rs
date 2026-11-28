@@ -1062,3 +1062,34 @@ pub fn pins_off_metal(cell: &Geometry) -> Vec<String> {
     }
     problems
 }
+
+/// Populates `drawing.cell`'s row records (`guard_rings`, `tap_rows` and
+/// `transistor_rows`) on an unfinished drawing without running `finish`'s
+/// checks: for the placed-rows fixtures' test-only binary (`finish_placed`).
+/// The drawing program writes these records within `finish`.
+pub fn row_records(drawing: &mut Drawing, inputs: &Inputs) -> Result<(), Failure> {
+    let module = top(inputs)?.clone();
+    let name = module.name.clone();
+    let mut steps = Finishing {
+        drawing,
+        inputs,
+        module: &module,
+        name,
+        placed: Vec::new(),
+        found: Vec::new(),
+        at: "",
+        elsewhere: HashMap::new(),
+        areas: Vec::new(),
+        junctions: None,
+        stacks: Vec::new(),
+        well_nets: Vec::new(),
+        cells: Vec::new(),
+    };
+    for step in ["guard_rings", "tap_rows", "transistor_rows"] {
+        steps.record(step).map_err(|stop| match stop {
+            Stop::Failed(failure) => failure,
+            Stop::RaisedAs(_, words) | Stop::Refused(words) => Failure::Refused(words),
+        })?;
+    }
+    Ok(())
+}

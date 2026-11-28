@@ -48,8 +48,8 @@ py_binary(
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//ledare/signoff:diagrams",
         "//ledare/signoff:fixture_files",
+        "//ledare/signoff:placed_rows",
     ],
 )
 
