@@ -1,7 +1,7 @@
 """The rings' schematics: `nmos` and `pmos`, a
 transistor of two fingers in guard rings, its sources at the row's ends,
 between the ring's two tap rows, as generators of the cases' parameters,
-which the pictures' ring_cases.py drew too (rings_*.stk):
+drawn by rings_*.stk:
 
 - `ring_nmos`, `ring_pmos`: the cases `nmos` and `pmos`, `*_butted`, the
   row's sources butted to taps (`CaseParameters.butted`), `*_side`, the
