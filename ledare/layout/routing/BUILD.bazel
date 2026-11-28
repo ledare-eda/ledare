@@ -195,8 +195,8 @@ py_library(
     name = "pins",
     srcs = ["pins.py"],
     deps = [
-        "//ledare/layout",
         "//ledare/layout:choices",
+        "//ledare/layout:statements",
         "//ledare/layout:techniques",
     ],
 )
@@ -210,9 +210,11 @@ py_test(
     srcs = ["pins_test.py"],
     deps = [
         ":pins",
-        "//ledare/layout",
         "//ledare/layout:choices",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements",
         "//ledare/layout:techniques",
+        "//ledare/layout/rows:placement",
     ],
 )
 
