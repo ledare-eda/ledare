@@ -3867,36 +3867,73 @@ scale, converted where only a prefix differs, the rest left out, which the
 figure says; both domains take everything drawn: the chosen curve, the faint
 ones, the other stage's dashed, the overlaid, and every finite limit, reference
 line and marker. A figure's continuous curve is thinned to at most 120 points
-(`figures.rs`): an evenly spaced sweep with no gaps keeps its shared stride
-across conditions whenever every dropped point stands within 1 % of the curve's
-finite y span of the straight line between its two kept neighbours (interpolated
-in log x on a logarithmic x axis, as the plot draws), which holds any marker on
-the curve within 1 % without depending on markers; else `along` keeps both ends,
-the curve's samples either side of each panel marker's x (or the sample at it),
-a non-finite sample in each gap between finite runs where they all fit the 120
-points after the pins, else a separating non-finite sample wherever two adjacent
-kept points would join across missing data, so thinning bridges no missing
-interval, the extremes of equal stretches along the curve's length, and
-whichever dropped points stand farthest from the kept polyline so narrow peaks
-and sharp corners survive; a gap is kept before a pin, so a pin that does not
-fit the 120 points with the gap samples beside it is dropped. A point that had
-no value stays a gap through thinning, the encoding (uint16's 65535) and the
-drawing. _Rejected:_ the report's figures on the axis of any statistic (a 3 mV
-limit of `mean(x) - q("5 mV")` belongs at 8 mV of x); one axis unit of a field
-for every call (a 10 ns limit drawn as 1e-8 on an axis in ns); a limit by its
-field alone (a field placed on two panels took the first one's unit); axes
-compared by unit alone (two panels of one unit with their axes swapped
-overlaid); a domain of the chosen curves alone (a failing threshold, or the
-other stage's wider curve, past the frame); an even stride for every even sweep
-(the buffer's gain peak of 104.8 V/V was drawn at 35 V/V); an extreme-only
-fallback test for the even stride (a monotone step two samples wide kept the
-stride and put the buffer's threshold marker at 1.815 V over a curve drawn at
-1.096 V); a gap encoded as the minimum (a false dip); a separate tab for an
-`every(...)` statistic's spread (splits clicking a member from seeing its
-histogram and figures); float32 or quantized uint16 for per-member samples
-(loses precision on small spreads over a DC offset and drifts from the report's
-estimate); encoding arbitrary member keys in the URL hash (complicates
-`#test/line@condition` and mirrors no other per-tab choice).
+(`figures.rs`): any value that its axis cannot draw (non-finite, or non-positive
+on a logarithmic x or y axis) is a gap for thinning, the stride test, pins, and
+encoding. An evenly spaced sweep with no gaps on the panel's scales keeps its
+shared stride across conditions whenever every dropped point stands within 1 %
+of the curve's drawable y span of the straight line between its two kept
+neighbours (measured on the panel's drawn scales: in log x on a logarithmic x
+axis and log y on a logarithmic y axis), and carries the curve's marker-pinned
+samples (`marker_pins`) — including any that the stride kept — as extra
+`(uint16 slot, float64 x, float64 y)` records beside the curve (18 bytes each,
+packed base64 in a trailing single-element array), where even `slot = 2 * k`
+replaces grid point `k` and odd `slot = 2 * k + 1` inserts between grid points
+`k` and `k + 1` in sweep order. Placing extras by grid position avoids comparing
+abscissae against the float32 grid, so it works alike on ascending, descending,
+and sub-float32-step sweeps and cannot drop or reorder grid samples. Thus the
+two samples either side of a marker (or the sample at it) are drawn at full
+precision whatever the curve's quantization, while the rest of the curve keeps
+its quantized grid as before (including the shared grid's float32 abscissa limit
+on sweeps finer than float32). Adding extras leaves a curve's grid and the
+shared abscissa table unchanged, a curve with no matching markers in range omits
+the trailing array, and the extras exceed the 120-point budget by at most two
+points per marker in range (a handful of points against the shared grids); on
+logarithmic axes, thinning itself changed — non-positive values are gaps and a
+log-y stride checks error in log y — which can change a curve's kept points and
+abscissa table where those apply. A keyed curve (naming `collection` and `key`)
+pins only markers of its own collection and member (matched via
+`path_crosses_collection` and equal `key`) plus markers that name no member, on
+both the stride and `along`; an unkeyed curve pins every marker of the panel.
+Because a marker is exact and the page zooms up to 64 times, a 1 % stride chord
+can sit many pixels off its marker (on the mirror bank, gf180mcuD before layout,
+`output_range/compliance_outa` at condition 18 marked (0.18638 V, 0.975 A/A)
+while the thinned curve read 0.97235 A/A, 20 pixels off at full zoom). Else
+`along` keeps both ends, the curve's samples either side of each matching
+marker's x (or the sample at it), a non-finite sample in each gap between finite
+runs where they all fit the 120 points after the pins, else a separating
+non-finite sample wherever two adjacent kept points would join across missing
+data, so thinning bridges no missing interval, the extremes of equal stretches
+along the curve's length, and whichever dropped points stand farthest from the
+kept polyline so narrow peaks and sharp corners survive; a gap is kept before a
+pin, so a pin that does not fit the 120 points with the gap samples beside it is
+dropped. A point that had no drawable value stays a gap through thinning, the
+encoding (uint16's 65535) and the drawing. _Rejected:_ the report's figures on
+the axis of any statistic (a 3 mV limit of `mean(x) - q("5 mV")` belongs at 8 mV
+of x); one axis unit of a field for every call (a 10 ns limit drawn as 1e-8 on
+an axis in ns); a limit by its field alone (a field placed on two panels took
+the first one's unit); axes compared by unit alone (two panels of one unit with
+their axes swapped overlaid); a domain of the chosen curves alone (a failing
+threshold, or the other stage's wider curve, past the frame); an even stride for
+every even sweep (the buffer's gain peak of 104.8 V/V was drawn at 35 V/V); an
+extreme-only fallback test for the even stride (a monotone step two samples wide
+kept the stride and put the buffer's threshold marker at 1.815 V over a curve
+drawn at 1.096 V); the shared stride without marker pins (staying within 1 % of
+the span still left the mirror bank's compliance marker 20 pixels off the curve
+at 64x zoom); falling back to `along` with each curve's own abscissae whenever a
+marker is in range (the Miller OTA's 900 Bode curves share a few grids, and
+separate abscissae would add hundreds of kB against the page budget); float32
+extra abscissae (degrades alignment on high-offset sweeps and cannot preserve an
+exact curve endpoint at a marker); placing extras by comparing abscissae against
+the float32 grid (discards distinct samples that round to the same float32
+abscissa and misorders sweeps finer than float32); omitting kept stride
+neighbours from extras (leaves a marker between a double extra and a linearly
+quantized stride point far off a multi-decade logarithmic y curve); a gap
+encoded as the minimum (a false dip); a separate tab for an `every(...)`
+statistic's spread (splits clicking a member from seeing its histogram and
+figures); float32 or quantized uint16 for per-member samples (loses precision on
+small spreads over a DC offset and drifts from the report's estimate); encoding
+arbitrary member keys in the URL hash (complicates `#test/line@condition` and
+mirrors no other per-tab choice).
 
 **A line's operating point is its own measure's call's, joined to the block's
 schematic by the netlister's own names, and the page and the summary name the

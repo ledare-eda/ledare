@@ -1488,6 +1488,709 @@ spec(
     render(&built, &Options::default(), true, "results")
 }
 
+/// Fixture 7: shared-stride curves with dropped marker-pinned samples across
+/// two conditions and both stages (schematic and extracted): panel 0 carries
+/// keyed linear compliance curves on one shared 120-point grid, panel 1 carries
+/// a logarithmic Bode-like curve on one shared 120-point log grid, and panel 2
+/// carries a discrete point series.
+fn fixture_stride_pins(descriptors: &FileDescriptorSet, pool: &Arc<DescriptorPool>) -> String {
+    const SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "range": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(each(gain.outputs.low), q("0.6 V"), label = "compliance_{}"),
+            ],
+        ),
+    },
+)
+"#;
+    let lin_x: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.6 / 400.0).collect();
+    let log_x: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
+    // Smooth compliance curve `y(v) = 1 - 0.8 * exp(-v / tau)` stays within 1%
+    // of the 120-point stride everywhere while bending ~0.17% off the stride
+    // chord between kept 20 (0.18 V) and 24 (0.216 V).
+    let compliance_curve = |tau: f64| -> Vec<f64> {
+        lin_x
+            .iter()
+            .map(|&v| 1.0 - 0.8 * (-v / tau).exp())
+            .collect()
+    };
+    let bode_curve = |fc: f64| -> Vec<f64> {
+        log_x
+            .iter()
+            .map(|&f| 40.0 - 20.0 * (1.0 + (f / fc).powi(2)).sqrt().log10())
+            .collect()
+    };
+    let crossing = |xs: &[f64], ys: &[f64], target: f64, is_log: bool| -> f64 {
+        for i in 0..xs.len() - 1 {
+            let (ya, yb) = (ys[i], ys[i + 1]);
+            if (ya <= target && target <= yb) || (yb <= target && target <= ya) {
+                let t = (target - ya) / (yb - ya);
+                return if is_log {
+                    10f64.powf(xs[i].log10() + t * (xs[i + 1].log10() - xs[i].log10()))
+                } else {
+                    xs[i] + t * (xs[i + 1] - xs[i])
+                };
+            }
+        }
+        panic!("target {target} not crossed");
+    };
+    let stage = |netlist: Netlist, configs: &[(&str, f64, f64, f64); 2]| -> Check {
+        let mut rows = Vec::new();
+        let mut extracted_responses = Vec::new();
+        let mut figure_responses = Vec::new();
+        for (i, &(corner, tau_a, tau_b, fc)) in configs.iter().enumerate() {
+            let ya = compliance_curve(tau_a);
+            let yb = compliance_curve(tau_b);
+            let low_a = crossing(&lin_x, &ya, 0.78, false);
+            let low_b = crossing(&lin_x, &yb, 0.78, false);
+            let bode = bode_curve(fc);
+            let ugf = crossing(&log_x, &bode, 0.0, true);
+            let id = format!("range/{i}/gain/0");
+            rows.push(measurement(
+                corner,
+                "compliance_outa",
+                low_a,
+                "V",
+                limit::Kind::AtMost(0.6),
+                0.6 - low_a,
+                None,
+            ));
+            rows.push(measurement(
+                corner,
+                "compliance_outb",
+                low_b,
+                "V",
+                limit::Kind::AtMost(0.6),
+                0.6 - low_b,
+                None,
+            ));
+            extracted_responses.push(Response {
+                id: id.clone(),
+                outcome: Some(probe_outcome(
+                    pool,
+                    &[0.01, 0.02, 0.015],
+                    &[("outa", low_a, 3.0), ("outb", low_b, 3.0)],
+                    &[],
+                )),
+                ..Default::default()
+            });
+            let fig = Figure {
+                panels: vec![
+                    Panel {
+                        x: MessageField::some(axis("output voltage", "V")),
+                        y: MessageField::some(axis("current / nominal", "A/A")),
+                        curves: vec![
+                            Curve {
+                                name: "outa".into(),
+                                x: lin_x.clone(),
+                                y: ya,
+                                collection: "outputs".into(),
+                                key: Some("outa".into()),
+                                ..Default::default()
+                            },
+                            Curve {
+                                name: "outb".into(),
+                                x: lin_x.clone(),
+                                y: yb,
+                                collection: "outputs".into(),
+                                key: Some("outb".into()),
+                                ..Default::default()
+                            },
+                        ],
+                        markers: vec![
+                            Marker {
+                                x: low_a,
+                                y: 0.78,
+                                label: "outa low".into(),
+                                field: "outputs.low".into(),
+                                key: Some("outa".into()),
+                                ..Default::default()
+                            },
+                            Marker {
+                                x: low_b,
+                                y: 0.78,
+                                label: "outb low".into(),
+                                field: "outputs.low".into(),
+                                key: Some("outb".into()),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    Panel {
+                        x: MessageField::some(Axis {
+                            label: "frequency".into(),
+                            unit: "Hz".into(),
+                            log: true,
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(axis("gain", "dB")),
+                        curves: vec![Curve {
+                            name: "gain".into(),
+                            x: log_x.clone(),
+                            y: bode,
+                            ..Default::default()
+                        }],
+                        markers: vec![Marker {
+                            x: ugf,
+                            y: 0.0,
+                            label: "unity".into(),
+                            field: "gain".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Panel {
+                        x: MessageField::some(axis("code", "1")),
+                        y: MessageField::some(axis("|DNL|", "1")),
+                        curves: vec![Curve {
+                            name: "|DNL|".into(),
+                            x: vec![1.0, 2.0, 3.0],
+                            y: vec![0.01, 0.02, 0.015],
+                            kind: EnumValue::from(CurveKind::POINTS),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                caption: "Compliance on a shared stride, Bode gain, and discrete points.".into(),
+                fields: vec![FieldPlace {
+                    field: "outputs.low".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::X),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            figure_responses.push(Response {
+                id,
+                outcome: Some(Outcome::Figure(Box::new(fig))),
+                ..Default::default()
+            });
+        }
+        Check {
+            reports: vec![summarize(
+                netlist,
+                rows,
+                &["compliance_outa", "compliance_outb"],
+            )],
+            extracted: Responses {
+                responses: extracted_responses,
+                ..Default::default()
+            }
+            .encode_to_vec(),
+            pool: None,
+            figures: vec![
+                Responses {
+                    responses: figure_responses,
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            ],
+            block_under_test: None,
+        }
+    };
+    let before = stage(
+        Netlist::SCHEMATIC,
+        &[("tt", 0.15, 0.16, 1.35e4), ("ss", 0.17, 0.18, 1.15e4)],
+    );
+    let after = stage(
+        Netlist::EXTRACTED,
+        &[("tt", 0.155, 0.165, 1.25e4), ("ss", 0.175, 0.185, 1.05e4)],
+    );
+    let built = build_view(descriptors, pool, SPEC, Some(before), Some(after));
+    render(&built, &Options::default(), true, "results")
+}
+
+/// Fixture 8: real Rust-encoded curves covering every supported encoding shape
+/// for `data_test.mjs`: ascending linear (unkeyed, keyed, constant, no-marker),
+/// descending linear, logarithmic x, 12-decade logarithmic y, high-offset
+/// float64 x (Cases 2A and 2B), logarithmic-y non-positive gap (Finding 1),
+/// curve-end marker (Finding 4), and discrete points (unkeyed and empty key).
+fn fixture_data_extras(descriptors: &FileDescriptorSet, pool: &Arc<DescriptorPool>) -> String {
+    const SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "range": test(
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(each(gain.outputs.low), q("0.6 V"), label = "compliance_{}"),
+            ],
+        ),
+    },
+)
+"#;
+    let lin_x: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.6 / 400.0).collect();
+    let lin_y_a: Vec<f64> = lin_x
+        .iter()
+        .map(|&v| 1.0 - 0.8 * (-v / 0.15).exp())
+        .collect();
+    let lin_y_b: Vec<f64> = lin_x
+        .iter()
+        .map(|&v| 1.0 - 0.8 * (-v / 0.18).exp())
+        .collect();
+    let desc_x: Vec<f64> = lin_x.iter().rev().copied().collect();
+    let desc_y: Vec<f64> = lin_y_a.iter().rev().copied().collect();
+    let log_x: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
+    let log_y_bode: Vec<f64> = log_x
+        .iter()
+        .map(|&f| 40.0 - 20.0 * (1.0 + (f / 1.35e4).powi(2)).sqrt().log10())
+        .collect();
+    let idx_x: Vec<f64> = (0..401).map(f64::from).collect();
+    // 12-decade log-y sweep: linear in log10(y) so stride error in log10(y) is 0.
+    let decade_y: Vec<f64> = (0..401)
+        .map(|i| 10f64.powf(-12.0 + 12.0 * f64::from(i) / 400.0))
+        .collect();
+    // High-offset sweeps (Cases 2A and 2B).
+    let off_x_a: Vec<f64> = (0..401).map(|i| 1e6 + 0.1 * f64::from(i)).collect();
+    let off_y_a: Vec<f64> = (0..401).map(|i| 1e8 + 1e-6 * f64::from(i)).collect();
+    let off_x_b: Vec<f64> = (0..401).map(|i| 1e6 + 0.02 * f64::from(i)).collect();
+    let off_y_b = vec![7.0; 401];
+    // Log-y gap case (Finding 1).
+    let mut gap_y = vec![2e-5; 401];
+    gap_y[199] = -1e-6;
+    gap_y[200] = -1e-6;
+    gap_y[201] = 1e-6;
+    gap_y[202] = -1e-6;
+    // Curve-end marker where f64 end rounds down in f32 (Finding 4).
+    let end_x_val = 3.2999999999999736_f64;
+    let end_x: Vec<f64> = (0..401)
+        .map(|i| {
+            if i == 400 {
+                end_x_val
+            } else {
+                f64::from(i) * end_x_val / 400.0
+            }
+        })
+        .collect();
+    let end_y: Vec<f64> = end_x.iter().map(|&v| 0.95 + 0.025 * v).collect();
+
+    let mk_a_x = 0.35 * lin_x[21] + 0.65 * lin_x[22];
+    let mk_a_y = 0.35 * lin_y_a[21] + 0.65 * lin_y_a[22];
+    let mk_b_x = 0.4 * lin_x[30] + 0.6 * lin_x[31];
+    let mk_b_y = 0.4 * lin_y_b[30] + 0.6 * lin_y_b[31];
+    let mk_unkeyed_x = 0.5 * (lin_x[188] + lin_x[189]);
+    let mk_unkeyed_y = 0.5 * (lin_y_a[188] + lin_y_a[189]);
+    let mk_desc_x = 0.35 * desc_x[21] + 0.65 * desc_x[22];
+    let mk_desc_y = 0.35 * desc_y[21] + 0.65 * desc_y[22];
+    let mk_log_x = 10f64.powf(0.4 * log_x[79].log10() + 0.6 * log_x[80].log10());
+    let mk_log_y = 0.4 * log_y_bode[79] + 0.6 * log_y_bode[80];
+    let mk_dec_x = 198.5_f64;
+    let mk_dec_y = 10f64.powf(0.5 * (decade_y[198].log10() + decade_y[199].log10()));
+
+    let rows = vec![
+        measurement(
+            "tt",
+            "compliance_outa",
+            mk_a_x,
+            "V",
+            limit::Kind::AtMost(0.6),
+            0.6 - mk_a_x,
+            None,
+        ),
+        measurement(
+            "tt",
+            "compliance_outb",
+            mk_b_x,
+            "V",
+            limit::Kind::AtMost(0.6),
+            0.6 - mk_b_x,
+            None,
+        ),
+    ];
+    let fig = Figure {
+        panels: vec![
+            // Panel 0: ascending linear with unkeyed, keyed (outa, outb),
+            // constant, and a mix of keyed + unkeyed markers.
+            Panel {
+                x: MessageField::some(axis("input", "V")),
+                y: MessageField::some(axis("output", "A/A")),
+                curves: vec![
+                    Curve {
+                        name: "plain".into(),
+                        x: lin_x.clone(),
+                        y: lin_y_a.clone(),
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "outa".into(),
+                        x: lin_x.clone(),
+                        y: lin_y_a,
+                        collection: "outputs".into(),
+                        key: Some("outa".into()),
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "outb".into(),
+                        x: lin_x.clone(),
+                        y: lin_y_b,
+                        collection: "outputs".into(),
+                        key: Some("outb".into()),
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "flat".into(),
+                        x: lin_x.clone(),
+                        y: vec![0.75; 401],
+                        ..Default::default()
+                    },
+                ],
+                markers: vec![
+                    Marker {
+                        x: mk_a_x,
+                        y: mk_a_y,
+                        label: "outa low".into(),
+                        field: "outputs.low".into(),
+                        key: Some("outa".into()),
+                        ..Default::default()
+                    },
+                    Marker {
+                        x: mk_b_x,
+                        y: mk_b_y,
+                        label: "outb low".into(),
+                        field: "outputs.low".into(),
+                        key: Some("outb".into()),
+                        ..Default::default()
+                    },
+                    Marker {
+                        x: mk_unkeyed_x,
+                        y: mk_unkeyed_y,
+                        label: "mid".into(),
+                        field: "gain".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            // Panel 1: descending linear with dropped + kept pins.
+            Panel {
+                x: MessageField::some(axis("input", "V")),
+                y: MessageField::some(axis("output", "A/A")),
+                curves: vec![Curve {
+                    name: "desc".into(),
+                    x: desc_x,
+                    y: desc_y,
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: mk_desc_x,
+                    y: mk_desc_y,
+                    label: "desc".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 2: logarithmic x axis.
+            Panel {
+                x: MessageField::some(Axis {
+                    label: "frequency".into(),
+                    unit: "Hz".into(),
+                    log: true,
+                    ..Default::default()
+                }),
+                y: MessageField::some(axis("gain", "dB")),
+                curves: vec![Curve {
+                    name: "bode".into(),
+                    x: log_x,
+                    y: log_y_bode,
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: mk_log_x,
+                    y: mk_log_y,
+                    label: "bode".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 3: 12-decade logarithmic y axis with marker between kept 198
+            // and dropped 199 (Finding 3).
+            Panel {
+                x: MessageField::some(axis("index", "1")),
+                y: MessageField::some(Axis {
+                    label: "density".into(),
+                    unit: "V/sqrt(Hz)".into(),
+                    log: true,
+                    ..Default::default()
+                }),
+                curves: vec![Curve {
+                    name: "decades".into(),
+                    x: idx_x.clone(),
+                    y: decade_y,
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: mk_dec_x,
+                    y: mk_dec_y,
+                    label: "dec".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 4: high-offset sweep Case 2A.
+            Panel {
+                x: MessageField::some(axis("x", "1")),
+                y: MessageField::some(axis("y", "1")),
+                curves: vec![Curve {
+                    name: "case2a".into(),
+                    x: off_x_a,
+                    y: off_y_a,
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: 1_000_019.95,
+                    y: 1e8 + 199.5e-6,
+                    label: "2a".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 5: high-offset constant sweep Case 2B.
+            Panel {
+                x: MessageField::some(axis("x", "1")),
+                y: MessageField::some(axis("y", "1")),
+                curves: vec![Curve {
+                    name: "case2b".into(),
+                    x: off_x_b,
+                    y: off_y_b,
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: 1e6 + 0.02 * 22.0,
+                    y: 7.0,
+                    label: "2b".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 6: log-y non-positive gap (Finding 1).
+            Panel {
+                x: MessageField::some(axis("index", "1")),
+                y: MessageField::some(Axis {
+                    label: "density".into(),
+                    unit: "V/sqrt(Hz)".into(),
+                    log: true,
+                    ..Default::default()
+                }),
+                curves: vec![Curve {
+                    name: "log_gap".into(),
+                    x: idx_x,
+                    y: gap_y,
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: 201.0,
+                    y: 1e-6,
+                    label: "isolated".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 7: marker at exact curve end where f32 rounds down (Finding 4).
+            Panel {
+                x: MessageField::some(axis("output voltage", "V")),
+                y: MessageField::some(axis("current / nominal", "A/A")),
+                curves: vec![Curve {
+                    name: "end_curve".into(),
+                    x: end_x,
+                    y: end_y.clone(),
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: end_x_val,
+                    y: end_y[400],
+                    label: "end".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 8: markerless shared-stride curve and discrete points
+            // (unkeyed and keyed with empty key).
+            Panel {
+                x: MessageField::some(axis("code", "1")),
+                y: MessageField::some(axis("value", "1")),
+                curves: vec![
+                    Curve {
+                        name: "nomarker".into(),
+                        x: lin_x,
+                        y: vec![0.5; 401],
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "codes".into(),
+                        x: vec![0.0, 1.0, 2.0],
+                        y: vec![0.0, 0.5, 1.0],
+                        kind: EnumValue::from(CurveKind::POINTS),
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "empty".into(),
+                        x: vec![0.0, 1.0, 2.0],
+                        y: vec![0.5, 0.5, 0.5],
+                        kind: EnumValue::from(CurveKind::POINTS),
+                        collection: "outputs".into(),
+                        key: Some(String::new()),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            // Panel 9: sub-f32 sweep x[i] = 1e6 + 0.02*i with markers at
+            // dropped samples 1 and 399 (unmarked endpoints 0 and 400 stay).
+            Panel {
+                x: MessageField::some(axis("x", "1")),
+                y: MessageField::some(axis("y", "1")),
+                curves: vec![Curve {
+                    name: "fine_ends".into(),
+                    x: (0..401).map(|i| 1e6 + 0.02 * f64::from(i)).collect(),
+                    y: (0..401).map(f64::from).collect(),
+                    ..Default::default()
+                }],
+                markers: vec![
+                    Marker {
+                        x: 1e6 + 0.02,
+                        y: 1.0,
+                        label: "m1".into(),
+                        field: "gain".into(),
+                        ..Default::default()
+                    },
+                    Marker {
+                        x: 1e6 + 0.02 * 399.0,
+                        y: 399.0,
+                        label: "m399".into(),
+                        field: "gain".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            // Panel 10: descending sub-f32 sweep x[i] = 1e6 + 0.00001*(400 - i)
+            // where all 120 grid points round to 1e6; marker between 21 and 22.
+            Panel {
+                x: MessageField::some(axis("x", "1")),
+                y: MessageField::some(axis("y", "1")),
+                curves: vec![Curve {
+                    name: "fine_desc".into(),
+                    x: (0..401)
+                        .map(|i| 1e6 + 0.00001 * f64::from(400 - i))
+                        .collect(),
+                    y: (0..401).map(f64::from).collect(),
+                    ..Default::default()
+                }],
+                markers: vec![Marker {
+                    x: 1e6 + 0.00001 * 378.5,
+                    y: 21.5,
+                    label: "mid".into(),
+                    field: "gain".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // Panel 11: log-x sweep with early positive samples underflowing to
+            // 0 in float32 (including 7.08e-46 at sample 17).
+            Panel {
+                x: MessageField::some(Axis {
+                    label: "x".into(),
+                    unit: "1".into(),
+                    log: true,
+                    ..Default::default()
+                }),
+                y: MessageField::some(axis("y", "1")),
+                curves: vec![Curve {
+                    name: "log_underflow".into(),
+                    x: (0..201)
+                        .map(|i| 10f64.powf(-46.0 + 0.05 * f64::from(i)))
+                        .collect(),
+                    y: (0..201).map(f64::from).collect(),
+                    ..Default::default()
+                }],
+                markers: vec![
+                    Marker {
+                        x: 10f64.powf(-46.0 + 0.05 * 15.5),
+                        y: 15.5,
+                        label: "underflow".into(),
+                        field: "gain".into(),
+                        ..Default::default()
+                    },
+                    Marker {
+                        x: 10f64.powf(-46.0 + 0.05 * 17.0),
+                        y: 17.0,
+                        label: "at17".into(),
+                        field: "gain".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        ],
+        caption: "Real Rust-encoded curve decoding cases.".into(),
+        fields: vec![FieldPlace {
+            field: "outputs.low".into(),
+            panel: 0,
+            axis: EnumValue::from(Side::X),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let check = Check {
+        reports: vec![summarize(
+            Netlist::SCHEMATIC,
+            rows,
+            &["compliance_outa", "compliance_outb"],
+        )],
+        extracted: Responses {
+            responses: vec![Response {
+                id: "range/0/gain/0".into(),
+                outcome: Some(probe_outcome(
+                    pool,
+                    &[],
+                    &[("outa", mk_a_x, 3.0), ("outb", mk_b_x, 3.0)],
+                    &[],
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+        pool: None,
+        figures: vec![
+            Responses {
+                responses: vec![Response {
+                    id: "range/0/gain/0".into(),
+                    outcome: Some(Outcome::Figure(Box::new(fig))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        ],
+        block_under_test: None,
+    };
+    let built = build_view(descriptors, pool, SPEC, Some(check), None);
+    render(&built, &Options::default(), true, "results")
+}
+
 fn main() -> ExitCode {
     let flag = |name: &str| {
         std::env::args()
@@ -1502,6 +2205,8 @@ fn main() -> ExitCode {
         Some(two_collections),
         Some(partial_missing_member),
         Some(multi_missing_member),
+        Some(stride_pins),
+        Some(data_extras),
     ) = (
         flag("--descriptors="),
         flag("--keyed-and-sliced="),
@@ -1510,12 +2215,14 @@ fn main() -> ExitCode {
         flag("--two-collections="),
         flag("--partial-missing-member="),
         flag("--multi-missing-member="),
+        flag("--stride-pins="),
+        flag("--data-extras="),
     )
     else {
         eprintln!(
             "tab_curve_fixtures: --descriptors, --keyed-and-sliced, --background-first, \
-             --missing-member, --two-collections, --partial-missing-member and \
-             --multi-missing-member are required"
+             --missing-member, --two-collections, --partial-missing-member, \
+             --multi-missing-member, --stride-pins and --data-extras are required"
         );
         return ExitCode::FAILURE;
     };
@@ -1553,6 +2260,14 @@ fn main() -> ExitCode {
         (
             PathBuf::from(multi_missing_member),
             fixture_multi_missing_member(&descriptors, &pool),
+        ),
+        (
+            PathBuf::from(stride_pins),
+            fixture_stride_pins(&descriptors, &pool),
+        ),
+        (
+            PathBuf::from(data_extras),
+            fixture_data_extras(&descriptors, &pool),
         ),
     ];
     for (path, html) in outputs {

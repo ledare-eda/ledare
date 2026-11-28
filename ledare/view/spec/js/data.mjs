@@ -233,25 +233,102 @@ function figureAxis(stage, index) {
   return figureAxes.get(key);
 }
 
-// A figure's curve `[name, abscissa, values..., collection?, key?]` or
-// discrete points `[name, abscissa, "p", values..., collection?, key?]` as
+// Decodes packed little-endian (uint16 slot, float64 x, float64 y) extra
+// points (18 bytes each) from base64 and merges them into `(x, y)` by grid
+// position without comparing abscissae:
+// - even `slot = 2 * k` (`0 <= k < x.length`) replaces grid point `k`;
+// - odd `slot = 2 * k + 1` (`0 <= k < x.length - 1`) inserts strictly between
+//   grid points `k` and `k + 1`, keeping the encoder's (sweep) order when
+//   several extras share one gap.
+// Works identically for ascending and descending sweeps and never mutates `x`
+// or `y`. On a grid finer than float32 (equal float32 abscissae for distinct
+// samples, or a positive log-axis value rounding to 0), non-pinned grid points
+// keep their float32 values as on main (the shared grid's own limit, older
+// than this change) while pinned samples stay exact and no sample is lost or
+// reordered. Malformed records (non-finite coordinates, out-of-range slots, or
+// a trailing partial record) are skipped.
+function mergeExtras(x, y, encoded) {
+  if (!encoded) return [x, y];
+  const bytes = bytesOf(encoded);
+  const view = new DataView(bytes.buffer);
+  const n = x.length;
+  const replace = new Map();
+  const after = new Map();
+  let count = 0;
+  for (let off = 0; off + 18 <= bytes.length; off += 18) {
+    const slot = view.getUint16(off, true);
+    const ex = view.getFloat64(off + 2, true);
+    const ey = view.getFloat64(off + 10, true);
+    if (!Number.isFinite(ex) || !Number.isFinite(ey)) continue;
+    const k = slot >> 1;
+    if ((slot & 1) === 0) {
+      if (k >= n) continue;
+      if (!replace.has(k)) {
+        replace.set(k, [ex, ey]);
+        count++;
+      }
+    } else {
+      if (k + 1 >= n) continue;
+      let list = after.get(k);
+      if (!list) {
+        list = [];
+        after.set(k, list);
+      }
+      list.push([ex, ey]);
+      count++;
+    }
+  }
+  if (!count) return [x, y];
+  const mx = [];
+  const my = [];
+  for (let k = 0; k < n; k++) {
+    const rep = replace.get(k);
+    if (rep) {
+      mx.push(rep[0]);
+      my.push(rep[1]);
+    } else {
+      mx.push(x[k]);
+      my.push(y[k]);
+    }
+    const ins = after.get(k);
+    if (ins) {
+      for (const [ex, ey] of ins) {
+        mx.push(ex);
+        my.push(ey);
+      }
+    }
+  }
+  return [mx, my];
+}
+
+// A figure's curve `[name, abscissa, values..., collection?, key?, [extras]?]`
+// or discrete points `[name, abscissa, "p", values..., collection?, key?]` as
 // `{name, kind, x, y}` (with `collection` and `key` where the curve belongs
-// to a collection member).
+// to a collection member, and any extra marker-pinned points placed by grid
+// position).
 export function figureCurve(stage, curve) {
-  const x = figureAxis(stage, curve[1]);
+  const baseX = figureAxis(stage, curve[1]);
   const points = curve[2] === "p";
   const start = points ? 3 : 2;
   const encoding = curve[start];
   const end = start + (encoding === "q" ? 4 : 2);
-  const y = valuesOf(
+  const baseY = valuesOf(
     [null, null, null].concat(curve.slice(start, end)),
-    x.length,
+    baseX.length,
   );
   const keyed =
     curve.length > end + 1 &&
     typeof curve[end] === "string" &&
     curve[end] !== "" &&
     typeof curve[end + 1] === "string";
+  const after = keyed ? end + 2 : end;
+  const extras =
+    curve.length > after &&
+    Array.isArray(curve[after]) &&
+    typeof curve[after][0] === "string"
+      ? curve[after][0]
+      : null;
+  const [x, y] = extras ? mergeExtras(baseX, baseY, extras) : [baseX, baseY];
   return keyed
     ? {
         name: curve[0],

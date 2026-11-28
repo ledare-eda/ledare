@@ -1,15 +1,18 @@
 //! The figures that measurement types show of their calls (figure.proto,
 //! measurement_type.py's `show`), as the page's data holds them: each
 //! continuous curve thinned to at most `MOST_POINTS` points (`thinned`: an
-//! even sweep's shared stride where it has no gaps and stays within 1 % of
-//! `y`'s finite span of every dropped point on the axis's scale, else `along`
-//! along the curve's length with pinned marker samples, preserved gaps,
-//! extremes and corners), while discrete point series (`CurveKind::POINTS`)
-//! are never thinned and keep every point; each abscissa float32 once a
-//! table and its values uint16 between their least and greatest, as the
-//! saved curves' are; markers and reference lines as they are, which the
-//! page writes in its own number format, and the axes' units for the
-//! reader (`display`).
+//! even sweep's shared stride where it has no gaps on the panel's drawn scales
+//! and stays within 1 % of `y`'s drawable span of every dropped point on those
+//! scales, carrying the two samples either side of each marker — or the sample
+//! at it — beside the curve as full-precision `(uint16 slot, float64 x,
+//! float64 y)` extras placed by grid position while the rest of the curve
+//! stays quantized, else `along` along the curve's length with pinned marker
+//! samples, preserved gaps, extremes and corners), while discrete point series
+//! (`CurveKind::POINTS`) are never thinned and keep every point; each abscissa
+//! float32 once a table and its values uint16 between their least and
+//! greatest, as the saved curves' are; markers and reference lines as they
+//! are, which the page writes in its own number format, and the axes' units
+//! for the reader (`display`).
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
@@ -25,9 +28,9 @@ pub const MOST_POINTS: usize = 120;
 const INTERPOLATION_SHARE: f64 = 0.01;
 use crate::display;
 use crate::proto;
-use crate::results_html::base64;
+use crate::results_html::{base64, path_crosses_collection};
 
-pub use figure_rust_proto::ledare::measurements::{Axis, CurveKind, Figure, Side};
+pub use figure_rust_proto::ledare::measurements::{Axis, Curve, CurveKind, Figure, Marker, Side};
 
 fn js(text: &str) -> String {
     crate::html::json_string(text)
@@ -254,13 +257,18 @@ fn try_insert_finite(
     Some(added)
 }
 
-/// Curve sample indices pinned by the panel's `markers`: for each marker
-/// abscissa that lies within the curve's x range, the samples either side
-/// of it (or the sample at it, or the ends of a constant-x plateau at it),
-/// in deterministic marker and curve order without duplicates.
-fn marker_pins(x: &[f64], y: &[f64], log_x: bool, markers: &[f64]) -> Vec<usize> {
+/// Curve sample indices pinned by the panel's `markers` on the panel's drawn
+/// scales (`log_x`, `log_y`): for each marker abscissa that lies within the
+/// curve's drawable x range, the drawable samples either side of it (or the
+/// sample at it, or the ends of a constant-x plateau at it), in deterministic
+/// marker and curve order without duplicates. Any sample that its axis cannot
+/// draw (non-finite, or non-positive on a logarithmic axis) is a gap and is
+/// neither pinned nor bracketed across.
+fn marker_pins(x: &[f64], y: &[f64], log_x: bool, log_y: bool, markers: &[f64]) -> Vec<usize> {
     let n = x.len().min(y.len());
-    let ok = |i: usize| x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite();
+    let ok = |i: usize| {
+        x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite() && (!log_y || y[i] > 0.0)
+    };
     let mut pins = Vec::new();
     let mut seen = BTreeSet::new();
     let mut push = |idx: usize| {
@@ -293,6 +301,27 @@ fn marker_pins(x: &[f64], y: &[f64], log_x: bool, markers: &[f64]) -> Vec<usize>
         }
     }
     pins
+}
+
+/// The finite marker abscissae of `panel_markers` that apply to `curve`: a
+/// curve naming both `collection` and `key` takes markers that name no member
+/// (`key.is_none()`) and markers whose field path crosses its `collection`
+/// (`path_crosses_collection`) with the same `key`; an unkeyed curve takes
+/// every finite marker of the panel.
+fn curve_marker_xs(panel_markers: &[Marker], curve: &Curve) -> Vec<f64> {
+    let keyed = match (curve.collection.as_str(), curve.key.as_deref()) {
+        (col, Some(k)) if !col.is_empty() => Some((col, k)),
+        _ => None,
+    };
+    panel_markers
+        .iter()
+        .filter(|m| m.x.is_finite())
+        .filter(|m| match (keyed, m.key.as_deref()) {
+            (Some((col, ck)), Some(mk)) => path_crosses_collection(&m.field, col) && mk == ck,
+            _ => true,
+        })
+        .map(|m| m.x)
+        .collect()
 }
 
 /// Which points of a curve of `n` points a page keeps: all of them up to
@@ -490,70 +519,123 @@ pub fn along(x: &[f64], y: &[f64], most: usize, pins: &[usize]) -> Vec<usize> {
     chosen.into_iter().collect()
 }
 
-/// Which points of a curve of abscissae `x` a page keeps, on a linear or
-/// logarithmic x axis (`log_x`) with the panel's marker abscissae
+/// The sample indices that thinning a continuous curve keeps: `kept` is the
+/// main grid (a shared even stride when the sweep qualifies, or `along`'s
+/// own points otherwise), and `extras` holds every marker-pinned sample index
+/// (`marker_pins`, including any that `kept` already contains) on the shared
+/// stride so both bracketing samples of each marker are drawn at full
+/// precision while the rest of the curve stays quantized. Both vectors are
+/// strictly increasing; `extras` is empty whenever the curve did not take the
+/// stride.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Thinned {
+    pub kept: Vec<usize>,
+    pub extras: Vec<usize>,
+}
+
+/// Which points of a curve of abscissae `x` a page keeps, on the panel's
+/// linear or logarithmic scales (`log_x`, `log_y`) with the marker abscissae
 /// `markers`:
 ///
-/// An evenly spaced sweep with no non-finite gaps keeps its shared even
-/// stride across conditions whenever every dropped point stands within
-/// `INTERPOLATION_SHARE` (1 %) of the curve's finite y span of the
-/// straight line between its two kept neighbours, measured vertically on
-/// the axis's scale (interpolating in `log10(x)` when `log_x` is set, as
-/// the plot draws). Because the stride polyline is then within 1 % of the
-/// full curve's polyline everywhere (a convex combination of the errors at
-/// the ends of any original segment), pins are not needed on this path;
-/// the stride's indices stay independent of `markers` so smooth curves
-/// keep the abscissae that they share across conditions.
+/// Any sample that its axis cannot draw (non-finite, or non-positive on a
+/// logarithmic axis, x or y) is a gap for thinning, the stride test, and
+/// pins. An evenly spaced sweep with no gaps on the panel's scales keeps its
+/// shared even stride across conditions whenever every dropped point stands
+/// within `INTERPOLATION_SHARE` (1 %) of the curve's drawable y span of the
+/// straight line between its two kept neighbours, measured vertically on the
+/// panel's scales (in `log10(x)` when `log_x` is set and `log10(y)` when
+/// `log_y` is set, as the plot draws). `kept` stays independent of `markers`
+/// so smooth curves keep the abscissae that they share across conditions.
+/// Every marker-pinned sample (`marker_pins`) — including any that `kept`
+/// already contains — is returned in `extras` so the page writes the two
+/// samples either side of each marker (or the sample at it) with their grid
+/// slot at full double precision and the script places them by position on
+/// merge without comparing abscissae; the rest of the curve stays quantized
+/// as before (non-pinned points on a sweep finer than float32 keep their
+/// float32 grid abscissae, the grid's own limit). Because the stride requires
+/// all samples to be drawable, no extra can sit beside a gap.
 ///
-/// Any curve that is not evenly spaced on its x scale, has non-finite
-/// gaps, or exceeds that interpolation error falls back to `along` (in
-/// `log10(x)` when `log_x` is set), pinning the curve's samples either
-/// side of each marker's x (or the sample at it) and keeping its gaps as
-/// `along` does within the budget.
-pub fn thinned(x: &[f64], y: &[f64], most: usize, log_x: bool, markers: &[f64]) -> Vec<usize> {
+/// Any curve that is not evenly spaced on its x scale, has gaps on either
+/// axis's scale, or exceeds that interpolation error falls back to `along`
+/// (on the panel's drawn scales), pinning the curve's samples either side of
+/// each marker's x (or the sample at it) and keeping its gaps as `along` does
+/// within the budget, with empty `extras`.
+pub fn thinned(
+    x: &[f64],
+    y: &[f64],
+    most: usize,
+    log_x: bool,
+    log_y: bool,
+    markers: &[f64],
+) -> Thinned {
     let n = x.len().min(y.len());
     if n <= most {
-        return (0..n).collect();
+        return Thinned {
+            kept: (0..n).collect(),
+            extras: Vec::new(),
+        };
     }
     if most <= 1 {
-        return (0..most).collect();
+        return Thinned {
+            kept: (0..most).collect(),
+            extras: Vec::new(),
+        };
     }
-    let scaled_buf: Vec<f64>;
-    let xs: &[f64] = if log_x {
-        scaled_buf = x[..n]
+    let scale = |values: &[f64], log: bool| -> Vec<f64> {
+        values
             .iter()
             .map(|&v| {
-                if v.is_finite() && v > 0.0 {
-                    v.log10()
+                if v.is_finite() && (!log || v > 0.0) {
+                    if log { v.log10() } else { v }
                 } else {
                     f64::NAN
                 }
             })
-            .collect();
-        &scaled_buf
+            .collect()
+    };
+    let x_buf: Vec<f64>;
+    let xs: &[f64] = if log_x {
+        x_buf = scale(&x[..n], true);
+        &x_buf
     } else {
         &x[..n]
     };
-    let all_finite = xs
+    let y_buf: Vec<f64>;
+    let ys: &[f64] = if log_y {
+        y_buf = scale(&y[..n], true);
+        &y_buf
+    } else {
+        &y[..n]
+    };
+    let all_drawable = xs
         .iter()
-        .zip(&y[..n])
+        .zip(ys)
         .all(|(xv, yv)| xv.is_finite() && yv.is_finite());
     let even = |values: &[f64]| {
         let steps: Vec<f64> = values.windows(2).map(|w| w[1] - w[0]).collect();
         let mean = steps.iter().sum::<f64>() / steps.len() as f64;
         mean.is_finite() && mean != 0.0 && steps.iter().all(|s| ((s - mean) / mean).abs() < 1e-3)
     };
-    if all_finite && even(xs) {
+    let pins = marker_pins(&x[..n], &y[..n], log_x, log_y, markers);
+    if all_drawable && even(xs) {
         let mut found: Vec<usize> = (0..most)
             .map(|i| ((i * (n - 1)) as f64 / (most - 1) as f64).round() as usize)
             .collect();
         found.dedup();
-        if !exceeds_interpolation_error(xs, &y[..n], &found) {
-            return found;
+        if !exceeds_interpolation_error(xs, ys, &found) {
+            let mut extras = pins;
+            extras.sort_unstable();
+            extras.dedup();
+            return Thinned {
+                kept: found,
+                extras,
+            };
         }
     }
-    let pins = marker_pins(&x[..n], &y[..n], log_x, markers);
-    along(xs, &y[..n], most, &pins)
+    Thinned {
+        kept: along(xs, ys, most, &pins),
+        extras: Vec::new(),
+    }
 }
 
 /// `values` as uint16 between their least and greatest finite values, 0 to
@@ -589,23 +671,55 @@ fn quantized(values: &[f64]) -> String {
     format!("\"q\",{},{},{}", num(low), num(high), js(&base64(&bytes)))
 }
 
+/// Packs a shared-stride curve's marker-pinned samples into little-endian
+/// 18-byte records `(uint16 slot, float64 x, float64 y)`:
+/// - even `slot = 2 * k` (`0 <= k < kept.len()`) names grid point `k` to
+///   replace when `sample == kept[k]`;
+/// - odd `slot = 2 * k + 1` (`0 <= k < kept.len() - 1`) inserts strictly
+///   between grid points `k` and `k + 1` when `kept[k] < sample < kept[k + 1]`.
+///
+/// Because `extra_indices` is strictly increasing, multiple extras in the same
+/// gap keep exact sweep order (ascending or descending alike) without float
+/// comparison.
+fn pack_extras(kept: &[usize], extra_indices: &[usize], x: &[f64], y: &[f64]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(extra_indices.len() * 18);
+    for &i in extra_indices {
+        let slot: u16 = match kept.binary_search(&i) {
+            Ok(k) => u16::try_from(k * 2).expect("grid slot fits u16"),
+            Err(next) => {
+                debug_assert!(next > 0 && next < kept.len());
+                u16::try_from((next - 1) * 2 + 1).expect("grid slot fits u16")
+            }
+        };
+        bytes.extend_from_slice(&slot.to_le_bytes());
+        bytes.extend_from_slice(&x[i].to_le_bytes());
+        bytes.extend_from_slice(&y[i].to_le_bytes());
+    }
+    bytes
+}
+
 /// A check's figures: `"fg":{"ax":[...],"h":[...],"calls":{"<test>/<index>/
 /// <measure>":{...}},"dp":{"p":[...],"c":{...}}}`, each call's figure's
 /// panels, each panel's curves `[name, abscissa, values...]` (or
 /// `[name, abscissa, "p", values...]` for discrete points, kept unthinned,
 /// with trailing collection and member key strings only when both
-/// `Curve.collection` and `Curve.key` are set),
-/// markers `[x, y, label, field]` and references `[side, value, label]`; and
-/// its frame, `h`, an index into the frames that the calls share: whether its
-/// panels share their x axis, its caption, where its result's fields lie,
-/// `[field, panel, side]`, and each panel's axes, `[x, y]` each
-/// `[label, unit, log]`; or its error. A marker of a field that is no position
-/// on its panel's axes has its value and unit after its field; a marker of a
-/// collection member adds its key (possibly empty) as the seventh element
-/// (`[x, y, label, field, value_or_null, unit, key]`). Where the budget
-/// dropped some figures, `"dp"` shares their placed axes (`"p"`, each a list
-/// of `[panel, side, [label, unit, log]]`) across dropped calls (`"c"`, by
-/// `<test>/<measure>` to `[[place_set_index, [condition, ...]], ...]`).
+/// `Curve.collection` and `Curve.key` are set, and a final single-element
+/// array `[base64]` of packed little-endian `(uint16 slot, float64 x,
+/// float64 y)` extra points, 18 bytes each, where even `slot = 2 * k` replaces
+/// grid point `k` and odd `slot = 2 * k + 1` inserts between grid points `k`
+/// and `k + 1` in sweep order, only when a shared-stride curve has
+/// marker-pinned samples), markers `[x, y, label, field]` and references
+/// `[side, value, label]`; and its frame, `h`, an index into the frames that
+/// the calls share: whether its panels share their x axis, its caption, where
+/// its result's fields lie, `[field, panel, side]`, and each panel's axes,
+/// `[x, y]` each `[label, unit, log]`; or its error. A marker of a field
+/// that is no position on its panel's axes has its value and unit after its
+/// field; a marker of a collection member adds its key (possibly empty) as
+/// the seventh element (`[x, y, label, field, value_or_null, unit, key]`).
+/// Where the budget dropped some figures, `"dp"` shares their placed axes
+/// (`"p"`, each a list of `[panel, side, [label, unit, log]]`) across
+/// dropped calls (`"c"`, by `<test>/<measure>` to
+/// `[[place_set_index, [condition, ...]], ...]`).
 pub fn json(figures: &[proto::CallFigure], dropped: &[proto::CallFigurePlaces], out: &mut String) {
     if figures.is_empty() && dropped.is_empty() {
         return;
@@ -640,25 +754,46 @@ pub fn json(figures: &[proto::CallFigure], dropped: &[proto::CallFigurePlaces], 
                 }
             });
             let log_x = x_axis.is_some_and(|a| a.log);
-            let marker_xs: Vec<f64> = panel
-                .markers
-                .iter()
-                .map(|m| m.x)
-                .filter(|v| v.is_finite())
-                .collect();
+            let log_y = panel.y.as_option().is_some_and(|a| a.log);
             let mut curves = Vec::new();
             for curve in &panel.curves {
                 let n = curve.x.len().min(curve.y.len());
                 let discrete = curve.kind.as_known() == Some(CurveKind::POINTS);
-                let (xs, ys): (Vec<f64>, Vec<f64>) = if discrete {
-                    (curve.x[..n].to_vec(), curve.y[..n].to_vec())
+                let (xs, ys, extra_bytes): (Vec<f64>, Vec<f64>, Vec<u8>) = if discrete {
+                    (curve.x[..n].to_vec(), curve.y[..n].to_vec(), Vec::new())
                 } else {
-                    let points =
-                        thinned(&curve.x[..n], &curve.y[..n], MOST_POINTS, log_x, &marker_xs);
-                    (
-                        points.iter().map(|&i| curve.x[i]).collect(),
-                        points.iter().map(|&i| curve.y[i]).collect(),
-                    )
+                    let marker_xs = curve_marker_xs(&panel.markers, curve);
+                    let points = thinned(
+                        &curve.x[..n],
+                        &curve.y[..n],
+                        MOST_POINTS,
+                        log_x,
+                        log_y,
+                        &marker_xs,
+                    );
+                    let xs: Vec<f64> = points.kept.iter().map(|&i| curve.x[i]).collect();
+                    let ys: Vec<f64> = points
+                        .kept
+                        .iter()
+                        .map(|&i| {
+                            let (xv, yv) = (curve.x[i], curve.y[i]);
+                            if xv.is_finite()
+                                && (!log_x || xv > 0.0)
+                                && yv.is_finite()
+                                && (!log_y || yv > 0.0)
+                            {
+                                yv
+                            } else {
+                                f64::NAN
+                            }
+                        })
+                        .collect();
+                    let extra_bytes = if points.extras.is_empty() {
+                        Vec::new()
+                    } else {
+                        pack_extras(&points.kept, &points.extras, &curve.x, &curve.y)
+                    };
+                    (xs, ys, extra_bytes)
                 };
                 let bytes: Vec<u8> = xs.iter().flat_map(|v| (*v as f32).to_le_bytes()).collect();
                 let text = base64(&bytes);
@@ -675,8 +810,13 @@ pub fn json(figures: &[proto::CallFigure], dropped: &[proto::CallFigurePlaces], 
                     (col, Some(k)) if !col.is_empty() => format!(",{},{}", js(col), js(k)),
                     _ => String::new(),
                 };
+                let extra_json = if extra_bytes.is_empty() {
+                    String::new()
+                } else {
+                    format!(",[{}]", js(&base64(&extra_bytes)))
+                };
                 curves.push(format!(
-                    "[{},{},{}{}{member}]",
+                    "[{},{},{}{}{member}{extra_json}]",
                     js(&curve.name),
                     at,
                     kind,
