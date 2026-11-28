@@ -10,6 +10,8 @@ edition = "2023";
 
 package tools.proto.binary_proto_test;
 
+import "tools/proto/binary_proto_test.proto";
+
 message Editions {
   enum Open {
     OPEN_UNSPECIFIED = 0;
@@ -49,7 +51,11 @@ message Editions {
   extensions 100 to 199;
 }
 
-// An extension, which the compiler refuses.
+// Extensions, which the compiler refuses by default and checks under
+// `--allow_extensions`.
 extend Editions {
   float extended_float = 100;
+  repeated float extended_floats = 101;
+  string extended_string = 102;
+  Proto3 extended_proto3 = 103;
 }

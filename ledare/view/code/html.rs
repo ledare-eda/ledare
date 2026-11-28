@@ -17,8 +17,12 @@ use maud::{PreEscaped, html};
 
 use crate::highlight::Format;
 
+/// Shared Arborium syntax-token palette and `<a-*>` rules, usable by any view
+/// that embeds Arborium-highlighted code inside a Shadow DOM.
+pub const SYNTAX_CSS: &str = include_str!("syntax.css");
+
 /// Code-view-specific Shadow DOM stylesheet layered on top of
-/// [`view_common::html::CHROME_CSS`].
+/// [`view_common::html::CHROME_CSS`] and [`SYNTAX_CSS`].
 pub const CSS: &str = include_str!("code_view.css");
 
 /// Minimum supported fixed height in CSS pixels when [`Options::height`] is
@@ -167,12 +171,13 @@ pub(crate) fn fragment(
             }
         }
     };
+    let extra_css = format!("{SYNTAX_CSS}\n{CSS}");
     view_common::html::static_shadow_fragment(
         id,
         "code-view",
         Some(format.data_language()),
         options.height,
-        CSS,
+        &extra_css,
         shadow_body,
     )
 }

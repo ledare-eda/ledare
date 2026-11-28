@@ -44,3 +44,5 @@ formats {
   suffixes: ".js"
   suffixes: ".mjs"
 }
+
+formats { label: "Textproto" grammar: "textproto" suffixes: ".txtpb" }

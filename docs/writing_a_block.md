@@ -225,6 +225,36 @@ max_area { value: 30.5e-12 unit: "m^2" }
   such as Ledare's fixtures', which need no requirement files (see
   [Spec](#spec)).
 
+### Looking at parameters and requirements
+
+Every block (with a schematic file or a spec) and every variant declares a
+manual target `<name>_<pdk>_parameters_view` on each of its processes:
+
+```sh
+bazel build //blocks/strongarm:strongarm_four_tracks_sky130A_parameters_view
+# writes bazel-bin/blocks/strongarm/strongarm_four_tracks_sky130A_parameters_view.html
+bazel build --output_groups=fragment //blocks/strongarm:strongarm_four_tracks_sky130A_parameters_view
+# writes bazel-bin/blocks/strongarm/strongarm_four_tracks_sky130A_parameters_view_fragment.html
+```
+
+It renders a standalone interactive HTML page (or composable fragment) of the
+target's effective parameters and requirements on that PDK, with structured
+treatments for Ledare's built-in types (`ledare.MosfetSize`, `ledare.Lifetime`,
+`ledare.EdgePin`, `ledare.SingleCuts`, `ledare.NoMatchedEnclosures`,
+`ledare.Ratio`, `ledare.MatchGroup.Level`, `ledare.Length`, `ledare.Quantity`),
+recursive child block cards, per-field provenance (`file`, `BUILD`, `variant`,
+`default`, child target), inline fold drawers with `.proto` docstrings and
+derived values, a **Diff** tab for variants, and a **.txtpb** tab with the
+canonical merged textproto sources. From the PDK descriptor it adds nominal
+supply voltages to `Lifetime`; from the block's elaborated circuit protobuf
+(`<name>_<pdk>_schematic_circuit.binpb`, and for schematic-file parents its
+existing `children_circuits` hierarchy) it adds authoritative cell edges on
+`EdgePin` and validates device references; and when a block or child has a drawn
+`.schi` schematic it adds MOSFET polarity and part names (cross-probing with
+other views under the same `data-probe-group`) and dummy-switch parts on
+`Ratio`. It runs no layout or simulation action and works on schematic-file
+blocks without a layout or spec as well.
+
 ## Schematic
 
 A block's schematic is drawn, or, where its parts follow from its parameters, a
@@ -1233,19 +1263,22 @@ bazel build --output_groups=fragment //blocks/ota:ota_sky130A_view
 # writes bazel-bin/blocks/ota/ota_sky130A_view_fragment.html
 ```
 
-Every block view target (`<block>_<pdk>_schematic_view`, `<block>_<pdk>_view`,
-`<block>_<pdk>_gds_view`, `<block>_<pdk>_bench_view`,
-`<block>_<pdk>_prelayout_spec_view`, and `<block>_<pdk>_spec_view`) exposes its
-view alone in its `fragment` output group (`--output_groups=fragment`). To show
-several views together on one page with top-level tabs (and Alpine supplied
-once), compose their fragments with `//ledare/view/tabs:tab_view`:
+Every block view target (`<block>_<pdk>_parameters_view`,
+`<block>_<pdk>_schematic_view`, `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`,
+`<block>_<pdk>_bench_view`, `<block>_<pdk>_prelayout_spec_view`, and
+`<block>_<pdk>_spec_view`) exposes its view alone in its `fragment` output group
+(`--output_groups=fragment`). To show several views together on one page with
+top-level tabs (and Alpine supplied once), compose their fragments with
+`//ledare/view/tabs:tab_view`:
 
 ```sh
 bazel build --output_groups=fragment \
+  //blocks/miller_ota:miller_ota_sky130A_parameters_view \
   //blocks/miller_ota:miller_ota_sky130A_schematic_view \
   //blocks/miller_ota:miller_ota_sky130A_view \
   //blocks/miller_ota:miller_ota_sky130A_spec_view
 bazel run //ledare/view/tabs:tab_view -- \
+  --tab=Parameters=bazel-bin/blocks/miller_ota/miller_ota_sky130A_parameters_view_fragment.html \
   --tab=Schematic=bazel-bin/blocks/miller_ota/miller_ota_sky130A_schematic_view_fragment.html \
   --tab=Layout=bazel-bin/blocks/miller_ota/miller_ota_sky130A_view_fragment.html \
   --tab=Spec=bazel-bin/blocks/miller_ota/miller_ota_sky130A_spec_view_fragment.html \
@@ -1858,11 +1891,16 @@ the requirements, checking them against the message, so that a misspelled or
 ill-typed field fails the build, naming the block, the process and the field's
 path; every target of the block uses them. A dict reaches that step as
 `json.encode` on its command line, an action's argument, not a file format, so
-the rule against JSON files stands. For programs outside Python,
-`:<name>_<pdk>_parameters_binary` writes the merged message in binary
-(`<name>_<pdk>_parameters.binpb`), and `:<name>_<pdk>_schematic_circuit` the
-circuit that the schematic builds from it, without drawing the layout
-(`<name>_<pdk>_schematic_circuit.binpb`); no check reads either.
+the rule against JSON files stands. For programs outside Python and binary-proto
+readers, `ledare_block` and `ledare_variant` also declare
+`:<name>_<pdk>_parameters_binary` (`<name>_<pdk>_parameters.binpb`),
+`:<name>_<pdk>_requirements_binary` (`<name>_<pdk>_requirements.binpb`, compiled
+via `tools/proto/binary_proto.bzl`), `:<name>_<pdk>_parameters_file_binary` and
+`:<name>_<pdk>_requirements_file_binary` (the raw `parameters_files` /
+`requirements_files` `.txtpb` inputs compiled via `binary_proto` with
+`allow_partial = True`), and `:<name>_<pdk>_schematic_circuit` (the circuit that
+the schematic builds from the parameters without drawing the layout,
+`<name>_<pdk>_schematic_circuit.binpb`); no check reads them.
 
 The same block at other sizes, or for a use with other requirements, is a
 variant of it, declared with `ledare_variant` (see [Variants](#variants)); a

@@ -1,0 +1,154 @@
+/* Arborium syntax-token stylesheet shared by `code_view` and any Ledare view
+ * that embeds Arborium-highlighted code (`parameters_view`).
+ *
+ * Every syntax category inherits T3 Code's `:root` theme variables
+ * (`--code-foreground`, `--muted-foreground`, `--chart-1`..`--chart-6`, and
+ * `--*-foreground` semantic accents) with `light-dark()` fallbacks and
+ * optional `--cv-*` override hooks.
+ */
+
+:host {
+  --cv-fg: var(--code-foreground, var(--foreground, CanvasText));
+  --cv-muted: var(
+    --muted-foreground,
+    color-mix(in srgb, var(--cv-fg) 56%, var(--background, Canvas))
+  );
+  --cv-kw: var(--cv-keyword, var(--chart-4, light-dark(#7c3aed, #c084fc)));
+  --cv-fn: var(
+    --cv-function,
+    var(--info-foreground, var(--chart-1, light-dark(#1d4ed8, #60a5fa)))
+  );
+  --cv-str: var(
+    --cv-string,
+    var(--success-foreground, var(--chart-6, light-dark(#047857, #34d399)))
+  );
+  --cv-cmt: var(--cv-comment, var(--cv-muted));
+  --cv-num: var(
+    --cv-number,
+    var(--warning-foreground, var(--chart-3, light-dark(#b45309, #ffb900)))
+  );
+  --cv-const: var(
+    --cv-constant,
+    var(--chart-5, var(--destructive-foreground, light-dark(#be123c, #fb7185)))
+  );
+  --cv-type: var(
+    --cv-type-color,
+    color-mix(
+      in srgb,
+      var(--chart-2, light-dark(#0f766e, #2dd4bf)) 88%,
+      var(--cv-fg)
+    )
+  );
+  --cv-prop: var(
+    --cv-property,
+    color-mix(
+      in srgb,
+      var(--chart-2, light-dark(#0f766e, #2dd4bf)) 76%,
+      var(--cv-fg)
+    )
+  );
+  --cv-op: var(
+    --cv-operator,
+    color-mix(
+      in srgb,
+      var(--chart-4, light-dark(#7c3aed, #c084fc)) 65%,
+      var(--cv-fg)
+    )
+  );
+  --cv-punct: var(
+    --cv-punctuation,
+    color-mix(in srgb, var(--cv-fg) 64%, var(--cv-muted))
+  );
+  --cv-add: var(--success-foreground, light-dark(#047857, #34d399));
+  --cv-del: var(--destructive-foreground, light-dark(#c10007, #ff6467));
+}
+
+/* Arborium custom-element syntax tags, every slot mapped to the inherited palette */
+
+a-k,
+a-m {
+  color: var(--cv-kw);
+}
+
+a-f {
+  color: var(--cv-fn);
+}
+
+a-s,
+a-tl {
+  color: var(--cv-str);
+}
+
+a-c {
+  color: var(--cv-cmt);
+  font-style: italic;
+}
+
+a-n {
+  color: var(--cv-num);
+}
+
+a-co,
+a-tg {
+  color: var(--cv-const);
+}
+
+a-t,
+a-cr,
+a-ns,
+a-l {
+  color: var(--cv-type);
+}
+
+a-pr,
+a-at {
+  color: var(--cv-prop);
+}
+
+a-o {
+  color: var(--cv-op);
+}
+
+a-p {
+  color: var(--cv-punct);
+}
+
+a-v,
+a-eb {
+  color: inherit;
+}
+
+a-tt {
+  color: var(--cv-fn);
+  font-weight: 700;
+}
+
+a-st {
+  font-weight: 700;
+}
+
+a-em {
+  font-style: italic;
+}
+
+a-tu {
+  color: var(--cv-fn);
+  text-decoration: underline;
+}
+
+a-tx {
+  text-decoration: line-through;
+}
+
+a-da {
+  color: var(--cv-add);
+}
+
+a-dd {
+  color: var(--cv-del);
+}
+
+a-er {
+  color: var(--cv-del);
+  text-decoration: underline wavy;
+}

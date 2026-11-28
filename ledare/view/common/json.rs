@@ -37,6 +37,9 @@ pub fn finite_rect(rect: [f64; 4]) -> [f64; 4] {
 /// Compact `serde_json` formatter that:
 /// - escapes `<` as `\u003c` (and Unicode line/paragraph separators U+2028 /
 ///   U+2029) so no string or raw fragment can close an inline `<script>` tag;
+/// - escapes backticks as `\u0060` and `url(` openings (ASCII case-insensitive)
+///   as `url\u0028` so host asset scanners (such as T3 Code's local-image
+///   inliner) never misread serialized text as a local image path;
 /// - normalizes `-0.0` to `0` and writes exact integer `f64` values without a
 ///   trailing `.0` so large geometry arrays stay compact.
 ///
@@ -54,6 +57,8 @@ fn write_script_safe_bytes<W: ?Sized + io::Write>(
     for (index, character) in fragment.char_indices() {
         let escaped = match character {
             '<' => "\\u003c",
+            '`' => "\\u0060",
+            '(' if index >= 3 && bytes[index - 3..index].eq_ignore_ascii_case(b"url") => "\\u0028",
             '\u{2028}' => "\\u2028",
             '\u{2029}' => "\\u2029",
             _ => continue,
@@ -95,9 +100,10 @@ impl Formatter for ScriptJsonFormatter {
     where
         W: ?Sized + io::Write,
     {
-        // `<`, U+2028, and U+2029 can only legally appear inside JSON string
-        // literals, so escaping them in raw JSON preserves validity while
-        // guaranteeing no embedded raw payload can terminate `<script>`.
+        // `<`, backticks, `url(` openings, U+2028, and U+2029 can only legally
+        // appear inside JSON string literals, so escaping them in raw JSON
+        // preserves validity while guaranteeing no embedded raw payload can
+        // terminate `<script>` or trigger host asset scanners.
         write_script_safe_bytes(writer, fragment)
     }
 }
@@ -182,5 +188,29 @@ mod tests {
             "[0,0,0,0]"
         );
         assert_eq!(to_script_json(&finite_pair([f64::NAN, 1.5])), "[0,1.5]");
+    }
+
+    #[test]
+    fn escapes_asset_scanner_sequences_and_round_trips() {
+        let raw = RawValue::from_string(
+            r#"{"nested":"`/assets/a.svg` and URL(/assets/b.svg)"}"#.to_owned(),
+        )
+        .unwrap();
+        let text = "See `/assets/doc.svg`, url(/assets/one.svg), URL(/assets/two.svg), curl(ok)";
+        let out = to_script_json(&serde_json::json!({
+            "text": text,
+            "raw": raw,
+        }));
+        assert!(!out.contains('`'), "{out}");
+        assert!(!out.to_ascii_lowercase().contains("url("), "{out}");
+        assert!(out.contains(r"\u0060/assets/doc.svg\u0060"), "{out}");
+        assert!(out.contains(r"url\u0028/assets/one.svg)"), "{out}");
+        assert!(out.contains(r"URL\u0028/assets/two.svg)"), "{out}");
+        let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(parsed["text"], text);
+        assert_eq!(
+            parsed["raw"]["nested"],
+            "`/assets/a.svg` and URL(/assets/b.svg)"
+        );
     }
 }

@@ -137,6 +137,21 @@ the drawing to point at, select in and zoom, beside its intents and their
 reasons. See
 [schematic_format.md, The interactive view](docs/schematic_format.md#the-interactive-view).
 
+## Looking at a block's parameters
+
+Show a block's or variant's effective parameters and requirements as an
+interactive page, to the user or to yourself:
+`bazel build //blocks/<block>:<block>_<pdk>_parameters_view` (tagged `manual`)
+writes `bazel-bin/blocks/<block>/<block>_<pdk>_parameters_view.html`, one page
+per PDK showing `ledare.MosfetSize`, `ledare.Lifetime`, `ledare.EdgePin`,
+`ledare.SingleCuts`, `ledare.NoMatchedEnclosures`, `ledare.Ratio`,
+`ledare.MatchGroup.Level`, `ledare.Quantity`, recursive child blocks, per-field
+provenance, inline fold drawers with `.proto` docstrings, variant diffs, and
+canonical merged `.txtpb` sources (plus its composable fragment in the
+`fragment` output group). It runs no simulation or layout action and works on
+every block with a schematic file or spec and every variant. See
+[Looking at parameters and requirements](docs/writing_a_block.md#looking-at-parameters-and-requirements).
+
 ## Looking at a block's sign-off
 
 Show a block's or variant's sign-off table as an interactive page, to the user

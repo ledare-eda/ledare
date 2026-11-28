@@ -42,7 +42,10 @@ rust_library(
         "html_tests.rs",
         "lib.rs",
     ],
-    compile_data = ["code_view.css"],
+    compile_data = [
+        "code_view.css",
+        "syntax.css",
+    ],
     crate_name = "code_view",
     deps = [
         ":formats_rust_proto",

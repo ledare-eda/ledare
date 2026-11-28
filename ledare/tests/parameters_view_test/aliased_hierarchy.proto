@@ -1,0 +1,26 @@
+edition = "2023";
+
+package ledare.tests.parameters_view_test;
+
+import "ledare/parameters.proto";
+
+// Drawn child fixture parameters used behind an alias without `_schematic_views`.
+message AliasedLeafParameters {
+  // Input NMOS size.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Edge pins along the cell boundary.
+  repeated ledare.EdgePin pins = 2;
+
+  extensions 100 to 199;
+}
+
+extend AliasedLeafParameters {
+  // Extension tag verified through partial `.txtpb` overlay compilation.
+  int32 layout_variant_tag = 100;
+}
+
+// Scripted parent fixture placing `aliased_leaf` through an alias.
+message AliasedParentParameters {
+  // Aliased child stage.
+  AliasedLeafParameters leaf = 1;
+}

@@ -1,7 +1,7 @@
 //! Numbers and units as the page writes them: prefixes, digits, a unit's
 //! words.
 
-use crate::display::{figure, number, text, unit};
+use crate::display::{figure, length_nm, number, text, unit};
 
 #[test]
 fn a_units_prefix_powers_and_degrees_are_the_readers() {
@@ -49,4 +49,17 @@ fn a_phrase_of_figures_is_the_readers_and_prose_is_left() {
         "the 95% bound of 6.618 mV from 50 samples"
     );
     assert_eq!(text("2 units"), "2 units");
+}
+
+#[test]
+fn lengths_in_nm_format_with_true_minus_and_compact_units() {
+    assert_eq!(length_nm(0, false), "0 µm");
+    assert_eq!(length_nm(0, true), "0 nm");
+    assert_eq!(length_nm(-650, true), "−650 nm");
+    assert_eq!(length_nm(-650, false), "−0.65 µm");
+    assert_eq!(length_nm(2000, false), "2 µm");
+    assert_eq!(length_nm(2000, true), "2 µm");
+    assert_eq!(length_nm(300, false), "0.3 µm");
+    assert_eq!(length_nm(1250, true), "1.25 µm");
+    assert_eq!(length_nm(i64::MIN, true), "−9223372036854775.808 µm");
 }

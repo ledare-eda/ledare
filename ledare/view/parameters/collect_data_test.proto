@@ -1,0 +1,111 @@
+// Test schema for `collect_data_test`: exercises Ledare's built-in parameter
+// and requirement types, `.proto` docstrings, ranges, defaults, variant API,
+// maps, editions oneofs, and child block embedding.
+
+edition = "2023";
+
+package ledare.view.parameters.test;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+// Child stage sizing parameters.
+message ChildParams {
+  // Pull-down width of the child stage.
+  ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Pull-up width of the child stage.
+  ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+// Nested item carrying a message-scoped extension.
+message NestedItem {
+  // Regular nested scalar.
+  int32 label_id = 1;
+  extensions 100 to 199;
+}
+
+// Declares an extension nested inside another message.
+message Declaration {
+  extend NestedItem {
+    // Nested extension field inside `cfg.item`.
+    int32 extra = 100 [(ledare.variant) = true];
+  }
+}
+
+// Nested config exercising recursive flattening and Diff traversal.
+message NestedConfig {
+  // Nested item holding an extension.
+  NestedItem item = 1;
+  // Message-valued map nested inside `cfg`.
+  map<string, ChildParams> stages = 2;
+}
+
+// Top-level fixture block parameters.
+message SampleParams {
+  // Differential input pair MOSFET sizing.
+  ledare.MosfetSize input_pair = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Minimum number of parallel slices.
+  int32 slices = 2 [default = 2, (ledare.at_least) = 1, (ledare.variant) = true];
+  // Optional coupling ratio.
+  ledare.Ratio coupling = 3;
+  // Optional matching level.
+  ledare.MatchGroup.Level match_level = 4;
+  // Edge pins along cell boundary.
+  repeated ledare.EdgePin pins = 5;
+  // Single-cut via waivers.
+  repeated ledare.SingleCuts single_cuts = 6;
+  // Matched enclosure waivers.
+  repeated ledare.NoMatchedEnclosures no_matched_enclosures = 7;
+  // Embedded child stage.
+  ChildParams stage = 8;
+  // Optional spare flag left unset in tests.
+  bool spare_flag = 9;
+  // Scalar-valued protobuf map.
+  map<string, int32> weights = 10;
+  // Message-valued protobuf map.
+  map<string, ChildParams> named_stages = 11;
+  // Editions oneof exercising explicit presence diffs when a zero-valued arm
+  // or nested message arm is cleared.
+  oneof mode {
+    int32 choice_a = 12;
+    int32 choice_b = 13;
+    NestedItem choice_cfg = 24;
+  }
+  // Raw bytes payload exercising textproto byte escaping.
+  bytes blob = 14;
+  // Map with bytes values.
+  map<string, bytes> byte_map = 15;
+  // Unconstrained floating-point scalar (may hold inf, -inf, or nan).
+  double gain = 16;
+  // Secondary floating-point scalar used to check NaN equality.
+  double nan_probe = 17;
+  // High-precision floating-point scalar testing round-trip diff precision.
+  double fine_ratio = 18;
+  // Nested config with nested extension and nested message-valued map.
+  NestedConfig cfg = 19;
+  // Optional length exercising invalid length handling (inf/nan/overflow/non-whole).
+  ledare.Length probe_length = 20;
+  // Secondary length exercising huge double overflow (`um: 1e308`).
+  ledare.Length huge_length = 21;
+  // Optional nested config added only in a variant (absent in base).
+  NestedConfig added_cfg = 22;
+  // Optional empty nested config exercising presence-only addition.
+  NestedConfig empty_cfg = 23;
+
+  extensions 100 to 199;
+}
+
+extend SampleParams {
+  // Custom extension count for testing extension diff and origin tracking.
+  int32 review_count = 100;
+}
+
+// Top-level fixture block requirements.
+message SampleReqs {
+  // Worst-case operating temperature range and lifetime.
+  ledare.Lifetime lifetime = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Maximum clock-to-output delay.
+  ledare.Quantity delay_max = 2 [(ledare.dimension) = "s"];
+}

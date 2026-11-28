@@ -3577,6 +3577,13 @@ py_test(
 )
 
 filegroup(
+    name = "miller_ota_parameters_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/miller_ota:miller_ota_sky130A_parameters_view"],
+    output_group = "fragment",
+)
+
+filegroup(
     name = "miller_ota_schematic_view_fragment",
     testonly = True,
     srcs = ["//blocks/miller_ota:miller_ota_sky130A_schematic_view"],
@@ -3590,7 +3597,7 @@ filegroup(
     output_group = "fragment",
 )
 
-# Composing real block view fragments (schematic, layout, spec) with
+# Composing real block view fragments (parameters, schematic, layout, spec) with
 # //ledare/view/tabs:tab_view (tab_view_blocks_test.py).
 py_test(
     name = "tab_view_blocks_test",
@@ -3598,17 +3605,59 @@ py_test(
     srcs = ["tab_view_blocks_test.py"],
     args = [
         "tab_view=$(rlocationpath //ledare/view/tabs:tab_view)",
+        "parameters=$(rlocationpath :miller_ota_parameters_view_fragment)",
         "schematic=$(rlocationpath :miller_ota_schematic_view_fragment)",
         "layout=$(rlocationpath :miller_ota_view_fragment)",
         "spec=$(rlocationpath :miller_ota_spec_view_fragment)",
     ],
     data = [
+        ":miller_ota_parameters_view_fragment",
         ":miller_ota_schematic_view_fragment",
         ":miller_ota_spec_view_fragment",
         ":miller_ota_view_fragment",
         "//ledare/view/tabs:tab_view",
     ],
     deps = ["@rules_python//python/runfiles"],
+)
+
+# Parameters & requirements views (`<name>_<pdk>_parameters_view`) on diverse
+# real blocks and variants across both PDKs, with zero layout or simulation
+# actions (parameters_view_blocks_test.rs).
+rust_test(
+    name = "parameters_view_blocks_test",
+    size = "small",
+    srcs = ["parameters_view_blocks_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":miller_ota_parameters_view_fragment",
+        "//blocks/buck_stage:buck_stage_sky130A_parameters_view",
+        "//blocks/buffer:buffer_sky130A_parameters_view",
+        "//blocks/cdac:cdac_sky130A_parameters_view",
+        "//blocks/current_dac:current_dac_sky130A_parameters_view",
+        "//blocks/dac_comparator:dac_comparator_sky130A_parameters_view",
+        "//blocks/double_tail:double_tail_sky130A_parameters_view",
+        "//blocks/ota:ota_sky130A_parameters_view",
+        "//blocks/strongarm:strongarm_four_tracks_sky130A_parameters_view",
+        "//blocks/strongarm:strongarm_gf180mcuD_parameters_view",
+    ],
+    env = {
+        "BUCK_STAGE_SKY130": "$(rlocationpath //blocks/buck_stage:buck_stage_sky130A_parameters_view)",
+        "BUFFER_SKY130": "$(rlocationpath //blocks/buffer:buffer_sky130A_parameters_view)",
+        "CDAC_SKY130": "$(rlocationpath //blocks/cdac:cdac_sky130A_parameters_view)",
+        "CURRENT_DAC_SKY130": "$(rlocationpath //blocks/current_dac:current_dac_sky130A_parameters_view)",
+        "DAC_COMPARATOR_SKY130": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_parameters_view)",
+        "DOUBLE_TAIL_SKY130": "$(rlocationpath //blocks/double_tail:double_tail_sky130A_parameters_view)",
+        "MILLER_OTA_FRAGMENT": "$(rlocationpath :miller_ota_parameters_view_fragment)",
+        "OTA_SKY130": "$(rlocationpath //blocks/ota:ota_sky130A_parameters_view)",
+        "STRONGARM_FOUR_TRACKS_SKY130": "$(rlocationpath //blocks/strongarm:strongarm_four_tracks_sky130A_parameters_view)",
+        "STRONGARM_GF180": "$(rlocationpath //blocks/strongarm:strongarm_gf180mcuD_parameters_view)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+        "@view_crates//:serde_json",
+    ],
 )
 
 # Sign-off views of `inverter` on both PDKs (`sky130A` and `gf180mcuD`), whose

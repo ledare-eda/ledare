@@ -1936,12 +1936,15 @@ the message's descriptor sets and its full proto name.** The rule
 transitive descriptor sets it passes, and the name, as the file's
 `# proto-message` header gives it. A rule that derives the message or its
 descriptors runs the same action through `binary_proto_action`: ledare.bzl
-compiles a block's merged requirements, for its bench and spec views, by the
-descriptor set of its spec of data, which holds its requirements' message, and
-each shard of a spec check's report, for the sign-off table and the spec views,
-by `//ledare/spec:spec_report_proto`. The program builds a `DescriptorPool` of
-the sets, refusing a file that two of them define differently, parses the file
-with `TextFormat::Parser` into a `DynamicMessage`, and writes it serialized
+compiles a block's or variant's merged requirements
+(`name_<pdk>_requirements_binary`), raw `parameters_files` and
+`requirements_files` inputs (`name_<pdk>_parameters_file_binary`,
+`name_<pdk>_requirements_file_binary`, with `allow_partial = True` and
+`allow_extensions = True`), its parameters view's manifest, and each shard of a
+spec check's report, for the sign-off table and the spec views, by
+`//ledare/spec:spec_report_proto`. The program builds a `DescriptorPool` of the
+sets, refusing a file that two of them define differently, parses the file with
+`TextFormat::Parser` into a `DynamicMessage`, and writes it serialized
 deterministically, by a file that it renames, so that a failed run leaves no
 output; of every textproto that the build compiled when it replaced Python's
 compiler (`text_format.Parse`, `SerializeToString(deterministic=True)`), it
@@ -1963,22 +1966,29 @@ without its pair (written as bytes that aren't UTF-8); a number beyond a
 double's range, or a float field's value beyond a float's (written as infinity,
 as the specification says; `inf` is written `inf`); a singular field given twice
 where the parser keeps the last, a field without presence first given its
-default; an extension, and an `Any` in its expanded form
-(`[type.googleapis.com/Name] { ... }`), which no compiled message has and the
-checks after the parse don't reach inside (an `Any` by its fields, `type_url`
-and `value`, is bytes, and taken); and a name that its message reserves, which
-the specification and the parser skip with its value. A missing required field
-fails as `<source>: Message missing required fields: <paths>`; the parser gives
-no place. A number below a double's range, and an integer past 2^53 for a
-double, round, as a float given more digits than it holds does. The other silent
-cases that the parser could have are loud errors in it: control characters and
-NUL outside a string, an unterminated or multi-line string, a byte-order mark,
-an unknown field, extension or enum name, a closed enum's unknown number, field
-numbers, a field with presence or a oneof given twice, text after the last
-field; no "allow unknown" or partial switch is on. (A singular field given
-twice, and a float's overflow, are found by parsing the text a second time by
-descriptors in which every field is repeated and every float a double; a
-refusal's place is the offending token's own, a list's value's too.)
+default; an extension (refused by default; opt-in `--allow_extensions` /
+`allow_extensions = True` accepts extensions while keeping all strict checks
+reaching inside them, preserving `message_set_wire_format` descriptors and
+MessageSet `[pkg.Type]` lookup in the shadow pool), and an `Any` in its expanded
+form (`[type.googleapis.com/Name] { ... }`), which no compiled message has and
+the checks after the parse don't reach inside (an `Any` by its fields,
+`type_url` and `value`, is bytes, and taken); and a name that its message
+reserves, which the specification and the parser skip with its value. A missing
+required field fails as `<source>: Message missing required fields: <paths>`;
+the parser gives no place. A number below a double's range, and an integer past
+2^53 for a double, round, as a float given more digits than it holds does. The
+other silent cases that the parser could have are loud errors in it: control
+characters and NUL outside a string, an unterminated or multi-line string, a
+byte-order mark, an unknown field, extension or enum name, a closed enum's
+unknown number, field numbers, a field with presence or a oneof given twice,
+text after the last field; no "allow unknown" switch is on, and partial messages
+are refused by default (opt-in `--allow_partial` / `allow_partial = True`
+accepts missing required fields for partial overlay textprotos such as a
+variant's or parent block's raw input file, while keeping every other refusal).
+(A singular field given twice, and a float's overflow, are found by parsing the
+text a second time by descriptors in which every field is repeated and every
+float a double; a refusal's place is the offending token's own, a list's value's
+too.)
 
 Where it parts from Python's parser, which the specification (protobuf.dev,
 "Text Format Language Specification") or C++ decides, as tools/proto's test

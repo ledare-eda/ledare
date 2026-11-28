@@ -73,6 +73,15 @@ source_files(
     suffix = ".md",
 )
 
+# Test-only external repository with generated `.proto` sources for verifying
+# `_parameters_view`'s canonical cross-repository proto import handling.
+ext_proto_fixture = use_repo_rule("//ledare/tests/parameters_view_test:ext_proto_fixture.bzl", "ext_proto_fixture")
+
+ext_proto_fixture(
+    name = "parameters_view_ext_proto_fixture",
+    dev_dependency = True,
+)
+
 # For analysis tests of build rules.
 bazel_dep(name = "bazel_skylib", version = "1.9.0", dev_dependency = True)
 
@@ -544,6 +553,7 @@ arborium_crate.spec(
         "lang-python",
         "lang-rust",
         "lang-starlark",
+        "lang-textproto",
     ],
     package = "arborium",
     version = "2.18.2",
@@ -590,6 +600,11 @@ arborium_crate.annotation(
         # drops whole-statement `(load_statement)` and highlights pass/break/continue.
         "//third_party/rust/arborium:starlark_highlights.patch",
     ],
+)
+arborium_crate.annotation(
+    crate = "arborium-textproto",
+    patch_args = ["-p1"],
+    patches = ["//third_party/rust/arborium:build_rs_manifest_dir.patch"],
 )
 arborium_crate.from_specs(
     name = "arborium_crates",

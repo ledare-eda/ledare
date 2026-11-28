@@ -24,6 +24,7 @@ dependencies = [
  "arborium-python",
  "arborium-rust",
  "arborium-starlark",
+ "arborium-textproto",
  "arborium-theme",
  "arborium-tree-sitter",
  "dlmalloc",
@@ -115,6 +116,17 @@ checksum = "ddd9d120dd5df8b918cd96676a88f1233a66f10687d415b69f70b3396acddddf"
 dependencies = [
  "cc",
  "dlmalloc",
+]
+
+[[package]]
+name = "arborium-textproto"
+version = "2.18.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f7b98a535209bd3cf24d9ac54162390269ae52dcbd05ef8beef954aa30bf40d"
+dependencies = [
+ "arborium-sysroot",
+ "cc",
+ "tree-sitter-language",
 ]
 
 [[package]]

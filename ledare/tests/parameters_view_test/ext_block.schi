@@ -1,0 +1,19 @@
+schematic(
+    ports = [
+        inp("a", edge = "left", at = (2, 6)),
+        out("y", edge = "top", at = (8, 2)),
+        ground("vss"),
+    ],
+    parts = {
+        "MN": nmos("core", w = p().wn, l = p().l, at = (8, 6)),
+    },
+    wires = [
+        wire("a", [port("a"), "MN.g"]),
+        wire("y", ["MN.d", port("y")]),
+    ],
+    labels = [
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
+    doc = "Minimal fixture for external-repo generated proto imports in parameters_view.",
+)

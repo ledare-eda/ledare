@@ -79,6 +79,11 @@ fn formats_txtpb_covers_ledare_python_rust_and_starlark() {
             "JavaScript",
             Some("javascript"),
         ),
+        (
+            "blocks/strongarm/parameters/sky130A.txtpb",
+            "Textproto",
+            Some("textproto"),
+        ),
         ("README.md", "Plain", None),
         ("notes.txt", "Plain", None),
         ("Makefile", "Plain", None),
@@ -354,6 +359,35 @@ export function mount(host, opts = { count: 1 }) {
     let direct_jsdoc = highlight_lines("/** @param {number} count */\n", Some("jsdoc")).unwrap();
     assert_eq!(direct_jsdoc.len(), 1);
     assert!(direct_jsdoc[0].contains("<a-t>number</a-t>"));
+}
+
+#[test]
+fn highlights_textproto_files() {
+    let source = r#"# proto-file: demo/demo.proto
+# proto-message: demo.DemoParameters
+
+input {
+  w { um: 2.5 }
+  fingers: 4
+}
+output_crossing: FOUR_TRACKS
+note: "hello <world>"
+"#;
+    let lines = highlight_lines(source, Some("textproto")).unwrap();
+    assert_eq!(lines.len(), 9);
+    assert!(lines[0].contains("<a-c># proto-file: demo/demo.proto</a-c>"));
+    assert!(lines[3].contains("<a-at>input</a-at>"));
+    assert!(lines[4].contains("<a-at>w</a-at>"));
+    assert!(lines[4].contains("<a-at>um</a-at>"));
+    assert!(lines[4].contains("<a-n>2.5</a-n>"));
+    assert!(lines[7].contains("<a-at>output_crossing</a-at>"));
+    assert!(lines[7].contains("<a-n>FOUR_TRACKS</a-n>"));
+    assert!(lines[8].contains("<a-s>&quot;hello &lt;world&gt;&quot;</a-s>"));
+    for (idx, line) in lines.iter().enumerate() {
+        let opens = line.matches("<a-").count();
+        let closes = line.matches("</a-").count();
+        assert_eq!(opens, closes, "unbalanced tags on line {}: {line}", idx + 1);
+    }
 }
 
 #[test]

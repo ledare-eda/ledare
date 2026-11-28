@@ -1,0 +1,324 @@
+// Data contract for Ledare's interactive Parameters & Requirements view
+// (`<name>_<pdk>_parameters_view`, ledare/view/parameters).
+//
+// Assembled per block/variant and PDK from proto descriptors (with source code
+// comments), canonical merged parameter and requirement textprotos, raw layer
+// inputs (files, inline BUILD values, variant base, children), and rendered by
+// the Rust `parameters_view` binary with optional PDK and schematic enrichment.
+
+syntax = "proto3";
+
+package ledare.view.parameters;
+
+// All data needed to render one block or variant's Parameters & Requirements
+// view on one PDK.
+message ParametersViewData {
+  // Canonical target label, e.g. "//blocks/strongarm:strongarm_four_tracks".
+  string block = 1;
+  // Short target name, e.g. "strongarm_four_tracks".
+  string name = 2;
+  // Process name, e.g. "sky130A".
+  string pdk = 3;
+
+  // Optional nominal supply voltage in volts for annotating `ledare.Lifetime`
+  // supply scales (filled directly in fixtures or from `--pdk-descriptor`).
+  optional double nominal_supply_v = 4;
+  // Device class name from which `nominal_supply_v` was taken, e.g. "core".
+  string nominal_supply_class = 5;
+
+  // Base target label if this target is a `ledare_variant`, else empty.
+  string variant_of = 6;
+  // Short name of the base target, e.g. "strongarm".
+  string variant_of_name = 7;
+
+  // The block's parameters message (always present).
+  MessageView parameters = 8;
+  // The block's requirements message (present when the block has a spec).
+  MessageView requirements = 9;
+
+  // Canonical merged textproto sources shown in the `.txtpb` tab.
+  RawTextproto parameters_raw = 10;
+  RawTextproto requirements_raw = 11;
+}
+
+// One canonical merged `.txtpb` source shown in the `.txtpb` tab.
+message RawTextproto {
+  // Display title, e.g. "strongarm_four_tracks_sky130A_parameters.txtpb".
+  string title = 1;
+  // Short subtitle, e.g. "canonical merged textproto".
+  string subtitle = 2;
+  // Canonical merged textproto contents.
+  string content = 3;
+}
+
+// One protobuf message's fields in proto declaration order.
+message MessageView {
+  // Full proto type name, e.g. "blocks.strongarm.StrongArmParameters".
+  string full_name = 1;
+  // Short proto message name, e.g. "StrongArmParameters".
+  string short_name = 2;
+  // Proto file path, e.g. "blocks/strongarm/strongarm.proto".
+  string proto_file = 3;
+  // Message-level docstring from `.proto`, cleaned of comment prefixes.
+  string doc = 4;
+  // Fields in proto declaration order.
+  repeated FieldView fields = 5;
+}
+
+// Where a field's effective value came from in Ledare's merge chain.
+enum OriginKind {
+  ORIGIN_UNSPECIFIED = 0;
+  // Value comes from proto `[default = ...]`.
+  ORIGIN_DEFAULT = 1;
+  // Value came from the block's `parameters_files` or `requirements_files`.
+  ORIGIN_FILE = 2;
+  // Value came from inline `BUILD.bazel` `parameters` or `requirements`.
+  ORIGIN_BUILD = 3;
+  // Value was overridden by a `ledare_variant`'s parameter/requirement file.
+  ORIGIN_VARIANT_FILE = 4;
+  // Value was overridden inline in a `ledare_variant`'s `BUILD.bazel`.
+  ORIGIN_VARIANT_BUILD = 5;
+  // Child block parameters filled in by the build from `children`.
+  ORIGIN_CHILD = 6;
+  // Optional field not set in any layer and with no active default.
+  ORIGIN_UNSET = 7;
+}
+
+// Provenance badge and full location for one field.
+message FieldOrigin {
+  OriginKind kind = 1;
+  // Short pill text: "file", "BUILD", "variant", "default", or child label.
+  string badge = 2;
+  // Full location text shown inside the inline detail drawer.
+  string location = 3;
+}
+
+// Difference between a variant's effective value and its base target's value.
+message FieldDiff {
+  // Compact human-readable summary of the base value.
+  string old_summary = 1;
+  // Compact human-readable summary of the current value.
+  string new_summary = 2;
+  // Canonical single-field textproto of the base value (empty if unset).
+  string old_raw = 3;
+  // Optional structured quantities for typographic engineering display in Rust.
+  QuantityValue old_quantity = 4;
+  QuantityValue new_quantity = 5;
+}
+
+// Polarity of MOSFET device(s) referencing a sizing field in the schematic.
+enum Polarity {
+  POLARITY_UNKNOWN = 0;
+  POLARITY_NMOS = 1;
+  POLARITY_PMOS = 2;
+}
+
+// One declared field of a parameters or requirements message.
+message FieldView {
+  string name = 1;
+  uint32 number = 2;
+  // Human-readable proto type label, e.g. "ledare.MosfetSize",
+  // "OutputCrossing (enum)", "repeated ledare.EdgePin".
+  string type_name = 3;
+  bool required = 4;
+  bool repeated = 5;
+  // `[(ledare.variant) = true]` public variant API flag.
+  bool variant_api = 6;
+  // `[(ledare.dimension) = "..."]` for `ledare.Quantity`.
+  string dimension = 7;
+  // `[(ledare.at_least) = ...]` and `[(ledare.at_most) = ...]`.
+  optional double at_least = 8;
+  optional double at_most = 9;
+  // Declared proto `[default = ...]` literal text, if any.
+  string default_text = 10;
+  // `.proto` field docstring, cleaned of comment prefixes.
+  string doc = 11;
+
+  // Whether the field is explicitly set in the effective message.
+  bool is_set = 12;
+  // Whether the field has an active value (set, or scalar/enum with default).
+  bool is_active = 13;
+
+  FieldOrigin origin = 14;
+  // Populated when viewing a variant (or variant child) and value differs from base.
+  FieldDiff diff = 15;
+  // Canonical single-field textproto snippet for the inline detail drawer.
+  string raw_text = 16;
+
+  // Typed effective value (unset for empty/unset optional fields).
+  oneof value {
+    MosfetSizeValue mosfet_size = 20;
+    QuantityValue quantity = 21;
+    LengthValue length = 22;
+    RatioValue ratio = 23;
+    LifetimeValue lifetime = 24;
+    MatchLevelValue match_level = 25;
+    EdgePinsValue edge_pins = 26;
+    SingleCutsListValue single_cuts = 27;
+    NoMatchedEnclosuresListValue no_matched_enclosures = 28;
+    ScalarValue scalar = 29;
+    ChildBlockValue child_block = 30;
+    NestedMessageValue nested_message = 31;
+    RepeatedScalarValue repeated_scalar = 32;
+    RepeatedNestedValue repeated_nested = 33;
+    MapValue map_value = 34;
+  }
+}
+
+// Effective `ledare.MosfetSize`, with optional schematic polarity & part names.
+message MosfetSizeValue {
+  int64 w_nm = 1;
+  bool w_given_in_nm = 2;
+  int64 l_nm = 3;
+  bool l_given_in_nm = 4;
+  int32 fingers = 5;
+  bool fingers_default = 6;
+  int32 multiplier = 7;
+  bool multiplier_default = 8;
+  // Optional enrichment from schematic (`nmos`/`pmos` calls referencing this field).
+  Polarity polarity = 9;
+  repeated string parts = 10;
+  // Non-empty when `w` or `l` failed whole-nm / int64 validation (holds literal + reason).
+  string w_invalid_display = 11;
+  string l_invalid_display = 12;
+}
+
+// Effective `ledare.Quantity` (value + unit string as stored in protobuf).
+message QuantityValue {
+  double value = 1;
+  string unit = 2;
+}
+
+// Effective `ledare.Length` in whole nanometers, plus optional schematic hints.
+message LengthValue {
+  int64 nm = 1;
+  bool given_in_nm = 2;
+  // Optional enrichment when a Length directly sizes a MOSFET (e.g. inverter wn/wp).
+  Polarity polarity = 3;
+  repeated string parts = 4;
+  // Non-empty when the Length failed whole-nm / int64 validation (holds literal + reason).
+  string invalid_display = 5;
+}
+
+// Effective `ledare.Ratio`, plus optional dummy-switch part names from schematic.
+message RatioValue {
+  int64 numerator = 1;
+  int64 denominator = 2;
+  repeated string parts = 3;
+}
+
+// Effective `ledare.Lifetime`.
+message LifetimeValue {
+  QuantityValue temperature = 1;
+  repeated double supply_scales = 2;
+}
+
+// Effective `ledare.MatchGroup.Level`.
+message MatchLevelValue {
+  string level = 1;
+}
+
+// One `ledare.EdgePin` entry with optional schematic edge enrichment.
+message EdgePinEntry {
+  string port = 1;
+  int64 at_nm = 2;
+  bool given_in_nm = 3;
+  // Optional port edge from schematic ("bottom", "top", "left", "right").
+  string edge = 4;
+  // Non-empty when `at` failed whole-nm / int64 validation (holds literal + reason).
+  string at_invalid_display = 5;
+}
+
+// Effective `repeated ledare.EdgePin`.
+message EdgePinsValue {
+  repeated EdgePinEntry pins = 1;
+}
+
+// One `ledare.SingleCuts` waiver entry.
+message SingleCutsEntry {
+  repeated string nets = 1;
+  string why = 2;
+  repeated string at = 3;
+}
+
+// Effective `repeated ledare.SingleCuts`.
+message SingleCutsListValue {
+  repeated SingleCutsEntry entries = 1;
+}
+
+// One `ledare.NoMatchedEnclosures` waiver entry.
+message NoMatchedEnclosuresEntry {
+  repeated string devices = 1;
+  string why = 2;
+}
+
+// Effective `repeated ledare.NoMatchedEnclosures`.
+message NoMatchedEnclosuresListValue {
+  repeated NoMatchedEnclosuresEntry entries = 1;
+}
+
+// Scalar or enum value.
+message ScalarValue {
+  enum Kind {
+    SCALAR_UNSPECIFIED = 0;
+    SCALAR_INT = 1;
+    SCALAR_DOUBLE = 2;
+    SCALAR_BOOL = 3;
+    SCALAR_STRING = 4;
+    SCALAR_ENUM = 5;
+    SCALAR_BYTES = 6;
+  }
+  Kind kind = 1;
+  string display = 2;
+}
+
+// Repeated scalar/enum values.
+message RepeatedScalarValue {
+  repeated ScalarValue items = 1;
+}
+
+// Child block parameters field populated from `children`.
+message ChildBlockValue {
+  // Display child target label, e.g. "//blocks/buffer:inverter_x3" (or
+  // repository-qualified when colliding across repositories).
+  string target = 1;
+  // Short child target name, e.g. "inverter_x3".
+  string name = 2;
+  // If the child is itself a `ledare_variant`, its base target label.
+  string variant_of = 3;
+  // Short name of the child's base target.
+  string variant_of_name = 4;
+  // Number of parameter fields on this child that differ from `variant_of`.
+  int32 changed_count = 5;
+  // The child's full parameters message (with its own origins & variant diffs).
+  MessageView message = 6;
+  // Unqualified target label used to derive the cross-probing group (matching
+  // `schematic_view`'s `data-probe-group` even when `target` is qualified for
+  // display). Empty falls back to `target`.
+  string probe_block = 7;
+}
+
+// Non-child nested message (e.g. `DoubleTailParameters.DummySwitches`).
+message NestedMessageValue {
+  MessageView message = 1;
+}
+
+// Repeated generic nested message.
+message RepeatedNestedValue {
+  repeated MessageView items = 1;
+}
+
+// One key-value entry of a protobuf `map<K, V>` field, sorted by key.
+message MapEntry {
+  string key = 1;
+  // Formatted value for scalar/enum map values, or compact summary for message
+  // map values.
+  string value_display = 2;
+  // Populated when the map's value type is a protobuf message.
+  MessageView message = 3;
+}
+
+// Effective protobuf `map<K, V>` field with entries sorted deterministically.
+message MapValue {
+  repeated MapEntry entries = 1;
+}
