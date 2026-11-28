@@ -1137,6 +1137,65 @@ rust_binary(
     ],
 )
 
+# routing/lowering/notch_check_test.py's test, built in Rust
+# (notch_check_tests.rs, of rows_cases' notch specimen): the specimen
+# finished on each PDK, its GDS checked by the DRC package's program, and by
+# LVS's program against the netlist that the reference netlist's program
+# writes of the circuit as drawn, each run as the layouts' actions run it,
+# and held to the Python's reports and netlist whole. Medium, as the
+# Python's targets on each PDK were: it runs KLayout's decks, Magic and
+# netgen twice each, whose memory is past a small test's reservation, about
+# 4 s in all.
+rust_test(
+    name = "notch_check_test",
+    size = "medium",
+    srcs = ["notch_check_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "notch_check_tests.rs",
+    data = _DATA + _PROGRAM_DATA + [
+        "//drc:check",
+        "//ledare/signoff/lvs:lvs_program",
+        "//ledare/sim:reference_netlist",
+        "//tools/magic",
+        "//tools/netgen",
+    ],
+    env = _ENV | _PROGRAM_ENV | {
+        "DRC_CHECK": "$(rlocationpath //drc:check)",
+        "LVS_PROGRAM": "$(rlocationpath //ledare/signoff/lvs:lvs_program)",
+        "MAGIC": "$(rlocationpath //tools/magic)",
+        "NETGEN": "$(rlocationpath //tools/netgen)",
+        "REFERENCE_NETLIST": "$(rlocationpath //ledare/sim:reference_netlist)",
+    },
+    deps = [
+        ":drc_cases",
+        ":rows_cases",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its parity gate: its request on each PDK held byte for byte to the one
+# that its Python test made at a base, as
+# //framework_tests:notch_check_requests_record recorded it, run at a head
+# that holds it of the base's two modules extracted to files, as its source
+# says (routing/lowering/cases/gate.rs says how). Manual: it reads a
+# recording that no build makes. Step 17 deletes it with the recorder.
+rust_binary(
+    name = "notch_check_parity",
+    testonly = True,
+    srcs = ["notch_check_parity.rs"],
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    tags = ["manual"],
+    deps = [
+        ":rows_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
+
 # Final 12 strap-pin, width, lone-terminal and subcell-reserved tests ported
 # from `lowered_test.py` (MR E5).
 rust_test(

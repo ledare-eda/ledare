@@ -467,62 +467,6 @@ py_test(
     ],
 )
 
-# Two-cut vias either side of an axis over a via between them, whose
-# notches the lowering fills: DRC and LVS of the specimen on each PDK. The
-# fill and finish's check of it are held in Rust
-# (draw/lowering_cases/notch_tests.rs).
-py_library(
-    name = "notch_case",
-    testonly = True,
-    srcs = ["notch_case.py"],
-    deps = [
-        ":lowering",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing:segment_cases",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/schematic",
-    ],
-)
-
-[
-    py_test(
-        name = "notch_check_test_" + pdk,
-        size = "medium",
-        srcs = ["notch_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath //tools/netgen)",
-        ],
-        data = [
-            "//tools/magic",
-            "//tools/netgen",
-        ],
-        main = "notch_check_test.py",
-        deps = [
-            ":notch_case",
-            "//ledare/layout:cells",
-            "//ledare/layout:gds",
-            "//ledare/signoff/drc:drc_check",
-            "//ledare/signoff/lvs:lvs_check",
-            "//ledare/pdk:" + pdk + "_verification",
-            "//ledare/sim:spice_writer",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "sky130A",
-        "gf180mcuD",
-    ]
-]
-
 # Groups of via2 cuts placed by hand that gf180mcuD's decks read as an
 # array or don't (cluster_cases.py): the lowering's reading of them (the
 # test-only Rust adapter, array_conformance.rs), and DRC of them on
@@ -616,8 +560,6 @@ py_library(
     data = [
         "testdata/drawing.txtpb",
         "testdata/rows.txtpb",
-        "//tools/magic",
-        "//tools/netgen",
     ],
     visibility = ["//framework_tests:__pkg__"],
     deps = [
@@ -626,7 +568,6 @@ py_library(
         ":lowering",
         ":lowering_py_pb2",
         ":message_edits",
-        ":notch_case",
         ":request_checks",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
@@ -657,10 +598,7 @@ py_library(
         "//ledare/pdk:sky130A_verification",
         "//ledare/schematic",
         "//ledare/signoff/drc:drc_check",
-        "//ledare/signoff/lvs:lvs_check",
-        "//ledare/sim:spice_writer",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 

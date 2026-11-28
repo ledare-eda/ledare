@@ -507,11 +507,20 @@ impl Placed {
     /// cell in their words; a step that fails instead, which the Python
     /// raised as another error than the checks' refusal, fails the test.
     pub fn finish(&mut self) -> Result<(), String> {
+        self.checked().refusal.map_or(Ok(()), Err)
+    }
+
+    /// The layout finished as `finish` finishes it, what the drawing's own
+    /// finish found and wrote (draw_finishing's `Checked`): where it
+    /// finished the cell, the files that `draw` writes of it, its GDS and
+    /// the circuit as drawn among them (`written`); a step that fails fails
+    /// the test.
+    pub fn checked(&mut self) -> draw_finishing::Checked {
         let (checked, failure) = draw_finishing::checked(&mut self.drawing, &mut self.inputs);
         if let Some(failure) = failure {
             panic!("a step of finish failed: {}", failure.said());
         }
-        checked.refusal.map_or(Ok(()), Err)
+        checked
     }
 
     /// The layout finished, as `Layout.finish` finished it, the cell that it
@@ -552,6 +561,26 @@ impl Placed {
             .filter_map(|p| p.rect.as_option().map(rect))
             .collect()
     }
+}
+
+/// The file of `flag` that the drawing's finish wrote of the cell that it
+/// finished, as `draw` writes it: `--gds`, its GDS, or `--drawn-circuit`,
+/// the circuit as drawn, which the layouts' actions hand the reference
+/// netlist's program. A finish that wrote nothing, or failed to, fails the
+/// test.
+pub fn written<'a>(checked: &'a draw_finishing::Checked, flag: &str) -> &'a [u8] {
+    let written = checked.written.as_ref().expect("what finish wrote");
+    assert!(
+        written.failure.is_none(),
+        "the files written: {:?}",
+        written.failure
+    );
+    written
+        .files
+        .iter()
+        .find(|(name, _)| *name == flag)
+        .map(|(_, bytes)| bytes.as_slice())
+        .unwrap_or_else(|| panic!("the file {flag}"))
 }
 
 /// `request`'s rows' objects, each standing for every layer (a test's
