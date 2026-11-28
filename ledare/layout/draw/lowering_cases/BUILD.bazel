@@ -592,3 +592,119 @@ rust_test(
         "@crates//:buffa",
     ],
 )
+
+# The Stick expansion fixtures and encoded rows fixtures used by E1's cases
+# (`strap_span_drawn_test`, `cells_drawn_test`, `meets_test`,
+# `subcells_rows_test`; proposals/layout_in_rust.md, step 17).
+_EXPANSION_E1_DATA = [
+    "//ledare/layout/stick:stick_declarations",
+    "//ledare/layout/stick:stick_expand",
+    "//ledare/layout/stick/expansion:expansion_test_descriptors",
+    "//ledare/layout/stick/expansion:fixtures/strap_span_drawn.stk",
+    "//ledare/layout/stick/expansion:fixtures/strap_span_parent.stk",
+    "//ledare/layout/stick/expansion:fixtures/wire_pin_drawn.stk",
+    "//ledare/layout/stick/expansion:fixtures/wire_pin_parent.stk",
+    "//ledare/layout/stick/expansion:rows_fixture_cells",
+    "//ledare/layout/stick/expansion:rows_fixture_cells_circuit",
+    "//ledare/layout/stick/expansion:rows_fixture_half",
+    "//ledare/layout/stick/expansion:rows_fixture_latch",
+    "//ledare/layout/stick/expansion:testdata/meets.stk",
+    "//ledare/layout/stick/expansion:testdata/subcells.stk",
+    "//ledare/layout/stick/frontend:pdk_descriptors",
+]
+
+_EXPANSION_E1_ENV = {
+    "EXPANSION_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/expansion:expansion_test_descriptors)",
+    "MEETS_DIAGRAM": "$(rlocationpath //ledare/layout/stick/expansion:testdata/meets.stk)",
+    "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    "ROWS_CELLS": "$(rlocationpath //ledare/layout/stick/expansion:rows_fixture_cells)",
+    "ROWS_CIRCUIT": "$(rlocationpath //ledare/layout/stick/expansion:rows_fixture_cells_circuit)",
+    "ROWS_HALF": "$(rlocationpath //ledare/layout/stick/expansion:rows_fixture_half)",
+    "ROWS_LATCH": "$(rlocationpath //ledare/layout/stick/expansion:rows_fixture_latch)",
+    "STICK_DECLARATIONS": "$(rlocationpath //ledare/layout/stick:stick_declarations)",
+    "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
+    "STRAP_CHILD": "$(rlocationpath //ledare/layout/stick/expansion:fixtures/strap_span_drawn.stk)",
+    "STRAP_PARENT": "$(rlocationpath //ledare/layout/stick/expansion:fixtures/strap_span_parent.stk)",
+    "SUBCELLS_DIAGRAM": "$(rlocationpath //ledare/layout/stick/expansion:testdata/subcells.stk)",
+    "WIRE_CHILD": "$(rlocationpath //ledare/layout/stick/expansion:fixtures/wire_pin_drawn.stk)",
+    "WIRE_PARENT": "$(rlocationpath //ledare/layout/stick/expansion:fixtures/wire_pin_parent.stk)",
+}
+
+# The expansion cases ported from `ledare/layout/stick/expansion/` in MR E1:
+# `strap_span_drawn_test.py` (reversed-completion lowering + connectivity +
+# Stick parent) and the `place_again_of` / subcell cases from
+# `cells_drawn_test.py`, `meets_test.py`, and `subcells_rows_test.py`.
+rust_library(
+    name = "expansion_e1_cases",
+    testonly = True,
+    srcs = ["expansion_e1.rs"],
+    crate_root = "expansion_e1.rs",
+    deps = [
+        ":rows_cases",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/draw:draw_arguments_rust",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_inputs_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/draw:draw_rows_rust",
+        "//ledare/layout/finish:connectivity_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "expansion_e1_test",
+    size = "small",
+    srcs = ["expansion_e1_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "expansion_e1_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_E1_DATA,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_E1_ENV,
+    deps = [
+        ":expansion_e1_cases",
+        ":rows_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_inputs_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/draw:draw_rows_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The parity gate of `strap_span_drawn_test.py` built in Rust: each of its
+# cases' requests held byte for byte to those that its Python test made at the
+# base. Manual: reads a recording that no build makes.
+rust_binary(
+    name = "expansion_e1_parity",
+    testonly = True,
+    srcs = ["expansion_e1_parity.rs"],
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_E1_DATA,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_E1_ENV,
+    tags = ["manual"],
+    deps = [
+        ":expansion_e1_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)

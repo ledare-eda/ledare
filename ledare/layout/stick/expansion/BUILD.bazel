@@ -206,8 +206,29 @@ proto_library(
 descriptor_set(
     name = "expansion_test_descriptors",
     testonly = True,
-    visibility = ["//ledare/layout/draw:__pkg__"],
+    visibility = [
+        ":users",
+        "//ledare/layout/draw:__pkg__",
+        "//ledare/layout/draw/lowering_cases:__pkg__",
+    ],
     deps = [":expansion_test_proto"],
+)
+
+# The fixtures and test diagrams that draw/lowering_cases' expansion cases
+# expand and draw in Rust (proposals/layout_in_rust.md, step 17).
+exports_files(
+    [
+        "fixtures/strap_span_drawn.stk",
+        "fixtures/strap_span_parent.stk",
+        "fixtures/wire_pin_drawn.stk",
+        "fixtures/wire_pin_parent.stk",
+        "testdata/meets.stk",
+        "testdata/subcells.stk",
+    ],
+    visibility = [
+        ":users",
+        "//ledare/layout/draw/lowering_cases:__pkg__",
+    ],
 )
 
 # The fixtures that draw/'s drawers_test draws by the drawing program in its
@@ -291,6 +312,34 @@ genrule(
     tools = ["@protobuf//:protoc"],
     visibility = ["//visibility:private"],
 )
+
+# The rows' cells fixtures (//ledare/layout/rows:testdata/*.txtpb) encoded as
+# binary protos for draw/lowering_cases' expansion tests (cells_drawn, meets,
+# subcells_rows; proposals/layout_in_rust.md, step 17).
+[
+    genrule(
+        name = "rows_fixture_" + name,
+        testonly = True,
+        srcs = [
+            "//ledare/layout/rows:testdata/%s.txtpb" % name,
+            ":fixture_block_descriptors",
+        ],
+        outs = ["testdata/rows_%s.binpb" % name],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :fixture_block_descriptors) " +
+              "--encode=%s %s < $(execpath //ledare/layout/rows:testdata/%s.txtpb) > $@" % (message, proto, name),
+        tools = ["@protobuf//:protoc"],
+        visibility = [
+            ":users",
+            "//ledare/layout/draw/lowering_cases:__pkg__",
+        ],
+    )
+    for name, message, proto in [
+        ("cells", "ledare.Library", "ledare/layout/cell.proto"),
+        ("cells_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
+        ("half", "ledare.Library", "ledare/layout/cell.proto"),
+        ("latch", "ledare.Library", "ledare/layout/cell.proto"),
+    ]
+]
 
 # What the tests read: the fixtures' block and its child's cell, which its
 # rows of cells place, gf180mcuD's descriptor, whose rules the rows are
@@ -814,17 +863,15 @@ py_test(
 
 # A diagram's meets, testdata/meets.stk, placed by the build's rows step,
 # place_rows, and again in a Layout as the drawing step places them, byte
-# for byte alike, on the rows' fixture's DAC and its children's cells; and
-# the expansion's meets on those rows, checked on the cell as drawn
-# (meets_test.py). Small: one variant's steps, as processes, and one
-# placement in Python.
+# for byte alike, on the rows' fixture's DAC and its children's cells
+# (meets_test.py). Small: one variant's steps, as processes, and placements
+# in Python.
 py_test(
     name = "meets_test",
     size = "small",
     srcs = ["meets_test.py"],
     args = [
         "--stick_declarations=$(rlocationpath :stick_declarations)",
-        "--stick_expand=$(rlocationpath :stick_expand)",
         "--place_rows=$(rlocationpath //ledare/layout/rows:place_rows)",
         "--descriptors=$(rlocationpath :expansion_test_descriptors)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
@@ -838,7 +885,6 @@ py_test(
         "testdata/meets.stk",
         ":expansion_test_descriptors",
         ":stick_declarations",
-        ":stick_expand",
         "//ledare/layout/rows:place_rows",
         "//ledare/layout/rows:testdata/cells_circuit.txtpb",
         "//ledare/layout/rows:testdata/half.txtpb",
@@ -847,7 +893,6 @@ py_test(
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
     deps = [
-        ":expansion_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
@@ -862,18 +907,13 @@ py_test(
     ],
 )
 
-# A row of cells that places a subcell, testdata/subcells.stk's `first`:
-# the subcell's rows and the block's, placed by the build's rows step,
-# place_rows, and again in a Layout as the drawing step places them,
-# through requests equal byte for byte, and so rows; the subcell drawn as
-# its cell, placed again at a widened gap, and held by `finish` through its
-# checks (subcells_rows_test.py). Small: one
-# variant's front end and two placements, as processes, and three in
-# Python.
+# Subcell rows placed by `stick_declarations` and `place_rows` alone, with no
+# Python `Layout`: `PlaceRequest.subcells`, child-cell order invariance, and
+# `--part` bypassing block-level stated pins (subcells_place_rows_test.py).
 py_test(
-    name = "subcells_rows_test",
+    name = "subcells_place_rows_test",
     size = "small",
-    srcs = ["subcells_rows_test.py"],
+    srcs = ["subcells_place_rows_test.py"],
     args = [
         "--stick_declarations=$(rlocationpath :stick_declarations)",
         "--place_rows=$(rlocationpath //ledare/layout/rows:place_rows)",
@@ -893,6 +933,44 @@ py_test(
         "//ledare/layout/rows:testdata/cells.txtpb",
         "//ledare/layout/rows:testdata/cells_circuit.txtpb",
         "//ledare/layout/stick:stated_descriptors",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A row of cells that places a subcell, testdata/subcells.stk's `first`, on
+# the Python `Layout` API: `diagram.place` compared byte for byte against
+# `place_rows`, and `Layout.place_rows` pre-request checks
+# (subcells_rows_test.py). Small: one variant's front end and placements.
+py_test(
+    name = "subcells_rows_test",
+    size = "small",
+    srcs = ["subcells_rows_test.py"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--place_rows=$(rlocationpath //ledare/layout/rows:place_rows)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--diagram=$(rlocationpath testdata/subcells.stk)",
+        "--circuit=$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.txtpb)",
+        "--cells=$(rlocationpath //ledare/layout/rows:testdata/cells.txtpb)",
+    ],
+    data = [
+        "testdata/subcells.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/rows:testdata/cells.txtpb",
+        "//ledare/layout/rows:testdata/cells_circuit.txtpb",
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
@@ -960,52 +1038,6 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# A strap's pin between columns landed among bracketed sets, the run's own
-# piece, 3 um wide by the strap's own `width`,
-# drawn to `Layout.finish` in the test's process, and a parent that lands a
-# wire on it, on gf180mcuD and sky130A, with the order completion's rule
-# reversed, on the Python's lowering, which the drawing program takes no
-# input of; at the rule itself, draw/'s drawers_test draws them by the
-# program (strap_span_drawn_test.py). Small: four drawings of two
-# resistors and a cell.
-py_test(
-    name = "strap_span_drawn_test",
-    size = "small",
-    srcs = ["strap_span_drawn_test.py"],
-    args = [
-        "--stick_declarations=$(rlocationpath :stick_declarations)",
-        "--stick_expand=$(rlocationpath :stick_expand)",
-        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--child=$(rlocationpath fixtures/strap_span_drawn.stk)",
-        "--parent=$(rlocationpath fixtures/strap_span_parent.stk)",
-        "--wire-child=$(rlocationpath fixtures/wire_pin_drawn.stk)",
-        "--wire-parent=$(rlocationpath fixtures/wire_pin_parent.stk)",
-    ],
-    data = [
-        "fixtures/strap_span_drawn.stk",
-        "fixtures/strap_span_parent.stk",
-        "fixtures/wire_pin_drawn.stk",
-        "fixtures/wire_pin_parent.stk",
-        ":expansion_test_descriptors",
-        ":stick_declarations",
-        ":stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
         "@rules_python//python/runfiles",
     ],
 )

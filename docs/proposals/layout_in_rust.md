@@ -3356,6 +3356,12 @@ is an MR of its own, at the point that it names.
   certificates_tests.rs the values' crate's test, so the next MR that edits each
   names lowered_graphs_cases in its place, and step 17 deletes segment_cases.py.
 
+- **E1's subcell re-placement `PlaceRequest` assertions** (E1): E1's subcell
+  case (`draw/lowering_cases/expansion_e1_tests.rs`,
+  `subcell_is_drawn_as_its_cell_and_placed_again`) asserts the count,
+  `StatedGap.source` and subcells of the `PlaceRequest`s it sends, read from
+  `drawing.again`, in the MR after !1578 merges (stick/cases 3c).
+
 ## What stays Python
 
 Not this proposal's, each a later one: `ledare/spec` (47 files, 6,600 lines),

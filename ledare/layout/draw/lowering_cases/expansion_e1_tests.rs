@@ -1,0 +1,669 @@
+//! Tests for the expansion cases moved to Rust in MR E1
+//! (`proposals/layout_in_rust.md`, step 17):
+//!
+//! - `strap_span_drawn_test.py`: strap and wire pins over three contacts under
+//!   `Request.Completion::REVERSED` via `draw_lowering::lowered_from`, child
+//!   pin geometry, `connectivity::narrow` and `connectivity::unspaced`, and
+//!   Stick parents landing on them on `gf180mcuD` and `sky130A`;
+//! - `cells_drawn_test.py`: grouped arrays (`fill_groups`) surviving
+//!   `draw_lowering::place_again_of`, `snapshot_of`, and `applied::placed_again`;
+//! - `meets_test.py`: `meets` surviving `draw_lowering::place_again_of`,
+//!   `snapshot_of`, and `applied::placed_again`;
+//! - `subcells_rows_test.py`: transparent subcell drawing, `place_again_of`
+//!   widening (preserving `StatedGap.source` and `subcells`), and
+//!   `draw_finishing::checked`.
+
+use std::collections::BTreeSet;
+
+use buffa::Message;
+use cell_rust_proto::ledare::{Geometry, Library, cell};
+use draw_inputs::Failure;
+use draw_rows::Object;
+use expansion_e1_cases::{
+    DAC_EXCLUDE_FILL, SpanKind, WorkDir, add_half_fill_marks, connectivity_problems, dac_fixture,
+    place_and_draw_rows, run_span_case, run_stick_declarations, run_stick_expand, runfile,
+    subcells_fixture, write_variant,
+};
+use geometry::Rect;
+use placed_rust_proto::ledare::rows::{Gap, gap};
+use placement_rust_proto::ledare::rows::pin_set::Half;
+use rows_cases::descriptor;
+
+const UNGROUPED_DAC_REFUSAL: &str = "fixture: the rows that its stick diagram declares can't be \
+    placed:\ndac: diagram.stk:16: meet(contact_set(comparator, \"topp\"), \
+    contact_set(left(arrays), \"topp\")): it moves the halves of mirrored row arrays 9800 nm \
+    towards the axis each, 19600 nm nearer each other than the rules between their shapes allow";
+
+const SUBCELL_STATED_GAP_REFUSAL: &str = "top: layout:15: place_rows gaps must be nonnegative \
+    integer nanometres, or at_least them (auto, at_least(n)): the gap below \
+    instances('first', name='f') is -1";
+
+const SUBCELL_MISSING_REFUSAL: &str = "top: layout:9: instances('first', name='f'): first is no \
+    instance of the schematic";
+
+const SUBCELL_FINISH_REFUSAL: &str = "top:\n  port in, out, vdd, vss has no pin\n\nRows:\n\
+    Native rows (top to bottom):\ninstances('first', name='f'): active y = 15.4 to 17.8 um\n\
+    instances('X2 X3 X4', name='rest'): active y = 0 to 4.4 um\ngaps (nm): (11000,), stated as \
+    (auto)";
+
+fn top_geometry(lib: &Library) -> &Geometry {
+    let top = lib
+        .cells
+        .iter()
+        .find(|c| c.name == lib.top)
+        .expect("top cell");
+    match &top.body {
+        Some(cell::Body::Geometry(g)) => g,
+        _ => panic!("top cell has no geometry"),
+    }
+}
+
+fn rect_of(r: Option<&cell_rust_proto::ledare::Rect>) -> Rect {
+    let r = r.expect("rect set");
+    Rect::new(r.x0, r.y0, r.x1, r.y1)
+}
+
+fn check_span_case(kind: SpanKind, child_widened: bool, expected_requests: usize) {
+    let mut recorded = Vec::new();
+    let results = run_span_case(kind, &mut recorded);
+    assert_eq!(results.len(), 2);
+    assert_eq!(recorded.len(), expected_requests);
+    for (pdk, inner, outer) in results {
+        assert_eq!(
+            inner.moved, child_widened,
+            "{kind:?} child on {pdk}: unexpected widening state"
+        );
+        assert!(
+            !outer.moved,
+            "{kind:?} parent on {pdk}: expected parent not to widen"
+        );
+        assert!(
+            !inner.drawn.shapes.is_empty(),
+            "{kind:?} child on {pdk}: empty shapes"
+        );
+        assert!(
+            !outer.drawn.shapes.is_empty(),
+            "{kind:?} parent on {pdk}: empty shapes"
+        );
+        let inner_problems = connectivity_problems(&inner);
+        assert_eq!(
+            inner_problems,
+            Vec::<String>::new(),
+            "{kind:?} child on {pdk}: connectivity problems"
+        );
+        // One pin of the net, as a Python parent's `Instance.pin` takes it:
+        // one rectangle on the run's layer, from the first of the set's vias
+        // to the last, within the run as drawn.
+        let child_geom = top_geometry(&inner.library);
+        let matching_pins: Vec<_> = child_geom
+            .pins
+            .iter()
+            .filter(|p| p.net == kind.net())
+            .collect();
+        assert_eq!(
+            matching_pins.len(),
+            1,
+            "{kind:?} child on {pdk}: expected 1 pin on {}, got {}",
+            kind.net(),
+            matching_pins.len()
+        );
+        let pin = matching_pins[0];
+        assert_eq!(pin.layer, kind.layer());
+        let pin_rect = rect_of(pin.rect.as_option());
+        let vias: Vec<i64> = inner
+            .drawn
+            .points
+            .iter()
+            .filter(|p| p.name.starts_with(kind.run_prefix()) && p.name.ends_with(".via"))
+            .map(|p| p.x)
+            .collect();
+        assert_eq!(vias.len(), 3, "{kind:?} child on {pdk}: vias = {vias:?}");
+        let min_via = *vias.iter().min().expect("min via");
+        let max_via = *vias.iter().max().expect("max via");
+        assert!(
+            pin_rect.x0 <= min_via,
+            "{kind:?} child on {pdk}: pin.x0 ({}) > min_via ({min_via})",
+            pin_rect.x0
+        );
+        assert!(
+            pin_rect.x1 >= max_via,
+            "{kind:?} child on {pdk}: pin.x1 ({}) < max_via ({max_via})",
+            pin_rect.x1
+        );
+        let runs: Vec<Rect> = inner
+            .drawn
+            .shapes
+            .iter()
+            .filter_map(|owned| {
+                let shape = owned.shape.as_option()?;
+                (owned.owner.starts_with(kind.run_prefix()) && shape.layer == kind.layer())
+                    .then(|| rect_of(shape.rect.as_option()))
+            })
+            .collect();
+        assert!(
+            runs.iter().any(|r| r.contains(&pin_rect)),
+            "{kind:?} child on {pdk}: no run rect in {runs:?} contains {pin_rect}"
+        );
+        if let Some(across) = kind.across() {
+            assert_eq!(
+                pin_rect.y1 - pin_rect.y0,
+                across,
+                "{kind:?} child on {pdk}: pin height"
+            );
+        }
+        // A Stick parent lands on it and finishes: its strap joins the child's
+        // pin, as `finish` holds each net to one piece.
+        let outer_problems = connectivity_problems(&outer);
+        assert_eq!(
+            outer_problems,
+            Vec::<String>::new(),
+            "{kind:?} parent on {pdk}: connectivity problems"
+        );
+        let parent_geom = top_geometry(&outer.library);
+        let parent_ports: BTreeSet<&str> =
+            parent_geom.pins.iter().map(|p| p.net.as_str()).collect();
+        let expected_ports: BTreeSet<&str> = kind.ports().iter().copied().collect();
+        assert_eq!(
+            parent_ports, expected_ports,
+            "{kind:?} parent on {pdk}: pins"
+        );
+    }
+}
+
+#[test]
+fn a_straps_pin_over_three_contacts_is_one_pin_for_its_parents() {
+    check_span_case(SpanKind::Strap, false, 4);
+}
+
+#[test]
+fn a_wires_pin_over_three_contacts_is_one_pin_for_its_parents() {
+    check_span_case(SpanKind::Wire, true, 6);
+}
+
+#[test]
+fn grouped_arrays_are_placed_again_alike() {
+    // From `cells_drawn_test.py::test_its_grouped_arrays_are_placed_again_alike`:
+    // arrays with `exclude_fill` and `pmndmy`/`ndmy` shapes are grouped in
+    // `Declarations.fill_groups` and placed again alike through
+    // `draw_lowering::place_again_of`, `snapshot_of`, and `applied::placed_again`.
+    let pdk = "gf180mcuD";
+    let desc = descriptor(pdk);
+    let (package, mut libs) = dac_fixture(pdk, true);
+    add_half_fill_marks(&mut libs);
+
+    let work = WorkDir::new("cells_drawn");
+    let diagram_path = work.0.join("diagram.stk");
+    std::fs::write(&diagram_path, DAC_EXCLUDE_FILL).expect("write DAC diagram");
+    let variant_flag = write_variant(&work.0, "fixture", pdk, &desc, &package, false);
+    let decl_path = work.0.join("declarations.binpb");
+    let stmt_path = work.0.join("statements.binpb");
+    let (declared, statements) = run_stick_declarations(
+        &diagram_path,
+        &variant_flag,
+        &decl_path,
+        &stmt_path,
+        None,
+        None,
+    );
+    let fill_groups: Vec<Vec<&str>> = declared
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(fill_groups, vec![vec!["XP", "XN"]]);
+
+    let children: Vec<(String, Vec<u8>)> = libs
+        .iter()
+        .map(|l| (format!("//test:{}", l.top), l.encode_to_vec()))
+        .collect();
+    let (mut drawing, inputs, rows_bytes) = place_and_draw_rows(
+        &work.0,
+        "fixture",
+        pdk,
+        &diagram_path,
+        &decl_path,
+        &stmt_path,
+        &children,
+        None,
+    );
+    let rows_path = work.0.join("rows.binpb");
+    let expanded = run_stick_expand(
+        &diagram_path,
+        &variant_flag,
+        &rows_path,
+        &work.0.join("expanded.binpb"),
+    );
+    let exclusions: Vec<(Vec<&str>, &str)> = expanded
+        .fill_exclusions
+        .iter()
+        .map(|f| {
+            (
+                f.members.iter().map(String::as_str).collect(),
+                f.why.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        exclusions,
+        vec![(vec!["XP", "XN"], "the arrays keep the fill out")]
+    );
+
+    let placed = draw_lowering::placed_of(&drawing).expect("placed_of");
+    assert_eq!(
+        placed.rows.as_option().expect("rows").encode_to_vec(),
+        rows_bytes
+    );
+
+    // Placed again alike through `place_again_of`, `snapshot_of`, and
+    // `applied::placed_again`.
+    let again = draw_lowering::place_again_of(&drawing, &inputs, &placed, &[0], &[])
+        .unwrap_or_else(|f| panic!("place_again_of failed: {}", f.said()));
+    assert_eq!(
+        again.rows.as_option().expect("again rows").encode_to_vec(),
+        rows_bytes
+    );
+    let snapshot = draw_lowering::snapshot_of(&drawing, &inputs, &again, &placed)
+        .unwrap_or_else(|f| panic!("snapshot_of failed: {}", f.said()));
+    assert_eq!(
+        snapshot
+            .placed
+            .expect("snapshot placed")
+            .rows
+            .as_option()
+            .expect("snapshot rows")
+            .encode_to_vec(),
+        rows_bytes
+    );
+    let top_mod = inputs
+        .package
+        .modules
+        .iter()
+        .find(|m| m.name == inputs.package.top)
+        .expect("dac module")
+        .clone();
+    draw_lowering::applied::placed_again(&mut drawing, &inputs.tech, &top_mod, again)
+        .unwrap_or_else(|f| panic!("applied::placed_again failed: {}", f.said()));
+    let after = draw_lowering::placed_of(&drawing).expect("placed_of after");
+    assert_eq!(
+        after.rows.as_option().expect("after rows").encode_to_vec(),
+        rows_bytes
+    );
+
+    // Without the fill group, the arrays' NDMY keeps its space and the meets
+    // can't place them: refused with the exact placement refusal.
+    let mut ungrouped = declared;
+    ungrouped.fill_groups.clear();
+    let refused = rows_placing::placement(
+        &rows_placing::Inputs {
+            block: "fixture",
+            parameters: &inputs.parameters,
+            package: &inputs.package,
+            tech: &inputs.tech,
+            declarations: &ungrouped,
+            statements: &statements,
+            part: None,
+            form: rows_placing::Form::Diagram,
+        },
+        rows_placing::Carried {
+            cells: libs,
+            modules: true,
+            subcells: Vec::new(),
+        },
+    )
+    .expect_err("ungrouped arrays with NDMY must be refused");
+    let rows_placing::Failed::Refused(words) = refused else {
+        panic!("expected Refused, got {refused:?}");
+    };
+    assert_eq!(words, UNGROUPED_DAC_REFUSAL);
+}
+
+#[test]
+fn rows_placed_again_keep_their_meets() {
+    // From `meets_test.py::test_the_rows_placed_again_keep_their_meets`:
+    // `testdata/meets.stk`'s meets survive `draw_lowering::place_again_of`,
+    // `snapshot_of`, and `applied::placed_again` with byte-identical `Rows`.
+    let pdk = "sky130A";
+    let desc = descriptor(pdk);
+    let (package, libs) = dac_fixture(pdk, false);
+    let diagram_path = runfile("MEETS_DIAGRAM");
+
+    let work = WorkDir::new("meets");
+    let variant_flag = write_variant(&work.0, "fixture", pdk, &desc, &package, false);
+    let decl_path = work.0.join("declarations.binpb");
+    let stmt_path = work.0.join("statements.binpb");
+    let (declared, statements) = run_stick_declarations(
+        &diagram_path,
+        &variant_flag,
+        &decl_path,
+        &stmt_path,
+        None,
+        None,
+    );
+    let meets: Vec<_> = declared
+        .meets
+        .iter()
+        .map(|m| {
+            let a = m.a.as_option().expect("meet a");
+            let b = m.b.as_option().expect("meet b");
+            (
+                a.row.as_str(),
+                a.half.as_known(),
+                b.row.as_str(),
+                b.half.as_known(),
+                a.net.as_str(),
+                m.source.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        meets,
+        vec![
+            (
+                "comparator",
+                Some(Half::WHOLE),
+                "arrays",
+                Some(Half::LEFT),
+                "topp",
+                Some("meets.stk:16"),
+            ),
+            (
+                "comparator",
+                Some(Half::WHOLE),
+                "arrays",
+                Some(Half::RIGHT),
+                "topn",
+                Some("meets.stk:17"),
+            ),
+        ]
+    );
+
+    let children: Vec<(String, Vec<u8>)> = libs
+        .iter()
+        .map(|l| (format!("//test:{}", l.top), l.encode_to_vec()))
+        .collect();
+    let (mut drawing, inputs, rows_bytes) = place_and_draw_rows(
+        &work.0,
+        "dac",
+        pdk,
+        &diagram_path,
+        &decl_path,
+        &stmt_path,
+        &children,
+        None,
+    );
+    let rows_path = work.0.join("rows.binpb");
+    let expanded = run_stick_expand(
+        &diagram_path,
+        &variant_flag,
+        &rows_path,
+        &work.0.join("expanded.binpb"),
+    );
+    let expanded_meets: Vec<(&str, Vec<&str>, Vec<&str>, &str)> = expanded
+        .meets
+        .iter()
+        .map(|m| {
+            (
+                m.net.as_str(),
+                m.a.iter().map(String::as_str).collect(),
+                m.b.iter().map(String::as_str).collect(),
+                m.name.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        expanded_meets,
+        vec![
+            (
+                "topp",
+                vec!["comparator.XC.inp"],
+                vec!["arrays.XP.top"],
+                r#"meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))"#,
+            ),
+            (
+                "topn",
+                vec!["comparator.XC.inn"],
+                vec!["arrays.XN.top"],
+                r#"meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))"#,
+            ),
+        ]
+    );
+
+    let placed = draw_lowering::placed_of(&drawing).expect("placed_of");
+    assert_eq!(
+        placed.rows.as_option().expect("rows").encode_to_vec(),
+        rows_bytes
+    );
+    let again = draw_lowering::place_again_of(&drawing, &inputs, &placed, &[0], &[])
+        .unwrap_or_else(|f| panic!("place_again_of failed: {}", f.said()));
+    assert_eq!(
+        again.rows.as_option().expect("again rows").encode_to_vec(),
+        rows_bytes
+    );
+    let snapshot = draw_lowering::snapshot_of(&drawing, &inputs, &again, &placed)
+        .unwrap_or_else(|f| panic!("snapshot_of failed: {}", f.said()));
+    assert_eq!(
+        snapshot
+            .placed
+            .expect("snapshot placed")
+            .rows
+            .as_option()
+            .expect("snapshot rows")
+            .encode_to_vec(),
+        rows_bytes
+    );
+    let top_mod = inputs
+        .package
+        .modules
+        .iter()
+        .find(|m| m.name == inputs.package.top)
+        .expect("dac module")
+        .clone();
+    draw_lowering::applied::placed_again(&mut drawing, &inputs.tech, &top_mod, again)
+        .unwrap_or_else(|f| panic!("applied::placed_again failed: {}", f.said()));
+    let after = draw_lowering::placed_of(&drawing).expect("placed_of after");
+    assert_eq!(
+        after.rows.as_option().expect("after rows").encode_to_vec(),
+        rows_bytes
+    );
+
+    // Without the meets, placement puts the rows differently.
+    let mut without = declared;
+    without.meets.clear();
+    let other = rows_placing::placement(
+        &rows_placing::Inputs {
+            block: "dac",
+            parameters: &inputs.parameters,
+            package: &inputs.package,
+            tech: &inputs.tech,
+            declarations: &without,
+            statements: &statements,
+            part: None,
+            form: rows_placing::Form::Diagram,
+        },
+        rows_placing::Carried {
+            cells: libs,
+            modules: true,
+            subcells: Vec::new(),
+        },
+    )
+    .expect("placement without meets succeeds");
+    assert_ne!(
+        other
+            .placed
+            .rows
+            .as_option()
+            .expect("other rows")
+            .encode_to_vec(),
+        rows_bytes
+    );
+}
+
+#[test]
+fn subcell_is_drawn_as_its_cell_and_placed_again() {
+    // From `subcells_rows_test.py::test_the_subcell_is_drawn_as_its_cell_and_placed_again`:
+    // the subcell `first` is drawn transparently (`X1/n` and `{in, mid, vdd, vss}`,
+    // no `first/`), moves +1000 nm in y across `place_again_of([10_000])` and
+    // `place_again_of([11_000])` while `X2` stays at y = 0, preserves
+    // `StatedGap.source` (`layout:15`) and `subcells` on `place_again_of`, and
+    // `draw_finishing::checked` refuses only the unpinned block ports.
+    let pdk = "sky130A";
+    let desc = descriptor(pdk);
+    let (package, libs, first_lib) = subcells_fixture();
+    let diagram_path = runfile("SUBCELLS_DIAGRAM");
+
+    let work = WorkDir::new("subcells");
+    let variant_flag = write_variant(&work.0, "fixture", pdk, &desc, &package, false);
+    let subcells_dir = work.0.join("subcells");
+    let source_dir = work.0.join("source");
+    let decl_path = work.0.join("declarations.binpb");
+    let stmt_path = work.0.join("statements.binpb");
+    let (declared, _statements) = run_stick_declarations(
+        &diagram_path,
+        &variant_flag,
+        &decl_path,
+        &stmt_path,
+        Some(&subcells_dir),
+        Some(&source_dir),
+    );
+    let stated_sources: Vec<&str> = declared.frames[0]
+        .gaps
+        .iter()
+        .map(|g| g.source.as_str())
+        .collect();
+    assert_eq!(stated_sources, vec!["layout:15"]);
+
+    let drawn_dir = work.0.join("drawn");
+    std::fs::create_dir_all(drawn_dir.join("first")).expect("drawn/first dir");
+    std::fs::write(
+        drawn_dir.join("first/cells.binpb"),
+        first_lib.encode_to_vec(),
+    )
+    .expect("write drawn/first/cells.binpb");
+    let children: Vec<(String, Vec<u8>)> = libs
+        .iter()
+        .map(|l| (format!("//test:{}", l.top), l.encode_to_vec()))
+        .collect();
+    let (mut drawing, mut inputs, _rows_bytes) = place_and_draw_rows(
+        &work.0,
+        "top",
+        pdk,
+        &diagram_path,
+        &decl_path,
+        &stmt_path,
+        &children,
+        Some((&subcells_dir, &drawn_dir)),
+    );
+
+    // The subcell is placed as an instance of `top/first`, transparent.
+    let first_inst = drawing
+        .cell
+        .placements
+        .iter()
+        .find(|p| p.name == "first")
+        .expect("first placement");
+    assert_eq!(first_inst.cell, "top/first");
+    let initial_y = first_inst.y;
+    let row_cells: Vec<_> = drawing
+        .rows
+        .row_cells
+        .iter()
+        .filter_map(|o| match o {
+            Object::RowCell(c) if c.name == "first" => Some(c),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(row_cells.len(), 1);
+    let nets: BTreeSet<&str> = row_cells[0].shapes.iter().map(|s| s.net.as_str()).collect();
+    assert!(nets.contains("X1/n"), "expected X1/n in {nets:?}");
+    for expected in ["in", "mid", "vdd", "vss"] {
+        assert!(nets.contains(expected), "expected {expected} in {nets:?}");
+    }
+    assert!(
+        !nets.iter().any(|n| n.starts_with("first/")),
+        "unexpected first/ net in {nets:?}"
+    );
+    assert_eq!(
+        drawing.rows.gap_sources.0,
+        vec![vec!["layout:15".to_string()]]
+    );
+
+    let top_mod = inputs
+        .package
+        .modules
+        .iter()
+        .find(|m| m.name == inputs.package.top)
+        .expect("top module")
+        .clone();
+
+    // Place again at 10_000 nm then 11_000 nm: `first` moves +1000 nm in y,
+    // while `X2` stays at y = 0.
+    let initial = draw_lowering::placed_of(&drawing).expect("initial placed_of");
+    let at_10k = draw_lowering::place_again_of(&drawing, &inputs, &initial, &[10_000], &[])
+        .unwrap_or_else(|f| panic!("place_again [10_000] failed: {}", f.said()));
+    draw_lowering::applied::placed_again(&mut drawing, &inputs.tech, &top_mod, at_10k.clone())
+        .unwrap_or_else(|f| panic!("applied::placed_again [10_000] failed: {}", f.said()));
+    let near = drawing
+        .cell
+        .placements
+        .iter()
+        .find(|p| p.name == "first")
+        .expect("first after 10_000")
+        .clone();
+    let at_11k = draw_lowering::place_again_of(&drawing, &inputs, &at_10k, &[11_000], &[])
+        .unwrap_or_else(|f| panic!("place_again [11_000] failed: {}", f.said()));
+    draw_lowering::applied::placed_again(&mut drawing, &inputs.tech, &top_mod, at_11k.clone())
+        .unwrap_or_else(|f| panic!("applied::placed_again [11_000] failed: {}", f.said()));
+    let far = drawing
+        .cell
+        .placements
+        .iter()
+        .find(|p| p.name == "first")
+        .expect("first after 11_000")
+        .clone();
+    let x2 = drawing
+        .cell
+        .placements
+        .iter()
+        .find(|p| p.name == "X2")
+        .expect("X2 placement")
+        .clone();
+    assert!(
+        near.y > initial_y,
+        "expected widened gap to raise first: near.y={} <= initial_y={initial_y}",
+        near.y
+    );
+    assert_eq!((far.x, far.y), (near.x, near.y + 1000));
+    assert_eq!(x2.y, 0);
+
+    // `place_again_of` carries `StatedGap.source` (`layout:15`) into the
+    // request so a negative stated gap is refused at `layout:15`.
+    let mut bad_stated = at_11k.clone();
+    bad_stated.rows.as_option_mut().expect("rows").stated = vec![Gap {
+        gap: Some(gap::Gap::Nm(-1)),
+        ..Default::default()
+    }];
+    let gap_refusal = draw_lowering::place_again_of(&drawing, &inputs, &bad_stated, &[10_000], &[])
+        .expect_err("negative stated gap must be refused at its statement");
+    let Failure::Refused(words) = gap_refusal else {
+        panic!("expected Failure::Refused, got {gap_refusal:?}");
+    };
+    assert_eq!(words, SUBCELL_STATED_GAP_REFUSAL);
+
+    // `place_again_of` carries `subcells`: dropping them causes placement to
+    // refuse `first` as unknown.
+    let saved_subcells = std::mem::take(&mut drawing.rows.subcells);
+    let subcell_refusal = draw_lowering::place_again_of(&drawing, &inputs, &at_11k, &[11_000], &[])
+        .expect_err("place_again_of without subcells must be refused");
+    let Failure::Refused(words) = subcell_refusal else {
+        panic!("expected Failure::Refused, got {subcell_refusal:?}");
+    };
+    assert_eq!(words, SUBCELL_MISSING_REFUSAL);
+    drawing.rows.subcells = saved_subcells;
+
+    // `draw_finishing::checked` holds the subcell through all checks and
+    // refuses only the unpinned block ports, with the exact whole refusal.
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected finish failure: {failure:?}");
+    assert_eq!(checked.terminal, "refuse");
+    assert_eq!(checked.refusal.as_deref(), Some(SUBCELL_FINISH_REFUSAL));
+}
