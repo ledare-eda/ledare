@@ -393,7 +393,7 @@ of each module's docstring.
 | `fill/` | its own files; the crate `eda`, from the root, when 11d deletes eda.py (step 9) |
 | `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, names; places, beside extracted, its move settled at its port |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update |
-| `compat/` | mirrored, core_extension, rust_sources.bzl |
+| `compat/` | python_hypot, python_text (with python_words), python_hash and mirrored (step 9); core_extension, rust_sources.bzl |
 
 python_format, with its float's repr and its printable table, and Python's
 `float` of a str (python_float), with the digit table that python_float reads
@@ -1006,6 +1006,14 @@ These depend on no other step, start at once, and run beside Part A.
    (end_pads', cut_connections', cell_tree's, meeting's and cell_library's) that
    it gave them; tech.py, geometry.py and spacing.py stay at the root until
    their ports.
+
+   And the helpers that reproduce Python and the mirrored types' registry
+   (`python_hypot`, `python_text`, `python_hash`, `mirrored`) are in `compat/`,
+   which a crate of any level may link, each crate's name and source as they
+   were; the formats and floats that Ledare's other packages read too are
+   //ledare's (`python_format`, `python_float`, `python_str`, `python_digits`),
+   and `_core` and the format's extension stay at the root, as their moves
+   rename the Python modules that they are.
 
 ### Part B: the rest of `ledare/layout`
 

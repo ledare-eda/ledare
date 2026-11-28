@@ -381,7 +381,7 @@ rust_library(
     visibility = [":after_stick"],
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:python_text_rust",
+        "//ledare/layout/compat:python_text_rust",
     ],
 )
 
@@ -407,7 +407,7 @@ rust_library(
     visibility = [":after_stick"],
     deps = [
         ":stick_arguments_rust",
-        "//ledare/layout:python_text_rust",
+        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/rows:stated_parameters",
         "@crates//:buffa",
@@ -463,7 +463,7 @@ rust_library(
         ":stick_arguments_rust",
         ":stick_failures_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout:python_text_rust",
+        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/model:part_rust_proto",
         "@crates//:buffa",
     ],
