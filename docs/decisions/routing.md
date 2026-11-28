@@ -4818,17 +4818,17 @@ segment's only where it doesn't, as a segment that continues a leg would be
 ordered off what it continues, and a room's always. So a gf180mcuD leg with its
 pad 1.2 µm past its foot is refused 0.44 µm long and drawn 0.46 µm long, as the
 deck fails the one and passes the other (routing/lowering/cases/
-plate_reach_tests.rs, plate_reach_check_test). A cut of the routing keeps the
-capacitor's contact space from a top plate drawn before it where the cut is on
-the plate cut's GDS layer (`spacing::shapes_space`, of `plate_cut_space`, the
-rule that a seam reads too, "An order keeps a shape's wide-metal space ..."):
-gf180mcuD's MIMTM.5, 0.4 µm between FuseTop and a Via4 on the bottom plate,
-which no rule between via4 and `capm` by name gives; and the cuts that the
-drawing fills keep it too, and stay out of every reach (cuts.rs's
-`plates_kept_off`). No routed cut stands where MIMTM.2 asks 0.4 µm of Metal4
-around a Via4 within the decks' plate: a via's pad stands the capacitor's space
-from the drawn plate, which encloses the top plate by the rules' 0.6 µm, so 1.8
-µm from FuseTop, past the reach's 1.06, which plate_reach_tests.rs's
+plate_reach_tests.rs, draw/lowering_cases/plate_reach_check_tests.rs). A cut of
+the routing keeps the capacitor's contact space from a top plate drawn before it
+where the cut is on the plate cut's GDS layer (`spacing::shapes_space`, of
+`plate_cut_space`, the rule that a seam reads too, "An order keeps a shape's
+wide-metal space ..."): gf180mcuD's MIMTM.5, 0.4 µm between FuseTop and a Via4
+on the bottom plate, which no rule between via4 and `capm` by name gives; and
+the cuts that the drawing fills keep it too, and stay out of every reach
+(cuts.rs's `plates_kept_off`). No routed cut stands where MIMTM.2 asks 0.4 µm of
+Metal4 around a Via4 within the decks' plate: a via's pad stands the capacitor's
+space from the drawn plate, which encloses the top plate by the rules' 0.6 µm,
+so 1.8 µm from FuseTop, past the reach's 1.06, which plate_reach_tests.rs's
 `routed_metal_stands_out_of_the_reach` pins of the figures; so the proof holds
 no enclosure for it. Without these, a via that landed on a gf180mcuD plate that
 was its terminal stood its cut 0.33 µm from FuseTop and its pad 0.05 µm past the

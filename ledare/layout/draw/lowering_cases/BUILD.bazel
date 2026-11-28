@@ -964,6 +964,29 @@ rust_binary(
     ],
 )
 
+# The DRC of a case's cell, as the drawing's lowering cases check one where
+# their Python tests checked it with drc_check.py's `drc_report`
+# (drc_cases.rs): the cells written as a GDS by the layout's own writer, or
+# the GDS that the drawing wrote of a finished cell, checked by the DRC
+# package's program, its report adapted for Ledare. A test's library.
+rust_library(
+    name = "drc_cases",
+    testonly = True,
+    srcs = ["drc_cases.rs"],
+    crate_root = "drc_cases.rs",
+    deps = [
+        "//drc:report_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:cell_gds_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/drc:adapter_rust",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # rows/capacitor_units_check_test.py's tests, built in Rust
 # (capacitor_units.rs): their requests on each PDK, in the order that their
 # Python tests made them, of the same inputs, on a row of capacitor units
@@ -976,13 +999,12 @@ rust_library(
     srcs = ["capacitor_units.rs"],
     crate_root = "capacitor_units.rs",
     deps = [
+        ":drc_cases",
         ":rows_cases",
-        "//drc:report_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/draw:draw_lowering_rust",
         "//ledare/layout/draw:draw_rows_rust",
-        "//ledare/layout/model:cell_gds_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:lowering_cases",
@@ -994,7 +1016,7 @@ rust_library(
         "//ledare/pdk:pdk_classes_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/schematic/procedural:procedural_finish",
-        "//ledare/signoff/drc:adapter_rust",
+        "//ledare/signoff/drc:drc_report_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -1019,10 +1041,11 @@ rust_test(
     },
     deps = [
         ":capacitor_units_cases",
+        ":drc_cases",
         ":rows_cases",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
-        "@rules_rust//rust/runfiles",
+        "//ledare/signoff/drc:drc_report_rust_proto",
     ],
 )
 
@@ -1040,6 +1063,76 @@ rust_binary(
     tags = ["manual"],
     deps = [
         ":capacitor_units_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
+
+# routing/lowering/plate_reach_check_test.py's tests, built in Rust
+# (plate_reach_check.rs): their requests on each PDK, of plate_reach_case.py's
+# case laid as the lowering's cases lay it, on a layout of no rows of the
+# drawing's own, lowered and applied, and the cells that DRC checks of them.
+# A test's library of its own beside rows_cases, whose helpers it uses.
+rust_library(
+    name = "plate_reach_check_cases",
+    testonly = True,
+    srcs = ["plate_reach_check.rs"],
+    crate_root = "plate_reach_check.rs",
+    deps = [
+        ":rows_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_rows_rust",
+        "//ledare/layout/draw:draw_state_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/statements:statements_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# Each case's layout as the lowering left it, and the finished cell of the
+# two cuts across, checked by the DRC package's program and held to no
+# violation, as the Python held them, and the finished cell's end pads'
+# outcomes held whole. Medium: as the Python's targets on each PDK, its four
+# DRC runs of the PDKs' decks, each a few seconds, and as many lowerings.
+rust_test(
+    name = "plate_reach_check_test",
+    size = "medium",
+    srcs = ["plate_reach_check_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "plate_reach_check_tests.rs",
+    data = _DATA + _PROGRAM_DATA + ["//drc:check"],
+    env = _ENV | _PROGRAM_ENV | {
+        "DRC_CHECK": "$(rlocationpath //drc:check)",
+    },
+    deps = [
+        ":drc_cases",
+        ":plate_reach_check_cases",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Their parity gate: each case's requests on each PDK held byte for byte to
+# those that its Python test made at a base, as
+# //framework_tests:plate_reach_check_requests_record recorded them, run at a
+# head that holds it of the base's two modules extracted to files, as its
+# source says (routing/lowering/cases/gate.rs says how). Manual: it reads a
+# recording that no build makes. Step 17 deletes it with the recorder.
+rust_binary(
+    name = "plate_reach_check_parity",
+    testonly = True,
+    srcs = ["plate_reach_check_parity.rs"],
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    tags = ["manual"],
+    deps = [
+        ":plate_reach_check_cases",
         "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )

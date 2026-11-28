@@ -13,9 +13,8 @@
 //! each request that it sends recorded by the lowering's cases' stand-in
 //! (`record_lowered_requests`). What the test checked with DRC, the drawn
 //! cell with a fill exclusion over the bottom plates, is written as a GDS
-//! by the layout's own writer (`cell_gds::write`) and checked by the DRC
-//! package's program (`//drc:check`), its report adapted for Ledare as
-//! drc_check.py's `adapt` adapted it (`drc_adapter::adapt`). A crate of
+//! by the layout's own writer and checked by the DRC package's program, as
+//! the drawing's lowering cases check one (drc_cases' `violations`). A crate of
 //! its own beside rows_cases, whose helpers it uses: a test's library,
 //! which no action's program links.
 
@@ -663,21 +662,19 @@ pub fn pads(
     (found, missing)
 }
 
-/// The violations of the DRC of everything drawn on `placed`, by rule,
-/// with one fill exclusion over the bottom plates, as an array states one
-/// over its units, its files written under `directory`, named `name` (the
-/// test's `_drc`): the cell of every shape drawn, its layer, rectangle and
-/// net, written as a GDS by the layout's own writer, checked by the DRC
-/// package's program at `program` and its report adapted for Ledare,
-/// mandatory rules apart from guidelines; each rule that it violates by
-/// its name, or its description where it has none, with its count.
+/// The DRC report, whole, of everything drawn on `placed`, with one fill
+/// exclusion over the bottom plates, as an array states one over its
+/// units, its files written under `directory`, named `name` (the test's
+/// `_drc`): the cell of every shape drawn, its layer, rectangle and net,
+/// checked by the DRC package's program at `program` as drc_cases'
+/// `violations` checks a library's cells.
 pub fn drc(
     tech: &Tech,
     placed: &Placed,
     name: &str,
     program: &Path,
     directory: &Path,
-) -> BTreeMap<String, i64> {
+) -> drc_report_rust_proto::ledare::DrcReport {
     use cell_rust_proto::ledare::{Cell, Geometry, Library, cell};
     let bottom = capacitor_rules(tech).bottom;
     assert!(
@@ -737,42 +734,5 @@ pub fn drc(
         top: name.into(),
         ..Default::default()
     };
-    let gds = cell_gds::write(&library, tech, cell_gds::FRACTURED)
-        .unwrap_or_else(|_| panic!("{name}: the cell written as a GDS"));
-    let at = directory.join(name);
-    std::fs::create_dir_all(&at).expect("the case's directory");
-    let path = at.join(format!("{name}.gds"));
-    std::fs::write(&path, gds).expect("the GDS written");
-    let report = at.join("report.binpb");
-    let ran = std::process::Command::new(program)
-        .arg(format!("--pdk={}", tech.pdk().name))
-        .arg(format!("--gds={}", path.display()))
-        .arg(format!("--report={}", report.display()))
-        .arg(format!("--files={}", at.join("drc").display()))
-        .output()
-        .expect("the DRC program runs");
-    assert!(
-        ran.status.success(),
-        "{name}: the DRC program: {}",
-        String::from_utf8_lossy(&ran.stderr)
-    );
-    let found = report_rust_proto::drc::Report::decode_from_slice(
-        &std::fs::read(&report).expect("the report"),
-    )
-    .expect("the report read");
-    let adapted = drc_adapter::adapt(&found, None)
-        .unwrap_or_else(|raised| panic!("{name}: the report adapted: {raised:?}"));
-    adapted
-        .rules
-        .iter()
-        .filter(|r| r.violations != 0)
-        .map(|r| {
-            let named = if r.name.is_empty() {
-                r.description.clone()
-            } else {
-                r.name.clone()
-            };
-            (named, r.violations)
-        })
-        .collect()
+    drc_cases::violations(tech, &library, name, program, directory)
 }
