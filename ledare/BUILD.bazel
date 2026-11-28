@@ -139,12 +139,22 @@ buffa_rust_library(
     ],
 )
 
+# Descriptor-driven parameter and requirement core (`//ledare/params`) for
+# parameters.py, merged_parameters.py, and requirements.py alone.
+pyo3_module(
+    name = "parameters_extension",
+    srcs = ["parameters_extension.rs"],
+    module = "_parameters",
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/params:params_rust"],
+)
+
 py_library(
     name = "parameters",
     srcs = ["parameters.py"],
     deps = [
-        ":parameters_py_pb2",
-        "//ledare/quantity",
+        ":descriptor_set",
+        ":parameters_extension",
         "//tools/python:protobuf",
     ],
 )
@@ -554,7 +564,7 @@ py_library(
     deps = [
         ":child",
         ":parameters",
-        ":parameters_py_pb2",
+        ":parameters_extension",
         "//tools/python:protobuf",
     ],
 )
@@ -662,8 +672,8 @@ py_library(
     srcs = ["requirements.py"],
     deps = [
         ":parameters",
+        ":parameters_extension",
         ":parameters_py_pb2",
-        "//ledare/quantity",
         "//ledare/spec",
         "//tools/python:protobuf",
     ],

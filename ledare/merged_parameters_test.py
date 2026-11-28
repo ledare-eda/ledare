@@ -11,8 +11,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
-from google.protobuf import text_format
+from google.protobuf import (
+    descriptor_pb2,
+    descriptor_pool,
+    message_factory,
+    text_format,
+)
 from google.protobuf.message import Message
 
 from ledare import merged_parameters, parameters, parameters_test_pb2, units
@@ -257,6 +263,48 @@ class ChildrenTest(_ToolTest):
         )
         self.assertEqual(code, 1)
         self.assertIn("input.txtpb: required fields are not set: w", error)
+
+    def test_conflicting_descriptors_across_pools_raise_parameter_error(self) -> None:
+        # Two pools defining the same proto filename differently must both be
+        # passed to Rust rather than deduplicated by filename string.
+        file_cls: Any = message_factory.GetMessageClass(
+            descriptor_pb2.DESCRIPTOR.message_types_by_name["FileDescriptorProto"]
+        )
+        field_cls: Any = message_factory.GetMessageClass(
+            descriptor_pb2.DESCRIPTOR.message_types_by_name["FieldDescriptorProto"]
+        )
+
+        def build_pool(field_type: int) -> type[Message]:
+            pool: Any = getattr(descriptor_pool, "DescriptorPool")()
+            fp: Any = file_cls()
+            fp.name = "shared_conflict.proto"
+            fp.package = "conflict.test"
+            fp.syntax = "proto3"
+            msg = fp.message_type.add()
+            msg.name = "Box"
+            fld = msg.field.add()
+            fld.name, fld.number = "value", 1
+            fld.label = field_cls.LABEL_OPTIONAL
+            fld.type = field_type
+            fd = pool.Add(fp)
+            return message_factory.GetMessageClass(fd.message_types_by_name["Box"])
+
+        box_int = build_pool(field_cls.TYPE_INT32)
+        box_str = build_pool(field_cls.TYPE_STRING)
+        child = merged_parameters.Child(
+            field="value",
+            target="//c:child",
+            reference="m:c",
+            generator=Generator("child", box_str, _unbuilt),
+            path="child.txtpb",
+            parameters=box_str(),
+        )
+        with self.assertRaisesRegex(
+            parameters.ParameterError, "shared_conflict.proto.*differently"
+        ):
+            merged_parameters.merged(
+                box_int, "", None, {}, "//p:parent", children=(child,)
+            )
 
 
 # The block's built parameters on the process, which a variant's merge
