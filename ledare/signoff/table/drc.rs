@@ -19,7 +19,8 @@ use catalogue::{Answer, WHOLE, source_of};
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport};
 use signoff_rust_proto::ledare::{Omission, Signoff};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    CheckedBy, Deck, Family, Item, LeftOut, Line, Place, Rating, Sentence, left_out::Whose,
+    Box as BoxNm, CheckedBy, Deck, Family, Item, LeftOut, Line, Place, Rating, Sentence,
+    left_out::Whose,
 };
 
 use crate::accepts::{KNOWN_VIOLATION, listing};
@@ -133,14 +134,68 @@ fn findings<'a>(
 pub const RULE: &str = "rule";
 pub const ANTENNA: &str = "antenna";
 
+/// The most places that a failing rule's item keeps of its rule's, its
+/// first in the report's order (`rule_item`): a deck can report thousands
+/// of violations of one rule, every one of whose places the report keeps
+/// (`DrcRule.places`), and a view shows a rule's first hundred as well as
+/// all of them, while the item's words count them all ("N violation(s)").
+pub const RULE_PLACES: usize = 100;
+
+/// A place of a deck's report as an item's (`Place`): its box in nm, a
+/// KLayout marker's outward-rounded bounds (`bounds_nm`) or, where it has
+/// none, Magic's rectangle (`rect`), both in integer nm in the frame of
+/// the place's cell, which names the cell where it isn't the top cell,
+/// `top` (`Place.frame`); and its role, the report's word for it.
+///
+/// The cell is named as the report names it, with no guess at what the
+/// name is. A hierarchical KLayout run may report a marker in a variant of
+/// a cell, which it names by the cell and the variant, "child:r90", in the
+/// variant's frame; the DRC package's report gives that name as the
+/// marker's cell, and doesn't say that it is a variant, nor where the
+/// variant is placed. Framed in it, the box shows nothing, and the layout
+/// view answers that no such cell is placed, which the sign-off view says
+/// under the entry. Neither way of guessing is right: a name with a colon
+/// may be a cell's own (one imported from an external GDS file keeps its
+/// name), and the box framed in the cell before the colon would show at
+/// placements of another variant, where nothing is wrong. No configured
+/// deck reports a variant today.
+pub fn deck_place(place: &drc_proto::drc::Place, top: &str) -> Place {
+    Place {
+        frame: unless_top(&place.cell, top),
+        role: place.role.clone(),
+        box_nm: place
+            .bounds_nm
+            .as_option()
+            .or(place.rect.as_option())
+            .map(|r| BoxNm {
+                x0: r.x0,
+                y0: r.y0,
+                x1: r.x1,
+                y1: r.y1,
+                ..BoxNm::default()
+            })
+            .into(),
+        ..Place::default()
+    }
+}
+
 /// A failing rule as an item of its line, of `role`: its item, its rule's
 /// name and description, how many violations, over as every failing rule
-/// is, and what accepts it, the entry that the block lists of it under
-/// `key`, with its reason and the bound that it states.
-fn rule_item(finding: &DrcFinding<'_>, listed: &Listed, key: &str, role: &str) -> Item {
+/// is, the first `RULE_PLACES` of its places, of a report whose top cell
+/// is `top`, and what accepts it, the entry that the block lists of it
+/// under `key`, with its reason and the bound that it states.
+fn rule_item(finding: &DrcFinding<'_>, listed: &Listed, key: &str, role: &str, top: &str) -> Item {
     let entries = listed.entries(key);
     let entry = entries.get(finding.item.as_bytes());
     Item {
+        places: finding
+            .rule
+            .places
+            .iter()
+            .map(|place| deck_place(place, top))
+            .filter(|place| *place != Place::default())
+            .take(RULE_PLACES)
+            .collect(),
         at_most: entry.and_then(|entry| entry.at_most),
         item: finding.item.to_string(),
         quantity: finding.rule.name.clone(),
@@ -293,7 +348,7 @@ pub fn drc_line(
             .into(),
             items: found
                 .iter()
-                .map(|f| rule_item(f, listed, DRC, ""))
+                .map(|f| rule_item(f, listed, DRC, "", &report.cell))
                 .collect(),
             ..made
         },
@@ -363,7 +418,7 @@ pub fn deck_line(
     let found = findings(report, decked, hazard)?;
     let mut items: Vec<Item> = found
         .iter()
-        .map(|f| rule_item(f, listed, hazard, RULE))
+        .map(|f| rule_item(f, listed, hazard, RULE, &report.cell))
         .collect();
     let entries = listed.entries(hazard);
     for deck in &ran {

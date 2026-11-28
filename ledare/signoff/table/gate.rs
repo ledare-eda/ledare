@@ -402,6 +402,36 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                 item.item
             ));
         }
+        // A failing rule's places are its report's boxes alone, in a cell's
+        // own frame or the top cell's, a box set and its corners in order
+        // (an edge's bounds may be a line), and at most the composer's
+        // first `RULE_PLACES`: a violation may have several places, so
+        // their number isn't held to the violations'.
+        let rule = match family {
+            Some(Family::DRC) => true,
+            Some(Family::DECK) => item.role == crate::drc::RULE,
+            _ => false,
+        };
+        let boxes_alone = item.places.iter().all(|p| {
+            p.devices.is_empty()
+                && p.nets.is_empty()
+                && p.layer.is_empty()
+                && p.cell.is_empty()
+                && p.child.is_empty()
+                && p.drawing.is_empty()
+                && p.x_um.is_none()
+                && p.y_um.is_none()
+                && p.box_nm
+                    .as_option()
+                    .is_some_and(|b| b.x0 <= b.x1 && b.y0 <= b.y1)
+        });
+        if rule && (!boxes_alone || item.places.len() > crate::drc::RULE_PLACES) {
+            found.push(format!(
+                "its rule `{}` is placed by other than at most {} of its report's boxes",
+                item.item,
+                crate::drc::RULE_PLACES
+            ));
+        }
     }
     // A G13 item that a figure holds is a least's comparison: the target's
     // ratio to the drawn width, short of it where the drawn is narrower.

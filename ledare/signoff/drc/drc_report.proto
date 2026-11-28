@@ -75,6 +75,17 @@ message DrcRule {
   // The rule as the tool describes it.
   string description = 1;
   int64 violations = 2;
+  // Where its violations are, so that the sign-off view can show a failing
+  // rule on the layout: of a deck's rule (`DrcDeck.rules`), every place of
+  // its violations that has geometry, a KLayout marker's `bounds_nm` or
+  // Magic's `rect`, in the report's order, each in its `cell`'s frame, with
+  // `value` cleared, as no reader needs a marker's whole string; a place
+  // with neither, as a KLayout value that is a figure, is left out. A
+  // violation may have several places, Magic's antenna its gate and its
+  // conductor, a KLayout item each of its geometric values, so there may be
+  // more of them than `violations`. Empty of the report's combined rules
+  // (`DrcReport.rules`), which no reader places.
+  repeated drc.Place places = 4;
 }
 
 // A piece of a gate's node whose conductors on a plane are over the plane's

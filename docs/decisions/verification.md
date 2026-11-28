@@ -459,24 +459,41 @@ reports. A deck's kind is `DeckRules.Deck` of pdk.proto, mapped to the package's
 deck ids, by which a hazard's answer names the deck that checks it. The
 package's `own` deck answers SKY130's antenna hazard. Each rule has its name in
 the deck's report (`DrcRule.name`, a KLayout category, "ANT.1"; Magic names its
-rules by description alone), as the answer's `rules` name them. The sign-off
-table, the conformance suite and step 2d match a hazard to the rules of the deck
-that ran it exactly. The electromigration report says the spec's reasons for
-declaring no DC state or no activity (`no_operating_point`, `no_activity`), and
-the symmetry report the typical DC state at which it took the groups' drops, or
-the spec's reason for declaring none (`typical_state`, `no_operating_point`).
-The decks' string (`deck`) stays as it was, for people. Of the decks' files, the
-action keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
-PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's name and
-each deck by its configured path, so that they are the same wherever they ran;
-the logs, which name the run's paths and time, print where a deck fails.
-*Rejected:* a deck's tool as a string ("klayout"), which a reader would map to
-an answer's deck by a table of its own; an enum of the report's own, mirroring
-`DeckRules.Deck` (two lists of decks to keep in step, as step 4 adds
-`MAGIC_ANTENNA`; signoff/drc/drc_report.proto imports pdk.proto instead, which
-every reader of a report loads already); rules by description alone (a hazard's
-rules would be found by their descriptions' prefixes); the decks' whole
-directory (its logs and Magic's script differ from run to run).
+rules by description alone), as the answer's `rules` name them. A deck's rule
+also carries where its violations are, so that the sign-off view can show a
+failing rule on the layout (the owner's decision of 2026-11-28): every place of
+them that has geometry, a KLayout marker's bounds or Magic's rectangle, in nm in
+its cell's frame, without the marker's string (`DrcRule.places`); a rule's item
+in the sign-off table keeps the first 100 (`RULE_PLACES`, signoff/table/drc.rs),
+as a deck can report thousands, and its words count them all. A marker's cell is
+framed as the package's report names it: a hierarchical KLayout run may report
+one in a variant of a cell, named by the cell and the variant ("child:r90"),
+which the package's report gives as the marker's cell without saying that it is
+a variant, or where it is placed; its box then shows nothing, the layout view
+answers that no such cell is placed, and the sign-off view says so under the
+entry, until the package's report tells a variant and its placements. No
+configured deck reports one today. *Rejected:* no place for a cell whose name
+holds a colon (a cell imported from an external GDS file keeps its name, which
+may hold one); the box framed in the cell before the colon (shown at placements
+of another variant, where nothing is wrong); both read structure out of a name.
+The sign-off table, the conformance suite and step 2d match a hazard to the
+rules of the deck that ran it exactly. The electromigration report says the
+spec's reasons for declaring no DC state or no activity (`no_operating_point`,
+`no_activity`), and the symmetry report the typical DC state at which it took
+the groups' drops, or the spec's reason for declaring none (`typical_state`,
+`no_operating_point`). The decks' string (`deck`) stays as it was, for people.
+Of the decks' files, the action keeps KLayout's native reports
+(`<name>_drc_files/drc.lyrdb` for the PDK's deck, `own.lyrdb` for the
+package's), the GDS named by its file's name and each deck by its configured
+path, so that they are the same wherever they ran; the logs, which name the
+run's paths and time, print where a deck fails. *Rejected:* a deck's tool as a
+string ("klayout"), which a reader would map to an answer's deck by a table of
+its own; an enum of the report's own, mirroring `DeckRules.Deck` (two lists of
+decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
+signoff/drc/drc_report.proto imports pdk.proto instead, which every reader of a
+report loads already); rules by description alone (a hazard's rules would be
+found by their descriptions' prefixes); the decks' whole directory (its logs and
+Magic's script differ from run to run).
 
 **A report is in a file that only its readers load.** Each check's report is in
 a file of its own, which its check's program and the readers of reports load:
@@ -991,8 +1008,8 @@ lists what a foundry or its use rejects is unfinished, ..."). The test prints,
 beside each rule, its key where it is a hazard's and why the block accepts it;
 the report that it writes to its outputs isn't marked, as no field of `DrcRule`
 holds it: one in signoff/drc/drc_report.proto would rerun every layout's DRC
-action ("A report is in a file that only its readers load") for a mark that only
-the test's outputs carry. The unfinished block of
+adapting step (`LedareDrcAdapt`, "DRC of a layout is two actions: ...") for a
+mark that only the test's outputs carry. The unfinished block of
 ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
 (its reports_test), and check_test holds sky130A's antenna to the same.
 *Rejected:*
@@ -5713,11 +5730,14 @@ The page's own rules:
   kinds is in both sections. Which section an item is in is its own (`over`),
   not its line's rating: an accepted shortfall of a line that is OK is in the
   first, and what passes of a line that is Not OK in the second. No entry is one
-  that highlights nothing. An entry opens its line on the other tab, and an item
-  there with a place shows itself on the layout, opening the closed section
-  where it is in it. A pick is cleared as the layout view clears a host's focus,
-  by Escape or by selecting in it, by closing the section that holds it, and by
-  showing its group's first eight again where it is past them.
+  whose places give the layout view nothing to show; one whose places name what
+  the layout doesn't have (a net on a layer that it doesn't filter, a cell that
+  isn't placed, as a deck's marker in a variant of a cell) highlights nothing
+  and says so. An entry opens its line on the other tab, and an item there with
+  a place shows itself on the layout, opening the closed section where it is in
+  it. A pick is cleared as the layout view clears a host's focus, by Escape or
+  by selecting in it, by closing the section that holds it, and by showing its
+  group's first eight again where it is past them.
 - **Attention first:** within a part, by rating (Not OK, Not followed,
   Unchecked, Unsupported, OK), then by the largest share among the line's items
   held to a figure, an infinite one first, the lines with no such item after,
@@ -5770,10 +5790,14 @@ line's lead sentence; what a line with no worst sentence is held to, whose "Held
 to" is empty; whether an item past its figure is within tolerance, of any but
 those at the worst ratio; and whether an item's name already says its quantity
 (the item's box leaves the quantity out only where it is the name, or what
-accepts it, whole). Nor the place of every finding: the DRC and antenna decks'
-rules give none (matching's findings, the redundant cuts' statements and butted
-taps give theirs), so the layout tab counts them at its foot, and a child cell's
-device shows as its instance, the layout view addressing the top cell's alone.
+accepts it, whole). Nor the place of every finding: those of the sign-off report
+for which the check gives no coordinates (the well bias, a U-shaped diffusion,
+device sizes, the MOS capacitors' gate area, the speed-critical fanout, the tap
+contacts' substrate, a guard ring's, a source with no tap to reach), and
+symmetry's mirror comparisons, mismatches and summaries, give none (matching's
+findings, the redundant cuts' statements, butted taps and the decks' rules give
+theirs), so the layout tab counts them at its foot, and a child cell's device
+shows as its instance, the layout view addressing the top cell's alone.
 *Rejected:* a view in Python (the other views are Rust, and share their code); a
 view that parses the markdown table, as the mock did (its regular expressions
 read a reason's words as structure); a switch between processes on one page;

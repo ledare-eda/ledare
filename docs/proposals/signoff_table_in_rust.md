@@ -885,7 +885,7 @@ From the reports' fields (read: each `*_report.proto`):
 
 | Family | Items | Place |
 | -- | -- | -- |
-| DRC | each failing rule (`DrcRule` name, description, violations) | none: DrcRule has no places (gap 4) |
+| DRC | each failing rule (`DrcRule` name, description, violations) | the rule's violations' boxes, the first 100, each in its cell's frame (`DrcRule.places`, since 2026-11-28: gap 4, closed) |
 | Deck hazards | each failing rule of the hazard (`role` "rule"); each `AntennaViolation` (ratio, limit, figure; "antenna"), accepted by its plane's rule's entry | antenna's `gate` and `antenna` rects, in the top cell's frame; the gate's instance (`Place.cell`), "" of the top cell |
 | Package guidelines | each finding (`drc.Rule.violations[].places`) | `bounds_nm` in the frame of KLayout's cell (`Place.frame`, "" of the top cell); provenance in `detail` |
 | G13, rows, gaps | each `G13LineFinding`; each `StatedLeastRows`, by its cell (`item` "X1", "the block"); each `StatedGapsAlike` gap with its width | G13's net, layer and line rect in its cell's frame (`Place.frame`), the drawing that drew it (`Place.drawing`); the rows' and gaps' path |
@@ -943,7 +943,9 @@ What the mock shows, or would, that the reports can't give today:
    (drc/report.proto:46-66); Ledare's adapter keeps the count alone
    (drc_report.proto:69-78). Adding them reruns the adapter's actions alone
    (verification.md, 15i: "an edit of the adapter reruns the adapter alone").
-   The mock shows none; leave it until the view wants it.
+   The mock shows none; leave it until the view wants it. **Closed on
+   2026-11-28:** `DrcRule.places`, and the table gives a failing rule's item its
+   first 100.
 
 ### Words from structure
 
@@ -1336,7 +1338,7 @@ line that fails, that its block opts out of, or whose estimate it declines,
 whose words name no acceptance), and a voltage finding of a stated junction
 whose row's acceptance names the junction by another finding of its item; a
 framed box, which it shows at every placement of its cell; the places that the
-reports don't hold (a sign-off finding's device, a DRC rule's places;
+reports don't hold (a sign-off finding's device;
 [Checked against the mock](#checked-against-the-mock)).
 
 ## 4. The MR split

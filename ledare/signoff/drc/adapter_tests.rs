@@ -487,3 +487,109 @@ fn antennas_of_nan_figures_are_ordered_whole() {
         .collect();
     assert!(zeros.windows(2).all(|w| w[0] < w[1]));
 }
+
+/// A kept place as a test reads it: its cell, role and value, and its
+/// bounds' and rectangle's left edges.
+type Kept<'a> = (&'a str, &'a str, &'a str, Option<i64>, Option<i64>);
+
+/// A deck's rule keeps every place of its violations that has geometry, a
+/// KLayout marker's bounds or Magic's rectangle, in their order, each in
+/// its cell, its marker's string cleared; a place of neither, as a
+/// KLayout value that is a figure, is left out; the combined rules carry
+/// none.
+#[test]
+fn a_rule_keeps_its_places_with_geometry() {
+    let value = |cell: &str, value: &str, bounds: Option<DrcRect>| Place {
+        cell: cell.to_string(),
+        value: value.to_string(),
+        bounds_nm: bounds.into(),
+        ..Default::default()
+    };
+    let rect = |x0: i64| DrcRect {
+        x0,
+        y0: 0,
+        x1: x0 + 10,
+        y1: 10,
+        ..Default::default()
+    };
+    let antenna = Violation {
+        places: vec![
+            value(
+                "top",
+                "polygon: (0,0;0,0.01;0.01,0.01;0.01,0)",
+                Some(rect(0)),
+            ),
+            value("top", "[#RATIO] float: 3257.8", None),
+            value("top", "[#GATE_AREA] float: 0.1", None),
+        ],
+        ..Default::default()
+    };
+    let width = Violation {
+        places: vec![value(
+            "child",
+            "edge-pair: (0,0;1,0)|(1,1;0,1)",
+            Some(rect(20)),
+        )],
+        ..Default::default()
+    };
+    let magic = Violation {
+        places: vec![Place {
+            cell: "top".to_string(),
+            rect: rect(40).into(),
+            role: "error area".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let unplaced = Violation {
+        places: vec![value("top", "text: 'no shape'", None)],
+        ..Default::default()
+    };
+    let report = Report {
+        cell: "top".to_string(),
+        violations: 4,
+        decks: vec![DeckReport {
+            configuration: klayout("klayout_drc", "gf180mcu.drc").into(),
+            violations: 4,
+            rules: vec![
+                rule("ANT", "antenna", RULE, vec![antenna, unplaced]),
+                rule("M1.1", "width", RULE, vec![width, magic]),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let found = adapt(&report, None).unwrap();
+    let places: Vec<Vec<Kept>> = found.decks[0]
+        .rules
+        .iter()
+        .map(|rule| {
+            rule.places
+                .iter()
+                .map(|p| {
+                    (
+                        p.cell.as_str(),
+                        p.role.as_str(),
+                        p.value.as_str(),
+                        p.bounds_nm.as_option().map(|r| r.x0),
+                        p.rect.as_option().map(|r| r.x0),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        places,
+        [
+            vec![("top", "", "", Some(0), None)],
+            vec![
+                ("child", "", "", Some(20), None),
+                ("top", "error area", "", None, Some(40)),
+            ],
+        ]
+    );
+    let violations: Vec<i64> = found.decks[0].rules.iter().map(|r| r.violations).collect();
+    assert_eq!(violations, [2, 2]);
+    assert!(found.rules.iter().all(|r| r.places.is_empty()));
+    assert_eq!(found.rules.len(), 2);
+}
