@@ -59,13 +59,14 @@ from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statement, Statements
 from ledare.layout.stick import diagram
-from ledare.layout.stick.drawer_fixtures import EDGE_PORTS, cut, pinned, twice_pinned
+from ledare.layout.stick.drawer_fixtures import cut, pinned, twice_pinned
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Block, Generator, Netlist, generator
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block, Generator
 from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm
@@ -4413,17 +4414,20 @@ class LoweringTest(unittest.TestCase):
         self.assertIn(b"contradictory geometry constraints", expected.stderr)
 
 
-@generator(parameters=layout_test_pb2.Stated, ports=EDGE_PORTS)
-def cut_at_edges(p: layout_test_pb2.Stated, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=layout_test_pb2.Stated)
+def cut_at_edges(p: layout_test_pb2.Stated, pdk: Pdk) -> str:
     """stick/drawer_fixtures.py's `cut`, its two transistors in a chain, M1's
     drain on mid, M2's gate, its drain's and gate's ports at the edges that
     `EDGE_PORTS` takes them to: a subcell that draws M1 alone crosses its
     cut on mid, g and s, and M2, outside it, stays in the block's
     netlist."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
-    netlist.add("M1", nmos, d="mid", g="g", s="s", b="s")
-    netlist.add("M2", nmos, d="d", g="mid", s="s", b="s")
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inout("d", edge = "top"), inp("g", edge = "bottom"), ground("s")])
+        nmos("M1", "core", d = "mid", g = "g", s = "s", b = "s", w = {2 * length}, l = {length})
+        nmos("M2", "core", d = "d", g = "mid", s = "s", b = "s", w = {2 * length}, l = {length})
+    """
 
 
 def _stated_drawer(name: str, schematic: Generator[Any]) -> diagram.DiagramLayout:

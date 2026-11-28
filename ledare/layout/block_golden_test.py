@@ -34,7 +34,7 @@ from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.units_pb2 import Length
 
 # Both PDKs' grid.
@@ -426,17 +426,17 @@ class EntriesTest(unittest.TestCase):
         )
 
 
-_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
-
-
-@generator(parameters=Stage, ports=_PORTS)
-def stage(p: Stage, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=Stage)
+def stage(p: Stage, pdk: pdk_lib.Pdk) -> str:
     """An inverter whose NMOS is `p.load` wide and its PMOS twice as wide,
     at the least length."""
-    core = pdk.device_class("core")
-    w, length = p.load.w.nm, core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * w, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=w, l=length), d="y", g="a", s="vss", b="vss")
+    w = p.load.w.nm
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * w}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {w}, l = {length})
+    """
 
 
 @functools.cache
@@ -446,10 +446,17 @@ def stage_layout() -> DiagramLayout:
     return case_drawing.layout(stage, "inverter.stk")
 
 
-@generator(parameters=Parameters, ports=_PORTS)
-def staged(p: Parameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A parent of one child, the stage in `p.stage`."""
-    netlist.add("X1", stage(p.stage, pdk), a="a", y="y", vdd="vdd", vss="vss")
+# A parent of one child, the stage in `p.stage`.
+staged = schematic_script(
+    "staged",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("stage"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    parameters=Parameters,
+    children={"stage": stage},
+    module=__name__,
+)
 
 
 @functools.cache

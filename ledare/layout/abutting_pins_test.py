@@ -27,12 +27,12 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Edge,
     Netlist,
     PortSpec,
-    generator,
     ground,
     inp,
     out,
@@ -73,16 +73,28 @@ def _stated(**positions: int) -> list[EdgePin]:
     return [EdgePin(port=port, at=Length(nm=nm)) for port, nm in positions.items()]
 
 
-@generator(parameters=Parameters, ports=_ports(_EDGES))
-def supplies(p: Parameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
-    """The block, from parameters that state where its pins stand."""
-    _devices(pdk, netlist)
+_STATED_SCRIPT = """
+ports([
+    inp("ina", edge = "top"),
+    inp("inb", edge = "top"),
+    out("outa", edge = "bottom"),
+    out("outb", edge = "bottom"),
+    ground("vss"),
+])
+nmos("M1", "core", d = "outa", g = "ina", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
+nmos("M2", "core", d = "outb", g = "inb", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
+intents([symmetric("M1", "M2")])
+"""
 
+# The block, from parameters that state where its pins stand.
+supplies = schematic_script(
+    "supplies", _STATED_SCRIPT, parameters=Parameters, module=__name__
+)
 
-@generator(parameters=TwoPins, ports=_ports(_EDGES))
-def two_pinned(p: TwoPins, pdk: pdks.Pdk, netlist: Netlist) -> None:
-    """The block, from parameters with two fields of stated pins."""
-    _devices(pdk, netlist)
+# The block, from parameters with two fields of stated pins.
+two_pinned = schematic_script(
+    "two_pinned", _STATED_SCRIPT, parameters=TwoPins, module=__name__
+)
 
 
 def _draw_stated(block: Block, parameters: Message, pdk: pdks.Pdk) -> Cell:

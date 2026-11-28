@@ -28,26 +28,20 @@ from ledare.layout.rows import native
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import (
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.tests.chain_fixture import testing
 
-_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
-
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+    w = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * w}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {w}, l = {length})
+    """
 
 
 def inverter_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
@@ -77,20 +71,32 @@ def inverter_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
     return layout.finish()
 
 
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two inverters in a chain, the first 1 um wide and the second `p`."""
-    netlist.add("X1", inverter(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+# Two inverters in a chain, the first 1 um wide and the second `p`.
+chain = schematic_script(
+    "chain",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("first"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+    instance("X2", child("second"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    parameters=units_pb2.Length,
+    children={"first": lambda _p, pdk: inverter(units.um(1), pdk), "second": inverter},
+    module=__name__,
+)
 
-
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def loaded(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The chain, its output loaded by a resistor R1 to vss."""
-    netlist.add("X1", inverter(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
-    netlist.add("R1", unit, a="y", b="vss", body="vss")
+# The chain, its output loaded by a resistor R1 to vss.
+loaded = schematic_script(
+    "loaded",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("first"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+    instance("X2", child("second"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    resistor("R1", "poly_high", a = "y", b = "vss", body = "vss", l = 2000)
+    """,
+    parameters=units_pb2.Length,
+    children={"first": lambda _p, pdk: inverter(units.um(1), pdk), "second": inverter},
+    module=__name__,
+)
 
 
 def _children(pdk: pdk_lib.Pdk, *widths: int) -> ChildCells:

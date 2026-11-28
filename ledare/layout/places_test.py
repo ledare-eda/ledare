@@ -30,12 +30,10 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
-from ledare.schematic.intents import ParasiticSymmetry, Symmetric
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Netlist,
-    bias,
-    generator,
     ground,
     inp,
     out,
@@ -57,56 +55,36 @@ QUAD = "places_quad.stk"
 PLAIN = "places_plain.stk"
 
 
-@generator(
-    parameters=NoParameters,
-    ports=[
-        inp("inp"),
-        inp("inn"),
-        out("outn"),
-        out("outp"),
-        bias("bias"),
-        ground("vss"),
-    ],
+# A differential pair, M1 and M2, of 4 fingers each, and its tail M0.
+pair = schematic_script(
+    "pair",
+    """
+    ports([inp("inp"), inp("inn"), out("outn"), out("outp"), bias("bias"), ground("vss")])
+    nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
+    nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
+    nmos("M0", "core", d = "tail", g = "bias", s = "vss", b = "vss", w = 4000, l = 500, fingers = 4)
+    intents([symmetric("M1", "M2"), parasitic_symmetry()])
+    """,
+    module=__name__,
 )
-def pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """A differential pair, M1 and M2, of 4 fingers each, and its tail M0."""
-    _pair_devices(pdk, netlist)
-    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
 
 
-def _pair_devices(pdk: Pdk, netlist: Netlist) -> None:
-    core = pdk.device_class("core")
-    for name, d, g in (("M1", "outn", "inp"), ("M2", "outp", "inn")):
-        nmos = core.nmos(w=4000, l=500, fingers=4)
-        netlist.add(name, nmos, d=d, g=g, s="tail", b="vss")
-    netlist.add(
-        "M0", core.nmos(w=4000, l=500, fingers=4), d="tail", g="bias", s="vss", b="vss"
-    )
-
-
-@generator(
-    parameters=NoParameters,
-    ports=[
-        inp("inp"),
-        inp("inn"),
-        out("outn"),
-        out("outp"),
-        bias("bias"),
-        ground("vss"),
-    ],
-)
-def loaded_pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script
+def loaded_pair(p: NoParameters, pdk: Pdk) -> str:
     """`pair`, with a resistor of two units from each output to the
     bias, and a capacitor between the outputs."""
-    _pair_devices(pdk, netlist)
-    resistor = pdk.resistor_class("poly_high").resistor(l=5000, multiplier=2)
-    netlist.add("R1", resistor, a="outn", b="bias", body="vss")
-    netlist.add("R2", resistor, a="outp", b="bias", body="vss")
+    del p
     side = pdk.capacitor_class("mim").descriptor.min_width_nm
-    netlist.add(
-        "C1", pdk.capacitor_class("mim").capacitor(w=side, l=side), a="outn", b="outp"
-    )
-    netlist.add_intents(Symmetric(("M1", "M2")), Symmetric(("R1", "R2")))
+    return f"""
+        ports([inp("inp"), inp("inn"), out("outn"), out("outp"), bias("bias"), ground("vss")])
+        nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
+        nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
+        nmos("M0", "core", d = "tail", g = "bias", s = "vss", b = "vss", w = 4000, l = 500, fingers = 4)
+        resistor("R1", "poly_high", a = "outn", b = "bias", body = "vss", l = 5000, multiplier = 2)
+        resistor("R2", "poly_high", a = "outp", b = "bias", body = "vss", l = 5000, multiplier = 2)
+        capacitor("C1", "mim", a = "outn", b = "outp", w = {side}, l = {side})
+        intents([symmetric("M1", "M2"), symmetric("R1", "R2")])
+    """
 
 
 def _pair(pdk: Pdk) -> Block:

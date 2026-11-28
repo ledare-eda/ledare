@@ -102,14 +102,13 @@ from ledare.schematic.intents import (
     moderate_match,
     precise_match,
 )
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Netlist,
-    generator,
     ground,
     inout,
     inp,
-    no_connect,
     out,
     supply,
 )
@@ -124,17 +123,22 @@ def _line(offset: int = 0) -> int:
     return frame.f_back.f_lineno + offset
 
 
-def _inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    core = pdk.device_class("core")
-    w, l = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * w, l=l), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=w, l=l), d="y", g="a", s="vss", b="vss")
+def _inverter_script(
+    p: units_pb2.Length, pdk: pdk_lib.Pdk, extra_ports: str = ""
+) -> str:
+    w = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss"){extra_ports}])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * w}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {w}, l = {length})
+    """
 
 
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter with an NMOS `p` wide and a PMOS twice as wide."""
-    _inverter(p, pdk, netlist)
+    return _inverter_script(p, pdk)
 
 
 # The inverter's graph (`inverter_case.ROUTING`), with the gate of the
@@ -248,22 +252,24 @@ def other_inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
     return layout.finish()
 
 
-@generator(parameters=Stated, ports=_PORTS)
-def stated_inverter(p: Stated, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=Stated)
+def stated_inverter(p: Stated, pdk: pdk_lib.Pdk) -> str:
     """The inverter at `p.w`, whose parameters state single cuts too."""
-    _inverter(p.w, pdk, netlist)
+    return _inverter_script(p.w, pdk)
 
 
-@generator(
+# Two inverters on one input, one 1 um wide and one `p` wide.
+two = schematic_script(
+    "two",
+    """
+    ports([inp("a"), out("y1"), out("y2"), supply("vdd"), ground("vss")])
+    instance("X1", child("first"), a = "a", y = "y1", vdd = "vdd", vss = "vss")
+    instance("X2", child("second"), a = "a", y = "y2", vdd = "vdd", vss = "vss")
+    """,
     parameters=units_pb2.Length,
-    ports=[inp("a"), out("y1"), out("y2"), supply("vdd"), ground("vss")],
+    children={"first": lambda _p, pdk: inverter(units.um(1), pdk), "second": inverter},
+    module=__name__,
 )
-def two(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two inverters on one input, one 1 um wide and one `p` wide."""
-    for name, width in (("X1", units.um(1)), ("X2", p)):
-        netlist.add(
-            name, inverter(width, pdk), a="a", y=f"y{name[1]}", vdd="vdd", vss="vss"
-        )
 
 
 def _place_two(layout: Layout) -> None:
@@ -365,11 +371,12 @@ def _two_cell(
     return drawing.finish()
 
 
-@generator(parameters=NoParameters, ports=[*_PORTS, inout("p", no_connect=True)])
-def stubbed(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script
+def stubbed(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
     """The inverter, 1 um wide, with a port p that reaches none of its
     devices."""
-    _inverter(units.um(1), pdk, netlist)
+    del p
+    return _inverter_script(units.um(1), pdk, ', inout("p", no_connect = True)')
 
 
 def stubbed_layout(p: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
@@ -383,34 +390,38 @@ def stubbed_layout(p: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
     return layout.finish()
 
 
-@generator(parameters=NoParameters, ports=_PORTS)
-def stub_holder(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The stubbed inverter, its p on n, which nothing else is on."""
-    netlist.add(
-        "X1",
-        stubbed(NoParameters(), pdk),
-        a="a",
-        y="y",
-        vdd="vdd",
-        vss="vss",
-        p=no_connect("n"),
-    )
+# The stubbed inverter, its p on n, which nothing else is on.
+stub_holder = schematic_script(
+    "stub_holder",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("stubbed"), a = "a", y = "y", vdd = "vdd", vss = "vss", p = no_connect("n"))
+    """,
+    children={"stubbed": stubbed},
+    module=__name__,
+)
+
+# Two inverters 1 um wide in a chain, X1 driving X2 through mid.
+chain = schematic_script(
+    "chain",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("inv"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+    instance("X2", child("inv"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    children={"inv": lambda _p, pdk: inverter(units.um(1), pdk)},
+    module=__name__,
+)
 
 
-@generator(parameters=NoParameters, ports=_PORTS)
-def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two inverters 1 um wide in a chain, X1 driving X2 through mid."""
-    first = inverter(units.um(1), pdk)
-    netlist.add("X1", first, a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", first, a="mid", y="y", vdd="vdd", vss="vss")
-
-
-@generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
-def nfet(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    core = pdk.device_class("core")
-    netlist.add(
-        "M1", core.nmos(w=1000, l=core.min_length_nm), d="d", g="g", s="s", b="s"
-    )
+@schematic_script
+def nfet(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inout("d"), inp("g"), ground("s")])
+        nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = {length})
+    """
 
 
 def _resistors(pdk: pdk_lib.Pdk, *bodies: str) -> Block:
@@ -427,8 +438,11 @@ def _resistors(pdk: pdk_lib.Pdk, *bodies: str) -> Block:
 
 def _handmade_inverter(pdk: pdk_lib.Pdk) -> Block:
     """An inverter that no generator made."""
+    core = pdk.device_class("core")
+    w, length = units.length_nm(units.um(1)), core.min_length_nm
     netlist = Netlist()
-    _inverter(units.um(1), pdk, netlist)
+    netlist.add("MP", core.pmos(w=2 * w, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=w, l=length), d="y", g="a", s="vss", b="vss")
     return netlist.build("inverter", _PORTS)
 
 
@@ -769,17 +783,26 @@ class PairsTest(unittest.TestCase):
 
 _WIDE_PORTS = [inout("p", no_connect=True), inout("q", no_connect=True)]
 
+# A block of no devices whose layout draws its ports' metal: a side of
+# `_WideCase`'s, the plate and its stub on p, or the island on q.
+wide_child = schematic_script(
+    "wide_child",
+    """
+    ports([inout("p", no_connect = True), inout("q", no_connect = True)])
+    """,
+    module=__name__,
+)
 
-@generator(parameters=NoParameters, ports=_WIDE_PORTS)
-def wide_child(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A block of no devices whose layout draws its ports' metal: a side of
-    `_WideCase`'s, the plate and its stub on p, or the island on q."""
-
-
-@generator(parameters=NoParameters, ports=[inout("p"), inout("q")])
-def wide_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """`wide_child` placed, its p and q the parent's."""
-    netlist.add("X1", wide_child(NoParameters(), pdk), p="p", q="q")
+# `wide_child` placed, its p and q the parent's.
+wide_parent = schematic_script(
+    "wide_parent",
+    """
+    ports([inout("p"), inout("q")])
+    instance("X1", child("child"), p = "p", q = "q")
+    """,
+    children={"child": wide_child},
+    module=__name__,
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2350,10 +2373,17 @@ class HierarchyTest(unittest.TestCase):
                 self.assertEqual(len(second.library(name).cells), 3)
 
     def test_layout_conflicts_across_hierarchy_levels_fail_at_finish(self) -> None:
-        @generator(parameters=units_pb2.Length, ports=_PORTS)
-        def nested(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-            netlist.add("X1", two(p, pdk), a="a", y1="y", y2="y", vdd="vdd", vss="vss")
-            netlist.add("X2", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
+        nested = schematic_script(
+            "nested",
+            """
+            ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+            instance("X1", child("two"), a = "a", y1 = "y", y2 = "y", vdd = "vdd", vss = "vss")
+            instance("X2", child("inv"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+            """,
+            parameters=units_pb2.Length,
+            children={"two": two, "inv": inverter},
+            module=__name__,
+        )
 
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(name):

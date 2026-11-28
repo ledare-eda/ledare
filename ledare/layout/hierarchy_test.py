@@ -30,7 +30,8 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Block, Netlist, generator, inout
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block
 
 _FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
 _DRAW = "_main/ledare/layout/draw/draw"
@@ -192,9 +193,15 @@ def _finish(
         return _Finished(cell, library_bytes)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p", no_connect=True)])
-def strip(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A port and nothing else, whose layout is one m3 wire."""
+# A port and nothing else, whose layout is one m3 wire.
+strip = schematic_script(
+    "strip",
+    """
+    ports([inout("p", no_connect = True)])
+    """,
+    parameters=units_pb2.Length,
+    module=__name__,
+)
 
 
 def strip_layout(pdk: pdk_lib.Pdk) -> _Finished:
@@ -211,11 +218,18 @@ def strip_layout(pdk: pdk_lib.Pdk) -> _Finished:
     return _finish(block, pdk, placed)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b")])
-def strips(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two strips on nets of their own."""
-    netlist.add("X1", strip(units.um(1), pdk), p="a")
-    netlist.add("X2", strip(units.um(1), pdk), p="b")
+# Two strips on nets of their own.
+strips = schematic_script(
+    "strips",
+    """
+    ports([inout("a"), inout("b")])
+    instance("X1", child("strip"), p = "a")
+    instance("X2", child("strip"), p = "b")
+    """,
+    parameters=units_pb2.Length,
+    children={"strip": lambda _p, pdk: strip(units.um(1), pdk)},
+    module=__name__,
+)
 
 
 def strips_layout(gap: int, pdk: pdk_lib.Pdk) -> Cell:
@@ -242,9 +256,15 @@ def strips_layout(gap: int, pdk: pdk_lib.Pdk) -> Cell:
     return _finish(block, pdk, placed, children=(child,)).cell
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p", no_connect=True)])
-def landed(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A port and nothing else, whose layout is a rail on a via."""
+# A port and nothing else, whose layout is a rail on a via.
+landed = schematic_script(
+    "landed",
+    """
+    ports([inout("p", no_connect = True)])
+    """,
+    parameters=units_pb2.Length,
+    module=__name__,
+)
 
 
 def landed_layout(pdk: pdk_lib.Pdk) -> _Finished:
@@ -266,10 +286,17 @@ def landed_layout(pdk: pdk_lib.Pdk) -> _Finished:
     return _finish(block, pdk, placed)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p")])
-def lands(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The landed block, whose via its parent lands on."""
-    netlist.add("X1", landed(units.um(1), pdk), p="p")
+# The landed block, whose via its parent lands on.
+lands = schematic_script(
+    "lands",
+    """
+    ports([inout("p")])
+    instance("X1", child("landed"), p = "p")
+    """,
+    parameters=units_pb2.Length,
+    children={"landed": lambda _p, pdk: landed(units.um(1), pdk)},
+    module=__name__,
+)
 
 
 def lands_layout(pdk: pdk_lib.Pdk) -> Cell:
@@ -290,9 +317,15 @@ def lands_layout(pdk: pdk_lib.Pdk) -> Cell:
     return _finish(block, pdk, placed, children=(child,)).cell
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p", no_connect=True)])
-def railed(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A port and nothing else, whose layout is a narrow rail."""
+# A port and nothing else, whose layout is a narrow rail.
+railed = schematic_script(
+    "railed",
+    """
+    ports([inout("p", no_connect = True)])
+    """,
+    parameters=units_pb2.Length,
+    module=__name__,
+)
 
 
 def railed_layout(pdk: pdk_lib.Pdk) -> _Finished:
@@ -310,10 +343,17 @@ def railed_layout(pdk: pdk_lib.Pdk) -> _Finished:
     return _finish(block, pdk, placed)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p")])
-def rails(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The railed block, on whose rail its parent's via lands."""
-    netlist.add("X1", railed(units.um(1), pdk), p="p")
+# The railed block, on whose rail its parent's via lands.
+rails = schematic_script(
+    "rails",
+    """
+    ports([inout("p")])
+    instance("X1", child("railed"), p = "p")
+    """,
+    parameters=units_pb2.Length,
+    children={"railed": lambda _p, pdk: railed(units.um(1), pdk)},
+    module=__name__,
+)
 
 
 def _railed_via(
@@ -366,11 +406,18 @@ def filled_rails_layout(pdk: pdk_lib.Pdk) -> Cell:
     return _finish(rails(units.um(1), pdk), pdk, placed, children=(child,)).cell
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p"), inout("q", no_connect=True)])
-def crowded_rails(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The railed block, on whose rail its parent's via lands, and a net q
-    of the parent's own."""
-    netlist.add("X1", railed(units.um(1), pdk), p="p")
+# The railed block, on whose rail its parent's via lands, and a net q of the
+# parent's own.
+crowded_rails = schematic_script(
+    "crowded_rails",
+    """
+    ports([inout("p"), inout("q", no_connect = True)])
+    instance("X1", child("railed"), p = "p")
+    """,
+    parameters=units_pb2.Length,
+    children={"railed": lambda _p, pdk: railed(units.um(1), pdk)},
+    module=__name__,
+)
 
 
 def crowded_rails_layout(pdk: pdk_lib.Pdk) -> Cell:
@@ -463,14 +510,17 @@ class OwnViaOnABlocksRailTest(unittest.TestCase):
         )
 
 
-@generator(
+# Two ports on parallel m3 wires 290 nm apart (above gf180mcuD's 280 nm
+# least space, below its 310 nm G13 relaxed space), pinned over their whole
+# metal so a parent's `pass_through` copies both.
+close_pins = schematic_script(
+    "close_pins",
+    """
+    ports([inout("p", no_connect = True), inout("q", no_connect = True)])
+    """,
     parameters=units_pb2.Length,
-    ports=[inout("p", no_connect=True), inout("q", no_connect=True)],
+    module=__name__,
 )
-def close_pins(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two ports on parallel m3 wires 290 nm apart (above gf180mcuD's 280 nm
-    least space, below its 310 nm G13 relaxed space), pinned over their whole
-    metal so a parent's `pass_through` copies both."""
 
 
 def close_pins_layout(pdk: pdk_lib.Pdk) -> _Finished:
@@ -487,10 +537,17 @@ def close_pins_layout(pdk: pdk_lib.Pdk) -> _Finished:
     return _finish(block, pdk, placed)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("p"), inout("q")])
-def passed_child(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A parent placing `close_pins` as X1 and passing its pins through."""
-    netlist.add("X1", close_pins(units.um(1), pdk), p="p", q="q")
+# A parent placing `close_pins` as X1 and passing its pins through.
+passed_child = schematic_script(
+    "passed_child",
+    """
+    ports([inout("p"), inout("q")])
+    instance("X1", child("close_pins"), p = "p", q = "q")
+    """,
+    parameters=units_pb2.Length,
+    children={"close_pins": lambda _p, pdk: close_pins(units.um(1), pdk)},
+    module=__name__,
+)
 
 
 class OwnShapesByDrawingTest(unittest.TestCase):

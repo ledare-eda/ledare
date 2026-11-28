@@ -58,10 +58,10 @@ from ledare.schematic.intents import (
     moderate_match,
     precise_match,
 )
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Netlist,
-    generator,
     ground,
     inout,
     inp,
@@ -160,16 +160,16 @@ def _spaced(times: int) -> Spacing:
 SPACED = _spaced(2)
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def inverter(p: units_pb2.Length, pdk: pdks.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdks.Pdk) -> str:
     """An inverter, a block to place over the pair."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+    w = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * w}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {w}, l = {length})
+    """
 
 
 def _parent(pdk: pdks.Pdk) -> Block:

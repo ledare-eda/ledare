@@ -35,7 +35,8 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Block, Netlist, generator, ground, inout
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 GF = pdk_lib.load("gf180mcuD")
 NDMY = GF.descriptor.layout.fill_exclusion
@@ -126,11 +127,15 @@ def _bottoms(cell: Cell) -> list[Rect]:
     return fill_exclusion.bottom_plates(cell.shapes, GF.descriptor.layout)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
-def capacitor(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
     """A MIM capacitor `p` wide and long."""
-    part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
-    netlist.add("C", part, a="top", b="bottom")
+    del pdk
+    side = units.length_nm(p)
+    return f"""
+        ports([inout("top"), inout("bottom")])
+        capacitor("C", "mim", a = "top", b = "bottom", w = {side}, l = {side})
+    """
 
 
 def _capacitor(block: Block, margin: int | None) -> Cell:
@@ -162,11 +167,15 @@ def capacitor_cell(margin: int | None = 4000) -> Cell:
     return _capacitor(capacitor(units.um(6), GF), margin)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
-def plain_capacitor(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def plain_capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
     """A MIM capacitor `p` wide and long, a module of its own."""
-    part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
-    netlist.add("C", part, a="top", b="bottom")
+    del pdk
+    side = units.length_nm(p)
+    return f"""
+        ports([inout("top"), inout("bottom")])
+        capacitor("C", "mim", a = "top", b = "bottom", w = {side}, l = {side})
+    """
 
 
 def plain_capacitor_cell() -> Cell:
@@ -184,52 +193,61 @@ def _exported(layout: Layout, placed: Instance, suffix: str) -> None:
         layout.cell.pin(net, pin.layer, pin.rect)
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[
+# `capacitor` placed twice, as X1 and X2, and `plain_capacitor` as X3.
+beside = schematic_script(
+    "beside",
+    """
+    ports([
         inout("top"),
         inout("bottom"),
         inout("top2"),
         inout("bottom2"),
         inout("top3"),
         inout("bottom3"),
-    ],
-)
-def beside(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """`capacitor` placed twice, as X1 and X2, and `plain_capacitor` as X3."""
-    netlist.add("X1", capacitor(p, pdk), top="top", bottom="bottom")
-    netlist.add("X2", capacitor(p, pdk), top="top2", bottom="bottom2")
-    netlist.add("X3", plain_capacitor(p, pdk), top="top3", bottom="bottom3")
-
-
-@generator(
+    ])
+    instance("X1", child("cap"), top = "top", bottom = "bottom")
+    instance("X2", child("cap"), top = "top2", bottom = "bottom2")
+    instance("X3", child("plain"), top = "top3", bottom = "bottom3")
+    """,
     parameters=units_pb2.Length,
-    ports=[
+    children={"cap": capacitor, "plain": plain_capacitor},
+    module=__name__,
+)
+
+# `capacitor` placed twice, as X1 and X2, and a MIM capacitor C of its own,
+# 6 um square.
+mixed = schematic_script(
+    "mixed",
+    """
+    ports([
         inout("top"),
         inout("bottom"),
         inout("top2"),
         inout("bottom2"),
         inout("ca"),
         inout("cb"),
-    ],
-)
-def mixed(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """`capacitor` placed twice, as X1 and X2, and a MIM capacitor C of its
-    own, 6 um square."""
-    netlist.add("X1", capacitor(p, pdk), top="top", bottom="bottom")
-    netlist.add("X2", capacitor(p, pdk), top="top2", bottom="bottom2")
-    part = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(6))
-    netlist.add("C", part, a="ca", b="cb")
-
-
-@generator(
+    ])
+    instance("X1", child("cap"), top = "top", bottom = "bottom")
+    instance("X2", child("cap"), top = "top2", bottom = "bottom2")
+    capacitor("C", "mim", a = "ca", b = "cb", w = 6000, l = 6000)
+    """,
     parameters=units_pb2.Length,
-    ports=[inout("top"), inout("bottom"), inout("top2"), inout("bottom2")],
+    children={"cap": capacitor},
+    module=__name__,
 )
-def placed(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """`capacitor` placed twice, as X1 and X2."""
-    netlist.add("X1", capacitor(p, pdk), top="top", bottom="bottom")
-    netlist.add("X2", capacitor(p, pdk), top="top2", bottom="bottom2")
+
+# `capacitor` placed twice, as X1 and X2.
+placed = schematic_script(
+    "placed",
+    """
+    ports([inout("top"), inout("bottom"), inout("top2"), inout("bottom2")])
+    instance("X1", child("cap"), top = "top", bottom = "bottom")
+    instance("X2", child("cap"), top = "top2", bottom = "bottom2")
+    """,
+    parameters=units_pb2.Length,
+    children={"cap": capacitor},
+    module=__name__,
+)
 
 
 def _placed(

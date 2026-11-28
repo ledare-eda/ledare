@@ -1191,6 +1191,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "//ledare/tests/stick_block_test:drawn",
         "//ledare/tests/stick_block_test:drawn_py_pb2",
         "//tools/python:protobuf",
