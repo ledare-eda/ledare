@@ -1886,11 +1886,15 @@ Each MR's hand-in bar, for its review's findings:
       their tests' cases that no Rust test held moved to the crates' tests (the
       guidelines' verdict, the decks' names and kinds held to pdk.proto, and the
       guidelines' lower case held to CPython's through a probe of the crate's,
-      python_lower_probe.rs); 15j, every `*_reading.py`,
-      electromigration/report.py and pool_reading.py and their bindings; 15k,
-      last, listing.py and report_files.py and theirs. Each MR's gates: every
-      check test's verdict and words the same, the tables the same, and of 15b a
-      sweep's columns.
+      python_lower_probe.rs); 15j, done: every `*_reading.py`,
+      electromigration/report.py and pool_reading.py and their bindings, after
+      their tests' cases that no Rust test held moved to the crates' tests (the
+      verdicts' words and marks, and of the matching rules' copy,
+      matching_rules.rs, its rules, levels met and names held to
+      matching_rules.py, which the check's program keeps, through a probe of the
+      crate's, matching_rules_probe.rs); 15k, last, listing.py and
+      report_files.py and theirs. Each MR's gates: every check test's verdict
+      and words the same, the tables the same, and of 15b a sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
@@ -2712,9 +2716,9 @@ is an MR of its own, at the point that it names.
   or its rule; holding.rs is the rule now. An edit of a schema reruns every
   block's reports of its check, of a crate's tests its programs, and of
   pool_measuring.py every pool check's actions, so the next MR that edits each
-  names holding.rs in its place. voltages_reading.py's go with it, in 15j.
+  names holding.rs in its place. voltages_reading.py's went with it in 15j.
 
-- **The comments that name the tests' deleted Python** (16i-15h and 15i): the
+- **The comments that name the tests' deleted Python** (16i-15h to 15j): the
   checks' programs' Python (signoff/diode_bias/diode_bias_program.py,
   signoff/high_voltage_wells/high_voltage_wells_program.py,
   signoff/hot_carriers/hot_carriers_program.py,
@@ -2726,14 +2730,26 @@ is an MR of its own, at the point that it names.
   signoff/reading.py as the tests' program, which the tests' Rust program
   (signoff/reading_tests) is now. Each is carried by its check's actions, and
   pdk.proto by every action that reads a descriptor, so the next MR that edits
-  each names the Rust program in its place. The comments in the BUILD files
-  above the checks' `*_reading` libraries, and in the modules that 15j delete,
-  go with them. Of 15i's (answers_reading.py, catalogue.py and guidelines.py):
-  ledare/pdk/signoff.proto and pdk.proto, read by every action that reads a
-  sign-off file or a descriptor; signoff/hazards.rs, which the sign-off program
-  links; and signoff/hazards.py and its binding, hazards_extension.rs, which 510
-  tests carry. signoff/drc/klayout_report.py's, which the conformance tests
-  carry, goes in 15j's deletion, which reruns them anyway.
+  each names the Rust program in its place. Of 15i's (answers_reading.py,
+  catalogue.py and guidelines.py): ledare/pdk/signoff.proto and pdk.proto, read
+  by every action that reads a sign-off file or a descriptor;
+  signoff/hazards.rs, which the sign-off program links; and signoff/hazards.py
+  and its binding, hazards_extension.rs, which 510 tests carry. Of 15j's (the
+  `*_reading.py`, electromigration/report.py and pool_reading.py): the same
+  programs' Python, and signoff/voltages/voltages_program.py and
+  signoff/resistor_currents/resistor_currents_program.py, which name each its
+  check's `*_reading.py` as the verdict that the program doesn't contain;
+  signoff/electromigration's `__init__.py`, at.py and check.py, and
+  signoff/poly_currents/poly_currents.py, which name report.py or
+  poly_currents_reading.py as the verdict; matching_rules.py, which names
+  matching_reading.py as the copy's other reader; signoff/pool_measuring.py and
+  ledare/spec/spec.py, which name pool_reading.py's `opt_out_problem`; and the
+  reports' schemas, signoff/voltages/voltages_report.proto and
+  signoff/table/signoff_table.proto, which name voltages_reading.py's and
+  resistor_currents_reading.py's functions, each carried by its check's or the
+  table's actions, or spec.py by every spec's. ledare/listing.bzl's (line 1271,
+  voltages_reading.py's `hold`), which five tests carry as data, goes in 15k's
+  deletion, which edits listing.bzl anyway.
 
 - **The reading program's `Report:` line** (16i-15d's review): it prints its
   path by Rust's `Path::display()`, which writes U+FFFD for a byte that isn't

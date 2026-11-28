@@ -5,11 +5,11 @@
 //! follows (`OPT_OUT`, `opt_out_problem`), and the verdict where the opt-out
 //! or the block's want of what the check holds decides it
 //! (`opt_out_verdict`). A judge's crate (decisions/verification.md, "No
-//! action's program contains a test's judging code"), whose binding,
-//! `ledare.signoff._pool_reading`, pool_reading.py gives until the tests'
-//! program is Rust (16i-15).
+//! action's program contains a test's judging code"), which the tests'
+//! program and the sign-off table link; its binding went with
+//! pool_reading.py, which gave it (16i-15j).
 //!
-//! Every str that a test's Python gives, the target among them, is its
+//! Every str that a caller gives, the target among them, is its
 //! code points, as `str.encode("utf-8", "surrogatepass")` writes them, as
 //! listing.rs takes an argument, so that a lone surrogate crosses as the
 //! Python held it; and so are the words that hold one.
@@ -298,7 +298,7 @@ pub fn sorted(known: &Known) -> Vec<&(Bytes, Listed)> {
 
 /// The characters that Python 3.12's Unicode, 15.0, has no upper case of,
 /// and that Rust's, newer, has, by their ranges: Python's `str.upper`
-/// leaves them as they are. pool_reading_test.py holds the crate's upper
+/// leaves them as they are. pool_first_upper_test.py holds the crate's upper
 /// case of every code point to the interpreter's, so that an upgrade of
 /// either that moves one fails there.
 const UNCASED_IN_PYTHON: [(u32, u32); 10] = [

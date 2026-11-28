@@ -4,15 +4,15 @@
 //! marked in the report (`mark_known`), the report as the target takes
 //! Ledare's estimates (`as_taken`), the report for people (`summary`), and
 //! what fails it (`problems`). A judge's crate (decisions/verification.md,
-//! "No action's program contains a test's judging code"), whose binding,
-//! `ledare.signoff.matching._matching_reading`, matching_reading.py gives
-//! until the tests' program is Rust (16i-15).
+//! "No action's program contains a test's judging code"), which the tests'
+//! program and the sign-off table link; its binding went with
+//! matching_reading.py, which gave it (16i-15j).
 //!
-//! What marks the report comes back as its marks, which the binding gives
+//! What marks the report comes back as its marks, which the binding gave
 //! back for the Python's own message, as the Python marked it, and which a
 //! caller in Rust, the sign-off table, sets on its own report by
-//! `apply_taking` and `apply_known`, as the Python sets them, refusing
-//! where the Python raises with its class and words (`Raised`).
+//! `apply_taking` and `apply_known`, as the Python set them, refusing
+//! where the Python raised with its class and words (`Raised`).
 //!
 //! `fill` is derived from CPython 3.12's Lib/textwrap.py
 //! (`TextWrapper._munge_whitespace`, `_split`, `_wrap_chunks`,
@@ -400,7 +400,7 @@ fn encoded(words: &[u8]) -> Result<String, Raised> {
 
 /// `at` as an index of a message's repeated field of `len` items, as
 /// Python's protobuf (upb, `PyUpb_IndexToRange` in its python/protobuf.c,
-/// protobuf 33.4) reads the Python int that the binding gives: by
+/// protobuf 33.4) reads the Python int that the binding gave: by
 /// `PyNumber_AsSsize_t`, so that one past `isize::MAX`, a Py_ssize_t's
 /// most, of the pointer's width as `isize` is, raises a TypeError,
 /// `NOT_AN_INDEX`; then one past the field's items an IndexError,
@@ -423,7 +423,7 @@ fn index(at: usize, len: usize) -> Result<usize, Raised> {
 /// group's rules those kept, in their order, an index kept twice a rule
 /// twice; and its level met where it is recomputed. For a caller in Rust,
 /// the sign-off table, which keeps its own copy of the report; the binding
-/// gives the takings to the Python instead.
+/// gave the takings to the Python instead.
 ///
 /// Refused where the Python raises, its class and words, with what it set
 /// before left set and nothing after:
@@ -473,7 +473,7 @@ pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), Raised
 /// order, as matching_reading.py's `mark_known` sets them on its caller's
 /// message: an entry that names nothing measured appended to its
 /// `unknown`, a listed rule's why its `known`. For a caller in Rust, the
-/// sign-off table; the binding gives the marks to the Python instead.
+/// sign-off table; the binding gave the marks to the Python instead.
 ///
 /// Refused where the Python raises, its class and words, with the marks
 /// before it set and none after:

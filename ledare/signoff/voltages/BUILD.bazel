@@ -10,7 +10,6 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -399,24 +398,6 @@ rust_test(
     ],
 )
 
-# The voltage test's verdict on its check's report, apart from the action's
-# program, so that an edit of how the test judges reruns no action
-# (decisions/verification.md, "No action's program contains a test's
-# judging code"); the test's command line is ledare/signoff/reading.py's.
-py_library(
-    name = "voltages_reading",
-    srcs = ["voltages_reading.py"],
-    tags = ["judges"],
-    deps = [
-        ":voltages_reading_extension",
-        ":voltages_report_py_pb2",
-        "//ledare:listing",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/signoff:pool_reading",
-        "//ledare/sim:tolerances",
-    ],
-)
-
 # The voltage test's verdict in Rust, the crate `voltages_reading`
 # (voltages_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i):
 # so far, the report as its target holds it (`hold`).
@@ -442,8 +423,9 @@ rust_library(
 )
 
 # CPython's `sorted` index permutations on NaN-holding keys and galloping runs
-# (voltages_reading_test.py's `SortTest`), built for `voltages_reading_rust_test`
-# alone so `python_sort::sort` is held directly to CPython without stored digests.
+# (`SortTest`'s, of voltages_reading_test.py until 16i-15j), built for
+# `voltages_reading_rust_test` alone so `python_sort::sort` is held directly to
+# CPython without stored digests.
 proto_library(
     name = "python_sort_cases_proto",
     testonly = True,
@@ -511,23 +493,6 @@ rust_test(
     ],
 )
 
-# The crate's binding for voltages_reading.py, until the tests' program is
-# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "voltages_reading_extension",
-    srcs = ["voltages_reading_extension.rs"],
-    module = "_voltages_reading",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [
-        ":voltages_reading_rust",
-        ":voltages_report_rust_proto",
-        "//ledare:listing_rust",
-        "//ledare/signoff:pool_reading_rust",
-        "@crates//:buffa",
-    ],
-)
-
 # The check's program on its reports of the fixtures that the build writes
 # (voltages_fixtures.py), of what Python that stays holds, and as a sweep
 # runs it, of readings built in process. Small: a few seconds.
@@ -565,20 +530,5 @@ py_test(
         # which the program that the test runs on it loads, and so the test.
         "//ledare/pdk:gf180mcuD_" + estimate
         for estimate in estimates_read_by("gf180mcuD", "voltages")
-    ],
-)
-
-# The test's verdict on reports made up for it.
-py_test(
-    name = "voltages_reading_test",
-    size = "small",
-    srcs = ["voltages_reading_test.py"],
-    deps = [
-        ":voltages_reading",
-        ":voltages_reading_extension",
-        ":voltages_report_py_pb2",
-        "//ledare:listing",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/sim:tolerances",
     ],
 )

@@ -2,8 +2,8 @@
 `str.upper` over every non-surrogate Unicode code point, independently of
 Rust's Unicode tables: where Rust's newer Unicode upper-cases a character
 that Python's leaves unchanged, the crate leaves it too. The crate is driven
-through a test-only binary of its own (`pool_first_upper_probe.rs`), so no
-binding is needed once 16i-15j deletes `pool_reading_extension`."""
+through a test-only binary of its own (`pool_first_upper_probe.rs`), as no
+binding of the crate's stands since 16i-15j."""
 
 from __future__ import annotations
 

@@ -7,18 +7,18 @@
 //! target would list (`to_list`); the figures that hold the findings
 //! (`applied`); and the report for people (`summary`). A judge's crate
 //! (decisions/verification.md, "No action's program contains a test's
-//! judging code"), whose binding, `ledare.signoff.hot_carriers.
-//! _hot_carriers_reading`, hot_carriers_reading.py gives until the tests'
-//! program is Rust (16i-15).
+//! judging code"), which the tests' program and the sign-off table link;
+//! its binding went with hot_carriers_reading.py, which gave it
+//! (16i-15j).
 //!
 //! The verdict marks the report as the target sees it, as the Python marked
 //! its message: the report here, and each mark, in the Python's order
-//! (`Event`), which the binding gives back for the Python to make on its
-//! own message, so that a str that the message refuses, a lone surrogate,
-//! leaves it as the Python's did. Every str that the Python gives is its
+//! (`Event`), which the binding gave back for the Python to make on its
+//! own message, so that a str that the message refused, a lone surrogate,
+//! left it as the Python's did. Every str that a caller gives is its
 //! code points, as pool_reading.rs takes it; the report here holds such a
-//! str's text where it is valid, and the message refuses it where it isn't,
-//! before any word of the report's holds it.
+//! str's text where it is valid, and the Python's message refused it where
+//! it wasn't, before any word of the report's held it.
 
 use std::collections::{HashMap, HashSet};
 

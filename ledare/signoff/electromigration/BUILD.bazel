@@ -9,7 +9,6 @@ load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -423,9 +422,9 @@ py_library(
     ],
 )
 
-# Where the check takes a block's currents, which its measuring and its
-# test's verdict (report.py) both name, apart from what measures, so that
-# the tests of a layout's checks load none of it (at.py).
+# Where the check takes a block's currents, which its measuring names,
+# apart from what measures, so that the tests of a layout's checks load
+# none of it (at.py).
 py_library(
     name = "at",
     srcs = ["at.py"],
@@ -463,22 +462,6 @@ py_library(
         "//ledare/spec",
         "@pypi//numpy",
         "@pypi//scipy",
-    ],
-)
-
-# The test's verdict on the check's report, apart from the action's
-# program, so that an edit of how the test judges reruns no action
-# (decisions/verification.md, "No action's program contains a test's
-# judging code"); the test's command line is ledare/signoff/reading.py's.
-py_library(
-    name = "report",
-    srcs = ["report.py"],
-    tags = ["judges"],
-    deps = [
-        ":electromigration_reading_extension",
-        ":electromigration_report_py_pb2",
-        "//ledare:listing",
-        "//ledare/signoff:pool_reading",
     ],
 )
 
@@ -536,22 +519,6 @@ rust_test(
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/signoff:fixture_reading_rust",
-        "@crates//:buffa",
-    ],
-)
-
-# The crate's binding for report.py, until the tests' program is Rust
-# (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "electromigration_reading_extension",
-    srcs = ["electromigration_reading_extension.rs"],
-    module = "_electromigration_reading",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [
-        ":electromigration_reading_rust",
-        ":electromigration_report_rust_proto",
-        "//ledare:listing_rust",
         "@crates//:buffa",
     ],
 )
@@ -737,20 +704,6 @@ py_test(
         "//ledare/spec",
         "@pypi//numpy",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# report.py's binding of the crate `electromigration_reading`, which goes
-# with it (16i-15), and its own `judged_of`, which table.py read (the Rust
-# table reads the crate's).
-py_test(
-    name = "report_test",
-    size = "small",
-    srcs = ["report_test.py"],
-    deps = [
-        ":report",
-        "//ledare:listing",
-        "//ledare/signoff:verification_py_pb2",
     ],
 )
 

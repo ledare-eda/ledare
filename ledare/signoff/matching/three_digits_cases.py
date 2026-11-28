@@ -1,7 +1,7 @@
 """Writes matching_rules.py's `three_digits`, run by CPython, over special
-floats, every magnitude's rounding boundaries, and
-`matching_reading_test.py`'s 3,000 seeded random samples
-(`random.Random(3)`) as a `ThreeDigitsCases` protobuf for
+floats, every magnitude's rounding boundaries, and the 3,000 seeded random
+samples (`random.Random(3)`) that matching_reading_test.py drew until
+16i-15j, as a `ThreeDigitsCases` protobuf for
 `matching_reading_rust_test`, which holds the crate's copy to it. Holds no
 judging code."""
 
@@ -25,8 +25,8 @@ def _bits(value: float) -> int:
 
 
 def cases() -> ThreeDigitsCases:
-    """Every value that `matching_reading_test.py`'s
-    `test_a_figure_to_three_digits` checks, paired with CPython's output."""
+    """Every value that matching_reading_test.py's
+    `test_a_figure_to_three_digits` checked, paired with CPython's output."""
     values: list[float] = [
         0.0,
         -0.0,

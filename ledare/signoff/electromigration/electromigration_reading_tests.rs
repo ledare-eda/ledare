@@ -1,11 +1,11 @@
 // Tests of the crate `electromigration_reading`: the marks that it makes on
 // a report, which a caller in Rust reads, as the events that the binding
-// gives the Python replay them; its pieces as Python's; and what fails a
+// gave the Python replayed them; its pieces as Python's; and what fails a
 // report by what a target lists, of the check's fixtures' reports and of
 // reports made here, a report as the target takes Ledare's estimates, the
 // report in words, and a child's wires that its own target lists, as
-// report_test.py held them before its cases moved here (16i-14b), where it
-// holds the binding alone.
+// report_test.py held them before its cases moved here (16i-14b); it held
+// the binding alone until 16i-15j deleted both.
 
 use super::*;
 use signoff_fixtures::pool_report;

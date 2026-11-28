@@ -23,7 +23,7 @@ py_test(
 )
 
 # The same rules in Rust, as klayout_report.py reads them, which the sign-off
-# table reads and the tests' programs will (klayout_report.rs,
+# table and the tests' answers program read (klayout_report.rs,
 # proposals/layout_in_rust.md, step 16i).
 rust_library(
     name = "klayout_report_rust",

@@ -42,7 +42,7 @@ pub fn known(listed: &Listed, check: &str) -> Vec<(Bytes, pool_reading::Listed)>
         .collect()
 }
 
-/// A judge's words, the code points of a str, as the binding gives them
+/// A judge's words, the code points of a str, as its binding gave them
 /// back: every str that the table gives a judge is UTF-8, so its words
 /// are.
 pub fn text(code_points: &[u8]) -> String {

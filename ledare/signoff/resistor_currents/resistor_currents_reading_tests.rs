@@ -1,6 +1,6 @@
 //! The resistor currents' verdict held to resistor_currents_reading.py's
-//! words; its Python test holds the binding to them, and the parity probe
-//! to base's.
+//! words, which the parity probe held to base's; its Python test held the
+//! binding to them until 16i-15j deleted both.
 
 use pool_reading::Listed;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentFinding;

@@ -13,12 +13,8 @@ fn directory(name: &str) -> PathBuf {
     made
 }
 
-/// The hot carrier test of a report whose findings are over their figure
-/// and listed nowhere: its problems after a blank line, then what the
-/// target would list, scoped to the target's own name, of its label.
-#[test]
-fn a_failing_hot_carrier_test_says_what_to_list() {
-    use buffa::Message;
+/// A hot carrier report of M1, whose V_DS is over its figure.
+fn hot_carriers_report() -> HotCarriersReport {
     use estimated_figure_rust_proto::ledare::EstimatedFigure;
     use hot_carriers_report_rust_proto::ledare::{
         HotCarrierDevice, HotCarrierFinding, HotCarrierPoint,
@@ -50,7 +46,7 @@ fn a_failing_hot_carrier_test_says_what_to_list() {
         ..Default::default()
     };
     *device.drain.get_or_insert_default() = found("M1: V_DS", 3.0);
-    let report = HotCarriersReport {
+    HotCarriersReport {
         cell: "toy".into(),
         pdk: "gf180mcuD".into(),
         declared: vec!["the activity cycling".into()],
@@ -68,7 +64,16 @@ fn a_failing_hot_carrier_test_says_what_to_list() {
             ..Default::default()
         }],
         ..Default::default()
-    };
+    }
+}
+
+/// The hot carrier test of a report whose findings are over their figure
+/// and listed nowhere: its problems after a blank line, then what the
+/// target would list, scoped to the target's own name, of its label.
+#[test]
+fn a_failing_hot_carrier_test_says_what_to_list() {
+    use buffa::Message;
+    let report = hot_carriers_report();
     let at = directory("hot_carriers");
     let path = at.join("report.binpb");
     std::fs::write(&path, report.encode_to_vec()).unwrap();
@@ -1107,16 +1112,10 @@ fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
     );
 }
 
-/// The resistor current test and its guideline's, by the command's name:
-/// the listed resistor marked in the report that it writes by the check's
-/// name, and its heading the check's.
-#[test]
-fn the_resistor_current_tests_mark_what_they_list() {
-    use buffa::Message;
+/// A resistor current report of R1, over its figure.
+fn resistor_currents_report() -> ResistorCurrentsReport {
     use resistor_currents_report_rust_proto::ledare::ResistorCurrentFinding;
-    let at = directory("resistor_currents");
-    let path = at.join("report.binpb");
-    let report = ResistorCurrentsReport {
+    ResistorCurrentsReport {
         cell: "block".into(),
         pdk: "gf180mcuD".into(),
         declared: vec!["typical".into()],
@@ -1134,7 +1133,18 @@ fn the_resistor_current_tests_mark_what_they_list() {
             ..Default::default()
         }],
         ..Default::default()
-    };
+    }
+}
+
+/// The resistor current test and its guideline's, by the command's name:
+/// the listed resistor marked in the report that it writes by the check's
+/// name, and its heading the check's.
+#[test]
+fn the_resistor_current_tests_mark_what_they_list() {
+    use buffa::Message;
+    let at = directory("resistor_currents");
+    let path = at.join("report.binpb");
+    let report = resistor_currents_report();
     std::fs::write(&path, report.encode_to_vec()).unwrap();
     for check in ["resistor_currents", "preferred_resistor_currents"] {
         let listed = listing(&at, check, check, &[("R1", Some(1.5), "known")]);
@@ -1214,17 +1224,11 @@ fn the_high_voltage_wells_test_marks_what_it_lists() {
     assert!(written.contains("known: \"known\""), "{written}");
 }
 
-/// The diode bias test: what the target declines of Ledare's estimate
-/// judged, and its own figure holding a diode, marked in the report that
-/// it writes.
-#[test]
-fn the_diode_bias_test_holds_a_diode_to_the_block_s_figure() {
-    use buffa::Message;
+/// A diode bias report of D1, over Ledare's estimate of its figure.
+fn diode_bias_report() -> DiodeBiasReport {
     use diode_bias_report_rust_proto::ledare::DiodeFinding;
     use estimated_figure_rust_proto::ledare::EstimatedFigure;
-    let at = directory("diode_bias");
-    let path = at.join("report.binpb");
-    let report = DiodeBiasReport {
+    DiodeBiasReport {
         cell: "block".into(),
         pdk: "gf180mcuD".into(),
         rule: "the rule".into(),
@@ -1249,7 +1253,18 @@ fn the_diode_bias_test_holds_a_diode_to_the_block_s_figure() {
             ..Default::default()
         }],
         ..Default::default()
-    };
+    }
+}
+
+/// The diode bias test: what the target declines of Ledare's estimate
+/// judged, and its own figure holding a diode, marked in the report that
+/// it writes.
+#[test]
+fn the_diode_bias_test_holds_a_diode_to_the_block_s_figure() {
+    use buffa::Message;
+    let at = directory("diode_bias");
+    let path = at.join("report.binpb");
+    let report = diode_bias_report();
     std::fs::write(&path, report.encode_to_vec()).unwrap();
     let given = |more: &[&str]| {
         let mut all = vec![
@@ -1456,14 +1471,12 @@ fn the_voltage_test_of_an_opt_out_refuses_a_listed_shortfall() {
 
 /// The high-voltage wells' test of a rule whose voltage converts: its
 /// summary, and its problems under its heading.
-#[test]
-fn the_high_voltage_wells_test_says_what_fails() {
-    use buffa::Message;
+/// A high-voltage wells' report of vdd, whose well its rule's marker
+/// doesn't cover.
+fn high_voltage_wells_report() -> HighVoltageWellsReport {
     use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
     use high_voltage_wells_report_rust_proto::ledare::WellFinding;
-    let at = directory("high_voltage_wells_rule");
-    let path = at.join("report.binpb");
-    let report = HighVoltageWellsReport {
+    HighVoltageWellsReport {
         cell: "block".into(),
         pdk: "gf180mcuD".into(),
         declared: vec!["the DC state typical".into()],
@@ -1489,7 +1502,15 @@ fn the_high_voltage_wells_test_says_what_fails() {
             ..Default::default()
         }],
         ..Default::default()
-    };
+    }
+}
+
+#[test]
+fn the_high_voltage_wells_test_says_what_fails() {
+    use buffa::Message;
+    let at = directory("high_voltage_wells_rule");
+    let path = at.join("report.binpb");
+    let report = high_voltage_wells_report();
     std::fs::write(&path, report.encode_to_vec()).unwrap();
     let args = of_command(
         "high_voltage_wells",
@@ -1786,5 +1807,203 @@ fn subject_diodes() {
             )
             .0
         },
+    );
+}
+
+// A field of another wire type than its own, which Python's protobuf kept
+// unknown, is none to a test's verdict, as it was none to the Python's: a
+// varint at a report's `pdk` and at its first finding's `item` (a group's
+// `name`), string fields 2 and 1 of each, as matching_reading_test.py's and
+// pool_reading_test.py's `UnknownFieldsTest` merged them in until 16i-15j.
+
+/// A varint at field 1.
+const VARINT_AT_1: &[u8] = b"\x08\x01";
+
+/// A varint at field 2.
+const VARINT_AT_2: &[u8] = b"\x10\x01";
+
+/// The field `number` of `payload`, length-delimited.
+fn length_delimited(number: u64, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for mut value in [number << 3 | 2, payload.len() as u64] {
+        while value >= 0x80 {
+            out.push(value as u8 | 0x80);
+            value >>= 7;
+        }
+        out.push(value as u8);
+    }
+    out.extend_from_slice(payload);
+    out
+}
+
+/// `first`, a report's repeated field `number`'s first item, with a varint
+/// at its field 1; after `rest`, the report's bytes without that field's
+/// items, and before a varint at the report's field 2.
+fn with_wrong_wire_types(rest: Vec<u8>, number: u64, first: Vec<u8>) -> Vec<u8> {
+    let mut bytes = rest;
+    bytes.extend(length_delimited(
+        number,
+        &[first, VARINT_AT_1.to_vec()].concat(),
+    ));
+    bytes.extend_from_slice(VARINT_AT_2);
+    bytes
+}
+
+/// What `check`, `command`, said of a report of `unknown`'s bytes, and the
+/// report that it wrote, `written`, are what it said and wrote of
+/// `clean`'s, the same report without the fields of another wire type than
+/// their own, each of `arguments` after the report; words, not a
+/// refusal.
+fn assert_unknown_to_the_verdict(
+    check: fn(&Arguments, &Path, &mut dyn Write) -> Result<bool, Raised>,
+    command: &str,
+    written: &str,
+    clean: &[u8],
+    unknown: &[u8],
+    arguments: &[String],
+) {
+    let at = directory(&format!("{command}_unknown_fields"));
+    let path = at.join("report.binpb");
+    let judged = |bytes: &[u8]| {
+        std::fs::write(&path, bytes).unwrap();
+        let mut given = vec![format!("--report={}", path.display())];
+        given.extend_from_slice(arguments);
+        let said = said_of(check, &of_command(command, &given), &at);
+        let wrote = std::fs::read_to_string(at.join(written));
+        std::fs::remove_file(at.join(written)).unwrap();
+        (said, wrote.unwrap())
+    };
+    let of_clean = judged(clean);
+    assert!(of_clean.0.is_ok(), "{:?}", of_clean.0);
+    assert_eq!(judged(unknown), of_clean);
+}
+
+/// The matching test's report with them, one at a group's `name`, its
+/// listed rule marked as without them.
+#[test]
+fn a_matching_report_s_fields_of_another_wire_type_are_unknown() {
+    use buffa::Message;
+    let report = matching_report();
+    let unknown = with_wrong_wire_types(
+        MatchingReport {
+            groups: Vec::new(),
+            ..report.clone()
+        }
+        .encode_to_vec(),
+        3,
+        report.groups[0].encode_to_vec(),
+    );
+    let at = directory("matching_unknown_fields_listing");
+    let listed = listing_file(&at, "matching", &[("M2/M1: dummies", "on purpose")], None);
+    assert_unknown_to_the_verdict(
+        matching,
+        "matching",
+        "matching_report.txtpb",
+        &report.encode_to_vec(),
+        &unknown,
+        &[format!("--listed={listed}")],
+    );
+}
+
+#[test]
+fn a_high_voltage_wells_report_s_fields_of_another_wire_type_are_unknown() {
+    use buffa::Message;
+    let report = high_voltage_wells_report();
+    let unknown = with_wrong_wire_types(
+        HighVoltageWellsReport {
+            wells: Vec::new(),
+            ..report.clone()
+        }
+        .encode_to_vec(),
+        13,
+        report.wells[0].encode_to_vec(),
+    );
+    assert_unknown_to_the_verdict(
+        high_voltage_wells,
+        "high_voltage_wells",
+        "high_voltage_wells_report.txtpb",
+        &report.encode_to_vec(),
+        &unknown,
+        &["--block=//t:block".to_string()],
+    );
+}
+
+#[test]
+fn a_resistor_currents_report_s_fields_of_another_wire_type_are_unknown() {
+    use buffa::Message;
+    let report = resistor_currents_report();
+    let unknown = with_wrong_wire_types(
+        ResistorCurrentsReport {
+            resistors: Vec::new(),
+            ..report.clone()
+        }
+        .encode_to_vec(),
+        14,
+        report.resistors[0].encode_to_vec(),
+    );
+    assert_unknown_to_the_verdict(
+        resistor_currents,
+        "resistor_currents",
+        "resistor_currents_report.txtpb",
+        &report.encode_to_vec(),
+        &unknown,
+        &["--block=//t:block".to_string()],
+    );
+}
+
+#[test]
+fn a_diode_bias_report_s_fields_of_another_wire_type_are_unknown() {
+    use buffa::Message;
+    let report = diode_bias_report();
+    let unknown = with_wrong_wire_types(
+        DiodeBiasReport {
+            findings: Vec::new(),
+            ..report.clone()
+        }
+        .encode_to_vec(),
+        15,
+        report.findings[0].encode_to_vec(),
+    );
+    assert_unknown_to_the_verdict(
+        diode_bias,
+        "diode_bias",
+        "diode_bias_report.txtpb",
+        &report.encode_to_vec(),
+        &unknown,
+        &["--block=//t:block".to_string()],
+    );
+}
+
+/// The hot carrier test's report with them, one at its first device's
+/// drain's `item`, its verdict, summary and what to list as without them.
+#[test]
+fn a_hot_carriers_report_s_fields_of_another_wire_type_are_unknown() {
+    use buffa::Message;
+    use hot_carriers_report_rust_proto::ledare::HotCarrierDevice;
+    let report = hot_carriers_report();
+    let device = &report.devices[0];
+    let mut first = HotCarrierDevice {
+        drain: Default::default(),
+        ..device.clone()
+    }
+    .encode_to_vec();
+    first.extend(length_delimited(
+        7,
+        &[device.drain.encode_to_vec(), VARINT_AT_1.to_vec()].concat(),
+    ));
+    let mut unknown = HotCarriersReport {
+        devices: Vec::new(),
+        ..report.clone()
+    }
+    .encode_to_vec();
+    unknown.extend(length_delimited(17, &first));
+    unknown.extend_from_slice(VARINT_AT_2);
+    assert_unknown_to_the_verdict(
+        hot_carriers,
+        "hot_carriers",
+        "hot_carriers_report.txtpb",
+        &report.encode_to_vec(),
+        &unknown,
+        &["--block=//t:block".to_string()],
     );
 }

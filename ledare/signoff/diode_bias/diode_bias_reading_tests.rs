@@ -1,5 +1,5 @@
-//! The diode bias's verdict held to diode_bias_reading.py's words; its
-//! Python test holds the binding to them, and the parity probe to base's.
+//! The diode bias's verdict held to diode_bias_reading.py's words, which
+//! the parity probe held to base's; its binding went with it in 16i-15j.
 
 use diode_bias_report_rust_proto::ledare::DiodeFinding;
 

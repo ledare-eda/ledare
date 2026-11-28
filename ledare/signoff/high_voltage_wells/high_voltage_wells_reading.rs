@@ -5,13 +5,13 @@
 //! a well that the marker doesn't cover against what the target lists
 //! (`known_problems`); and the report for people (`summary`). A judge's
 //! crate (decisions/verification.md, "No action's program contains a test's
-//! judging code"), whose binding, `ledare.signoff.high_voltage_wells.
-//! _high_voltage_wells_reading`, high_voltage_wells_reading.py gives until
-//! the tests' program is Rust (16i-15).
+//! judging code"), which the tests' program and the sign-off table link;
+//! its binding went with high_voltage_wells_reading.py, which gave it
+//! (16i-15j).
 //!
 //! The verdict's marks of the report as the target sees it (`Marks`), which
-//! the binding gives back for the Python to set on its own message, as the
-//! Python's verdict marked it. Every str that the Python gives is its code
+//! the binding gave back for the Python to set on its own message, as the
+//! Python's verdict marked it. Every str that a caller gives is its code
 //! points, as pool_reading.rs takes it, and so are the words that hold one.
 
 use std::collections::{HashMap, HashSet};

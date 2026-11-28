@@ -1,10 +1,10 @@
 """The rules that a KLayout DRC deck checked, read from its report: what
-DRC's tests (signoff/answers_reading.py), the sign-off table and the
-sign-off
-checks' conformance test read of it, in a module of its own, so that the
-tests, which read the reports alone, load none of what runs the tools, nor
-gdstk and numpy (decisions/verification.md, "No action's program contains a
-test's judging code")."""
+the sign-off checks' conformance test and the DRC check's test read of it,
+in a module of its own, so that the tests, which read the reports alone,
+load none of what runs the tools, nor gdstk and numpy
+(decisions/verification.md, "No action's program contains a test's judging
+code"). DRC's tests, by the answers program (signoff/answers_tests), and the
+sign-off table read them in Rust (klayout_report.rs)."""
 
 from __future__ import annotations
 

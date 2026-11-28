@@ -8,16 +8,16 @@
 //! report for people (`summary`, `describe`). It judges both hazards alike,
 //! `poly_currents` and the guideline beside it, `narrow_poly`, each by its
 //! own key (`check`). A judge's crate (decisions/verification.md, "No
-//! action's program contains a test's judging code"), whose binding,
-//! `ledare.signoff.poly_currents._poly_currents_reading`,
-//! poly_currents_reading.py gives until the tests' program is Rust (16i-15).
+//! action's program contains a test's judging code"), which the tests'
+//! program and the sign-off table link; its binding went with
+//! poly_currents_reading.py, which gave it (16i-15j).
 //!
 //! The verdict marks the report here as the target sees it, as the Python
 //! marked its message, so that a caller in Rust, the sign-off table's,
 //! reads the report as marked; and it records each mark, in the Python's
-//! order (`Event`), which the binding gives back for the Python to make on
-//! its own message, so that a str that the message refuses, a lone
-//! surrogate, leaves it as the Python's did. Every str that the Python
+//! order (`Event`), which the binding gave back for the Python to make on
+//! its own message, so that a str that the message refused, a lone
+//! surrogate, left it as the Python's did. Every str that a caller
 //! gives is its code points, as pool_reading.rs takes it; the report here
 //! holds such a str's text where it is valid. What the Python raised of its
 //! figures and its keys is refused as it raised it (`Raised`), after the
@@ -85,10 +85,10 @@ pub fn name(check: &[u8]) -> Option<&'static str> {
 /// name, of its code points; or, of a mark of a str of a lone surrogate's
 /// code points, what its message refused before the mark changed
 /// anything, which the report here refuses alike, its event the last,
-/// which the Python's replay refuses. Or, of the binding's entries, where
+/// which the Python's replay refused. Or, of the binding's entries, where
 /// the net of an entry whose pin isn't a float is marked with it, after
 /// its why, that entry, by its item's code points, which the binding
-/// refuses as no float (`known_problems_given`).
+/// refused as no float (`known_problems_given`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Raised {
     ZeroDivision,
@@ -100,7 +100,7 @@ pub enum Raised {
 
 impl Raised {
     /// The class and words of what the Python raised, but a KeyError's
-    /// key, which the binding gives as the str of its code points.
+    /// key, which the binding gave as the str of its code points.
     pub fn python(&self) -> (&'static str, &'static str) {
         match self {
             Raised::ZeroDivision => ("ZeroDivisionError", "float division by zero"),

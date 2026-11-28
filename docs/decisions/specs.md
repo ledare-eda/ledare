@@ -5142,17 +5142,17 @@ read the spec test's ledare/spec/reading.py); for `volts` a resistor, a net, and
 the voltages by the node and the cause that put items over their figures, as a
 block lists them (verification.md, "A switching block lists each node that its
 activities kick past a rail, ..."), a small set that covers them, as
-signoff/voltages/voltages_reading.py's `cover` chooses it, and by its item an
-item that no node puts there. `volts` holds the voltages to the block's own
-figure for a class's transients where it gives one, as its voltage test does, an
-item within it counting no entry (decided by the user on !380): ledare.bzl gives
-the sweep the block's `transient_figures` (`--transient-figure`), and the
-voltages' function of their shortfalls holds the report to them as the test does
-(`voltages_reading.hold`), which leaves the report as it was, so that the record
-keeps what the check measured. So the column counts against what the block's
-voltage test holds the voltages to, the block's own figure included, and counts
-what the block lists: a listing accepts a shortfall, which the column still
-counts, where a figure says what falls short. A sweep's variants take the
+signoff/voltages/voltages_words.rs's `cover` chooses it, and by its item an item
+that no node puts there. `volts` holds the voltages to the block's own figure
+for a class's transients where it gives one, as its voltage test does, an item
+within it counting no entry (decided by the user on !380): ledare.bzl gives the
+sweep the block's `transient_figures` (`--transient-figure`), and the voltages'
+function of their shortfalls holds the report to them as the test does
+(`voltages_reading::hold`), which leaves the report as it was, so that the
+record keeps what the check measured. So the column counts against what the
+block's voltage test holds the voltages to, the block's own figure included, and
+counts what the block lists: a listing accepts a shortfall, which the column
+still counts, where a figure says what falls short. A sweep's variants take the
 figures of the target whose sweep it is, as they take its spec: a block's, or a
 `ledare_variant`'s, which states its own and doesn't inherit its block's
 (blocks.md, "A variant is made from its block's target, ..."). What the block
