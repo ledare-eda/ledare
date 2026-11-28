@@ -2505,6 +2505,33 @@ Each MR's hand-in bar, for its review's findings:
       fake drawer, dropping `//ledare/layout` from both `ledare/spec/dut:block`
       (onto `:child_cells`) and `ledare/spec/dut:block_test` (onto `:cells` and
       `:child_cells`, dropping `:inverter_case` too).
+    - **Done in `ledare/layout` root (sixth cut, part b):** moved
+      `stated_techniques_test`'s domain stating, spacing-lowering, and finishing
+      cases and `techniques_test`'s `Layout.finish` dummy checks,
+      `DummySwitchesTest`, and `MarksTest` off Python `Layout`, `switch_case`,
+      `graph_texts`, `case_drawing`, and `fixture_goldens`:
+      `//ledare/layout/draw:draw_stated_techniques_test` holds all 29 stating,
+      lowering, finishing, and narrow-wire cases through `rows_placing`,
+      `draw_rows`, `draw_lowering::state_of`, `draw_lowering::lowered`,
+      `draw_lowering::applied::said`, and `draw_finishing::checked` on
+      binary-encoded kept graphs (`inverter`, `shielded`, `shielded_strapped`,
+      `unrelated_fixed`), while `stated_techniques_test` keeps `statements.*`
+      constructor validation and the three Python-`Layout` stateful API checks
+      (`Layout.state` atomicity, `Layout.state` before `place_rows` / after
+      `finish`, and `Layout.finish` skipping `techniques.uncleared_rows` when no
+      clearance is stated, on cleanly finishing routed native-rows fixtures,
+      kept until Python `Layout` is deleted in MR 10; deleting the 4
+      `testdata/stated_{matched,pair,rows,switch}.stk` files); and
+      `//ledare/layout/draw:draw_techniques_test` holds all 16 `DummiesTest`
+      finish, `DummySwitchesTest`, and `MarksTest` cases through `rows_placing`,
+      `draw_rows`, `rows::declarations::parse_row`, and
+      `draw_finishing::checked`, while `techniques_test` keeps its
+      `rows/testing` unit tests and PyO3 boundary checks (deleting the 6
+      `testdata/techniques_{band,groups,indexed,indexed_frames,marked,switch_apart}.stk`
+      files). Zero transitive path to `//ledare/layout:layout` on
+      `techniques_test`, `draw_stated_techniques_test`, and
+      `draw_techniques_test` (`stated_techniques_test` keeps `:layout` only for
+      those three MR 10 Python-`Layout` API tests).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
