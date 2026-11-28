@@ -235,3 +235,366 @@ fn transient_figures_are_by_pdk_then_class() {
         b"--transient-figure names io on gf twice"
     );
 }
+
+// The cases that listing_test.py held of the reading through the binding,
+// each as it held it, moved here before 16i-15k's second MR deletes the
+// binding.
+
+/// A PDK's figures by class, as text.
+type Classes = Vec<(String, f64, f64, String)>;
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+/// A decline's reason, the same on every PDK, and an override's, by PDK; a
+/// reason keeps every `|`; none given, none read.
+#[test]
+fn reasons_by_estimate() {
+    let found = declined(&[b"estimated_resistor_mismatch|why, with | in it"]).unwrap();
+    assert_eq!(
+        found.items,
+        [(
+            b"estimated_resistor_mismatch".to_vec(),
+            b"why, with | in it".to_vec()
+        )]
+    );
+    let found = overridden(&[
+        b"gf180mcuD|estimated_resistor_mismatch|why | this",
+        b"sky130A|estimated_well_bias|another",
+    ])
+    .unwrap();
+    let by_pdk: Vec<(String, Vec<(String, String)>)> = found
+        .items
+        .iter()
+        .map(|(pdk, reasons)| {
+            let reasons = reasons
+                .items
+                .iter()
+                .map(|(e, w)| (text(e), text(w)))
+                .collect();
+            (text(pdk), reasons)
+        })
+        .collect();
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(
+        by_pdk,
+        [
+            (
+                "gf180mcuD".to_string(),
+                vec![pair("estimated_resistor_mismatch", "why | this")]
+            ),
+            (
+                "sky130A".to_string(),
+                vec![pair("estimated_well_bias", "another")]
+            ),
+        ]
+    );
+    assert!(declined(&[]).unwrap().items.is_empty());
+    assert!(overridden(&[]).unwrap().items.is_empty());
+}
+
+/// What no rule writes of a decline or an override is refused.
+#[test]
+fn estimates_refuse_what_no_rule_writes() {
+    let cases: Vec<(Bytes, &str)> = vec![
+        (
+            declined(&[b"estimated_resistor_mismatch"]).unwrap_err(),
+            "--declined-estimate=estimated_resistor_mismatch isn't <estimate>|<why>",
+        ),
+        (
+            declined(&[b"estimated_x|a", b"estimated_x|b"]).unwrap_err(),
+            "--declined-estimate names estimated_x twice",
+        ),
+        (
+            overridden(&[b"estimated_resistor_mismatch|why"]).unwrap_err(),
+            "--estimate-override=estimated_resistor_mismatch|why isn't <pdk>|<estimate>|<why>",
+        ),
+        (
+            overridden(&[b"gf180mcuD|estimated_x|a", b"gf180mcuD|estimated_x|b"]).unwrap_err(),
+            "--estimate-override names estimated_x on gf180mcuD twice",
+        ),
+    ];
+    for (words, expected) in cases {
+        assert_eq!(text(&words), expected);
+    }
+}
+
+/// The block's own figures for its transients, by PDK and then class, each
+/// with its reason, which keeps every `|`; none given, none read.
+#[test]
+fn transient_figures_by_pdk_and_class() {
+    let found = transient_figures(&[
+        b"gf180mcuD|core|1.05|0.05|why, with | in it",
+        b"sky130A|core|1.1|0.05|another",
+        b"sky130A|thick_oxide|1.2|0.1|a third",
+    ])
+    .unwrap();
+    let all: Vec<(String, Classes)> = found
+        .items
+        .iter()
+        .map(|(pdk, classes)| {
+            let classes = classes
+                .items
+                .iter()
+                .map(|(class, f)| (text(class), f.peak, f.duty, text(&f.why)))
+                .collect();
+            (text(pdk), classes)
+        })
+        .collect();
+    let figure = |class: &str, peak: f64, duty: f64, why: &str| {
+        (class.to_string(), peak, duty, why.to_string())
+    };
+    assert_eq!(
+        all,
+        [
+            (
+                "gf180mcuD".to_string(),
+                vec![figure("core", 1.05, 0.05, "why, with | in it")]
+            ),
+            (
+                "sky130A".to_string(),
+                vec![
+                    figure("core", 1.1, 0.05, "another"),
+                    figure("thick_oxide", 1.2, 0.1, "a third"),
+                ]
+            ),
+        ]
+    );
+    assert!(transient_figures(&[]).unwrap().items.is_empty());
+}
+
+/// A figure without its reason, its PDK or its class is refused, and so are
+/// a class named twice on a PDK and a peak that isn't a number.
+#[test]
+fn transient_figures_refuse_what_no_rule_writes() {
+    for argument in [
+        &b"sky130A|core|1.1|0.05"[..],
+        b"|core|1.1|0.05|why",
+        b"sky130A||1.1|0.05|why",
+    ] {
+        assert_eq!(
+            text(&transient_figures(&[argument]).unwrap_err()),
+            format!(
+                "--transient-figure={} isn't <pdk>|<class>|<peak>|<duty>|<why>",
+                text(argument)
+            )
+        );
+    }
+    assert_eq!(
+        text(
+            &transient_figures(&[b"sky130A|core|1.1|0.05|a", b"sky130A|core|1.2|0.1|b"])
+                .unwrap_err()
+        ),
+        "--transient-figure names core on sky130A twice"
+    );
+    assert!(transient_figures(&[b"sky130A|core|high|0.05|why"]).is_err());
+}
+
+/// A check's entries by their items' names, as text.
+type Named = Vec<(String, Entry)>;
+
+/// A target's entries by check, as text.
+type ByCheck = Vec<(String, Named)>;
+
+fn entry(why: &str, at_most: Option<f64>) -> Entry {
+    Entry {
+        why: why.into(),
+        at_most,
+    }
+}
+
+/// Each check's entries, whole, in the order of the checks that the test
+/// reads, an entry's reason keeping its `|` and newline and an explicit
+/// bound of nought apart from none; and a check's opt-out.
+#[test]
+fn entries_and_the_unchecked_of_each_check() {
+    let mut read = reader(vec![
+        (
+            "em.binpb",
+            exceptions(
+                "electromigration",
+                &[("vdd: m3", "why | with pipe\nand newline", Some(1.3))],
+                None,
+            ),
+        ),
+        (
+            "matching.binpb",
+            exceptions("matching", &[("M1/M2: dummies", "accepted", None)], None),
+        ),
+        (
+            "zero.binpb",
+            exceptions(
+                "voltages",
+                &[("outp: overshoot", "explicit zero", Some(0.0))],
+                None,
+            ),
+        ),
+        (
+            "drops.binpb",
+            exceptions("drops", &[], Some("clocked comparator")),
+        ),
+    ]);
+    let (entries, unchecked) = listed(
+        &[
+            b"electromigration|em.binpb",
+            b"matching|matching.binpb",
+            b"voltages|zero.binpb",
+            b"drops|drops.binpb",
+        ],
+        &[
+            "electromigration",
+            "matching",
+            "voltages",
+            "drops",
+            "symmetry",
+        ],
+        &mut read,
+    )
+    .unwrap();
+    let all: Vec<(String, Named)> = entries
+        .items
+        .iter()
+        .map(|(check, items)| {
+            let items = items
+                .items
+                .iter()
+                .map(|(n, e)| (text(n), e.clone()))
+                .collect();
+            (text(check), items)
+        })
+        .collect();
+    assert_eq!(
+        all,
+        [
+            (
+                "electromigration".to_string(),
+                vec![(
+                    "vdd: m3".to_string(),
+                    entry("why | with pipe\nand newline", Some(1.3))
+                )]
+            ),
+            (
+                "matching".to_string(),
+                vec![("M1/M2: dummies".to_string(), entry("accepted", None))]
+            ),
+            (
+                "voltages".to_string(),
+                vec![(
+                    "outp: overshoot".to_string(),
+                    entry("explicit zero", Some(0.0))
+                )]
+            ),
+            ("drops".to_string(), vec![]),
+            ("symmetry".to_string(), vec![]),
+        ]
+    );
+    assert_eq!(
+        unchecked.items,
+        [(b"drops".to_vec(), "clocked comparator".to_string())]
+    );
+}
+
+/// A parent's children's entries and opt-outs, whole, by their targets; and
+/// a child's argument without its target, a file that can't be read and one
+/// that doesn't decode, each refused.
+#[test]
+fn a_parent_s_children_entries_and_unchecked() {
+    let mut read = reader(vec![
+        (
+            "inv.binpb",
+            exceptions(
+                "electromigration",
+                &[("vdd: m1", "why | child", Some(1.5))],
+                None,
+            ),
+        ),
+        (
+            "buf.binpb",
+            exceptions("electromigration", &[], Some("no DC state")),
+        ),
+        ("corrupt.binpb", vec![0xff, 0xff, 0xff, 0xff]),
+    ]);
+    let (entries, unchecked) = listed_children(
+        &[
+            b"//t:inverter|electromigration|inv.binpb",
+            b"//t:buffer|electromigration|buf.binpb",
+        ],
+        &["electromigration"],
+        &mut read,
+    )
+    .unwrap();
+    let all: Vec<(String, ByCheck)> = entries
+        .items
+        .iter()
+        .map(|(target, checks)| {
+            let checks = checks
+                .items
+                .iter()
+                .map(|(check, items)| {
+                    let items = items
+                        .items
+                        .iter()
+                        .map(|(n, e)| (text(n), e.clone()))
+                        .collect();
+                    (text(check), items)
+                })
+                .collect();
+            (text(target), checks)
+        })
+        .collect();
+    assert_eq!(
+        all,
+        [
+            (
+                "//t:inverter".to_string(),
+                vec![(
+                    "electromigration".to_string(),
+                    vec![("vdd: m1".to_string(), entry("why | child", Some(1.5)))]
+                )]
+            ),
+            (
+                "//t:buffer".to_string(),
+                vec![("electromigration".to_string(), vec![])]
+            ),
+        ]
+    );
+    let opted: Vec<(String, Vec<(String, String)>)> = unchecked
+        .items
+        .iter()
+        .map(|(target, checks)| {
+            let checks = checks
+                .items
+                .iter()
+                .map(|(check, why)| (text(check), why.clone()))
+                .collect();
+            (text(target), checks)
+        })
+        .collect();
+    assert_eq!(
+        opted,
+        [(
+            "//t:buffer".to_string(),
+            vec![("electromigration".to_string(), "no DC state".to_string())]
+        )]
+    );
+    let refused = |argument: &[u8], read: &mut Reader<'_, &'static str>| {
+        text(&words(
+            listed_children(&[argument], &["electromigration"], read).unwrap_err(),
+        ))
+    };
+    assert_eq!(
+        refused(b"no_separator", &mut read),
+        "--listed-child=no_separator isn't <target>|<check>|<rlocation>"
+    );
+    assert_eq!(
+        refused(b"//t:inverter|electromigration|missing.binpb", &mut read),
+        "cannot read CheckExceptions for electromigration from missing.binpb: [Errno 2] No such \
+         file or directory"
+    );
+    assert_eq!(
+        refused(b"//t:inverter|electromigration|corrupt.binpb", &mut read),
+        "corrupt CheckExceptions for electromigration in /runfiles/corrupt.binpb: Error parsing \
+         message with type 'ledare.CheckExceptions'"
+    );
+}

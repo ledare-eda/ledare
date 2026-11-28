@@ -136,6 +136,25 @@ py_test(
     ],
 )
 
+# The descriptors of the eight reports that the tests read, which the
+# crate's test writes each of by, as data, as report_files_test.py wrote them
+# through the binding (proposals/layout_in_rust.md, step 16i-15k).
+descriptor_set(
+    name = "report_files_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":report_proto",
+        "//ledare/signoff/drc:drc_report_proto",
+        "//ledare/signoff/electromigration:electromigration_report_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_proto",
+        "//ledare/signoff/lvs:lvs_report_proto",
+        "//ledare/signoff/matching:matching_report_proto",
+        "//ledare/signoff/symmetry:symmetry_report_proto",
+        "//ledare/signoff/voltages:voltages_report_proto",
+    ],
+)
+
 rust_test(
     name = "report_files_rust_test",
     size = "small",
@@ -143,6 +162,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":report_files_rust",
+    data = [":report_files_test_descriptors"],
+    env = {
+        "REPORT_FILES_TEST_DESCRIPTORS": "$(rootpath :report_files_test_descriptors)",
+    },
 )
 
 # The crate's binding for report_files.py, until the tests' programs are
