@@ -670,11 +670,37 @@ fn assert_fixture_view(
     // order of lines (Rules before Guidelines), and `layout_unplaced` per-line
     // and total counts equal the data's `Item.over && focus.is_none()`.
     if has_layout {
-        type ExpectedGroup<'a> = (&'a str, usize, usize, Vec<(&'a str, Value)>);
+        type ExpectedGroup<'a> = (&'a str, usize, usize, usize, usize, Vec<(&'a str, Value)>);
         let mut expected_shortfalls: Vec<ExpectedGroup<'_>> = Vec::new();
         let mut expected_within: Vec<ExpectedGroup<'_>> = Vec::new();
         let mut expected_unplaced: Vec<(&str, usize)> = Vec::new();
         let mut expected_unplaced_total = 0usize;
+        let mut expected_placed_total = 0usize;
+        let mut expected_placed_over = 0usize;
+        let mut expected_placed_over_acc = 0usize;
+        let mut expected_placed_acc = 0usize;
+
+        let expected_shortfall_words =
+            |over: usize, over_acc: usize, acc: usize, of_total: Option<usize>| -> String {
+                if over == 0 {
+                    return String::new();
+                }
+                let lead = match (over, of_total) {
+                    (1, Some(t)) => format!("1 of {t} falls short"),
+                    (1, None) => "1 falls short".to_owned(),
+                    (n, Some(t)) => format!("{n} of {t} fall short"),
+                    (n, None) => format!("{n} fall short"),
+                };
+                match over {
+                    1 if over_acc >= 1 => format!("{lead} (accepted)"),
+                    1 if acc == 0 => lead,
+                    1 => format!("{lead} (not accepted)"),
+                    n if over_acc >= n => format!("{lead} (all accepted)"),
+                    _ if over_acc == 0 && acc == 0 => lead,
+                    _ if over_acc == 0 => format!("{lead} (none accepted)"),
+                    _ => format!("{lead} ({over_acc} accepted)"),
+                }
+            };
 
         let ordered_parts = process
             .parts
@@ -783,9 +809,22 @@ fn assert_fixture_view(
                     expected_unplaced.push((line.check.as_str(), unplaced_over));
                 }
                 let total_placed = placed_over.len() + placed_within.len();
+                let line_placed_acc = placed_over
+                    .iter()
+                    .chain(placed_within.iter())
+                    .filter(|(_, it, _)| !it.accepted_by.is_empty())
+                    .count();
+                expected_placed_total += total_placed;
+                expected_placed_acc += line_placed_acc;
                 if !placed_over.is_empty() {
                     sort_section(&mut placed_over);
                     let over_count = placed_over.len();
+                    let over_acc = placed_over
+                        .iter()
+                        .filter(|(_, it, _)| !it.accepted_by.is_empty())
+                        .count();
+                    expected_placed_over += over_count;
+                    expected_placed_over_acc += over_acc;
                     let pairs = placed_over
                         .into_iter()
                         .map(|(_, it, focus)| (it.item.as_str(), focus))
@@ -793,6 +832,8 @@ fn assert_fixture_view(
                     expected_shortfalls.push((
                         line.check.as_str(),
                         over_count,
+                        over_acc,
+                        line_placed_acc,
                         total_placed,
                         pairs,
                     ));
@@ -803,7 +844,14 @@ fn assert_fixture_view(
                         .into_iter()
                         .map(|(_, it, focus)| (it.item.as_str(), focus))
                         .collect();
-                    expected_within.push((line.check.as_str(), 0, total_placed, pairs));
+                    expected_within.push((
+                        line.check.as_str(),
+                        0,
+                        0,
+                        line_placed_acc,
+                        total_placed,
+                        pairs,
+                    ));
                 }
             }
         }
@@ -812,6 +860,27 @@ fn assert_fixture_view(
             .get("layout_groups")
             .and_then(Value::as_object)
             .expect("layout_groups object present when has_layout");
+        let exp_items_label = if expected_placed_total == 1 {
+            "1 item".to_owned()
+        } else {
+            format!("{expected_placed_total} items")
+        };
+        let exp_short_label = expected_shortfall_words(
+            expected_placed_over,
+            expected_placed_over_acc,
+            expected_placed_acc,
+            None,
+        );
+        let exp_count_text = if exp_short_label.is_empty() {
+            exp_items_label
+        } else {
+            format!("{exp_items_label} \u{b7} {exp_short_label}")
+        };
+        assert_eq!(
+            lg_obj.get("count_text").and_then(Value::as_str),
+            Some(exp_count_text.as_str()),
+            "{pdk}: layout_groups.count_text mismatch"
+        );
         let mut seen_ids = std::collections::HashSet::new();
 
         for (section_name, expect_over, expected_groups) in [
@@ -828,8 +897,10 @@ fn assert_fixture_view(
                 expected_groups.len(),
                 "{pdk} {section_name}: layout_groups count mismatch"
             );
-            for (actual, (exp_check, exp_over, exp_total_placed, exp_items)) in
-                actual_groups.iter().zip(expected_groups.iter())
+            for (
+                actual,
+                (exp_check, exp_over, exp_over_acc, exp_line_acc, exp_total_placed, exp_items),
+            ) in actual_groups.iter().zip(expected_groups.iter())
             {
                 let p_idx =
                     usize::try_from(actual["part_index"].as_u64().expect("part_index")).unwrap();
@@ -842,11 +913,17 @@ fn assert_fixture_view(
                     Some(*exp_over as u64),
                     "{pdk} {section_name} {exp_check:?}: over_count mismatch"
                 );
-                let exp_shortfall_text = match *exp_over {
-                    0 => String::new(),
-                    1 => format!("1 of {exp_total_placed} falls short"),
-                    n => format!("{n} of {exp_total_placed} fall short"),
-                };
+                assert_eq!(
+                    actual["over_accepted_count"].as_u64(),
+                    Some(*exp_over_acc as u64),
+                    "{pdk} {section_name} {exp_check:?}: over_accepted_count mismatch"
+                );
+                let exp_shortfall_text = expected_shortfall_words(
+                    *exp_over,
+                    *exp_over_acc,
+                    *exp_line_acc,
+                    Some(*exp_total_placed),
+                );
                 assert_eq!(
                     actual["shortfall_text"].as_str(),
                     Some(exp_shortfall_text.as_str()),
@@ -945,6 +1022,22 @@ fn assert_fixture_view(
                 unplaced["total"].as_u64(),
                 Some(expected_unplaced_total as u64),
                 "{pdk}: unplaced total mismatch"
+            );
+            let exp_unplaced_base = if expected_unplaced_total == 1 {
+                "1 finding has no place in the data".to_owned()
+            } else {
+                format!("{expected_unplaced_total} findings have no place in the data")
+            };
+            let exp_unplaced_heading =
+                if expected_shortfalls.is_empty() && !expected_within.is_empty() {
+                    format!("No placed item falls short; {exp_unplaced_base}")
+                } else {
+                    exp_unplaced_base
+                };
+            assert_eq!(
+                unplaced["heading"].as_str(),
+                Some(exp_unplaced_heading.as_str()),
+                "{pdk}: layout_unplaced.heading mismatch"
             );
             let actual_lines: Vec<(&str, usize)> = unplaced["lines"]
                 .as_array()

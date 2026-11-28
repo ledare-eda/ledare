@@ -526,9 +526,138 @@ function computeTipPosition(view, target) {
   return { left, top };
 }
 
+const ALLOWED_HOST_OPTION_KEYS = new Set(["hideTitle", "slimInspector"]);
+
+function isHoverPreview(view) {
+  const focus = activeFocus(view);
+  if (!focus) return false;
+  const showingPinned =
+    view.pinned !== null &&
+    (view.pinned === focus ||
+      (view.pinned.kind === focus.kind && view.pinned.index === focus.index));
+  return !showingPinned;
+}
+
+function unlockInspector(view) {
+  const el = view.inspector;
+  if (el) {
+    el.style.height = "";
+    if (el.getAttribute("style") === "") el.removeAttribute("style");
+    el.classList.remove("hover-locked");
+  }
+  view.inspectorLocked = false;
+}
+
+// Keeps a host-configured slim inspector at its resting height while the
+// pointer merely previews hovered items (or keyboard-focused layers), so
+// hover never resizes the canvas, then unlocks after Alpine restores idle or
+// pinned content.
+export function syncInspectorLock(view) {
+  if (view.destroyed) return;
+  const el = view.inspector;
+  if (!el || !view.hostOptions || !view.hostOptions.slimInspector) {
+    view.inspectorUnlockGen = (view.inspectorUnlockGen || 0) + 1;
+    unlockInspector(view);
+    return;
+  }
+  const wantLock = isHoverPreview(view);
+  if (wantLock) {
+    view.inspectorUnlockGen = (view.inspectorUnlockGen || 0) + 1;
+    if (!view.inspectorLocked) {
+      const h =
+        typeof el.getBoundingClientRect === "function"
+          ? el.getBoundingClientRect().height
+          : 0;
+      if (h > 0) el.style.height = `${h}px`;
+      el.classList.add("hover-locked");
+      view.inspectorLocked = true;
+    }
+    return;
+  }
+  if (!view.inspectorLocked) return;
+  const gen = (view.inspectorUnlockGen || 0) + 1;
+  view.inspectorUnlockGen = gen;
+  const release = () => {
+    if (
+      view.destroyed ||
+      view.inspectorUnlockGen !== gen ||
+      isHoverPreview(view)
+    ) {
+      return;
+    }
+    unlockInspector(view);
+  };
+  if (view.chrome && typeof view.chrome.$nextTick === "function") {
+    view.chrome.$nextTick(release);
+  } else {
+    release();
+  }
+}
+
+// Applies host-page presentation options (`root._layoutView.configure(options)`).
+//
+// Contract:
+// - `options` must be a plain object with optional boolean keys:
+//   - `hideTitle`: hide `.title-badge` in the top toolbar (for host pages
+//     whose own header already names the block and PDK).
+//   - `slimInspector`: size `.inspector` to its content, two lines at least,
+//     growing up to its cap when pinned with more, while locking its height
+//     during hover previews so that a hover alone doesn't resize the canvas.
+// - Strictly validates `options` before mutating state, throwing `TypeError`
+//   on non-plain-object input (an array, a Map, a class's instance), unknown
+//   keys, or non-boolean values, of a destroyed view too.
+// - Omitted keys, and keys given as `undefined`, keep their current value
+//   (both default `false`). Returns a fresh `{ hideTitle, slimInspector }`
+//   snapshot.
+export function applyHostOptions(view, options) {
+  const current = view.hostOptions || {
+    hideTitle: false,
+    slimInspector: false,
+  };
+  // A plain object of any realm (a host's script may run in another one):
+  // its prototype is null, or an `Object.prototype`, whose own is null.
+  const proto =
+    options !== null && typeof options === "object"
+      ? Object.getPrototypeOf(options)
+      : undefined;
+  if (
+    proto === undefined ||
+    Object.prototype.toString.call(options) !== "[object Object]" ||
+    (proto !== null && Object.getPrototypeOf(proto) !== null)
+  ) {
+    throw new TypeError("configure: options must be a plain object");
+  }
+  // Only the object's own enumerable keys are read, each validated: one
+  // inherited or not enumerable isn't an option given.
+  const given = {};
+  for (const key of Object.keys(options)) {
+    if (!ALLOWED_HOST_OPTION_KEYS.has(key)) {
+      throw new TypeError(`configure: unknown key "${key}"`);
+    }
+    const val = options[key];
+    if (val !== undefined && typeof val !== "boolean") {
+      throw new TypeError(`configure: ${key} must be a boolean`);
+    }
+    if (val !== undefined) given[key] = val;
+  }
+  if (view.destroyed) return { ...current };
+  const next = { ...current, ...given };
+  view.hostOptions = next;
+  if (view.root) {
+    view.root.classList.toggle("hide-title", next.hideTitle);
+    view.root.classList.toggle("slim-inspector", next.slimInspector);
+  }
+  syncInspectorLock(view);
+  syncChrome(view);
+  resize(view);
+  draw(view);
+  return { ...next };
+}
+
 export function syncChrome(view) {
   const c = view.chrome;
   if (!c || view.destroyed) return;
+  syncInspectorLock(view);
   c.mode = view.mode;
   c.modeT = view.modeT;
   c.activeTab = view.activeTab;
@@ -819,6 +948,7 @@ export function chromeComponent(view) {
         view.focusedLayer = null;
         focusChanged = true;
       }
+      syncInspectorLock(view);
       this.version += 1;
       if (focusChanged) requestDraw(view);
     },
@@ -832,6 +962,7 @@ export function chromeComponent(view) {
       hideSwatchTip(view);
       if (isSidebarHover(view.hover)) {
         view.hover = null;
+        syncInspectorLock(view);
         this.version += 1;
         requestDraw(view);
       }
@@ -847,6 +978,7 @@ export function chromeComponent(view) {
         return;
       }
       layer.visible = box.checked;
+      syncInspectorLock(view);
       this.version += 1;
       if (view.tipTarget === labelEl) showSwatchTip(view, labelEl, layer);
       requestDraw(view);
@@ -865,6 +997,7 @@ export function chromeComponent(view) {
       if (visible) {
         view.focusedLayer = index;
         showSwatchTip(view, labelEl, layer);
+        syncInspectorLock(view);
         this.version += 1;
         requestDraw(view);
       }
@@ -875,6 +1008,7 @@ export function chromeComponent(view) {
       if (view.tipTarget === labelEl) hideSwatchTip(view);
       if (view.focusedLayer === index) {
         view.focusedLayer = null;
+        syncInspectorLock(view);
         this.version += 1;
         requestDraw(view);
       }
@@ -899,6 +1033,7 @@ export function chromeComponent(view) {
       if (!layer) return;
       view.hover = { kind: "layer", index };
       showSwatchTip(view, labelEl, layer);
+      syncInspectorLock(view);
       this.version += 1;
       requestDraw(view);
     },
@@ -912,6 +1047,7 @@ export function chromeComponent(view) {
         view.hover.index === index
       ) {
         view.hover = null;
+        syncInspectorLock(view);
         this.version += 1;
         requestDraw(view);
       }
@@ -920,6 +1056,7 @@ export function chromeComponent(view) {
     onItemEnter(kind, index) {
       if (view.destroyed) return;
       view.hover = { kind, index };
+      syncInspectorLock(view);
       this.version += 1;
       requestDraw(view);
     },
@@ -932,6 +1069,7 @@ export function chromeComponent(view) {
         view.hover.index === index
       ) {
         view.hover = null;
+        syncInspectorLock(view);
         this.version += 1;
         requestDraw(view);
       }
@@ -949,6 +1087,7 @@ export function chromeComponent(view) {
       } else {
         view.pinned = { kind, index };
       }
+      syncInspectorLock(view);
       this.version += 1;
       if (wasSet) notifyHostFocusCleared(view);
       announceSelection(view);
@@ -963,6 +1102,7 @@ export function chromeComponent(view) {
       view.activeTab = "nets";
       this.activeTab = "nets";
       hideSwatchTip(view);
+      syncInspectorLock(view);
       this.version += 1;
       if (wasSet) notifyHostFocusCleared(view);
       announceSelection(view);
@@ -973,6 +1113,7 @@ export function chromeComponent(view) {
       if (view.destroyed) return;
       const wasSet = view.pinned?.kind === "set";
       view.pinned = null;
+      syncInspectorLock(view);
       this.version += 1;
       if (wasSet) {
         notifyHostFocusCleared(view);

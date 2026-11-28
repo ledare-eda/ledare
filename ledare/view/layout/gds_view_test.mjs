@@ -2395,3 +2395,23 @@ test("sign-off report coordinates (x_um, y_um) * 1000 land directly on the known
     `point cy ${ptCy} vs shape cy ${innerCy}`,
   );
 });
+
+test("gds_view defaults leave host options off and configure() toggles hide-title and slim-inspector cleanly", async () => {
+  const { views } = await load("square.html");
+  const [view] = views;
+  const api = view.root._layoutView;
+  assert.equal(view.root.classList.contains("hide-title"), false);
+  assert.equal(view.root.classList.contains("slim-inspector"), false);
+  assert.deepEqual(
+    plain(api.configure({ hideTitle: true, slimInspector: true })),
+    { hideTitle: true, slimInspector: true },
+  );
+  assert.equal(view.root.classList.contains("hide-title"), true);
+  assert.equal(view.root.classList.contains("slim-inspector"), true);
+  assert.deepEqual(
+    plain(api.configure({ hideTitle: false, slimInspector: false })),
+    { hideTitle: false, slimInspector: false },
+  );
+  assert.equal(view.root.classList.contains("hide-title"), false);
+  assert.equal(view.root.classList.contains("slim-inspector"), false);
+});

@@ -1,6 +1,6 @@
 // Pure helpers for the sign-off view's "On the layout" tab: resolving Rust's
 // pointer-only `layout_groups` and `layout_unplaced` against `PageModel.parts`
-// (no item duplication in JSON), counting placed items and shortfalls,
+// (no item duplication in JSON), counting placed items in a section,
 // per-group 8-item truncation and roving-tabindex navigation, and translating
 // `root._layoutView.focus(spec)`'s `{ shown, missing }` result into plain
 // reader-facing words from `missing` alone (plus `shown` to tell whether a
@@ -58,6 +58,7 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
       rating: row.rating,
       rate_class: row.rate_class,
       over_count: grp.over_count,
+      over_accepted_count: grp.over_accepted_count,
       over_unaccepted_count: grp.over_unaccepted_count,
       shortfall_text: grp.shortfall_text || "",
       shortfall_class: grp.shortfall_class || "",
@@ -84,7 +85,7 @@ export function resolveLayoutSections(parts, rawLayoutGroups) {
 }
 
 // Returns the groups currently visible across both sections: always the
-// shortfalls section, followed by the within-figures section when open.
+// shortfalls section, followed by "The rest" when open.
 export function visibleLayoutGroups(shortfalls, within, withinOpen) {
   const out = Array.isArray(shortfalls) ? shortfalls.slice() : [];
   if (withinOpen && Array.isArray(within)) {
@@ -126,21 +127,6 @@ export function countLayoutItems(groups) {
   let total = 0;
   for (const grp of groups || []) {
     total += Array.isArray(grp.items) ? grp.items.length : 0;
-  }
-  return total;
-}
-
-// Counts placed items that fall short across all layout groups.
-export function countLayoutOver(groups) {
-  let total = 0;
-  for (const grp of groups || []) {
-    if (Number.isInteger(grp.over_count)) {
-      total += grp.over_count;
-    } else {
-      for (const it of grp.items || []) {
-        if (it && it.over) total += 1;
-      }
-    }
   }
   return total;
 }

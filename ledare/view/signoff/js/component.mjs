@@ -25,7 +25,6 @@ import {
 import {
   activeFindingTabId,
   countLayoutItems,
-  countLayoutOver,
   describeMissing,
   findLayoutItem,
   findLayoutItemInSections,
@@ -157,7 +156,7 @@ function layoutPanelOf(sr) {
   return sr ? sr.querySelector(".layout-panel") : null;
 }
 
-// Finds the closed-by-default "Within their figures" `<details>` inside Shadow Root `sr`.
+// Finds the closed-by-default "The rest" `<details>` inside Shadow Root `sr`.
 function withinDetailsOf(sr) {
   return sr ? sr.querySelector("details.f-within") : null;
 }
@@ -263,10 +262,9 @@ export function signoffComponent(data, sr, layoutView = null) {
   const layoutUnplaced = hasLayout
     ? resolveLayoutUnplaced(parts, data.layout_unplaced)
     : null;
-  const shortfallItemCount = countLayoutItems(layoutShortfalls);
   const withinItemCount = countLayoutItems(layoutWithin);
-  const placedItemCount = shortfallItemCount + withinItemCount;
-  const placedOverCount = countLayoutOver(layoutShortfalls);
+  const layoutCountText =
+    (hasLayout && data.layout_groups && data.layout_groups.count_text) || "";
   const firstIds = orderedRowIds(parts, init.order);
 
   // Unwatched mirror of `(open, pick)` so mounting a strip reads the current
@@ -376,6 +374,7 @@ export function signoffComponent(data, sr, layoutView = null) {
     layoutShortfalls,
     layoutWithin,
     withinItemCount,
+    layoutCountText,
     layoutUnplaced,
 
     init() {
@@ -797,17 +796,6 @@ export function signoffComponent(data, sr, layoutView = null) {
       return tipStyle(this.tip);
     },
 
-    layoutCountText() {
-      const itemsLabel =
-        placedItemCount === 1 ? "1 item" : `${placedItemCount} items`;
-      if (placedOverCount <= 0) return itemsLabel;
-      const shortLabel =
-        placedOverCount === 1
-          ? "1 falls short"
-          : `${placedOverCount} fall short`;
-      return `${itemsLabel} \u00b7 ${shortLabel}`;
-    },
-
     onWithinToggle(open) {
       this.withinOpen = Boolean(open);
       if (!open) {
@@ -934,6 +922,10 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (layoutView.parentElement !== slot) {
         if (!layoutView._layoutView && layoutView.parentElement) {
           activateEmbeddedViews(layoutView.parentElement);
+        }
+        const api = layoutApi();
+        if (api && typeof api.configure === "function") {
+          api.configure({ hideTitle: true, slimInspector: true });
         }
         layoutView.style.height = "100%";
         slot.append(layoutView);
