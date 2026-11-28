@@ -28,13 +28,14 @@ import sys
 import tempfile
 import unittest
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 
 import gdstk
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.layout import gds
+from ledare.layout import cell_pb2, gds
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import passives, primitives
 from ledare.layout.geometry import Rect, Transform
@@ -49,7 +50,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams
+from ledare.signoff import placed_rows
 from ledare.signoff.lvs import foundry_lvs_pb2, lvs_check
 from ledare.sim import spice_writer
 
@@ -80,6 +81,31 @@ def _runfile(path: str) -> Path:
 
 def _um(nm: int) -> str:
     return f"{nm / 1000:g}u"
+
+
+def _devices(
+    name: str,
+    drawing: passives.Drawing,
+    transform: Transform = Transform(),
+    pins: Mapping[tuple[str, str], str] | None = None,
+    freeze: bool = True,
+) -> Cell:
+    """A cell `name` holding a device drawing's transformed `GENERATED` shapes
+    and pins on the named terminals."""
+    cell = Cell(name)
+    for shape in drawing.shapes:
+        moved = shape.transformed(transform)
+        cell.add(moved.layer, moved.rect, moved.net, cell_pb2.Shape.GENERATED)
+    for (device, terminal), net in (pins or {}).items():
+        (found,) = {
+            t.shape.transformed(transform)
+            for t in drawing.terminals
+            if (t.device, t.name) == (device, terminal)
+        }
+        cell.pin(net, found.layer, found.rect)
+    if freeze:
+        cell.freeze()
+    return cell
 
 
 class FoundryLvsTest(unittest.TestCase):
@@ -132,7 +158,7 @@ class FoundryLvsTest(unittest.TestCase):
         block = netlist.build(
             "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
         )
-        return block, diagrams.of_block(block, "inverter.stk", self.pdk)
+        return block, placed_rows.of_block(block, "inverter.stk", self.pdk)
 
     def _resistors(self, p: foundry_lvs_pb2.Resistors) -> tuple[Block, Cell]:
         """Resistors side by side over their substrate tap, as the PDK's
@@ -161,10 +187,9 @@ class FoundryLvsTest(unittest.TestCase):
             for terminal in drawing.terminals:
                 if terminal.shape.net not in pins.values():
                     pins[(terminal.device, terminal.name)] = terminal.shape.net
-            cell = diagrams.devices(block.module.name, drawing, pins=pins)
-            return block, diagrams.connected(cell, block, self.pdk)
+            return block, _devices(block.module.name, drawing, pins=pins)
         self.assertEqual(p.count, 1, "a routed fixture has one resistor")
-        drawn = diagrams.devices(block.module.name, drawing)
+        cell = _devices(block.module.name, drawing, freeze=False)
         # A column on m3 as wide as the pads of vias to it, and the least
         # distance between two such columns' centres, each on an even
         # number of grid steps.
@@ -198,9 +223,12 @@ class FoundryLvsTest(unittest.TestCase):
             for net, at in columns
         ]
         shapes += [Shape("m3", rect, net) for net, rect in rects]
-        pins = [Shape("m3", rect, net) for net, rect in rects]
-        cell = diagrams.with_shapes(drawn, self.pdk.name, shapes, pins)
-        return block, diagrams.connected(cell, block, self.pdk)
+        for shape in shapes:
+            cell.add(shape.layer, shape.rect, shape.net, shape.source)
+        for net, rect in rects:
+            cell.pin(net, "m3", rect)
+        cell.freeze()
+        return block, cell
 
     def _capacitor(self, p: foundry_lvs_pb2.Capacitor) -> tuple[Block, Cell]:
         """A capacitor from top to bottom, as the PDK's device library draws
@@ -213,13 +241,13 @@ class FoundryLvsTest(unittest.TestCase):
         netlist.add("C", capacitor, a="top", b="bottom")
         block = netlist.build("capacitor", [inout("top"), inout("bottom")])
         (device,) = block.module.netlist.devices
-        cell = diagrams.devices(
+        cell = _devices(
             block.module.name,
             passives.capacitor(self.tech, "C", device.pdk_capacitor),
             Transform(rotation=180, mirror=True),
             pins={("C", "a"): "top", ("C", "b"): "bottom"},
         )
-        return block, diagrams.connected(cell, block, self.pdk)
+        return block, cell
 
     def _diode(self, p: foundry_lvs_pb2.Diode) -> tuple[Block, Cell]:
         """A diode from a to c, as the PDK's device library draws it
@@ -229,12 +257,12 @@ class FoundryLvsTest(unittest.TestCase):
         netlist.add("D", diode, a="a", c="c")
         block = netlist.build("diode", [inout("a"), inout("c")])
         (device,) = block.module.netlist.devices
-        cell = diagrams.devices(
+        cell = _devices(
             block.module.name,
             passives.diode(self.tech, "D", device.pdk_diode),
             pins={("D", "a"): "a", ("D", "c"): "c"},
         )
-        return block, diagrams.connected(cell, block, self.pdk)
+        return block, cell
 
     def _cdl(self, block: Block) -> str:
         """`block`'s circuit as CDL, as the PDK's own netlists give it to

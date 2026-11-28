@@ -4,6 +4,10 @@
 //!   width-derived `contact_rows` on gf180mcuD, returns empty records on a
 //!   rowless cell without `--declarations`, and refuses rows without
 //!   `--declarations`.
+//! - `--connectivity` mode: accepts a connected cell without writing any
+//!   outputs, refuses an open net in `connectivity`'s words naming the net and
+//!   its piece count, and refuses mixing `--connectivity` with `--records` or
+//!   finishing output flags.
 //! - Finishing mode: matches `draw`'s five output files byte for byte, rejects
 //!   a broken shape with its connectivity/pin-coverage diagnostic, expands
 //!   `open_layers` via `draw_lowering::applied::open_layers`, finishes a
@@ -17,7 +21,9 @@ use buffa::{EnumValue, Message, MessageField};
 use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
-use cell_rust_proto::ledare::{Geometry, Library, OpenLayers, Pin, Rect, Shape, cell, shape};
+use cell_rust_proto::ledare::{
+    Cell, Geometry, Library, OpenLayers, Pin, Placement, Rect, Shape, cell, shape,
+};
 use circuit_rust_proto::ledare::{
     Device, Module, Mosfet, Netlist, Package, Polarity, Port, device, module, port,
 };
@@ -834,5 +840,291 @@ fn expands_open_layers_on_rowless_cell() {
     assert!(
         stderr.contains("leave_open: sky130A draws no bogus"),
         "expected leave_open refusal, got: {stderr}"
+    );
+}
+
+#[test]
+fn connectivity_accepts_connected_cell() {
+    let (_dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("connectivity_ok");
+    let before = std::fs::read(&placed_path).expect("read placed before");
+    let out = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", placed_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            "--connectivity".to_string(),
+        ])
+        .output()
+        .expect("run finish_placed --connectivity on connected cell");
+    assert!(
+        out.status.success(),
+        "finish_placed --connectivity failed: {:?}\nstdout: {}\nstderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    assert!(
+        out.stdout.is_empty(),
+        "expected empty stdout, got: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(
+        out.stderr.is_empty(),
+        "expected empty stderr, got: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let after = std::fs::read(&placed_path).expect("read placed after");
+    assert_eq!(after, before, "input placed file was modified");
+}
+
+#[test]
+fn connectivity_walks_top_level_transparent_subcell() {
+    let dir = temp_dir("connectivity_subcell");
+    let pdk = runfile("SKY130A");
+    // Parent module has no schematic instance named "first".
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![Module {
+            name: "top".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![port("a", port::Direction::INOUT, port::Role::SIGNAL)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["a".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let sub_rect = Rect {
+        x0: 0,
+        y0: 0,
+        x1: 1000,
+        y1: 500,
+        ..Default::default()
+    };
+    let sub_library = Library {
+        top: "sub".to_string(),
+        pdk: "sky130A".to_string(),
+        cells: vec![Cell {
+            name: "sub".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                subcell: true,
+                shapes: vec![Shape {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(sub_rect.clone()),
+                    source: EnumValue::from(shape::Source::BLOCK),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let sub_path = dir.join("sub.cells.binpb");
+    let circuit_path = dir.join("circuit.binpb");
+    std::fs::write(&sub_path, sub_library.encode_to_vec()).expect("write subcell library");
+    std::fs::write(&circuit_path, package.encode_to_vec()).expect("write circuit");
+
+    let parent_with_subcell_at = |x: i64| Placed {
+        cell: MessageField::some(Geometry {
+            shapes: vec![Shape {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(sub_rect.clone()),
+                source: EnumValue::from(shape::Source::BLOCK),
+                ..Default::default()
+            }],
+            pins: vec![Pin {
+                net: "a".to_string(),
+                layer: "m1".to_string(),
+                rect: MessageField::some(sub_rect.clone()),
+                ..Default::default()
+            }],
+            placements: vec![Placement {
+                name: "first".to_string(),
+                cell: "sub".to_string(),
+                x,
+                y: 0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // Touching at x = 1000: parent's and subcell's shapes on "a" form one piece.
+    let joined_path = dir.join("joined.binpb");
+    let joined_bytes = parent_with_subcell_at(1000).encode_to_vec();
+    std::fs::write(&joined_path, &joined_bytes).expect("write joined Placed");
+    let ok = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", joined_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--child-cells=sub|{}", sub_path.display()),
+            "--connectivity".to_string(),
+        ])
+        .output()
+        .expect("run finish_placed --connectivity on connected transparent subcell");
+    assert!(
+        ok.status.success(),
+        "expected transparent subcell to connect in parent module, got {:?}\nstdout: {}\nstderr: {}",
+        ok.status.code(),
+        String::from_utf8_lossy(&ok.stdout),
+        String::from_utf8_lossy(&ok.stderr),
+    );
+    assert!(ok.stdout.is_empty());
+    assert!(ok.stderr.is_empty());
+    assert_eq!(
+        std::fs::read(&joined_path).expect("read joined after"),
+        joined_bytes,
+    );
+
+    // Disjoint at x = 5000: transparent subcell's "a" piece is open from parent's.
+    let open_path = dir.join("open.binpb");
+    std::fs::write(&open_path, parent_with_subcell_at(5000).encode_to_vec())
+        .expect("write open Placed");
+    let open = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", open_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--child-cells=sub|{}", sub_path.display()),
+            "--connectivity".to_string(),
+        ])
+        .output()
+        .expect("run finish_placed --connectivity on open transparent subcell");
+    assert_eq!(
+        open.status.code(),
+        Some(1),
+        "expected open transparent subcell to be refused"
+    );
+    let stderr = String::from_utf8_lossy(&open.stderr);
+    assert!(
+        !stderr.starts_with("finish_placed:"),
+        "expected connectivity refusal, not CLI/input error: {stderr}"
+    );
+    assert!(
+        stderr.contains("a is in 2 unconnected pieces"),
+        "expected open-net diagnostic for net a, got: {stderr}"
+    );
+}
+
+#[test]
+fn connectivity_refuses_open_net() {
+    let dir = temp_dir("connectivity_open");
+    let pdk = runfile("SKY130A");
+    let package = Package {
+        top: "pair".to_string(),
+        modules: vec![Module {
+            name: "pair".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![port("vss", port::Direction::INOUT, port::Role::GROUND)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["vss".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let left = Rect {
+        x0: 0,
+        y0: 0,
+        x1: 1000,
+        y1: 500,
+        ..Default::default()
+    };
+    let right = Rect {
+        x0: 5000,
+        y0: 0,
+        x1: 6000,
+        y1: 500,
+        ..Default::default()
+    };
+    let placed = Placed {
+        cell: MessageField::some(Geometry {
+            shapes: vec![
+                Shape {
+                    layer: "m1".to_string(),
+                    net: "vss".to_string(),
+                    rect: MessageField::some(left.clone()),
+                    source: EnumValue::from(shape::Source::BLOCK),
+                    ..Default::default()
+                },
+                Shape {
+                    layer: "m1".to_string(),
+                    net: "vss".to_string(),
+                    rect: MessageField::some(right.clone()),
+                    source: EnumValue::from(shape::Source::BLOCK),
+                    ..Default::default()
+                },
+            ],
+            pins: vec![
+                Pin {
+                    net: "vss".to_string(),
+                    layer: "m1".to_string(),
+                    rect: MessageField::some(left),
+                    ..Default::default()
+                },
+                Pin {
+                    net: "vss".to_string(),
+                    layer: "m1".to_string(),
+                    rect: MessageField::some(right),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let placed_path = dir.join("open.binpb");
+    let circuit_path = dir.join("circuit.binpb");
+    std::fs::write(&placed_path, placed.encode_to_vec()).expect("write open Placed");
+    std::fs::write(&circuit_path, package.encode_to_vec()).expect("write circuit");
+
+    let out = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", placed_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            "--connectivity".to_string(),
+        ])
+        .output()
+        .expect("run finish_placed --connectivity on open net");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "finish_placed --connectivity unexpectedly succeeded on open vss"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.starts_with("finish_placed:"),
+        "expected connectivity refusal, not CLI/input error: {stderr}"
+    );
+    assert!(
+        stderr.contains("vss is in 2 unconnected pieces"),
+        "expected open-net diagnostic for vss, got: {stderr}"
+    );
+
+    // Mixing --connectivity with finishing outputs is refused with exit 2.
+    let mixed = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", placed_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            "--connectivity".to_string(),
+            format!("--cells={}", dir.join("out.cells.binpb").display()),
+        ])
+        .output()
+        .expect("run finish_placed with --connectivity and --cells");
+    assert_eq!(mixed.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&mixed.stderr).contains("--connectivity"),
+        "expected --connectivity mode error, got: {}",
+        String::from_utf8_lossy(&mixed.stderr)
     );
 }

@@ -263,6 +263,50 @@ def empty(block: Block, pdk: Pdk) -> PlacedDrawing:
     )
 
 
+def connected(cell: Cell, block: Block, pdk: Pdk) -> Cell:
+    """Checks `cell`'s connectivity against `block` on `pdk` via
+    `finish_placed --connectivity` (Rust `connectivity::check`, `floating`,
+    `notch_sites` and placed blocks' outside-tied n-wells) without modifying
+    `cell`, and returns `cell` unchanged."""
+    finish_bin = _runfile(_FINISH_PLACED)
+    placed = draw_placed_pb2.Placed(cell=cell.proto().geometry)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        if cell.instances and "|" in str(work):
+            raise ValueError(
+                f"{work}: temporary directory path contains `|`, which `finish_placed` "
+                "uses to split `--child-cells=<target>|<path>`"
+            )
+        placed_path = work / "placed.binpb"
+        placed_path.write_bytes(placed.SerializeToString(deterministic=True))
+        circuit_path = work / "circuit.binpb"
+        circuit_path.write_bytes(block.package.SerializeToString(deterministic=True))
+        descriptor_path = work / "descriptor.binpb"
+        descriptor_path.write_bytes(
+            pdk.descriptor.SerializeToString(deterministic=True)
+        )
+        cmd = [
+            str(finish_bin),
+            f"--placed={placed_path}",
+            f"--circuit-in={circuit_path}",
+            f"--pdk-descriptor={descriptor_path}",
+            "--connectivity",
+        ]
+        seen: set[int] = set()
+        for index, instance in enumerate(cell.instances):
+            child = instance.cell
+            if id(child) in seen:
+                continue
+            seen.add(id(child))
+            child_path = work / f"child_{index}.cells.binpb"
+            child_path.write_bytes(
+                child.library(pdk.name).SerializeToString(deterministic=True)
+            )
+            cmd.append(f"--child-cells={child.name}|{child_path}")
+        _run(cmd, f"finish_placed --connectivity on {cell.name}")
+    return cell
+
+
 def rows(
     block: Block,
     name: str,
