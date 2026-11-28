@@ -18,10 +18,9 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import layout, statements_messages
 from ledare.layout import statements as rules
+from ledare.layout import statements_messages
 from ledare.layout.cell import Shape
-from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.statements import (
     Alike,
@@ -296,10 +295,6 @@ class StatedProblemTest(unittest.TestCase):
         )
         # Cyclic nets answer, rather than iterating for ever.
         self.answer_of(lambda: Widened(cast(Any, cyclic), 600))
-        # The public constructor refuses it in the check's words.
-        with self.assertRaises(LayoutError) as refused:
-            layout.width("a", cast(int, cyclic))
-        self.assertEqual(str(refused.exception), words)
         # Nested past what repr writes, nothing overflows the stack: repr
         # raises its RecursionError, as the Python's did.
         deep: list[object] = []

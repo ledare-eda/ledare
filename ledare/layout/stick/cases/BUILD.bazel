@@ -182,7 +182,7 @@ py_library(
     ],
 )
 
-# The rings' schematics, ledare/layout/ring_case.py's.
+# The rings' schematics.
 py_library(
     name = "rings",
     srcs = ["rings.py"],

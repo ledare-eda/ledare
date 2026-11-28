@@ -2185,6 +2185,23 @@ Each MR's hand-in bar, for its review's findings:
       (Outside `ledare/signoff`, `ledare/layout/devices/passives_check_test.py`
       imports `diagrams` too, and `passives_test.py` the Python `Layout`; they
       move with the devices' tests.)
+    - **Done in `ledare/layout` root (first cut):** split `child_cells.py` into
+      `:child_cells` (which `:layout` still depends on) and switched
+      `:references`, `:block_golden`, `:drawer_lines`, `:child_cells_test` and
+      `:generate_test` onto it, moving `child_cells_test.py` and
+      `generate_test.py`'s `LayoutError` imports to `errors.py`; dropped
+      `statements_messages_test`'s unused `:layout` and
+      `//ledare/layout/routing` deps and `statements_test`'s `layout.width`
+      cyclic-constructor assertion (line 294's `Widened` check still holds the
+      exact words, and `layout.width` goes with `layout.py` at this step);
+      converted `latchup_test.py`'s `FinishTest` onto a complete routed
+      `testdata/latchup_unringed.stk` drawn through `DiagramLayout` on
+      `ring_nmos`, deleting `ring_case.py` and `testdata/latchup_unringed.txtpb`
+      (direct deps off `:layout`; transitive `case_drawing` stays until
+      `stick/cases/` moves); and converted `extraction_rules_test.py`'s resistor
+      fixture to export `a`, `b` and `vss` directly in its script and draw
+      through `//ledare/layout/procedural:script_layout` and
+      `//ledare/layout/draw` (including `finish`).
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.

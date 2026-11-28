@@ -13,7 +13,6 @@ import sys
 import unittest
 from collections.abc import Callable
 from dataclasses import replace
-from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
@@ -21,14 +20,14 @@ from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells, latchup
 from ledare.layout.cell import Pin
+from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, ring, row, tap
-from ledare.layout.ring_case import nmos
-from ledare.layout.routing import graph_texts
 from ledare.layout.rows import testing
-from ledare.layout.rows.declarations import CellRow, RowsError
+from ledare.layout.rows.declarations import CellRow, RowsError, ring, row, tap
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.layout.stick.cases.rings import ring_nmos
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -42,10 +41,6 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-
-# The rows' graph, kept as text, with the picture that it was written from
-# as its comment: ring_case.py's NMOS between its tap rows.
-_UNRINGED = Path(__file__).parent / "testdata" / "latchup_unringed.txtpb"
 
 
 def _devices(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -111,20 +106,14 @@ class MarksTest(unittest.TestCase):
 
 class FinishTest(unittest.TestCase):
     def test_finish_refuses_a_stated_device_without_a_ring(self) -> None:
-        """The ring case's NMOS, its drain stated forward-biased, drawn from
-        its ring's graph with its tap rows unjoined: `finish` refuses it. On
-        gf180mcuD, where the graph draws the rows without their ring too
-        (on sky130A its columns need the ring's width)."""
-        for name in ("gf180mcuD",):
+        """The rings' NMOS, its drain stated forward-biased, drawn from its
+        ring's diagram with its tap rows unjoined: `finish` refuses it."""
+        drawer = case_drawing.layout(ring_nmos, "latchup_unringed.stk")
+        for name in ("gf180mcuD", "sky130A"):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
-                layout = Layout(nmos(pdk, stated=True), pdk)
-                # Its rows, a stick diagram of rows alone placed as the
-                # drawing step places them, and the graph lowered on them.
-                case_drawing.rows(layout, "latchup_unringed.stk")
-                graph_texts.drawn(layout, _UNRINGED)
                 with self.assertRaises(LayoutError) as raised:
-                    layout.finish()
+                    drawer(CaseParameters(marked=True), pdk)
                 self.assertIn("'row' stands in no guard ring", str(raised.exception))
 
 
@@ -497,7 +486,7 @@ _RINGED = [supply("vdd"), inout("g"), ground("vss")]
 
 @generator(parameters=units_pb2.Length, ports=_RINGED)
 def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """ring_case.py's NMOS, doubly ringed: an NMOS of two fingers 1 um
+    """The rings' NMOS, doubly ringed: an NMOS of two fingers 1 um
     wide, its drain on vdd stated forward-biased."""
     core = pdk.device_class("core")
     m1 = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
