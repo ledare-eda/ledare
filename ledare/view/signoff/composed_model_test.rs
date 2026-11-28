@@ -527,6 +527,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
         groups: vec![
             GroupParasitics {
                 group: "M3/M4".into(),
+                members: vec!["M3".into(), "M4".into()],
                 level: "moderate".into(),
                 rules: vec![ParasiticRule {
                     rule: "same drops".into(),
@@ -536,6 +537,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
             },
             GroupParasitics {
                 group: "M1/M2".into(),
+                members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![ParasiticRule {
                     rule: "same drops".into(),
@@ -575,6 +577,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
         typical_state: "the DC state idle".into(),
         groups: vec![GroupParasitics {
             group: "M1/M2".into(),
+            members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![ParasiticRule {
                 rule: "same drops".into(),

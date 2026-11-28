@@ -78,6 +78,40 @@ fn a_pair_s_report_holds_both_comparisons() {
         )
     );
     assert_eq!((mismatch.value, mismatch.mirror_value), (3.0, 1.0));
+    // What each is of, as the sign-off table's places name it.
+    assert_eq!(
+        (
+            &mismatch.nets[..],
+            &mismatch.devices[..],
+            &mismatch.mirror_nets[..],
+            &mismatch.mirror_devices[..]
+        ),
+        (
+            &["outn".to_string()][..],
+            &["M2".to_string()][..],
+            &["outp".to_string()][..],
+            &["M1".to_string()][..]
+        )
+    );
+    let held = (found.comparisons.iter())
+        .find(|c| c.quantity == mismatch.quantity)
+        .unwrap();
+    assert_eq!(
+        (
+            &held.nets,
+            &held.devices,
+            &held.mirror_nets,
+            &held.mirror_devices
+        ),
+        (
+            &mismatch.nets,
+            &mismatch.devices,
+            &mismatch.mirror_nets,
+            &mismatch.mirror_devices
+        )
+    );
+    // Every comparison names its nets and its image's.
+    assert!((found.comparisons.iter()).all(|c| !c.nets.is_empty() && !c.mirror_nets.is_empty()));
     // The group's: its drops unchecked, uncalibrated, for the reason that
     // the spec gives; its coupling left to the pairs.
     let group = &found.groups[0];
@@ -85,6 +119,7 @@ fn a_pair_s_report_holds_both_comparisons() {
         (group.group.as_str(), group.level.as_str()),
         ("M1/M2", "custom")
     );
+    assert_eq!(group.members, ["M1", "M2"]);
     let (drops, coupling) = (&group.rules[0], &group.rules[1]);
     assert_eq!(drops.rule, "same drops");
     assert_eq!(

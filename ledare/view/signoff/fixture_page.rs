@@ -211,6 +211,7 @@ fn fixture_drops_line(listed: &Listed) -> signoff_table_rust_proto::ledare::sign
         groups: vec![
             GroupParasitics {
                 group: "M1/M2".into(),
+                members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![ParasiticRule {
                     rule: "same drops".into(),
@@ -220,6 +221,7 @@ fn fixture_drops_line(listed: &Listed) -> signoff_table_rust_proto::ledare::sign
             },
             GroupParasitics {
                 group: "M3/M4".into(),
+                members: vec!["M3".into(), "M4".into()],
                 level: "moderate".into(),
                 rules: vec![ParasiticRule {
                     rule: "same drops".into(),

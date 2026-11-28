@@ -1,5 +1,5 @@
-//! The symmetry check's comparison of matched groups, mirror.py's
-//! `compare_groups`: each matched group of the top module, member with
+//! The symmetry check's comparison of matched groups (`compare_groups`):
+//! each matched group of the top module, member with
 //! member, by its explicit electrical intents, on the nets that its members
 //! share. MOSFETs' drops (their terminals' mean potentials, with every
 //! device's current at the operating point flowing into the net) and
@@ -9,9 +9,11 @@
 //! net, per unit). See mirror.py's docstring for what each rule means and
 //! why its limits are what they are.
 //!
-//! Every name, count, order, limit's expression and refusal is mirror.py's;
-//! the potentials are solved (`networks`), within 16h-2's tolerance of
-//! mirror.py's, and their means are NumPy's (`signoff_numpy::sum`).
+//! Every name, count, order, limit's expression and refusal is the one that
+//! mirror.py's comparison of the groups gave, which this crate replaced
+//! (proposals/layout_in_rust.md, step 16h); the potentials are solved
+//! (`networks`), on sign-off's sparse LU, and their means are NumPy's
+//! (`signoff_numpy::sum`).
 //!
 //! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
 //! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
@@ -46,7 +48,7 @@ pub const DROPS: &str = "same drops";
 pub const COUPLING: &str = "same coupling";
 
 /// Two members' drops may differ by this fraction of the random spread of
-/// their gate voltages' difference, or of their values' (mirror.py's).
+/// their gate voltages' difference, or of their values'.
 const MISMATCH_FRACTION: f64 = 0.1;
 
 /// Below this current per unit finger the members are off (`_OFF_AMPERES`).
@@ -179,10 +181,12 @@ fn tied(a: f64, b: f64) -> bool {
 }
 
 /// A matched group of the top module and the rules that its level asks for
-/// (`GroupComparison`).
+/// (`GroupComparison`), and its members in its name's order
+/// (`GroupParasitics.members`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct GroupComparison {
     pub group: String,
+    pub members: Vec<String>,
     pub level: String,
     pub rules: Vec<RuleComparison>,
     pub not_checked: String,
@@ -236,17 +240,23 @@ fn not_an_int(part: &str) -> String {
 }
 
 /// A matched group's name: its members joined by "/", in the order of their
-/// names' letters and numbers, M9 before M10 (`group_name`). Each key is
-/// made first, in the members' order, as `sorted` makes them, so that the
-/// first refused is the one raised.
+/// names' letters and numbers, M9 before M10 (`group_name`).
 pub fn group_name(members: &[String]) -> Result<String, Raised> {
+    Ok(in_order(members)?.join("/"))
+}
+
+/// A matched group's members in the order of their names' letters and
+/// numbers, as its name joins them (`group_name`). Each key is made first,
+/// in the members' order, as `sorted` makes them, so that the first refused
+/// is the one raised.
+pub fn in_order(members: &[String]) -> Result<Vec<String>, Raised> {
     let mut keyed = members
         .iter()
         .map(|m| Ok((natural(m)?, m.as_str())))
         .collect::<Result<Vec<_>, Raised>>()?;
     // Stable, by the key alone, as `sorted` keeps equal keys' order.
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(keyed.iter().map(|(_, m)| *m).collect::<Vec<_>>().join("/"))
+    Ok(keyed.into_iter().map(|(_, m)| m.to_string()).collect())
 }
 
 /// The geometric properties and their display names, in `GEOMETRY`'s
@@ -1112,7 +1122,7 @@ fn passive_coupling(
 /// Compares the members of each matched group of `package`'s top module by
 /// its explicit electrical intents, in the extracted netlist's `cards`, on
 /// the nets that they share, at the readings' calibration `calibrated`;
-/// `cells` as for `compare` (mirror.py's `compare_groups`).
+/// `cells` as for `compare::compare`.
 pub fn compare_groups(
     cards: &[Card<'_>],
     package: &Package,
@@ -1173,12 +1183,14 @@ pub fn compare_groups(
     };
     let mut results = Vec::new();
     for group in found {
-        let label = group_name(&group.members)?;
+        let ordered = in_order(&group.members)?;
+        let label = ordered.join("/");
         let geometry: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
         let level = geometric_grade(&geometry);
         let electrical: HashSet<i32> = group.electrical.iter().map(|e| e.to_i32()).collect();
         let result = |rules: Vec<RuleComparison>, why: String| GroupComparison {
             group: label.clone(),
+            members: ordered.clone(),
             level: level.clone(),
             rules,
             not_checked: why,

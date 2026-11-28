@@ -452,6 +452,7 @@ fn toy(variable: &str) -> ProcessInputs {
         typical_state: DECLARED.into(),
         groups: vec![GroupParasitics {
             group: "M1/M2".into(),
+            members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![
                 ParasiticRule {
@@ -968,6 +969,7 @@ fn what_nothing_could_check_in_the_block() {
         typical_state: DECLARED.into(),
         groups: vec![GroupParasitics {
             group: "X1/X2".into(),
+            members: vec!["X1".into(), "X2".into()],
             level: "moderate".into(),
             not_checked: "groups of instances aren't compared yet".into(),
             ..Default::default()

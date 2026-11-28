@@ -2266,22 +2266,29 @@ electrical properties, which it compares too. Sweeps report it too, in column
 `sym`. Its report keeps every comparison with its limit, passing or not
 (`comparisons`), rather than only the one nearest its limit, which a group's
 rule keeps: an author tuning a layout follows particular pairs (the StrongARM's
-clock's coupling to each output). The StrongARM drawn with rows failed it at
-first: its latch's outputs crossed once, on two tracks at different distances
-from the vdd rail, which gave them up to 16 % different capacitances to vdd and
-to vss (all else matched within 0.011 fF and 0.17 %). With the outputs crossing
-on four tracks (see "Nets that cross the axis"), it passes, as do the
-preamplifier, whose inputs and outputs both cross, and the pictures with
-crossings in `rows_check_test`. The OTA failed it at first, for another reason:
-`out` has no mirror image, so its pin column went where its terminals are, a
-column pitch outside `inn`'s, with nothing beside `inp`'s, and took some of
-`inn`'s field: `inn` had 7 % less capacitance to vss than `inp` (0.24 fF on
-GF180MCU, 0.27 fF on SKY130) and 31 % and 24 % less to vdd, while the other 68
-parasitics compared, the tail's and the inputs' resistances among them, matched.
-With `x`'s column and tracks placed as `out`'s mirror images (see "Two nets
-without an image that the picture mirrors only to each other are twins"), it
-passes, within 0.004 of the tolerance. A target accepts a parasitic that differs
-from its mirror image's by listing it under `symmetry` in its exceptions file's
+clock's coupling to each output). Each comparison and mismatch names what the
+parasitic and its mirror image are of, their nets and a resistance's terminals'
+devices, and each group its members, as the sign-off table's places name them, a
+placed block's by its path, "X1:mid" (`SymmetryMismatch.nets`,
+`GroupParasitics.members`), so that the sign-off view shows each on the layout
+(the owner's decision of 2026-11-28): both the parasitic and its image, as the
+check's mirror images are its own map's, which the layout view's mirror mates
+needn't be. The StrongARM drawn with rows failed it at first: its latch's
+outputs crossed once, on two tracks at different distances from the vdd rail,
+which gave them up to 16 % different capacitances to vdd and to vss (all else
+matched within 0.011 fF and 0.17 %). With the outputs crossing on four tracks
+(see "Nets that cross the axis"), it passes, as do the preamplifier, whose
+inputs and outputs both cross, and the pictures with crossings in
+`rows_check_test`. The OTA failed it at first, for another reason: `out` has no
+mirror image, so its pin column went where its terminals are, a column pitch
+outside `inn`'s, with nothing beside `inp`'s, and took some of `inn`'s field:
+`inn` had 7 % less capacitance to vss than `inp` (0.24 fF on GF180MCU, 0.27 fF
+on SKY130) and 31 % and 24 % less to vdd, while the other 68 parasitics
+compared, the tail's and the inputs' resistances among them, matched. With `x`'s
+column and tracks placed as `out`'s mirror images (see "Two nets without an
+image that the picture mirrors only to each other are twins"), it passes, within
+0.004 of the tolerance. A target accepts a parasitic that differs from its
+mirror image's by listing it under `symmetry` in its exceptions file's
 `known_violation` entries, named as the report names it,
 `capacitance between M1.d and vss`, which keeps the test running for its other
 parasitics (see "The symmetry test reads `symmetry` and `drops`, ...").
@@ -5810,32 +5817,31 @@ those at the worst ratio; and whether an item's name already says its quantity
 accepts it, whole). Nor the place of every finding: those of the sign-off report
 of nothing that the check can name or place (the tap contacts' substrate, a
 guard ring's metal, the MOS capacitors' where they are dummies that a cell draws
-and no device of the circuit), and symmetry's mirror comparisons, mismatches and
-summaries, give none (matching's findings, the redundant cuts' statements, the
-decks' rules and the sign-off report's other findings give theirs), so the
-layout tab counts them at its foot, and a child cell's device shows as its
-instance and its net not at all, the layout view addressing the top cell's
-alone, not the devices and the nets inside the blocks that it places.
-*Rejected:* a view in Python (the other views are Rust, and share their code); a
-view that parses the markdown table, as the mock did (its regular expressions
-read a reason's words as structure); a switch between processes on one page;
-verdicts or a family's rules in the view (a second place for each family's
-rules, and its program would link the judges); the table's introduction on the
-page, folded or not; a legend panel's own row above the table; the markdown
-table's ratio on a line held to a least (two directions on one page, where the
-strip needs one); a strip, a fold or a tip of the view's own; a bound turned
-over for a line held to a least, or worded by the page (the data gives it on the
-share's axis, and its words, so that no view knows a family's direction); a mark
-for each item rather than for each distinct bound (a line's items mostly share a
-few entries' bounds); an item's share compared with its bound, in ink or in
-words (the test may judge another record of the item's name); a layout drawn by
-the page (a second renderer of the layout, to keep like the first); places read
-out of an item's name or a finding's words; an entry on the layout tab for each
-finding with no place, or a switch between the findings and the placed items
-(the user's, above: most entries showed nothing); one list in which a line's
-passing items stand between its shortfalls and the next line's (the user's,
-above), which sorting the lines by whether one fails would keep within each
-failing line.
+and no device of the circuit) give none (matching's and symmetry's findings, the
+redundant cuts' statements, the decks' rules and the sign-off report's other
+findings give theirs), so the layout tab counts them at its foot, and a child
+cell's device shows as its instance and its net not at all, the layout view
+addressing the top cell's alone, not the devices and the nets inside the blocks
+that it places. *Rejected:* a view in Python (the other views are Rust, and
+share their code); a view that parses the markdown table, as the mock did (its
+regular expressions read a reason's words as structure); a switch between
+processes on one page; verdicts or a family's rules in the view (a second place
+for each family's rules, and its program would link the judges); the table's
+introduction on the page, folded or not; a legend panel's own row above the
+table; the markdown table's ratio on a line held to a least (two directions on
+one page, where the strip needs one); a strip, a fold or a tip of the view's
+own; a bound turned over for a line held to a least, or worded by the page (the
+data gives it on the share's axis, and its words, so that no view knows a
+family's direction); a mark for each item rather than for each distinct bound (a
+line's items mostly share a few entries' bounds); an item's share compared with
+its bound, in ink or in words (the test may judge another record of the item's
+name); a layout drawn by the page (a second renderer of the layout, to keep like
+the first); places read out of an item's name or a finding's words; an entry on
+the layout tab for each finding with no place, or a switch between the findings
+and the placed items (the user's, above: most entries showed nothing); one list
+in which a line's passing items stand between its shortfalls and the next line's
+(the user's, above), which sorting the lines by whether one fails would keep
+within each failing line.
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the

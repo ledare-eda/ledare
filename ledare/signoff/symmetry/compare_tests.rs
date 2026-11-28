@@ -1,5 +1,5 @@
-//! The pairs' comparison held to what mirror.py's `compare` gives of the
-//! same inputs.
+//! The pairs' comparison (`compare`), held to what mirror.py's comparison
+//! gave of the same inputs before this crate replaced it.
 
 use circuit_rust_proto::ledare::{
     Device, Intent, MirrorParasitics, MirroredPair, Mosfet, NetPair, Netlist as Circuit, Port,
@@ -146,6 +146,31 @@ fn the_pairs_parasitics_are_compared_as_mirror_py_compares_them() {
         ]
     );
     assert_eq!(found.compared, 4);
+    // What each is of, as the sign-off table's places name it: a
+    // capacitance's nets in its words' order, the substrate's node "0" by
+    // its name; a resistance's net and its terminal's device, the pin none.
+    let of = |nets: &[&str], devices: &[&str]| Of {
+        nets: nets.iter().map(|n| n.to_string()).collect(),
+        devices: devices.iter().map(|d| d.to_string()).collect(),
+    };
+    assert_eq!(
+        found
+            .comparisons
+            .iter()
+            .map(|c| ((*c.of).clone(), (*c.mirror_of).clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (of(&["0", "outn"], &[]), of(&["0", "outp"], &[])),
+            (of(&["inn", "outn"], &[]), of(&["inp", "outp"], &[])),
+            (of(&["inn"], &["M2"]), of(&["inp"], &["M1"])),
+            (of(&["outn"], &["M2"]), of(&["outp"], &["M1"])),
+        ]
+    );
+    assert_eq!(found.mismatches[0].of, found.comparisons[0].of);
+    assert_eq!(
+        found.mismatches[0].mirror_of,
+        found.comparisons[0].mirror_of
+    );
     // 2.5 against 2 fF, beyond 0.01 fF and 1 % of 2.5; 10.5 against 10
     // ohms, within 1 ohm and 2 % of 10.5.
     assert_eq!(found.mismatches.len(), 1);
@@ -199,10 +224,25 @@ fn paths_that_number_differently_are_a_mismatch() {
             "ohm"
         )
     );
+    // Of the net and the device that its terminal names, each side's.
+    assert_eq!(
+        ((*paths.of).clone(), (*paths.mirror_of).clone()),
+        (
+            Of {
+                nets: vec!["outn".into()],
+                devices: vec!["M2".into()]
+            },
+            Of {
+                nets: vec!["outp".into()],
+                devices: vec!["M1".into()]
+            }
+        )
+    );
     // The largest of each side's.
     assert!((paths.value - 13.5).abs() < 1e-9);
     assert!((paths.mirror_value - 10.0).abs() < 1e-9);
-    // All six, in mirror.py's order, as the probe holds them.
+    // All six, in the comparison's order: the capacitances', then the
+    // resistances' by their sorted keys.
     let between = |net: &str, a: &str, b: &str, paths: usize| {
         format!("resistance on {net} between {a} and {b} ({paths} paths)")
     };
@@ -256,8 +296,9 @@ fn a_comparison_at_its_limit_is_decided_by_the_solver_s_rounding() {
     // 5.000000000000001, 1.100000000000001 apart, a mismatch. Under
     // Decided 8 no solver is held to SciPy's last bits, so a comparison
     // within the tolerance of its limit may go either way; what guards a
-    // verdict is the gate's least margin on every block, which the MR
-    // states, not this fixture, which documents the boundary.
+    // verdict is each MR that edits the crate, which holds every block's
+    // symmetry reports to main's bytes, not this fixture, which documents
+    // the boundary.
     let mut read = extracted();
     read.body[3] = netlist(&["C2 outn 0 2f"]).body[0].clone();
     read.body[6] = netlist(&["R1 outp outp.n1 3.9000000000000004"]).body[0].clone();
@@ -352,5 +393,99 @@ fn a_missing_part_s_key_error_is_python_s() {
     assert_eq!(
         compare(&cards(&extracted()), &missing, &HashMap::new()).unwrap_err(),
         Raised::new("KeyError", "'Missing'")
+    );
+}
+
+/// A top module that places `half` twice, X1 and X2 each other's mirror
+/// image, each with its own net `mid` and device M1, and its port `p` on
+/// the top's `outp` and `outn`.
+fn halves() -> Package {
+    let instance = |name: &str, net: &str| circuit_rust_proto::ledare::Instance {
+        name: name.into(),
+        module: "half".into(),
+        connections: vec![circuit_rust_proto::ledare::Connection {
+            port: "p".into(),
+            net: net.into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    Package {
+        top: "top".into(),
+        modules: vec![
+            Module {
+                name: "top".into(),
+                body: Some(Body::Netlist(Box::new(Circuit {
+                    nets: vec!["outp".into(), "outn".into()],
+                    instances: vec![instance("X1", "outp"), instance("X2", "outn")],
+                    intents: vec![intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                        a: "X1".into(),
+                        b: "X2".into(),
+                        ..Default::default()
+                    })))],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "half".into(),
+                ports: vec![Port {
+                    name: "p".into(),
+                    ..Default::default()
+                }],
+                body: Some(Body::Netlist(Box::new(Circuit {
+                    nets: vec!["p".into(), "mid".into()],
+                    devices: vec![mosfet("M1", "p", "mid", "mid")],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
+    // As the sign-off table's places name them: "X1:mid" for the flat
+    // netlist's "XX1.mid"; a port's net by its parent's, which names it
+    // once; a node that the circuit hasn't, as the substrate's "0", by its
+    // own name.
+    let found = flat_mirror(&halves(), true).unwrap();
+    let mut nets: Vec<(&str, &str)> = (found.net_names.iter())
+        .map(|(flat, named)| (flat.as_str(), named.as_str()))
+        .collect();
+    nets.sort_unstable();
+    assert_eq!(
+        nets,
+        [
+            ("XX1.mid", "X1:mid"),
+            ("XX2.mid", "X2:mid"),
+            ("outn", "outn"),
+            ("outp", "outp")
+        ]
+    );
+    let mut devices: Vec<(&str, &str)> = (found.device_names.iter())
+        .map(|(flat, named)| (flat.as_str(), named.as_str()))
+        .collect();
+    devices.sort_unstable();
+    assert_eq!(devices, [("XX1.M1", "X1:M1"), ("XX2.M1", "X2:M1")]);
+    assert_eq!(found.net_name("XX2.mid"), "X2:mid");
+    assert_eq!(found.net_name("0"), "0");
+    // A resistance's terminals' devices, each once, in order: those in
+    // parallel each, the pin none.
+    assert_eq!(
+        found.resistance_of("XX1.mid", ["XX1.M1+XX2.M1", "XX1.M1"]),
+        Of {
+            nets: vec!["X1:mid".into()],
+            devices: vec!["X1:M1".into(), "X2:M1".into()]
+        }
+    );
+    assert_eq!(
+        found.resistance_of("outp", ["pin", "XX1.M1"]),
+        Of {
+            nets: vec!["outp".into()],
+            devices: vec!["X1:M1".into()]
+        }
     );
 }

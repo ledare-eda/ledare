@@ -16,7 +16,10 @@
 //! as often as the report has it: the group's own item, with why it isn't
 //! compared if it isn't, then each of its rules of the kind, the rule
 //! first, then its worst comparison of two members and its shortfalls,
-//! each with the members as devices and the net that they share. Every
+//! each with the members as devices and the net that they share. A mirror
+//! comparison and a mismatch are placed by what the report says that the
+//! parasitic and its mirror image are of, a place each (`mirror_places`),
+//! and a group's own item and its rules' by its members. Every
 //! item that an entry of the block's names keeps the entry's reason and
 //! bound. `problems_of_line` holds that structure to the line's words for
 //! the gate's consistency check (gate.rs), which each table's consistency
@@ -55,8 +58,11 @@ use crate::words::{and, code, failing, line, note, sentence, single, text};
 mod tests;
 
 /// What a mirror comparison's or a mismatch's item measured: a parasitic
-/// against its mirror image's.
+/// against its mirror image's. Its places' roles (`Place.role`) are the
+/// parasitic's and its mirror image's, as the report's comment of a
+/// comparison words them, "A parasitic compared with its mirror image's".
 pub const MIRROR_IMAGE: &str = "mirror image";
+pub const PARASITIC: &str = "parasitic";
 
 /// The kinds of the lines' items (`Item.role`): a parasitic compared with
 /// its mirror image's; one that differs from it, which no comparison holds;
@@ -225,8 +231,33 @@ fn compared(item: &str, quantity: &str, (a, b): (f64, f64), limit: f64, unit: &s
     }
 }
 
+/// The places of a parasitic of `of`, its nets and devices, compared with
+/// its mirror image, of `mirror_of`: one each, the parasitic's first, by
+/// their roles, so that a view lights both, which the layout view's mirror
+/// mates wouldn't, as the check's mirror images are its own map's, and
+/// says which is which.
+fn mirror_places(of: (&[String], &[String]), mirror_of: (&[String], &[String])) -> Vec<Place> {
+    let place = |role: &str, (nets, devices): (&[String], &[String])| Place {
+        role: role.to_string(),
+        nets: nets.to_vec(),
+        devices: devices.to_vec(),
+        ..Place::default()
+    };
+    vec![place(PARASITIC, of), place(MIRROR_IMAGE, mirror_of)]
+}
+
+/// The place of a group's own item and of its rules': its members, as the
+/// report names them (`GroupParasitics.members`).
+fn group_places(group: &GroupParasitics) -> Vec<Place> {
+    vec![Place {
+        devices: group.members.clone(),
+        ..Place::default()
+    }]
+}
+
 /// The items of the mirror comparisons and of the mismatches that no
-/// comparison holds, each accepted where the block lists its parasitic.
+/// comparison holds, each accepted where the block lists its parasitic,
+/// each placed by what it and its mirror image are of.
 fn mirror_items(report: &SymmetryReport, marks: &[Mark], bounds: &Bounds) -> Vec<Item> {
     let mut accepted: HashMap<&str, String> = HashMap::new();
     for mark in marks {
@@ -250,6 +281,7 @@ fn mirror_items(report: &SymmetryReport, marks: &[Mark], bounds: &Bounds) -> Vec
             &c.unit,
         );
         item.role = MIRROR_COMPARISON.to_string();
+        item.places = mirror_places((&c.nets, &c.devices), (&c.mirror_nets, &c.mirror_devices));
         item.detail = format!(
             "{} {} against its mirror image's, {}, {} {}",
             format_general(c.value, 4),
@@ -274,6 +306,7 @@ fn mirror_items(report: &SymmetryReport, marks: &[Mark], bounds: &Bounds) -> Vec
             quantity: MIRROR_IMAGE.to_string(),
             unit: m.unit.clone(),
             over: true,
+            places: mirror_places((&m.nets, &m.devices), (&m.mirror_nets, &m.mirror_devices)),
             detail: format!(
                 "{} {} against its mirror image's, {}, {} {}",
                 format_general(m.value, 4),
@@ -380,6 +413,7 @@ fn group_items(
             item: group.group.clone(),
             role: GROUP.to_string(),
             unchecked: group.not_checked.clone(),
+            places: group_places(group),
             ..Item::default()
         });
         for rule in of_kind {
@@ -394,6 +428,7 @@ fn group_items(
                     "{} compared, {} left to the mirrored pairs",
                     rule.compared, rule.covered
                 ),
+                places: group_places(group),
                 ..Item::default()
             };
             if let Some(why) = accepted.get(&name) {
@@ -414,6 +449,30 @@ fn group_items(
         }
     }
     (items, groups)
+}
+
+/// The first of `report`'s records that doesn't say what it is of, refused
+/// in words that name it (`symmetry_lines`).
+fn unplaced(report: &SymmetryReport) -> Result<(), String> {
+    // Some names, none of them empty, as the check names a net or a device.
+    let named = |names: &[String]| !names.is_empty() && !names.iter().any(String::is_empty);
+    let comparisons = (report.comparisons.iter()).map(|c| (&c.quantity, &c.nets, &c.mirror_nets));
+    let mismatches = (report.mismatches.iter()).map(|m| (&m.quantity, &m.nets, &m.mirror_nets));
+    if let Some((quantity, _, _)) = comparisons
+        .chain(mismatches)
+        .find(|(_, nets, mirror_nets)| !named(nets) || !named(mirror_nets))
+    {
+        return Err(format!(
+            "the symmetry report's `{quantity}` names no nets of it or of its mirror image"
+        ));
+    }
+    if let Some(bare) = report.groups.iter().find(|g| !named(&g.members)) {
+        return Err(format!(
+            "the symmetry report's group `{}` names no members",
+            bare.group
+        ));
+    }
+    Ok(())
 }
 
 /// A group that the symmetry check doesn't compare, with why, as both
@@ -447,8 +506,14 @@ fn uncompared(
 /// the words of Python's ValueError, where the symmetry test's listing
 /// refuses what the block lists: a group's rule or drops listed twice, in
 /// two orders of its members, or a name whose number Python's `int`
-/// refuses.
+/// refuses. Refused too, where the report doesn't say what an item is of,
+/// which the check says of each: a mirror comparison or a mismatch that
+/// names no nets of itself or of its mirror image, or one by no name
+/// (`SymmetryMismatch.nets`), and a group that names no members, or one by
+/// no name (`GroupParasitics.members`), rather than items with no place,
+/// which the gate would refuse less plainly.
 pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line, Line), String> {
+    unplaced(report)?;
     let pairs = |check: &str| -> Vec<(Bytes, Bytes)> {
         listed
             .entries(check)
@@ -735,10 +800,13 @@ fn group_of(item: &Item, drops: bool) -> Option<&str> {
 ///   member comparison, with its value a difference, its ratio its excess
 ///   over its limit (`excess`), over where it exceeds it, never a least; an
 ///   item of another role with none of those, over only where it is a
-///   mismatch that no comparison holds; a mirror image's item with no place
-///   or state, a member comparison with its two members as its one place;
-///   no item with a condition, a time or an estimate, which no symmetry
-///   figure has;
+///   mismatch that no comparison holds; a mirror image's item with no
+///   state, placed by two places, its parasitic's and its mirror image's,
+///   of nothing but the nets and devices that its words and its detail's
+///   name (`mirror_place_problems`); a group's and a rule's item placed by
+///   the group's members alone, which the group's name joins; a member
+///   comparison with its two members as its one place; no item with a
+///   condition, a time or an estimate, which no symmetry figure has;
 /// - an acceptance's reason or bound not copied to the items that it
 ///   names, by their names in the report; or, in a line that lists what the
 ///   block accepts, an item accepted, or bound, that no acceptance names
@@ -817,9 +885,15 @@ fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
                 "its item `{at}` was measured, but says why it wasn't"
             ));
         }
-        if role != COMPARISON && (!item.places.is_empty() || (mirror && !item.state.is_empty())) {
+        if mirror && !item.state.is_empty() {
+            found.push(format!("its item `{at}` has a state of no member's"));
+        }
+        if mirror && let Some(problem) = mirror_place_problems(item) {
+            found.push(problem);
+        }
+        if matches!(role, GROUP | RULE) && !placed_by_members(item, drops) {
             found.push(format!(
-                "its item `{at}` has a place or a state of no member's"
+                "its item `{at}` isn't placed by its group's members alone"
             ));
         }
         if role == COMPARISON
@@ -859,6 +933,163 @@ fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
             }
         }
     }
+}
+
+/// Whether a group's or a rule's item is placed by its group's members
+/// alone: one place, of devices that the group's name joins by "/", as the
+/// report names a group of its members (`GroupParasitics.members`), none of
+/// them empty. The name doesn't tell a member's own "/" from the joins, so
+/// a member named so passes as two.
+fn placed_by_members(item: &Item, drops: bool) -> bool {
+    let Some(group) = group_of(item, drops) else {
+        return false;
+    };
+    match item.places.as_slice() {
+        [place] => {
+            !place.devices.iter().any(String::is_empty)
+                && place.devices.join("/") == group
+                && *place
+                    == Place {
+                        devices: place.devices.clone(),
+                        ..Place::default()
+                    }
+        }
+        _ => false,
+    }
+}
+
+/// The names in the flat netlist's words, as the report's quantities give
+/// them, that a place's net or device `name` may be: itself, and of a
+/// placed block, "X1/X3:mid", "XX1.XX3.mid", as the check names it. A name
+/// of the top module that holds a ":" is its own, so both are tried.
+fn flat_forms(name: &str) -> Vec<String> {
+    let mut forms = vec![name.to_string()];
+    if let Some((path, leaf)) = name.rsplit_once(':') {
+        let prefix: String = path.split('/').map(|i| format!("X{i}.")).collect();
+        forms.push(format!("{prefix}{leaf}"));
+    }
+    forms
+}
+
+/// Whether `name`, a place's, is what the words `words` name.
+fn names(name: &str, words: &str) -> bool {
+    flat_forms(name).iter().any(|form| form == words)
+}
+
+/// Whether the words of a parasitic, as the check words it, are of
+/// `place`'s nets and devices: a capacitance's words of its nets, one or
+/// two, in order, and no device; a resistance's of its one net, and of the
+/// devices of its two terminals, in order, each once, those that a terminal
+/// joins by "+" each, the pin's none. Where a name holds " and ", the words
+/// don't tell its terminals apart, and each device need only be among them.
+fn words_of(words: &str, place: &Place) -> bool {
+    if let Some(rest) = words.strip_prefix("capacitance between ") {
+        return place.devices.is_empty()
+            && match place.nets.as_slice() {
+                [net] => names(net, rest),
+                [a, b] => flat_forms(a)
+                    .iter()
+                    .any(|a| flat_forms(b).iter().any(|b| format!("{a} and {b}") == rest)),
+                _ => false,
+            };
+    }
+    let Some(rest) = words.strip_prefix("resistance on ") else {
+        return false;
+    };
+    let [net] = place.nets.as_slice() else {
+        return false;
+    };
+    let Some(terminals) = flat_forms(net).into_iter().find_map(|form| {
+        rest.strip_prefix(form.as_str())
+            .and_then(|r| r.strip_prefix(" between "))
+            .map(str::to_string)
+    }) else {
+        return false;
+    };
+    if let [a, b] = terminals.split(" and ").collect::<Vec<_>>()[..] {
+        let mut named: Vec<&str> = Vec::new();
+        for terminal in [a, b] {
+            if terminal == "the pin" {
+                continue;
+            }
+            let Some((devices, _label)) = terminal.rsplit_once('.') else {
+                return false;
+            };
+            for device in devices.split('+') {
+                if !named.contains(&device) {
+                    named.push(device);
+                }
+            }
+        }
+        named.len() == place.devices.len()
+            && named.iter().zip(&place.devices).all(|(w, d)| names(d, w))
+    } else {
+        place.devices.iter().all(|d| {
+            flat_forms(d)
+                .iter()
+                .any(|form| terminals.contains(&format!("{form}.")))
+        })
+    }
+}
+
+/// The words of a mismatch of paths that number differently, less their
+/// count, " (2 paths)"; others as they are.
+fn without_paths(words: &str) -> &str {
+    words
+        .strip_suffix(" paths)")
+        .and_then(|w| w.rsplit_once(" ("))
+        .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(words, |(w, _)| w)
+}
+
+/// The words of a mirror image's item's mirror image, as its detail gives
+/// them: "1 fF against its mirror image's, <words>, 1.2 fF".
+fn mirror_words(detail: &str) -> Option<&str> {
+    let (_, rest) = detail.split_once("against its mirror image's, ")?;
+    rest.rsplit_once(", ").map(|(words, _)| words)
+}
+
+/// What is wrong with a mirror comparison's or a mismatch's places: not
+/// two, its parasitic's and its mirror image's (`mirror_places`), with
+/// anything but their roles, nets and devices; or of nets and devices that
+/// the item's words, or its detail's of its mirror image, don't name
+/// (`words_of`). The table doesn't say which nets are each other's mirror
+/// images, so whether the second place is the first's image is the
+/// check's.
+fn mirror_place_problems(item: &Item) -> Option<String> {
+    let at = &item.item;
+    let [parasitic, image] = item.places.as_slice() else {
+        return Some(format!(
+            "its mirror image's item `{at}` hasn't a place for its parasitic and one for its \
+             mirror image"
+        ));
+    };
+    let bare = |place: &Place, role: &str| {
+        *place
+            == Place {
+                role: role.to_string(),
+                nets: place.nets.clone(),
+                devices: place.devices.clone(),
+                ..Place::default()
+            }
+    };
+    if !bare(parasitic, PARASITIC) || !bare(image, MIRROR_IMAGE) {
+        return Some(format!(
+            "its mirror image's item `{at}` has places of other roles, or with more than nets \
+             and devices"
+        ));
+    }
+    let trimmed = |words| {
+        if item.role == MISMATCH {
+            without_paths(words)
+        } else {
+            words
+        }
+    };
+    let held = words_of(trimmed(at), parasitic)
+        && mirror_words(&item.detail).is_some_and(|words| words_of(trimmed(words), image));
+    (!held)
+        .then(|| format!("its mirror image's item `{at}` is placed by what its words don't name"))
 }
 
 /// The name in the report of an item that the block lists: of `symmetry`,
