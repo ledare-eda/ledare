@@ -11,12 +11,17 @@
 //!     bazel run //ledare/layout/routing/lowering:cases_parity -- <dir>
 //!     bazel run //ledare/layout/draw/lowering_cases:rows_cases_parity -- <dir>
 //!
-//! It says of each case whether its requests are the recording's, the first
-//! that differs where one does and at which byte, then how many cases are
-//! equal; it ends 1 where any differs or its recording is missing, 2 on a
-//! wrong command line. `--built=<dir>` writes each built request there too,
-//! as `<case>.<n>.binpb`, for a reader to compare. Step 17 deletes it with
-//! the recorder.
+//! It first holds the gate's cases to the tests that it ports, each a
+//! module, a class or a test by its dotted name, which the gate's program
+//! names, as no case's run can: it says of each recorded entry of a test
+//! that the gate ports that no case is, and of each case of no test that it
+//! ports. Then it says of each case whether its requests are the
+//! recording's, the first that differs where one does and at which byte,
+//! then how many cases are equal. It ends 1 where any differs, its
+//! recording is missing or the ids aren't the same, 2 on a wrong command
+//! line. `--built=<dir>` writes each built request there too, as
+//! `<case>.<n>.binpb`, for a reader to compare. Step 17 deletes it with the
+//! recorder.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -108,10 +113,57 @@ fn held(dir: &Path, case: &str, built: &[Vec<u8>]) -> bool {
     true
 }
 
+/// Whether the test `id` is of `name`, a module, a class or a test by its
+/// dotted name: `name` itself or under it.
+fn of(id: &str, name: &str) -> bool {
+    id.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+/// The ids of the entries in `dir`'s recording, each its file's name less
+/// `.binpb`, sorted; none where it holds no entries' directory.
+fn recorded_ids(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir.join("tests")) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = entries
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            name.strip_suffix(".binpb").map(str::to_owned)
+        })
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Where `cases`' ids aren't those of the tests that `ported` names, each a
+/// module, a class or a test by its dotted name: the cases of none of them,
+/// in their order, and the recorded entries in `dir` of one that no case
+/// is, by their ids, sorted. Both are empty where each recorded entry of a
+/// test that the gate ports is a case and each case is of one.
+pub fn strays(dir: &Path, ported: &[&str], cases: &[&str]) -> (Vec<String>, Vec<String>) {
+    let unported = cases
+        .iter()
+        .filter(|case| !ported.iter().any(|name| of(case, name)))
+        .map(|case| (*case).to_owned())
+        .collect();
+    let uncased = recorded_ids(dir)
+        .into_iter()
+        .filter(|id| ported.iter().any(|name| of(id, name)) && !cases.contains(&id.as_str()))
+        .collect();
+    (unported, uncased)
+}
+
 /// The gate's run, its command line `std::env::args()`'s, of the program
 /// `name`, on `cases`, each ported case by its Python test's id with the
-/// requests that it builds, in their order: how the program ends.
-pub fn run(name: &str, cases: &[(&str, Vec<lowering::LoweringRequest>)]) -> ExitCode {
+/// requests that it builds, in their order, and `ported`, the tests that
+/// the gate ports, each a module, a class or a test by its dotted name,
+/// every recorded entry of which is to be a case: how the program ends.
+pub fn run(
+    name: &str,
+    ported: &[&str],
+    cases: &[(&str, Vec<lowering::LoweringRequest>)],
+) -> ExitCode {
     let mut dir: Option<PathBuf> = None;
     let mut written: Option<PathBuf> = None;
     for argument in std::env::args().skip(1) {
@@ -139,6 +191,15 @@ pub fn run(name: &str, cases: &[(&str, Vec<lowering::LoweringRequest>)]) -> Exit
     };
     let dir = place(dir);
     let written = written.map(place);
+    let ids: Vec<&str> = cases.iter().map(|(case, _)| *case).collect();
+    let (unported, uncased) = strays(&dir, ported, &ids);
+    for case in &unported {
+        println!("{case}: a case of no test that the gate ports");
+    }
+    for id in &uncased {
+        println!("{id}: recorded, of a test that the gate ports, and no case");
+    }
+    let same = unported.is_empty() && uncased.is_empty();
     let mut equal = 0;
     for (case, requests) in cases {
         let built: Vec<Vec<u8>> = requests.iter().map(Message::encode_to_vec).collect();
@@ -154,7 +215,10 @@ pub fn run(name: &str, cases: &[(&str, Vec<lowering::LoweringRequest>)]) -> Exit
         }
     }
     println!("{equal} of {} cases equal", cases.len());
-    if equal == cases.len() {
+    if !same {
+        println!("the cases aren't the tests that the gate ports, as recorded");
+    }
+    if same && equal == cases.len() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

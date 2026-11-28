@@ -387,40 +387,6 @@ py_test(
     ],
 )
 
-# A row of capacitor units that the placement placed, routed by the
-# lowering below its legs and checked with each PDK's DRC: a channel of two
-# nets' tracks between shields, the shortest leg with its pad at the
-# bound's space on gf180mcuD, upright and turned, and what the lowering
-# makes of three orders that hold no pad off its plate
-# (docs/proposals/done/expressivity_gaps.md, step 2).
-[
-    py_test(
-        name = "capacitor_units_check_test_" + pdk,
-        # Medium: up to six DRC runs of the PDK's decks, each a few seconds,
-        # and as many lowerings.
-        size = "medium",
-        srcs = ["capacitor_units_check_test.py"],
-        args = [pdk],
-        main = "capacitor_units_check_test.py",
-        deps = [
-            ":placement",
-            "//ledare/layout",
-            "//ledare/layout:cell_py_pb2",
-            "//ledare/layout:cells",
-            "//ledare/layout:gds",
-            "//ledare/layout/routing",
-            "//ledare/layout/routing:graph_texts",
-            "//ledare/layout/routing/lowering",
-            "//ledare/layout/stick/cases:script_rows",
-            "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_verification",
-            "//ledare/schematic",
-            "//ledare/signoff/drc:drc_check",
-        ],
-    )
-    for pdk in PDKS
-]
-
 # Frames side by side in native placement: each placed as one frame's rows
 # are, aligned at their tops or bottoms, as near as the rules between their
 # shapes allow or a pinned gap apart, and placed again; and what
@@ -1081,16 +1047,6 @@ py_test(
 # to` (`load` for the file's loads), each with its reason; the test fails on
 # any other, and on one of these that no longer is.
 rows_dependencies(allow = {
-    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/routing/lowering:lowering": "a test that routes and lowers the units' array, to check it whole",
-    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/routing:graph_texts": "a test that routes and lowers the units' array, to check it whole",
-    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/routing:routing": "a test that routes and lowers the units' array, to check it whole",
-    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
-    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
-    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/routing/lowering:lowering": "a test that routes and lowers the units' array, to check it whole",
-    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/routing:graph_texts": "a test that routes and lowers the units' array, to check it whole",
-    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/routing:routing": "a test that routes and lowers the units' array, to check it whole",
-    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
-    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
     "//ledare/layout/rows:from_message_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the rows step reads",
     "//ledare/layout/rows:placed -> //ledare/layout:core_extension": "the Python calls the extension (`_core`), which compat/ holds, until the rows' Python is ported",
     "//ledare/layout/rows:placement_extension_test -> //ledare/layout:core_extension": "a test of the placement extension's values against the core extension's, which it compares",

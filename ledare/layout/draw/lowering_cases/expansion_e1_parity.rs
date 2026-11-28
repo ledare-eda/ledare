@@ -5,6 +5,9 @@
 
 use std::process::ExitCode;
 
+/// The tests that it ports: the module's, each of its tests a case.
+const PORTED: &[&str] = &["ledare.layout.stick.expansion.strap_span_drawn_test"];
+
 fn main() -> ExitCode {
-    lowering_cases::gate::run("expansion_e1_parity", &expansion_e1_cases::cases())
+    lowering_cases::gate::run("expansion_e1_parity", PORTED, &expansion_e1_cases::cases())
 }
