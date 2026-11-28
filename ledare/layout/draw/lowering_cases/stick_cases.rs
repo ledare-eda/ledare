@@ -365,6 +365,85 @@ fn build_placed_rows(
     rows_cases::Placed { drawing, inputs }
 }
 
+/// The statements recorded on `drawing` (`draw.rs`'s `Placed.stated`, matching
+/// Python `Layout._stated`).
+pub fn stated_of(drawing: &draw_rows::Drawing) -> Vec<Statement> {
+    drawing
+        .statements
+        .records()
+        .iter()
+        .filter_map(|record| match &record.object {
+            draw_rows::Object::Stated(stated) => Some(statements::to_message(stated)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Applies a lowering result, runs `applied::said` (mark and cells) and
+/// `draw_finishing::checked`, and returns the finished `--cells` `Library`
+/// bytes or the exact refusal string.
+fn try_apply_and_finish(
+    placed: &mut rows_cases::Placed,
+    expanded: &Expanded,
+    said: &draw_lowering::Said<'_>,
+    result_bytes: &[u8],
+    moved: Option<Placed>,
+    choices: &lowering::Choices,
+) -> Result<Vec<u8>, String> {
+    draw_lowering::applied::applied(
+        &mut placed.drawing,
+        &placed.inputs,
+        result_bytes,
+        moved,
+        choices,
+    )
+    .map_err(|r| r.failure.said().to_string())?;
+    draw_lowering::applied::said(&mut placed.drawing, &placed.inputs, expanded, said)
+        .map_err(|r| r.failure.said().to_string())?;
+    let (checked, failure) = draw_finishing::checked(&mut placed.drawing, &mut placed.inputs);
+    if let Some(failure) = failure {
+        return Err(failure.said().to_string());
+    }
+    if let Some(refusal) = checked.refusal {
+        return Err(refusal);
+    }
+    let written = checked.written.expect("finish wrote files");
+    Ok(written
+        .files
+        .into_iter()
+        .find(|(flag, _)| *flag == "--cells")
+        .expect("--cells output")
+        .1)
+}
+
+/// Runs production `draw_lowering::lowered`, `applied::applied`, `applied::said`,
+/// and `draw_finishing::checked` on `placed` and `expanded`, returning the
+/// finished `--cells` `Library` bytes or the exact refusal string.
+pub fn try_lower_and_finish(
+    placed: &mut rows_cases::Placed,
+    expanded: &Expanded,
+    diagram_name: &str,
+    diagram_path: &Path,
+) -> Result<Vec<u8>, String> {
+    let block = placed.inputs.package.top.clone();
+    let said = draw_lowering::Said {
+        block: &block,
+        name: diagram_name,
+        path: diagram_path.as_os_str(),
+        script: false,
+    };
+    let lowered = draw_lowering::lowered(&mut placed.drawing, &placed.inputs, expanded, &said, &[])
+        .map_err(|r| r.failure.said().to_string())?;
+    try_apply_and_finish(
+        placed,
+        expanded,
+        &said,
+        &lowered.result,
+        lowered.moved,
+        &lowered.choices,
+    )
+}
+
 /// A Stick case prepared through `stick_declarations`, `stick_expand`,
 /// `draw_rows::placed`, and `draw_lowering::prepared_of`, ready to build
 /// lowering requests and apply/finish drawings.
@@ -646,7 +725,11 @@ impl StickPrepared {
 
     /// Places the rows again at `gaps` (flattened frame by frame) and `apart`
     /// between frames (`draw_lowering::place_again_of`).
-    pub fn place_again(&self, gaps: &[i64], apart: &[i64]) -> Placed {
+    pub fn try_place_again(
+        &self,
+        gaps: &[i64],
+        apart: &[i64],
+    ) -> Result<Placed, stick_failures::Failure> {
         let current = self.rows();
         draw_lowering::place_again_of(
             &self.placed.drawing,
@@ -655,7 +738,12 @@ impl StickPrepared {
             gaps,
             apart,
         )
-        .unwrap_or_else(|f| panic!("place_again failed: {}", f.said()))
+    }
+
+    /// Places the rows again at `gaps` and `apart`, panicking on refusal.
+    pub fn place_again(&self, gaps: &[i64], apart: &[i64]) -> Placed {
+        self.try_place_again(gaps, apart)
+            .unwrap_or_else(|f| panic!("place_again failed: {}", f.said()))
     }
 
     /// Builds the `Drawing` request from `first_req`, `decision` and `moved`
@@ -719,14 +807,6 @@ impl StickPrepared {
         moved: Option<Placed>,
     ) -> Vec<u8> {
         let choices = lowering_cases::choices(result);
-        draw_lowering::applied::applied(
-            &mut self.placed.drawing,
-            &self.placed.inputs,
-            &result.encode_to_vec(),
-            moved,
-            &choices,
-        )
-        .unwrap_or_else(|r| panic!("applied failed: {}", r.failure.said()));
         let block = self.placed.inputs.package.top.clone();
         let said = draw_lowering::Said {
             block: &block,
@@ -734,28 +814,15 @@ impl StickPrepared {
             path: self.diagram_path.as_os_str(),
             script: false,
         };
-        draw_lowering::applied::said(
-            &mut self.placed.drawing,
-            &self.placed.inputs,
+        try_apply_and_finish(
+            &mut self.placed,
             &self.expanded,
             &said,
+            &result.encode_to_vec(),
+            moved,
+            &choices,
         )
-        .unwrap_or_else(|r| panic!("said failed: {}", r.failure.said()));
-        let (checked, failure) =
-            draw_finishing::checked(&mut self.placed.drawing, &mut self.placed.inputs);
-        if let Some(failure) = failure {
-            panic!("finish step failed: {}", failure.said());
-        }
-        if let Some(refusal) = checked.refusal {
-            panic!("finish refused cell: {refusal}");
-        }
-        let written = checked.written.expect("finish wrote files");
-        written
-            .files
-            .into_iter()
-            .find(|(flag, _)| *flag == "--cells")
-            .expect("--cells output")
-            .1
+        .unwrap_or_else(|e| panic!("apply_and_finish failed: {e}"))
     }
 
     /// Rebuilds a prepared layout with the committed `PinsCase`'s gaps and
