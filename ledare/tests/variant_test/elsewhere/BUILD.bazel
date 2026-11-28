@@ -63,8 +63,9 @@ layout_action_test(
     target_under_test = ":sized_wide_gf180mcuD_parameters",
 )
 
-# Its parameters in binary and its circuit from its schematic are written
-# by the block's binaries, from the variant's built parameters.
+# Its parameters in binary are written by the block's encoder from the
+# variant's built parameters, and its circuit from its schematic script by
+# the script declarations (reading the variant's binary parameters) and finish.
 layout_action_test(
     name = "sized_wide_parameters_binary_test",
     arguments = ["--generator=ledare.tests.variant_test.sized:sized"],
@@ -77,16 +78,37 @@ layout_action_test(
 )
 
 layout_action_test(
-    name = "sized_wide_schematic_circuit_test",
+    name = "sized_wide_schematic_declarations_test",
     arguments = [
-        "--generator=ledare.tests.variant_test.sized:sized",
-        "--pdk=gf180mcuD",
-        "--block=//ledare/tests/variant_test/elsewhere:sized_wide",
+        "--name=ledare/tests/variant_test/sized.schi.star",
+        "--message=ledare.tests.variant_test.SizedParameters",
     ],
-    environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/variant_test/sized_circuit_writer",
-    inputs = {"--parameters-file": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
-    mnemonic = "LedareSchematicCircuit",
+    environment = {},
+    executable = "ledare/schematic/procedural/script_declarations",
+    inputs = {
+        "--descriptors": "ledare/tests/variant_test/sized_parameters_descriptors.binpb",
+        "--parameters": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.binpb",
+        "--script": "ledare/tests/variant_test/sized.schi.star",
+    },
+    mnemonic = "LedareScriptDeclarations",
+    outputs = {
+        "--output": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_declarations.binpb",
+        "--symbol": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_symbol.binpb",
+    },
+    target_under_test = ":sized_wide_gf180mcuD_schematic_circuit",
+)
+
+layout_action_test(
+    name = "sized_wide_schematic_circuit_test",
+    arguments = [],
+    environment = {},
+    executable = "ledare/schematic/procedural/script_circuit",
+    inputs = {
+        "--declarations": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_declarations.binpb",
+        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
+        "--script": "ledare/tests/variant_test/sized.schi.star",
+    },
+    mnemonic = "LedareScriptCircuit",
     outputs = {
         "--circuit": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_schematic_circuit.binpb",
         "--images": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_net_images.binpb",
@@ -122,7 +144,6 @@ layout_action_test(
 block_info_test(
     name = "sized_wide_block_info_test",
     binaries = {
-        "circuit_writer": "ledare/tests/variant_test/sized_circuit_writer",
         "parameters_encoder": "ledare/tests/variant_test/sized_parameters_encoder",
         "parameters_merger": "ledare/tests/variant_test/sized_merged_parameters",
         "requirements_checker": "ledare/tests/variant_test/sized_requirements_check",
@@ -139,8 +160,10 @@ block_info_test(
     guideline_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
+    parameters_type = "ledare.tests.variant_test.SizedParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.txtpb"},
+    script = "ledare/tests/variant_test/sized.schi.star",
     simulations = json.encode(simulation_schedule(stages = 3)),
     sources = [
         "ledare/tests/variant_test/sized.py",

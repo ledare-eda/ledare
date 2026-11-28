@@ -2,6 +2,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare:spec_check_test.bzl", "spec_measures_nothing_report_test", "spec_measures_nothing_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 
 package(default_testonly = True)
 
@@ -13,20 +14,27 @@ package(default_testonly = True)
 # data that measures nothing plans no simulation, ...").
 ledare_block(
     name = "measured",
-    srcs = ["measured.py"],
     exceptions = "measured_exceptions.txtpb",
-    generator = "measured:measured",
     layout = "measured.stk",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    parameters_files = pdk_parameters_files(
+        name = "measured_pdk_parameters",
+        fields = {"l": "device.core.min_length"},
+        pdks = ["gf180mcuD"],
+    ),
+    parameters_type = "ledare.tests.MinLengthParameters",
+    schematic = "measured.schi.star",
     spec = spec_of_data(
         bench = "measured.bench",
         descriptors = ":measured_descriptors",
-        parameters_type = "ledare.NoParameters",
+        parameters_type = "ledare.tests.MinLengthParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "measured.spec",
         types = [],
     ),
-    deps = ["//ledare/quantity"],
+    deps = [
+        "//ledare/quantity",
+        "//ledare/tests:pdk_parameters_py_pb2",
+    ],
 )
 
 # The descriptors of its messages and the condition's, which its spec of
@@ -36,6 +44,7 @@ descriptor_set(
     deps = [
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
+        "//ledare/tests:pdk_parameters_proto",
     ],
 )
 

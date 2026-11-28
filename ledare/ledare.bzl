@@ -3946,14 +3946,17 @@ def ledare_block(
     # message's among them, which types its stick diagram's formulas and
     # its schematic file's reading of its parameters, as the build compiled
     # them, so that no block code runs to read them. A schematic file's is
-    # gathered from its `deps` and children, as its code holds the generated
-    # module, which is written from the set; a diagram's alone, from its
-    # code, whose protos are the same, so that its actions' inputs stay the
-    # same bytes.
+    # gathered from its `deps` and children (plus `//ledare:parameters_py_pb2`
+    # when `parameters_type` is `ledare.NoParameters`, since `_FRAMEWORK_DEPS`
+    # brings it into `name_code` and forbids repeating it in `deps`), as its
+    # code holds the generated module, which is written from the set; a
+    # diagram's alone, from its code, whose protos are the same, so that its
+    # actions' inputs stay the same bytes.
+    no_parameters_deps = ["//ledare:parameters_py_pb2"] if parameters_type == "ledare.NoParameters" else []
     if schematic:
         _parameters_descriptors(
             name = name + "_parameters_descriptors",
-            deps = _distinct(deps + list(children.values())),
+            deps = _distinct(deps + list(children.values()) + no_parameters_deps),
             visibility = ["//visibility:private"],
         )
     elif layout:
@@ -3981,7 +3984,7 @@ def ledare_block(
         if not shared:
             _parameters_descriptors(
                 name = stem + "_schematic_descriptors",
-                deps = _module_descriptors_deps(deps),
+                deps = _distinct(_module_descriptors_deps(deps) + no_parameters_deps),
                 visibility = ["//visibility:private"],
             )
             generated_module(

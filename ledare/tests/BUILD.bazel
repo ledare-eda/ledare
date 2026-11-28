@@ -1,0 +1,82 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+load(":pdk_parameters.bzl", "pdk_parameters_files")
+
+package(default_testonly = True)
+
+exports_files(
+    ["pdk_parameters.bzl"],
+    visibility = ["//ledare/tests:__subpackages__"],
+)
+
+proto_library(
+    name = "pdk_parameters_proto",
+    srcs = ["pdk_parameters.proto"],
+    visibility = ["//ledare/tests:__subpackages__"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "pdk_parameters_py_pb2",
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/tests:__subpackages__",
+    ],
+    deps = [":pdk_parameters_proto"],
+)
+
+py_library(
+    name = "pdk_parameters",
+    srcs = ["pdk_parameters.py"],
+    deps = [
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "pdk_parameters_tool",
+    main_module = "ledare.tests.pdk_parameters",
+    visibility = ["//ledare/tests:__subpackages__"],
+    deps = [":pdk_parameters"],
+)
+
+_TEST_BASE_PARAMS = pdk_parameters_files(
+    name = "test_base_pdk_parameters",
+    fields = {"l": "device.core.min_length"},
+    pdks = PDKS,
+)
+
+_TEST_MERGED_PARAMS = pdk_parameters_files(
+    name = "test_merged_pdk_parameters",
+    base = _TEST_BASE_PARAMS,
+    fields = {"w": "device.core.min_width"},
+)
+
+py_test(
+    name = "pdk_parameters_test",
+    size = "small",
+    srcs = ["pdk_parameters_test.py"],
+    args = [
+        "%s|%s" % (
+            "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "$(rlocationpath %s)" % _TEST_MERGED_PARAMS[pdk],
+        )
+        for pdk in PDKS
+    ],
+    data = [
+        "//ledare/pdk:%s_descriptor_binpb" % pdk
+        for pdk in PDKS
+    ] + list(_TEST_MERGED_PARAMS.values()),
+    deps = [
+        ":pdk_parameters",
+        ":pdk_parameters_py_pb2",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)

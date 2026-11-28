@@ -47,7 +47,10 @@ ledare_block(
 The message is in a proto of the block's own, whose `py_proto_library` stays in
 `deps`, as the layout imports it: the build finds the message in the descriptors
 that it gathers from `deps`, and fails, saying that it has no such message,
-where it isn't there. The generated module
+where it isn't there. For a block with no parameters of its own,
+`parameters_type = "ledare.NoParameters"` needs no proto in `deps`: the build
+includes `//ledare:parameters_py_pb2` in its descriptor sets automatically. The
+generated module
 ([The Python that imports its generator](#the-python-that-imports-its-generator))
 looks among the `deps` of other packages and the proto libraries of the block's
 own package declared above it in the BUILD file, as the proto's usually are.

@@ -21,14 +21,17 @@ import math
 import sys
 import unittest
 
-from ledare import units
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
 from ledare.spec import reading
 from ledare.spec.sampling_error import assert_sigma
 from ledare.spec.spec import Estimate
-from ledare.tests.estimates_test import resistor
+
+# The resistor's drawn length (resistor.schi.star) and its spec's Monte Carlo
+# sample count (resistor.spec).
+_LENGTH_UM = 10
+_SAMPLES = 64
 
 REPORTS: list[str] = []
 # The block's own figure in place of the estimate's, in % um; 0 for none.
@@ -51,10 +54,10 @@ class ResistorReportTest(unittest.TestCase):
         (measured,) = self.report.measurements
         self.assertTrue(measured.passed)
         sampled = measured.sampled
-        self.assertEqual(sampled.samples, resistor.SAMPLES)
+        self.assertEqual(sampled.samples, _SAMPLES)
         descriptor = self.pdk.resistor_class("poly_high").descriptor
         width_um = descriptor.min_width_nm / 1000
-        length_um = units.length_nm(resistor.LENGTH) / 1000
+        length_um = _LENGTH_UM
         body = value_in(descriptor.sheet_resistance, "ohm/sq") * length_um / width_um
         share = body / (body + value_in(descriptor.end_resistance, "ohm"))
         coefficient = self.own or value_in(self.estimate.mismatch.coefficient, "%*um")
