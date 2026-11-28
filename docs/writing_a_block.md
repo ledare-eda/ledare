@@ -320,8 +320,8 @@ it, `inverter.py`, which the tests and other blocks' code import
   ([schematic_scripts.md](schematic_scripts.md)), as
   [blocks/voltage_divider](../blocks/voltage_divider) does, and
   [blocks/cdac](../blocks/cdac), whose ports follow from its bits. A block's
-  code builds no schematic in Python otherwise, with `@generator` or a
-  `Generator` of its own, which are Ledare's, for its tests and fixtures
+  code builds no schematic in Python otherwise, with a `Generator` of its own,
+  which is Ledare's, for generated schematic modules and its tests
   ([schematics.md](decisions/schematics.md#scripts), "A block's code makes no
   generator in code, ...").
 - A net that is no port is on two pins at least, and a port on one: the build

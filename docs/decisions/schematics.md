@@ -962,36 +962,36 @@ proposals/done/procedural_layouts.md, step 2a), which read `circuit`'s symmetry
 (`pairs`, `mirrored`, `partial`, `complete`) and its intents' `matched_members`,
 `resistance_critical` and `enclosed_as_matched`, and a layout script's
 `matched_nets` (the crate `procedural_layout`, step 3b), which reads its
-symmetry and electrical.py's `covers`; but the drawings, the benches'
-testbenches and the `@generator`s of Ledare's tests build circuits in Python in
-their process, and sign-off reads a circuit's symmetry and intents there, so
-Python's library stays until it has no caller but Ledare's tests; then the
-copies end. What only the Rust calls is the Rust's alone, held by its crate's
-tests, not copied: the intents' `asking`, the groups that ask for a geometric
-property, which the rows' request reads, and whose Python went with its last
-caller, the Python request (step 2a). A module's name ends in its content's
-hash, so the copy writes the Python's bytes and words: each function keeps its
-Python's name, fails where the Python raises, with the Python's error in its
-words, `Missing` for a `KeyError` of a lookup and `Unsupported` for a
-`ValueError` of an input that no caller gives, and never panics. `circuit`
-(//ledare/circuit:circuit_rust) copies what the finish calls of ledare/circuit,
-`pdk_classes` (//ledare/pdk:pdk_classes_rust) pdk.py's `Pdk` and its classes
-with parts.py's PDK parts, and `procedural_finish`, the finish's crate, is on
-both, none of them the host's. ledare/circuit/parity holds them: `parity.py`
-answers in Python what `circuit_answers` answers in Rust, of every block's,
-variant's and fixture block's circuit, as it is and scrambled
-(`name_circuit_parity_test`, which `//blocks:circuit_parity_tests` gathers), and
-of a corpus of cases, wire cases and requests (`cases_test`), a request's
-devices and intents replayed by its own copy of the Python finish's few lines,
-and fails on a difference, printing both sides. A change of the library changes
-both languages in one MR, or the parity fails. *Rejected:* Python's library
-calling the Rust through a PyO3 extension, so that nothing is written twice, as
-layout_library.md's pieces moved (proposals/done/procedural_schematics.md, the
-user's decision 16): it would join Python to Rust for the drawings, the one
-caller that matters, which a schematic format of data is to replace; a Rust test
-of the Python's outputs alone (it holds no error, and a script's circuit is the
-Rust's); one crate for all of it (a reader of circuits would carry the PDK's
-parts, which Python keeps in another library).
+symmetry and electrical.py's `covers`; but the benches' testbenches and Ledare's
+`Netlist` and circuit-parity tests build circuits in Python in their process,
+and sign-off reads a circuit's symmetry and intents there, so Python's library
+stays until it has no caller but Ledare's tests; then the copies end. What only
+the Rust calls is the Rust's alone, held by its crate's tests, not copied: the
+intents' `asking`, the groups that ask for a geometric property, which the rows'
+request reads, and whose Python went with its last caller, the Python request
+(step 2a). A module's name ends in its content's hash, so the copy writes the
+Python's bytes and words: each function keeps its Python's name, fails where the
+Python raises, with the Python's error in its words, `Missing` for a `KeyError`
+of a lookup and `Unsupported` for a `ValueError` of an input that no caller
+gives, and never panics. `circuit` (//ledare/circuit:circuit_rust) copies what
+the finish calls of ledare/circuit, `pdk_classes`
+(//ledare/pdk:pdk_classes_rust) pdk.py's `Pdk` and its classes with parts.py's
+PDK parts, and `procedural_finish`, the finish's crate, is on both, none of them
+the host's. ledare/circuit/parity holds them: `parity.py` answers in Python what
+`circuit_answers` answers in Rust, of every block's, variant's and fixture
+block's circuit, as it is and scrambled (`name_circuit_parity_test`, which
+`//blocks:circuit_parity_tests` gathers), and of a corpus of cases, wire cases
+and requests (`cases_test`), a request's devices and intents replayed by its own
+copy of the Python finish's few lines, and fails on a difference, printing both
+sides. A change of the library changes both languages in one MR, or the parity
+fails. *Rejected:* Python's library calling the Rust through a PyO3 extension,
+so that nothing is written twice, as layout_library.md's pieces moved
+(proposals/done/procedural_schematics.md, the user's decision 16): it would join
+Python to Rust for the drawings, the one caller that matters, which a schematic
+format of data is to replace; a Rust test of the Python's outputs alone (it
+holds no error, and a script's circuit is the Rust's); one crate for all of it
+(a reader of circuits would carry the PDK's parts, which Python keeps in another
+library).
 
 **Scalar nets only (for now).** SPICE and LVS are scalar. Buses can be added as
 authoring syntax that expands to scalar names.
@@ -1406,27 +1406,27 @@ wrote `@generator` ported (proposals/done/procedural_schematics.md, step 6), and
 every one that wrote `@schematic` (proposals/done/schematic_format.md, steps 5
 and 7), a third way would bring back what the files removed, a block's Python in
 the path from its parameters to its circuit, pure by a lint's word. The guides
-teach the two files alone. Ledare has no `@schematic` either (the user's
-decision of 2026-11-20): its tests build a netlist with `Netlist`, as a Python
-testbench does. Only `@generator`, with the `Generator` that it builds, stays,
-for in-process Python unit tests and fixtures: Ledare's tests of the finish,
-which compare a script with a `@generator`, layout/sign-off unit tests that
-synthesize small circuits in memory, and a test of a block that makes a parent
-of its own to place the block in, as the voltage divider's and the resistor
-preamplifier's layout tests do (`ledare_block` itself accepts only schematic
-files). Nothing refuses it in a block's code: Python that a block's author may
-write is being narrowed as a whole, so a check of one spelling of it isn't worth
-keeping. *Rejected:* a scanner of block code's sources, an aspect that refused
-the decorator and the class by their imports and as the module's attributes
-(!776's review evaded it with a helper module whose generator the block
-imported, an alias bound again in a function's scope, and the class re-exported
-by `ledare.layout.layout`; closing those is writing a resolver of Python's
-names); `@generator` moved into a `testonly` library, which Bazel would refuse a
-block's code to depend on (the imports of 55 files changed, to enforce a rule
-that the guides already teach); `@schematic` kept for Ledare's tests (a third
-way to state a drawing's module, beside a `.schi` file and `draw`, Python's
-route from a drawing, since deleted, which only its own tests and three fixtures
-used).
+teach the two files alone. Ledare has neither `@schematic` (the user's decision
+of 2026-11-20) nor `@generator`: `ledare_block` accepts only `.schi` and
+`.schi.star` files, and in-process Python test fixtures write `.schi.star`
+strings via `//ledare/schematic/procedural:testing` (`schematic_script` /
+`build_script`), running the Rust script host and finish in-process. `Generator`
+(for build-generated schematic modules, `schematic_script`, and Ledare's tests
+and fixtures that wrap a `Netlist` directly) and `Netlist` (for Python
+testbenches and Ledare's unit tests and fixtures, such as
+`ledare/schematic/schematic_test.py` and `ledare/tests/script_test/alike.py`'s
+Python-vs-Rust parity test) remain. Nothing refuses a `Generator` in a block's
+code: Python that a block's author may write is being narrowed as a whole, so a
+check of one spelling of it isn't worth keeping. *Rejected:* a scanner of block
+code's sources, an aspect that refused the decorator and the class by their
+imports and as the module's attributes (!776's review evaded it with a helper
+module whose generator the block imported, an alias bound again in a function's
+scope, and the class re-exported by `ledare.layout.layout`; closing those is
+writing a resolver of Python's names); keeping `@generator` in a `testonly`
+library (leaves a second Python schematic DSL beside `.schi.star` in every test
+and fixture); `@schematic` kept for Ledare's tests (a third way to state a
+drawing's module, beside a `.schi` file and `draw`, Python's route from a
+drawing, since deleted, which only its own tests and three fixtures used).
 
 ## Drawn schematics' files
 

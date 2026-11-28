@@ -3,8 +3,10 @@
 A schematic generator is a pure function from a block's parameters (a proto
 message) and a PDK to a `Block`. A block's own schematic is a drawn schematic's
 file, `<block>.schi`, or a script, `<block>.schi.star`, whose generator the build
-writes (ledare/schematic/procedural/script.py); Ledare's tests and fixtures
-write theirs with `@generator` and a `Netlist`. A bench's fixture is drawn in
+writes (ledare/schematic/procedural/script.py); Ledare's in-process tests and
+fixtures write theirs with `schematic_script`
+(ledare/schematic/procedural/testing.py) or build a `Generator` and a `Netlist`
+directly. A bench's fixture is drawn in
 its bench's file (docs/bench_format.md), which the runner builds; a Python
 testbench, a fixture's or a test's, is a `Netlist` that `build` makes a block
 of, its ground on `GROUND`.
@@ -627,13 +629,6 @@ class Netlist:
 P = TypeVar("P", bound=Message)
 
 
-def _function_name(function: object) -> str:
-    name = getattr(function, "__name__", None)
-    if not isinstance(name, str):
-        raise TypeError(f"{function!r} has no name")
-    return name
-
-
 class Generator(Generic[P]):
     """A schematic generator: a function from parameters and a PDK to a Block.
 
@@ -650,7 +645,7 @@ class Generator(Generic[P]):
         self.name = name
         # The message type of the generator's parameters.
         self.parameters_type = parameters_type
-        # The module that defines the generator's function, as `@generator`
+        # The module that defines the generator, as `schematic_script`
         # gives it, or the module that the build writes of a block's
         # schematic file ("blocks.inverter.inverter"), by which a
         # parent's children test tells the parent's own code from another
@@ -700,35 +695,6 @@ class Generator(Generic[P]):
             block = self.build_uncached(parameters, pdk)
             self._cache[key] = block
         return block
-
-
-def generator(
-    *,
-    parameters: type[P],
-    ports: Sequence[PortSpec] | Callable[[P], Sequence[PortSpec]],
-) -> Callable[[Callable[[P, Pdk, Netlist], None]], Generator[P]]:
-    """Declares a schematic generator written as code.
-
-    `parameters` is the message type of the generator's parameters. The
-    decorated function adds parts to the Netlist it is given. `ports` are
-    the block's ports, or a function from its parameters to them, for
-    blocks whose ports follow from their parameters (e.g. an array's
-    inputs).
-    """
-
-    def decorator(function: Callable[[P, Pdk, Netlist], None]) -> Generator[P]:
-        name = _function_name(function)
-
-        def build(params: P, pdk: Pdk) -> Block:
-            netlist = Netlist()
-            function(params, pdk, netlist)
-            if isinstance(ports, Sequence):
-                return netlist.build(name, ports)
-            return netlist.build(name, ports(params))
-
-        return Generator(name, parameters, build, function.__module__)
-
-    return decorator
 
 
 GROUND = "gnd"

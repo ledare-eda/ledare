@@ -346,19 +346,17 @@ active by default, for drawn `.schi` blocks and their variants only),
 (`<name>_<pdk>_signoff_view`, which exposes its composable fragment in
 `fragment` with `--probe-group=<block>@<pdk>`). Because `ledare_variant` cannot
 inspect its base block's schematic file extension at load time and
-`<name>_<pdk>_schematic_view` fails analysis on `.schi.star` scripts and
-Python-generator fixtures, `ledare_block` wires
-`schematic_view = :<name>_<pdk>_schematic_view` only when `schematic` ends with
-`.schi`, while `ledare_variant` leaves `schematic_view` unset and `_info_view`
-inspects `_SchematicCircuitInfo.scene` at analysis time to run
-`//ledare/view/schematic:schematic_view --fragment` via the shared
+`<name>_<pdk>_schematic_view` fails analysis on `.schi.star` scripts,
+`ledare_block` wires `schematic_view = :<name>_<pdk>_schematic_view` only when
+`schematic` ends with `.schi`, while `ledare_variant` leaves `schematic_view`
+unset and `_info_view` inspects `_SchematicCircuitInfo.scene` at analysis time
+to run `//ledare/view/schematic:schematic_view --fragment` via the shared
 `_schematic_view_action_spec` helper only when a drawn scene exists. Thus
 `<name>_<pdk>_info_view` succeeds analysis on every block and variant shape
-(drawn `.schi`, `.schi.star`, Python `@generator`, layoutless, specless,
-unfinished) while keeping `<name>_<pdk>_schematic_view`'s explicit failure on
-scripts and leaving `_block`'s configured dependency graph and non-view cache
-keys untouched. Neither `//ledare/view/tabs:tab_view` nor `_info_view` links any
-judging library
+(drawn `.schi`, `.schi.star`, layoutless, specless, unfinished) while keeping
+`<name>_<pdk>_schematic_view`'s explicit failure on scripts and leaving
+`_block`'s configured dependency graph and non-view cache keys untouched.
+Neither `//ledare/view/tabs:tab_view` nor `_info_view` links any judging library
 (`//ledare/tests/turned_passives_test:views_judging_imports_test` holds
 `<name>_<pdk>_info_view` under the existing two manual-view exemptions for its
 upstream `spec_view` and `signoff_view`). *Rejected:* naming the target
