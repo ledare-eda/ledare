@@ -328,6 +328,11 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":high_voltage_wells_reading_rust",
+    deps = [
+        "//ledare/pdk:high_voltage_well_rule_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 # The crate's binding for high_voltage_wells_reading.py, until the tests' program is

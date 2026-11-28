@@ -1,8 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -206,6 +208,35 @@ rust_library(
     ],
 )
 
+# Python's `STATIC_RELTOL`, written by the build so
+# `poly_currents_reading_rust_test` holds `poly_currents_reading::STATIC_RELTOL`
+# to `ledare/sim/tolerances.py` standalone.
+py_binary(
+    name = "poly_constants",
+    testonly = True,
+    srcs = ["poly_constants.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/signoff/voltages:python_constants_py_pb2",
+        "//ledare/sim:tolerances",
+    ],
+)
+
+genrule(
+    name = "python_constants",
+    testonly = True,
+    outs = ["fixtures/python_constants.binpb"],
+    cmd = "$(execpath :poly_constants) $@",
+    tools = [":poly_constants"],
+    visibility = ["//visibility:private"],
+)
+
+no_judging_test(
+    name = "python_constants_judging_imports_test",
+    size = "small",
+    actions = [":python_constants"],
+)
+
 rust_test(
     name = "poly_currents_reading_rust_test",
     size = "small",
@@ -213,8 +244,11 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":poly_currents_reading_rust",
+    data = [":python_constants"],
     deps = [
         "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff/voltages:python_constants_rust_proto",
         "@crates//:buffa",
     ],
 )

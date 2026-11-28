@@ -845,3 +845,355 @@ fn a_refusal_gives_its_python_class_and_words() {
         assert_eq!(raised.python(), (raised.class, raised.words.clone()));
     }
 }
+
+const ESTIMATED_SIZES: &str = "estimated_matched_sizes";
+
+/// A moderate pair on sky130A that meets every rule of minimal and moderate
+/// except `non-minimum size`, held by Ledare's estimate (2 times the least,
+/// of which its L is 1.5 times) (matching_reading_test.py's `_report`).
+fn moderate_report(held: i32) -> Report {
+    let mut rules: Vec<Rule> = matching_rules::RULES
+        .iter()
+        .filter(|&&(_, rank)| rank <= 1)
+        .map(|&(name, _)| rule(name, true))
+        .collect();
+    let size = rules
+        .iter_mut()
+        .find(|r| r.rule == "non-minimum size")
+        .expect("non-minimum size");
+    size.value = 1.5;
+    size.limit = 2.0;
+    size.passed = false;
+    size.detail = "the L of M1 and M2, 0.225 um, 1.50 times the least: below 2 times".into();
+    size.estimate = ESTIMATED_SIZES.into();
+    let mut report = Report {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        groups: vec![Group {
+            name: "M1/M2".into(),
+            level: "moderate".into(),
+            meets: "minimal".into(),
+            rules,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    report.estimated.push(Default::default());
+    let est = &mut report.estimated[0];
+    est.hazard = "matching".into();
+    est.field = "sizes".into();
+    est.estimate = ESTIMATED_SIZES.into();
+    est.firmness = "Ledare's rough estimate".into();
+    est.held = held;
+    report
+}
+
+fn taken_for(declined: &[(&str, &str)], overridden: &[(&str, &str, f64)]) -> Taken {
+    let mut taken = Taken::default();
+    for &(name, why) in declined {
+        taken.declined.set(name.as_bytes(), why.as_bytes().to_vec());
+    }
+    for &(name, why, figure) in overridden {
+        taken
+            .overridden
+            .set(name.as_bytes(), why.as_bytes().to_vec());
+        let mut given = Dict::new();
+        given.set(b"", figure);
+        taken.figures.set(name.as_bytes(), given);
+    }
+    taken
+}
+
+#[test]
+fn a_decline_drops_the_rule_and_its_level_is_met() {
+    let mut found = moderate_report(1);
+    let (found_problems, groups) =
+        as_taken(&found, &taken_for(&[(ESTIMATED_SIZES, "a test's")], &[]));
+    assert_eq!(found_problems, Vec::<Bytes>::new());
+    apply_taking(&mut found, &groups).unwrap();
+    assert_eq!(found.groups.len(), 1);
+    let group = &found.groups[0];
+    assert!(
+        group.rules.iter().all(|r| r.rule != "non-minimum size"),
+        "{:?}",
+        group.rules
+    );
+    assert_eq!(group.meets, "moderate");
+    assert_eq!(problems(&found), Vec::<String>::new());
+}
+
+#[test]
+fn an_override_holds_the_rule_to_the_blocks_figure() {
+    let mut found = moderate_report(1);
+    let (found_problems, groups) = as_taken(
+        &found,
+        &taken_for(&[], &[(ESTIMATED_SIZES, "a test's", 1.5)]),
+    );
+    assert_eq!(found_problems, Vec::<Bytes>::new());
+    apply_taking(&mut found, &groups).unwrap();
+    assert_eq!(found.groups.len(), 1);
+    let group = &found.groups[0];
+    assert_eq!(group.rules.len(), 13);
+    let sizes: Vec<_> = group
+        .rules
+        .iter()
+        .filter(|r| r.rule == "non-minimum size")
+        .collect();
+    assert_eq!(sizes.len(), 1);
+    let size = sizes[0];
+    assert!(size.limit.is_finite());
+    assert_eq!((size.limit, size.passed), (1.5, true));
+    assert_eq!(
+        size.detail,
+        "the L of M1 and M2, 0.225 um, 1.50 times the least: below 2 times; held to 1.5 times, \
+         the block's own figure, in place of estimated_matched_sizes's 2"
+    );
+    assert_eq!(group.meets, "moderate");
+    let mut stricter = moderate_report(1);
+    let (found_problems, groups) = as_taken(
+        &stricter,
+        &taken_for(&[], &[(ESTIMATED_SIZES, "a test's", 1.6)]),
+    );
+    assert_eq!(found_problems, Vec::<Bytes>::new());
+    apply_taking(&mut stricter, &groups).unwrap();
+    assert_eq!(stricter.groups.len(), 1);
+    let stricter_group = &stricter.groups[0];
+    assert_eq!(stricter_group.rules.len(), 13);
+    let stricter_sizes: Vec<_> = stricter_group
+        .rules
+        .iter()
+        .filter(|r| r.rule == "non-minimum size")
+        .collect();
+    assert_eq!(stricter_sizes.len(), 1);
+    let size = stricter_sizes[0];
+    assert!(size.limit.is_finite());
+    assert_eq!((size.limit, size.passed), (1.6, false));
+    assert_eq!(stricter_group.meets, "minimal");
+}
+
+#[test]
+fn what_nothing_rests_on_is_refused() {
+    let (found_problems, _) = as_taken(
+        &moderate_report(0),
+        &taken_for(&[(ESTIMATED_SIZES, "a test's")], &[]),
+    );
+    assert_eq!(
+        words(&found_problems),
+        [
+            "the target declines estimated_matched_sizes on sky130A, but the matching check held \
+             nothing in the block to it: remove it"
+        ]
+    );
+    let (found_problems, _) = as_taken(
+        &moderate_report(1),
+        &taken_for(&[], &[(ESTIMATED_SIZES, "a test's", 2.0)]),
+    );
+    assert_eq!(
+        words(&found_problems),
+        [
+            "the target gives estimated_matched_sizes's own figure, 2, on sky130A: a block \
+             overrides an estimate with a figure of its own, or takes it"
+        ]
+    );
+}
+
+#[test]
+fn the_rules_and_their_levels_are_held() {
+    assert_eq!(matching_rules::LEVELS, ["minimal", "moderate", "precise"]);
+    assert_eq!(
+        matching_rules::RULES,
+        [
+            ("unit devices", 0),
+            ("gate direction", 0),
+            ("distance", 0),
+            ("current direction", 1),
+            ("interdigitation", 1),
+            ("dummies", 1),
+            ("same diffusion lengths", 1),
+            ("same metal", 1),
+            ("common centroid", 2),
+            ("dispersion", 2),
+            ("compactness", 2),
+            ("same well edges", 2),
+            ("no unrelated conductors", 2),
+            ("no MIM above", 1),
+            ("non-minimum size", 1),
+            ("same well", 0),
+            ("same wiring", 1),
+            ("same contact positions", 0),
+        ]
+    );
+}
+
+#[test]
+fn a_figure_to_three_digits() {
+    use buffa::Message;
+    use three_digits_cases_rust_proto::ledare::ThreeDigitsCases;
+    let oracle = ThreeDigitsCases::decode_from_slice(&signoff_fixtures::bytes(
+        "ledare/signoff/matching",
+        "three_digits_cases.binpb",
+    ))
+    .expect("CPython's three_digits cases decode");
+    // 10 special values + 26,400 boundary/neighbour values across -320..309 +
+    // 3,000 seeded random samples (matching_reading_test.py's full sweep).
+    assert_eq!(oracle.cases.len(), 29_410);
+    for case in &oracle.cases {
+        let value = f64::from_bits(case.value_bits);
+        assert_eq!(
+            three_digits(value),
+            case.expected,
+            "{value:?} ({:#018x})",
+            case.value_bits
+        );
+    }
+    let has = |v: f64| oracle.cases.iter().any(|c| c.value_bits == v.to_bits());
+    assert!(has(-0.0));
+    assert!(has(f64::MAX));
+    assert!(has(1.0050000000000001e-75));
+    assert!(has(-5.2407074581621727e256));
+}
+
+#[test]
+fn the_level_met_handles_without_and_unmeasured() {
+    let all = |level: usize| -> Vec<(&str, bool)> {
+        matching_rules::level_rules(level)
+            .into_iter()
+            .map(|r| (r, true))
+            .collect()
+    };
+    let mut moderate_without = all(1);
+    moderate_without.retain(|(r, _)| *r != "dummies" && *r != "same metal");
+    assert_eq!(
+        meets(
+            &moderate_without,
+            "moderate without dummies and same metal",
+            &[]
+        ),
+        "moderate without dummies and same metal"
+    );
+    let mut precise_without = all(2);
+    precise_without.retain(|(r, _)| !["unit devices", "gate direction", "distance"].contains(r));
+    assert_eq!(
+        meets(
+            &precise_without,
+            "precise without unit devices, gate direction and distance",
+            &[]
+        ),
+        "precise without unit devices, gate direction and distance"
+    );
+    // A level whose every measured rule the group leaves out asks for nothing
+    // of it and is skipped: a moderate group without all minimal rules meets
+    // "none" when a moderate rule fails, and "moderate without ..." when all
+    // moderate rules pass.
+    let minimal_rules = matching_rules::level_rules(0);
+    let mut only_moderate = all(1);
+    only_moderate.retain(|(r, _)| !minimal_rules.contains(r));
+    assert_eq!(
+        meets(&only_moderate, "moderate without minimal", &[]),
+        "moderate without unit devices, gate direction, distance, same well and same contact \
+         positions"
+    );
+    only_moderate[0].1 = false;
+    assert_eq!(
+        meets(&only_moderate, "moderate without minimal", &[]),
+        "none"
+    );
+    // A level whose rules are all unmeasured is met.
+    assert_eq!(meets(&[], "minimal", &minimal_rules), "minimal");
+    // Mixed measured and unmeasured: a custom group with an unmeasured rule and
+    // a failing measured rule meets "none", not "custom".
+    assert_eq!(
+        meets(&[("no MIM above", false)], "custom", &["unit devices"]),
+        "none"
+    );
+    assert_eq!(
+        meets(&[("no MIM above", true)], "custom", &["unit devices"]),
+        "custom"
+    );
+    let minimal_measured: Vec<(&str, bool)> = minimal_rules
+        .iter()
+        .filter(|&&r| r != "unit devices")
+        .map(|&r| (r, true))
+        .collect();
+    assert_eq!(
+        meets(&minimal_measured, "minimal", &["unit devices"]),
+        "minimal"
+    );
+    let mut minimal_failing = minimal_measured;
+    minimal_failing[0].1 = false;
+    assert_eq!(
+        meets(&minimal_failing, "minimal", &["unit devices"]),
+        "none"
+    );
+}
+
+#[test]
+fn a_groups_name_edge_cases_and_truncation() {
+    for (input, expected) in [
+        ("", ""),
+        (":", ""),
+        ("::", "::"),
+        (":::", ":::"),
+        (":M2/M1", "M1/M2"),
+        ("X1:X2:M2/M1", "X1:X2:M1/M2"),
+        ("X1::M2/M1", "X1::M1/M2"),
+        (":X1:M2/M1", ":X1:M1/M2"),
+        ("/", "/"),
+        ("X1:10/9/09", "X1:9/09/10"),
+        ("M10/M9/M09", "M9/M09/M10"),
+        ("M٣/M2/a²", "M2/M٣/a²"),
+    ] {
+        assert_eq!(
+            normal_name(input.as_bytes(), DEFAULT_MAX_DIGITS)
+                .map(|b| String::from_utf8(b).unwrap())
+                .as_deref(),
+            Ok(expected),
+            "{input:?}"
+        );
+    }
+    let long_sup = format!("M1/{}", "²".repeat(300));
+    let refused =
+        String::from_utf8(normal_name(long_sup.as_bytes(), DEFAULT_MAX_DIGITS).unwrap_err())
+            .unwrap();
+    let expected_repr = format!("'{}", "²".repeat(199));
+    assert_eq!(
+        refused,
+        format!("invalid literal for int() with base 10: {expected_repr}")
+    );
+}
+
+#[test]
+fn a_lone_surrogate_crosses_rules_of_and_mark_known() {
+    let entries = [(
+        b"M\xed\xb2\x80/M1: dummies".to_vec(),
+        b"\xed\xa0\x80".to_vec(),
+    )];
+    assert_eq!(
+        rules_of(&entries, DEFAULT_MAX_DIGITS),
+        Ok(vec![(
+            b"M1/M\xed\xb2\x80".to_vec(),
+            vec![(b"dummies".to_vec(), b"\xed\xa0\x80".to_vec())]
+        )])
+    );
+    let mut found = moderate_report(1);
+    let known = mark_known(
+        &found,
+        &[(
+            b"M2/M1".to_vec(),
+            vec![
+                (b"dummies".to_vec(), b"on purpose".to_vec()),
+                (b"same \xed\xa0\x80".to_vec(), b"why".to_vec()),
+            ],
+        )],
+        DEFAULT_MAX_DIGITS,
+    );
+    let refused = apply_known(&mut found, &known).unwrap_err();
+    assert_eq!(refused.class, UNICODE_ENCODE_ERROR);
+    let dummies = found.groups[0]
+        .rules
+        .iter()
+        .find(|r| r.rule == "dummies")
+        .expect("dummies");
+    assert_eq!(dummies.known, "on purpose");
+    assert!(found.unknown.is_empty());
+}

@@ -216,6 +216,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":resistor_currents_reading_rust",
+    deps = ["//ledare/pdk:pdk_rust_proto"],
 )
 
 # The crate's binding for resistor_currents_reading.py, until the tests' program is

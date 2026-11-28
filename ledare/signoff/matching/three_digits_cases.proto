@@ -1,0 +1,20 @@
+// CPython's `three_digits` formatting over special floats, every rounding
+// boundary across magnitudes, and seeded random samples, written at build
+// time (three_digits_cases.py) so `matching_reading_rust_test` holds
+// `matching_rules::three_digits` directly to CPython without stored digests
+// or any binding.
+
+syntax = "proto3";
+
+package ledare;
+
+message ThreeDigitsCase {
+  // IEEE 754 binary64 bits so -0.0, NaN, infinities, and subnormals survive
+  // proto3 wire encoding without default-value omission or canonicalization.
+  fixed64 value_bits = 1;
+  string expected = 2;
+}
+
+message ThreeDigitsCases {
+  repeated ThreeDigitsCase cases = 1;
+}

@@ -1677,3 +1677,114 @@ fn how_the_pair_splits_its_current() {
          (M2, on inn) at its most even, 0.1 mA in all, at ss"
     ));
 }
+
+/// Two listed layers in their order, the second's why a lone surrogate: the
+/// first stays marked, the second neither known nor pinned
+/// (report_test.py's `test_a_refused_mark_leaves_those_before_it`).
+#[test]
+fn a_refused_mark_leaves_those_before_it() {
+    let mut found = Report {
+        cell: "inv".into(),
+        pdk: GF180.into(),
+        states: vec!["on".into()],
+        declared: vec!["on".into()],
+        nets: vec![NetCurrent {
+            net: "vdd".into(),
+            amperes: 1e-3,
+            layers: vec![
+                layer("m1", "", wire(2.0, 1.0), vec![wire(2.0, 1.0)]),
+                layer("m2", "", wire(2.0, 1.0), vec![wire(2.0, 1.0)]),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let listed = [
+        (
+            (b"vdd".to_vec(), b"m2".to_vec()),
+            Known {
+                at_most: 2.5,
+                why: b"\xed\xa0\x80".to_vec(),
+            },
+        ),
+        (
+            (b"vdd".to_vec(), b"m1".to_vec()),
+            Known {
+                at_most: 2.5,
+                why: b"first".to_vec(),
+            },
+        ),
+    ];
+    assert_eq!(
+        known_problems(&mut found, &listed, &mut Vec::new()),
+        Err(Refusal::Unencodable)
+    );
+    let m1 = &found.nets[0].layers[0];
+    let m2 = &found.nets[0].layers[1];
+    assert!(m1.at_most.is_finite() && m2.at_most.is_finite());
+    assert_eq!((m1.known.as_str(), m1.at_most), ("first", 2.5));
+    assert_eq!((m2.known.as_str(), m2.at_most), ("", 0.0));
+}
+
+/// The target's own figure 0 at zero current (boundary `0.0 > 0.0` false, so
+/// the worst's limit is set to 0 before the ratio's division by zero), at 0.5
+/// mA (copied first, leaving limit unchanged), and a tighter figure 0.25 mA
+/// putting the worst over (report_test.py's
+/// `test_a_figure_of_zero_raises_after_the_worsts_limit`).
+#[test]
+fn a_figure_of_zero_at_zero_current_and_a_tighter_figure() {
+    let contact_report = |value_ma: f64| Report {
+        cell: "inv".into(),
+        pdk: GF180.into(),
+        states: vec!["on".into()],
+        declared: vec!["on".into()],
+        nets: vec![NetCurrent {
+            net: "vdd".into(),
+            amperes: 1e-3,
+            layers: vec![layer(
+                "contact",
+                "licon",
+                WireCurrent {
+                    value_ma,
+                    limit_ma: 1.0,
+                    ratio: 0.5,
+                    ..Default::default()
+                },
+                Vec::new(),
+            )],
+            ..Default::default()
+        }],
+        estimated: vec![EstimatedFigure {
+            estimate: "licon".into(),
+            figure: "125 °C: contact".into(),
+            held: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let zero = taken(&[], &[("licon", 0.0)]);
+    for (value_ma, expected_limit) in [(0.0, 0.0), (0.5, 1.0)] {
+        let mut found = contact_report(value_ma);
+        assert_eq!(
+            as_taken(&mut found, &zero, &mut Vec::new()),
+            Err(Refusal::DivisionByZero)
+        );
+        let contact = &found.nets[0].layers[0];
+        assert_eq!(
+            (contact.worst.limit_ma, contact.worst.ratio),
+            (expected_limit, 0.5)
+        );
+    }
+    let mut held = contact_report(0.5);
+    assert_eq!(
+        as_taken(&mut held, &taken(&[], &[("licon", 0.25)]), &mut Vec::new()),
+        Ok(Vec::new())
+    );
+    let contact = &held.nets[0].layers[0];
+    assert!(contact.worst.limit_ma.is_finite() && contact.worst.ratio.is_finite());
+    assert_eq!((contact.worst.limit_ma, contact.worst.ratio), (0.25, 2.0));
+    assert_eq!(
+        contact.over.iter().map(|w| w.ratio).collect::<Vec<_>>(),
+        vec![2.0]
+    );
+}

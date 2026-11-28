@@ -193,3 +193,224 @@ fn a_mark_that_the_python_raises_at_is_refused() {
         ("why", "")
     );
 }
+
+/// A block on sky130A with a 5 V well without the marker and a 1.8 V one
+/// (high_voltage_wells_reading_test.py's `_report`).
+fn sky130_report() -> Report {
+    use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
+    use quantity_rust_proto::ledare::Quantity;
+    Report {
+        cell: "block".into(),
+        pdk: "sky130A".into(),
+        well_count: 2,
+        declared: vec!["the DC state typical".into()],
+        no_activity: "biased at DC".into(),
+        rule: buffa::MessageField::some(HighVoltageWellRule {
+            well: "nwell".into(),
+            above: buffa::MessageField::some(Quantity {
+                value: Some(1.8),
+                unit: Some("V".into()),
+                ..Default::default()
+            }),
+            marker: "hvi".into(),
+            supply_scale: 1.0,
+            ..Default::default()
+        }),
+        source: "SkyWater's periphery rules".into(),
+        conditions: "tt, 90 °C, vdd 1.8 V".into(),
+        states: vec!["typical".into()],
+        wells: vec![
+            WellFinding {
+                item: "vhigh".into(),
+                wells: 1,
+                volts: 5.0,
+                above_v: 1.8,
+                high: true,
+                falls_short: true,
+                x_um: 1.5,
+                y_um: 2.0,
+                state: "typical".into(),
+                condition: "tt".into(),
+                ..Default::default()
+            },
+            WellFinding {
+                item: "vdd".into(),
+                wells: 2,
+                volts: 1.8,
+                above_v: 1.8,
+                state: "typical".into(),
+                condition: "tt".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+fn words(verdict: Vec<Bytes>) -> Vec<String> {
+    verdict
+        .into_iter()
+        .map(|w| String::from_utf8(w).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_net_that_falls_short_unlisted() {
+    let (verdict, marks) = judge(&sky130_report(), b"//t:block", b"", &[]);
+    assert_eq!(
+        words(verdict),
+        [
+            "vhigh's wells are above 1.8 V without hvi over them, which known_violations doesn't \
+             list on sky130A: vhigh, 1 well (0 marked), 5 V, above 1.8 V; typical at tt; unmarked \
+             at (1.5, 2) um"
+        ]
+    );
+    assert_eq!(marks, Marks::default());
+}
+
+#[test]
+fn listed_and_stale() {
+    let mut found = sky130_report();
+    let known = [(
+        b"vhigh".to_vec(),
+        Listed {
+            why: b"a test".to_vec(),
+            at_most: None,
+        },
+    )];
+    let (verdict, marks) = judge(&found, b"//t:block", b"", &known);
+    assert_eq!(verdict, Vec::<Bytes>::new());
+    apply_marks(&mut found, &marks).unwrap();
+    assert_eq!(found.wells[0].known, "a test");
+    let listed = [
+        (
+            b"vhigh".to_vec(),
+            Listed {
+                why: b"a test".to_vec(),
+                at_most: None,
+            },
+        ),
+        (
+            b"vdd".to_vec(),
+            Listed {
+                why: b"stale".to_vec(),
+                at_most: None,
+            },
+        ),
+        (
+            b"nowhere".to_vec(),
+            Listed {
+                why: b"names nothing".to_vec(),
+                at_most: None,
+            },
+        ),
+    ];
+    let (problems, marks) = judge(&sky130_report(), b"//t:block", b"", &listed);
+    assert_eq!(
+        words(problems),
+        [
+            "known_violations lists nowhere, which no well that the check measures is on in block \
+             on sky130A",
+            "known_violations lists vdd, which no longer falls short: vdd, 2 wells (0 marked), \
+             1.8 V, within 1.8 V; typical at tt; remove it from the list",
+        ]
+    );
+    assert_eq!(
+        marks.known,
+        [(1, b"stale".to_vec()), (0, b"a test".to_vec())]
+    );
+}
+
+#[test]
+fn the_opt_out_is_refused_with_the_checks_key_and_what_it_reads() {
+    let (verdict, marks) = judge(&sky130_report(), b"//t:block", b"logic", &[]);
+    assert_eq!(
+        words(verdict),
+        [
+            "//t:block's unchecked names electromigration ('logic'), which the high_voltage_wells \
+             check follows, but its spec declares the DC state typical, at which the \
+             high_voltage_wells check reads its wells' nets: remove it from its exceptions file, \
+             or, where the file's other targets keep it, narrow its entry's `target` to them"
+        ]
+    );
+    assert_eq!(marks, Marks::default());
+}
+
+#[test]
+fn a_rules_voltage_of_another_dimension_is_refused() {
+    let mut found = sky130_report();
+    let above = found
+        .rule
+        .get_or_insert_default()
+        .above
+        .get_or_insert_default();
+    above.unit = Some("A".into());
+    assert_eq!(
+        summary(&found),
+        Err("\"A\" doesn't convert to \"V\": they are of different dimensions".to_string())
+    );
+    found
+        .rule
+        .get_or_insert_default()
+        .above
+        .get_or_insert_default()
+        .value = None;
+    assert_eq!(
+        summary(&found),
+        Err("a quantity without its value".to_string())
+    );
+}
+
+#[test]
+fn summary_what_it_says() {
+    let text = summary(&sky130_report()).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "High-voltage wells of block on sky130A, held to SkyWater's periphery rules: every \
+             nwell on a net above 1.8 V covered by hvi",
+            "  At the DC states typical, at tt, 90 °C, vdd 1.8 V, each net's highest:",
+            "    vhigh, 1 well (0 marked), 5 V, above 1.8 V; typical at tt; unmarked at (1.5, 2) \
+             um",
+            "    vdd, 2 wells (0 marked), 1.8 V, within 1.8 V; typical at tt",
+            "  1 net short",
+            "    vhigh, 1 well (0 marked), 5 V, above 1.8 V; typical at tt; unmarked at (1.5, 2) \
+             um",
+        ]
+    );
+}
+
+#[test]
+fn summary_an_activitys_time_into_its_period() {
+    let mut found = sky130_report();
+    found.activities.push("toggling".into());
+    found.wells[1].state = "toggling".into();
+    found.wells[1].time_s = Some(2.5e-9);
+    let text = summary(&found).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "High-voltage wells of block on sky130A, held to SkyWater's periphery rules: every \
+             nwell on a net above 1.8 V covered by hvi",
+            "  At the DC states typical and over the periods of the activities toggling, at tt, \
+             90 °C, vdd 1.8 V, each net's highest:",
+            "    vhigh, 1 well (0 marked), 5 V, above 1.8 V; typical at tt; unmarked at (1.5, 2) \
+             um",
+            "    vdd, 2 wells (0 marked), 1.8 V, within 1.8 V; toggling at tt, 2.5 ns into its \
+             period",
+            "  1 net short",
+            "    vhigh, 1 well (0 marked), 5 V, above 1.8 V; typical at tt; unmarked at (1.5, 2) \
+             um",
+        ]
+    );
+    found.states.clear();
+    let text = summary(&found).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[1],
+        "  Over the periods of the activities toggling, at tt, 90 °C, vdd 1.8 V, each net's \
+         highest:"
+    );
+}

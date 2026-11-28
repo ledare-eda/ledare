@@ -1556,3 +1556,235 @@ fn the_diode_bias_test_marks_its_opt_out() {
         "{said}"
     );
 }
+
+/// Every check that follows another's opt-out in `CHECKS` (ledare/listing.bzl)
+/// follows `pool_reading::OPT_OUT`, and those that do are the checks that read
+/// its pool beside it (pool_reading_test.py's
+/// `FollowsTest.test_the_checks_of_the_pool_follow_the_electromigration_opt_out`).
+#[test]
+fn the_checks_of_the_pool_follow_the_electromigration_opt_out() {
+    let raw = std::env::var("POOL_OPT_OUT_FOLLOWS").expect("POOL_OPT_OUT_FOLLOWS");
+    let mut checks: Vec<&str> = Vec::new();
+    for line in raw.lines() {
+        let (check, followed) = line.split_once('|').expect("check|followed");
+        assert_eq!(followed, pool_reading::OPT_OUT, "{line}");
+        checks.push(check);
+    }
+    checks.sort_unstable();
+    let mut expected = vec![
+        diode_bias_reading::CHECK,
+        high_voltage_wells_reading::CHECK,
+        hot_carriers_reading::CHECK,
+        poly_currents_reading::CHECK,
+        poly_currents_reading::NARROW,
+        resistor_currents_reading::CHECK,
+        resistor_currents_reading::PREFERRED,
+        voltages_reading::CHECK,
+    ];
+    expected.sort_unstable();
+    assert_eq!(checks, expected);
+}
+
+/// Holds a pool check whose subject a block may lack to pool_reading_test.py's
+/// `SubjectTest._holds`: without the subject, passes regardless of declared
+/// hooks or opt-out; with it, requires the electromigration opt-out when
+/// nothing is declared, passes with it, and refuses it when a hook is declared.
+fn assert_subject_holds<F>(check: &str, reads: &str, mut verdict: F)
+where
+    F: FnMut(i32, &[&str], &str) -> Vec<Bytes>,
+{
+    let said = |v: Vec<Bytes>| -> Vec<String> {
+        v.into_iter()
+            .map(|b| String::from_utf8(b).unwrap())
+            .collect()
+    };
+    for declared in [&[][..], &["the DC state typical"][..]] {
+        assert_eq!(
+            said(verdict(0, declared, "")),
+            Vec::<String>::new(),
+            "{check} {declared:?}"
+        );
+        assert_eq!(
+            said(verdict(0, declared, "a test block")),
+            Vec::<String>::new(),
+            "{check} {declared:?}"
+        );
+    }
+    assert_eq!(
+        said(verdict(1, &[], "")),
+        [format!(
+            "//t:block has no spec, so the {check} check has nothing to read: its target says so, \
+             with why, in its exceptions file, by the electromigration check's opt-out, which the \
+             {check} check follows: unchecked {{ check: \"electromigration\" target: \"block\" \
+             why: \"<why>\" }}"
+        )]
+    );
+    assert_eq!(
+        said(verdict(1, &[], "a test block")),
+        Vec::<String>::new(),
+        "{check}"
+    );
+    assert_eq!(
+        said(verdict(1, &["the DC state typical"], "a test block")),
+        [format!(
+            "//t:block's unchecked names electromigration ('a test block'), which the {check} check \
+             follows, but its spec declares the DC state typical, at which the {check} check \
+             reads {reads}: remove it from its exceptions file, or, where the file's other \
+             targets keep it, narrow its entry's `target` to them"
+        )]
+    );
+}
+
+#[test]
+fn subject_mosfets() {
+    assert_subject_holds(
+        hot_carriers_reading::CHECK,
+        hot_carriers_reading::READS,
+        |held, declared, no_check| {
+            let mut report = HotCarriersReport {
+                cell: "block".into(),
+                pdk: "sky130A".into(),
+                mosfets: held,
+                declared: declared.iter().map(|d| (*d).to_string()).collect(),
+                ..Default::default()
+            };
+            hot_carriers_reading::judge(
+                &mut report,
+                b"//t:block",
+                no_check.as_bytes(),
+                &[],
+                &listing::Taken::default(),
+                &mut Vec::new(),
+            )
+            .unwrap()
+        },
+    );
+}
+
+#[test]
+fn subject_resistors() {
+    for check in [
+        resistor_currents_reading::CHECK,
+        resistor_currents_reading::PREFERRED,
+    ] {
+        assert_subject_holds(
+            check,
+            resistor_currents_reading::READS,
+            |held, declared, no_check| {
+                let report = ResistorCurrentsReport {
+                    cell: "block".into(),
+                    pdk: "sky130A".into(),
+                    resistor_count: held,
+                    declared: declared.iter().map(|d| (*d).to_string()).collect(),
+                    ..Default::default()
+                };
+                resistor_currents_reading::judge(
+                    &report,
+                    b"//t:block",
+                    no_check.as_bytes(),
+                    &[],
+                    check.as_bytes(),
+                )
+                .unwrap()
+                .0
+            },
+        );
+    }
+}
+
+#[test]
+fn subject_n_wells() {
+    assert_subject_holds(
+        high_voltage_wells_reading::CHECK,
+        high_voltage_wells_reading::READS,
+        |held, declared, no_check| {
+            let report = HighVoltageWellsReport {
+                cell: "block".into(),
+                pdk: "sky130A".into(),
+                well_count: held,
+                declared: declared.iter().map(|d| (*d).to_string()).collect(),
+                ..Default::default()
+            };
+            high_voltage_wells_reading::judge(&report, b"//t:block", no_check.as_bytes(), &[]).0
+        },
+    );
+}
+
+#[test]
+fn subject_poly() {
+    for check in [poly_currents_reading::CHECK, poly_currents_reading::NARROW] {
+        assert_subject_holds(
+            check,
+            poly_currents_reading::READS,
+            |held, declared, no_check| {
+                let mut report = PolyCurrentsReport {
+                    cell: "block".into(),
+                    pdk: "sky130A".into(),
+                    poly_shapes: held,
+                    declared: declared.iter().map(|d| (*d).to_string()).collect(),
+                    ..Default::default()
+                };
+                poly_currents_reading::judge(
+                    &mut report,
+                    b"//t:block",
+                    no_check.as_bytes(),
+                    &[],
+                    check.as_bytes(),
+                    &listing::Taken::default(),
+                    &mut Vec::new(),
+                )
+                .unwrap()
+            },
+        );
+    }
+}
+
+#[test]
+fn subject_devices() {
+    assert_subject_holds(
+        voltages_reading::CHECK,
+        voltages_reading::READS,
+        |held, declared, no_check| {
+            let mut report = VoltagesReport {
+                cell: "block".into(),
+                pdk: "sky130A".into(),
+                device_count: held,
+                declared: declared.iter().map(|d| (*d).to_string()).collect(),
+                ..Default::default()
+            };
+            voltages_reading::judge(
+                &mut report,
+                b"//t:block",
+                no_check.as_bytes(),
+                &[],
+                &mut Vec::new(),
+            )
+            .unwrap()
+        },
+    );
+}
+
+#[test]
+fn subject_diodes() {
+    assert_subject_holds(
+        diode_bias_reading::CHECK,
+        diode_bias_reading::READS,
+        |held, declared, no_check| {
+            let mut report = DiodeBiasReport {
+                cell: "block".into(),
+                pdk: "sky130A".into(),
+                diodes: held,
+                declared: declared.iter().map(|d| (*d).to_string()).collect(),
+                ..Default::default()
+            };
+            diode_bias_reading::judge(
+                &mut report,
+                b"//t:block",
+                no_check.as_bytes(),
+                &[],
+                &diode_bias_reading::Taken::default(),
+            )
+            .0
+        },
+    );
+}
