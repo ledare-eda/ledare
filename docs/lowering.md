@@ -737,13 +737,13 @@ stress or the block's spec; electrical exceptions remain the verifier's
 responsibility.
 
 A complete two-transistor example exercises explicit reflection, lowering and
-inspection together, its graph kept in textproto
-(`ledare/layout/routing/testdata/assisted_pair.txtpb`), its terminals named
-explicitly; it passes DRC/LVS on both PDKs. Generate its GDS and textproto
-reports with the pinned Bazel version:
+inspection together: Ledare's fixture `//ledare/tests/assisted_pair`, a
+symmetric pair drawn by the drawing program from its stick diagram, whose own
+checks hold it to DRC and LVS on both PDKs. Write its GDS, as its build drew it,
+and the textproto reports of its nets with the pinned Bazel version:
 
 ```sh
-timeout 180s bazelisk run //ledare/layout/routing:inspection_example -- \
+timeout 180s bazelisk run //ledare/tests/assisted_pair:inspection_example -- \
   --pdk=gf180mcuD --out="$PWD/scratch/inspection_example"
 timeout 180s bazelisk run //ledare/view/layout:render -- \
   --pdk=gf180mcuD --gds="$PWD/scratch/inspection_example/layout.gds" \

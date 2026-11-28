@@ -1,0 +1,96 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block")
+load(":lowered.bzl", "lowered")
+
+package(default_testonly = True)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+proto_library(
+    name = "assisted_pair_proto",
+    srcs = ["assisted_pair.proto"],
+)
+
+py_proto_library(
+    name = "assisted_pair_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":assisted_pair_proto"],
+)
+
+# A symmetric pair drawn by the drawing program from its stick diagram, the
+# inspection's specimen (ledare/layout/routing/inspection.py): what its
+# build drew of it, the lowering's drawing and the rows that it drew on,
+# which inspection_test.py and inspection_example.py read. Its own checks,
+# DRC and LVS among them, hold the drawing on both PDKs. It has no spec,
+# which none of its tests reads.
+ledare_block(
+    name = "assisted_pair",
+    exceptions = "assisted_pair_exceptions.txtpb",
+    layout = "assisted_pair.stk",
+    parameters_files = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS},
+    parameters_type = "ledare.tests.assisted_pair.AssistedPairParameters",
+    schematic = "assisted_pair.schi.star",
+    deps = [":assisted_pair_py_pb2"],
+)
+
+# What each process's layout action drew of the pair's routing: the
+# lowering's Drawn and the rows that it drew on (lowered.bzl).
+[
+    lowered(
+        name = "assisted_pair_%s_lowered" % pdk,
+        layout = ":assisted_pair_%s_layout" % pdk,
+    )
+    for pdk in _PDKS
+]
+
+# The inspection of what the drawing program drew of the pair, on each
+# process (inspection_test.py). Small: it reads three files and inspects
+# two nets on each process.
+py_test(
+    name = "inspection_test",
+    size = "small",
+    srcs = ["inspection_test.py"],
+    args = ["$(rlocationpaths :assisted_pair_%s_lowered)" % pdk for pdk in _PDKS],
+    data = [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing:inspection",
+        "//ledare/layout/routing:inspection_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The inspection's example, run by hand (docs/lowering.md, "Geometric
+# inspection"): `bazel run //ledare/tests/assisted_pair:inspection_example --
+# --pdk=gf180mcuD --out=$PWD/scratch/inspection_example` writes the pair's
+# layout as its build drew it, and the inspection's reports of ina and outa.
+py_binary(
+    name = "inspection_example",
+    srcs = ["inspection_example.py"],
+    args = [
+        "$(rlocationpath :assisted_pair_%s.gds)" % pdk
+        for pdk in _PDKS
+    ] + ["$(rlocationpaths :assisted_pair_%s_lowered)" % pdk for pdk in _PDKS] + ["--"],
+    data = [":assisted_pair_%s.gds" % pdk for pdk in _PDKS] + [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout/routing:inspection",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
