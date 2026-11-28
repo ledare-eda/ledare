@@ -50,6 +50,15 @@ _COLLECTORS_ENV = {
     ]
 }
 
+# The pins that routing/pins.py's `pinning` made of the reports of the
+# lowerings that StatedBackTest's cases state back (`stated`), recorded and
+# held by //ledare/layout/routing:pins_cases_test.
+_PINS_CASES = ["//ledare/layout/routing:pins_cases_binpb"]
+
+_PINS_CASES_ENV = {
+    "PINS_CASES": "$(rlocationpath //ledare/layout/routing:pins_cases_binpb)",
+}
+
 rust_library(
     name = "rows_cases",
     testonly = True,
@@ -61,6 +70,7 @@ rust_library(
         "end_rooms.rs",
         "matched_vias.rs",
         "own_orders.rs",
+        "paths.rs",
         "rail_continues.rs",
         "requests.rs",
         "room_of.rs",
@@ -69,6 +79,7 @@ rust_library(
         "segments.rs",
         "single_cut_vias.rs",
         "site_bounds.rs",
+        "stated.rs",
         "supply_wires.rs",
         "widths.rs",
         "within.rs",
@@ -89,6 +100,7 @@ rust_library(
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:pins_cases_rust_proto",
         "//ledare/layout/routing/lowering:lowering_cases",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/rows:placed_rust",
@@ -117,6 +129,7 @@ rust_test(
         "end_rooms_tests.rs",
         "matched_vias_tests.rs",
         "own_orders_tests.rs",
+        "paths_tests.rs",
         "pins_alone_tests.rs",
         "rail_continues_tests.rs",
         "requests_tests.rs",
@@ -125,6 +138,7 @@ rust_test(
         "segments_tests.rs",
         "single_cut_vias_tests.rs",
         "site_bounds_tests.rs",
+        "stated_tests.rs",
         "supply_wires_tests.rs",
         "widths_tests.rs",
         "within_tests.rs",
@@ -133,8 +147,8 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "rows_cases_test.rs",
-    data = _DATA + _PROGRAM_DATA + _COLLECTORS,
-    env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV,
+    data = _DATA + _PROGRAM_DATA + _COLLECTORS + _PINS_CASES,
+    env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV | _PINS_CASES_ENV,
     deps = [
         ":rows_cases",
         "//ledare:parameters_rust_proto",
@@ -151,6 +165,7 @@ rust_test(
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:pins_cases_rust_proto",
         "//ledare/layout/routing/lowering:lowering_cases",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
@@ -195,8 +210,8 @@ rust_binary(
     name = "rows_cases_parity",
     testonly = True,
     srcs = ["parity.rs"],
-    data = _DATA + _PROGRAM_DATA,
-    env = _ENV | _PROGRAM_ENV,
+    data = _DATA + _PROGRAM_DATA + _PINS_CASES,
+    env = _ENV | _PROGRAM_ENV | _PINS_CASES_ENV,
     tags = ["manual"],
     deps = [
         ":rows_cases",
@@ -224,9 +239,7 @@ _STICK_RUN_DATA = [
     "//ledare/layout/stick/frontend:pdk_descriptors",
 ]
 
-_STICK_DATA = _STICK_RUN_DATA + [
-    "//ledare/layout/routing:pins_cases_binpb",
-]
+_STICK_DATA = _STICK_RUN_DATA + _PINS_CASES
 
 _STICK_RUN_ENV = {
     "CASES_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/cases:cases_descriptors)",
@@ -236,9 +249,7 @@ _STICK_RUN_ENV = {
     "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
 }
 
-_STICK_ENV = _STICK_RUN_ENV | {
-    "PINS_CASES": "$(rlocationpath //ledare/layout/routing:pins_cases_binpb)",
-}
+_STICK_ENV = _STICK_RUN_ENV | _PINS_CASES_ENV
 
 # The Stick lowering cases moved from `ledare/layout/stick/cases/`
 # (`passives_test.py`, `frames_test.py`, `room_test.py`, `shapes_before_test.py`,
@@ -354,8 +365,9 @@ rust_binary(
     ],
 )
 
-# Dumps the five `StatedBackTest` baseline lowerings' reported `Choices` as
-# binary `PinsCases`, consumed by `:update_pins_cases`.
+# Dumps the reported `Choices` of the lowerings that the `StatedBackTest` cases
+# state back, Stick's five and requests_test.py's seven, as binary
+# `PinsCases`, consumed by `:update_pins_cases`.
 rust_binary(
     name = "pins_cases_choices",
     testonly = True,
@@ -364,6 +376,7 @@ rust_binary(
     env = _ENV | _PROGRAM_ENV | _STICK_RUN_ENV,
     tags = ["manual"],
     deps = [
+        ":rows_cases",
         ":stick_cases",
         "//ledare/layout/routing:pins_cases_rust_proto",
         "@crates//:buffa",
@@ -371,7 +384,7 @@ rust_binary(
 )
 
 # Regenerates `ledare/layout/routing/testdata/pins_cases.txtpb` end to end from
-# the five Rust `StatedBackTest` decisions and Python `routing/pins.py::pinning`.
+# the Rust `StatedBackTest` cases' reports and Python `routing/pins.py::pinning`.
 py_binary(
     name = "update_pins_cases",
     testonly = True,
@@ -760,8 +773,8 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "renaming_tests.rs",
-    data = _DATA + _PROGRAM_DATA + _COLLECTORS,
-    env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV,
+    data = _DATA + _PROGRAM_DATA + _COLLECTORS + _PINS_CASES,
+    env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV | _PINS_CASES_ENV,
     deps = [
         ":renaming_cases",
         ":rows_cases",

@@ -127,7 +127,7 @@ pub fn with_stated_vias() -> Lowering {
 
 /// M1 and M2, each a diode of two fingers, x's and y's, the block
 /// `requests` (the test's `_block`).
-fn requests_block() -> Package {
+pub fn requests_block() -> Package {
     let diode = |name, net| Nmos {
         name,
         width_nm: 2000,
@@ -351,13 +351,19 @@ pub fn single_cuts_at(net: &str, at: &str, why: &str) -> statements_rust_proto::
     }
 }
 
+/// Why v keeps one cut in the tests of the stated vias.
+pub const STATED_VIAS: &str = "a test of the stated vias";
+
 /// The rows, v stated to keep one cut (a test of the stated vias).
 pub fn stated_vias() -> Placed {
-    let mut placed = rows(None);
-    state(
-        &mut placed,
-        vec![single_cuts_at("x", "v", "a test of the stated vias")],
-    );
+    stated_vias_at(None, STATED_VIAS)
+}
+
+/// The rows, M1's gap to M2 at `gap` as `rows` places it, v stated to keep
+/// one cut, for `why`.
+pub fn stated_vias_at(gap: Option<i64>, why: &str) -> Placed {
+    let mut placed = rows(gap);
+    state(&mut placed, vec![single_cuts_at("x", "v", why)]);
     placed
 }
 
@@ -543,20 +549,7 @@ pub fn both_ways(make: fn() -> Lowering) -> BothWays {
 /// `_equal`), on the matched rows.
 pub fn equal() -> Lowering {
     let placed = matched();
-    let pair = placed
-        .row("pair")
-        .envelope
-        .into_option()
-        .expect("the pair's envelope");
-    let (below, above) = ((pair.y0, pair.y0 + 280), (pair.y1 - 300, pair.y1));
-    let pins = vec![
-        ("pa", shape("m3", "x", -2500, below.0, -2220, below.1)),
-        ("qa", shape("m3", "x", -2500, above.0, -2220, above.1)),
-        ("pb", shape("m3", "x", 0, below.0, 3000, below.1)),
-        ("qb", shape("m3", "x", 0, above.0, 3000, above.1)),
-        ("w0", shape("m2", "x", -12000, -8000, -8000, 16000)),
-        ("w1", shape("m2", "x", 8000, -8000, 12000, 16000)),
-    ];
+    let pins = equal_pins(&placed);
     let graph = graph::Graph {
         nodes: pins
             .iter()
@@ -578,6 +571,25 @@ pub fn equal() -> Lowering {
         ..Default::default()
     };
     Lowering::of(placed, graph, pins)
+}
+
+/// The pins of `equal` on the matched rows `placed`: a's and b's ends
+/// within the pair's row, and w's beyond the rows.
+pub fn equal_pins(placed: &Placed) -> Vec<(&'static str, Shape)> {
+    let pair = placed
+        .row("pair")
+        .envelope
+        .into_option()
+        .expect("the pair's envelope");
+    let (below, above) = ((pair.y0, pair.y0 + 280), (pair.y1 - 300, pair.y1));
+    vec![
+        ("pa", shape("m3", "x", -2500, below.0, -2220, below.1)),
+        ("qa", shape("m3", "x", -2500, above.0, -2220, above.1)),
+        ("pb", shape("m3", "x", 0, below.0, 3000, below.1)),
+        ("qb", shape("m3", "x", 0, above.0, 3000, above.1)),
+        ("w0", shape("m2", "x", -12000, -8000, -8000, 16000)),
+        ("w1", shape("m2", "x", 8000, -8000, 12000, 16000)),
+    ]
 }
 
 /// `given`'s drawing request as its message, its first request, the
@@ -613,7 +625,7 @@ fn two(m: &lowering::Drawing) -> usize {
 }
 
 /// The first request's rows and the drawing's, each edited by `edit`.
-fn both(m: &mut lowering::Drawing, edit: fn(&mut placed_rust_proto::ledare::rows::Rows)) {
+pub fn both(m: &mut lowering::Drawing, edit: fn(&mut placed_rust_proto::ledare::rows::Rows)) {
     let first = m
         .first
         .as_option_mut()

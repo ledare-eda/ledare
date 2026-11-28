@@ -29,6 +29,7 @@ pub mod declared;
 pub mod end_rooms;
 pub mod matched_vias;
 pub mod own_orders;
+pub mod paths;
 pub mod rail_continues;
 pub mod requests;
 pub mod room_of;
@@ -36,6 +37,7 @@ pub mod segment_cases;
 pub mod segments;
 pub mod single_cut_vias;
 pub mod site_bounds;
+pub mod stated;
 pub mod supply_wires;
 pub mod widths;
 pub mod within;
@@ -84,6 +86,8 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(end_rooms::cases());
     all.extend(room_of::cases());
     all.extend(requests::cases());
+    all.extend(paths::cases());
+    all.extend(stated::cases());
     all
 }
 

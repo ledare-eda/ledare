@@ -1074,10 +1074,10 @@ gap, keyed by the graph's and the rows' names (`DrawnGraph.choices`,
 `Routed.choices`, lowering.proto's `Choices`), and the layout keeps each
 lowering's report, in the order lowered (`Layout.lowered_choices`), so that a
 client pins one by the statement of its kind. Stated back so, the report draws
-the same shapes (requests_test's `StatedBackTest`, and the derived-gaps tests of
-the picture fixtures and of the blocks' layouts), each choice then reported as
-stated, or, a side, not reported, as a stated side leaves its pads no side to
-choose:
+the same shapes (the drawing's lowering cases' `stated_tests.rs` and
+`stick_requests_tests.rs`, and the derived-gaps tests of the picture fixtures
+and of the blocks' layouts), each choice then reported as stated, or, a side,
+not reported, as a stated side leaves its pads no side to choose:
 
 | Reported | Its key and its value | The statement that pins it | Exact |
 | -- | -- | -- | -- |

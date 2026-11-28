@@ -1,6 +1,8 @@
 """Regenerates `ledare/layout/routing/testdata/pins_cases.txtpb` end to end:
-runs `:pins_cases_choices` to collect the five `StatedBackTest` decisions'
-reported `Choices` from the Rust cases, runs `routing/pins.py::pinning` on
+runs `:pins_cases_choices` to collect the reported `Choices` of the
+lowerings that the `StatedBackTest` cases state back, the five Stick
+baselines' and routing/lowering's requests_test.py's seven, from the Rust
+cases, runs `routing/pins.py::pinning` on
 each, formats the textproto with the repo's pinned clang-format, and writes
 the file in place (or to `--output`).
 
@@ -28,7 +30,8 @@ _HEADER = """# proto-file: ledare/layout/routing/pins_cases.proto
 # proto-message: ledare.routing.PinsCases
 #
 # Choices reported by the base lowering and the pins that routing/pins.py's
-# `pinning` makes of them for the four StatedBackTest cases (five fixtures).
+# `pinning` makes of them for the StatedBackTest cases: Stick's four (five
+# fixtures) and routing/lowering's requests_test.py's six (seven).
 # Regenerate end to end with:
 #   bazel run //ledare/layout/draw/lowering_cases:update_pins_cases
 

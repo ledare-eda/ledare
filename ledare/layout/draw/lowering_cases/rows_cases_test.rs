@@ -10,6 +10,8 @@ mod end_rooms;
 mod matched_vias;
 #[path = "own_orders_tests.rs"]
 mod own_orders;
+#[path = "paths_tests.rs"]
+mod paths;
 #[path = "pins_alone_tests.rs"]
 mod pins_alone;
 #[path = "rail_continues_tests.rs"]
@@ -24,6 +26,8 @@ mod segments;
 mod single_cut_vias;
 #[path = "site_bounds_tests.rs"]
 mod site_bounds;
+#[path = "stated_tests.rs"]
+mod stated;
 #[path = "supply_wires_tests.rs"]
 mod supply_wires;
 #[path = "widths_tests.rs"]

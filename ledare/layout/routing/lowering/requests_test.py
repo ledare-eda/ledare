@@ -1,24 +1,22 @@
 """Tests the lowering's requests (`lowered.first`, `lowered.drawing`;
 decisions/routing.md, "The lowering is a pure function from data to
-data, ..."): what a lowering reports of its open choices
-(`DrawnGraph.choices`), stated back by the statements that lowering.md
-gives for each kind (pins.py's `pinning`), the gaps pinned, draws the same
-shapes, on fixtures of rows and of frames, rooms of one cut layer and of
-two: pinned equals derived of the report itself; the program's paths
-through its public messages alone; the rows that a request holds, the
-lowering's own (`lowered.rows_of`), field by field, as values that hold
-nothing of the placement's, their objects records with the role and the net
-that the graph's order read from their names before (`Object`); the records
-of the blocks that rows of cells place, which reach the request's message
-as the placement gave them (rows/matched_fixture.py); and lowered.py's
-encoding of its requests. The first request's decision built again and
-drawn, a drawing request's message edited as its records could hold it
-otherwise, and a decision's member that names no via, are the drawing's
-lowering cases' (draw/lowering_cases/requests_tests.rs;
-proposals/layout_in_rust.md, step 17). The same on Ledare's cases on
-Stick are the drawing's lowering cases' too (stick_requests_tests.rs),
-which the cases' requests_test shares this test's checks with
-(request_checks.py)."""
+data, ..."): the rows that a request holds, the lowering's own
+(`lowered.rows_of`), field by field, as values that hold nothing of the
+placement's, their objects records with the role and the net that the
+graph's order read from their names before (`Object`); the records of the
+blocks that rows of cells place, which reach the request's message as the
+placement gave them (rows/matched_fixture.py); and lowered.py's encoding of
+its requests, and messages.py's reading of a drawing request's message
+whose alignment and frames' rows name no row. The first request's decision
+built again and drawn, a drawing request's message edited as its records
+could hold it otherwise, a decision's member that names no via, a lowering's report of its open
+choices stated back (pins.py's `pinning`, recorded in
+routing/testdata/pins_cases.txtpb), and the program's paths through its
+public messages alone, are the drawing's lowering cases'
+(draw/lowering_cases/requests_tests.rs, stated_tests.rs, paths_tests.rs;
+proposals/layout_in_rust.md, step 17). The same on Ledare's cases on Stick
+are the drawing's lowering cases' too (stick_requests_tests.rs), which the
+cases' requests_test shares this test's checks with (request_checks.py)."""
 
 from __future__ import annotations
 
@@ -40,8 +38,6 @@ from ledare.layout.layout import (
     LayoutError,
     NativeRows,
     Snapshot,
-    auto,
-    single_cuts,
 )
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
@@ -51,24 +47,17 @@ from ledare.layout.routing.lowering import (
     messages,
     request_checks,
 )
-from ledare.layout.routing.lowering.metric import ConstraintError, Room
-from ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
-from ledare.layout.routing.lowering.request_checks import (
-    Lowering,
-    on,
-    stated_back,
-)
+from ledare.layout.routing.lowering.request import Drawing, Request
+from ledare.layout.routing.lowering.request_checks import Lowering, on
 from ledare.layout.routing.lowering.results import (
     Decision,
     Drawn,
 )
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows import matched_fixture
-from ledare.layout.statements import TwoCuts
 from ledare.layout.stick.cases import case_drawing
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
-from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 # x's m2 track w, 4 um wide, between two pins beyond the rows, which an
@@ -85,6 +74,7 @@ ROWS_PINS = {
     "w1": Shape("m2", Rect(8000, -8000, 12000, 12000), "x"),
 }
 
+
 # x's m2 column w, 4 um wide, between two pins below and above the frames,
 # which an order holds between the left frame's row and the right's: the
 # frames' gap, auto, widens for it.
@@ -98,36 +88,6 @@ FRAMES_PINS = {
     "w0": Shape("m2", Rect(-8000, -12000, 20000, -8000), "x"),
     "w1": Shape("m2", Rect(-8000, 16000, 20000, 20000), "x"),
 }
-
-
-# ROWS with x's m2 track from vias at its ends, its pins m1: v, which a
-# statement keeps one cut, and u, whose cuts the solve chooses.
-VIAS = core.Graph(
-    (
-        core.Pin("w0", "w0"),
-        core.Pin("w1", "w1"),
-        core.Via("v", "m1", "m2", at="w0"),
-        core.Via("u", "m1", "m2", at="w1"),
-    ),
-    (core.Segment("w", "m2", "v", "u", "right"),),
-    orders=ROWS.orders,
-    widths=ROWS.widths,
-)
-VIAS_PINS = {name: Shape("m1", pin.rect, "x") for name, pin in ROWS_PINS.items()}
-
-# VIAS with its track on m3, its vias' stacks of two cuts each, via1 and
-# via2, whose choices' options take both.
-STACKED = core.Graph(
-    (
-        core.Pin("w0", "w0"),
-        core.Pin("w1", "w1"),
-        core.Via("v", "m1", "m3", at="w0"),
-        core.Via("u", "m1", "m3", at="w1"),
-    ),
-    (core.Segment("w", "m3", "v", "u", "right"),),
-    orders=ROWS.orders,
-    widths=(core.Width("wide", ("x",), 4000, ("m3",)),),
-)
 
 
 def _block(pdk: pdks.Pdk) -> Block:
@@ -200,276 +160,27 @@ def _capacitors() -> NativeRows:
     )
 
 
-def _matched() -> tuple[Layout, NativeRows]:
-    """M1 and M2, a matched pair from the moderate preset up, diodes of two
-    fingers each, in one row, above vss's tap, above M3, a diode of one
-    finger, on gf180mcuD, the pair's gap to the tap auto."""
-    pdk = pdks.load("gf180mcuD")
-    core_class = pdk.device_class("core")
-    pair = core_class.nmos(w=units.um(2), l=units.um(1), fingers=2)
-    netlist = Netlist()
-    netlist.add("M1", pair, d="a", g="a", s="vss", b="vss")
-    netlist.add("M2", pair, d="b", g="b", s="vss", b="vss")
-    one = core_class.nmos(w=units.um(2), l=units.um(1))
-    netlist.add("M3", one, d="x", g="x", s="vss", b="vss")
-    netlist.add_intents(*moderate_match(("M1", "M2")))
-    ports = [inout("a"), inout("b"), inout("x"), ground("vss")]
-    layout = Layout(netlist.build("matched", ports), pdk)
-    native = layout.place_declarations(
-        case_drawing.declarations(
-            case_drawing.transistors("pair", "M1", "M2", sd="down"),
-            case_drawing.taps("vss", "vss"),
-            case_drawing.transistors("lower", "M3", sd="up"),
-            gaps=[case_drawing.least(), 1000],
-        )
-    )
-    return layout, native
+class DrawingMessageTest(unittest.TestCase):
+    """A drawing request's message read by messages.py and written again is
+    itself, where its records hold entries of no row: the frames'
+    alignment's entries after the frames, and a frame's row list's inner
+    entry. That the program reads each and draws the same column is the
+    drawing's lowering cases' (draw/lowering_cases/paths_tests.rs); this is
+    the Python's own reading, which goes with lowered.py
+    (proposals/layout_in_rust.md, step 17)."""
 
-
-def _equal(native: NativeRows) -> tuple[core.Graph, dict[str, Shape]]:
-    """Two m3 columns of x across the pair's gates under the same metal by
-    equal coverage, their ends windows within the pair's row, a's x fixed
-    over M1's first gate and b's free across M2's, so that both cross the
-    band (same_metal_test's EqualTest); and x's m2 track, 4 um wide, which
-    an order holds between the pair's row and the tap's, which widens."""
-    pair = next(r for r in native.rows if r.declaration.name == "pair").envelope
-    below, above = (pair.y0, pair.y0 + 280), (pair.y1 - 300, pair.y1)
-    pins = {
-        "pa": Shape("m3", Rect(-2500, below[0], -2220, below[1]), "x"),
-        "qa": Shape("m3", Rect(-2500, above[0], -2220, above[1]), "x"),
-        "pb": Shape("m3", Rect(0, below[0], 3000, below[1]), "x"),
-        "qb": Shape("m3", Rect(0, above[0], 3000, above[1]), "x"),
-        "w0": Shape("m2", Rect(-12000, -8000, -8000, 16000), "x"),
-        "w1": Shape("m2", Rect(8000, -8000, 12000, 16000), "x"),
-    }
-    graph = core.Graph(
-        tuple(core.Pin(name, name) for name in pins),
-        (
-            core.Segment("a", "m3", "pa", "qa", "up"),
-            core.Segment("b", "m3", "pb", "qb", "up"),
-            core.Segment("w", "m2", "w0", "w1", "right"),
-        ),
-        orders=(SpatialOrder("top_to_bottom", ("row.pair", "w", "row.vss")),),
-        widths=(core.Width("wide", ("x",), 4000, ("m2",)),),
-        same_metals=(core.SameMetal("off", ("M1", "M2"), "equal"),),
-    )
-    return graph, pins
-
-
-def _drawing_message(given: Lowering) -> lowering_pb2.Drawing:
-    """``given``'s drawing request as its message: its first request, the
-    decision that this returns, and the rows placed at its gaps."""
-    request = lowered.request_of(given.snapshot, given.graph, given.pins, given.objects)
-    decision = lowered.first(request)
-    assert isinstance(decision, Decision)
-    placed = given.snapshot.widened(decision.gaps, decision.apart)
-    assert placed.native_rows is not None
-    return messages.message_of(
-        Drawing(
-            request,
-            decision,
-            lowered.rows_of(placed.native_rows),
-            tuple(placed.shapes),
-            placed.extent,
-        )
-    )
-
-
-def _edited(
-    written: lowering_pb2.Drawing, edit: Callable[[Any], object]
-) -> lowering_pb2.Drawing:
-    """A copy of ``written``, edited."""
-    message = lowering_pb2.Drawing()
-    message.CopyFrom(written)
-    edit(message)
-    return message
-
-
-class StatedBackTest(request_checks.StatedBackChecks):
-    """What a first request's lowering reports of its open choices
-    (`DrawnGraph.choices`), stated back into it (`_stated_back`), draws the
-    same shapes at the same points, and reports each choice as stated: the
-    property that lets a client pin what the solve chose, as the
-    derived-gaps tests hold of the layouts' records (decisions/
-    routing.md, "The lowering's input, the IR and the statements,
-    ..."). A report that named a gap of the rows as the first request
-    placed them, a room's other way, or an order's other relation would pin
-    other shapes."""
-
-    def test_the_rows_gap_and_each_ways_rooms_stated_back_draw_the_same(
+    def test_alignment_tail_and_inner_frame_entries_survive_the_messages(
         self,
     ) -> None:
-        # VIAS on the rows: the gap between upper and lower, auto, which the
-        # solve widens for x's wide track, reported where the drawing
-        # request stood the rows, not where the first request placed them;
-        # and u's and v's rooms of one cut layer, each a choice of the
-        # solve's, reported by the default mode (auto). STACKED's rooms take
-        # both of their stacks' cut layers.
-        for name, graph in (("vias", VIAS), ("stacked", STACKED)):
-            with self.subTest(name):
-                layout, native = _rows()
-                upper, lower = native.rows[:2]
-                placed = upper.envelope.y0 - lower.envelope.y1
-                derived, _ = self.assert_stated_back(
-                    on(layout, native, graph, VIAS_PINS)
-                )
-                (widened, pinned) = derived.choices.gaps
-                self.assertEqual((widened.stated, pinned.stated), (auto, 0))
-                self.assertGreater(widened.nm, placed)
-                self.assertEqual(
-                    {r.choice: r.mode for r in derived.choices.rooms},
-                    {"u": "auto", "v": "auto"},
-                )
-                cuts = {"via1"} if graph is VIAS else {"via1", "via2"}
-                self.assertEqual(
-                    {v.via: v.cuts for r in derived.choices.rooms for v in r.vias},
-                    {"u": cuts, "v": cuts},
-                )
-
-    def test_a_stated_room_is_reported_stated_and_left_as_it_is(self) -> None:
-        # VIAS with v's one cut stated: v's room stated, u's the solve's,
-        # each reported so, and u's alone stated back.
-        layout, native = _rows()
-        layout.state(single_cuts("x", at="v", why="a test of the stated vias"))
-        derived, _ = self.assert_stated_back(on(layout, native, VIAS, VIAS_PINS))
-        self.assertEqual(
-            {r.choice: (r.way, r.mode) for r in derived.choices.rooms},
-            {"u": ("y", "auto"), "v": ("one", "stated")},
-        )
-
-    def test_a_via_that_two_choices_name_is_reported_in_the_room_that_drew_it(
-        self,
-    ) -> None:
-        # VIAS's drawing request, its decision's choice v kept and v added
-        # to the later choice u, v's option x and u's y: the footprints read
-        # a via of two choices by the later, so both draw y, each via's way
-        # its room's; and the report gives the one room that drew them, u's,
-        # which stated back draws the same shapes. The choices' own
-        # memberships would report v's room at x too, which no via drew,
-        # whose statement contradicts u's.
-        layout, native = _rows()
-        given = on(layout, native, VIAS, VIAS_PINS)
-        written = _drawing_message(given)
-        decision = written.decision
-        (u,) = (c for c in decision.choices if c.name == "u")
-        u.members.add(via="v", cuts=["via1"])
-        # Each by its place among its every way: x, y and one cut.
-        options = {"v": 0, "u": 1}
-        for chosen in decision.chosen:
-            chosen.option = options[chosen.choice]
-        drawing = messages.drawing_of_message(written)
-        drawn = lowered.drawing(drawing)
-        assert isinstance(drawn, Drawn)
-        self.assertEqual(drawn.choices.ways(), {"u": "y", "v": "y"})
-        self.assertEqual(
-            [
-                (r.choice, tuple(v.via for v in r.vias), r.way)
-                for r in drawn.choices.rooms
-            ],
-            [("u", ("u", "v"), "y")],
-        )
-        again = stated_back(given, drawn.choices)
-        stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
-        self.assertEqual(stated.points, drawn.points)
-        self.assertEqual(stated.shapes, drawn.shapes)
-
-    def test_a_room_that_a_drawing_request_narrows_to_one_way_is_pinned(
-        self,
-    ) -> None:
-        # VIAS's drawing request, its first request stating nothing, its
-        # decision's choice u offered two cuts along x alone, taken so,
-        # where the open solve takes y: the drawing reports u's room at x,
-        # of one way by its mode, which no statement gives (`stated`
-        # False). Stated back, `pinning` states it, and the lowering draws
-        # the same points and shapes, u's stated now. A pinning that took a
-        # room of one way for the layout's own would leave u to the solve,
-        # which takes y, its cuts other rectangles. The decision is the
-        # first request's with u stated so, whose point, which the drawing
-        # draws, is its decide pass's with u at x; its first request is
-        # then the layout's, which states nothing.
-        layout, native = _rows()
-        given = on(layout, native, VIAS, VIAS_PINS)
-        derived = lowered.lower(given.snapshot, given.graph, given.pins, given.objects)
-        self.assertEqual(derived.choices.ways()["u"], "y")
-        (taken,) = (r for r in derived.choices.rooms if r.choice == "u")
-        at_x = TwoCuts(at=tuple(v.via for v in taken.vias), along="x")
-        written = _drawing_message(
-            dataclasses.replace(given, snapshot=given.snapshot.state(at_x))
-        )
-        written.first.CopyFrom(
-            messages.message_of(
-                lowered.request_of(
-                    given.snapshot, given.graph, given.pins, given.objects
-                )
-            )
-        )
-        decision = written.decision
-        (u,) = (c for c in decision.choices if c.name == "u")
-        self.assertEqual(
-            [[w.way for w in o.ways] for o in u.options],
-            [[lowering_pb2.CutChoice.X] * len(u.options[0].ways)],
-        )
-        # By its place among its every way: x, y and one cut.
-        (chosen,) = (c for c in decision.chosen if c.choice == "u")
-        self.assertEqual(chosen.option, 0)
-        drawn = lowered.drawing(messages.drawing_of_message(written))
-        assert isinstance(drawn, Drawn)
-        (room,) = (r for r in drawn.choices.rooms if r.choice == "u")
-        self.assertEqual((room.way, room.mode, room.stated), ("x", "stated", False))
-        again = stated_back(given, drawn.choices)
-        stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
-        self.assertEqual(stated.points, drawn.points)
-        self.assertEqual(stated.shapes, drawn.shapes)
-        (room,) = (r for r in stated.choices.rooms if r.choice == "u")
-        self.assertEqual((room.way, room.stated), ("x", True))
-
-    def test_the_frames_gaps_stated_back_draw_the_same(self) -> None:
-        # FRAMES: the gap between the two frames, auto, which the solve
-        # widens for x's wide column, and each frame's gap between its row
-        # and its tap, reported by their frames.
         layout, native = _frames()
-        left, right = native.frames
-        derived, _ = self.assert_stated_back(on(layout, native, FRAMES, FRAMES_PINS))
-        (between,) = derived.choices.frame_gaps
-        self.assertEqual((between.left, between.right), ("one", "two"))
-        self.assertGreater(between.nm, right.envelope.x0 - left.envelope.x1)
-        self.assertEqual(
-            [(g.upper, g.lower, g.frame) for g in derived.choices.gaps],
-            [("left", "lt", "one"), ("right", "rt", "two")],
-        )
-
-    def test_the_matched_rows_gaps_stated_back_draw_the_same(self) -> None:
-        # The matched pair's columns under equal coverage, whose pins stand
-        # within the pair's row and move with it: the gap that the solve
-        # widens and the one that the layout pins, 1000 nm.
-        layout, native = _matched()
-        graph, pins = _equal(native)
-        derived, _ = self.assert_stated_back(
-            on(layout, native, graph, pins), lambda placed: _equal(placed)[1]
-        )
-        self.assertEqual([g.stated for g in derived.choices.gaps], [auto, 1000])
-
-
-class PathsTest(request_checks.ProgramChecks):
-    """The program's paths, on readable constructions, through its public
-    messages alone: the :lower target, run as a process of its own."""
-
-    def test_alignment_tail_and_inner_frame_entries_preserve_the_drawn_column(
-        self,
-    ) -> None:
-        # The column is 4000 nm wide, with a layerless bound on each side.
-        # Its two clearances are exactly the drawn m2 space; frame
-        # alignment entries after the frames, and non-end entries in a
-        # frame's row list, do not change those physical bounds.
-        layout, native = _frames()
-        given = on(layout, native, FRAMES, FRAMES_PINS)
         objects = {
             n: dataclasses.replace(o, layers=()) for n, o in objects_of(native).items()
         }
-        request = lowered.request_of(given.snapshot, given.graph, given.pins, objects)
-        decision = self.program("first", request)
+        snapshot = layout.snapshot()
+        request = lowered.request_of(snapshot, FRAMES, FRAMES_PINS, objects)
+        decision = lowered.first(request)
         assert isinstance(decision, Decision)
-        placed = given.snapshot.widened(decision.gaps, decision.apart)
+        placed = snapshot.widened(decision.gaps, decision.apart)
         assert placed.native_rows is not None
         written = messages.message_of(
             Drawing(
@@ -480,223 +191,17 @@ class PathsTest(request_checks.ProgramChecks):
                 placed.extent,
             )
         )
-        space = layout.tech.drawn_space("m2")
         for edit in ("alignment tail", "inner entry"):
-            message = copy.deepcopy(written)
-            for rows in (message.first.placed.native_rows, message.native_rows):
-                if edit == "alignment tail":
-                    rows.ClearField("align")
-                    rows.align.rows.rows.extend(("lt", "rt", "gone"))
-                else:
-                    rows.frames[0].rows.insert(1, "gone")
-            decoded = messages.drawing_of_message(message)
-            self.assertEqual(messages.message_of(decoded), message)
-            self.assertIsInstance(
-                self.program("first", decoded.first), (Decision, Drawn)
-            )
-            found = self.program("drawing", decoded)
-            assert isinstance(found, Drawn)
-            (column,) = [
-                shape.rect
-                for owner, shape in found.shapes
-                if owner == "w" and shape.layer == "m2"
-            ]
-            left = next(
-                r for r in placed.native_rows.rows if r.declaration.name == "left"
-            )
-            right = next(
-                r for r in placed.native_rows.rows if r.declaration.name == "right"
-            )
-            self.assertEqual(column.width, 4000)
-            self.assertEqual(
-                (column.x0 - left.envelope.x1, right.envelope.x0 - column.x1),
-                (space, space),
-            )
-
-    def test_stated_vias_and_a_pinned_first_drawing(self) -> None:
-        # v's room is stated to be one cut's; u's tall pin makes y its
-        # line, so two along y avoid line ends before wire length counts.
-        layout, native = _rows()
-        layout.state(single_cuts("x", at="v", why="exercise a stated room"))
-        decision, drawn = self.decided(on(layout, native, VIAS, VIAS_PINS))
-        # chosen indexes the decide pass's every-way list: x, y, one,
-        # even where a statement leaves a single-cut choice one option.
-        self.assertEqual(
-            (decision.stated, dict(decision.chosen)),
-            (frozenset({"v"}), {"v": 2, "u": 1}),
-        )
-        # Pinning the decided gap changes no choice: the first request
-        # now draws, on the same rows, with the same rooms and metal.
-        pinned, rows = _rows(decision.gaps[0])
-        pinned.state(single_cuts("x", at="v", why="exercise a stated room"))
-        first = self.program(
-            "first",
-            lowered.request_of(pinned.snapshot(), VIAS, VIAS_PINS, objects_of(rows)),
-        )
-        assert isinstance(first, Drawn)
-        self.assertEqual(
-            (first.shapes, first.choices.ways()), (drawn.shapes, drawn.choices.ways())
-        )
-
-    def test_frames_decide_the_room_for_one_column(self) -> None:
-        # A 4 um column between layerless row bounds needs its drawn m2
-        # space on both sides. The span objective leaves exactly that gap;
-        # each frame moves whole, and the draw pass keeps the column wide.
-        layout, native = _frames()
-        given = dataclasses.replace(
-            on(layout, native, FRAMES, FRAMES_PINS),
-            objects={
-                n: dataclasses.replace(o, layers=())
-                for n, o in objects_of(native).items()
-            },
-        )
-        decision, drawn = self.decided(given)
-        self.assertEqual(decision.apart, (4000 + 2 * layout.tech.drawn_space("m2"),))
-        self.assertEqual([s.rect.width for n, s in drawn.shapes if n == "w"], [4000])
-
-    def test_a_matched_bands_crossings_survive_the_drawing_request(self) -> None:
-        # Both columns span the pair's gates in y. Equal coverage moves b
-        # along x; neither becomes a keep-off when the rows move for w.
-        layout, native = _matched()
-        graph, pins = _equal(native)
-        decision, drawn = self.decided(on(layout, native, graph, pins))
-        self.assertEqual(
-            {(c.owner, c.layer, c.band.row, c.band.frame) for c in decision.crossings},
-            {("a", "m3", "$row.pair", "$zero"), ("b", "m3", "$row.pair", "$zero")},
-        )
-        # pa's 280 nm window fixes column a at its centre, which stays
-        # there after the rows move for w.
-        at = {n: (x, y) for n, x, y in drawn.points}
-        self.assertEqual(at["pa"][0], -2360)
-
-    def test_the_reversed_rule_reverses_a_readable_pair_of_tracks(self) -> None:
-        # Two horizontal m2 tracks have the same x windows: neither fits
-        # left of the other. Their wire lengths tie; the first by-line
-        # relation wins. Reversing the offered relations puts b above a.
-        pdk = pdks.load("gf180mcuD")
-        layout = Layout(_block(pdk), pdk)
-        graph = core.Graph(
-            tuple(core.Pin(n, n) for n in ("a0", "a1", "b0", "b1")),
-            (
-                core.Segment("a", "m2", "a0", "a1", "right"),
-                core.Segment("b", "m2", "b0", "b1", "right"),
-            ),
-        )
-        pins = {
-            f"{wire}{end}": Shape("m2", Rect(x, 0, x + 280, 4000), net)
-            for wire, net in (("a", "x"), ("b", "y"))
-            for end, x in ((0, 0), (1, 2000))
-        }
-        request = lowered.request_of(layout.snapshot(), graph, pins, {})
-        for rule, low, high in (("rule", "b", "a"), ("reversed", "a", "b")):
-            with self.subTest(rule=rule):
-                drawn = self.program(
-                    "first", dataclasses.replace(request, completion=rule)
-                )
-                assert isinstance(drawn, Drawn)
-                self.assertEqual(
-                    [(o.direction, o.items) for o in drawn.orders],
-                    [("bottom_to_top", (low, high))],
-                )
-
-    def test_a_row_offset_named_y_is_no_y_coordinate_to_the_room(self) -> None:
-        # The rows' order holds y above lower, but the authored order
-        # demands lower above y. Only row offsets conflict, no coordinate
-        # across rows: there is no room to recommend, whatever their name.
-        pdk = pdks.load("gf180mcuD")
-        layout = Layout(_block(pdk), pdk)
-        native = layout.place_declarations(
-            case_drawing.declarations(
-                case_drawing.transistors("y", "M1", sd="down"),
-                case_drawing.transistors("lower", "M2", sd="up"),
-                case_drawing.taps("vss", "vss"),
-                gaps=[case_drawing.least(), case_drawing.least()],
-            )
-        )
-        graph = dataclasses.replace(
-            ROWS,
-            orders=(
-                SpatialOrder("top_to_bottom", ("row.lower", "row.y"), name="crossed"),
-            ),
-        )
-        request = lowered.request_of(
-            layout.snapshot(), graph, ROWS_PINS, objects_of(native)
-        )
-        with self.assertRaises(ConstraintError) as raised:
-            self.program("first", request)
-        error = raised.exception
-        assert error.conflict is not None and error.crossings is not None
-        self.assertEqual(
-            {frozenset(r.terms) for r in error.conflict.rows},
-            {
-                frozenset({("$row.y", 1), ("$row.lower", -1)}),
-                frozenset({("$row.lower", 1), ("$row.y", -1)}),
-            },
-        )
-        # Adding the two rows cancels both offsets and asks for a
-        # positive separation: widening cannot turn the rows round.
-        self.assertGreater(sum(r.lower for r in error.conflict.rows), 0)
-        self.assertEqual({axis for r in error.conflict.rows for axis in r.axes}, {""})
-        self.assertIsNone(
-            self.program(
-                "room",
-                RoomRequest(request, error.conflict, error.orders, error.crossings),
-            )
-        )
-
-    def test_the_needed_room_keeps_pinned_gaps_and_none_without_rows(self) -> None:
-        # A 4 um track between layerless row bounds needs its m2 space on
-        # either side. The envelopes extend beyond those bounds, already
-        # leaving part of that space. The failed request's room frees the
-        # pinned gap;
-        # needed_room keeps it pinned, so returns a conflict instead.
-        layout, native = _rows(0)
-        objects = {
-            n: dataclasses.replace(o, layers=()) for n, o in objects_of(native).items()
-        }
-        request = lowered.request_of(
-            layout.snapshot(), ROWS, ROWS_PINS, objects, widen=False
-        )
-        with self.assertRaises(ConstraintError) as raised:
-            self.program("first", request)
-        error = raised.exception
-        assert error.conflict is not None and error.crossings is not None
-        room = self.program(
-            "room", RoomRequest(request, error.conflict, error.orders, error.crossings)
-        )
-        assert isinstance(room, Room) and room.gaps is not None
-        upper, lower, bottom = native.rows
-        extra = (
-            objects["row.upper"].rect.y0
-            - upper.envelope.y0
-            + lower.envelope.y1
-            - objects["row.lower"].rect.y1
-        )
-        self.assertEqual(
-            [(g.upper, g.lower, g.least) for g in room.gaps],
-            [
-                ("upper", "lower", 4000 + 2 * layout.tech.drawn_space("m2") - extra),
-                ("lower", "vss", lower.envelope.y0 - bottom.envelope.y1),
-            ],
-        )
-        needed = self.program("needed_room", request)
-        assert isinstance(needed, Room) and needed.conflict is not None
-        self.assertIsNone(needed.gaps)
-        # This conflict is the track's y between the two pinned offsets,
-        # not a failure of an unrelated coordinate or of the bottom gap.
-        self.assertEqual(
-            {n for r in needed.conflict.rows for n, _ in r.terms},
-            {"w0.y", "$row.upper", "$row.lower"},
-        )
-        bare = Layout(layout.schematic, pdk=layout.pdk)
-        self.assertIsNone(
-            self.program(
-                "needed_room",
-                lowered.request_of(
-                    bare.snapshot(), core.Graph(ROWS.nodes, ROWS.segments), ROWS_PINS
-                ),
-            )
-        )
+            with self.subTest(edit):
+                message = copy.deepcopy(written)
+                for rows in (message.first.placed.native_rows, message.native_rows):
+                    if edit == "alignment tail":
+                        rows.ClearField("align")
+                        rows.align.rows.rows.extend(("lt", "rt", "gone"))
+                    else:
+                        rows.frames[0].rows.insert(1, "gone")
+                decoded = messages.drawing_of_message(message)
+                self.assertEqual(messages.message_of(decoded), message)
 
 
 class RowsOfTest(request_checks.RowsOfChecks):

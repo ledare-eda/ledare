@@ -1,8 +1,9 @@
-"""Holds routing/pins.py's `pinning` on the five real decisions reported by
-the four Stick `StatedBackTest` cases (testdata/pins_cases.txtpb): the Rust
-lowering tests in `ledare/layout/draw/lowering_cases/stick_requests_tests.rs`
-assert that each lowering reports those exact `Choices` and state back those
-exact statements and gaps without copying `pins.py`."""
+"""Holds routing/pins.py's `pinning` on the real decisions reported by the
+`StatedBackTest` cases (testdata/pins_cases.txtpb), the five of Stick's four
+and the seven of routing/lowering's requests_test.py's six: the Rust lowering
+tests in `ledare/layout/draw/lowering_cases/` (`stick_requests_tests.rs`,
+`stated_tests.rs`) assert that each lowering reports those exact `Choices`
+and state back those exact statements and gaps without copying `pins.py`."""
 
 from __future__ import annotations
 
@@ -22,6 +23,13 @@ _EXPECTED_CASES = (
     "dummy_switches_stepped_sky130A",
     "widths_square_gf180mcuD",
     "landings_track_500_sky130A",
+    "requests_vias_gf180mcuD",
+    "requests_stacked_gf180mcuD",
+    "requests_stated_room_gf180mcuD",
+    "requests_two_choices_gf180mcuD",
+    "requests_narrowed_gf180mcuD",
+    "requests_frames_gf180mcuD",
+    "requests_matched_gf180mcuD",
 )
 
 

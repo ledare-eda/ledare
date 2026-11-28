@@ -2198,10 +2198,18 @@ Each MR's hand-in bar, for its review's findings:
     Each MR holds its built requests byte for byte to those that its Python
     tests made at its base, as the recorder records them, by a parity gate per
     package that a reviewer reruns (`:cases_parity` and `:rows_cases_parity`,
-    their commands in cases/gate.rs). Recorded requests are not checked in in
-    their place: a recording of the package's tests, its rules cleared, is about
-    1.5 million lines of text, a MIM row's request alone 15,000, its placed
-    shapes and the rows' copies of them, which no reader could review nor
+    their commands in cases/gate.rs). A recording holds the cases whose Python
+    tests its base still had, so a run that passes reads one recorded before any
+    of its cases' tests went, or several merged into one directory, each entry a
+    file of its own: at 17g, the rows gate's 78 cases those of `5d24e49cf`'s
+    recording with `PathsTest`'s, which `routing_paths_requests_record` records
+    run at 17g's head, given its base's requests_test.py and request_checks.py
+    by their paths, and the lowering's gate's 36 those of `ac2eeca8e`'s. Of a
+    later base's alone, such as `787f8d263`'s, the gate finds the cases whose
+    tests had gone unrecorded, and ends 1. Recorded requests are not checked in
+    in their place: a recording of the package's tests, its rules cleared, is
+    about 1.5 million lines of text, a MIM row's request alone 15,000, its
+    placed shapes and the rows' copies of them, which no reader could review nor
     regenerate once the Python is gone. 16i-17a, done: the requests written by
     hand (assembled_test.py, reading_test.py, past_64_bits_test.py and
     matched_gates_test.py's waiver), and the layouts of no rows
@@ -2236,17 +2244,24 @@ Each MR's hand-in bar, for its review's findings:
     its tests stay for their users, the stick cases' and framework_tests'
     checks; the solve's tie order, which these don't reach, framework_tests'
     StrongArmNamesTest holds, drawing the StrongARM relabelled through the
-    program. 17f, done in part: requests_test.py's `RequestsTest`, the first
-    request's decision built again and drawn and the drawing request's message
-    read, and room_of_test.py's rooms, but for its tests of lowered.py's runners
-    and copies, below; requests_test.py's `StatedBackTest` and `PathsTest`
-    follow in an MR of their own. These Python tests of the package stay, the
-    Python's own, which nothing in Rust holds but where said: lowered.py's
+    program. 17f, done: requests_test.py's `RequestsTest`, the first request's
+    decision built again and drawn beside the drawing's own lowering of it and
+    the drawing request's message read, and room_of_test.py's rooms, but for its
+    tests of lowered.py's runners and copies, below. 17g, done:
+    requests_test.py's `StatedBackTest`, a lowering's report stated back by the
+    statements and gaps that pins.py's `pinning` made of it, recorded in
+    routing/testdata/pins_cases.txtpb (draw/lowering_cases/stated.rs), and its
+    `PathsTest`, the program's paths through its messages alone (paths.rs),
+    whose requests a recorder of their own recorded
+    (`routing_paths_requests_record`). These Python tests of the package stay,
+    the Python's own, which nothing in Rust holds but where said: lowered.py's
     encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
     hooks, its reuse of a first request's encoding, its nesting and its
-    threads), `RecordsTest`, of the records that `request_of` carries, and
+    threads), `RecordsTest`, of the records that `request_of` carries,
     `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes into a
-    request; single_cut_vias_test.py's `StaleSnapshotTest` and
+    request, and `DrawingMessageTest`, of messages.py's reading of a drawing
+    request's message whose alignment and frames' rows name no row;
+    single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
@@ -2271,11 +2286,13 @@ Each MR's hand-in bar, for its review's findings:
     request reaches the program; the program's half moved. This step deletes
     them with what they test. `//framework_tests:lowering_requests_record`,
     which records the requests that lowered.py hands the lowering's program,
-    goes with it, and the parity gate with it: it would record nothing, as the
-    drawing program hands its own, and nothing checked in reads a recording
-    (decisions/routing.md, "The lowering's recording holds each request whole,
-    ..."); a recording of the program's requests, should one be wanted, is a
-    change of its own.
+    goes with it, with `routing_paths_requests_record` and
+    `stick_paths_requests_record`, which record the requests of the base's test
+    modules on request_checks.py and the lowering's test library, and the parity
+    gates with them: it would record nothing, as the drawing program hands its
+    own, and nothing checked in reads a recording (decisions/routing.md, "The
+    lowering's recording holds each request whole, ..."); a recording of the
+    program's requests, should one be wanted, is a change of its own.
 
     - **Done in `ledare/layout/stick/cases` (25 lowering cases moved to
       `ledare/layout/draw/lowering_cases:stick_cases_test`):** moved the 25
