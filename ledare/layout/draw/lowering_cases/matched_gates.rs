@@ -3,20 +3,27 @@
 //!
 //! - `LoweringTest` (2 cases, both PDKs): keeping a free column off a matched
 //!   group's gates, and refusing a fixed column over a gate;
+//! - `MatchingTest` (1 recorded case, both PDKs): matching check's `same metal`
+//!   report on the finished cell with and without `same_metal`;
 //! - `BranchTest` (2 cases, gf180mcuD): keeping a track along the gates below
 //!   or above them, and keeping a via pad on a side of each gate;
 //! - `EqualTest` (8 cases, gf180mcuD): equal metal coverage placement,
 //!   pinned-gap crossings kept off in solve and room, reported room with
 //!   explicit orders and crossings, decide-pass crossings in room and failed
 //!   decide-pass room, unmatchable shares conflict, and track covering all
-//!   gates alike.
+//!   gates alike;
+//! - `KeepOffTest` (3 cases, both PDKs): `no unrelated conductors` keep-off,
+//!   fixed-column conflict, and `allow_unrelated_conductors` waiver reported by
+//!   `matching_check::report`;
+//! - `PlacedGatesTest` (1 recorded case, both PDKs): lowering and `finish`
+//!   refusing the same pre-routing `m1` shape over `M1`'s first gate.
 //!
 //! Each case returns both its domain results for `matched_gates_tests.rs` and
 //! its exact `asked` sequence of `LoweringRequest`s for `matched_gates_parity`.
 
 pub mod matched_pair;
 
-use cell_rust_proto::ledare::Shape;
+use cell_rust_proto::ledare::{Rect as RectMessage, Shape};
 use draw_lowering::{Refusal, Said};
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing as graph;
@@ -33,8 +40,9 @@ use rows_cases::{Placed, blank_diagram};
 use statements_rust_proto::ledare::Statement;
 
 use crate::matched_pair::{
-    PDKS, graph_same_metal_of, kept_statement, matched_fixed_graph, matched_free_graph,
-    off_same_metal, placed_drawn_cuts, placed_two_frames, shape,
+    PDKS, WHY, allow_unrelated_conductors, gates, graph_same_metal_of, kept_statement,
+    matched_fixed_graph, matched_free_graph, off_same_metal, placed_drawn_cuts, placed_two_frames,
+    placed_unrelated, shape,
 };
 
 macro_rules! id {
@@ -48,7 +56,7 @@ macro_rules! id {
     };
 }
 
-/// Every ported 17k-1 case by its Python test id, with its requests in order.
+/// Every ported 17k case by its Python test id, with its requests in order.
 pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     vec![
         (
@@ -64,6 +72,13 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
                 "test_a_column_that_no_place_keeps_off_names_the_conflict"
             ),
             lowering_fixed_column_conflict().asked,
+        ),
+        (
+            id!(
+                "MatchingTest",
+                "test_the_drawn_cell_meets_the_matching_tests_same_metal"
+            ),
+            matching_same_metal().asked,
         ),
         (
             id!(
@@ -132,24 +147,59 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
             ),
             equal_track_covers_alike().asked,
         ),
+        (
+            id!(
+                "KeepOffTest",
+                "test_other_nets_routing_stays_off_the_gates_within_the_rule"
+            ),
+            keep_off_stays_within_rule().asked,
+        ),
+        (
+            id!(
+                "KeepOffTest",
+                "test_a_column_that_no_place_keeps_off_names_the_conflict"
+            ),
+            keep_off_fixed_column_conflict().asked,
+        ),
+        (
+            id!(
+                "KeepOffTest",
+                "test_the_waiver_lets_the_routing_cross_and_is_reported"
+            ),
+            keep_off_waiver_lets_crossing_and_reported().asked,
+        ),
+        (
+            id!(
+                "PlacedGatesTest",
+                "test_the_lowering_and_finish_refuse_one_fixture"
+            ),
+            placed_gates_lowering_and_finish_refuse_one_fixture().asked,
+        ),
     ]
 }
 
 // ---------------------------------------------------------------------------
 // Shared builders matching `matched_gates_test.py`
 
-fn column_request(
-    pdk: &str,
+fn column_request_on(
+    mut placed: Placed,
     mut graph: graph::Graph,
     stated: &[Statement],
 ) -> (Placed, lowering::Request) {
-    let mut placed = placed_drawn_cuts(pdk, true);
     if !stated.is_empty() {
         state(&mut placed, stated.to_vec());
     }
     graph.same_metals = stated.iter().map(graph_same_metal_of).collect();
     let request = placed.request(&graph, &[], &[]);
     (placed, request)
+}
+
+fn column_request(
+    pdk: &str,
+    graph: graph::Graph,
+    stated: &[Statement],
+) -> (Placed, lowering::Request) {
+    column_request_on(placed_drawn_cuts(pdk, true), graph, stated)
 }
 
 fn lowered_custom(
@@ -723,6 +773,159 @@ pub fn equal_track_covers_alike() -> SingleAppliedRun {
     placed.apply(&res);
     SingleAppliedRun {
         placed,
+        asked: asked.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MatchingTest (1 recorded case)
+
+pub struct MatchingSameMetalRun {
+    pub runs: Vec<(&'static str, bool, Placed)>,
+    pub asked: Vec<lowering::LoweringRequest>,
+}
+
+pub fn matching_same_metal() -> MatchingSameMetalRun {
+    let mut asked = Asked::default();
+    let mut runs = Vec::new();
+    let kept_stmt = kept_statement();
+    for pdk in PDKS {
+        for (stated, held) in [(&[][..], false), (std::slice::from_ref(&kept_stmt), true)] {
+            let (mut placed, req) = column_request(pdk, matched_free_graph(), stated);
+            let res = asked.ask(first(req));
+            placed.apply(&res);
+            runs.push((pdk, held, placed));
+        }
+    }
+    MatchingSameMetalRun {
+        runs,
+        asked: asked.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// KeepOffTest (3 recorded cases)
+
+pub fn keep_off_stays_within_rule() -> ColumnOffGates {
+    let mut asked = Asked::default();
+    let mut runs = Vec::new();
+    for pdk in PDKS {
+        let (mut plain, plain_req) =
+            column_request_on(placed_unrelated(pdk, false), matched_free_graph(), &[]);
+        let plain_res = asked.ask(first(plain_req));
+        plain.apply(&plain_res);
+
+        let (mut kept, kept_req) =
+            column_request_on(placed_unrelated(pdk, true), matched_free_graph(), &[]);
+        let kept_res = asked.ask(first(kept_req));
+        kept.apply(&kept_res);
+
+        runs.push((pdk, plain, kept));
+    }
+    ColumnOffGates {
+        runs,
+        asked: asked.0,
+    }
+}
+
+pub fn keep_off_fixed_column_conflict() -> FixedColumnConflict {
+    let mut asked = Asked::default();
+    let mut runs = Vec::new();
+    for pdk in PDKS {
+        let (placed, request) =
+            column_request_on(placed_unrelated(pdk, true), matched_fixed_graph(), &[]);
+        let run = ask_conflict(&mut asked, placed, request);
+        runs.push((pdk, run));
+    }
+    FixedColumnConflict {
+        runs,
+        asked: asked.0,
+    }
+}
+
+pub struct WaiverRuns {
+    pub runs: Vec<(&'static str, Placed)>,
+    pub asked: Vec<lowering::LoweringRequest>,
+}
+
+pub fn keep_off_waiver_lets_crossing_and_reported() -> WaiverRuns {
+    let mut asked = Asked::default();
+    let mut runs = Vec::new();
+    for pdk in PDKS {
+        let mut placed = placed_unrelated(pdk, true);
+        state(
+            &mut placed,
+            vec![allow_unrelated_conductors(&["M2", "M1"], WHY)],
+        );
+        let request = placed.request(&matched_fixed_graph(), &[], &[]);
+        let res = asked.ask(first(request));
+        placed.apply(&res);
+        runs.push((pdk, placed));
+    }
+    WaiverRuns {
+        runs,
+        asked: asked.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PlacedGatesTest (1 recorded case)
+
+pub struct PreRoutingRefusal {
+    pub pdk: &'static str,
+    pub placed: Placed,
+    pub first_result: lowering::Result,
+}
+
+pub struct PreRoutingRefusals {
+    pub runs: Vec<PreRoutingRefusal>,
+    pub asked: Vec<lowering::LoweringRequest>,
+}
+
+pub fn placed_gates_lowering_and_finish_refuse_one_fixture() -> PreRoutingRefusals {
+    let mut asked = Asked::default();
+    let mut runs = Vec::new();
+    let kept_stmt = kept_statement();
+    for pdk in PDKS {
+        let mut placed = placed_drawn_cuts(pdk, true);
+        let gate_map = gates(&placed);
+        let m1_gates = &gate_map
+            .iter()
+            .find(|(m, _)| m == "M1")
+            .expect("M1 gates")
+            .1;
+        let gate = m1_gates
+            .iter()
+            .copied()
+            .min_by_key(|r| (r.x0, r.y0))
+            .expect("M1 first gate");
+        let cx = (gate.x0 + gate.x1).div_euclid(2);
+        let cy = (gate.y0 + gate.y1).div_euclid(2);
+        placed.draw(
+            "m1",
+            "x",
+            RectMessage {
+                x0: cx - 50,
+                y0: cy - 50,
+                x1: cx + 50,
+                y1: cy + 50,
+                ..Default::default()
+            },
+        );
+        let (placed, req) = column_request_on(
+            placed,
+            matched_free_graph(),
+            std::slice::from_ref(&kept_stmt),
+        );
+        let first_result = asked.ask(first(req));
+        runs.push(PreRoutingRefusal {
+            pdk,
+            placed,
+            first_result,
+        });
+    }
+    PreRoutingRefusals {
+        runs,
         asked: asked.0,
     }
 }

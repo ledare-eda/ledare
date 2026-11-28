@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use buffa::{Message, MessageField};
-use cell_rust_proto::ledare::{Library, Rect as RectMessage, Shape};
+use cell_rust_proto::ledare::{AllowUnrelatedConductors, Library, Rect as RectMessage, Shape};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Module, Mosfet, Package};
 use declarations_rust_proto::ledare::procedural::{DeclaredIntent, Preset, declared_intent};
@@ -45,6 +45,9 @@ use techniques::stated_metal::Metal;
 
 /// The processes tested by matched_gates_test, in Python's order.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
+
+/// The waiver reason in `KeepOffTest` (`matched_gates_test.WHY`).
+pub const WHY: &str = "the column of x stands where its contact does";
 
 /// The tap distance on sky130A for fixtures whose subject isn't tap distance
 /// (`tap_distance_testing.FIXTURE_TAP_DISTANCE_NM`).
@@ -247,6 +250,23 @@ pub fn kept_statement() -> Statement {
     }
 }
 
+/// `allow_unrelated_conductors(*members, why=why)` as a layout `Statement`,
+/// with `members` sorted as `statements.allowed_unrelated` sorts them.
+pub fn allow_unrelated_conductors(members: &[&str], why: &str) -> Statement {
+    let mut sorted: Vec<String> = members.iter().map(|&m| m.into()).collect();
+    sorted.sort();
+    Statement {
+        kind: Some(statement_proto::Kind::AllowUnrelatedConductors(Box::new(
+            AllowUnrelatedConductors {
+                members: sorted,
+                why: why.into(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
 /// Converts a layout `SameMetal` statement into the routing IR's `SameMetal`,
 /// named by the statement's canonical text (`matched_gates_test._same_metals`).
 pub fn graph_same_metal_of(statement: &Statement) -> graph::SameMetal {
@@ -380,6 +400,37 @@ pub fn shares(placed: &Placed, layer: &str) -> BTreeMap<String, f64> {
     statements::shares(&gate_map, &shapes, layer)
         .into_iter()
         .collect()
+}
+
+/// Each member's share of its gate area under `x`'s `m1`/`m2`/`m3` metal
+/// (`matched_gates_test._x_shares`).
+pub fn x_shares(placed: &Placed) -> BTreeMap<String, f64> {
+    let x: Vec<Rect> = placed
+        .drawing
+        .cell
+        .shapes
+        .iter()
+        .filter(|s| s.net == "x" && matches!(s.layer.as_str(), "m1" | "m2" | "m3"))
+        .map(|s| rect_of(s.rect.as_option().expect("shape rect")))
+        .collect();
+    let mut out = BTreeMap::new();
+    for (member, channels) in gates(placed) {
+        let area: i64 = channels.iter().map(|c| c.width() * c.height()).sum();
+        let mut under: i64 = 0;
+        for c in &channels {
+            for r in &x {
+                let x0 = r.x0.max(c.x0);
+                let y0 = r.y0.max(c.y0);
+                let x1 = r.x1.min(c.x1);
+                let y1 = r.y1.min(c.y1);
+                if x0 < x1 && y0 < y1 {
+                    under += (x1 - x0) * (y1 - y0);
+                }
+            }
+        }
+        out.insert(member, under as f64 / area as f64);
+    }
+    out
 }
 
 /// Runs `techniques::matched_gates::covered_gates` on `shapes` for `coverage`
