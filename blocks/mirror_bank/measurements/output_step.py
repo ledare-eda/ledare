@@ -10,7 +10,9 @@ output's ammeter so that its output stands at the step's voltage before,
 for twenty ramp times, and ramps to the voltage after, the held level less
 each, so that the drive and the reading can't disagree on when the ramp
 ends (decisions/specs.md, "A source's waveform in a transient that its
-bench fixes is its fixture's, ..."). It names each output by its ammeter's
+bench fixes is its fixture's, ..."). Its transient integrates with Gear
+unless `trapezoidal` is set, which a spec leaves unset and a test or a
+script uses to compare methods. It names each output by its ammeter's
 `n`, the output's net. One user, the mirror bank's half of what
 CurrentSettling would have been (proposals/done/measurements.md, "Custom
 types"; decisions/specs.md, "CurrentSettling is no library type: ..."). It
@@ -291,11 +293,13 @@ class OutputStep:
         fixture: Fixture,
         condition: Condition,
     ) -> Simulation:
-        """The step's transient, its stepped ammeter driven from the held
-        level less the voltage before to the held level less the voltage
-        after; raises RoleError where a role names what the fixture lacks,
-        and ValueError for a voltage that isn't finite or a time that isn't
-        finite and positive."""
+        """The step's transient, integrated by Gear unless `trapezoidal`
+        is set (for a test or a script that compares methods; a spec leaves
+        it unset), its stepped ammeter driven from the held level less the
+        voltage before to the held level less the voltage after; raises
+        RoleError where a role names what the fixture lacks, and ValueError
+        for a voltage that isn't finite or a time that isn't finite and
+        positive."""
         _stepped(parameters, fixture)
         fixture.net(parameters.input)
         held_v = fixture.source(parameters.held).voltage_source.value.dc
@@ -308,9 +312,15 @@ class OutputStep:
         start = 20 * rise_s
         end = ramp_end(rise_s)
         maximum = longest_step(rise_s, observe_s, max_step_s)
+        method = "trapezoidal" if parameters.trapezoidal else "gear"
         return Simulation(
             analyses=(
-                Tran(min(rise_s / 50, maximum), end + observe_s, max_step_s=maximum),
+                Tran(
+                    min(rise_s / 50, maximum),
+                    end + observe_s,
+                    max_step_s=maximum,
+                    method=method,
+                ),
             ),
             drives=(
                 drive(

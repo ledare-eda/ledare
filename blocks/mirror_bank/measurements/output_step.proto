@@ -50,6 +50,9 @@ message OutputStepParameters {
   // The fractions of each output's initial current within which its
   // settling is read, in their order.
   repeated ledare.Quantity fractions = 11 [(ledare.dimension) = "1"];
+  // The transient's integration, Gear's unless `trapezoidal`: for a test
+  // or a script that compares methods; a spec leaves it unset.
+  bool trapezoidal = 12;
 }
 
 // What OutputStep gives of one output's current, against its current

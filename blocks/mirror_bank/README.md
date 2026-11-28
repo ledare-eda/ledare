@@ -262,21 +262,29 @@ files' 5 µA reference current:
 | PDK, netlist | Bias kick (mV) | Current error at 20 ns (%) | Recovery within 1 % (ns) | Within 0.2 % (ns) |
 | -- | -- | -- | -- | -- |
 | gf180mcuD, schematic | 2.77 | 1.264 | 32 | 116 |
-| gf180mcuD, extracted | 5.11 | 1.865 | 56 | 147 |
+| gf180mcuD, extracted | 5.24 | 2.015 | 59 | 149 |
 | gf180mcuD, ceiling | 9.00 | 3.600 | 100 | 210 |
 | sky130A, schematic | 3.23 | 2.320 | 76 | 183 |
-| sky130A, extracted | 4.34 | 3.067 | 98 | 209 |
+| sky130A, extracted | 4.18 | 2.955 | 95 | 207 |
 | sky130A, ceiling | 8.00 | 5.600 | 155 | 295 |
 
 The initial hold is 20 ns, the ramp 1 ns and observation 400 ns. The internal
 time step is at most 100 ps for this experiment, with a 20 ps transient output
-step. A scratch comparison on both netlists and both PDKs halves the maximum
-internal step to 50 ps: the kick and current error move by less than 0.02 %, and
-recovery by less than 2 %, well below the ceilings' headroom.
-`mirror_bank_bench_test` checks the schematic's time-step convergence and the
-stimulus on both PDKs, the spec's step as its test calls it, and
-`output_step_test` the measurements on made-up traces, including a late
-excursion and a persistent error that must never count as recovered.
+step. The transient integrates with Gear rather than the trapezoidal rule: after
+layout, trapezoidal integration rang on every 100 ps time step (about 0.2 % peak
+to peak on `outa` and `outb` at 5 ns on gf180mcuD, and still affecting the 0.2 %
+settling crossing past 140 ns, and likewise on sky130A). For what the spec
+judges, Gear at the same step agrees with both methods at a fifth of the step
+(20 ps) on the extracted netlists: the kick within 0.006 mV, the current error
+at 20 ns within 0.0003 percentage points, and recovery within 0.1 ns. The peak
+of the current error during the ramp, which no line judges, is not converged at
+100 ps. A scratch comparison with Gear on both netlists and both PDKs halves the
+maximum internal step to 50 ps: the kick moves by less than 0.1 %, the current
+error at 20 ns by less than 0.01 %, and recovery by less than 0.08 %, well below
+the ceilings' headroom. `mirror_bank_bench_test` checks the schematic's
+time-step convergence and the stimulus on both PDKs, the spec's step as its test
+calls it, and `output_step_test` the measurements on made-up traces, including a
+late excursion and a persistent error that must never count as recovered.
 
 ## Coupling regression
 
