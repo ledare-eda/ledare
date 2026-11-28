@@ -484,6 +484,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:testing",
         "//ledare/signoff:diagrams",
+        "//ledare/signoff:placed_rows",
         "//ledare/signoff:programs",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/signoff/reading_tests:processes",

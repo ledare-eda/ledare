@@ -2119,6 +2119,37 @@ Each MR's hand-in bar, for its review's findings:
     and nothing checked in reads a recording (decisions/routing.md, "The
     lowering's recording holds each request whole, ..."); a recording of the
     program's requests, should one be wanted, is a change of its own.
+    - **Done in `ledare/signoff` (rows-only):** `ledare/signoff:placed_rows`
+      (`placed_rows.py`, running `stick_declarations`, `place_rows`,
+      `draw --placed` and the test-only
+      `//ledare/layout/draw:finish_placed --records` via
+      `draw_finishing::row_records`, plus `of_block` running
+      `stick_declarations`, `place_rows`, `stick_expand` and `draw`) moved the
+      row-placement calls of the six rows-only fixture generators
+      (`butted_taps`, `tap_contacts`, `u_shaped_diffusion`, `electromigration`,
+      `guard_rings`, `source_taps`) and `matching_test` off Python `Layout`, and
+      dropped `tap_contacts_fixtures`'s `diagrams` import (leaving
+      `butted_taps_fixtures`, `tap_contacts_fixtures` and
+      `u_shaped_diffusion_fixtures` with no path to `//ledare/layout:layout`).
+      What remains in `ledare/signoff` reaching `//ledare/layout:layout` is
+      every importer of `diagrams`, whose module imports the Python `Layout`,
+      and the importers of `subcells`, `guard_rings_fixtures.py`,
+      `source_taps_fixtures.py`, `guidelines/end_pads_fixtures.py` and
+      `passive_units_test.py`, while `child_cells.py` and `subcells.py` remain
+      in `//ledare/layout:layout`'s `srcs`. The importers of `diagrams`: the
+      fixture generators of `contact_coverage`, `device_sizes`, `tap_distance`
+      and `well_bias` (`diagrams.of_block`); the four finished-fixture files,
+      `hazard_fixtures.py`,
+      `high_voltage_wells/high_voltage_wells_fixtures.py`'s `_finished_untied`
+      (through `hazard_fixtures`), `matched_cuts/matched_cuts_fixtures.py` and
+      `redundant_cuts/redundant_cuts_fixtures.py`'s `_three_vias`;
+      `electromigration/inverters.py` (`diagrams.connected` and
+      `diagrams.layout`, carried by `electromigration`'s fixtures); and the
+      tests `matching_test` (`diagrams.layout`, `wire` and `via`),
+      `matching_passives_test`, `gaps_alike_test` and `lvs/foundry_lvs_test`.
+      (Outside `ledare/signoff`, `ledare/layout/devices/passives_check_test.py`
+      imports `diagrams` too, and `passives_test.py` the Python `Layout`; they
+      move with the devices' tests.)
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.
@@ -2274,7 +2305,9 @@ is an MR of its own, at the point that it names.
     command. When the Python drawing goes, each case's outcome, the files that
     the program writes, its exit status and its failure's words, becomes an
     expectation that the test records, as a golden is, by `--update`, and
-    draw_compare.py and draw_reference.py go.
+    draw_compare.py and draw_reference.py go. `draw --placed` stays when
+    draw_compare.py goes, as `ledare/signoff/placed_rows.py` uses it for the
+    rows-only sign-off fixtures and tests.
   - **The drawers' move to draw/**, last: `DiagramLayout` and `ScriptLayout`,
     with `drawn_by_program`, `read_drawn` and `run_drawing`, which stand in
     stick/ and procedural/ until their users there have moved, as those may not

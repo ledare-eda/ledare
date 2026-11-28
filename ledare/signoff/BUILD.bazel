@@ -1775,6 +1775,48 @@ py_library(
     ],
 )
 
+# Rows and finished sign-off test diagrams run through Stick's and the drawing
+# program's Rust binaries (`stick_declarations`, `place_rows`, `stick_expand`,
+# `draw`, `finish_placed`), for sign-off fixtures and tests that carry no
+# Python `Layout` (placed_rows.py; proposals/layout_in_rust.md, step 17).
+py_library(
+    name = "placed_rows",
+    testonly = True,
+    srcs = ["placed_rows.py"],
+    data = glob(["testdata/*.stk"]) + [
+        ":diagrams_descriptors",
+        "//ledare/layout/draw",
+        "//ledare/layout/draw:finish_placed",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare:schematic_circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/draw:draw_placed_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "placed_rows_test",
+    size = "small",
+    srcs = ["placed_rows_test.py"],
+    deps = [
+        ":placed_rows",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
 # The files of a check's fixtures, which a test-only generator of its
 # package writes as a build's action, its cells drawn in Python and the
 # reports that the sign-off program writes of them, or a pool check's

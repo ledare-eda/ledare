@@ -109,7 +109,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, fixture_files, pool_readings
+from ledare.signoff import fixture_files, placed_rows, pool_readings
 from ledare.signoff.electromigration import check, electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
@@ -556,19 +556,19 @@ def _pair_steered(name: str) -> Inputs:
     """The pair's row, placed unrouted, of `_Steered`."""
     pdk = pdk_lib.load(name)
     block = differential_pair(units.um(2), pdk)
-    layout, _ = diagrams.rows(
+    placed = placed_rows.rows(
         block,
         "pair.stk",
         pdk,
-        text=diagrams.frame_of(
+        text=placed_rows.frame_of(
             'nmos := row("M1 M2", sd = "down")', 'ground := rail("vss")'
         ),
     )
-    layout.cell.freeze()
+    placed.cell.freeze()
     spec = _Steered(
         block, pdk, units.um(2), requirements=Use(lifetime=lifetime(125, (1.0,)))
     )
-    return _inputs(spec, layout.cell, block.package, _PAIR, _split, pdk)
+    return _inputs(spec, placed.cell, block.package, _PAIR, _split, pdk)
 
 
 def _pair_idle(name: str) -> Inputs:

@@ -21,7 +21,7 @@ from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 
@@ -49,16 +49,16 @@ def _rows(names: str, up: bool) -> fixture_files.Case:
         pdk = pdk_lib.load(name)
         block = _block(pdk)
         sd = "up" if up else "down"
-        layout, _ = diagrams.rows(
+        placed = placed_rows.rows(
             block,
             "u_shaped.stk",
             pdk,
-            diagrams.frame_of(
+            placed_rows.frame_of(
                 f'row := row("{names}", sd = "{sd}")', 'vss := rail("vss")'
             ),
         )
-        layout.cell.freeze()
-        return Fixture(layout.cell.library(pdk.name), block.package, pdk)
+        placed.cell.freeze()
+        return Fixture(placed.cell.library(pdk.name), block.package, pdk)
 
     return case
 

@@ -26,14 +26,14 @@ from ledare.layout.cell import (
     AllowUnrelatedStatement,
     Cell,
     CellError,
+    Instance,
     Shape,
     SubcellScope,
 )
 from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Instance, Layout
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.tech import TechError
+from ledare.layout.tech import Tech, TechError
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -59,7 +59,7 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.schematic.testing import fragment
-from ledare.signoff import diagrams, programs, verification_pb2
+from ledare.signoff import diagrams, placed_rows, programs, verification_pb2
 from ledare.signoff.matching import (
     judged_testing,
     matching_origins,
@@ -145,13 +145,13 @@ def _drawn(block: Block, pdk: Pdk, *rows: str, statements: Sequence[str] = ()) -
     reported in it, named as `Layout.finish` names them; frozen, as a
     finished cell is. The rules measure the fingers and the dummies, and
     only the metal ones the routing, which `routed_layout` draws."""
-    layout_, _ = diagrams.rows(
-        block, "matching.stk", pdk, diagrams.frame_of(*rows, statements=statements)
+    placed = placed_rows.rows(
+        block, "matching.stk", pdk, placed_rows.frame_of(*rows, statements=statements)
     )
-    for k, mosfet in enumerate(layout_.dummies, start=1):
-        layout_.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
-    layout_.cell.freeze()
-    return layout_.cell
+    for k, mosfet in enumerate(placed.dummies, start=1):
+        placed.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
+    placed.cell.freeze()
+    return placed.cell
 
 
 def _measured(
@@ -773,16 +773,16 @@ class WaiverTest(unittest.TestCase):
             ((), []),
         ):
             with self.subTest(waived=waived):
-                layout_, _ = diagrams.rows(
-                    block, "matching.stk", pdk, diagrams.frame_of(*PLAIN)
+                placed = placed_rows.rows(
+                    block, "matching.stk", pdk, placed_rows.frame_of(*PLAIN)
                 )
                 if waived:
-                    layout_.cell.allow_unrelated_conductors = [
+                    placed.cell.allow_unrelated_conductors = [
                         AllowUnrelatedStatement(waived, why)
                     ]
-                layout_.cell.freeze()
+                placed.cell.freeze()
                 (group,) = _report(
-                    layout_.cell, block.package, pdk.name, status=1
+                    placed.cell, block.package, pdk.name, status=1
                 ).groups
                 self.assertEqual([(w.drawing, w.why) for w in group.waivers], allowed)
 
@@ -2195,33 +2195,32 @@ class PlacedTest(unittest.TestCase):
     def test_a_parents_wire_over_a_block(self) -> None:
         """A block on native rows, drawn from its diagram, which keeps its
         pair's row clear of other nets' metal (`clear`), so that its group
-        meets no unrelated conductors by itself, placed by `Cell.place`
-        under the parent's own m4 wire of its bias across the pair's row, at
-        the height of M1's channels: both members have as many fingers under
-        it, so its group meets the same metal, and the wire is another net's
-        metal over their gates, which falls short of no unrelated
-        conductors: that shortfall is the parent's. The parent's G13 fills
-        no notch over X1's gates, a child's, which it reads flat: a fill
-        there covered M1's gates more than M2's, which fell short of the
-        same metal. A diagram parent's track over a row of cells can't say
-        it: a diagram doesn't hold a track at a height over a child's gates,
-        as this wire must stand."""
+        meets no unrelated conductors by itself, placed directly in a parent
+        `Cell` (`Cell.place`) with its `inp`, `inn` and `vss` pins exported
+        and the parent's own m4 wire of `bias` (with its via stacks and pin,
+        7 parent shapes in all, with no parent G13 finishing) drawn across
+        the pair's row at the height of M1's channels: both members have as
+        many fingers under it, so its group meets the same metal, and the
+        wire is another net's metal over their gates, which falls short of no
+        unrelated conductors: that shortfall is the parent's. A diagram
+        parent's track over a row of cells can't say it: a diagram doesn't
+        hold a track at a height over a child's gates, as this wire must
+        stand."""
         pdk = pdk_lib.load("gf180mcuD")
+        tech = Tech(pdk)
         block = biased(NoParameters(), pdk)
-        layout_ = Layout(block, pdk)
-        x1 = layout_.cell.place("X1", routed_layout(NoParameters(), pdk))
-        _export(layout_, x1, "inp", "inn", "vss")
+        cell = Cell(block.name)
+        x1 = cell.place("X1", routed_layout(NoParameters(), pdk))
+        _export(cell, x1, "inp", "inn", "vss")
         package = routed(NoParameters(), pdk).package
         (own,) = _report(x1.cell, package, "gf180mcuD", status=1).groups
         self.assertTrue(_rules_of(own)["no unrelated conductors"].passed)
         middle = max(
             f.channel.cy for f in fingers(x1.cell, package) if f.device == "M1"
         )
-        _wire_across(layout_, x1, "bias", layout_.tech.snap_down(middle))
-        cell = layout_.finish()
-        report = _report(
-            cell, layout_.schematic.package, "gf180mcuD", tested=[x1.cell], status=1
-        )
+        _wire_across(cell, tech, x1, "bias", tech.snap_down(middle))
+        cell.freeze()
+        report = _report(cell, block.package, "gf180mcuD", tested=[x1.cell], status=1)
         (group,) = report.groups
         rules = _rules_of(group)
         self.assertEqual(group.name, "X1:M1/M2")
@@ -2253,11 +2252,10 @@ def routed(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 routed_layout = diagrams.layout(routed, "matching_routed.stk")
 
 
-def _wire_across(layout: Layout, placed: Instance, net: str, y: int) -> None:
+def _wire_across(cell: Cell, tech: Tech, placed: Instance, net: str, y: int) -> None:
     """The parent's own wire of `net` on m4 at `y`, across `placed`'s box,
     with a via down to each of its pins of `net` there, and the wire its
     port's pin, written into the parent's cell."""
-    tech = layout.tech
     half = tech.width("m4") // 2
     drawn: list[Shape] = []
     for pin in placed.pins(net):
@@ -2266,18 +2264,19 @@ def _wire_across(layout: Layout, placed: Instance, net: str, y: int) -> None:
         )
     box = placed.bbox
     drawn += diagrams.wire(tech, net, "m4", (box.x0 + half, y), (box.x1 - half, y))
-    diagrams.add(layout, drawn)
-    layout.cell.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
+    for shape in drawn:
+        cell.add(shape.layer, shape.rect, shape.net, shape.source)
+    cell.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
 
 
-def _export(layout: Layout, placed: Instance, *nets: str) -> None:
-    """`placed`'s pins of `nets` the layout's own, each over the pin's
+def _export(cell: Cell, placed: Instance, *nets: str) -> None:
+    """`placed`'s pins of `nets` the cell's own, each over the pin's
     metal: the parent's ports, on the nets of the same names, written into
     the parent's cell."""
     for pin in placed.pins():
         if pin.net in nets:
-            layout.cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
-            layout.cell.pin(pin.net, pin.layer, pin.rect)
+            cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
+            cell.pin(pin.net, pin.layer, pin.rect)
 
 
 @generator(parameters=NoParameters, ports=_PAIR_PORTS)
