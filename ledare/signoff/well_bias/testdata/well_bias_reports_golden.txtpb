@@ -17,6 +17,8 @@ reports {
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, an n-well, on vdd, a SIGNAL port; LU.9 asks for a SUPPLY port\'s net"
+      devices: "MP"
+      nets: "vdd"
     }
     checked: "well_bias"
   }
@@ -106,6 +108,8 @@ reports {
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY port\'s net"
+      devices: "MP"
+      nets: "tail"
     }
     checked: "well_bias"
   }

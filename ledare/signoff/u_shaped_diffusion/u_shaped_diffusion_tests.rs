@@ -81,6 +81,32 @@ fn a_ring_and_an_l_are_no_us() {
     assert_eq!(us(&l), []);
 }
 
+/// A dummy that the cell draws and the circuit doesn't have is in the
+/// item's name, as in its words, and not among the finding's devices.
+#[test]
+fn a_drawn_dummy_is_named_by_the_item_and_is_no_device() {
+    use std::collections::HashSet;
+    let fingers = [
+        (b"M1".to_vec(), rect(1000, 500, 2000, 1000)),
+        (b"MD1".to_vec(), rect(2000, 500, 3000, 1000)),
+    ];
+    let drawn: HashSet<Text> = [b"MD1".to_vec()].into();
+    let found = findings_of(&on("s", &u_shape()), &fingers, &drawn, &rule());
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].item, b"M1/MD1");
+    assert_eq!(found[0].devices, vec![b"M1".to_vec()]);
+    // Of drawn dummies alone: the item, the floor, and no device.
+    let alone = [(b"MD1".to_vec(), rect(1000, 500, 3000, 1000))];
+    let found = findings_of(&on("s", &u_shape()), &alone, &drawn, &rule());
+    assert_eq!(found[0].item, b"MD1");
+    assert!(found[0].devices.is_empty() && found[0].nets.is_empty());
+    let floor = &us(&u_shape())[0];
+    assert_eq!(found[0].floor, (floor.start, floor.end));
+    // None drawn: every device, as `findings` gives them.
+    let all = findings(&on("s", &u_shape()), &fingers, &rule());
+    assert_eq!(all[0].devices, vec![b"M1".to_vec(), b"MD1".to_vec()]);
+}
+
 #[test]
 fn the_finding_by_its_items() {
     // The floor's channel, M1's, names it; without one, its COMP's net.
@@ -94,10 +120,23 @@ fn the_finding_by_its_items() {
          narrower than its neighbours' on both sides; SH.7 advises against U-shaped COMP"
     );
     assert_eq!(found[0].value, 1);
+    // Of the devices that it names, at its U's floor.
+    let floor = &us(&u_shape())[0];
+    assert_eq!(found[0].floor, (floor.start, floor.end));
+    assert_eq!(
+        (found[0].devices.clone(), found[0].nets.clone()),
+        (vec![b"M1".to_vec()], Vec::new())
+    );
     let found = findings(&on("s", &u_shape()), &[], &rule());
     assert_eq!(found[0].item, b"s");
+    assert_eq!(
+        (found[0].devices.clone(), found[0].nets.clone()),
+        (Vec::new(), vec![b"s".to_vec()])
+    );
     let found = findings(&on("", &u_shape()), &[], &rule());
     assert_eq!(found[0].item, b"COMP");
+    assert!(found[0].devices.is_empty() && found[0].nets.is_empty());
+    assert_eq!(found[0].floor, (floor.start, floor.end));
     assert_eq!(
         findings(&on("s", &u_shape()), &[], &UShapedDiffusion::default()),
         vec![]

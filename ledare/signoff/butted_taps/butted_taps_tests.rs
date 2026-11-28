@@ -121,6 +121,9 @@ fn an_unbutted_end_in_its_words() {
     assert_eq!(found[0].source, "manual");
     // Unbutted at both ends, at its first's point alone, its left.
     assert_eq!((found[0].x_um, found[0].y_um), (Some(-0.3), Some(0.5)));
+    // Of its device, and of no net.
+    assert_eq!(found[0].devices, ["M1"]);
+    assert!(found[0].nets.is_empty());
     assert_eq!(
         findings(&fingers, &circuit, &[], &ButtedTaps::default()),
         Ok(vec![])

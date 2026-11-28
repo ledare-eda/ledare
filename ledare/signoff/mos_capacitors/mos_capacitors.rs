@@ -31,7 +31,10 @@
 //! device's finger width times its length, fingers and multiplier, summed,
 //! against the figure, which it must not exceed; its `context` names how many
 //! there are and the largest, "3 MOSFETs wired as capacitors, the largest
-//! X1:M2, 36 um^2". A circuit without one has no finding. The answer says
+//! X1:M2, 36 um^2", and its `devices` each of them that the circuit has, in
+//! the order of their names, so that the sign-off view can show them: not a
+//! dummy that a cell draws, which no view of the circuit's devices names. A
+//! circuit without one has no finding. The answer says
 //! whether it runs: by its figure (`limits`); one that is unchecked the report
 //! lists without a finding.
 //!
@@ -90,11 +93,13 @@ pub enum Error {
 }
 
 /// A MOSFET wired as a capacitor: the device, as an item names it
-/// (`signoff_items::device`), and its gate area in um^2.
+/// (`signoff_items::device`), its gate area in um^2, and whether it is a
+/// dummy that its module's cell draws, which the circuit doesn't have.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capacitor {
     pub device: String,
     pub area_um2: f64,
+    pub dummy: bool,
 }
 
 /// The MOS capacitors' finding of the circuit `package`, its top module
@@ -151,6 +156,11 @@ pub fn findings(
             largest.device,
             area(largest.area_um2)
         ),
+        devices: found
+            .iter()
+            .filter(|c| !c.dummy)
+            .map(|c| c.device.clone())
+            .collect(),
         ..Default::default()
     }])
 }
@@ -220,7 +230,8 @@ pub fn capacitors<'p>(package: &'p Package, dummies: &'p Dummies) -> Result<Vec<
         let net = |name: &'p str| -> Net<'p> { outer.get(name).copied().unwrap_or((at, name)) };
         let drawn = dummies.get(&module.name).map_or(&[][..], Vec::as_slice);
         let mut path = None;
-        for device in netlist.devices.iter().chain(drawn) {
+        let own = netlist.devices.len();
+        for (k, device) in netlist.devices.iter().chain(drawn).enumerate() {
             let Some(device::Kind::Mosfet(m)) = &device.kind else {
                 continue;
             };
@@ -230,6 +241,7 @@ pub fn capacitors<'p>(package: &'p Package, dummies: &'p Dummies) -> Result<Vec<
                 found.push(Capacitor {
                     device: signoff_items::device(path, &device.name),
                     area_um2: area_nm2(m) / 1e6,
+                    dummy: k >= own,
                 });
             }
         }

@@ -24,9 +24,9 @@
 //!
 //! Its item is the device, by its name, as the well bias names one ("M3").
 //! The rule states no figure, so a finding has value, limit and ratio 0,
-//! and every one falls short; its `context` says which end and net, and its
-//! point (`x_um`, `y_um`) where a butted tap would stand at the first, so
-//! that the sign-off view can show it. The
+//! and every one falls short; its `context` says which end and net, its
+//! point (`x_um`, `y_um`) where a butted tap would stand at the first, and
+//! its `devices` the device, so that the sign-off view can show it. The
 //! descriptor's answer says whether it runs: by its rule; a hazard that a
 //! deck answers is DRC's, and one that is unchecked the report lists
 //! without a finding.
@@ -304,6 +304,7 @@ pub fn findings(
             let (x_um, y_um) = point(&ends[0]);
             SignoffFinding {
                 hazard: HAZARD.to_owned(),
+                devices: vec![device.clone()],
                 item: device,
                 x_um: Some(x_um),
                 y_um: Some(y_um),

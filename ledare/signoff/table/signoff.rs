@@ -229,13 +229,21 @@ fn items(
         .iter()
         .map(|f| {
             let entry = entries.get(f.item.as_bytes());
-            let places = match (f.x_um, f.y_um) {
-                (None, None) => Vec::new(),
-                (x_um, y_um) => vec![Place {
-                    x_um,
-                    y_um,
-                    ..Place::default()
-                }],
+            // One place of what the finding is of, its devices and its
+            // nets, and where it is, as the report gives them: what a view
+            // lights and the point that it marks are one place's, as the
+            // point is where on them the finding is.
+            let place = Place {
+                devices: f.devices.clone(),
+                nets: f.nets.clone(),
+                x_um: f.x_um,
+                y_um: f.y_um,
+                ..Place::default()
+            };
+            let places = if place == Place::default() {
+                Vec::new()
+            } else {
+                vec![place]
             };
             Item {
                 item: f.item.clone(),
@@ -714,6 +722,99 @@ fn same(a: f64, b: f64) -> bool {
     a.to_bits() == b.to_bits()
 }
 
+/// Whether `names` are members of `item`, names joined by "/", each whole
+/// and after the one before it. A name that holds a "/" is found as it is
+/// where it stands between the item's own "/"s.
+fn members_in_order(names: &[String], item: &str) -> bool {
+    let mut from = 0;
+    for name in names {
+        let mut at = from;
+        let end = loop {
+            let Some(found) = item.get(at..).and_then(|rest| rest.find(name.as_str())) else {
+                return false;
+            };
+            let (start, end) = (at + found, at + found + name.len());
+            let whole = (start == 0 || item.as_bytes()[start - 1] == b'/')
+                && (end == item.len() || item.as_bytes()[end] == b'/');
+            if whole {
+                break end;
+            }
+            // On to the next character, which a name may start at.
+            at = start + item[start..].chars().next().map_or(1, char::len_utf8);
+        };
+        from = end;
+    }
+    true
+}
+
+/// What is inconsistent in the place of a sign-off finding's `item` on the
+/// line of hazard `key`, of what its words or its other structure decide:
+/// one place at most, of the finding's devices, its nets and its point
+/// alone, each name given once; and, where it names a
+/// device or a net, what its check names, as its item, its value or its
+/// detail says it: the well bias's one net, a body's of its device, its
+/// item, a second ring's of none; the device sizes', the butted taps' and a
+/// source's distance's its device, its item, and no net; the MOS
+/// capacitors' no more devices than its detail counts, which counts the
+/// cells' dummies that it doesn't name, and no net; a
+/// speed-critical net's one net and as many devices as its fanout; a
+/// U-shaped diffusion's nets, joined by "/" its item, or its devices, not
+/// both, each a member of its item in the item's order (the item also names
+/// the dummies that a cell draws, which are no devices of the circuit);
+/// every other hazard's none. A finding that names neither, as a report
+/// before them gave, is held to nothing more, as the report decides what
+/// it gives.
+fn finding_place_problem(key: &str, item: &Item) -> Option<&'static str> {
+    let place = match item.places.as_slice() {
+        [] => return None,
+        [place] => place,
+        _ => return Some("a finding has more than one place"),
+    };
+    // Field by field, as a point of NaN is no copy's equal.
+    let (devices, nets) = (place.devices.as_slice(), place.nets.as_slice());
+    let others = Place {
+        devices: Vec::new(),
+        nets: Vec::new(),
+        x_um: None,
+        y_um: None,
+        ..place.clone()
+    };
+    let given =
+        !devices.is_empty() || !nets.is_empty() || place.x_um.is_some() || place.y_um.is_some();
+    if others != Place::default() || !given {
+        return Some("a finding's place isn't its devices, its nets and its point");
+    }
+    let named_once = |names: &[String]| {
+        let distinct: HashSet<&str> = names.iter().map(String::as_str).collect();
+        distinct.len() == names.len() && !distinct.contains("")
+    };
+    if !named_once(&place.devices) || !named_once(&place.nets) {
+        return Some("a finding's place names a device or a net twice, or none by its name");
+    }
+    if devices.is_empty() && nets.is_empty() {
+        return None;
+    }
+    let its_item = || devices == [item.item.clone()];
+    let held = match key {
+        "well_bias" => nets.len() == 1 && (devices.is_empty() || its_item()),
+        "device_sizes" | "butted_taps" | "source_tap_distance" => nets.is_empty() && its_item(),
+        "mos_capacitor_area" => {
+            let counted = item.detail.split(' ').next().and_then(|n| n.parse().ok());
+            nets.is_empty() && counted.is_some_and(|n: usize| devices.len() <= n)
+        }
+        "speed_critical_fanout" => nets.len() == 1 && devices.len() as f64 == item.value,
+        "u_shaped_diffusion" => {
+            if devices.is_empty() {
+                nets.join("/") == item.item
+            } else {
+                nets.is_empty() && members_in_order(devices, &item.item)
+            }
+        }
+        _ => false,
+    };
+    (!held).then_some("a finding's devices and nets aren't what its check names")
+}
+
 /// What is inconsistent in a sign-off hazard's line, beside what every
 /// line holds (gate.rs, `consistent`), of what its words or its other
 /// structure decide:
@@ -722,7 +823,8 @@ fn same(a: f64, b: f64) -> bool {
 ///   its quantity names, accepted by an entry or by its statement alone;
 /// - each finding's item: held where a figure holds it, over as its ratio
 ///   says (of a least at its figure exactly, either, as the report's
-///   `may_equal` decides), a point at most, nothing of a voltage's;
+///   `may_equal` decides), nothing of a voltage's, and its place what its
+///   check gives (`finding_place_problem`);
 /// - each statement's item: its detail its count's, nothing measured, a
 ///   shortfall that its statement accepts where it waives a cut, of matched
 ///   cuts named by its cell (`statement_name`), of single cuts placed at as
@@ -747,8 +849,9 @@ fn same(a: f64, b: f64) -> bool {
 ///   or given, their words.
 ///
 /// What only the report decides (a finding's value, state, condition,
-/// estimate, context and point, a single cut's box, a least's `may_equal`
-/// at its figure) its tests hold instead.
+/// estimate, context and point, which devices and nets it names, of the
+/// circuit or the layout, and whether it names any, a single cut's box, a
+/// least's `may_equal` at its figure) its tests hold instead.
 pub fn problems(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
     let mut say = |problem: &str| found.push(problem.to_string());
@@ -783,16 +886,8 @@ pub fn problems(line: &Line) -> Vec<String> {
                 if !item.unchecked.is_empty() || item.time_s.is_some() {
                     say("an item has what no sign-off finding gives");
                 }
-                let point = |place: &Place| {
-                    place.devices.is_empty()
-                        && place.nets.is_empty()
-                        && place.layer.is_empty()
-                        && place.cell.is_empty()
-                        && place.role.is_empty()
-                        && place.box_nm.is_unset()
-                };
-                if item.places.len() > 1 || !item.places.iter().all(point) {
-                    say("an item's place isn't a point");
+                if let Some(problem) = finding_place_problem(&line.key, item) {
+                    say(problem);
                 }
             }
             statement @ (SINGLE_CUTS | NO_MATCHED_ENCLOSURES) => {

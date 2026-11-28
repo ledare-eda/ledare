@@ -652,7 +652,7 @@ fn sources_beside_their_tap_rows_are_within_the_least() {
 
 /// With 2 um asked for between each of MN's and MP's rows and their taps:
 /// each a finding, by its worst finger, its distance beyond the least by
-/// the gap at least, citing 14.3.4 item 3.
+/// the gap at least, citing 14.3.4 item 3, of its device, at its source.
 #[test]
 fn a_gap_between_a_row_and_its_taps_falls_short() {
     for pdk in PDKS {
@@ -666,6 +666,9 @@ fn a_gap_between_a_row_and_its_taps_falls_short() {
             assert!(finding.value >= 2.0, "{}", finding.value);
             assert!(finding.value > finding.limit);
             assert!(finding.ratio > 1.0);
+            assert_eq!(finding.devices, std::slice::from_ref(&finding.item));
+            assert!(finding.nets.is_empty());
+            assert!(finding.x_um.is_some() && finding.y_um.is_some());
             assert!(
                 finding.context.contains("off its body's"),
                 "{}",

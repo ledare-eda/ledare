@@ -157,6 +157,13 @@ fn a_placed_blocks_gates_count_through_its_port() {
         .collect();
     assert!(nets["ck"].iter().any(|d| d == "X3:M1"));
     assert!(nets["ck"].iter().any(|d| d == "X3/X2:M5"));
+    // The child's stated clock is the parent's ck, which its port carries
+    // out: each finding is of the block's net, and of every device that
+    // its fanout counts.
+    for finding in found("parent", &figure()) {
+        assert_eq!(finding.nets, ["ck"], "{}", finding.item);
+        assert_eq!(finding.devices.len() as f64, finding.value);
+    }
 }
 
 /// A child's stated net is held within the child, where it is placed, by
@@ -168,6 +175,7 @@ fn a_placed_blocks_statement_stays_its_own() {
         fanout("own_statement", &figure()),
         BTreeMap::from([("X1/clk".to_string(), 4.0)])
     );
+    assert_eq!(found("own_statement", &figure())[0].nets, ["clk"]);
 }
 
 /// A circuit whose modules state no net speed-critical, however many gates

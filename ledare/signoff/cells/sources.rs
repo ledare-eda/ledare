@@ -898,7 +898,9 @@ impl Cells {
 
     /// The source's distance to its taps' findings and how many devices it
     /// holds (the source taps' Python's `findings` and `held` of `sources`) by
-    /// `hazard`: none where the PDK doesn't answer it by its rule.
+    /// `hazard`: none where the PDK doesn't answer it by its rule. Each is of
+    /// its device (`devices`), so that the sign-off view can show it, and,
+    /// where its source has a tap, at its source's diffusion's middle.
     pub fn source_taps(
         &self,
         hazard: &SourceTapDistance,
@@ -935,6 +937,7 @@ impl Cells {
                     item: device.to_string(),
                     source: hazard.source.clone(),
                     guideline: hazard.guideline,
+                    devices: vec![device.to_string()],
                     ..Default::default()
                 };
                 if source.tap.is_none() {

@@ -5265,7 +5265,13 @@ its LedareBlockInfo's, which the table reads beside the reports, as the tests
 do; what a check left out, and why, its report says already (a layer that no
 source limits, a figure that the PDK leaves unchecked, a hook that the spec
 refuses, the transients' resistor currents); and the voltages' kind is
-`VoltagesReport.kind` ("The sign-off table ...", below). A field is added with
+`VoltagesReport.kind` ("The sign-off table ...", below). A finding names the
+devices and the nets that it is of, where its check knows them (`devices`,
+`nets`: the well bias's device and its body's net, a speed-critical net and the
+devices that it drives, ...), each as an item names a device, "M3", "X1:mid", so
+that the sign-off view shows it on the layout (the owner's decision of
+2026-11-28, that the findings with no place get one): the check names them, so
+that nothing reads them out of its `item` or `context`. A field is added with
 the step whose line first needs it. *Rejected:* findings grouped by hazard, a
 worst and those over, as `ElectromigrationReport`'s layers have them (the same
 with a message more, and each check would fill two places); findings that fall
@@ -5802,13 +5808,14 @@ to" is empty; whether an item past its figure is within tolerance, of any but
 those at the worst ratio; and whether an item's name already says its quantity
 (the item's box leaves the quantity out only where it is the name, or what
 accepts it, whole). Nor the place of every finding: those of the sign-off report
-for which the check gives no coordinates (the well bias, a U-shaped diffusion,
-device sizes, the MOS capacitors' gate area, the speed-critical fanout, the tap
-contacts' substrate, a guard ring's, a source with no tap to reach), and
-symmetry's mirror comparisons, mismatches and summaries, give none (matching's
-findings, the redundant cuts' statements, butted taps and the decks' rules give
-theirs), so the layout tab counts them at its foot, and a child cell's device
-shows as its instance, the layout view addressing the top cell's alone.
+of nothing that the check can name or place (the tap contacts' substrate, a
+guard ring's metal, the MOS capacitors' where they are dummies that a cell draws
+and no device of the circuit), and symmetry's mirror comparisons, mismatches and
+summaries, give none (matching's findings, the redundant cuts' statements, the
+decks' rules and the sign-off report's other findings give theirs), so the
+layout tab counts them at its foot, and a child cell's device shows as its
+instance and its net not at all, the layout view addressing the top cell's
+alone, not the devices and the nets inside the blocks that it places.
 *Rejected:* a view in Python (the other views are Rust, and share their code); a
 view that parses the markdown table, as the mock did (its regular expressions
 read a reason's words as structure); a switch between processes on one page;
@@ -6628,7 +6635,9 @@ are one action a layout, ..."):
   ring's net to be none's, as an NMOS block's vdd may be).
 - Its findings are a rule's ("A sign-off report's findings are flat, ..."), its
   `context` saying where the body is and which rule asks for what: "its body, an
-  n-well, on tail, no port; LU.9 asks for a SUPPLY port's net".
+  n-well, on tail, no port; LU.9 asks for a SUPPLY port's net", and its
+  `devices` and `nets` the device and its body's net, a second ring's its net,
+  so that the sign-off view shows it.
 - A module of SPICE text is its error, which fails the test: the check can't see
   the bodies behind it, and no manufacturable module places one.
 - Its item is a device by its path, in the form of every item that names a
@@ -6706,8 +6715,9 @@ ledare/signoff/device_sizes/device_sizes.rs, in the sign-off checks' action
   `context` saying which sizes its class doesn't allow and what it does: "its
   width, 40 um, is above the most that mim allows, 30 um"; of a transistor, the
   sizes that the bins hold, where their union is a rectangle, and else the
-  nearest bin's. Its item is a device by its path, without `at_most`. It takes
-  no opt-out: a circuit without devices has no finding.
+  nearest bin's. Its item is a device by its path, without `at_most`, which its
+  `devices` names too, so that the sign-off view shows it. It takes no opt-out:
+  a circuit without devices has no finding.
 - A module of SPICE text, a device of a class that the answer doesn't name and a
   transistor whose cell has no bins are its errors, which fail the test, as what
   it can't see would pass unseen.
@@ -7171,9 +7181,9 @@ its end; its finding names the device and its ends, with value, limit and ratio
 block's own fingers, not its placed blocks', whose rows their own layouts draw
 and their own sign-off holds, as a child's layout never depends on its parent.
 Each finding's point (`x_um`, `y_um`) is the middle of the outer edge of its
-device's first unbutted end, where a butted tap would stand, so that the
-sign-off view can show where it is (the user's decision of 2026-11-28).
-`Layout.finish` holds the rows' taps to their statements
+device's first unbutted end, where a butted tap would stand, and its `devices`
+the device, so that the sign-off view can show where it is (the user's decision
+of 2026-11-28). `Layout.finish` holds the rows' taps to their statements
 (`techniques.unbutted`), each outside its end region's outer edge, so a device
 in a row stated butted never falls short here. gf180mcuD answers the hazard by
 its rule (`ButtedTaps.limits`), sky130A unchecked, as SkyWater's latch-up rules
@@ -7282,7 +7292,9 @@ as:
   its nearest tap beyond its row's end, whatever routing joins the row to the
   tap or widens the metal of either. The finding is the device's, by its worst
   finger, with the distance as its value, that source's least as its limit and
-  their ratio, declined in its exceptions file (`guideline_decline`) with the
+  their ratio, at the middle of that source's diffusion where it has a tap, and
+  of the device (`devices`) also where it has none, so that the sign-off view
+  shows it, declined in its exceptions file (`guideline_decline`) with the
   block's reason. So the check holds what the rows can draw and the block chose,
   as the tap distance shares the rows' module of taps
   (layout/rows/taps/taps.py): the tests' NMOS and PMOS, their sources off their
@@ -7446,8 +7458,10 @@ single cuts that a block states:
   exceptions file (`guideline_decline`) with the block's reason. A side's
   contacts' finding has its contacts as its value and those that fit as its
   least (`at_least`); the metal's, a width's and a room's, whose rules state no
-  figure, value, limit and ratio 0, their context saying what. That a block
-  rings its rows is its choice, so the check holds only the rings that it
+  figure, value, limit and ratio 0, their context saying what. A side's finding
+  is at the middle of the side's taps, in the top cell's frame, so that the
+  sign-off view shows it; the metal's, of the whole ring, has no point. That a
+  block rings its rows is its choice, so the check holds only the rings that it
   states: DFM.9 ranks a ring best of a device's taps and avoids only a single
   tap, which the rows' tap rows, spanning the rows, never draw, and a row
   without a ring is no finding, G6's reading of it, which the user kept
@@ -7584,22 +7598,26 @@ the diffusion there; the rule states no figure, so a finding has limit and ratio
 0, its value how many Us its item names, which a decline pins as their exact
 count (`at_most`), as the redundant cuts' decline pins its single cuts', so that
 a U more under a declined item fails it, and its context the Us' mouths and
-walls. It holds the block's own shapes, as a placed block's are its own
-layout's. A deep U is the deck's finding too, which a block declines by its
-output's count; the check names its devices, which the count doesn't.
-u_shaped_diffusion_test's dummy switch between two switches, "M1 ~ MD1 ~ M2",
-draws a U 0.5 um deep on both PDKs, turned up and down, a step between two
-widths, a ring and an L draw none, a ring with a notch in its outline one, and a
-second U under a declined item fails the decline. sky130A answers it unchecked:
-no rule or guideline of SkyWater's names it. *Rejected:* the shallow Us alone (a
-deep U would be declined by the deck's count alone, without the devices on it);
-a depth or a mouth of Ledare's below which a U passes (SH.6's X and Y say where
-a U is worst, and bound none); reading the Us from the rows' marks (a U of
-`Layout.add` would go unheld, and the sign-off action reads the cell and the
-circuit alone); refusing the marks that draw a U (a dummy switch between two
-switches on its node needs them, rows.md); skipping a piece with a hole (the Us
-of a ring's outline would go unheld); an item's finding without its count (a
-decline of one U would accept any more under its item).
+walls. A finding also gives the devices or the nets that its item names
+(`devices`, `nets`), but for a dummy that a cell draws, which is no device of
+the circuit and which no view of the layout's devices knows, and the middle of
+its first U's floor, so that the sign-off view shows it. It holds the block's
+own shapes, as a placed block's are its own layout's. A deep U is the deck's
+finding too, which a block declines by its output's count; the check names its
+devices, which the count doesn't. u_shaped_diffusion_test's dummy switch between
+two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both PDKs, turned up and
+down, a step between two widths, a ring and an L draw none, a ring with a notch
+in its outline one, and a second U under a declined item fails the decline.
+sky130A answers it unchecked: no rule or guideline of SkyWater's names it.
+*Rejected:* the shallow Us alone (a deep U would be declined by the deck's count
+alone, without the devices on it); a depth or a mouth of Ledare's below which a
+U passes (SH.6's X and Y say where a U is worst, and bound none); reading the Us
+from the rows' marks (a U of `Layout.add` would go unheld, and the sign-off
+action reads the cell and the circuit alone); refusing the marks that draw a U
+(a dummy switch between two switches on its node needs them, rows.md); skipping
+a piece with a hole (the Us of a ring's outline would go unheld); an item's
+finding without its count (a decline of one U would accept any more under its
+item).
 
 ## The MOS capacitors' gate area
 
@@ -7646,8 +7664,10 @@ ledare/signoff/mos_capacitors/mos_capacitors.rs, in the sign-off checks' action:
   exp(-D0 A). A block whose use the figure doesn't fit declines it or gives its
   own, with why (pdks_and_tools.md, "Estimates").
 - Its one item is "MOS capacitors", with `at_most`, the worst ratio to the
-  figure that the block accepts. A circuit without one has no finding, and
-  nothing for a decline to rest on; it takes no opt-out.
+  figure that the block accepts, its finding of each of them that the circuit
+  has (`devices`), so that the sign-off view shows them, not a cell's dummy. A
+  circuit without one has no finding, and nothing for a decline to rest on; it
+  takes no opt-out.
 - A listed shortfall is a trade-off that a finished block accepts, as no foundry
   rejects a guideline.
 
@@ -7703,7 +7723,9 @@ speed_critical_fanout/speed_critical_fanout.rs, in the sign-off checks' action:
   the block accepts, in `guideline_decline` of its exceptions file, as the
   check's basis is a guideline, which no foundry rejects: a trade-off of a
   finished block. Every stated net is a finding, within the figure or not, so
-  that the table's line gives the worst ratio.
+  that the table's line gives the worst ratio, of the net, by the outermost
+  module that has it, and of the devices whose gates it drives (`nets`,
+  `devices`), so that the sign-off view shows them.
 - A block that states no net has no stated net to check: no finding, its line
   OK, "No net stated speed-critical", as a block without a matched group has the
   matching test's, and nothing for a decline of the estimate to rest on; it
