@@ -491,53 +491,6 @@ py_library(
     ],
 )
 
-# Two units of a MIM capacitor, each bottom plate left on its own metal,
-# from the plate or from a leg's foot (plate_reach_case.py): DRC of what the
-# lowering accepts on each PDK (plate_reach_check_test). What it refuses and
-# steers of them is held in Rust (cases/plate_reach_tests.rs).
-py_library(
-    name = "plate_reach_case",
-    testonly = True,
-    srcs = ["plate_reach_case.py"],
-    deps = [
-        ":lowering",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:statements",
-        "//ledare/layout/devices",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/pdk",
-        "//ledare/schematic",
-    ],
-)
-
-[
-    py_test(
-        name = "plate_reach_check_test_" + pdk,
-        size = "medium",
-        srcs = ["plate_reach_check_test.py"],
-        args = [pdk],
-        main = "plate_reach_check_test.py",
-        deps = [
-            ":plate_reach_case",
-            "//ledare/layout",
-            "//ledare/layout:cell_py_pb2",
-            "//ledare/layout:cells",
-            "//ledare/layout:gds",
-            "//ledare/layout:relaxed_rules",
-            "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_verification",
-            "//ledare/signoff/drc:drc_check",
-        ],
-    )
-    for pdk in [
-        "sky130A",
-        "gf180mcuD",
-    ]
-]
-
 [
     py_test(
         name = "notch_check_test_" + pdk,
@@ -674,7 +627,6 @@ py_library(
         ":lowering_py_pb2",
         ":message_edits",
         ":notch_case",
-        ":plate_reach_case",
         ":request_checks",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",

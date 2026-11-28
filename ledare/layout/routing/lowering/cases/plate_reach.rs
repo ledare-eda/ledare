@@ -30,6 +30,7 @@ use graph_rust_proto::ledare::routing::segment::Direction;
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows as placed;
 use procedural_finish::netlist::{Connected, Netlist};
+use statements_rust_proto::ledare::Statement;
 use tech::Tech;
 
 use crate::no_rows::{declared, request_on, top};
@@ -85,10 +86,29 @@ pub struct Case {
     pub tech: Tech,
 }
 
-/// A unit's bottom plate as the case placed it, and its net.
-struct Plate {
-    rect: Rect,
-    net: String,
+/// The case as it stands before its lowering (plate_reach_case.py's
+/// `build` up to `apply_lowering`), for a drawing to place too
+/// (draw/lowering_cases/plate_reach_check.rs): its blocks and rules; the
+/// units' cell, each unit's drawing where the case puts it, its shapes and
+/// each terminal's pin, in their order; each unit's bottom plate and the
+/// terminal over its top plate, and the legs, left to right; the request's
+/// pins and objects, and the graph.
+pub struct Laid {
+    pub child: Package,
+    pub block: Package,
+    pub tech: Tech,
+    pub units: Vec<devices::Shape>,
+    pub unit_pins: Vec<devices::Shape>,
+    pub plates: Vec<devices::Shape>,
+    pub terminals: Vec<devices::Shape>,
+    pub legs: Vec<Rect>,
+    pub bottom: String,
+    pub cut: String,
+    pub wire: i64,
+    pub tops: Vec<Rect>,
+    pub pins: Vec<placed::Pin>,
+    pub objects: Vec<placed::Object>,
+    pub graph: graph::Graph,
 }
 
 /// The blocks: the units' block, C of `pdk`'s MIM class, `side` square,
@@ -180,6 +200,54 @@ fn graph_of(bottom: &str, above: &str, wire: i64) -> graph::Graph {
 /// that keeps other metal of the bottom plate's layer the capacitor's
 /// space, ending a stub's width past the leg's foot, as the tests hold it.
 pub fn build(pdk: &str, leg: i64, held: bool) -> Case {
+    let laid = laid(pdk, leg, held, false);
+    let request = request(pdk, &laid, held, Vec::new());
+    let result = result_of(&first(request.clone()));
+    Case {
+        request,
+        result,
+        bottom: laid.bottom,
+        cut: laid.cut,
+        wire: laid.wire,
+        plates: laid.plates.iter().map(|p| p.rect).collect(),
+        tops: laid.tops,
+        legs: laid.legs,
+        tech: laid.tech,
+    }
+}
+
+/// The first request of the case `laid` on `pdk`, its objects where
+/// `held`, `stated` stated of its layout, as the drawing builds one of a
+/// layout of no rows (`no_rows::request_on`): the legs, which the case
+/// writes into its own cell, before the units' cell's shapes, which the
+/// cell places, flattened.
+pub fn request(pdk: &str, laid: &Laid, held: bool, stated: Vec<Statement>) -> lowering::Request {
+    let mut shapes: Vec<Shape> = laid
+        .legs
+        .iter()
+        .zip(&laid.plates)
+        .map(|(l, p)| shape(&laid.bottom, *l, &p.net, Some(Source::BLOCK)))
+        .collect();
+    shapes.extend(
+        laid.units
+            .iter()
+            .map(|s| shape(&s.layer, s.rect, &s.net, None)),
+    );
+    request_on(
+        pdk,
+        top(laid.block.clone()),
+        stated,
+        shapes,
+        laid.graph.clone(),
+        laid.pins.clone(),
+        held.then(|| laid.objects.clone()),
+    )
+}
+
+/// The case on `pdk` as `build` lays it, before its lowering, each object
+/// ending at its leg's foot where `tight`, as a capacitor row's bound does,
+/// else a stub's width past it (the case's `tight`).
+pub fn laid(pdk: &str, leg: i64, held: bool, tight: bool) -> Laid {
     let (child, block) = blocks(pdk);
     let tech = Tech::new(descriptor(pdk)).expect("the PDK's rules");
     let drawing = passives::capacitor_unit(&tech, "C", &capacitor(&child)).expect("a unit");
@@ -206,8 +274,10 @@ pub fn build(pdk: &str, leg: i64, held: bool) -> Case {
         .clone();
     // Each unit where a capacitor unit's placement put it: its box's left
     // `k` plates' widths and `APART` each to the right, its bottom at 0.
-    let mut units: Vec<Shape> = Vec::new();
-    let mut plates: Vec<Plate> = Vec::new();
+    let mut units: Vec<devices::Shape> = Vec::new();
+    let mut unit_pins: Vec<devices::Shape> = Vec::new();
+    let mut plates: Vec<devices::Shape> = Vec::new();
+    let mut terminals: Vec<devices::Shape> = Vec::new();
     for k in 0..2 {
         let (dx, dy) = (k * (first_b.rect.width() + APART) - bbox.x0, -bbox.y0);
         let drawn: Vec<devices::Shape> = drawing
@@ -226,14 +296,15 @@ pub fn build(pdk: &str, leg: i64, held: bool) -> Case {
                 "unit {k}'s drawing leaves its terminal {} uncovered",
                 t.name
             );
+            let at = devices::Shape::new(&t.shape.layer, moved, &t.shape.net);
+            unit_pins.push(at.clone());
             if t.name == "b" {
-                plates.push(Plate {
-                    rect: moved,
-                    net: t.shape.net.clone(),
-                });
+                plates.push(devices::Shape::new(&bottom, moved, &t.shape.net));
+            } else {
+                terminals.push(at);
             }
         }
-        units.extend(drawn.iter().map(|s| shape(&s.layer, s.rect, &s.net, None)));
+        units.extend(drawn);
     }
     let cut = tech.cut_between(&bottom, &above).expect("the cut up");
     let cut = tech.pdk().layout.cuts[cut].clone();
@@ -259,9 +330,10 @@ pub fn build(pdk: &str, leg: i64, held: bool) -> Case {
             shape(&bottom, at, &plate.net, None),
         ));
         if held {
+            let past = if tight { 0 } else { wire };
             objects.push(placed::Object {
                 name: format!("unit{k}"),
-                rect: MessageField::some(rect(b.x0, b.y0 - leg - wire, b.x1, b.y1)),
+                rect: MessageField::some(rect(b.x0, b.y0 - leg - past, b.x1, b.y1)),
                 spaces: vec![placed::Space {
                     layer: bottom.clone(),
                     nm: rules.space_nm,
@@ -271,14 +343,6 @@ pub fn build(pdk: &str, leg: i64, held: bool) -> Case {
             });
         }
     }
-    // The legs, written into the case's own cell, come before the units'
-    // cell's shapes, which the cell places.
-    let mut shapes: Vec<Shape> = legs
-        .iter()
-        .zip(&plates)
-        .map(|(l, p)| shape(&bottom, *l, &p.net, Some(Source::BLOCK)))
-        .collect();
-    shapes.extend(units);
     // A unit's top plate, which its bottom plate encloses by the rules'.
     let enclosure = tech
         .enclosure(&bottom, &rules.plate)
@@ -288,26 +352,23 @@ pub fn build(pdk: &str, leg: i64, held: bool) -> Case {
         .iter()
         .map(|p| p.rect.grown(-enclosure, -enclosure).expect("a top plate"))
         .collect();
-    let request = request_on(
-        pdk,
-        top(block),
-        Vec::new(),
-        shapes,
-        graph_of(&bottom, &above, wire),
-        pins,
-        held.then_some(objects),
-    );
-    let result = result_of(&first(request.clone()));
-    Case {
-        request,
-        result,
+    let graph = graph_of(&bottom, &above, wire);
+    Laid {
+        child,
+        block,
+        tech,
+        units,
+        unit_pins,
+        plates,
+        terminals,
+        legs,
         bottom,
         cut: cut.name,
         wire,
-        plates: plates.iter().map(|p| p.rect).collect(),
         tops,
-        legs,
-        tech,
+        pins,
+        objects,
+        graph,
     }
 }
 

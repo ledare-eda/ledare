@@ -9,9 +9,6 @@
 //! states no order, so none of its drawings records one found stated, as
 //! the Python's held none.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-
 use capacitor_units_cases::{
     PDKS, Run, capacitor_rules, channel, drawn, drc, layers, orders, pads, reversed, tight,
     unordered,
@@ -45,28 +42,11 @@ fn no_orders_found(name: &str, run: &Run) {
         "{name}: the orders found stated"
     );
 }
+use drc_cases::{clean, mandatory, outputs, program};
+use drc_report_rust_proto::ledare::DrcReport;
 use lowering_rust_proto::ledare::lowering;
 use rows_cases::descriptor;
 use tech::Tech;
-
-/// The DRC package's program, from the runfiles, by the variable
-/// DRC_CHECK.
-fn program() -> PathBuf {
-    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let rlocation = std::env::var("DRC_CHECK").expect("the DRC program's rlocation");
-    runfiles
-        .rlocation(&rlocation)
-        .expect("the DRC program in the runfiles")
-}
-
-/// Where a case's DRC files go, by its PDK: the test's undeclared outputs,
-/// as the Python's went.
-fn outputs(pdk: &str) -> PathBuf {
-    std::env::var_os("TEST_UNDECLARED_OUTPUTS_DIR")
-        .or_else(|| std::env::var_os("TEST_TMPDIR"))
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(pdk)
-}
 
 /// The drawing of `run`, which drew, or a panic of its refusal.
 fn drew(pdk: &str, run: &Run) -> lowering::Drawn {
@@ -84,9 +64,10 @@ fn first_pad(tech: &Tech, pdk: &str, run: &Run) -> i64 {
     found.iter().map(|pad| pad.y1).max().expect("a pad")
 }
 
-/// The DRC of `run`'s drawing, named `name`, on `pdk`.
-fn checked(tech: &Tech, pdk: &str, run: &Run, name: &str) -> BTreeMap<String, i64> {
-    drc(tech, &run.placed, name, &program(), &outputs(pdk))
+/// The DRC report of `run`'s drawing, named `name`, on `pdk`, what it says
+/// of the mandatory rules (drc_cases' `mandatory`).
+fn checked(tech: &Tech, pdk: &str, run: &Run, name: &str) -> DrcReport {
+    mandatory(drc(tech, &run.placed, name, &program(), &outputs(pdk)))
 }
 
 /// The bound, a shield on vss, C1's track, C2's track and a second shield,
@@ -107,7 +88,7 @@ fn a_channel_below_the_row_passes_drc() {
         no_orders_found(pdk, &run);
         assert_eq!(
             checked(&tech, pdk, &run, "channel"),
-            BTreeMap::new(),
+            clean(pdk, "channel"),
             "{pdk}"
         );
     }
@@ -131,7 +112,7 @@ fn the_shortest_leg_with_its_pad_at_the_bounds_space_passes_drc() {
     for (name, run) in &cases {
         assert_eq!(run.bound.y0 - first_pad(&tech, pdk, run), space, "{name}");
         no_orders_found(name, run);
-        assert_eq!(checked(&tech, pdk, run, name), BTreeMap::new(), "{name}");
+        assert_eq!(checked(&tech, pdk, run, name), clean(pdk, name), "{name}");
     }
 }
 
@@ -153,7 +134,7 @@ fn what_the_lowering_makes_of_a_track_that_no_order_holds() {
         no_orders_found(pdk, &run);
         assert_eq!(
             checked(&tech, pdk, &run, "unordered"),
-            BTreeMap::new(),
+            clean(pdk, "unordered"),
             "{pdk}"
         );
     }
@@ -200,7 +181,7 @@ fn what_the_lowering_makes_of_an_order_of_the_tracks_metal_alone() {
         no_orders_found(pdk, &run);
         assert_eq!(
             checked(&tech, pdk, &run, "layers"),
-            BTreeMap::new(),
+            clean(pdk, "layers"),
             "{pdk}"
         );
     }

@@ -2237,7 +2237,10 @@ Each MR's hand-in bar, for its review's findings:
 
     - a request written by hand, or a layout of no rows:
       routing/lowering/cases/, the lowering's package's `cases_test`, of the
-      lowering's own helpers alone;
+      lowering's own helpers alone; where the Python test applied what the
+      lowering drew of a layout of no rows, or finished or checked the cell, its
+      request is built there and its test is in draw/lowering_cases/, which
+      applies it to a layout of no rows of the drawing's (rows_cases' `bare`);
     - a layout of rows placed from declarations: draw/lowering_cases/, its
       `rows_cases_test`, below the drawing, as no part of the routing may depend
       on it: the rows placed and each request built by the drawing's own code
@@ -2318,31 +2321,36 @@ Each MR's hand-in bar, for its review's findings:
     layout of no rows written by hand, its units drawn by the device library's
     `capacitor_unit` into a cell of their own and its blocks built as
     `Netlist.build` builds them (routing/lowering/cases/plate_reach.rs), the
-    words of its two refusals the drawing's (plate_reach_words_tests.rs);
-    plate_reach_case.py stays for plate_reach_check_test.py. 17j2, done:
-    capacitor_edges_test.py's and notch_test.py's, a capacitor row and a
+    words of its two refusals the drawing's (plate_reach_words_tests.rs). 17j2,
+    done: capacitor_edges_test.py's and notch_test.py's, a capacitor row and a
     resistor row placed from their declarations, the lowering's requests built
     by the drawing's code of the tests' own pins, and the cells finished by
     draw_finishing's `checked`, a child's cell given the drawing as it is given
     a child's (draw/lowering_cases/capacitor_edges.rs and notch.rs);
-    notch_case.py stays for notch_check_test.py. 17k, done:
-    matched_gates_test.py's `LoweringTest`, `MatchingTest`, `BranchTest`,
-    `EqualTest`, `KeepOffTest` and `PlacedGatesTest`, and ledare/layout's
-    `matched_pair_case.py`, deleted: the matched pair and its
-    `fixture_pdk`/`drawn_cuts_pdk` variants built on `rows_cases::declared` and
-    `rows_cases::place_on` (draw/lowering_cases/matched_pair.rs), all 17
-    recorded lowering cases and 3 constant/predicate checks ported to
-    draw/lowering_cases/matched_gates.rs and matched_gates_tests.rs (running
-    `matching_check::report` in-process and checking `statements` constants
-    against `matching_measures`, with their own 17-id parity gate,
-    `:matched_gates_parity`). These Python tests of the package stay, the
-    Python's own, which nothing in Rust holds but where said: lowered.py's
-    encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
-    hooks, its reuse of a first request's encoding, its nesting and its
-    threads), `RecordsTest`, of the records that `request_of` carries,
-    `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes into a
-    request, and `DrawingMessageTest`, of messages.py's reading of a drawing
-    request's message whose alignment and frames' rows name no row;
+    notch_case.py stays for notch_check_test.py. 17j3, done:
+    plate_reach_check_test.py, 17j's case laid and requested again and applied
+    to a layout of no rows of the drawing's (`bare`), its units' cell placed as
+    a child's and the cell finished by `checked`, each cell written as a GDS by
+    the layout's writer or the drawing's and checked by `//drc:check`
+    (draw/lowering_cases/plate_reach_check.rs and drc_cases.rs), its requests
+    recorded by a recorder of their own (`plate_reach_check_requests_record`);
+    plate_reach_case.py is deleted. 17k, done: matched_gates_test.py's
+    `LoweringTest`, `MatchingTest`, `BranchTest`, `EqualTest`, `KeepOffTest` and
+    `PlacedGatesTest`, and ledare/layout's `matched_pair_case.py`, deleted: the
+    matched pair and its `fixture_pdk`/`drawn_cuts_pdk` variants built on
+    `rows_cases::declared` and `rows_cases::place_on`
+    (draw/lowering_cases/matched_pair.rs), all 17 recorded lowering cases and 3
+    constant/predicate checks ported to draw/lowering_cases/matched_gates.rs and
+    matched_gates_tests.rs (running `matching_check::report` in-process and
+    checking `statements` constants against `matching_measures`, with their own
+    17-id parity gate, `:matched_gates_parity`). These Python tests of the
+    package stay, the Python's own, which nothing in Rust holds but where said:
+    lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
+    requests_test.py (its hooks, its reuse of a first request's encoding, its
+    nesting and its threads), `RecordsTest`, of the records that `request_of`
+    carries, `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes
+    into a request, and `DrawingMessageTest`, of messages.py's reading of a
+    drawing request's message whose alignment and frames' rows name no row;
     single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
