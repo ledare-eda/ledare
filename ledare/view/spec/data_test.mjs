@@ -1,10 +1,38 @@
 // The page's compact data decoded: series as the Rust encodes them (their
-// texts are the Rust's tests', curves_tests.rs and figures_tests.rs), and
-// an operating point's nets, sources, devices and noise shares.
+// texts are the Rust's tests', curves_tests.rs and figures_tests.rs), real
+// Rust-encoded figure curves from tab_curve_data_extras.html, and an operating
+// point's nets, sources, devices and noise shares.
 // Of js/data.mjs, in Node, on a view of a fixture of its own.
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { BENCH, unitView } from "./testing.mjs";
+
+function rustFixtureData(filename) {
+  const html = fs.readFileSync(
+    path.join(import.meta.dirname, filename),
+    "utf8",
+  );
+  const matches = Array.from(
+    html.matchAll(/<script type="application\/json">([\s\S]*?)<\/script>/g),
+  );
+  assert.ok(matches.length > 0, `no embedded JSON in ${filename}`);
+  return JSON.parse(matches[matches.length - 1][1]);
+}
+
+function packedExtras(records, extraTailBytes = 0) {
+  const bytes = new Uint8Array(records.length * 18 + extraTailBytes);
+  const view = new DataView(bytes.buffer);
+  records.forEach(([slot, x, y], i) => {
+    const off = i * 18;
+    view.setUint16(off, slot, true);
+    view.setFloat64(off + 2, x, true);
+    view.setFloat64(off + 10, y, true);
+  });
+  return Buffer.from(bytes).toString("base64");
+}
 
 unitView({
   ...BENCH,
@@ -115,6 +143,246 @@ test("figureCurve decodes line curves and discrete points tagged p", () => {
   });
   assert.equal("collection" in line, false);
   assert.equal("key" in line, false);
+});
+
+test("figureCurve decodes Rust-encoded curves and merges positional float64 marker extras across all supported shapes", () => {
+  const fixture = rustFixtureData("tab_curve_data_extras.html");
+  data.results.d = fixture.results.s;
+  const fig = callFigure("d", "range", 0, "gain");
+  assert.ok(fig && fig.p.length === 12);
+
+  const interpAt = (curve, mx, logX, logY) => {
+    const tx = (v) => (logX ? Math.log10(v) : v);
+    const ty = (v) => (logY ? Math.log10(v) : v);
+    for (let i = 0; i + 1 < curve.x.length; i++) {
+      const [xa, xb] = [curve.x[i], curve.x[i + 1]];
+      const [ya, yb] = [curve.y[i], curve.y[i + 1]];
+      if (
+        !Number.isFinite(xa) ||
+        !Number.isFinite(xb) ||
+        !Number.isFinite(ya) ||
+        !Number.isFinite(yb)
+      )
+        continue;
+      if (logX && (xa <= 0 || xb <= 0)) continue;
+      if (logY && (ya <= 0 || yb <= 0)) continue;
+      if (mx >= Math.min(xa, xb) && mx <= Math.max(xa, xb)) {
+        const t = xa === xb ? 0 : (tx(mx) - tx(xa)) / (tx(xb) - tx(xa));
+        return logY
+          ? Math.pow(10, ty(ya) + t * (ty(yb) - ty(ya)))
+          : ya + t * (yb - ya);
+      }
+    }
+    return null;
+  };
+  const strictlyOrdered = (xs, desc) =>
+    xs.every((v, i) => i === 0 || (desc ? xs[i - 1] > v : xs[i - 1] < v));
+
+  // Panel 0: ascending linear unkeyed, keyed (outa, outb), and constant.
+  const p0 = fig.p[0];
+  const plain = figureCurve("d", p0.c[0]);
+  const outa = figureCurve("d", p0.c[1]);
+  const outb = figureCurve("d", p0.c[2]);
+  const flat = figureCurve("d", p0.c[3]);
+  assert.equal("collection" in plain, false);
+  assert.equal("key" in plain, false);
+  assert.equal(outa.collection, "outputs");
+  assert.equal(outa.key, "outa");
+  assert.equal(outb.collection, "outputs");
+  assert.equal(outb.key, "outb");
+  for (const c of [plain, outa, outb, flat]) {
+    assert.equal(c.kind, "curve");
+    assert.equal(c.x.length, c.y.length);
+    assert.ok(strictlyOrdered(c.x, false), c.name);
+  }
+  // Keyed curves carry only their own member's marker + the unkeyed marker
+  // (fewer points than `plain`, which carries all three markers).
+  assert.ok(outa.x.length < plain.x.length);
+  assert.ok(outb.x.length < plain.x.length);
+  const [mkA, mkB, mkMid] = p0.m;
+  assert.ok(Math.abs(interpAt(outa, mkA[0], false, false) - mkA[1]) <= 1e-12);
+  assert.ok(
+    Math.abs(interpAt(outa, mkMid[0], false, false) - mkMid[1]) <= 1e-12,
+  );
+  assert.ok(Math.abs(interpAt(outb, mkB[0], false, false) - mkB[1]) <= 1e-12);
+  assert.ok(flat.y.every((v) => v === 0.75));
+  // Merging never mutates the shared abscissa array (panel 8's `nomarker`
+  // shares the same 120-point linear grid and decodes with 120 points).
+  const nomarker = figureCurve("d", fig.p[8].c[0]);
+  assert.equal(nomarker.x.length, 120);
+
+  // Panel 1: descending linear shared-stride curve with float64 extras.
+  const desc = figureCurve("d", fig.p[1].c[0]);
+  const mkDesc = fig.p[1].m[0];
+  assert.ok(desc.x.length > 120);
+  assert.ok(strictlyOrdered(desc.x, true));
+  assert.ok(
+    Math.abs(interpAt(desc, mkDesc[0], false, false) - mkDesc[1]) <= 1e-12,
+  );
+
+  // Panel 2: logarithmic x Bode curve with float64 extras.
+  const bode = figureCurve("d", fig.p[2].c[0]);
+  const mkLog = fig.p[2].m[0];
+  assert.ok(bode.x.length > 120);
+  assert.ok(strictlyOrdered(bode.x, false));
+  assert.ok(
+    Math.abs(interpAt(bode, mkLog[0], true, false) - mkLog[1]) <= 1e-12,
+  );
+
+  // Panel 3: 12-decade log_y curve (both kept 198 and dropped 199 in extras).
+  const decades = figureCurve("d", fig.p[3].c[0]);
+  const mkDec = fig.p[3].m[0];
+  assert.equal(decades.x.length, 121);
+  assert.ok(strictlyOrdered(decades.x, false));
+  const yDec = interpAt(decades, mkDec[0], false, true);
+  assert.ok(Math.abs(Math.log10(yDec) - Math.log10(mkDec[1])) / 12 <= 1e-12);
+
+  // Panel 4: Case 2A high-offset sweep.
+  const case2a = figureCurve("d", fig.p[4].c[0]);
+  const mk2a = fig.p[4].m[0];
+  assert.ok(strictlyOrdered(case2a.x, false));
+  const y2a = interpAt(case2a, mk2a[0], false, false);
+  assert.ok(Math.abs(y2a - mk2a[1]) / 4e-4 <= 1e-12);
+
+  // Panel 5: Case 2B high-offset constant sweep (121 points, 117 distinct —
+  // same 4 repeated float32 pairs as the base grid, zero new equal points).
+  const case2b = figureCurve("d", fig.p[5].c[0]);
+  assert.equal(case2b.x.length, 121);
+  assert.ok(case2b.x.every((v, i) => i === 0 || case2b.x[i - 1] <= v));
+  const distinct2b = case2b.x.filter(
+    (v, i) => i === 0 || v !== case2b.x[i - 1],
+  );
+  assert.equal(distinct2b.length, 117);
+  assert.ok(case2b.x.includes(1e6 + 0.02 * 22));
+
+  // Panel 6: log_y non-positive gap (along fallback, no extras, NaN gaps
+  // isolate sample 201 so no segment bridges 198->201 or 201->203).
+  assert.ok(!Array.isArray(fig.p[6].c[0][fig.p[6].c[0].length - 1]));
+  const logGap = figureCurve("d", fig.p[6].c[0]);
+  const idx201 = logGap.x.indexOf(201);
+  assert.ok(idx201 > 0 && idx201 + 1 < logGap.x.length);
+  assert.ok(Math.abs(logGap.y[idx201] - 1e-6) <= 1e-12);
+  assert.ok(Number.isNaN(logGap.y[idx201 - 1]));
+  assert.ok(Number.isNaN(logGap.y[idx201 + 1]));
+  assert.ok(logGap.y.every((v) => Number.isNaN(v) || v > 0));
+
+  // Panel 7: marker at curve end replaces rounded float32 end with exact double.
+  const endCurve = figureCurve("d", fig.p[7].c[0]);
+  const mkEnd = fig.p[7].m[0];
+  assert.equal(endCurve.x.length, 120);
+  assert.equal(endCurve.x[endCurve.x.length - 1], mkEnd[0]);
+  assert.equal(endCurve.y[endCurve.y.length - 1], mkEnd[1]);
+  assert.ok(strictlyOrdered(endCurve.x, false));
+
+  // Panel 8: discrete points (unkeyed and keyed with empty key).
+  const codes = figureCurve("d", fig.p[8].c[1]);
+  assert.deepEqual(codes, {
+    name: "codes",
+    kind: "points",
+    x: [0, 1, 2],
+    y: [0, 32767 / 65534, 1],
+  });
+  const emptyKey = figureCurve("d", fig.p[8].c[2]);
+  assert.deepEqual(emptyKey, {
+    name: "empty",
+    kind: "points",
+    x: [0, 1, 2],
+    y: [0.5, 0.5, 0.5],
+    collection: "outputs",
+    key: "",
+  });
+
+  // Panel 9: sub-f32 sweep x[i] = 1e6 + 0.02*i with markers at dropped samples
+  // 1 and 399 keeps both unmarked endpoints (0 and 400) and inserts both
+  // exact extras without losing or reordering any sample.
+  const fineEnds = figureCurve("d", fig.p[9].c[0]);
+  assert.equal(fineEnds.x.length, 122);
+  assert.equal(fineEnds.x[0], 1e6);
+  assert.equal(fineEnds.y[0], 0);
+  assert.equal(fineEnds.x[1], 1e6 + 0.02);
+  assert.equal(fineEnds.y[1], 1);
+  assert.equal(fineEnds.x[120], 1e6 + 0.02 * 399);
+  assert.equal(fineEnds.y[120], 399);
+  assert.equal(fineEnds.x[121], 1e6 + 8);
+  assert.equal(fineEnds.y[121], 400);
+
+  // Panel 10: descending sub-f32 sweep x[i] = 1e6 + 0.00001*(400 - i) where
+  // all 120 grid points round to 1e6 keeps all 120 grid points and inserts
+  // dropped samples 21 and 22 in descending sweep order.
+  const fineDesc = figureCurve("d", fig.p[10].c[0]);
+  assert.equal(fineDesc.x.length, 122);
+  assert.equal(fineDesc.y[0], 0);
+  assert.equal(fineDesc.x[7], 1e6 + 0.00001 * (400 - 21));
+  assert.equal(fineDesc.y[7], 21);
+  assert.equal(fineDesc.x[8], 1e6 + 0.00001 * (400 - 22));
+  assert.equal(fineDesc.y[8], 22);
+  assert.ok(fineDesc.x[7] > fineDesc.x[8]);
+  assert.equal(fineDesc.y[121], 400);
+
+  // Panel 11: log-x sweep whose early positive samples underflow to 0 in
+  // float32 (including 7.08e-46 at sample 17) keeps all 9 prior float32 grid
+  // points intact and places exact float64 pinned samples in sweep order.
+  const logUnderflow = figureCurve("d", fig.p[11].c[0]);
+  assert.equal(logUnderflow.x.length, 121);
+  assert.ok(logUnderflow.x.slice(0, 9).every((v) => v === 0));
+  assert.equal(logUnderflow.x[9], Math.pow(10, -46 + 0.05 * 15));
+  assert.equal(logUnderflow.y[9], 15);
+  assert.equal(logUnderflow.x[10], Math.pow(10, -46 + 0.05 * 16));
+  assert.equal(logUnderflow.y[10], 16);
+  assert.equal(logUnderflow.x[11], Math.pow(10, -46 + 0.05 * 17));
+  assert.equal(logUnderflow.y[11], 17);
+  assert.ok(
+    logUnderflow.x.every((v, i) => i === 0 || logUnderflow.x[i - 1] <= v),
+  );
+});
+
+test("figureCurve defensively skips malformed, out-of-range, duplicate-replace, and truncated hand-written extras", () => {
+  data.results.def = {
+    fg: {
+      ax: ["AAAAAAAAgD8AAABA"], // [0, 1, 2], n = 3 (valid even slots 0,2,4; odd slots 1,3)
+      calls: {},
+    },
+  };
+  const enc = packedExtras(
+    [
+      [3, 1.5, 0.25], // insert after k=1 (valid, listed out of order)
+      [1, 0.4, 0.7], // insert after k=0 (first in gap 0..1)
+      [1, 0.6, 0.8], // insert after k=0 (second in gap 0..1, preserves order)
+      [2, 1.0, 0.6], // replace k=1
+      [2, 1.0, 0.99], // duplicate replace k=1 (skipped)
+      [6, 9.0, 9.0], // out-of-range even slot (k=3 >= 3, skipped)
+      [5, 2.5, 9.0], // out-of-range odd slot (after last grid point, skipped)
+      [99, 5.0, 5.0], // far out-of-range slot (skipped)
+      [0, NaN, 1.0], // non-finite x on replace k=0 (skipped; grid 0 stays)
+      [1, 0.7, Infinity], // non-finite y on insert (skipped)
+    ],
+    7, // trailing partial record bytes ignored
+  );
+  const merged = figureCurve("def", ["fit", 0, "q", 0, 1, "AAD/f/7/", [enc]]);
+  assert.deepEqual(merged.x, [0, 0.4, 0.6, 1.0, 1.5, 2]);
+  assert.deepEqual(merged.y, [0, 0.7, 0.8, 0.6, 0.25, 1]);
+  // Base grid remains untouched for curves without extras.
+  const plain = figureCurve("def", ["plain", 0, "q", 0, 1, "AAD/f/7/"]);
+  assert.deepEqual(plain.x, [0, 1, 2]);
+  // All-malformed or truncated extras return the base arrays intact.
+  const bad = figureCurve("def", [
+    "bad",
+    0,
+    "q",
+    0,
+    1,
+    "AAD/f/7/",
+    [
+      packedExtras(
+        [
+          [6, 1, 2],
+          [0, NaN, 0],
+        ],
+        5,
+      ),
+    ],
+  ]);
+  assert.deepEqual(bad.x, [0, 1, 2]);
 });
 
 test("callFigure joins shared frames and droppedPlaceAxis decodes shared dropped places", () => {

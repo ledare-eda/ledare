@@ -214,18 +214,23 @@ fn max_vertical_error(x: &[f64], y: &[f64], kept: &[usize]) -> f64 {
 }
 
 /// Evaluates the polyline through `kept` at `mx`, interpolating linearly on
-/// `x` (or `log10(x)` when `log_x` is set). Returns the value closest to
-/// `target_y` across any finite segment spanning `mx`.
+/// the panel's drawn scales (`log10(x)` when `log_x`, `log10(y)` when
+/// `log_y`). Returns the value closest to `target_y` across any drawable
+/// segment spanning `mx`.
 fn polyline_y_at(
     x: &[f64],
     y: &[f64],
     kept: &[usize],
     log_x: bool,
+    log_y: bool,
     mx: f64,
     target_y: f64,
 ) -> Option<f64> {
     let tx = |v: f64| if log_x { v.log10() } else { v };
-    let ok = |i: usize| x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite();
+    let ty = |v: f64| if log_y { v.log10() } else { v };
+    let ok = |i: usize| {
+        x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite() && (!log_y || y[i] > 0.0)
+    };
     let mut best: Option<f64> = None;
     for pair in kept.windows(2) {
         let (a, b) = (pair[0], pair[1]);
@@ -240,10 +245,16 @@ fn polyline_y_at(
             y[a]
         } else {
             let t = (tx(mx) - tx(x[a])) / (tx(x[b]) - tx(x[a]));
-            y[a] + (y[b] - y[a]) * t
+            if log_y {
+                10f64.powf(y[a].log10() + (y[b].log10() - y[a].log10()) * t)
+            } else {
+                y[a] + (y[b] - y[a]) * t
+            }
         };
         best = match best {
-            Some(prev) if (prev - target_y).abs() <= (val - target_y).abs() => Some(prev),
+            Some(prev) if (ty(prev) - ty(target_y)).abs() <= (ty(val) - ty(target_y)).abs() => {
+                Some(prev)
+            }
             _ => Some(val),
         };
     }
@@ -263,19 +274,29 @@ fn finite_span(y: &[f64]) -> f64 {
 }
 
 /// Checks every structural invariant of a thinned index list: within budget,
-/// strictly sorted and unique, ends kept, and no bridged non-finite gap.
-fn assert_valid_thinning(x: &[f64], y: &[f64], kept: &[usize], most: usize, log_x: bool) {
+/// strictly sorted and unique, ends kept, and no bridged non-drawable gap on
+/// the panel's scales (`log_x`, `log_y`).
+fn assert_valid_thinning(
+    x: &[f64],
+    y: &[f64],
+    kept: &[usize],
+    most: usize,
+    log_x: bool,
+    log_y: bool,
+) {
     let n = x.len().min(y.len());
     assert!(kept.len() <= most, "{} > {most}", kept.len());
     assert_eq!((kept[0], *kept.last().unwrap()), (0, n - 1), "ends");
     assert!(kept.windows(2).all(|w| w[0] < w[1]), "not strictly sorted");
-    let ok = |i: usize| x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite();
+    let ok = |i: usize| {
+        x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite() && (!log_y || y[i] > 0.0)
+    };
     for pair in kept.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         if ok(a) && ok(b) {
             assert!(
                 ((a + 1)..b).all(ok),
-                "thinned curve bridged a non-finite gap between {a} and {b}"
+                "thinned curve bridged a non-drawable gap between {a} and {b}"
             );
         }
     }
@@ -290,27 +311,41 @@ fn an_evenly_spaced_sweep_is_thinned_alike_at_every_condition() {
     let one: Vec<f64> = x.iter().map(|f| -f.log10()).collect();
     let two: Vec<f64> = x.iter().map(|f| (f.log10() * 3.0).sin()).collect();
     let expected_log = stride_indices(201, 120);
-    let kept = thinned(&x, &one, 120, true, &[]);
-    assert_eq!(kept, expected_log);
-    assert_eq!(kept, thinned(&x, &two, 120, true, &[]));
-    assert_eq!((kept.len(), kept[0], kept[119]), (120, 0, 200));
-    // Smooth curves keep the exact same shared stride even with markers.
-    assert_eq!(thinned(&x, &one, 120, true, &[37.5, 4200.0]), expected_log);
-    assert_eq!(thinned(&x, &two, 120, true, &[37.5, 4200.0]), expected_log);
+    let kept = thinned(&x, &one, 120, true, false, &[]);
+    assert_eq!(kept.kept, expected_log);
+    assert!(kept.extras.is_empty());
+    assert_eq!(kept, thinned(&x, &two, 120, true, false, &[]));
+    assert_eq!(
+        (kept.kept.len(), kept.kept[0], kept.kept[119]),
+        (120, 0, 200)
+    );
+    // Smooth curves keep the exact same shared stride even with markers,
+    // carrying every marker-pinned index (including kept neighbours) in `extras`.
+    let one_m = thinned(&x, &one, 120, true, false, &[37.5, 4200.0]);
+    let two_m = thinned(&x, &two, 120, true, false, &[37.5, 4200.0]);
+    assert_eq!(one_m.kept, expected_log);
+    assert_eq!(two_m.kept, expected_log);
+    assert!(!one_m.extras.is_empty());
+    assert_eq!(one_m.extras, two_m.extras);
+    let mut expected_pins = super::marker_pins(&x, &one, true, false, &[37.5, 4200.0]);
+    expected_pins.sort_unstable();
+    expected_pins.dedup();
+    assert_eq!(one_m.extras, expected_pins);
     // A smooth linear sweep of a monotonic transfer curve keeps the same stride.
     let vin: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.3 / 400.0).collect();
     let vout: Vec<f64> = vin
         .iter()
         .map(|&v| 3.3 / (1.0 + (-(v - 1.65) * 20.0).exp()))
         .collect();
-    assert_eq!(
-        thinned(&vin, &vout, 120, false, &[]),
-        stride_indices(401, 120)
-    );
+    let linear = thinned(&vin, &vout, 120, false, false, &[]);
+    assert_eq!(linear.kept, stride_indices(401, 120));
+    assert!(linear.extras.is_empty());
     // A transient's uneven steps: along its length, as `along` keeps.
     let t: Vec<f64> = (0..400).map(|i| f64::from(i * i)).collect();
     let y: Vec<f64> = t.iter().map(|v| v.sqrt()).collect();
-    assert_eq!(thinned(&t, &y, 120, false, &[]), along(&t, &y, 120, &[]));
+    let uneven = thinned(&t, &y, 120, false, false, &[]);
+    assert_eq!(uneven.kept, along(&t, &y, 120, &[]));
+    assert!(uneven.extras.is_empty());
 }
 
 #[test]
@@ -323,7 +358,9 @@ fn an_evenly_spaced_sweep_with_a_narrow_spike_keeps_the_peak_and_its_feet() {
     // One-sample spike.
     let mut one_wide = vec![0.0; 401];
     one_wide[peak] = 171.9;
-    let kept_one = thinned(&x, &one_wide, 120, false, &[]);
+    let kept_one = thinned(&x, &one_wide, 120, false, false, &[]);
+    assert!(kept_one.extras.is_empty());
+    let kept_one = kept_one.kept;
     assert!(kept_one.len() <= 120);
     assert!(kept_one.contains(&peak));
     assert!(kept_one.contains(&(peak - 1)));
@@ -338,7 +375,9 @@ fn an_evenly_spaced_sweep_with_a_narrow_spike_keeps_the_peak_and_its_feet() {
     three_wide[peak - 1] = 42.0;
     three_wide[peak] = 171.9;
     three_wide[peak + 1] = 38.0;
-    let kept_three = thinned(&x, &three_wide, 120, false, &[]);
+    let kept_three = thinned(&x, &three_wide, 120, false, false, &[]);
+    assert!(kept_three.extras.is_empty());
+    let kept_three = kept_three.kept;
     assert!(kept_three.len() <= 120);
     assert!(kept_three.contains(&peak));
     assert!(kept_three.contains(&(peak - 2)));
@@ -386,17 +425,21 @@ fn even_stride_falls_back_only_past_one_percent_interpolation_error() {
     let base: Vec<f64> = (0..401).map(|i| f64::from(i) * 100.0 / 400.0).collect();
     let mut below = base.clone();
     below[dropped] = base[dropped] + 0.9;
-    assert_eq!(thinned(&x, &below, 120, false, &[]), stride);
+    let kept_below = thinned(&x, &below, 120, false, false, &[]);
+    assert_eq!(kept_below.kept, stride);
+    assert!(kept_below.extras.is_empty());
     let mut above = base.clone();
     above[dropped] = base[dropped] + 1.1;
-    let kept_above = thinned(&x, &above, 120, false, &[]);
-    assert_ne!(kept_above, stride);
-    assert!(kept_above.contains(&dropped));
+    let kept_above = thinned(&x, &above, 120, false, false, &[]);
+    assert!(kept_above.extras.is_empty());
+    assert_ne!(kept_above.kept, stride);
+    assert!(kept_above.kept.contains(&dropped));
     let mut notch = base;
     notch[dropped] -= 1.1;
-    let kept_notch = thinned(&x, &notch, 120, false, &[]);
-    assert_ne!(kept_notch, stride);
-    assert!(kept_notch.contains(&dropped));
+    let kept_notch = thinned(&x, &notch, 120, false, false, &[]);
+    assert!(kept_notch.extras.is_empty());
+    assert_ne!(kept_notch.kept, stride);
+    assert!(kept_notch.kept.contains(&dropped));
 
     // On a logarithmic x axis, interpolation error is measured in log10(x):
     // a curve linear in log10(x) keeps the stride, while a >1% bend falls back.
@@ -404,12 +447,13 @@ fn even_stride_falls_back_only_past_one_percent_interpolation_error() {
     let fstride = stride_indices(201, 120);
     let fdropped = (0..201).find(|i| !fstride.contains(i)).expect("dropped");
     let log_line: Vec<f64> = fx.iter().map(|f| 10.0 * f.log10()).collect();
-    assert_eq!(thinned(&fx, &log_line, 120, true, &[]), fstride);
+    assert_eq!(thinned(&fx, &log_line, 120, true, false, &[]).kept, fstride);
     let mut bent = log_line;
     bent[fdropped] += 1.1; // > 1% of span 100.0
-    let kept_bent = thinned(&fx, &bent, 120, true, &[]);
-    assert_ne!(kept_bent, fstride);
-    assert!(kept_bent.contains(&fdropped));
+    let kept_bent = thinned(&fx, &bent, 120, true, false, &[]);
+    assert!(kept_bent.extras.is_empty());
+    assert_ne!(kept_bent.kept, fstride);
+    assert!(kept_bent.kept.contains(&fdropped));
 }
 
 #[test]
@@ -435,13 +479,23 @@ fn thinned_curve_stays_within_one_percent_of_every_marker_on_it() {
     let frac = (marker_y - vout[left]) / (vout[left + 1] - vout[left]);
     let marker_x = vin[left] + frac * (vin[left + 1] - vin[left]);
     // Without the interpolation test, the stride drops `left + 1` and reads far from 1.815 V.
-    let stride_y = polyline_y_at(&vin, &vout, &stride, false, marker_x, marker_y).unwrap();
+    let stride_y = polyline_y_at(&vin, &vout, &stride, false, false, marker_x, marker_y).unwrap();
     assert!((stride_y - marker_y).abs() / 3.63 > 0.25);
-    let kept_step = thinned(&vin, &vout, 120, false, &[marker_x]);
-    assert_valid_thinning(&vin, &vout, &kept_step, 120, false);
-    assert!(kept_step.contains(&left));
-    assert!(kept_step.contains(&(left + 1)));
-    let drawn_step = polyline_y_at(&vin, &vout, &kept_step, false, marker_x, marker_y).unwrap();
+    let kept_step = thinned(&vin, &vout, 120, false, false, &[marker_x]);
+    assert!(kept_step.extras.is_empty());
+    assert_valid_thinning(&vin, &vout, &kept_step.kept, 120, false, false);
+    assert!(kept_step.kept.contains(&left));
+    assert!(kept_step.kept.contains(&(left + 1)));
+    let drawn_step = polyline_y_at(
+        &vin,
+        &vout,
+        &kept_step.kept,
+        false,
+        false,
+        marker_x,
+        marker_y,
+    )
+    .unwrap();
     assert!(
         (drawn_step - marker_y).abs() <= 1e-12,
         "drawn={drawn_step} marker={marker_y}"
@@ -462,27 +516,39 @@ fn thinned_curve_stays_within_one_percent_of_every_marker_on_it() {
     gain[peak + 2] = 2.0;
     let peak_x = vin[peak];
     let peak_y = gain[peak];
-    let stride_peak_y = polyline_y_at(&vin, &gain, &stride, false, peak_x, peak_y).unwrap();
+    let stride_peak_y = polyline_y_at(&vin, &gain, &stride, false, false, peak_x, peak_y).unwrap();
     assert!((stride_peak_y - peak_y).abs() / peak_y > 0.20);
-    let kept_spike = thinned(&vin, &gain, 120, false, &[peak_x]);
-    assert_valid_thinning(&vin, &gain, &kept_spike, 120, false);
-    assert!(kept_spike.contains(&peak));
-    let drawn_peak = polyline_y_at(&vin, &gain, &kept_spike, false, peak_x, peak_y).unwrap();
+    let kept_spike = thinned(&vin, &gain, 120, false, false, &[peak_x]);
+    assert!(kept_spike.extras.is_empty());
+    assert_valid_thinning(&vin, &gain, &kept_spike.kept, 120, false, false);
+    assert!(kept_spike.kept.contains(&peak));
+    let drawn_peak =
+        polyline_y_at(&vin, &gain, &kept_spike.kept, false, false, peak_x, peak_y).unwrap();
     assert!(
         (drawn_peak - peak_y).abs() <= 1e-12,
         "drawn={drawn_peak} marker={peak_y}"
     );
 
-    // Property on a smooth log-spaced curve (keeps shared stride, within 1%):
+    // Property on a smooth log-spaced curve (keeps shared stride and carries
+    // all marker pins in `extras`, so the merged polyline passes through the marker):
     let fx: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
     let fy: Vec<f64> = fx.iter().map(|f| (f.log10() * 3.0).sin()).collect();
     let k = 73usize;
     let mx = 10f64.powf(0.5 * (fx[k].log10() + fx[k + 1].log10()));
     let my = 0.5 * (fy[k] + fy[k + 1]);
-    let kept_smooth = thinned(&fx, &fy, 120, true, &[mx]);
-    assert_eq!(kept_smooth, stride_indices(201, 120));
-    let drawn_smooth = polyline_y_at(&fx, &fy, &kept_smooth, true, mx, my).unwrap();
-    assert!((drawn_smooth - my).abs() / finite_span(&fy) <= 0.01);
+    let kept_smooth = thinned(&fx, &fy, 120, true, false, &[mx]);
+    assert_eq!(kept_smooth.kept, stride_indices(201, 120));
+    assert_eq!(kept_smooth.extras, vec![k, k + 1]);
+    let mut merged = kept_smooth.kept.clone();
+    merged.extend(&kept_smooth.extras);
+    merged.sort_unstable();
+    merged.dedup();
+    assert!(merged.contains(&k) && merged.contains(&(k + 1)));
+    let drawn_smooth = polyline_y_at(&fx, &fy, &merged, true, false, mx, my).unwrap();
+    assert!(
+        (drawn_smooth - my).abs() / finite_span(&fy) <= 1e-12,
+        "drawn={drawn_smooth} marker={my}"
+    );
 
     // Property on an uneven curve with markers at interpolated and exact x:
     let ux: Vec<f64> = (0..500).map(|i| (f64::from(i) / 499.0).powi(2)).collect();
@@ -492,11 +558,12 @@ fn thinned_curve_stays_within_one_percent_of_every_marker_on_it() {
         .collect();
     let umx = 0.3 * ux[210] + 0.7 * ux[211];
     let umy = 0.3 * uy[210] + 0.7 * uy[211];
-    let kept_uneven = thinned(&ux, &uy, 120, false, &[umx, ux[350]]);
-    assert_valid_thinning(&ux, &uy, &kept_uneven, 120, false);
-    assert!(kept_uneven.contains(&210) && kept_uneven.contains(&211));
-    assert!(kept_uneven.contains(&350));
-    let drawn_u = polyline_y_at(&ux, &uy, &kept_uneven, false, umx, umy).unwrap();
+    let kept_uneven = thinned(&ux, &uy, 120, false, false, &[umx, ux[350]]);
+    assert!(kept_uneven.extras.is_empty());
+    assert_valid_thinning(&ux, &uy, &kept_uneven.kept, 120, false, false);
+    assert!(kept_uneven.kept.contains(&210) && kept_uneven.kept.contains(&211));
+    assert!(kept_uneven.kept.contains(&350));
+    let drawn_u = polyline_y_at(&ux, &uy, &kept_uneven.kept, false, false, umx, umy).unwrap();
     assert!((drawn_u - umy).abs() <= 1e-12);
 
     // Through `super::json`, panel markers reach `thinned`: on the two-sample
@@ -634,7 +701,7 @@ fn along_keeps_within_budget_sorted_unique_ends_and_close_polyline() {
     ];
     for (name, x, y, bound) in shapes {
         let kept = along(x, &y, 120, &[]);
-        assert_valid_thinning(x, &y, &kept, 120, false);
+        assert_valid_thinning(x, &y, &kept, 120, false, false);
         let err = max_vertical_error(x, &y, &kept);
         assert!(err <= bound, "{name}: max vertical error {err} > {bound}");
     }
@@ -644,19 +711,20 @@ fn along_keeps_within_budget_sorted_unique_ends_and_close_polyline() {
 fn non_finite_gaps_are_never_bridged_by_thinning() {
     // Even grid 0..=1000, constant y, NaN at x = 4: stride would connect 0
     // to 8, so thinning gives up the stride and keeps index 4 (and the
-    // finite shoulders 3 and 5).
+    // finite shoulders 3 and 5), with no stride extras.
     let x_even: Vec<f64> = (0..=1000).map(f64::from).collect();
     let mut y_even = vec![1.0; 1001];
     y_even[4] = f64::NAN;
-    let kept_even = thinned(&x_even, &y_even, 120, false, &[]);
-    assert_valid_thinning(&x_even, &y_even, &kept_even, 120, false);
-    assert!(kept_even.contains(&4));
-    assert!(kept_even.contains(&3) && kept_even.contains(&5));
+    let kept_even = thinned(&x_even, &y_even, 120, false, false, &[]);
+    assert!(kept_even.extras.is_empty());
+    assert_valid_thinning(&x_even, &y_even, &kept_even.kept, 120, false, false);
+    assert!(kept_even.kept.contains(&4));
+    assert!(kept_even.kept.contains(&3) && kept_even.kept.contains(&5));
 
     // Uneven grid, constant y, NaN at index 4: `along` preserves the gap.
     let x_uneven: Vec<f64> = (0..=1000).map(|i| f64::from(i * i)).collect();
     let kept_uneven = along(&x_uneven, &y_even, 120, &[]);
-    assert_valid_thinning(&x_uneven, &y_even, &kept_uneven, 120, false);
+    assert_valid_thinning(&x_uneven, &y_even, &kept_uneven, 120, false, false);
     assert!(kept_uneven.contains(&4));
     assert!(kept_uneven.contains(&3) && kept_uneven.contains(&5));
 
@@ -669,10 +737,11 @@ fn non_finite_gaps_are_never_bridged_by_thinning() {
         if end_nan {
             y[299] = f64::NEG_INFINITY;
         }
-        let kept = thinned(&x_even[..300], &y, 120, false, &[]);
-        assert_valid_thinning(&x_even[..300], &y, &kept, 120, false);
-        assert_eq!(y[kept[0]].is_finite(), !start_nan);
-        assert_eq!(y[*kept.last().unwrap()].is_finite(), !end_nan);
+        let kept = thinned(&x_even[..300], &y, 120, false, false, &[]);
+        assert!(kept.extras.is_empty());
+        assert_valid_thinning(&x_even[..300], &y, &kept.kept, 120, false, false);
+        assert_eq!(y[kept.kept[0]].is_finite(), !start_nan);
+        assert_eq!(y[*kept.kept.last().unwrap()].is_finite(), !end_nan);
     }
 
     // Several gaps (single and multi-sample) alongside a sharp peak.
@@ -686,36 +755,47 @@ fn non_finite_gaps_are_never_bridged_by_thinning() {
     multi[102] = f64::INFINITY;
     multi[350] = f64::NEG_INFINITY;
     multi[399] = f64::NAN;
-    let kept_multi = thinned(&x_uneven[..400], &multi, 120, false, &[]);
-    assert_valid_thinning(&x_uneven[..400], &multi, &kept_multi, 120, false);
-    assert!(kept_multi.contains(&250));
-    assert!(kept_multi.contains(&12));
-    assert!(kept_multi.iter().any(|&i| (100..=102).contains(&i)));
-    assert!(kept_multi.contains(&350));
+    let kept_multi = thinned(&x_uneven[..400], &multi, 120, false, false, &[]);
+    assert!(kept_multi.extras.is_empty());
+    assert_valid_thinning(
+        &x_uneven[..400],
+        &multi,
+        &kept_multi.kept,
+        120,
+        false,
+        false,
+    );
+    assert!(kept_multi.kept.contains(&250));
+    assert!(kept_multi.kept.contains(&12));
+    assert!(kept_multi.kept.iter().any(|&i| (100..=102).contains(&i)));
+    assert!(kept_multi.kept.contains(&350));
 
     // More gaps than budget (alternating finite and NaN across 401 points):
     // still sorted, unique, within budget, ends kept, and no bridged gap.
     let alt: Vec<f64> = (0..401)
         .map(|i| if i % 2 == 0 { f64::from(i) } else { f64::NAN })
         .collect();
-    let kept_alt = thinned(&x_even[..401], &alt, 120, false, &[]);
-    assert_valid_thinning(&x_even[..401], &alt, &kept_alt, 120, false);
+    let kept_alt = thinned(&x_even[..401], &alt, 120, false, false, &[]);
+    assert!(kept_alt.extras.is_empty());
+    assert_valid_thinning(&x_even[..401], &alt, &kept_alt.kept, 120, false, false);
 
     // Pins that alone fill the budget, beside a gap: markers at each
     // integer from 100 to 219 pin 120 samples, and the NaN at x = 4 still
     // parts x = 0 from the first pin; the pins that do not fit are dropped.
     let markers: Vec<f64> = (100..220).map(f64::from).collect();
-    let pins = super::marker_pins(&x_even, &y_even, false, &markers);
+    let pins = super::marker_pins(&x_even, &y_even, false, false, &markers);
     assert_eq!(pins.len(), 120);
     let kept_pinned = along(&x_even, &y_even, 120, &pins);
-    assert_valid_thinning(&x_even, &y_even, &kept_pinned, 120, false);
+    assert_valid_thinning(&x_even, &y_even, &kept_pinned, 120, false, false);
     let first_pin = kept_pinned.iter().position(|&i| i >= 100).unwrap();
     assert!(
         kept_pinned[..first_pin]
             .iter()
             .any(|&i| !y_even[i].is_finite())
     );
-    assert_eq!(kept_pinned, thinned(&x_even, &y_even, 120, false, &markers));
+    let from_thinned = thinned(&x_even, &y_even, 120, false, false, &markers);
+    assert_eq!(kept_pinned, from_thinned.kept);
+    assert!(from_thinned.extras.is_empty());
 
     // A pin's own gap sample counts once: two gaps and a pin fit five
     // points, so both gaps keep a sample.
@@ -723,15 +803,22 @@ fn non_finite_gaps_are_never_bridged_by_thinning() {
     let mut short_y = vec![1.0; 8];
     short_y[2] = f64::NAN;
     short_y[4] = f64::NAN;
-    assert_eq!(
-        thinned(&short_x, &short_y, 5, false, &[6.0]),
-        vec![0, 2, 4, 6, 7]
-    );
+    let short = thinned(&short_x, &short_y, 5, false, false, &[6.0]);
+    assert_eq!(short.kept, vec![0, 2, 4, 6, 7]);
+    assert!(short.extras.is_empty());
 
     // All non-finite values: no panic, ends kept, sorted and unique.
     let all_nan = vec![f64::NAN; 200];
-    let kept_nan = thinned(&x_uneven[..200], &all_nan, 120, false, &[]);
-    assert_valid_thinning(&x_uneven[..200], &all_nan, &kept_nan, 120, false);
+    let kept_nan = thinned(&x_uneven[..200], &all_nan, 120, false, false, &[]);
+    assert!(kept_nan.extras.is_empty());
+    assert_valid_thinning(
+        &x_uneven[..200],
+        &all_nan,
+        &kept_nan.kept,
+        120,
+        false,
+        false,
+    );
 }
 
 // A figure's curve's values as the page's script decodes them
@@ -1026,4 +1113,1397 @@ fn keyed_curves_append_their_collection_and_member_key_while_unkeyed_stay_unchan
         "{out}"
     );
     assert!(out.contains("[\"orphan_key\",0,\"c\",3]"), "{out}");
+}
+
+/// Decodes base64 (RFC 4648 standard alphabet) for round-trip tests.
+fn decode_base64(text: &str) -> Vec<u8> {
+    let val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let mut out = Vec::new();
+    let mut buf = 0u32;
+    let mut bits = 0u32;
+    for b in text.bytes() {
+        if b == b'=' {
+            break;
+        }
+        let v = val(b).expect("base64 char");
+        buf = (buf << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+            buf &= (1 << bits) - 1;
+        }
+    }
+    out
+}
+
+/// Encoded y values of one curve in `figures::json`: quantized uint16 or constant.
+enum BaseValues<'a> {
+    Quantized(f64, f64, &'a str),
+    Constant(f64),
+}
+
+/// Decodes one curve from `figures::json` as `js/data.mjs`'s `figureCurve`
+/// does: base float32 abscissa from `ax`, uint16/constant y, and optional
+/// trailing `["<base64>"]` of packed little-endian `(u16 slot, f64 x, f64 y)`
+/// extras placed by grid position without comparing abscissae.
+fn decode_encoded_curve(
+    ax_b64: &str,
+    values: BaseValues<'_>,
+    extras_b64: Option<&str>,
+) -> (Vec<f64>, Vec<f64>) {
+    let ax_bytes = decode_base64(ax_b64);
+    let base_x: Vec<f64> = ax_bytes
+        .chunks_exact(4)
+        .map(|c| f64::from(f32::from_le_bytes(c.try_into().unwrap())))
+        .collect();
+    let base_y: Vec<f64> = match values {
+        BaseValues::Constant(v) => vec![v; base_x.len()],
+        BaseValues::Quantized(low, high, q_b64) => decode_base64(q_b64)
+            .chunks_exact(2)
+            .map(|c| {
+                let q = u16::from_le_bytes(c.try_into().unwrap());
+                if q == crate::curves::GAP {
+                    f64::NAN
+                } else {
+                    low + (high - low) * f64::from(q) / 65534.0
+                }
+            })
+            .collect(),
+    };
+    let Some(enc) = extras_b64 else {
+        return (base_x, base_y);
+    };
+    let ex_bytes = decode_base64(enc);
+    let n = base_x.len();
+    let mut replace: std::collections::HashMap<usize, (f64, f64)> =
+        std::collections::HashMap::new();
+    let mut after: std::collections::HashMap<usize, Vec<(f64, f64)>> =
+        std::collections::HashMap::new();
+    let mut count = 0usize;
+    for c in ex_bytes.chunks_exact(18) {
+        let slot = u16::from_le_bytes(c[..2].try_into().unwrap()) as usize;
+        let ex = f64::from_le_bytes(c[2..10].try_into().unwrap());
+        let ey = f64::from_le_bytes(c[10..18].try_into().unwrap());
+        if !ex.is_finite() || !ey.is_finite() {
+            continue;
+        }
+        let k = slot >> 1;
+        if slot & 1 == 0 {
+            if k < n && !replace.contains_key(&k) {
+                replace.insert(k, (ex, ey));
+                count += 1;
+            }
+        } else if k + 1 < n {
+            after.entry(k).or_default().push((ex, ey));
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return (base_x, base_y);
+    }
+    let mut mx = Vec::with_capacity(n + count);
+    let mut my = Vec::with_capacity(n + count);
+    for k in 0..n {
+        if let Some(&(ex, ey)) = replace.get(&k) {
+            mx.push(ex);
+            my.push(ey);
+        } else {
+            mx.push(base_x[k]);
+            my.push(base_y[k]);
+        }
+        if let Some(ins) = after.get(&k) {
+            for &(ex, ey) in ins {
+                mx.push(ex);
+                my.push(ey);
+            }
+        }
+    }
+    (mx, my)
+}
+
+/// Parses `ax` entries out of `"fg":{"ax":[...]` in `json`.
+fn parse_ax_table(json: &str) -> Vec<&str> {
+    let ax_start = json.find("\"ax\":[").expect("ax") + 6;
+    let ax_end = ax_start + json[ax_start..].find(']').expect("ax end");
+    json[ax_start..ax_end]
+        .split(',')
+        .map(|s| s.trim_matches('"'))
+        .collect()
+}
+
+/// Parses one continuous curve `["<name>",<ax_idx>,...]` out of `figures::json`
+/// output and decodes it via `decode_encoded_curve`.
+fn parse_and_decode_curve(json: &str, name: &str) -> (usize, Option<String>, Vec<f64>, Vec<f64>) {
+    let ax_table = parse_ax_table(json);
+    let calls_at = json.find("\"calls\":").expect("calls");
+    let needle = format!("[\"{name}\",");
+    let start = calls_at + json[calls_at..].find(&needle).expect("curve") + needle.len();
+    let bytes = json.as_bytes();
+    let mut depth = 1usize;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut end = start;
+    while end < bytes.len() && depth > 0 {
+        let b = bytes[end];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else {
+            match b {
+                b'"' => in_str = true,
+                b'[' => depth += 1,
+                b']' => depth -= 1,
+                _ => {}
+            }
+        }
+        end += 1;
+    }
+    let body = &json[start..end - 1];
+    // Split top-level comma-separated tokens.
+    let mut tokens = Vec::new();
+    let mut tok_start = 0;
+    let mut sub_depth = 0usize;
+    in_str = false;
+    esc = false;
+    for (idx, &b) in body.as_bytes().iter().enumerate() {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else {
+            match b {
+                b'"' => in_str = true,
+                b'[' => sub_depth += 1,
+                b']' => sub_depth -= 1,
+                b',' if sub_depth == 0 => {
+                    tokens.push(&body[tok_start..idx]);
+                    tok_start = idx + 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    tokens.push(&body[tok_start..]);
+    let ax_idx: usize = tokens[0].parse().expect("ax_idx");
+    let (values, val_end) = match tokens[1] {
+        "\"q\"" => (
+            BaseValues::Quantized(
+                tokens[2].parse().expect("low"),
+                tokens[3].parse().expect("high"),
+                tokens[4].trim_matches('"'),
+            ),
+            5,
+        ),
+        "\"c\"" => (
+            BaseValues::Constant(if tokens[2] == "null" {
+                f64::NAN
+            } else {
+                tokens[2].parse().expect("const")
+            }),
+            3,
+        ),
+        other => panic!("unexpected encoding token: {other}"),
+    };
+    let extras_b64 = tokens
+        .get(val_end..)
+        .and_then(|rest| rest.last())
+        .and_then(|tok| tok.strip_prefix("[\"").and_then(|s| s.strip_suffix("\"]")))
+        .map(str::to_owned);
+    let (dx, dy) = decode_encoded_curve(ax_table[ax_idx], values, extras_b64.as_deref());
+    (ax_idx, extras_b64, dx, dy)
+}
+
+#[test]
+fn shared_stride_extras_cover_dropped_kept_shared_outside_and_descending_markers() {
+    let x: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.6 / 400.0).collect();
+    let y: Vec<f64> = x.iter().map(|&v| 1.0 - 0.8 * (-v / 0.15).exp()).collect();
+    let stride = stride_indices(401, 120);
+    // Stride keeps 188 and 192, dropping 189, 190, 191.
+    assert!(stride.contains(&188));
+    assert!(!stride.contains(&189));
+    assert!(!stride.contains(&190));
+    assert!(!stride.contains(&191));
+    assert!(stride.contains(&192));
+
+    // Between two dropped samples (189 and 190).
+    let between_dropped = thinned(&x, &y, 120, false, false, &[0.5 * (x[189] + x[190])]);
+    assert_eq!(between_dropped.kept, stride);
+    assert_eq!(between_dropped.extras, vec![189, 190]);
+
+    // Between one kept (188) and one dropped (189): both samples are emitted
+    // as extras so both ends of the marker's segment are full-precision doubles.
+    let one_kept = thinned(&x, &y, 120, false, false, &[0.5 * (x[188] + x[189])]);
+    assert_eq!(one_kept.kept, stride);
+    assert_eq!(one_kept.extras, vec![188, 189]);
+
+    // Exactly at a kept sample (188): kept sample is also emitted as an extra
+    // so its exact double (x, y) replaces the quantized grid point.
+    let at_kept = thinned(&x, &y, 120, false, false, &[x[188]]);
+    assert_eq!(at_kept.kept, stride);
+    assert_eq!(at_kept.extras, vec![188]);
+
+    // Exactly at a dropped sample (190).
+    let at_dropped = thinned(&x, &y, 120, false, false, &[x[190]]);
+    assert_eq!(at_dropped.kept, stride);
+    assert_eq!(at_dropped.extras, vec![190]);
+
+    // Outside the curve's x range and non-finite.
+    let outside = thinned(
+        &x,
+        &y,
+        120,
+        false,
+        false,
+        &[-1.0, 5.0, f64::NAN, f64::INFINITY],
+    );
+    assert_eq!(outside.kept, stride);
+    assert!(outside.extras.is_empty());
+
+    // Two markers sharing a pin (190), given in reverse x order: sorted and deduplicated.
+    let shared_pin = thinned(
+        &x,
+        &y,
+        120,
+        false,
+        false,
+        &[0.5 * (x[190] + x[191]), 0.5 * (x[189] + x[190])],
+    );
+    assert_eq!(shared_pin.kept, stride);
+    assert_eq!(shared_pin.extras, vec![189, 190, 191]);
+
+    // Descending evenly spaced sweep keeps the stride and records pins
+    // in ascending index order (which is descending x order).
+    let x_desc: Vec<f64> = x.iter().rev().copied().collect();
+    let y_desc: Vec<f64> = y.iter().rev().copied().collect();
+    let desc = thinned(
+        &x_desc,
+        &y_desc,
+        120,
+        false,
+        false,
+        &[0.5 * (x_desc[189] + x_desc[190])],
+    );
+    assert_eq!(desc.kept, stride);
+    assert_eq!(desc.extras, vec![189, 190]);
+
+    // Non-positive markers on a logarithmic x axis produce no extras.
+    let fx: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
+    let fy: Vec<f64> = fx.iter().map(|f| -f.log10()).collect();
+    let log_outside = thinned(&fx, &fy, 120, true, false, &[0.0, -10.0, 0.5, 1e12]);
+    assert_eq!(log_outside.kept, stride_indices(201, 120));
+    assert!(log_outside.extras.is_empty());
+}
+
+#[test]
+fn shared_stride_json_keeps_one_abscissa_and_byte_identity_without_extras() {
+    // Smooth 401-point sweep: stride drops index 200 between kept 198 and 202
+    // (x[200] = 0.5 exactly, y[200] = 0.75).
+    let x: Vec<f64> = (0..401).map(|i| f64::from(i) / 400.0).collect();
+    let stride = stride_indices(401, 120);
+    assert!(!stride.contains(&200));
+    let kept_idx = stride[60];
+    let y_ramp: Vec<f64> = x.iter().map(|&v| 0.25 + v).collect(); // y[200] = 0.75 exactly
+    let y_const = vec![0.75; 401];
+
+    let make_call = |cond: u32, curves: Vec<Curve>, markers: Vec<Marker>| proto::CallFigure {
+        test: "sweep".to_string(),
+        condition: cond,
+        measure: "curve".to_string(),
+        figure: MessageField::some(Figure {
+            panels: vec![Panel {
+                x: MessageField::some(Axis {
+                    label: "input".to_string(),
+                    unit: "V".to_string(),
+                    ..Default::default()
+                }),
+                y: MessageField::some(Axis {
+                    label: "output".to_string(),
+                    unit: "V".to_string(),
+                    ..Default::default()
+                }),
+                curves,
+                markers,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // Baseline with no markers at all.
+    let mut baseline = String::new();
+    super::json(
+        &[make_call(
+            0,
+            vec![
+                Curve {
+                    name: "plain".to_string(),
+                    x: x.clone(),
+                    y: y_ramp.clone(),
+                    ..Default::default()
+                },
+                Curve {
+                    name: "outa".to_string(),
+                    x: x.clone(),
+                    y: y_ramp.clone(),
+                    collection: "outputs".to_string(),
+                    key: Some("outa".to_string()),
+                    ..Default::default()
+                },
+                Curve {
+                    name: "flat".to_string(),
+                    x: x.clone(),
+                    y: y_const.clone(),
+                    ..Default::default()
+                },
+            ],
+            vec![],
+        )],
+        &[],
+        &mut baseline,
+    );
+
+    // Condition 0 has only an outside-range marker -> byte-identical curves!
+    let mut no_extras = String::new();
+    super::json(
+        &[make_call(
+            0,
+            vec![
+                Curve {
+                    name: "plain".to_string(),
+                    x: x.clone(),
+                    y: y_ramp.clone(),
+                    ..Default::default()
+                },
+                Curve {
+                    name: "outa".to_string(),
+                    x: x.clone(),
+                    y: y_ramp.clone(),
+                    collection: "outputs".to_string(),
+                    key: Some("outa".to_string()),
+                    ..Default::default()
+                },
+                Curve {
+                    name: "flat".to_string(),
+                    x: x.clone(),
+                    y: y_const.clone(),
+                    ..Default::default()
+                },
+            ],
+            vec![Marker {
+                x: 2.0,
+                y: 0.0,
+                label: "outside".to_string(),
+                ..Default::default()
+            }],
+        )],
+        &[],
+        &mut no_extras,
+    );
+    fn curves_slice(json: &str) -> &str {
+        let s = json.find("\"c\":[").expect("c");
+        let e = json[s..].find(",\"m\":[").expect("m");
+        &json[s..s + e]
+    }
+    assert_eq!(curves_slice(&baseline), curves_slice(&no_extras));
+
+    // Three conditions: cond 0 has a marker at dropped sample 200 (0.5, 0.75);
+    // cond 1 has a marker at kept sample `kept_idx`; cond 2 has no markers.
+    // All three conditions share the one abscissa entry!
+    let mut with_extras = String::new();
+    super::json(
+        &[
+            make_call(
+                0,
+                vec![
+                    Curve {
+                        name: "plain".to_string(),
+                        x: x.clone(),
+                        y: y_ramp.clone(),
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "outa".to_string(),
+                        x: x.clone(),
+                        y: y_ramp.clone(),
+                        collection: "outputs".to_string(),
+                        key: Some("outa".to_string()),
+                        ..Default::default()
+                    },
+                    Curve {
+                        name: "flat".to_string(),
+                        x: x.clone(),
+                        y: y_const,
+                        ..Default::default()
+                    },
+                ],
+                vec![Marker {
+                    x: x[200],
+                    y: y_ramp[200],
+                    label: "mid".to_string(),
+                    ..Default::default()
+                }],
+            ),
+            make_call(
+                1,
+                vec![Curve {
+                    name: "at_kept".to_string(),
+                    x: x.clone(),
+                    y: y_ramp.clone(),
+                    ..Default::default()
+                }],
+                vec![Marker {
+                    x: x[kept_idx],
+                    y: y_ramp[kept_idx],
+                    label: "kept".to_string(),
+                    ..Default::default()
+                }],
+            ),
+            make_call(
+                2,
+                vec![Curve {
+                    name: "plain".to_string(),
+                    x: x.clone(),
+                    y: y_ramp.clone(),
+                    ..Default::default()
+                }],
+                vec![],
+            ),
+        ],
+        &[],
+        &mut with_extras,
+    );
+    // Exactly one abscissa entry shared across all conditions and curves.
+    assert_eq!(parse_ax_table(&with_extras).len(), 1);
+    let expected_mid =
+        crate::results_html::base64(&super::pack_extras(&stride, &[200], &x, &y_ramp));
+    assert!(
+        with_extras.contains("[\"plain\",0,\"q\",0.25,1.25,")
+            && with_extras.contains(&format!("\",[\"{expected_mid}\"]]")),
+        "{with_extras}"
+    );
+    assert!(
+        with_extras.contains(&format!(",\"outputs\",\"outa\",[\"{expected_mid}\"]]")),
+        "{with_extras}"
+    );
+    assert!(
+        with_extras.contains(&format!("[\"flat\",0,\"c\",0.75,[\"{expected_mid}\"]]")),
+        "{with_extras}"
+    );
+    let expected_kept =
+        crate::results_html::base64(&super::pack_extras(&stride, &[kept_idx], &x, &y_ramp));
+    assert!(
+        with_extras.contains(&format!("[\"{expected_kept}\"]")),
+        "{with_extras}"
+    );
+    // Condition 2's curve without markers has no trailing extras array.
+    let cond2 = &with_extras[with_extras.find("\"sweep/2/curve\"").expect("cond2")..];
+    assert!(!cond2.contains(&expected_mid), "{cond2}");
+    assert!(!cond2.contains(&expected_kept), "{cond2}");
+}
+
+#[test]
+fn decoded_stride_curve_with_extras_passes_through_interpolated_markers() {
+    // 1. Linear compliance-like knee (401 pts, 0..3.6 V) that keeps the stride
+    // while bending ~0.17% of span off the stride chord between kept 20 and 24.
+    let lin_x: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.6 / 400.0).collect();
+    let lin_y: Vec<f64> = lin_x
+        .iter()
+        .map(|&v| 1.0 - 0.8 * (-v / 0.15).exp())
+        .collect();
+    let lin_stride = stride_indices(401, 120);
+    assert!(lin_stride.contains(&20) && !lin_stride.contains(&21) && !lin_stride.contains(&22));
+    // Two markers: one between two dropped samples (21, 22), one between kept (20) and dropped (21).
+    let mx_dd = 0.35 * lin_x[21] + 0.65 * lin_x[22];
+    let my_dd = 0.35 * lin_y[21] + 0.65 * lin_y[22];
+    let mx_kd = 0.4 * lin_x[20] + 0.6 * lin_x[21];
+    let my_kd = 0.4 * lin_y[20] + 0.6 * lin_y[21];
+
+    // Confirm the bare stride misses `my_dd` by > 0.1% of span.
+    let bare_dd = polyline_y_at(&lin_x, &lin_y, &lin_stride, false, false, mx_dd, my_dd).unwrap();
+    assert!((bare_dd - my_dd).abs() / finite_span(&lin_y) > 0.001);
+
+    // 2. Logarithmic Bode-like rolloff (201 pts, 1..1e10 Hz).
+    let log_x: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
+    let log_y: Vec<f64> = log_x
+        .iter()
+        .map(|&f| -20.0 * (1.0 + (f / 1e4).powi(2)).sqrt().log10())
+        .collect();
+    let log_stride = stride_indices(201, 120);
+    let lk = (75..85).find(|i| !log_stride.contains(i)).expect("dropped");
+    let lmx = 10f64.powf(0.4 * log_x[lk].log10() + 0.6 * log_x[lk + 1].log10());
+    let lmy = 0.4 * log_y[lk] + 0.6 * log_y[lk + 1];
+
+    // 3. High-offset narrow-span y curve (1000.0..1000.01).
+    let off_y: Vec<f64> = lin_y.iter().map(|&v| 1000.0 + 0.01 * v).collect();
+    let off_my = 0.35 * off_y[21] + 0.65 * off_y[22];
+
+    // 4. Descending linear sweep.
+    let desc_x: Vec<f64> = lin_x.iter().rev().copied().collect();
+    let desc_y: Vec<f64> = lin_y.iter().rev().copied().collect();
+    let dmx = 0.35 * desc_x[21] + 0.65 * desc_x[22];
+    let dmy = 0.35 * desc_y[21] + 0.65 * desc_y[22];
+
+    let check_round_trip =
+        |xs: &[f64], ys: &[f64], is_log: bool, markers: &[(f64, f64)], max_share: f64| {
+            let mut out = String::new();
+            super::json(
+                &[proto::CallFigure {
+                    test: "t".to_string(),
+                    condition: 0,
+                    measure: "m".to_string(),
+                    figure: MessageField::some(Figure {
+                        panels: vec![Panel {
+                            x: MessageField::some(Axis {
+                                label: "x".to_string(),
+                                unit: "1".to_string(),
+                                log: is_log,
+                                ..Default::default()
+                            }),
+                            y: MessageField::some(Axis {
+                                label: "y".to_string(),
+                                unit: "1".to_string(),
+                                ..Default::default()
+                            }),
+                            curves: vec![Curve {
+                                name: "c".to_string(),
+                                x: xs.to_vec(),
+                                y: ys.to_vec(),
+                                ..Default::default()
+                            }],
+                            markers: markers
+                                .iter()
+                                .map(|&(mx, my)| Marker {
+                                    x: mx,
+                                    y: my,
+                                    label: "mk".to_string(),
+                                    ..Default::default()
+                                })
+                                .collect(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                &[],
+                &mut out,
+            );
+            let (_, extras_b64, dx, dy) = parse_and_decode_curve(&out, "c");
+            assert!(extras_b64.is_some());
+            assert_eq!(dx.len(), dy.len());
+            assert!(dx.len() > 120);
+            let descending = xs[0] > *xs.last().unwrap();
+            assert!(
+                dx.windows(2)
+                    .all(|w| if descending { w[0] > w[1] } else { w[0] < w[1] }),
+                "merged x must stay strictly ordered without duplicates"
+            );
+            let all_idx: Vec<usize> = (0..dx.len()).collect();
+            let span = finite_span(ys);
+            for &(mx, my) in markers {
+                let py =
+                    polyline_y_at(&dx, &dy, &all_idx, is_log, false, mx, my).expect("in range");
+                let err = (py - my).abs() / span;
+                assert!(
+                    err <= max_share,
+                    "err={err} > {max_share} at mx={mx} (py={py}, my={my})"
+                );
+            }
+        };
+
+    // Because both bracketing samples of every marker are emitted as full
+    // float64 pairs and replace matching float32 grid points, marker error is
+    // floating-point rounding only (<= 1e-12 of span).
+    check_round_trip(
+        &lin_x,
+        &lin_y,
+        false,
+        &[(mx_dd, my_dd), (mx_kd, my_kd)],
+        1e-12,
+    );
+    check_round_trip(&log_x, &log_y, true, &[(lmx, lmy)], 1e-12);
+    check_round_trip(&lin_x, &off_y, false, &[(mx_dd, off_my)], 1e-12);
+    check_round_trip(&desc_x, &desc_y, false, &[(dmx, dmy)], 1e-12);
+}
+
+#[test]
+fn non_positive_values_on_log_axes_are_gaps_in_thinning_pins_and_encoding() {
+    // 401-point sweep with log_y = true, y = 2e-5 except
+    // y[199]=y[200]=y[202]=-1e-6 and y[201]=1e-6, with a marker at x = 201:
+    // non-positive values are gaps so thinning must not take the stride,
+    // no segment joins 198->201 or 201->203, and encoding writes GAP (NaN).
+    let x: Vec<f64> = (0..401).map(f64::from).collect();
+    let mut y = vec![2e-5; 401];
+    y[199] = -1e-6;
+    y[200] = -1e-6;
+    y[201] = 1e-6;
+    y[202] = -1e-6;
+    let res = thinned(&x, &y, 120, false, true, &[201.0]);
+    assert!(
+        res.extras.is_empty(),
+        "must not take stride across log_y gap"
+    );
+    assert_valid_thinning(&x, &y, &res.kept, 120, false, true);
+    assert!(res.kept.contains(&198));
+    assert!(res.kept.contains(&201));
+    assert!(res.kept.contains(&203));
+    assert!(res.kept.iter().any(|&i| i == 199 || i == 200));
+    assert!(res.kept.contains(&202));
+    // Verify through `super::json` that the encoded curve isolates 201 between
+    // NaN gaps (never quantizing -1e-6 up to a positive value).
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "noise".to_string(),
+            condition: 0,
+            measure: "density".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "index".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "density".to_string(),
+                        unit: "V/sqrt(Hz)".to_string(),
+                        log: true,
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "density".to_string(),
+                        x: x.clone(),
+                        y: y.clone(),
+                        ..Default::default()
+                    }],
+                    markers: vec![Marker {
+                        x: 201.0,
+                        y: 1e-6,
+                        label: "isolated".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    let (_, extras_b64, dx, dy) = parse_and_decode_curve(&out, "density");
+    assert!(extras_b64.is_none());
+    let pos_201 = dx.iter().position(|&v| v == 201.0).expect("201 kept");
+    assert!((dy[pos_201] - 1e-6).abs() <= 1e-12);
+    assert!(
+        dy[pos_201 - 1].is_nan(),
+        "gap before 201 must encode as NaN"
+    );
+    assert!(dy[pos_201 + 1].is_nan(), "gap after 201 must encode as NaN");
+    assert!(
+        dy.iter().all(|&v| v.is_nan() || v > 0.0),
+        "no non-positive decoded value on log_y"
+    );
+
+    // An all-positive smooth log_y curve keeps the stride, whereas a >1% dip
+    // in log10(y) (tiny in linear y) falls back to `along`.
+    let smooth_log_y: Vec<f64> = (0..401)
+        .map(|i| 10f64.powf(-10.0 + 4.0 * f64::from(i) / 400.0))
+        .collect();
+    let stride = stride_indices(401, 120);
+    assert_eq!(
+        thinned(&x, &smooth_log_y, 120, false, true, &[]).kept,
+        stride
+    );
+    let mut dipped = smooth_log_y;
+    // Index 189 is dropped by the stride; drop it by 0.2 decades (> 1% of 4 decades).
+    dipped[189] *= 10f64.powf(-0.2);
+    let fell_back = thinned(&x, &dipped, 120, false, true, &[]);
+    assert!(fell_back.extras.is_empty());
+    assert_ne!(fell_back.kept, stride);
+    assert!(fell_back.kept.contains(&189));
+
+    // Non-positive x on a log_x axis is also treated as a gap in pins, thinning
+    // and encoding.
+    let mut lx: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
+    lx[100] = 0.0;
+    let ly = vec![10.0; 201];
+    let log_x_gap = thinned(&lx, &ly, 120, true, false, &[lx[99], lx[101]]);
+    assert!(log_x_gap.extras.is_empty());
+    assert_valid_thinning(&lx, &ly, &log_x_gap.kept, 120, true, false);
+    assert!(log_x_gap.kept.contains(&100));
+}
+
+#[test]
+fn float64_extras_keep_precision_on_high_offset_sweeps_without_adding_equal_x() {
+    let encode_one = |xs: &[f64], ys: &[f64], mx: f64, my: f64| -> String {
+        let mut out = String::new();
+        super::json(
+            &[proto::CallFigure {
+                test: "offset".to_string(),
+                condition: 0,
+                measure: "m".to_string(),
+                figure: MessageField::some(Figure {
+                    panels: vec![Panel {
+                        x: MessageField::some(Axis {
+                            label: "x".to_string(),
+                            unit: "1".to_string(),
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(Axis {
+                            label: "y".to_string(),
+                            unit: "1".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: vec![Curve {
+                            name: "c".to_string(),
+                            x: xs.to_vec(),
+                            y: ys.to_vec(),
+                            ..Default::default()
+                        }],
+                        markers: vec![Marker {
+                            x: mx,
+                            y: my,
+                            label: "mk".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            &[],
+            &mut out,
+        );
+        out
+    };
+
+    // Case 2A: x[i] = 1e6 + 0.1*i, y[i] = 1e8 + 1e-6*i, marker at 1000019.95
+    // (between dropped samples 199 and 200). With float64 extras, marker error
+    // drops to floating-point rounding (~0 %) instead of worsening past the
+    // bare stride's 0.00627 %.
+    let x_a: Vec<f64> = (0..401).map(|i| 1e6 + 0.1 * f64::from(i)).collect();
+    let y_a: Vec<f64> = (0..401).map(|i| 1e8 + 1e-6 * f64::from(i)).collect();
+    let mx_a = 1_000_019.95_f64;
+    let my_a = 1e8 + 199.5e-6;
+    let out_a = encode_one(&x_a, &y_a, mx_a, my_a);
+    let (_, ex_a, dx_a, dy_a) = parse_and_decode_curve(&out_a, "c");
+    assert!(ex_a.is_some());
+    assert!(dx_a.windows(2).all(|w| w[0] < w[1]));
+    let all_a: Vec<usize> = (0..dx_a.len()).collect();
+    let py_a = polyline_y_at(&dx_a, &dy_a, &all_a, false, false, mx_a, my_a).unwrap();
+    let err_a = (py_a - my_a).abs() / finite_span(&y_a);
+    assert!(err_a <= 1e-12, "case 2A err={err_a}");
+
+    // Case 2B: x[i] = 1e6 + 0.02*i, constant y = 7, marker at sample 22.
+    // The base 120-point float32 grid already holds 4 equal pairs (116 distinct
+    // abscissae); merging sample 22 gives 121 points / 117 distinct (zero new
+    // equal points added, monotonic non-decreasing).
+    let x_b: Vec<f64> = (0..401).map(|i| 1e6 + 0.02 * f64::from(i)).collect();
+    let y_b = vec![7.0; 401];
+    let stride = stride_indices(401, 120);
+    let base_f32: Vec<f64> = stride.iter().map(|&i| f64::from(x_b[i] as f32)).collect();
+    let mut base_dedup = base_f32.clone();
+    base_dedup.dedup();
+    assert_eq!(base_f32.len(), 120);
+    assert_eq!(base_dedup.len(), 116);
+    let out_b = encode_one(&x_b, &y_b, x_b[22], 7.0);
+    let (_, ex_b, dx_b, dy_b) = parse_and_decode_curve(&out_b, "c");
+    assert!(ex_b.is_some());
+    assert_eq!(dx_b.len(), 121);
+    assert_eq!(dy_b.len(), 121);
+    assert!(dx_b.windows(2).all(|w| w[0] <= w[1]));
+    let mut merged_dedup = dx_b.clone();
+    merged_dedup.dedup();
+    assert_eq!(merged_dedup.len(), 117);
+    assert!(dx_b.contains(&x_b[22]));
+
+    // Marker between kept 61 and dropped 62, when kept 61 and kept 64 both
+    // round to 1000001.25_f32: positional merge replaces ONLY kept 61 with
+    // exact x[61], inserts exact x[62] after it, and keeps grid point 64
+    // (1000001.25_f32) intact without discarding any neighbour sample.
+    let mx_b2 = 0.5 * (x_b[61] + x_b[62]);
+    let out_b2 = encode_one(&x_b, &y_b, mx_b2, 7.0);
+    let (_, _, dx_b2, _) = parse_and_decode_curve(&out_b2, "c");
+    assert_eq!(dx_b2.len(), 121);
+    assert!(dx_b2.windows(2).all(|w| w[0] <= w[1]));
+    let p61 = dx_b2.iter().position(|&v| v == x_b[61]).expect("61");
+    assert_eq!(dx_b2[p61 + 1], x_b[62]);
+    assert_eq!(dx_b2[p61 + 2], 1_000_001.25_f64);
+
+    // Reviewer case 1: x[i] = 1e6 + 0.02*i with markers at dropped samples 1
+    // and 399 must preserve both unmarked endpoints (0 and 400) even though
+    // x[1] rounds to x[0]'s float32 and x[399] rounds to x[400]'s float32.
+    let mut out_ends = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "offset".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "x".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "y".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "c".to_string(),
+                        x: x_b.clone(),
+                        y: (0..401).map(f64::from).collect(),
+                        ..Default::default()
+                    }],
+                    markers: vec![
+                        Marker {
+                            x: x_b[1],
+                            y: 1.0,
+                            label: "m1".to_string(),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: x_b[399],
+                            y: 399.0,
+                            label: "m399".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_ends,
+    );
+    let (_, _, dx_ends, dy_ends) = parse_and_decode_curve(&out_ends, "c");
+    assert_eq!(dx_ends.len(), 122);
+    assert_eq!(dx_ends[0], 1e6);
+    assert_eq!(dy_ends[0], 0.0);
+    assert_eq!(dx_ends[1], x_b[1]);
+    assert_eq!(dy_ends[1], 1.0);
+    assert_eq!(dx_ends[120], x_b[399]);
+    assert_eq!(dy_ends[120], 399.0);
+    assert_eq!(dx_ends[121], 1_000_008.0);
+    assert_eq!(dy_ends[121], 400.0);
+
+    // Reviewer case 2: descending sweep x[i] = 1e6 + 0.00001*(400 - i) where
+    // all 120 grid samples round to 1e6_f32; a marker between dropped 21 and
+    // 22 keeps all 120 grid points plus both extras in descending sweep order.
+    let x_desc_fine: Vec<f64> = (0..401)
+        .map(|i| 1e6 + 0.00001 * f64::from(400 - i))
+        .collect();
+    let y_desc_fine: Vec<f64> = (0..401).map(f64::from).collect();
+    assert!(x_desc_fine.iter().all(|&v| v as f32 == 1e6_f32));
+    let mx_df = 0.5 * (x_desc_fine[21] + x_desc_fine[22]);
+    let out_df = encode_one(&x_desc_fine, &y_desc_fine, mx_df, 21.5);
+    let (_, _, dx_df, dy_df) = parse_and_decode_curve(&out_df, "c");
+    assert_eq!(dx_df.len(), 122);
+    assert_eq!(dy_df[0], 0.0);
+    assert_eq!(dx_df[7], x_desc_fine[21]);
+    assert_eq!(dy_df[7], 21.0);
+    assert_eq!(dx_df[8], x_desc_fine[22]);
+    assert_eq!(dy_df[8], 22.0);
+    assert!(dx_df[7] > dx_df[8], "must keep descending sweep order");
+    assert_eq!(dy_df[121], 400.0);
+
+    // Reviewer case 3: log_x sweep whose early positive samples underflow to
+    // 0 in float32 (including 7.08e-46 at sample 17): positional merge keeps
+    // every grid point in place and places pinned samples at exact float64.
+    let x_tiny: Vec<f64> = (0..201)
+        .map(|i| 10f64.powf(-46.0 + 0.05 * f64::from(i)))
+        .collect();
+    let y_tiny: Vec<f64> = (0..201).map(f64::from).collect();
+    assert_eq!(x_tiny[15] as f32, 0.0);
+    assert_eq!(x_tiny[16] as f32, 0.0);
+    assert!((x_tiny[17] - 7.08e-46).abs() < 1e-48);
+    let mut out_tiny = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "tiny".to_string(),
+            condition: 0,
+            measure: "m".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "x".to_string(),
+                        unit: "1".to_string(),
+                        log: true,
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "y".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "c".to_string(),
+                        x: x_tiny.clone(),
+                        y: y_tiny.clone(),
+                        ..Default::default()
+                    }],
+                    markers: vec![
+                        Marker {
+                            x: 10f64.powf(0.5 * (x_tiny[15].log10() + x_tiny[16].log10())),
+                            y: 15.5,
+                            label: "underflow".to_string(),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: x_tiny[17],
+                            y: 17.0,
+                            label: "at17".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_tiny,
+    );
+    let (_, _, dx_tiny, dy_tiny) = parse_and_decode_curve(&out_tiny, "c");
+    assert_eq!(dx_tiny.len(), 121); // 15 replaces k=9, 16 inserts after k=9, 17 replaces k=10
+    assert!(dx_tiny[..9].iter().all(|&v| v == 0.0));
+    assert_eq!(dx_tiny[9], x_tiny[15]);
+    assert_eq!(dy_tiny[9], 15.0);
+    assert_eq!(dx_tiny[10], x_tiny[16]);
+    assert_eq!(dy_tiny[10], 16.0);
+    assert_eq!(dx_tiny[11], x_tiny[17]);
+    assert_eq!(dy_tiny[11], 17.0);
+    assert!(dx_tiny.windows(2).all(|w| w[0] <= w[1]));
+}
+
+#[test]
+fn both_bracketing_samples_stay_full_precision_on_multi_decade_log_y_curves() {
+    // 12-decade log_y curve (1e-12 to 1.0, linear in log10(y) so stride passes
+    // cleanly) with a marker at x = 198.5 between kept stride sample 198 and
+    // dropped sample 199 (near 1e-6). Linear uint16 quantization collapses
+    // y[198] (~8.71e-7) to 1e-12, which would put the midpoint ~25 % of the
+    // 12-decade drawn span off; keeping both 198 and 199 in float64 extras
+    // replaces the quantized grid point 198 and keeps error <= 1e-12.
+    let x: Vec<f64> = (0..401).map(f64::from).collect();
+    let y: Vec<f64> = (0..401)
+        .map(|i| 10f64.powf(-12.0 + 12.0 * f64::from(i) / 400.0))
+        .collect();
+    let stride = stride_indices(401, 120);
+    assert!(stride.contains(&198) && !stride.contains(&199));
+    let mx = 198.5_f64;
+    let my = 10f64.powf(0.5 * (y[198].log10() + y[199].log10()));
+    let th = thinned(&x, &y, 120, false, true, &[mx]);
+    assert_eq!(th.kept, stride);
+    assert_eq!(th.extras, vec![198, 199]);
+
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "noise".to_string(),
+            condition: 0,
+            measure: "density".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "index".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "density".to_string(),
+                        unit: "V/sqrt(Hz)".to_string(),
+                        log: true,
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "density".to_string(),
+                        x,
+                        y,
+                        ..Default::default()
+                    }],
+                    markers: vec![Marker {
+                        x: mx,
+                        y: my,
+                        label: "mid".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    let (_, ex, dx, dy) = parse_and_decode_curve(&out, "density");
+    assert_eq!(decode_base64(ex.as_deref().unwrap()).len(), 36); // 2 x 18 bytes
+    assert_eq!(dx.len(), 121); // 198 replaced, 199 inserted
+    assert!(dx.windows(2).all(|w| w[0] < w[1]));
+    let all_idx: Vec<usize> = (0..dx.len()).collect();
+    let py = polyline_y_at(&dx, &dy, &all_idx, false, true, mx, my).unwrap();
+    let log_err = (py.log10() - my.log10()).abs() / 12.0;
+    assert!(log_err <= 1e-12, "12-decade log_y err={log_err}");
+}
+
+#[test]
+fn marker_at_curve_end_replaces_rounded_f32_abscissa() {
+    // Mirror-bank shape: sweep ends at 3.2999999999999736 V, whose f32 rounding
+    // falls short at 3.299999952316284 V. With the kept end sample in float64
+    // extras, the merged curve reaches the exact double marker with 0 distance.
+    let end_x = 3.2999999999999736_f64;
+    assert!((end_x as f32 as f64) < end_x);
+    let x: Vec<f64> = (0..401)
+        .map(|i| {
+            if i == 400 {
+                end_x
+            } else {
+                f64::from(i) * end_x / 400.0
+            }
+        })
+        .collect();
+    let y: Vec<f64> = x.iter().map(|&v| 0.95 + 0.025 * v).collect();
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "output_range".to_string(),
+            condition: 7,
+            measure: "curve".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "output voltage".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "current / nominal".to_string(),
+                        unit: "A/A".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "outd".to_string(),
+                        x,
+                        y: y.clone(),
+                        collection: "outputs".to_string(),
+                        key: Some("outd".to_string()),
+                        ..Default::default()
+                    }],
+                    markers: vec![Marker {
+                        x: end_x,
+                        y: y[400],
+                        label: "outd high".to_string(),
+                        field: "outputs.high".to_string(),
+                        key: Some("outd".to_string()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    let (_, ex, dx, dy) = parse_and_decode_curve(&out, "outd");
+    assert_eq!(decode_base64(ex.as_deref().unwrap()).len(), 18);
+    assert_eq!(dx.len(), 120); // replaced the end grid point without duplicating it
+    assert_eq!(dx.last().copied(), Some(end_x));
+    assert_eq!(dy.last().copied(), Some(y[400]));
+    assert!(dx.windows(2).all(|w| w[0] < w[1]));
+}
+
+#[test]
+fn keyed_curves_pin_only_their_own_members_and_unkeyed_markers() {
+    // 1. Shared-stride panel: two collections sharing key "outa", sibling "outb",
+    // empty key "", a member "outc" with no marker, and an unkeyed curve.
+    let x: Vec<f64> = (0..401).map(|i| f64::from(i) / 400.0).collect();
+    let y: Vec<f64> = x.iter().map(|&v| 0.5 + 0.5 * v).collect();
+    let stride = stride_indices(401, 120);
+    // Pick distinct dropped sample indices for each marker.
+    let (ia, ib, ialt, iempty, iunkeyed) = (21, 51, 102, 152, 200);
+    for &i in &[ia, ib, ialt, iempty, iunkeyed] {
+        assert!(!stride.contains(&i), "expected dropped index {i}");
+    }
+    let markers = vec![
+        Marker {
+            x: x[ia],
+            y: y[ia],
+            label: "outa".to_string(),
+            field: "outputs.low".to_string(),
+            key: Some("outa".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: x[ib],
+            y: y[ib],
+            label: "outb".to_string(),
+            field: "outputs.low".to_string(),
+            key: Some("outb".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: x[ialt],
+            y: y[ialt],
+            label: "alt outa".to_string(),
+            field: "alt_outputs.low".to_string(),
+            key: Some("outa".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: x[iempty],
+            y: y[iempty],
+            label: "empty".to_string(),
+            field: "outputs".to_string(),
+            key: Some(String::new()),
+            ..Default::default()
+        },
+        Marker {
+            x: x[iunkeyed],
+            y: y[iunkeyed],
+            label: "shared".to_string(),
+            field: "gain".to_string(),
+            ..Default::default()
+        },
+    ];
+    let make_curves = |xs: &[f64], ys: &[f64]| {
+        vec![
+            Curve {
+                name: "plain".to_string(),
+                x: xs.to_vec(),
+                y: ys.to_vec(),
+                ..Default::default()
+            },
+            Curve {
+                name: "outa".to_string(),
+                x: xs.to_vec(),
+                y: ys.to_vec(),
+                collection: "outputs".to_string(),
+                key: Some("outa".to_string()),
+                ..Default::default()
+            },
+            Curve {
+                name: "outb".to_string(),
+                x: xs.to_vec(),
+                y: ys.to_vec(),
+                collection: "outputs".to_string(),
+                key: Some("outb".to_string()),
+                ..Default::default()
+            },
+            Curve {
+                name: "alt_outa".to_string(),
+                x: xs.to_vec(),
+                y: ys.to_vec(),
+                collection: "alt_outputs".to_string(),
+                key: Some("outa".to_string()),
+                ..Default::default()
+            },
+            Curve {
+                name: "empty_key".to_string(),
+                x: xs.to_vec(),
+                y: ys.to_vec(),
+                collection: "outputs".to_string(),
+                key: Some(String::new()),
+                ..Default::default()
+            },
+        ]
+    };
+    let mut out_stride = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "range".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![
+                    Panel {
+                        x: MessageField::some(Axis {
+                            label: "x".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(Axis {
+                            label: "y".to_string(),
+                            unit: "1".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: make_curves(&x, &y),
+                        markers: markers.clone(),
+                        ..Default::default()
+                    },
+                    // Panel with only keyed markers for outb: outc gets no extras at all.
+                    Panel {
+                        x: MessageField::some(Axis {
+                            label: "x".to_string(),
+                            unit: "V".to_string(),
+                            ..Default::default()
+                        }),
+                        y: MessageField::some(Axis {
+                            label: "y".to_string(),
+                            unit: "1".to_string(),
+                            ..Default::default()
+                        }),
+                        curves: vec![Curve {
+                            name: "outc".to_string(),
+                            x: x.clone(),
+                            y: y.clone(),
+                            collection: "outputs".to_string(),
+                            key: Some("outc".to_string()),
+                            ..Default::default()
+                        }],
+                        markers: vec![markers[1].clone()],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_stride,
+    );
+    let extra_xs = |json: &str, name: &str| -> Vec<f64> {
+        let (_, ex, _, _) = parse_and_decode_curve(json, name);
+        let Some(b64) = ex else {
+            return Vec::new();
+        };
+        decode_base64(&b64)
+            .chunks_exact(18)
+            .map(|c| f64::from_le_bytes(c[2..10].try_into().unwrap()))
+            .collect()
+    };
+    assert_eq!(
+        extra_xs(&out_stride, "plain"),
+        vec![x[ia], x[ib], x[ialt], x[iempty], x[iunkeyed]]
+    );
+    assert_eq!(extra_xs(&out_stride, "outa"), vec![x[ia], x[iunkeyed]]);
+    assert_eq!(extra_xs(&out_stride, "outb"), vec![x[ib], x[iunkeyed]]);
+    assert_eq!(
+        extra_xs(&out_stride, "alt_outa"),
+        vec![x[ialt], x[iunkeyed]]
+    );
+    assert_eq!(
+        extra_xs(&out_stride, "empty_key"),
+        vec![x[iempty], x[iunkeyed]]
+    );
+    assert_eq!(extra_xs(&out_stride, "outc"), Vec::<f64>::new());
+
+    // 2. `along` fallback (uneven x ramp): keyed curves pin only their own
+    // member's marker and unkeyed markers, never sibling members' or other
+    // collections' markers.
+    let ux: Vec<f64> = (0..401).map(|i| (f64::from(i) / 400.0).powi(2)).collect();
+    let uy = ux.clone();
+    let unpinned = along(&ux, &uy, 120, &[]);
+    let free: Vec<usize> = (10..390).filter(|i| !unpinned.contains(i)).collect();
+    let (ua, ub, ualt, uunkeyed) = (free[0], free[20], free[40], free[60]);
+    let along_markers = vec![
+        Marker {
+            x: ux[ua],
+            y: uy[ua],
+            label: "outa".to_string(),
+            field: "outputs.low".to_string(),
+            key: Some("outa".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: ux[ub],
+            y: uy[ub],
+            label: "outb".to_string(),
+            field: "outputs.low".to_string(),
+            key: Some("outb".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: ux[ualt],
+            y: uy[ualt],
+            label: "alt outa".to_string(),
+            field: "alt_outputs.low".to_string(),
+            key: Some("outa".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: ux[uunkeyed],
+            y: uy[uunkeyed],
+            label: "shared".to_string(),
+            field: "gain".to_string(),
+            ..Default::default()
+        },
+    ];
+    let mut out_along = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "range".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "x".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "y".to_string(),
+                        unit: "1".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: make_curves(&ux, &uy),
+                    markers: along_markers,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out_along,
+    );
+    let has_f32 = |xs: &[f64], idx: usize| xs.contains(&f64::from(ux[idx] as f32));
+    let (_, ex_p, dx_p, _) = parse_and_decode_curve(&out_along, "plain");
+    let (_, ex_a, dx_a, _) = parse_and_decode_curve(&out_along, "outa");
+    let (_, ex_b, dx_b, _) = parse_and_decode_curve(&out_along, "outb");
+    let (_, ex_alt, dx_alt, _) = parse_and_decode_curve(&out_along, "alt_outa");
+    assert!(ex_p.is_none() && ex_a.is_none() && ex_b.is_none() && ex_alt.is_none());
+    // Plain unkeyed curve pins all four markers.
+    assert!(
+        has_f32(&dx_p, ua)
+            && has_f32(&dx_p, ub)
+            && has_f32(&dx_p, ualt)
+            && has_f32(&dx_p, uunkeyed)
+    );
+    // Keyed curves pin only their own member + unkeyed marker.
+    assert!(has_f32(&dx_a, ua) && has_f32(&dx_a, uunkeyed));
+    assert!(!has_f32(&dx_a, ub) && !has_f32(&dx_a, ualt));
+    assert!(has_f32(&dx_b, ub) && has_f32(&dx_b, uunkeyed));
+    assert!(!has_f32(&dx_b, ua) && !has_f32(&dx_b, ualt));
+    assert!(has_f32(&dx_alt, ualt) && has_f32(&dx_alt, uunkeyed));
+    assert!(!has_f32(&dx_alt, ua) && !has_f32(&dx_alt, ub));
 }

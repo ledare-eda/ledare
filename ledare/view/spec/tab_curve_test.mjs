@@ -2,6 +2,7 @@
 // controls, what a figure leaves out.
 // Of js/tab_curve.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -1758,4 +1759,123 @@ test("when several keyed panels lack the judged member, the note lists them", as
     "These panels show no curve for outa at the chosen condition and stage: output current; output power.";
   assert.deepEqual(Array.from(descriptionOf(host).notes), [expectedNote]);
   assert.ok(texts(host, ":scope > .fcap").includes(expectedNote));
+});
+
+test("Rust-encoded shared-stride curves merge marker pins in order and read out accurately at the marker", async () => {
+  const data = rustFixtureData("tab_curve_stride_pins.html");
+  // One shared 120-point linear axis, one shared 120-point log axis, and one
+  // 3-point discrete axis across both conditions in each stage.
+  assert.equal(data.results.s.fg.ax.length, 3);
+  assert.equal(data.results.x.fg.ax.length, 3);
+
+  const dom = await load(specView("a", "range/compliance_outa@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const [p0, p1, p2] = tab.querySelectorAll("svg.plot");
+  assert.equal(p0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(p0.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(p0.querySelectorAll("polyline.fam").length, 1);
+  assert.equal(p0.querySelectorAll("polyline.oth").length, 1);
+  assert.equal(p2.querySelectorAll("circle.sp.main").length, 3);
+
+  const desc = descriptionOf(tab.querySelector(".lv-figure"));
+  const interpAt = (series, mx, logX) => {
+    const tx = (v) => (logX ? Math.log10(v) : v);
+    for (let i = 0; i + 1 < series.x.length; i++) {
+      const xa = series.x[i];
+      const xb = series.x[i + 1];
+      if (mx >= Math.min(xa, xb) && mx <= Math.max(xa, xb)) {
+        const t = xa === xb ? 0 : (tx(mx) - tx(xa)) / (tx(xb) - tx(xa));
+        return series.y[i] + t * (series.y[i + 1] - series.y[i]);
+      }
+    }
+    return null;
+  };
+  const strictlyAscending = (xs) =>
+    xs.every((v, i) => i === 0 || xs[i - 1] < v);
+
+  // Panel 0 (linear keyed curves): chosen, sibling, faint, and dashed all
+  // merge extras past the 120-point shared grid, stay strictly ordered, carry
+  // only their own member's marker pins (not sibling members'), and pass
+  // through the compliance marker at full double precision (<= 1e-12 of span).
+  for (const s of desc.panels[0].series) {
+    assert.equal(s.x.length, s.y.length);
+    assert.ok(s.x.length > 120, `${s.role} ${s.name}: ${s.x.length}`);
+    assert.ok(
+      strictlyAscending(s.x),
+      `${s.role} ${s.name} not strictly ascending`,
+    );
+  }
+  // Keyed marker filtering: condition 0 has one marker per member (`outa low`
+  // and `outb low`), so each keyed curve carries at most 2 extra points (its
+  // own two bracketing samples), never its sibling's.
+  const rawPanel0 = data.results.x.fg.calls["range/0/gain"].p[0];
+  for (const rawCurve of rawPanel0.c) {
+    const extrasTag = rawCurve[rawCurve.length - 1];
+    assert.ok(Array.isArray(extrasTag), `expected extras on ${rawCurve[0]}`);
+    const extraBytes = Buffer.from(extrasTag[0], "base64").length;
+    assert.ok(
+      extraBytes === 18 || extraBytes === 36,
+      `${rawCurve[0]} should pin only its own marker (1-2 pts = 18-36 B), got ${extraBytes} B`,
+    );
+  }
+  const chosen0 = desc.panels[0].series.find((s) => s.role === "chosen");
+  const mk0 = desc.panels[0].markers[0];
+  const yAtMk0 = interpAt(chosen0, mk0.x, false);
+  const span0 = Math.max(...chosen0.y) - Math.min(...chosen0.y);
+  assert.ok(
+    Math.abs(yAtMk0 - mk0.y) / span0 <= 1e-12,
+    `panel 0 marker err=${Math.abs(yAtMk0 - mk0.y) / span0}`,
+  );
+
+  // Hover readout at the marker's screen x snaps to a merged pin right beside
+  // the marker, reading within 0.015 A/A of 0.78 A/A (never jumping to a
+  // distant stride sample).
+  const mkCircle0 = p0.querySelector("circle.mk");
+  assert.ok(mkCircle0);
+  const tip0 = await hoverPlot(
+    dom,
+    root,
+    p0,
+    Number(mkCircle0.getAttribute("cx")),
+  );
+  assert.ok(tip0, "expected hover readout at marker");
+  const readY = Number(tip0.split(":")[1].trim().split(/\s+/)[0]);
+  assert.ok(
+    Math.abs(readY - mk0.y) <= 0.015,
+    `hover readout at marker: ${tip0} (marker y=${mk0.y})`,
+  );
+
+  // Panel 1 (logarithmic Bode curve): extras merged in ascending log order,
+  // passing through the unity-gain marker at full double precision (<= 1e-12).
+  for (const s of desc.panels[1].series) {
+    assert.equal(s.x.length, s.y.length);
+    assert.ok(s.x.length > 120, `panel 1 ${s.role}: ${s.x.length}`);
+    assert.ok(
+      strictlyAscending(s.x),
+      `panel 1 ${s.role} not strictly ascending`,
+    );
+  }
+  const chosen1 = desc.panels[1].series.find((s) => s.role === "chosen");
+  const mk1 = desc.panels[1].markers[0];
+  const yAtMk1 = interpAt(chosen1, mk1.x, true);
+  const span1 = Math.max(...chosen1.y) - Math.min(...chosen1.y);
+  assert.ok(
+    Math.abs(yAtMk1 - mk1.y) / span1 <= 1e-12,
+    `panel 1 marker err=${Math.abs(yAtMk1 - mk1.y) / span1}`,
+  );
+  const mkCircle1 = p1.querySelector("circle.mk");
+  assert.ok(mkCircle1);
+  const tip1 = await hoverPlot(
+    dom,
+    root,
+    p1,
+    Number(mkCircle1.getAttribute("cx")),
+  );
+  assert.ok(tip1 && tip1.includes("dB"), `panel 1 hover: ${tip1}`);
+
+  // Panel 2 (discrete points): decoded unchanged with 3 points.
+  const pts2 = desc.panels[2].series.find((s) => s.role === "chosen");
+  assert.equal(pts2.kind, "points");
+  assert.deepEqual(Array.from(pts2.x), [1, 2, 3]);
 });

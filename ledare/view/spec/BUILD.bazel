@@ -190,8 +190,9 @@ genrule(
 )
 
 # Writes real Rust-encoded spec-view HTML fixtures (keyed curves, background
-# curve order, missing member, two collections sharing a key, and sliced every
-# lines whose reports and markers share one result) for tab_curve_test.mjs.
+# curve order, missing member, two collections sharing a key, sliced every
+# lines whose reports and markers share one result, shared-stride pins, and
+# curve-decoding cases) for tab_curve_test.mjs and data_test.mjs.
 rust_binary(
     name = "tab_curve_fixtures",
     testonly = True,
@@ -222,6 +223,8 @@ genrule(
         "tab_curve_two_collections.html",
         "tab_curve_partial_missing_member.html",
         "tab_curve_multi_missing_member.html",
+        "tab_curve_stride_pins.html",
+        "tab_curve_data_extras.html",
     ],
     cmd = "$(execpath :tab_curve_fixtures) " +
           "--descriptors=$(execpath :bench_view_test_descriptors) " +
@@ -230,7 +233,9 @@ genrule(
           "--missing-member=$(execpath tab_curve_missing_member.html) " +
           "--two-collections=$(execpath tab_curve_two_collections.html) " +
           "--partial-missing-member=$(execpath tab_curve_partial_missing_member.html) " +
-          "--multi-missing-member=$(execpath tab_curve_multi_missing_member.html)",
+          "--multi-missing-member=$(execpath tab_curve_multi_missing_member.html) " +
+          "--stride-pins=$(execpath tab_curve_stride_pins.html) " +
+          "--data-extras=$(execpath tab_curve_data_extras.html)",
     tools = [":tab_curve_fixtures"],
 )
 
