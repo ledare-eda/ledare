@@ -357,6 +357,16 @@ crate.spec(
     package = "roxmltree",
     version = "0.21.2",
 )
+
+# The command-line argument parser that replaces the Rust programs' ports of
+# Python's argparse (decisions/pdks_and_tools.md, "Rust crates come from
+# crates.io ..."; proposals/layout_in_rust.md, step 19). Pure Rust with no
+# dependencies; operates directly on OsString.
+crate.spec(
+    default_features = False,
+    package = "lexopt",
+    version = "0.3.2",
+)
 crate.from_specs(
     name = "crates",
     cargo_lockfile = "//third_party/rust:Cargo.lock",

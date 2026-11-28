@@ -2099,14 +2099,16 @@ platforms change, and a build without it fetches what they pin. The first is
 action runs the kernel alone, ..."), which uses the processor's SHA instructions
 where it has them, as Python's hashlib does: a stage's requests can be hundreds
 of megabytes. The runfiles library is rules_rust's own
-(`@rules_rust//rust/runfiles`), and the protobuf runtime is buffa but in the
-kernel and the merge tool ("Ledare's Rust reads and writes protobuf with buffa,
-..."). What the kernel links is in every solver action's key, so a crate added
-to it, or upgraded, reruns every simulation: it uses std where a crate would
-save a few lines, as for its session's directory. Within a crate repository,
-each crate is built once per platform with the union of the features that its
-users ask for. So a large dependency that one program alone uses, such as the
-schematic host's `starlark` (`@starlark_crates`, lockfiles in
+(`@rules_rust//rust/runfiles`), the argument parser that replaces the programs'
+ports of Python's argparse is `lexopt` (default features off, no dependencies;
+proposals/layout_in_rust.md, step 19), and the protobuf runtime is buffa but in
+the kernel and the merge tool ("Ledare's Rust reads and writes protobuf with
+buffa, ..."). What the kernel links is in every solver action's key, so a crate
+added to it, or upgraded, reruns every simulation: it uses std where a crate
+would save a few lines, as for its session's directory. Within a crate
+repository, each crate is built once per platform with the union of the features
+that its users ask for. So a large dependency that one program alone uses, such
+as the schematic host's `starlark` (`@starlark_crates`, lockfiles in
 `//third_party/rust/starlark`) or the interactive viewers' `maud`, `serde`, and
 `serde_json`, whose `serde_json` golden_update reads the build's events with too
 (`@view_crates`, lockfiles in `//third_party/rust/view`), gets a repository of
