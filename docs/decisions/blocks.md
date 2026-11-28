@@ -584,28 +584,30 @@ program that writes a variant's declarations of it: a drawn schematic's
 `schi_declarations` (schematics.md, "A drawn schematic is a file,
 `<block>.schi`, ...") and a script's host, which take the same flags and exit
 alike. `ledare_block` fails when its BUILD file loads (`schematic_problems`) on
-both or neither, a `schematic` that is neither kind of file of its package (a
-later format of schematic is another extension of the same attribute), a file
-whose name without its extension is no module's name, or is a keyword of
-Python's or a name that the generated module imports, `parameters_type` without
-a file or a file without it, and a file of `srcs` of the generated module's
-name, `<stem>.py`. `parameters_type` is the parameters message's full name, as
-the runner's rule takes `requirements_type` for a spec of data, since a file
-names no class. LedareBlockInfo's `script` holds the file, the descriptor set
-and `parameters_type`, and a variant's is its block's, so a variant has its
-block's file at its own parameters. Where it is set,
-`name_<pdk>_schematic_circuit` makes the front end's action, its extension's,
-which writes `name_<pdk>_declarations.binpb`, and the finish's, which writes the
-circuit and the images, in place of the circuit writer's, of which the block has
-none (`circuit_writer` is None), from `name_<pdk>_parameters_binary` and the
-PDK's descriptor, which the macros give every block and variant, as a variant's
-can't know whether its block's schematic is a file. A parent whose schematic is
-a file takes its children's circuits through their `name_schematic_circuits`,
-which every block and variant has beside `name_cells` (schematics.md, "A parent
-names its children's targets; ..."). Its `name_parameters_descriptors` is
-gathered from its `deps` and children, as `name_code` holds the generated
-module, which is written from it; a block with a diagram and no schematic file
-keeps it from `name_code`, so its actions' inputs stay the same bytes.
+both or neither, a `schematic` whose resolved Bazel label is neither kind of
+file (a later format of schematic is another extension of the same attribute; a
+schematic file may live in the block's package or another package's exported
+file, as `framework_tests` specimens reference blocks' schematics), a file whose
+basename without its extension is no module's name, or is a keyword of Python's
+or a name that the generated module imports, `parameters_type` without a file or
+a file without it, and a file of `srcs` of the generated module's name,
+`<stem>.py`. `parameters_type` is the parameters message's full name, as the
+runner's rule takes `requirements_type` for a spec of data, since a file names
+no class. LedareBlockInfo's `script` holds the file, the descriptor set and
+`parameters_type`, and a variant's is its block's, so a variant has its block's
+file at its own parameters. Where it is set, `name_<pdk>_schematic_circuit`
+makes the front end's action, its extension's, which writes
+`name_<pdk>_declarations.binpb`, and the finish's, which writes the circuit and
+the images, in place of the circuit writer's, of which the block has none
+(`circuit_writer` is None), from `name_<pdk>_parameters_binary` and the PDK's
+descriptor, which the macros give every block and variant, as a variant's can't
+know whether its block's schematic is a file. A parent whose schematic is a file
+takes its children's circuits through their `name_schematic_circuits`, which
+every block and variant has beside `name_cells` (schematics.md, "A parent names
+its children's targets; ..."). Its `name_parameters_descriptors` is gathered
+from its `deps` and children, as `name_code` holds the generated module, which
+is written from it; a block with a diagram and no schematic file keeps it from
+`name_code`, so its actions' inputs stay the same bytes.
 `<stem>_schematic_module`, the file's target, writes the file's generator as
 `<stem>.py`, which `name_code` and `name_schematic_code` hold, with
 `//ledare/schematic/procedural:script` and the front end's and the finish's

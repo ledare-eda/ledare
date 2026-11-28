@@ -25,15 +25,26 @@ def _well_formed_impl(ctx):
     # Python's, which names its class in its decorator, ...
     asserts.equals(env, [], _problems(generator = "cdac:cdac", srcs = ["cdac.py"]))
 
-    # ... or a file, a script or a drawn schematic, with its parameters'
-    # message, beside other sources.
+    # ... or any Bazel file label for a script or drawn schematic, with its
+    # parameters' message, beside other sources.
     for extension in (".schi.star", ".schi"):
         asserts.equals(env, [], _problems(
             schematic = "cdac" + extension,
             parameters_type = "blocks.cdac.CdacParameters",
             srcs = ["cdac_bench.py", "cdac_spec.py"],
         ))
-        asserts.equals(env, [], _problems(schematic = "Cdac_2" + extension, parameters_type = "x.P"))
+        for schematic in (
+            ":cdac" + extension,
+            "sub/cdac" + extension,
+            "//:cdac" + extension,
+            "//blocks/cdac:cdac" + extension,
+            "//blocks/cdac:sub/cdac" + extension,
+            Label("//blocks/cdac:cdac" + extension),
+            Label("//blocks/cdac:sub/cdac" + extension),
+            Label("@cdac" + extension),
+            "Cdac_2" + extension,
+        ):
+            asserts.equals(env, [], _problems(schematic = schematic, parameters_type = "x.P"))
     return unittest.end(env)
 
 _well_formed_test = unittest.make(_well_formed_impl)
@@ -54,13 +65,20 @@ _one_schematic_test = unittest.make(_one_schematic_impl)
 def _script_impl(ctx):
     env = unittest.begin(ctx)
 
-    # A schematic file is a `.schi` or a `.schi.star` file in the block's
-    # package: a later format is another extension of the same attribute.
-    for schematic in ("cdac.py", "cdac.stk", "cdac.sch", "sub/cdac.schi.star", ":cdac.schi", "//blocks/cdac:cdac.schi.star", "sub/cdac.star"):
+    # A schematic file is a `.schi` or a `.schi.star` file label: a later
+    # format is another extension of the same attribute.
+    for schematic in (
+        "cdac.py",
+        "cdac.stk",
+        "cdac.sch",
+        "sub/cdac.py",
+        "//blocks/cdac:cdac.py",
+        123,
+    ):
         _one(
             env,
             _problems(schematic = schematic, parameters_type = "x.P"),
-            "schematic: cdac's schematic is %r" % schematic,
+            "schematic: cdac's schematic is %r" % (schematic,),
             "a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`",
         )
 
@@ -73,11 +91,26 @@ def _script_impl(ctx):
     )
     _one(
         env,
+        _problems(schematic = "sub/cdac.star", parameters_type = "x.P"),
+        "schematic: cdac's schematic is \"sub/cdac.star\", but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"sub/cdac.schi.star\"`",
+    )
+    _one(
+        env,
+        _problems(schematic = "//blocks/cdac:cdac.star", parameters_type = "x.P"),
+        "schematic: cdac's schematic is \"//blocks/cdac:cdac.star\", but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"//blocks/cdac:cdac.schi.star\"`",
+    )
+    _one(
+        env,
         _problems(schematic = "cdac.stk.star", parameters_type = "x.P"),
         "schematic: cdac's schematic is \"cdac.stk.star\", a procedural layout by its name, `.stk.star`, which is a block's `layout`",
     )
+    _one(
+        env,
+        _problems(schematic = "//blocks/cdac:cdac.stk.star", parameters_type = "x.P"),
+        "schematic: cdac's schematic is \"//blocks/cdac:cdac.stk.star\", a procedural layout by its name, `.stk.star`, which is a block's `layout`",
+    )
 
-    # Whose name names the generated module.
+    # Whose basename names the generated module.
     for stem in ("3a", "_cdac", "c-dac", "c.dac", ""):
         _one(
             env,
@@ -89,6 +122,11 @@ def _script_impl(ctx):
             _problems(schematic = stem + ".schi", parameters_type = "x.P"),
             "schematic: cdac's drawn schematic is %r, whose name without `.schi`, %r, is no module's name" % (stem + ".schi", stem),
         )
+    _one(
+        env,
+        _problems(schematic = "//blocks/cdac:sub/3a.schi.star", parameters_type = "x.P"),
+        "schematic: cdac's script is \"//blocks/cdac:sub/3a.schi.star\", whose name without `.schi.star`, \"3a\", is no module's name",
+    )
     return unittest.end(env)
 
 _script_test = unittest.make(_script_impl)
@@ -221,11 +259,22 @@ def _shared_module_impl(ctx):
     _one(env, _shared(_found(), children = {}), "children: ota_low_offset's are none, but it shares")
     asserts.equals(env, 2, len(_shared(_found(), parameters_type = "x.P", children = {})), "both are given")
 
-    # A file of the same name and another kind would write the same module.
+    # A file of the same name and another kind, or from another package, would
+    # write the same module.
     _one(
         env,
         _shared(_found(script = "ota.schi.star"), schematic = "ota.schi"),
         "schematic: ota_low_offset names \"ota.schi\", and ota names \"ota.schi.star\", whose generators' modules would both be `ota.py`: rename one",
+    )
+    _one(
+        env,
+        _shared(_found(script = "//blocks/ota:ota.schi"), schematic = "ota.schi"),
+        "schematic: ota_low_offset names \"ota.schi\", and ota names \"//blocks/ota:ota.schi\", whose generators' modules would both be `ota.py`: rename one",
+    )
+    _one(
+        env,
+        _shared(_found(script = "sub/ota.schi"), schematic = "ota.schi"),
+        "schematic: ota_low_offset names \"ota.schi\", and ota names \"sub/ota.schi\", whose generators' modules would both be `ota.py`: rename one",
     )
 
     # A target of the module's name that the build didn't make of a file.

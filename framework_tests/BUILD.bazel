@@ -1223,14 +1223,13 @@ py_test(
 # its checks find of them is in folded_cascode_cut_exceptions.txtpb.
 ledare_block(
     name = "folded_cascode_cut",
-    srcs = ["folded_cascode_cut.py"],
     exceptions = "folded_cascode_cut_exceptions.txtpb",
-    generator = "folded_cascode_cut:folded_cascode_cut",
     layout = "folded_cascode_cut.stk",
     layout_golden = "golden/folded_cascode_cut_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": "//blocks/folded_cascode:folded_cascode_gf180mcuD_parameters"},
+    parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
+    schematic = "//blocks/folded_cascode:folded_cascode.schi",
     deps = [
-        "//blocks/folded_cascode:folded_cascode_library",
         "//blocks/folded_cascode:folded_cascode_py_pb2",
     ],
 )
@@ -1289,9 +1288,7 @@ py_test(
 # current_dac_bits_exceptions.txtpb.
 ledare_block(
     name = "current_dac_bits",
-    srcs = ["current_dac_bits.py"],
     exceptions = "current_dac_bits_exceptions.txtpb",
-    generator = "current_dac_bits:current_dac_bits",
     layout = "current_dac_bits.stk.star",
     layout_golden = "golden/current_dac_bits_layout_golden.txtpb",
     parameters = {
@@ -1302,8 +1299,9 @@ ledare_block(
         pdk: "//blocks/current_dac:current_dac_%s_parameters" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
+    parameters_type = "blocks.current_dac.CurrentDacParameters",
+    schematic = "//blocks/current_dac:current_dac.schi.star",
     deps = [
-        "//blocks/current_dac",
         "//blocks/current_dac:current_dac_py_pb2",
     ],
 )

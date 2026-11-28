@@ -1367,38 +1367,38 @@ script's symbol (could not compute dynamic pin lists from `p()` or
 **Python imports the generator of a schematic file from a module that the build
 writes, the file's.** The layouts, benches and tests that import a block's
 generator are Python, which are going. So the build writes `<stem>.py`, the
-file's name without its whole extension, `.schi.star` or `.schi` (`cdac` of
-`cdac.schi.star`, as the host names the module), in the package of a script or a
-drawn schematic's file, a `ScriptGenerator` named as the file, of its text, its
-parameters' class, which the descriptor set names the module of, its children's
-generators and the paths in the runfiles of its front end's program, the
-scripts' host or `schi_declarations`, which take one form of flags, and the
-finish's, which builds a block by running both from its process, as the build's
-actions run them (ledare/schematic/procedural/script.py). The module is the
-file's, not a block's: its target is `<stem>_schematic_module`, its docstring
-names the file, and two blocks of a package that name one file, as the OTA's
-`ota` and `ota_low_offset`, share it, the first making it and the later
-depending on it, with the first's parameters' class and children (blocks.md, "A
-block's schematic is a file or Python's, never both, ..."). It asks the finish
-for the intents' sources, which the build's action doesn't, so that its block
-carries them and describes its intents as a drawing's does,
-`(from precise_match)`, and each instance's child is the block that the child's
-generator built. LedareBlockInfo's `generator` is that module's,
-`blocks.cdac.cdac:cdac`, so the programs that take a generator change nothing,
-and the block's `name_generated_module_test` holds the circuit that the module
-builds to the one that the actions wrote, byte for byte, on each process. A name
-that a layout or a bench needs of the schematic, as a capacitor array's bottom
-plates, is read from the circuit. *Rejected:* a reference of a script's own
-through every tool, as a diagram's `stick:` (eleven programs would learn it, for
-Python that is going); the module written by the rule alone (at analysis it can
-read neither the script nor the descriptor set, which names the parameters'
-Python module); a Python module beside the script that states its names again,
-`bottom_plates` (the rule written twice, where the circuit holds its result); a
-block without its intents' sources (its intents would read otherwise than a
-drawing's, for an output that the finish writes at no cost); the sources in the
-nets' images (a file that Stick's checks read, for what only Python's inventory
-reads); the module expanding the declarations again (the presets in Python a
-second time).
+file's basename without its whole extension, `.schi.star` or `.schi` (`cdac` of
+`cdac.schi.star`, as the host names the module), in the consuming block's
+package (which for a local file is the file's own package), a `ScriptGenerator`
+named as the file, of its text, its parameters' class, which the descriptor set
+names the module of, its children's generators and the paths in the runfiles of
+its front end's program, the scripts' host or `schi_declarations`, which take
+one form of flags, and the finish's, which builds a block by running both from
+its process, as the build's actions run them
+(ledare/schematic/procedural/script.py). The module is the file's, not a
+block's: its target is `<stem>_schematic_module`, its docstring names the file,
+and two blocks of a package that name one file, as the OTA's `ota` and
+`ota_low_offset`, share it, the first making it and the later depending on it,
+with the first's parameters' class and children (blocks.md, "A block's schematic
+is a file or Python's, never both, ..."). It asks the finish for the intents'
+sources, which the build's action doesn't, so that its block carries them and
+describes its intents as a drawing's does, `(from precise_match)`, and each
+instance's child is the block that the child's generator built.
+LedareBlockInfo's `generator` is that module's, `blocks.cdac.cdac:cdac`, so the
+programs that take a generator change nothing, and the block's
+`name_generated_module_test` holds the circuit that the module builds to the one
+that the actions wrote, byte for byte, on each process. A name that a layout or
+a bench needs of the schematic, as a capacitor array's bottom plates, is read
+from the circuit. *Rejected:* a reference of a script's own through every tool,
+as a diagram's `stick:` (eleven programs would learn it, for Python that is
+going); the module written by the rule alone (at analysis it can read neither
+the script nor the descriptor set, which names the parameters' Python module); a
+Python module beside the script that states its names again, `bottom_plates`
+(the rule written twice, where the circuit holds its result); a block without
+its intents' sources (its intents would read otherwise than a drawing's, for an
+output that the finish writes at no cost); the sources in the nets' images (a
+file that Stick's checks read, for what only Python's inventory reads); the
+module expanding the declarations again (the presets in Python a second time).
 
 **A block's code makes no generator in code: its schematic is a drawing, a
 `.schi` file, or a script, and no check enforces it.** With every block that
