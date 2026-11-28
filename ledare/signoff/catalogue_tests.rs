@@ -306,3 +306,98 @@ fn a_scalar_member_is_refused() {
         Err("'float' object has no attribute 'ListFields'".to_string())
     );
 }
+
+/// The decks' kinds are pdk.proto's `DeckRules.Deck`, every one of them, so
+/// that a kind added to the enum fails here until the catalogue knows it;
+/// and of them, the decks of a hazard alone (`WHOLE`) and those without
+/// named rules (`UNNAMED`) (catalogue_test.py held the Python's copy to the
+/// enum until 16i-15i deleted the binding).
+#[test]
+fn the_decks_are_pdk_proto_s() {
+    use buffa::Enumeration;
+    use pdk_rust_proto::ledare::deck_rules::Deck as Kind;
+    let kinds: Vec<(i32, &str)> = Kind::values()
+        .iter()
+        .map(|kind| (kind.to_i32(), kind.proto_name()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (0, "DECK_UNSPECIFIED"),
+            (MAGIC_DRC, "MAGIC_DRC"),
+            (KLAYOUT_DRC, "KLAYOUT_DRC"),
+            (MAGIC_ANTENNA, "MAGIC_ANTENNA"),
+            (OWN, "OWN"),
+        ]
+    );
+    assert_eq!(
+        DECKS,
+        [
+            (MAGIC_DRC, "magic_drc"),
+            (KLAYOUT_DRC, "klayout_drc"),
+            (MAGIC_ANTENNA, "magic_antenna"),
+            (OWN, "own"),
+        ]
+    );
+    assert_eq!(WHOLE, [MAGIC_ANTENNA]);
+    assert_eq!(UNNAMED, [MAGIC_DRC]);
+}
+
+/// The hazards as the catalogue's descriptors name them, read from their
+/// file set's own messages, not the pool that the crate reflects by: each
+/// field of `ledare.Signoff`, in its order, whose message has a oneof
+/// `answer`, as Python's protobuf reflected them for catalogue_test.py.
+fn hazards_by_the_descriptors() -> Vec<String> {
+    use buffa_descriptor::generated::descriptor::{DescriptorProto, FileDescriptorSet};
+    fn named<'a>(
+        prefix: &str,
+        message: &'a DescriptorProto,
+        out: &mut Vec<(String, &'a DescriptorProto)>,
+    ) {
+        let name = format!("{prefix}.{}", message.name.as_deref().unwrap_or(""));
+        for nested in &message.nested_type {
+            named(&name, nested, out);
+        }
+        out.push((name, message));
+    }
+    let set = FileDescriptorSet::decode_from_slice(DESCRIPTORS).expect("the descriptors decode");
+    let mut messages = Vec::new();
+    for file in &set.file {
+        let package = format!(".{}", file.package.as_deref().unwrap_or(""));
+        for message in &file.message_type {
+            named(&package, message, &mut messages);
+        }
+    }
+    let find = |name: &str| messages.iter().find(|(n, _)| n == name).map(|(_, m)| *m);
+    let signoff = find(".ledare.Signoff").expect("the descriptors hold ledare.Signoff");
+    signoff
+        .field
+        .iter()
+        .filter(|field| {
+            field.type_name.as_deref().and_then(find).is_some_and(|m| {
+                m.oneof_decl
+                    .iter()
+                    .any(|o| o.name.as_deref() == Some("answer"))
+            })
+        })
+        .map(|field| field.name.clone().unwrap_or_default())
+        .collect()
+}
+
+/// Every hazard of the catalogue, in its order, unanswered by an empty
+/// catalogue on no decks, whole, as the descriptors name them
+/// (catalogue_test.py held the Python's to Python's reflection until
+/// 16i-15i deleted the binding).
+#[test]
+fn every_hazard_unanswered_in_the_descriptors_order() {
+    let named = hazards_by_the_descriptors();
+    assert!(named.len() > 2, "{named:?}");
+    let expected: Vec<String> = named
+        .iter()
+        .map(|name| format!("{name}: unanswered"))
+        .collect();
+    assert_eq!(
+        unanswered(&Decks::default(), &read_back(&Signoff::default())).unwrap(),
+        expected
+    );
+}

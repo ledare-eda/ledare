@@ -1,7 +1,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -55,6 +55,34 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":guidelines_rust",
+)
+
+# The crate's lower case of a str and its tables of Python's Unicode,
+# printed for python_lower_test.py, which holds them to the interpreter's: a
+# test's program, which no action runs.
+rust_binary(
+    name = "python_lower_probe",
+    testonly = True,
+    srcs = ["python_lower_probe.rs"],
+    tags = ["judges"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":guidelines_rust",
+        "//ledare:listing_rust",
+    ],
+)
+
+# The crate's lower case of every code point, and of a capital sigma beside
+# every one, against `str.lower`, and its casing tables against what the
+# interpreter's lower case of a sigma reads. Medium, as four times its time
+# passes small's 60 s (decisions/netlists_and_simulation.md, "Test sizes"):
+# 20.4 s at 7 jobs, 5.5 million strs through the probe.
+py_test(
+    name = "python_lower_test",
+    size = "medium",
+    srcs = ["python_lower_test.py"],
+    data = [":python_lower_probe"],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # The cells whose end pads the sign-off program records, which the DMF.5
