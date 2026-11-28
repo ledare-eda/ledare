@@ -496,31 +496,45 @@ rust_test(
     deps = ["//ledare:parameters_rust_proto"],
 )
 
-# Names reversed, for the tests that the lowering draws a graph the same
-# whatever its objects are called.
+# Names reversed, for the tests that a layout draws the same whatever its
+# routing objects are called, via the drawing program and shared lowering
+# stand-in (`lower_stand_in.proxy(..., rename="reversed")`).
 py_library(
     name = "renaming",
     testonly = True,
     srcs = ["renaming.py"],
     deps = [
-        ":routing",
-        "//ledare/layout",
+        ":graph_py_pb2",
+        "//ledare/layout/routing/lowering:lower_stand_in",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
     ],
 )
 
-# On segment_cases' specimens, the mirrored pads' graph kept in textproto.
+# `renaming.fingerprints` on a real gf180mcuD lowering (with stated single_cuts
+# vias) and seed tests for zero interception, unrenamed requests, dropped
+# `vias_found`, differing fingerprints, mismatched counts, and two-round draws.
 py_test(
     name = "renaming_test",
     size = "small",
     srcs = ["renaming_test.py"],
-    data = ["testdata/mirrored_pads.txtpb"],
+    data = [
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    },
     deps = [
-        ":graph_texts",
+        ":graph_py_pb2",
         ":renaming",
-        ":routing",
-        ":segment_cases",
-        "//ledare/layout",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing/lowering:lower_stand_in",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )

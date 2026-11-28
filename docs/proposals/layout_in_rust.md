@@ -2446,10 +2446,8 @@ Each MR's hand-in bar, for its review's findings:
       `case_drawing` / `lowered.py` / `diagram.place`/`draw` is:
       `case_drawing.py` with `case_drawing_test.py` (until external callers in
       `ledare/layout`, `ledare/layout/routing/lowering`, and
-      `framework_tests:stick_paths_requests_record` finish clearing),
-      `script_rows.py` (matching agent, kept until step 17's recorders go), and
-      `fixture_goldens.py`'s `Fixture.renaming()` (sign-off agent's renaming MR
-      2).
+      `framework_tests:stick_paths_requests_record` finish clearing) and
+      `script_rows.py` (matching agent, kept until step 17's recorders go).
     - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
       fixture generators, deletion of `diagrams.py`, and `subcells`):**
       `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared
@@ -2998,6 +2996,34 @@ Each MR's hand-in bar, for its review's findings:
       `ledare/layout/routing/lowering:{messages_test, conflict_test, end_rooms_test}`
       (with `conflict_test` and `end_rooms_test` also losing
       `//ledare/layout:layout`).
+    - **Done in `ledare/layout/routing` (`renaming` / `renaming_test`),
+      `ledare/layout/stick/cases` (`fixture_goldens` and all 10 `*_check_test`
+      families), and `framework_tests` (`double_tail_procedural_test`):** moved
+      `ledare/layout/routing/renaming.py` off Python `Layout` and
+      `routing/lowered.py` onto the drawing program + shared
+      `lower_stand_in.proxy(..., rename="reversed")`, verifying non-zero
+      interception, bijective strictly order-reversed `n<6+ digits>` routing
+      tokens across every intercepted request (without duplicating
+      `renaming_rust` in Python), and exact `vias_found` parity across every
+      drawn pair (with real `gf180mcuD` lowering — asserting both expected
+      stated vias on both runs, including collision avoidance with absent
+      statement references and pin names — plus zero-interception,
+      unrenamed-request, non-reversed-order, two-round `First` forward-order,
+      dropped-`vias_found`, differing-fingerprint, mismatched-request-count,
+      mismatched-drawn-count, and two-round `First -> Decision -> Drawing` seed
+      tests in `renaming_test`); replaced `Fixture.renaming` with
+      `Fixture.fingerprints` in `fixture_goldens.py` across all 10
+      `stick/cases/*_check_test.py` families (`capacitors`, `crossings`,
+      `diodes`, `dummies`, `dummy_switches`, `frames`, `landings`, `resistors`,
+      `rings`, `widths`); moved `framework_tests/double_tail_procedural_test.py`
+      onto `ScriptLayout.drawn` + `renaming.fingerprints`; narrowed
+      `//ledare/layout/stick:edited_steps` from `//ledare/layout` to
+      `//ledare/layout:child_cells`; and dropped direct `//ledare/layout` and
+      `//ledare/layout/routing` deps from `renaming`, `renaming_test`,
+      `fixture_goldens`, all 20 `stick/cases:*_check_test_{gf180mcuD,sky130A}`
+      targets, and `framework_tests:double_tail_procedural_test` (with
+      `//ledare/layout/stick/cases:draw_dependency_test` holding the package's
+      layering exception).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
@@ -3171,6 +3197,12 @@ is an MR of its own, at the point that it names.
       widths and the rows' gaps edited between the steps (`Fixture.edited`),
       each case's assertions read of what the program wrote (the cell,
       `--drawn`'s shapes and runs, the rows drawn on) or of its refusal.
+    - **Done, the renaming cases:** the ten families' renaming cases draw a case
+      by the program twice, the second time through `lower_stand_in`'s
+      `--rename=reversed` (`Fixture.fingerprints`, routing/renaming.py's
+      `fingerprints`), and compare the two cells' fingerprints, every request's
+      reversed names and every drawn pair's `vias_found`; none lowers through
+      lowered.py.
     - **Done, the expansion's drawings:** what stick/expansion's tests drew by
       the Python's drawing step moved to draw/'s drawers_test, as the package
       may not depend on the program ("Its rules", 4; strap_pins_drawn's and

@@ -23,7 +23,6 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import dummies, gds
-from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.drc import drc_check
@@ -86,7 +85,7 @@ class ResistorsCheckTest(unittest.TestCase):
             if PDK not in case.pdks:
                 continue
             with self.subTest(case=case.name):
-                first, renamed = fingerprints(*case.renaming(PDK))
+                first, renamed = case.fingerprints(PDK)
                 self.assertEqual(renamed, first)
 
 
