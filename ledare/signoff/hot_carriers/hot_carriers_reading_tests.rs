@@ -275,7 +275,8 @@ fn a_division_by_zero_raises_after_the_marks_before_it() {
 
 #[test]
 fn what_to_list_stands_two_tolerances_above_each_ratio() {
-    let found = report();
+    let mut found = report();
+    judged(&mut found, &[], &Taken::default());
     assert_eq!(
         String::from_utf8(to_list(&found, &known(&[]), b"").unwrap()).unwrap(),
         "To accept them on gf180mcuD, in the target's exceptions file:\nguideline_decline {\n  \
@@ -484,4 +485,545 @@ fn a_hundredth_up_rounds_at_the_sixth_place() {
     };
     assert_eq!(at(145.000_000_51 / 100.0), Ok(1.46));
     assert_eq!(at(145.000_000_49 / 100.0), Ok(1.45));
+}
+
+// The cases that hot_carriers_reading_test.py held of the verdict through the
+// binding and no Rust test held, each as it held it, moved here before
+// 16i-15j's deletion of the binding.
+
+/// hot_carriers_reading_test.py's `_stated`: `report`'s, its M1 stated
+/// aging-critical: b's finding is a's, under its own item, and each estimate
+/// holds three.
+fn stated() -> Report {
+    let mut found = report();
+    found.aging_critical.push("M1".into());
+    let device = &mut found.devices[0];
+    device.aging_critical = device.drain.clone();
+    device.aging_critical.get_or_insert_default().item = "M1: aging-critical".into();
+    for e in &mut found.estimated {
+        e.held = 3;
+    }
+    found
+}
+
+fn declining(estimate: &[u8], why: &[u8]) -> Taken {
+    let mut taken = Taken::default();
+    taken.declined.set(estimate, why.to_vec());
+    taken
+}
+
+/// The verdict's words of `found`, judged with `entries` and `taken`.
+fn judged(found: &mut Report, entries: &[(&str, &str, Option<f64>)], taken: &Taken) -> Vec<String> {
+    let mut events = Vec::new();
+    words(&judge(found, b"//t", b"", &known(entries), taken, &mut events).unwrap())
+}
+
+/// `assertAlmostEqual(a, b)`'s test: equal, or their difference nought
+/// rounded to seven places as Python's `round` rounds it, to the decimal
+/// nearest its exact value, ties to the even (`format_fixed`).
+fn almost_equal(a: f64, b: f64) -> bool {
+    a == b
+        || python_format::format_fixed((a - b).abs(), 7)
+            .parse::<f64>()
+            .expect("a float's digits")
+            == 0.0
+}
+
+/// Python's `round(4.9e-8, 7)` is 0.0, and of 5.1e-8 and 7.5e-8, 1e-07.
+#[test]
+fn almost_equal_is_assert_almost_equal_s() {
+    assert!(almost_equal(1.0, 1.0 + 4.9e-8));
+    assert!(!almost_equal(1.0, 1.0 + 5.1e-8));
+    assert!(!almost_equal(3.0, 3.0 + 7.5e-8));
+    assert!(almost_equal(f64::INFINITY, f64::INFINITY));
+    assert!(!almost_equal(f64::NAN, f64::NAN));
+}
+
+#[test]
+fn a_finding_over_its_figure_that_nothing_lists_fails() {
+    let verdict = judged(&mut report(), &[], &Taken::default());
+    assert_eq!(verdict.len(), 2, "{verdict:?}");
+    assert!(
+        verdict[0].contains("M1: V_DS is over its figure"),
+        "{}",
+        verdict[0]
+    );
+    assert!(
+        verdict[1].contains("M1: bidirectional is over its figure"),
+        "{}",
+        verdict[1]
+    );
+}
+
+#[test]
+fn a_listed_finding_is_accepted_and_marked() {
+    let mut found = report();
+    let verdict = judged(
+        &mut found,
+        &[
+            ("M1: V_DS", "needed", Some(1.66)),
+            ("M1: bidirectional", "needed", Some(1.38)),
+        ],
+        &Taken::default(),
+    );
+    assert!(verdict.is_empty(), "{verdict:?}");
+    assert_eq!(
+        (
+            found.devices[0].drain.known.as_str(),
+            found.devices[0].drain.at_most
+        ),
+        ("needed", 1.66)
+    );
+}
+
+#[test]
+fn more_over_than_the_entry_accepts_fails() {
+    let verdict = judged(
+        &mut report(),
+        &[
+            ("M1: V_DS", "needed", Some(1.5)),
+            ("M1: bidirectional", "needed", Some(1.38)),
+        ],
+        &Taken::default(),
+    );
+    assert_eq!(verdict.len(), 1, "{verdict:?}");
+    assert!(
+        verdict[0].contains("more than the 1.5 that the exceptions file accepts"),
+        "{}",
+        verdict[0]
+    );
+}
+
+#[test]
+fn a_listing_that_names_nothing_measured_is_stale() {
+    let mut found = report();
+    let bidirectional = found.devices[0].bidirectional.get_or_insert_default();
+    bidirectional.over = false;
+    bidirectional.ratio = 0.5;
+    let verdict = judged(
+        &mut found,
+        &[
+            ("M1: V_DS", "needed", Some(1.66)),
+            ("M1: bidirectional", "needed", Some(1.38)),
+            ("M2: V_DS", "needed", Some(2.0)),
+        ],
+        &Taken::default(),
+    );
+    assert_eq!(verdict.len(), 2, "{verdict:?}");
+    assert!(
+        verdict[0].contains("M1: bidirectional, which is 0.5 of its figure"),
+        "{}",
+        verdict[0]
+    );
+    assert!(
+        verdict[1].contains("M2: V_DS, which the hot carrier check doesn't measure"),
+        "{}",
+        verdict[1]
+    );
+}
+
+/// An already-listed item whose bound is too low is an update rather than in
+/// the new `guideline_decline`, and a target scopes the new one.
+#[test]
+fn what_to_list_updates_an_item_listed_too_low() {
+    let mut found = report();
+    judged(&mut found, &[], &Taken::default());
+    let listed = String::from_utf8(
+        to_list(
+            &found,
+            &known(&[("M1: V_DS", "already listed", Some(1.5))]),
+            b"stage_fast",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        listed.lines().collect::<Vec<_>>(),
+        [
+            "To accept them on gf180mcuD, in the target's exceptions file:",
+            "guideline_decline {",
+            "  check: \"hot_carriers\"",
+            "  pdk: \"gf180mcuD\"",
+            "  target: \"stage_fast\"",
+            "  why: \"<why>\"",
+            "  item { name: \"M1: bidirectional\" at_most: 1.39 }",
+            "}",
+            "To update existing items for hot_carriers on gf180mcuD:",
+            "  item { name: \"M1: V_DS\" at_most: 1.66 }  # listed: \"already listed\"",
+        ]
+    );
+}
+
+/// Each finding rests on both estimates, so a decline of either leaves every
+/// one unjudged, its reason in the report.
+#[test]
+fn a_decline_is_honoured_and_said_with_its_reason() {
+    for name in ["estimated_hot_carriers", "estimated_hot_carriers_current"] {
+        let mut found = report();
+        let verdict = judged(
+            &mut found,
+            &[],
+            &declining(name.as_bytes(), b"the least is needed for speed"),
+        );
+        assert!(verdict.is_empty(), "{name}: {verdict:?}");
+        assert_eq!(findings(&found).len(), 2, "{name}");
+        for (device, which) in findings(&found) {
+            let judged = finding(&found.devices[device], which);
+            assert!(!judged.over, "{name}");
+            assert_eq!(
+                judged.unchecked,
+                format!("the target declines {name}: the least is needed for speed")
+            );
+        }
+        assert!(
+            summary(&found).contains("M1: V_DS: unchecked: the target declines"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_decline_of_what_nothing_rests_on_fails() {
+    let mut found = report();
+    for e in &mut found.estimated {
+        e.held = 0;
+    }
+    let verdict = judged(
+        &mut found,
+        &[],
+        &declining(b"estimated_hot_carriers", b"why"),
+    );
+    assert!(
+        verdict[0].contains("held nothing in the block to it: remove it"),
+        "{verdict:?}"
+    );
+}
+
+/// 0.9 of 3.63 V, 3.267 V, above both of M1's V_DS: the estimate's figure
+/// stays, the override recorded beside it with its reason, and the summary
+/// says whose figure holds.
+#[test]
+fn the_target_s_own_fraction_holds_each_finding() {
+    let mut found = report();
+    let verdict = judged(&mut found, &[], &own_figure(b"estimated_hot_carriers", 0.9));
+    assert!(verdict.is_empty(), "{verdict:?}");
+    let device = &found.devices[0];
+    assert!(
+        almost_equal(device.drain.limit, 3.267),
+        "{}",
+        device.drain.limit
+    );
+    assert!(!device.drain.over);
+    assert!(!device.bidirectional.over);
+    assert_eq!(found.fraction, 0.5);
+    let owned: Vec<(&str, f64, f64, &str)> = found
+        .own_figures
+        .iter()
+        .map(|o| (o.estimate.as_str(), o.estimated, o.figure, o.why.as_str()))
+        .collect();
+    assert_eq!(owned, [("estimated_hot_carriers", 0.5, 0.9, "why")]);
+    assert_eq!(applied(&found), (0.9, 100.0));
+    let text = summary(&found);
+    assert!(text.contains("above 0.9 of its class's most"), "{text}");
+    assert!(
+        text.contains(
+            "against the block's own figure, 0.9 of the most V_DS, in place of Ledare's rough \
+             estimate, 0.5 of the most V_DS"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("above 0.5 of its class's most"), "{text}");
+}
+
+/// 10 uA a square, a floor of 35.7 uA: M1 conducts 50 uA from its drain to
+/// its source, at 3 V, over its figure, but its 1 uA back no longer counts,
+/// so that it is no longer bidirectional.
+#[test]
+fn the_target_s_own_floor_holds_each_finding() {
+    let mut found = report();
+    let verdict = judged(
+        &mut found,
+        &[("M1: V_DS", "needed", Some(1.66))],
+        &own_figure(b"estimated_hot_carriers_current", 1e4),
+    );
+    assert!(verdict.is_empty(), "{verdict:?}");
+    assert_eq!(found.na_per_square, 100.0);
+    let text = summary(&found);
+    assert!(
+        text.contains(
+            "against the block's own figure, 10000 nA a square, in place of Ledare's rough \
+             estimate, 100 nA a square"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("It conducts at 10000 nA a square"), "{text}");
+    let device = &found.devices[0];
+    assert!(
+        almost_equal(device.floor_ua, 1e4 * 1e-3 / 0.28),
+        "{}",
+        device.floor_ua
+    );
+    assert!(device.drain.over);
+    assert!(!device.bidirectional.over);
+    assert_eq!(device.bidirectional.value, 0.0);
+}
+
+#[test]
+fn an_override_with_the_estimate_s_own_figure_fails() {
+    let verdict = judged(
+        &mut report(),
+        &[
+            ("M1: V_DS", "needed", Some(1.66)),
+            ("M1: bidirectional", "needed", Some(1.38)),
+        ],
+        &own_figure(b"estimated_hot_carriers", 0.5),
+    );
+    assert_eq!(verdict.len(), 1, "{verdict:?}");
+    assert!(
+        verdict[0].contains("gives estimated_hot_carriers's own figure, 0.5"),
+        "{}",
+        verdict[0]
+    );
+}
+
+/// hot_carriers_reading_test.py's `_BOTH`: both of M1's findings, listed.
+const BOTH: [(&str, &str, Option<f64>); 2] = [
+    ("M1: V_DS", "needed", Some(1.66)),
+    ("M1: bidirectional", "needed", Some(1.39)),
+];
+
+/// A stated device's finding fails unlisted, is accepted listed, and is to
+/// list as a's are.
+#[test]
+fn an_unlisted_aging_critical_finding_fails_and_a_listed_one_is_accepted() {
+    let verdict = judged(&mut stated(), &BOTH, &Taken::default());
+    assert_eq!(verdict.len(), 1, "{verdict:?}");
+    assert!(
+        verdict[0].contains("M1: aging-critical is over its figure"),
+        "{}",
+        verdict[0]
+    );
+    let mut found = stated();
+    let mut all = BOTH.to_vec();
+    all.push(("M1: aging-critical", "stated", Some(1.66)));
+    assert!(judged(&mut found, &all, &Taken::default()).is_empty());
+    assert_eq!(found.devices[0].aging_critical.known, "stated");
+    let listed = String::from_utf8(to_list(&stated(), &known(&[]), b"").unwrap()).unwrap();
+    assert!(
+        listed.contains("  item { name: \"M1: aging-critical\" at_most: 1.66 }"),
+        "{listed}"
+    );
+}
+
+#[test]
+fn a_decline_of_the_fraction_leaves_an_aging_critical_finding_unjudged() {
+    let mut found = stated();
+    let verdict = judged(
+        &mut found,
+        &[],
+        &declining(b"estimated_hot_carriers", b"why"),
+    );
+    assert!(verdict.is_empty(), "{verdict:?}");
+    let aging = &found.devices[0].aging_critical;
+    assert!(!aging.over);
+    assert_eq!(
+        aging.unchecked,
+        "the target declines estimated_hot_carriers: why"
+    );
+}
+
+/// b's rests on the current as a's does.
+#[test]
+fn a_decline_of_the_current_leaves_an_aging_critical_finding_unjudged() {
+    let mut found = stated();
+    let verdict = judged(
+        &mut found,
+        &[],
+        &declining(b"estimated_hot_carriers_current", b"why"),
+    );
+    assert!(verdict.is_empty(), "{verdict:?}");
+    assert!(
+        found.devices[0]
+            .aging_critical
+            .unchecked
+            .contains("declines estimated_hot_carriers_current"),
+        "{}",
+        found.devices[0].aging_critical.unchecked
+    );
+}
+
+/// 10 uA a square, a floor of 35.7 uA, above the 1 uA of the reverse: e's no
+/// longer conducts both ways, and b's, as a's, is 50 uA at 3 V.
+#[test]
+fn the_target_s_own_floor_holds_an_aging_critical_finding_as_a_s() {
+    let mut found = stated();
+    judged(
+        &mut found,
+        &[],
+        &own_figure(b"estimated_hot_carriers_current", 1e4),
+    );
+    let device = &found.devices[0];
+    assert!(!device.bidirectional.over);
+    assert!(device.aging_critical.over);
+    assert!(
+        almost_equal(device.aging_critical.value, 3.0),
+        "{}",
+        device.aging_critical.value
+    );
+}
+
+/// 0.9 of 3.63 V, above M1's 3 V; and 0.8, 2.904 V, below it.
+#[test]
+fn the_target_s_own_fraction_holds_an_aging_critical_finding_as_a_s() {
+    for (figure, over) in [(0.9, false), (0.8, true)] {
+        let mut entries = Vec::new();
+        if over {
+            entries = BOTH.to_vec();
+            entries.push(("M1: aging-critical", "s", Some(1.66)));
+        }
+        let mut found = stated();
+        judged(
+            &mut found,
+            &entries,
+            &own_figure(b"estimated_hot_carriers", figure),
+        );
+        let device = &found.devices[0];
+        assert!(
+            almost_equal(device.aging_critical.limit, figure * 3.63),
+            "{figure}: {}",
+            device.aging_critical.limit
+        );
+        assert_eq!(device.aging_critical.over, over, "{figure}");
+        assert_eq!(device.aging_critical.ratio, device.drain.ratio, "{figure}");
+    }
+}
+
+/// The marks in the entries' order, by their items' code points: "M1:
+/// V_DS", then "M1: aging-critical", whose why is a lone surrogate's bytes,
+/// then "M1: bidirectional", each why as the entry gives it
+/// (hot_carriers_reading_test.py's `ReplayTest`; that the Python's message
+/// refused the second's why, which left it and the third unmarked, was the
+/// binding's replay of them).
+#[test]
+fn a_refused_why_s_mark_is_in_its_place() {
+    let mut entries = known(&[("M1: V_DS", "needed", Some(1.66))]);
+    entries.push((
+        b"M1: aging-critical".to_vec(),
+        Listed {
+            why: b"\xed\xa0\x80".to_vec(),
+            at_most: Some(1.5),
+        },
+    ));
+    entries.extend(known(&[("M1: bidirectional", "needed", Some(1.38))]));
+    let mut events = Vec::new();
+    judge(
+        &mut stated(),
+        b"//t",
+        b"",
+        &entries,
+        &Taken::default(),
+        &mut events,
+    )
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            Event::Known {
+                device: 0,
+                which: Which::Drain,
+                why: b"needed".to_vec(),
+                at_most: 1.66,
+            },
+            Event::Known {
+                device: 0,
+                which: Which::AgingCritical,
+                why: b"\xed\xa0\x80".to_vec(),
+                at_most: 1.5,
+            },
+            Event::Known {
+                device: 0,
+                which: Which::Bidirectional,
+                why: b"needed".to_vec(),
+                at_most: 1.38,
+            },
+        ]
+    );
+}
+
+#[test]
+fn the_summary_names_the_stated_devices() {
+    assert!(summary(&stated()).contains("  Stated aging-critical: M1"));
+    assert!(summary(&report()).contains("  No device stated aging-critical"));
+}
+
+/// A block whose spec declares nothing opts out, or fails with what to add.
+#[test]
+fn a_block_whose_spec_declares_nothing_opts_out() {
+    let mut found = Report {
+        cell: "toy".into(),
+        pdk: "gf180mcuD".into(),
+        no_operating_point: "r".into(),
+        no_activity: "r".into(),
+        mosfets: 1,
+        ..Default::default()
+    };
+    let mut events = Vec::new();
+    let verdict = words(
+        &judge(
+            &mut found,
+            b"//t",
+            b"",
+            &known(&[]),
+            &Taken::default(),
+            &mut events,
+        )
+        .unwrap(),
+    );
+    assert!(
+        verdict[0]
+            .contains("unchecked { check: \"electromigration\" target: \"t\" why: \"<why>\" }"),
+        "{verdict:?}"
+    );
+    let verdict = judge(
+        &mut found,
+        b"//t",
+        b"nothing to read",
+        &known(&[]),
+        &Taken::default(),
+        &mut events,
+    )
+    .unwrap();
+    assert!(verdict.is_empty(), "{:?}", words(&verdict));
+}
+
+/// Nothing is at risk without a MOSFET, with a spec or without one: no
+/// opt-out, the electromigration check's changes nothing, and the summary
+/// says so.
+#[test]
+fn a_block_without_a_mosfet() {
+    let mut found = Report {
+        cell: "toy".into(),
+        pdk: "gf180mcuD".into(),
+        source: "s".into(),
+        guideline: true,
+        ..Default::default()
+    };
+    let mut events = Vec::new();
+    for opt_out in [&b""[..], b"nothing to read"] {
+        let verdict = judge(
+            &mut found,
+            b"//t",
+            opt_out,
+            &known(&[]),
+            &Taken::default(),
+            &mut events,
+        )
+        .unwrap();
+        assert!(verdict.is_empty(), "{:?}", words(&verdict));
+    }
+    assert_eq!(found.unchecked, "");
+    assert_eq!(
+        summary(&found),
+        "Hot carriers of toy on gf180mcuD, held to s, a guideline\n  No MOSFET"
+    );
 }
