@@ -129,7 +129,7 @@ fn half(tech: &Tech, layer: &str) -> i64 {
 
 /// A shape of `net`'s `layer` at `at` drawn before the routing as the
 /// block's own.
-fn drawn_before(layer: &str, net: &str, at: Rect) -> Shape {
+pub(crate) fn drawn_before(layer: &str, net: &str, at: Rect) -> Shape {
     Shape {
         layer: layer.into(),
         net: net.into(),
@@ -140,11 +140,11 @@ fn drawn_before(layer: &str, net: &str, at: Rect) -> Shape {
 }
 
 /// The pin `name` of link's `layer` at `at`.
-fn link_pin(name: &str, layer: &str, at: Rect) -> placed::Pin {
+pub(crate) fn link_pin(name: &str, layer: &str, at: Rect) -> placed::Pin {
     request_pin(name, crate::request_testing::shape(layer, "link", at))
 }
 
-fn message(r: &geometry::Rect) -> Rect {
+pub(crate) fn message(r: &geometry::Rect) -> Rect {
     rect(r.x0, r.y0, r.x1, r.y1)
 }
 
@@ -176,7 +176,7 @@ pub fn on(shapes: &[devices::Shape], layer: &str) -> geometry::Rect {
 }
 
 /// The bend's block on `pdk`, its top module.
-fn bend(pdk: &str) -> circuit_rust_proto::ledare::Module {
+pub(crate) fn bend(pdk: &str) -> circuit_rust_proto::ledare::Module {
     top(segment_block(pdk, "bend"))
 }
 

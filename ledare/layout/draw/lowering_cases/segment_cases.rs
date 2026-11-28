@@ -13,7 +13,7 @@ use cell_rust_proto::ledare::Rect as RectMessage;
 use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as Order;
-use lowering_cases::request_testing::{junction, pin, segment, via};
+use lowering_cases::request_testing::{junction, pin, request_pin, segment, via};
 use placed_rust_proto::ledare::rows as placed;
 use placement_rust_proto::ledare::rows::Declarations;
 use tech::{LeastRows, Tech};
@@ -458,6 +458,104 @@ impl Prepared {
             .and_then(|o| o.rect.as_option().cloned())
             .unwrap_or_else(|| panic!("the object {name}"))
     }
+}
+
+/// The bend's resistors, with two square pads of m1 on link drawn directly,
+/// each as wide as one via1's pad either way, at the height of R1's a, far
+/// to the left of both, one beyond the other, or, `mirrored`, either side
+/// of x = 0 at the same distance: the specimen, with the pads among its
+/// pins ("p" and "q"), and a graph that joins R0's a to R1's a on m1
+/// through a via up to m2 at its corner ("vj"), which takes two cuts, and a
+/// via on each pad ("vp", "vq"), which a second cut's pad fits neither
+/// way, on m2 to it, the two paired as mirror images where `mirrored`
+/// (segment_cases.py's `three_vias`).
+pub fn three_vias(pdk: &str, mirrored: bool) -> (Prepared, graph::Graph) {
+    let mut case = prepare(pdk, Kind::Bend);
+    let tech = &case.placed.inputs.tech;
+    let grid = tech.grid();
+    let via1 = &tech.pdk().layout.cuts[tech.cut_between("m1", "m2").expect("via1")];
+    let m1 = tech
+        .enclosure("m1", &via1.name)
+        .expect("m1's enclosure of via1");
+    // A pad's enclosure of its cut, as the pin's window holds it, the PDK's
+    // figure for a matched device's cuts at least.
+    let matched = tech
+        .matched_enclosure("m1", &via1.name)
+        .and_then(|nm| tech.snap_up(nm))
+        .expect("the matched enclosure");
+    let across = even(via1.size_nm + 2 * m1.sides.max(m1.ends).max(matched), grid);
+    let b = case
+        .pins
+        .iter()
+        .find(|p| p.name == "R1.a")
+        .and_then(|p| p.shape.as_option())
+        .and_then(|s| s.rect.as_option())
+        .expect("R1.a");
+    let y = middle(b.y0, b.y1);
+    let far = case
+        .objects
+        .iter()
+        .filter_map(|o| o.rect.as_option())
+        .map(|r| r.x1)
+        .max()
+        .expect("the resistors");
+    let far = even(far + 4000, grid);
+    for (name, x) in [("p", -far), ("q", if mirrored { far } else { -2 * far })] {
+        let r = geometry::Rect::centered(x, y, across, across).expect("a pad");
+        let shape = case.placed.draw("m1", "link", rect(r.x0, r.y0, r.x1, r.y1));
+        case.pins.push(request_pin(name, shape));
+    }
+    let wires = if mirrored {
+        [("p-j", "vp", "vj"), ("j-q", "vj", "vq")]
+    } else {
+        [("q-p", "vq", "vp"), ("p-j", "vp", "vj")]
+    };
+    let off = graph::pin::NativeArea::OFF;
+    let mut segments = vec![
+        segment("link.rise", "m1", "a", "vj", Direction::UP, 0, false),
+        segment("link.across", "m1", "vj", "b", Direction::RIGHT, 0, false),
+    ];
+    segments.extend(
+        wires
+            .iter()
+            .map(|&(name, start, end)| segment(name, "m2", start, end, Direction::RIGHT, 0, false)),
+    );
+    let pair = |first: &str, second: &str| graph::Pair {
+        first: first.into(),
+        second: second.into(),
+        ..Default::default()
+    };
+    let correspondences = if mirrored {
+        vec![graph::Correspondence {
+            name: "pads".into(),
+            pairs: vec![pair("vp", "vq")],
+            about: buffa::MessageField::some(pair("p", "q")),
+            transform: graph::correspondence::Transform::MIRROR_X.into(),
+            ..Default::default()
+        }]
+    } else {
+        Vec::new()
+    };
+    let graph = graph::Graph {
+        nodes: vec![
+            pin("a", "R0.a", off),
+            pin("b", "R1.a", off),
+            pin("p", "p", off),
+            pin("q", "q", off),
+            via("vj", "m1", "m2", None, None),
+            via("vp", "m1", "m2", Some("p"), None),
+            via("vq", "m1", "m2", Some("q"), None),
+        ],
+        segments,
+        exports: vec![graph::Export {
+            net: "link".into(),
+            segment: "link.rise".into(),
+            ..Default::default()
+        }],
+        correspondences,
+        ..Default::default()
+    };
+    (case, graph)
 }
 
 /// vss's column at `column` on m3, and its pin, moved to the ends of the

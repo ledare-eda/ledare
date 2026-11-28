@@ -2158,16 +2158,25 @@ Each MR's hand-in bar, for its review's findings:
     accesses' joins, notches and fills and their collectors on layouts of no
     rows (cases/native_access.rs, a crate of its own with its own parity gate,
     `:native_access_parity`), the recorder recording that module too; its native
-    port's window waits for R4. These Python tests of the package stay, the
-    Python's own, which nothing in Rust holds: lowered.py's encoding of its
-    requests, `EncodingTest`'s 17 cases of requests_test.py (its hooks, its
-    reuse of a first request's encoding, its nesting and its threads), and
-    `RecordsTest`, of the records that `request_of` carries;
-    single_cut_vias_test.py's `StaleSnapshotTest` and
+    port's window waits for R4. 17e, done: single_cut_vias_test.py's cases of
+    the vias that statements of single cuts name, and end_rooms_test.py's of the
+    rooms of the end pads, but for three that go with the Python APIs that they
+    test: single_cut_vias_test.py's two of `Layout.state`, and
+    end_rooms_test.py's of relaxed_rules.py's `covers`, below. These Python
+    tests of the package stay, the Python's own, which nothing in Rust holds but
+    where said: lowered.py's encoding of its requests, `EncodingTest`'s 17 cases
+    of requests_test.py (its hooks, its reuse of a first request's encoding, its
+    nesting and its threads), and `RecordsTest`, of the records that
+    `request_of` carries; single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
     `test_a_side_stated_after_its_lowering_is_refused`, of `Layout.state`;
+    end_rooms_test.py's
+    `test_a_statement_at_vias_covers_the_cuts_that_they_drew`, of
+    relaxed_rules.py's adapter to `relaxed_pads::covers`, which lowers nothing
+    and whose via matching relaxed_pads_tests.rs holds in Rust
+    (`a_statement_covers_the_cells_own_ends_by_net_layer_and_via`);
     room_of_test.py's `test_a_room_is_asked_by_the_runner_that_its_lowering_was`
     and `UnwritableTest`, of lowered.py's runners and texts;
     rows_messages_test.py's

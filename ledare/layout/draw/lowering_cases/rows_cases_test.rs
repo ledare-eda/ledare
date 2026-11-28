@@ -4,6 +4,8 @@
 
 #[path = "completion_tests.rs"]
 mod completion;
+#[path = "end_rooms_tests.rs"]
+mod end_rooms;
 #[path = "matched_vias_tests.rs"]
 mod matched_vias;
 #[path = "own_orders_tests.rs"]
@@ -14,6 +16,8 @@ mod pins_alone;
 mod rail_continues;
 #[path = "segments_tests.rs"]
 mod segments;
+#[path = "single_cut_vias_tests.rs"]
+mod single_cut_vias;
 #[path = "site_bounds_tests.rs"]
 mod site_bounds;
 #[path = "supply_wires_tests.rs"]
