@@ -1,7 +1,7 @@
 """That testdata/cornered.txtpb holds what KLayout gives on each of its cases
 (cornered_answers.py's `klayout_cornered`), which the crate `cornered` is
 held to: where a KLayout upgrade changes an answer, this fails, and
-`bazel run //ledare/layout:cornered_update` writes the file again; and
+`bazel run //ledare/layout/golden:cornered_update` writes the file again; and
 that `finish`'s corners, connectivity.py's `cornered`, which calls the
 crate through ledare.layout._core, give KLayout's answers on them, and
 another on each case of `EXACT`, the exact answer, which cornered_tests.rs
@@ -17,9 +17,10 @@ import klayout.db as kdb
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.layout import cornered_answers, cornered_pb2
+from ledare.layout import cornered_pb2
 from ledare.layout.connectivity import cornered
 from ledare.layout.geometry import Rect
+from ledare.layout.golden import cornered_answers
 
 
 def _file() -> str:

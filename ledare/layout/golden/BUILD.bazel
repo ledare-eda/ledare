@@ -1,3 +1,4 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -155,6 +156,54 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:golden_py_pb2",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The cases that the package root's testdata/cornered.txtpb records
+# (cornered.proto), each with the meetings that KLayout's width and space
+# checks find, which cornered_answers.py asks KLayout for directly, and
+# which cornered_update writes into the workspace as text. The crate
+# `cornered` (connectivity.py's `cornered`, through `_core`) is held to
+# them, except where its exact geometry parts from KLayout's arithmetic
+# (`EXACT`).
+py_library(
+    name = "cornered_answers",
+    # As corner_cases.py, whose cases it records, is.
+    testonly = True,
+    srcs = ["cornered_answers.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/layout:cells",
+        "//ledare/layout:corner_cases",
+        "//ledare/layout:cornered_py_pb2",
+        # The decks' engine, whose answers the crate is held to.
+        "@pypi//klayout",
+    ],
+)
+
+py_binary(
+    name = "cornered_update",
+    testonly = True,
+    srcs = ["cornered_update.py"],
+    deps = [":cornered_answers"],
+)
+
+# That KLayout still gives each answer that testdata/cornered.txtpb records,
+# that the file is cornered_answers.py's cases as cornered_update writes
+# them, and that `finish`'s corners, through `_core`, are KLayout's on them
+# but where the exact geometry parts from KLayout's arithmetic
+# (cornered_answers.py's `EXACT`).
+py_test(
+    name = "cornered_answers_test",
+    size = "small",
+    srcs = ["cornered_answers_test.py"],
+    data = ["//ledare/layout:testdata/cornered.txtpb"],
+    deps = [
+        ":cornered_answers",
+        "//ledare/layout:cornered_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//klayout",
         "@rules_python//python/runfiles",
     ],
 )
