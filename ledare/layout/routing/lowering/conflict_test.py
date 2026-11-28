@@ -7,7 +7,7 @@ metric_tests.rs), and its text by conflict_format_test."""
 import unittest
 from dataclasses import replace
 
-from ledare.layout.layout import LayoutError
+from ledare.layout.errors import LayoutError
 from ledare.layout.routing.lowering.metric import (
     Conflict,
     ConstraintError,
