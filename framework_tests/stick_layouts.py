@@ -3,17 +3,11 @@ end to end, in each declared variant of their blocks
 (proposals/done/stick_blocks.md, "The harness"), until a block draws from its
 diagram (step 3):
 
-- the variant's `Layout`, of its schematic and parameters, as the drawing
-  step makes it (ledare/layout/stick/diagram.py, `DiagramLayout.draw`),
-  with the parameters' matched devices that keep their layers' least
-  enclosures stated, but not their `single_cuts`, as the diagram states its
-  own;
-- the statements that the rows draw by, which `stick_declarations` writes
-  beside the declarations for the variant, stated, and the rows placed from
-  the diagram's declarations, the `.binpb` that it writes
-  (`Layout.place_declarations`), at the stage `placement`;
-- `stick_expand` on the placed rows (`NativeRows.placed.rows`), at the
-  stage `expansion`;
+- the rows placed from the diagram's declarations and the statements that
+  they draw by, which `stick_declarations` writes for the variant, through
+  the build's rows step itself (ledare/layout/stick/diagram.py,
+  `placed_rows`), at the stage `placement`;
+- `stick_expand` on the placed rows (`rows.binpb`), at the stage `expansion`;
 - the drawing program (ledare/layout/draw) on the build's line of the
   block's own drawing, as a drawer in a tool's process runs it
   (ledare/layout/stick/diagram.py, `drawn_by_program`), at the limits that
@@ -60,22 +54,17 @@ from google.protobuf.message import Message
 from ledare.layout import dummies, gds
 from ledare.layout.cell import Shape
 from ledare.layout.draw_failure_pb2 import DrawFailure
-from ledare.layout.layout import (
-    Layout,
-    NativeRows,
-    parameters_no_matched_enclosures,
-)
+from ledare.layout.geometry import Rect
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowering.results import Drawn, Limits
-from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.statements_messages import statement_of_message
-from ledare.layout.statements_pb2 import Statements
+from ledare.layout.rows import placement_pb2
 from ledare.layout.stick import choices_pb2
 from ledare.layout.stick import diagram as diagram_lib
 from ledare.layout.stick.expansion import expansion_pb2
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Generator
+from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 
@@ -307,18 +296,15 @@ def _expand(
     variant: Variant,
     diagram: Diagram,
     programs: Programs,
-    native: NativeRows,
+    rows: Path,
     work: Path,
     free: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """`stick_expand` on `variant`'s rows `native`, writing into `work` the
-    `Expanded` and, as text, `expanded.txt`; with `--free=` where `free`
+    """`stick_expand` on `variant`'s placed rows at `rows`, writing into `work`
+    the `Expanded` and, as text, `expanded.txt`; with `--free=` where `free`
     names tracks to free, the search's own mode, which the harness never
     asks for (decisions/routing.md, "The expansion's freeing is the
     search's own mode, ...")."""
-    assert native.placed is not None
-    rows = work / "rows.binpb"
-    rows.write_bytes(native.placed.rows.SerializeToString())
     files = ":".join(
         [
             variant.name,
@@ -363,7 +349,8 @@ def draw(
     draws; only through the expansion where not `lower`. Its expansion as
     text (`Outcome.expansion`) is the `Expanded` as text, or its
     diagnostics, or else the stage before it that failed and what it failed
-    with. The lowering and `finish` are the drawing program's
+    with. The rows are placed by the build's rows step (`diagram.placed_rows`),
+    and the lowering and `finish` are the drawing program's
     (`programs.draw`, `program_drawn`). `free`, `stick_expand`'s `--free`, and
     `limits`, the lowering's solves', a build's where None, are the search's
     alone (stick_draw_report.py): the harness's own draws never give
@@ -373,28 +360,46 @@ def draw(
     outcome = Outcome(variant)
     params = parameters(variant)
     pdk = pdk_lib.load(variant.pdk)
-    start = time.perf_counter()
-    cpu = _cpu()
-    layout = Layout(schematic(variant.block)(params, pdk), pdk)
-    layout.state(*parameters_no_matched_enclosures(params))
-    declarations = Declarations.FromString(Path(variant.declarations).read_bytes())
-    drawn_by = Statements.FromString(Path(variant.statements).read_bytes())
-    try:
-        layout.state(*(statement_of_message(m) for m in drawn_by.statements))
-        native = layout.place_declarations(declarations)
-    except ValueError as error:
-        outcome.failed("placement", _text(error), error)
-        outcome.expansion = f"placement: {outcome.failure}\n"
-        return outcome
-    finally:
-        outcome.times["placement"] = time.perf_counter() - start
-        outcome.cpu["placement"] = _cpu() - cpu
-
-    start = time.perf_counter()
-    cpu = _cpu()
+    drawn_from = diagram_lib.Diagram(
+        Path(diagram.path),
+        Path(diagram.descriptors),
+        tuple(diagram.pdks.split(",")),
+        f"//blocks/{package(variant)}:{variant.name}",
+    )
+    files = diagram_lib.Variant(
+        variant.name,
+        variant.pdk,
+        diagram.message,
+        Path(variant.parameters),
+        Path(variant.circuit),
+        Path(variant.images),
+        Path(variant.descriptor),
+    )
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        ran = _expand(variant, diagram, programs, native, work, free)
+        rows = work / "rows.binpb"
+        start = time.perf_counter()
+        cpu = _cpu()
+        try:
+            placed = diagram_lib.placed_rows(
+                drawn_from,
+                files,
+                Path(variant.declarations),
+                Path(variant.statements),
+                rows,
+                None,
+            )
+        except ValueError as error:
+            outcome.failed("placement", _text(error), error)
+            outcome.expansion = f"placement: {outcome.failure}\n"
+            return outcome
+        finally:
+            outcome.times["placement"] = time.perf_counter() - start
+            outcome.cpu["placement"] = _cpu() - cpu
+
+        start = time.perf_counter()
+        cpu = _cpu()
+        ran = _expand(variant, diagram, programs, rows, work, free)
         if ran.returncode not in (0, 1):
             raise RuntimeError(f"stick_expand on {variant.label}: {ran.stderr}")
         outcome.times["expansion"] = time.perf_counter() - start
@@ -408,9 +413,14 @@ def draw(
         outcome.expansion = (work / "expanded.txt").read_text()
         outcome.expanded = expanded
         outcome.graph = graph_of_message(expanded.graph)
-        outcome.pins = native.pins
+        outcome.pins = {
+            pin.name: Shape(pin.shape.layer, Rect.of(pin.shape.rect), pin.shape.net)
+            for pin in placed.rows.pins
+        }
         if not lower:
             return outcome
+        block = schematic(variant.block)(params, pdk)
+        tech = diagram_lib.drawn_tech(pdk, Path(variant.statements))
         start = time.perf_counter()
         cpu = _cpu()
         try:
@@ -418,8 +428,9 @@ def draw(
                 outcome,
                 diagram,
                 programs,
-                layout,
-                native,
+                block,
+                tech,
+                placed,
                 params,
                 work,
                 limits,
@@ -434,22 +445,23 @@ def program_drawn(
     outcome: Outcome,
     diagram: Diagram,
     programs: Programs,
-    layout: Layout,
-    native: NativeRows,
+    block: Block,
+    tech: Tech,
+    placed: placement_pb2.Placed,
     parameters: Message,
     work: Path,
     limits: Limits | None,
     deadline: float | None = None,
 ) -> Outcome:
     """`outcome` with what the drawing program drew of its variant, whose
-    rows `native` stand placed on `layout` at `parameters`, and whose
-    expansion's `Expanded` and rows are `work`'s, on the build's line of the
-    block's own drawing, as a drawer in a tool's process runs it
-    (diagram.py's `drawn_by_program`), at `limits`, a build's where None,
-    stopped at `deadline` where given: its drawing read back from what the
-    program wrote (`read_drawn`); or its refusal at the stage that its
-    record names (`refused_stage`), of `finish` with what its lowering drew
-    and chose, and of its choices with what it drew
+    schematic `block`, rules `tech` and placed rows `placed` stand at
+    `parameters`, and whose expansion's `Expanded` and rows are `work`'s, on
+    the build's line of the block's own drawing, as a drawer in a tool's
+    process runs it (diagram.py's `drawn_by_program`), at `limits`, a build's
+    where None, stopped at `deadline` where given: its drawing read back from
+    what the program wrote (`read_drawn`); or its refusal at the stage that
+    its record names (`refused_stage`), of `finish` with what its lowering
+    drew and chose, and of its choices with what it drew
     (`drawn_before_refusal`); or, stopped, a failure at `lowering`."""
     variant = outcome.variant
     assert programs.draw is not None, "the harness lowers by the drawing program"
@@ -516,10 +528,10 @@ def program_drawn(
         return outcome.failed(stage, _SOURCE_LINE.sub(r"\1", said), refused.lowering)
     found = diagram_lib.read_drawn(
         written,
-        layout.schematic,
-        layout.tech,
+        block,
+        tech,
         work / "rows.binpb",
-        None,
+        placed,
         work / "expanded.binpb",
     )
     outcome.layout = found

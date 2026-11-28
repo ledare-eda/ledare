@@ -60,7 +60,7 @@ from python.runfiles import runfiles
 from blocks.resistor_preamp import resistor_preamp_parameters
 from blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
-from ledare.layout.layout import LayoutError
+from ledare.layout.errors import LayoutError
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks

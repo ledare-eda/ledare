@@ -378,15 +378,13 @@ py_test(
     ],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:errors",
-        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:child_cells",
+        "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
         "@rules_python//python/runfiles",
     ],
@@ -609,8 +607,8 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
     ],
     deps = [
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "@rules_python//python/runfiles",
     ],
 )
@@ -696,8 +694,8 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
     ],
     deps = [
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "@rules_python//python/runfiles",
     ],
 )
@@ -752,8 +750,8 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
     ],
     deps = [
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "@rules_python//python/runfiles",
     ],
 )
@@ -778,8 +776,8 @@ py_test(
         for output in ("cells.binpb", "stick")
     ],
     deps = [
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -903,8 +901,8 @@ py_test(
     deps = [
         ":parent_drawn",
         "//ledare:parameters",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:child_cells",
         "//ledare/layout:errors",
         "//ledare/layout:references",
         "//ledare/pdk",
@@ -939,7 +937,6 @@ py_test(
     deps = [
         ":drawn",
         "//ledare:parameters",
-        "//ledare/layout",
         "//ledare/layout:references",
         "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/routing/lowering",
@@ -1408,8 +1405,8 @@ py_test(
     ],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
@@ -1889,8 +1886,8 @@ py_test(
         for output in ("cells.binpb", "matching_report")
     ],
     deps = [
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "//ledare/signoff/matching:matching_report_py_pb2",
         "@rules_python//python/runfiles",
     ],
