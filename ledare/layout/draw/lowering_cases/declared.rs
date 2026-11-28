@@ -53,6 +53,48 @@ fn gaps_of(gaps: &[i64]) -> Vec<StatedGap> {
         .collect()
 }
 
+/// A gap of at least `nm` nm, `auto` at 0, the rows' least
+/// (case_drawing.py's `least`).
+pub fn least(nm: i64) -> StatedGap {
+    StatedGap {
+        gap: Some(stated_gap::Gap::AtLeast(nm)),
+        ..Default::default()
+    }
+}
+
+/// A gap of `nm` nm exactly, as a number of nm states it.
+pub fn exact(nm: i64) -> StatedGap {
+    StatedGap {
+        gap: Some(stated_gap::Gap::Nm(nm)),
+        ..Default::default()
+    }
+}
+
+/// `rows`, from the top down, as one frame of the rows' declarations,
+/// `gaps` apart, each as stated, a number of nm or at least one
+/// (case_drawing.py's `declarations`).
+pub fn declarations_stated(rows: Vec<DeclaredRow>, gaps: Vec<StatedGap>) -> Declarations {
+    Declarations {
+        frames: vec![DeclaredFrame {
+            rows,
+            gaps,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// `framed`, from left to right, `gaps` apart, each as stated, their top
+/// rows' tops level (case_drawing.py's `frames`, `align="top"`).
+pub fn frames_at_top(framed: Vec<DeclaredFrame>, gaps: Vec<StatedGap>) -> Declarations {
+    Declarations {
+        frames: framed,
+        gaps,
+        align: MessageField::some(of(value::Value::Str("top".into()))),
+        ..Default::default()
+    }
+}
+
 /// A frame `name` of `rows`, from the top down, `gaps` nm apart
 /// (case_drawing.py's `frame`).
 pub fn frame(name: &str, rows: Vec<DeclaredRow>, gaps: &[i64]) -> DeclaredFrame {
