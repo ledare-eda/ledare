@@ -1054,7 +1054,7 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       sweep's refusal in the program's words. fill_test.py and
       fill_pattern_test.py stayed Python, ran the program as the fill action
       does (fill_testing.py) and read its output with gdstk, as an independent
-      check, until 11d-3 moves them to Rust: fill_test.py at 11d-3a, and
+      check, until 11d-3 moved them to Rust: fill_test.py at 11d-3a, and
       fill_pattern_test.py with fill_testing.py at 11d-3b.
 11. **The extraction,** which reads the filled GDS through `gds/` and takes its
     booleans of polygons from the crate `geometry`, with its marks, parasitics
@@ -1064,11 +1064,17 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     time, as today (`LedareLvs` and `LedareExtract`), and which the sweep's
     `extract_verified` runs with it, holding LVS to pass before it uses the
     extracted circuit; and the fill's tests that read its output with gdstk,
-    fill_test.py and fill_pattern_test.py, move to Rust, as gdstk leaves with
-    the extraction. Gate: the extracted netlist of every block is the same text,
-    as extraction already writes the same netlist in every run, and every
-    block's LVS report and verdict are the same, a fixture that mismatches among
-    them. In five:
+    fill_test.py and fill_pattern_test.py, move to Rust, so that gdstk leaves
+    the extraction and the fill, their programs and their tests. It stays with
+    its other users, which read or write GDS with it: gds.py's library; tests
+    that draw or read their fixtures with it, such as extract_program_test.py,
+    fill_extraction_test.py, check_test.py, magic_coupling_test.py,
+    foundry_lvs_test.py, drc_check_test.py, sweep_test.py and the subcell, stick
+    block and known failure tests; the DRC package's fixtures and tests;
+    tools/pdk's fill tests; and the layout view's test data. Gate: the extracted
+    netlist of every block is the same text, as extraction already writes the
+    same netlist in every run, and every block's LVS report and verdict are the
+    same, a fixture that mismatches among them. In five:
     - **11a, done: LVS in Rust.** LVS's program (signoff/lvs/lvs_main.rs) and
       its crate `lvs`: Magic's extraction for LVS, its diodes in the netlists'
       units, netgen's comparison, by eda.rs's runners, and the MIM capacitors'
@@ -1226,9 +1232,12 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         - **11d-3a:** fill_test.py's seven cases, as fill_generators_test.rs,
           and fill_testing.rs; fill_test.py deleted. Each case seeded by a
           mutation of the fill, the Python's verdict and the Rust's the same.
-        - **11d-3b:** fill_pattern_test.py's, as fill_pattern_test.rs, which
-          reads sky130A's wafflefill figures with its own code, never the fill
-          crate's; fill_pattern_test.py and fill_testing.py deleted.
+        - **11d-3b:** fill_pattern_test.py's seven cases, as
+          fill_pattern_test.rs, which reads sky130A's wafflefill figures from
+          the PDK's tech file with its own code, never the fill crate's, and
+          runs the spaces' cases on gf180mcuD alone, as the Python did;
+          fill_pattern_test.py and fill_testing.py deleted. Each case seeded as
+          11d-3a's, the style's copy with one figure changed among them.
 12. **The goldens and their update tool,** in `golden/`, each as its readers
     allow:
     - **12a, a block's own golden test,** `<block>_layout_golden`: a Rust

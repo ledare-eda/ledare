@@ -70,23 +70,6 @@ py_library(
     srcs = ["fill_cells.py"],
 )
 
-# What the fill's tests on the PDKs' generators share: a drawn library
-# filled by `:fill_program`, run as the layout's fill action runs it, of
-# cells and a circuit that state each block's plan, read back by gdstk.
-py_library(
-    name = "fill_testing",
-    testonly = True,
-    srcs = ["fill_testing.py"],
-    data = [":fill_program"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:gds",
-        "@pypi//gdstk",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # What the fill's tests on the PDKs' own generators share
 # (fill_testing.rs): fixtures drawn and filled by `:fill_program`, run as the
 # layout's fill action runs it, read back by the crate `gds`.
@@ -142,34 +125,52 @@ _FILL_TEST_DATA = [
     for pdk in ("gf180mcuD", "sky130A")
 ]
 
+# Each PDK's root, beside which its tech files are, as the fill's program
+# finds it, and the files of its generator that fill_pattern_test.rs reads.
+_PDK_ROOTS = {
+    "gf180mcuD": "@gf180mcu//:PDK_ROOT",
+    "sky130A": "@sky130//:PDK_ROOT",
+}
+
+_PDK_FILL_FILES = {
+    "gf180mcuD": [],
+    "sky130A": ["@sky130//:sky130A_magic"],
+}
+
 # A block's fill by each PDK's own generator, on fixtures of the test's
 # own, against the pattern of the PDK's fill rules that the rules index
 # answers as held by the generator's construction, and on gf180mcuD their
 # spaces from what a block draws: a block's fill, mirrored and not, and a
-# parent's. Medium: six runs of the generator, the parent's the largest,
-# each up to half a minute on sky130A; ten on gf180mcuD, under 20 s in all.
+# parent's (fill_pattern_test.rs). Small: 11 s on gf180mcuD, 1 s on
+# sky130A.
 [
-    py_test(
+    rust_test(
         name = "fill_pattern_test_" + pdk,
-        size = "medium",
-        srcs = ["fill_pattern_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/klayout:strmrun)",
-            "$(rlocationpath //tools/magic)",
+        size = "small",
+        srcs = ["fill_pattern_test.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"],
+        data = _FILL_TEST_DATA + _PDK_FILL_FILES[pdk] + [
+            "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            _PDK_ROOTS[pdk],
         ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-        ],
-        main = "fill_pattern_test.py",
+        env = {
+            "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "FILL_PROGRAM": "$(rlocationpath :fill_program)",
+            "KLAYOUT": "$(rlocationpath //tools/klayout:strmrun)",
+            "MAGIC": "$(rlocationpath //tools/magic)",
+            "PDK": pdk,
+            "PDK_ROOT": "$(rlocationpath %s)" % _PDK_ROOTS[pdk],
+        },
+        # The spaces' tests run on gf180mcuD alone: SkyWater states no
+        # space of its fill's from other layers.
+        rustc_flags = ["--cfg=fill_spaces"] if pdk == "gf180mcuD" else [],
         deps = [
-            ":fill_cells",
-            ":fill_testing",
-            "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_fill",
-            "@pypi//gdstk",
-            "@rules_python//python/runfiles",
+            ":fill_testing_rust",
+            "//ledare/layout/gds",
+            "//ledare/layout/gds:gdstk_held",
+            "//ledare/pdk:pdk_rust_proto",
         ],
     )
     for pdk in ("gf180mcuD", "sky130A")

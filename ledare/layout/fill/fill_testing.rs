@@ -3,7 +3,9 @@
 //! fill reads it (`Plan`), and a drawn library filled by the fill's program,
 //! run as a process as the layout's fill action runs it, of cells and a
 //! circuit that state each block's plan (`filled`), read back by the crate
-//! `gds` alone, apart from the fill's own reading of what it wrote.
+//! `gds`, which the fill reads its generators' output with too: the tests
+//! judge the file that the program wrote with their own code, not the
+//! program's.
 //!
 //! The program, the PDK's generators and its descriptor are runfiles that
 //! the test's environment names: `FILL_PROGRAM`, `KLAYOUT`, `MAGIC` and
@@ -69,6 +71,15 @@ pub fn pdk_name() -> String {
 pub fn descriptor() -> Pdk {
     let bytes = std::fs::read(runfile("DESCRIPTOR")).expect("the descriptor");
     Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+/// The PDK's layer of `name`, as GDS numbers it.
+#[must_use]
+pub fn gds_layer(pdk: &Pdk, name: &str) -> (u16, u16) {
+    let found = (pdk.layout.layers.iter())
+        .find(|l| l.name == name)
+        .unwrap_or_else(|| panic!("no layer {name}"));
+    (found.gds.layer as u16, found.gds.datatype as u16)
 }
 
 /// `um`, micrometres, in nm.
