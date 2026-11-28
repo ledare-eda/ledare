@@ -381,7 +381,9 @@ impl<'t> Finishing<'_, 't> {
         if let Err(failure) = self.write(&mut written) {
             written.failure = Some(match failure {
                 Stop::Failed(failure) => failure,
-                Stop::Refused(words) => Failure::Refused(words),
+                // The files' refusals name no class: a caller takes a
+                // failure of the files as a fault of Ledare's.
+                Stop::RaisedAs(_, words) | Stop::Refused(words) => Failure::Refused(words),
             });
         }
         written

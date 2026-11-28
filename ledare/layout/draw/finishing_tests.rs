@@ -1089,3 +1089,109 @@ fn an_inverted_pin_reads_its_group_whole() {
     });
     assert_eq!(pins_off_metal(&cell), Vec::<String>::new());
 }
+
+/// The class that `stop`, a refusal of `finish`'s, names, and its words;
+/// None of another stop.
+fn raised_as(stop: Stop) -> Option<(&'static str, String)> {
+    match stop {
+        Stop::RaisedAs(class, words) => Some((class, words)),
+        _ => None,
+    }
+}
+
+#[test]
+fn finishs_refusals_of_another_class_than_layout_errors_keep_it() {
+    // Each family of `finish`'s refusals that the Python raised as another
+    // class than LayoutError itself, said after the step's banner, of that
+    // class, which the failure's record names (draw_failure.proto's
+    // `refusal_class`), so that a caller names it as the Python's harness
+    // did (Sol's re-check of !1517): the rules' TechError; a rectangle's
+    // and a bound's ValueError, the extension's; protobuf's ValueError of a
+    // value past a field's range; mos.py's MosError and passives.py's
+    // PassivesError; a techniques check's ValueError; and what the step
+    // didn't catch, a traceback, of none.
+    let empty = geometry::Empty(Rect::new(0, 0, 0, 0));
+    let rules = || tech::Error::Rules("no rule x".to_string());
+    assert_eq!(
+        raised_as(checks::rules_stop("b", rules())),
+        Some(("TechError", "no rule x".to_string()))
+    );
+    assert!(raised_as(checks::rules_stop("b", tech::Error::NoGrid)).is_none());
+    assert_eq!(
+        raised_as(checks::latchup_stop("b", latchup::Refusal::NoBound)),
+        Some(("ValueError", "no rectangles to bound".to_string()))
+    );
+    assert_eq!(
+        raised_as(checks::latchup_stop("b", latchup::Refusal::Emptied(empty))),
+        Some(("ValueError", empty.to_string()))
+    );
+    assert!(
+        raised_as(checks::latchup_stop(
+            "b",
+            latchup::Refusal::NoRow("r".into())
+        ))
+        .is_none()
+    );
+    assert_eq!(
+        raised_as(relaxed::room_stop("b", relaxed_room::Failure::Empty(empty))),
+        Some(("ValueError", empty.to_string()))
+    );
+    assert_eq!(
+        raised_as(relaxed::room_stop(
+            "b",
+            relaxed_room::Failure::Tech(rules())
+        )),
+        Some(("TechError", "no rule x".to_string()))
+    );
+    assert_eq!(
+        raised_as(records::out_of_range(1 << 40)),
+        Some(("ValueError", format!("Value out of range: {}", 1i128 << 40)))
+    );
+    for (failure, class) in [
+        (devices::Error::Mos("a row".to_string()), "MosError"),
+        (
+            devices::Error::Passives("a passive".to_string()),
+            "PassivesError",
+        ),
+        (devices::Error::Value("a value".to_string()), "ValueError"),
+        (devices::Error::Tech(rules()), "TechError"),
+    ] {
+        let found = raised_as(techniques_checks::devices_stop("b", failure));
+        assert_eq!(found.map(|(c, _)| c), Some(class));
+    }
+    for refusal in [
+        techniques::Refusal::Empty(empty),
+        techniques::Refusal::Value("not a metal".to_string()),
+        techniques::Refusal::Arithmetic(statements::Arithmetic::Empty),
+    ] {
+        let found = raised_as(techniques_checks::techniques_stop("b", refusal));
+        assert_eq!(found.map(|(c, _)| c), Some("ValueError"));
+    }
+    assert!(
+        raised_as(techniques_checks::techniques_stop(
+            "b",
+            techniques::Refusal::Index("list index out of range")
+        ))
+        .is_none()
+    );
+    // A walk's instance that its block lacks: `Block.instance`'s
+    // SchematicError, in its words, its instances sorted, or "none" (Sol's
+    // re-check of 6fee55c1d).
+    let words = cells::no_instance("dac", "X9", ["XP", "XC", "XN"]);
+    assert_eq!(
+        words,
+        "dac has no instance 'X9' (its instances: XC, XN, XP)"
+    );
+    assert_eq!(
+        raised_as(checks::unwalked_stop(
+            "dac",
+            cells::Unwalked::NoInstance(words.clone())
+        )),
+        Some(("SchematicError", words))
+    );
+    assert_eq!(
+        cells::no_instance("unit", "X1", []),
+        "unit has no instance 'X1' (its instances: none)"
+    );
+    assert!(raised_as(checks::unwalked_stop("b", cells::Unwalked::Recursion)).is_none());
+}

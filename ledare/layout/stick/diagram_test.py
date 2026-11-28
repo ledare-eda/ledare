@@ -45,6 +45,7 @@ import os
 import shlex
 import sys
 import tempfile
+import time
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
@@ -683,6 +684,83 @@ class RunDrawingTest(unittest.TestCase):
                 "built until it can.\nb: it places the subcell X1/leaf\n",
             )
         self.assertEqual(str(caught.exception), "b: it places the subcell X1/leaf")
+        self.assertEqual(caught.exception.stage, DrawFailure.STAGE_UNSPECIFIED)
+        self.assertEqual(caught.exception.refusal_class, "")
+        self.assertIsNone(caught.exception.room_limit)
+
+    def test_a_refusals_step_and_class_and_its_rooms_limit_are_its_records(
+        self,
+    ) -> None:
+        # The step that refused and the class that the Python raised the
+        # refusal as, as the record names them; and of a conflict whose
+        # room's finding met a work limit as its words asked for it, the
+        # lowering's failure, here a refusal's for short, and that limit
+        # apart, each decoded as the lowering's caller decodes its result's
+        # (draw_failure.proto's `stage`, `refusal_class` and `room_limit`;
+        # Sol's review of !1517).
+        with self.assertRaises(diagram.DrawingRefused) as caught:
+            self._run(
+                DrawFailure(
+                    kind=DrawFailure.REFUSED,
+                    words="no row of this placement has contact 'x'",
+                    stage=DrawFailure.SAID,
+                    refusal_class="RowsError",
+                ),
+            )
+        self.assertEqual(
+            (caught.exception.stage, caught.exception.refusal_class),
+            (DrawFailure.SAID, "RowsError"),
+        )
+        self.assertIsNone(caught.exception.lowering)
+        limit = WorkLimit.of("room", "level 1", Limit("work", 10.0), [], None)
+        record = DrawFailure(
+            kind=DrawFailure.REFUSED,
+            words="b.stk:3: the room's metric solve met its work limit",
+            stage=DrawFailure.LOWERING,
+            lowering=messages.failure_of(LayoutError("the conflict's")),
+            room_limit=messages.failure_of(limit),
+        )
+        with self.assertRaises(diagram.DrawingRefused) as caught:
+            self._run(record)
+        self.assertEqual(caught.exception.stage, DrawFailure.LOWERING)
+        self.assertEqual(str(caught.exception.lowering), "the conflict's")
+        met = caught.exception.room_limit
+        assert isinstance(met, WorkLimit), met
+        self.assertEqual(messages.failure_of(met), record.room_limit)
+        self.assertIsNone(caught.exception.room)
+
+    def test_a_tools_deadline_stops_the_drawing_with_what_it_started(self) -> None:
+        # A stand-in that starts a process of its own, as the program starts
+        # the lowering's, and waits: stopped at the deadline, a
+        # DrawingStopped naming it, and the process that it started with it
+        # (Sol's review of !1517).
+        with tempfile.TemporaryDirectory() as directory:
+            started = Path(directory) / "started"
+            program = Path(directory) / "draw"
+            program.write_text(
+                f"#!/bin/sh\nsleep 60 &\necho $! > {shlex.quote(str(started))}\nwait\n"
+            )
+            program.chmod(0o755)
+            with self.assertRaises(diagram.DrawingStopped) as caught:
+                diagram.run_drawing(program, ["draw"], deadline=0.5)
+            self.assertEqual(caught.exception.deadline, 0.5)
+            self.assertEqual(
+                str(caught.exception),
+                "the drawing program was stopped at its deadline, 0.5 s of "
+                "wall-clock time",
+            )
+            child = int(started.read_text())
+        # Gone, or a zombie until its new parent reaps it.
+        for _ in range(100):
+            try:
+                state = Path(f"/proc/{child}/stat").read_text().rpartition(")")[2]
+            except FileNotFoundError:
+                break
+            if state.split()[0] == "Z":
+                break
+            time.sleep(0.05)
+        else:
+            self.fail(f"the stand-in's process {child} still runs")
 
     def test_an_input_unread_is_raised_as_its_error_whatever_its_path(self) -> None:
         # Each path as the re-check gave it: a quote, a backslash, a line's

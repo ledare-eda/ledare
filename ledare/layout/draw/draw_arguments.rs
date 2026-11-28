@@ -49,7 +49,7 @@ const OWN: [&str; 9] = [
 ];
 
 /// The program's own flags of the lowering's limits, as the lowering's
-/// program takes them (lower.rs) and tool_limits.py gives them: the
+/// program takes them (lower.rs), each as `--name=value`: the
 /// deterministic time and the conflicts that one solve may take, the
 /// deterministic time that a metric's solves may take in all, and the
 /// CP-SAT workers for branching solves. Each request of the lowering is run

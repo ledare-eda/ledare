@@ -1354,11 +1354,9 @@ refuses it, as `--work-limit=-1` does, where `--work-limit -1e3` lacks its
 value. A limit below a build's is taken too. Only a tool that a designer runs,
 or a test, gives them, never a build, and the build enforces it:
 `routing.lowered` gives the program no flag, its functions taking no limits; the
-one Python module that does, `routing.tool_limits`
-(`apply_lowering(..., limits=...)`), is a Bazel target that only framework_tests
-may depend on; and the drawing program takes the same four as flags of its own
-and passes them on to each request (draw/draw_arguments.rs's `LIMITS`, given by
-a drawer's `limits=`), which no line of the build's gives it, as the
+drawing program takes the same four as flags of its own and passes them on to
+each request (draw/draw_arguments.rs's `LIMITS`, given by a drawer's `limits=`
+and by the stick harness), which no line of the build's gives it, as the
 drawer-lines tests hold. The standalone draw report tool takes them as
 `stick_draw_report --limits=<work>,<conflicts>,<budget>` and `--workers=<n>`
 (opt-in on any draw; `stick_search` hands them to freed draws alone). A request

@@ -43,13 +43,13 @@ message DrawReport {
   // (stick_expand's `--free`), unset where none were, as in a build: a
   // freed report is never a build's.
   Freed freed = 10;
-  // The limits that the lowering solved at, as its result named them
-  // (lowering.proto's `Result.limits`), of what it drew or of the failure
-  // that it raised: a build's, but where the search gave a freed draw
+  // The limits that the lowering solved at: of the failure that it raised,
+  // as the drawing program's record of it names them (lowering.proto's
+  // `Result.limits`); of what it drew, those that the program was given,
+  // at which it solves: a build's, but where the search gave a freed draw
   // others (`stick_draw_report --limits`), so that a report at a tool's
-  // limits is never taken for a build's. Unset where no lowering named
-  // any: a draw that stopped before the lowering, or that the harness's
-  // deadline stopped.
+  // limits is never taken for a build's. Unset where nothing was lowered:
+  // a draw that stopped before the lowering.
   Limits limits = 11;
   // What the lowering chose, in the diagram's names, where it drew: the
   // block's own, as the build's drawing writes it
@@ -181,7 +181,8 @@ enum Stage {
 
 // A failed lowering's kind: the case of the lowering's `Failure`
 // (lowering.proto), a `WorkLimit` by the limit that it met, and a
-// `Refused` by its kind; and the harness's own deadline.
+// `Refused` by its kind; and the harness's own deadline, which it no longer
+// sets.
 enum FailureKind {
   FAILURE_KIND_UNSPECIFIED = 0;
   // Constraints that can't all hold (`conflict`).
@@ -207,7 +208,11 @@ enum FailureKind {
   FAULT = 9;
   // A cell's or the PDK descriptor's error (`invalid`).
   INVALID = 10;
-  // The harness's CPU deadline (stick_layouts.py, `LOWERING_CPU`).
+  // The drawing stopped at the deadline that the tool gives the drawing
+  // program, in wall-clock time, as no Bazel timeout bounds a tool that a
+  // designer runs (stick_draw_report.py's `DEADLINE`; decisions/routing.md,
+  // "Budget the metric solve's work ..."); of an older report, the harness's
+  // CPU deadline on its own Python lowering, before it drew by the program.
   DEADLINE = 11;
 }
 

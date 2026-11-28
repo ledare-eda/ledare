@@ -45,8 +45,8 @@ fn rect_of(r: &Rect) -> cell_rust_proto::ledare::Rect {
 /// protobuf refuses it, a ValueError, which `stick_layout` reports as it
 /// reports a refusal. The Python refuses it where it writes the cell, the
 /// program where it records it; no drawing reaches either.
-fn out_of_range(value: i128) -> Stop {
-    Stop::Failed(Failure::Refused(format!("Value out of range: {value}")))
+pub(crate) fn out_of_range(value: i128) -> Stop {
+    Stop::RaisedAs("ValueError", format!("Value out of range: {value}"))
 }
 
 /// `value` in a field of 32 bits.
@@ -1366,7 +1366,7 @@ impl<'t> Finishing<'_, 't> {
         let drawn = tree.geometry(0);
         // Its records as the Python holds them, read and written again.
         let sub = &as_python_writes(drawn)
-            .map_err(|unturned| Stop::Failed(Failure::Refused(unturned.to_string())))?;
+            .map_err(|unturned| Stop::RaisedAs("ValueError", unturned.to_string()))?;
         f.names.remove(&path.clone().into_bytes());
         let blocks: HashSet<&[u8]> = made.instances.iter().map(|i| i.name.as_bytes()).collect();
         let scoped = |scope: &str| {
@@ -1398,11 +1398,14 @@ impl<'t> Finishing<'_, 't> {
                 .checked_then(&t)
                 .ok_or_else(|| self.overflow())?;
             if !f.names.place(child.name.clone().into_bytes()) {
-                return Err(Stop::Failed(Failure::Refused(format!(
-                    "{} already has an instance {}",
-                    self.cell_name(),
-                    child.name
-                ))));
+                return Err(Stop::RaisedAs(
+                    "CellError",
+                    format!(
+                        "{} already has an instance {}",
+                        self.cell_name(),
+                        child.name
+                    ),
+                ));
             }
             f.cells.push((tree, child.cell));
             f.placed.push(Placement {
@@ -1437,11 +1440,14 @@ impl<'t> Finishing<'_, 't> {
                     let mut renamed = dummy.clone();
                     renamed.name = format!("dummy{number}");
                     if !matches!(renamed.kind, Some(device::Kind::Mosfet(_))) {
-                        return Err(Stop::Failed(Failure::Refused(format!(
-                            "dummy {} of {} is not a MOSFET",
-                            renamed.name,
-                            self.cell_name()
-                        ))));
+                        return Err(Stop::RaisedAs(
+                            "CellError",
+                            format!(
+                                "dummy {} of {} is not a MOSFET",
+                                renamed.name,
+                                self.cell_name()
+                            ),
+                        ));
                     }
                     self.drawing.cell.dummies.push(renamed);
                 }
@@ -1454,7 +1460,7 @@ impl<'t> Finishing<'_, 't> {
             turned_moved(&sub.turned, &t, self.drawing.cell.subcell).map_err(|unmoved| {
                 match unmoved {
                     Unmoved::Unturned(unturned) => {
-                        Stop::Failed(Failure::Refused(unturned.to_string()))
+                        Stop::RaisedAs("ValueError", unturned.to_string())
                     }
                     Unmoved::Overflow => self.overflow(),
                 }
@@ -1513,7 +1519,7 @@ impl<'t> Finishing<'_, 't> {
         // Its scope, in its frame, and those of the subcells that it
         // flattened in turn, their paths and transforms composed with its.
         let bbox = cell_box(tree, 0).map_err(|boxless| match boxless {
-            Boxless::Empty(name) => Stop::Failed(Failure::Refused(format!("{name} is empty"))),
+            Boxless::Empty(name) => Stop::RaisedAs("CellError", format!("{name} is empty")),
             Boxless::Overflow => self.overflow(),
         })?;
         let children = sorted_names(made.instances.iter().map(|i| i.name.as_str()));

@@ -44,7 +44,13 @@
 //! banner that names the block, its PDK and what it can't be drawn from;
 //! and an error that the Python didn't catch, which ended it in a
 //! traceback, as the input that failed, the error's class and its words.
-//! A command line that `argparse` refused exits 2, after its usage.
+//! A command line that `argparse` refused exits 2, after its usage. Given
+//! `--failure=<path>`, which a caller in a tool's or a test's process
+//! gives and no build line does, it writes there the failure's record
+//! (draw_failure.proto), of the step that failed among its parts; and
+//! where `finish` refused the layout, it writes first what its lowering
+//! chose and drew (`--choices`, `--drawn`), as a drawing writes them, and
+//! where the choices can't be said, what it drew.
 //!
 //! The command line is read as OS strings, each as Python's str of its
 //! bytes, and each word printed as Python printed it to stderr, a byte of
@@ -53,8 +59,9 @@
 use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
 use draw_failure_rust_proto::ledare::DrawFailure;
-use draw_failure_rust_proto::ledare::draw_failure::Kind;
+use draw_failure_rust_proto::ledare::draw_failure::{Kind, Stage};
 use draw_inputs::{Failure, Inputs, Source};
+use draw_lowering::Refusal;
 use draw_placed_rust_proto::ledare::draw::{
     Checked, Count, FillExclusion, Placed, RowCell, Sources,
 };
@@ -84,7 +91,7 @@ fn main() -> ExitCode {
     };
     let mut inputs = match draw_inputs::read(&arguments) {
         Ok(inputs) => inputs,
-        Err(failure) => return failed(&arguments, failure),
+        Err(failure) => return failed(&arguments, Stage::READ, failure),
     };
     if let Some(path) = arguments.get("--read") {
         return written(path, &read_of(&arguments, &inputs).encode_to_vec());
@@ -93,7 +100,7 @@ fn main() -> ExitCode {
     let rows = arguments.get("--rows").unwrap_or_default();
     let mut drawing = match draw_rows::placed(&block, rows, &mut inputs) {
         Ok(drawing) => drawing,
-        Err(failure) => return failed(&arguments, failure),
+        Err(failure) => return failed(&arguments, Stage::ROWS, failure),
     };
     if let Some(path) = arguments.get("--placed") {
         return match placed_of(drawing) {
@@ -108,7 +115,7 @@ fn main() -> ExitCode {
     let expanded: Expanded =
         match draw_inputs::decoded(arguments.get("--expanded").unwrap_or_default()) {
             Ok(expanded) => expanded,
-            Err(failure) => return failed(&arguments, failure),
+            Err(failure) => return failed(&arguments, Stage::READ, failure),
         };
     // What the step's errors name: a subcell's own drawing by its def's or
     // its function's name, else the diagram's or script's file.
@@ -130,9 +137,7 @@ fn main() -> ExitCode {
         &limit_flags(&arguments),
     ) {
         Ok(lowered) => lowered,
-        Err(refusal) => {
-            return failed_with(&arguments, refusal.failure, refusal.lowering.as_deref());
-        }
+        Err(refusal) => return failed(&arguments, Stage::LOWERING, refusal),
     };
     let applied = draw_lowering::applied::applied(
         &mut drawing,
@@ -141,7 +146,7 @@ fn main() -> ExitCode {
         lowered.moved,
         &lowered.choices,
     );
-    if let Err(failure) = applied {
+    if let Err(refusal) = applied {
         // The state that the steps before the failing one wrote, as the
         // Python's copy of the layout holds it when its `apply` fails.
         if let Some(path) = arguments.get("--lowered")
@@ -149,10 +154,10 @@ fn main() -> ExitCode {
         {
             written(path, &placed.encode_to_vec());
         }
-        return failed(&arguments, failure);
+        return failed(&arguments, Stage::APPLY, refusal);
     }
-    if let Err(failure) = draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said) {
-        return failed(&arguments, failure);
+    if let Err(refusal) = draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said) {
+        return failed(&arguments, Stage::SAID, refusal);
     }
     if let Some(path) = arguments.get("--lowered") {
         return match placed_of(drawing) {
@@ -164,6 +169,13 @@ fn main() -> ExitCode {
         };
     }
     let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    // A step's failure, of the class that the Python raised a refusal as
+    // where it wasn't LayoutError itself.
+    let failure = failure.map(|failure| Refusal {
+        failure,
+        lowering: None,
+        class: checked.class,
+    });
     if let Some(path) = arguments.get("--checked") {
         // The state where `finish` stopped, what each check found and the
         // step at which it stopped; then the failure of a step that failed,
@@ -189,56 +201,73 @@ fn main() -> ExitCode {
             }
         };
         return match failure {
-            Some(failure) => failed(&arguments, failure),
+            Some(failure) => failed(&arguments, Stage::FINISH, failure),
             None => wrote,
         };
     }
-    if let Some(failure) = failure {
-        return failed(&arguments, failure);
-    }
-    if let Some(words) = checked.refusal {
-        return failed(&arguments, Failure::Refused(words));
+    let refused = match (failure, checked.refusal) {
+        (Some(failure), _) => Some(failure),
+        (None, Some(words)) => Some(Failure::Refused(words).into()),
+        (None, None) => None,
+    };
+    if let Some(failure) = refused {
+        // For a caller in a tool's or a test's process, which asks for the
+        // failure's record (`--failure`), what the lowering chose and drew,
+        // which it holds by now, as a drawing writes them, so that it reads
+        // them of a layout that `finish` refused too; the cell, unfinished,
+        // never. No build line names the record, so a build writes neither.
+        if arguments.get("--failure").is_some() {
+            if let Some(path) = arguments.get("--choices")
+                && let Ok(text) = chosen(&inputs, &lowered.choices, &expanded, &name)
+            {
+                let _ = std::fs::write(python_text::path(path), text.as_bytes());
+            }
+            drawn_for_the_record(&arguments, &inputs, &lowered.drawn);
+        }
+        return failed(&arguments, Stage::FINISH, failure);
     }
     // The files, each where its flag names it, in turn, as `generate.write`
     // writes them, until one fails.
     if let Some(written) = checked.written {
         for (flag, bytes) in &written.files {
             if let Some(path) = arguments.get(flag) {
-                let wrote = files_written(&arguments, path, bytes);
+                let wrote = files_written(&arguments, Stage::FILES, path, bytes);
                 if wrote != ExitCode::SUCCESS {
                     return wrote;
                 }
             }
         }
         if let Some(failure) = written.failure {
-            return failed(&arguments, failure);
+            return failed(&arguments, Stage::FILES, failure);
         }
     }
     // What its lowering chose, in the diagram's names (`_choices`), then,
     // of the block's own layout, what the lowering drew and the rows that it
     // drew on (`_lowering_snapshot`), which no subcell's drawing writes.
     if let Some(path) = arguments.get("--choices") {
-        let text = match std::fs::read(inputs.source.path()) {
+        let text = match chosen(&inputs, &lowered.choices, &expanded, &name) {
             Ok(text) => text,
-            Err(error) => {
-                eprintln!(
-                    "draw: {}: {error}",
-                    printed_os(inputs.source.path().as_os_str())
-                );
+            Err(Unchosen::Unread(said)) => {
+                eprintln!("{said}");
                 return ExitCode::from(1);
             }
-        };
-        let subcell = inputs.part.as_ref().map_or("", |part| part.name.as_str());
-        // A place that the diagram's text doesn't decode to, a ValueError
-        // of `_choices`, refused after the step's banner.
-        let found = match draw_choices::reported(&lowered.choices, &expanded, &name, &text, subcell)
-        {
-            Ok(found) => found,
-            Err(draw_choices::Undecoded(words)) => {
-                return failed(&arguments, Failure::Refused(words));
+            // A place that the diagram's text doesn't decode to, the strict
+            // decoding's UnicodeDecodeError, a ValueError of `_choices`,
+            // refused after the step's banner; for a caller that asks for the
+            // record, what the lowering drew written first, as `finish`'s
+            // refusal writes it.
+            Err(Unchosen::Undecoded(words)) => {
+                if arguments.get("--failure").is_some() {
+                    drawn_for_the_record(&arguments, &inputs, &lowered.drawn);
+                }
+                return failed(
+                    &arguments,
+                    Stage::CHOICES,
+                    Refusal::raised_as("UnicodeDecodeError", words),
+                );
             }
         };
-        let wrote = files_written(&arguments, path, draw_choices::text_of(&found).as_bytes());
+        let wrote = files_written(&arguments, Stage::CHOICES, path, text.as_bytes());
         if wrote != ExitCode::SUCCESS {
             return wrote;
         }
@@ -249,7 +278,12 @@ fn main() -> ExitCode {
     if let Some(path) = arguments.get("--drawn") {
         // Written again of its values, as `message_of` writes it, not as
         // the lowering wrote it.
-        let wrote = files_written(&arguments, path, &lowered.drawn.encode_to_vec());
+        let wrote = files_written(
+            &arguments,
+            Stage::DRAWN,
+            path,
+            &lowered.drawn.encode_to_vec(),
+        );
         if wrote != ExitCode::SUCCESS {
             return wrote;
         }
@@ -266,7 +300,7 @@ fn main() -> ExitCode {
             None => None,
         };
         if let Some(rows) = rows {
-            return files_written(&arguments, path, &rows);
+            return files_written(&arguments, Stage::DRAWN, path, &rows);
         }
     }
     ExitCode::SUCCESS
@@ -275,12 +309,59 @@ fn main() -> ExitCode {
 /// `bytes` written to the file that the step's own flag names, `path`, as
 /// `pathlib` names it: where it can't be, the OSError that ended the
 /// Python's step in a traceback, of its class and in its words, `[Errno
-/// <n>] <strerror>: '<path>'` (`draw_inputs::os_unread`).
-fn files_written(arguments: &Arguments, path: &OsStr, bytes: &[u8]) -> ExitCode {
+/// <n>] <strerror>: '<path>'` (`draw_inputs::os_unread`), at `stage`, the
+/// step that writes it.
+fn files_written(arguments: &Arguments, stage: Stage, path: &OsStr, bytes: &[u8]) -> ExitCode {
     match std::fs::write(python_text::path(path), bytes) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => failed(arguments, draw_inputs::os_unread(path, path, &error)),
+        Err(error) => failed(arguments, stage, draw_inputs::os_unread(path, path, &error)),
     }
+}
+
+/// What the lowering drew, `drawn`, written where `--drawn` names it, of the
+/// block's own layout, as a drawing writes it, before a refusal of `finish`
+/// or of the choices, for a caller that asks for the failure's record: a
+/// failure to write it leaves the refusal the step's own.
+fn drawn_for_the_record(
+    arguments: &Arguments,
+    inputs: &Inputs,
+    drawn: &lowering_rust_proto::ledare::lowering::Drawn,
+) {
+    if let Some(path) = arguments.get("--drawn")
+        && inputs.part.is_none()
+    {
+        let _ = std::fs::write(python_text::path(path), drawn.encode_to_vec());
+    }
+}
+
+/// Why what the lowering chose can't be said in the diagram's names: the
+/// diagram's text, which can't be read again, said as the program says it;
+/// or a place that its text doesn't decode to, `_choices`' ValueError's
+/// words.
+enum Unchosen {
+    Unread(String),
+    Undecoded(String),
+}
+
+/// What the lowering chose, `choices`, in the diagram's names, as
+/// `_choices` writes them (`draw_choices`), of the diagram's or script's
+/// text read again, named `name`.
+fn chosen(
+    inputs: &Inputs,
+    choices: &lowering_rust_proto::ledare::lowering::Choices,
+    expanded: &Expanded,
+    name: &str,
+) -> Result<String, Unchosen> {
+    let text = std::fs::read(inputs.source.path()).map_err(|error| {
+        Unchosen::Unread(format!(
+            "draw: {}: {error}",
+            printed_os(inputs.source.path().as_os_str())
+        ))
+    })?;
+    let subcell = inputs.part.as_ref().map_or("", |part| part.name.as_str());
+    let found = draw_choices::reported(choices, expanded, name, &text, subcell)
+        .map_err(|draw_choices::Undecoded(words)| Unchosen::Undecoded(words))?;
+    Ok(draw_choices::text_of(&found))
 }
 
 /// `bytes` written to the file `path`, which the program's own flag names.
@@ -309,28 +390,22 @@ fn limit_flags(arguments: &Arguments) -> Vec<OsString> {
         .collect()
 }
 
-/// `failure` printed as the Python's step printed it, and its status.
-fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
-    failed_with(arguments, failure, None)
-}
-
-/// `failure` printed as the Python's step printed it, and its status; its
-/// record, where a caller asks for it, with what the words of the
-/// lowering's own refusal were made from, `lowering`, where it is one.
-fn failed_with(
-    arguments: &Arguments,
-    failure: Failure,
-    lowering: Option<&draw_lowering::LoweringRefusal>,
-) -> ExitCode {
+/// `failure`, at `stage`, the step that failed, printed as the Python's
+/// step printed it, and its status; its record, where a caller asks for
+/// it, with the stage, what the words of the lowering's own refusal were
+/// made from, where it is one, and the class that the Python's step raised
+/// a refusal as, where it isn't LayoutError.
+fn failed(arguments: &Arguments, stage: Stage, failure: impl Into<Refusal>) -> ExitCode {
+    let refusal = failure.into();
     // Each part of it apart, for a caller in a tool's process, which names
     // the file (`--failure`, draw_failure.proto): a failure to write it said,
     // and the failure's own words printed all the same.
     if let Some(path) = arguments.get("--failure")
-        && let Err(error) = std::fs::write(path, failure_record(&failure, lowering).encode_to_vec())
+        && let Err(error) = std::fs::write(path, failure_record(&refusal, stage).encode_to_vec())
     {
         eprintln!("draw: {}: {error}", printed_os(path));
     }
-    match failure {
+    match refusal.failure {
         Failure::Exit(words) => {
             eprintln!("{words}");
             ExitCode::from(1)
@@ -350,17 +425,19 @@ fn failed_with(
     }
 }
 
-/// `failure`'s record, each part apart (draw_failure.proto): a refusal's
+/// `refusal`'s record, each part apart (draw_failure.proto): a refusal's
 /// and a SystemExit's words, and a raised error's class, what it failed
 /// of, its words and an OSError's errno, strerror and filename; of an error
-/// that no part names, its words whole, of no class; and of the lowering's
-/// own refusal, what its words were made from (`lowering`).
-fn failure_record(
-    failure: &Failure,
-    lowering: Option<&draw_lowering::LoweringRefusal>,
-) -> DrawFailure {
-    let mut record = failure_parts(failure);
-    if let Some(lowering) = lowering {
+/// that no part names, its words whole, of no class; the step that failed,
+/// `stage`; of the lowering's own refusal, what its words were made from;
+/// and of a refusal that the Python raised as another class than
+/// LayoutError, that class.
+fn failure_record(refusal: &Refusal, stage: Stage) -> DrawFailure {
+    use buffa::EnumValue;
+    let mut record = failure_parts(&refusal.failure);
+    record.stage = EnumValue::from(stage);
+    record.refusal_class = refusal.class.to_string();
+    if let Some(lowering) = refusal.lowering.as_deref() {
         use draw_failure_rust_proto::ledare::__buffa::oneof::draw_failure::RoomFound;
         record.lowering = lowering
             .failure
@@ -374,6 +451,7 @@ fn failure_record(
             draw_lowering::RoomRecord::Found(room) => RoomFound::Room(room),
             draw_lowering::RoomRecord::None => RoomFound::NoRoom(true),
             draw_lowering::RoomRecord::Unfound(why) => RoomFound::RoomUnfound(why),
+            draw_lowering::RoomRecord::Limit(limit) => RoomFound::RoomLimit(limit),
         });
     }
     record

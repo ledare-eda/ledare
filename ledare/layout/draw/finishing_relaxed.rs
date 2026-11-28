@@ -18,6 +18,7 @@ use relaxed_room::{KeepOff, Kept, Room};
 use statements::{Relaxation, Relaxed, Stated};
 
 use crate::cells::{self, Flat};
+use crate::checks::{raised_in, rules_stop};
 use crate::techniques_checks::metal;
 use crate::{Finishing, Stop, devices, intents};
 
@@ -188,49 +189,67 @@ struct Shared {
     spaces: Vec<Relaxation>,
 }
 
-impl Finishing<'_, '_> {
-    /// A rooms' failure as relaxed_rules.py raised it.
-    fn room_failed(&self, failure: relaxed_room::Failure) -> Stop {
-        match failure {
-            relaxed_room::Failure::Tech(error) => self.rules_failed(error),
-            relaxed_room::Failure::Empty(empty) => {
-                Stop::Failed(Failure::Refused(empty.to_string()))
-            }
-            relaxed_room::Failure::Past64Bits => self.raised(
+/// A rooms' failure of the layout `name` as relaxed_rules.py raised it: the
+/// rules' (`rules_stop`), and an emptied rectangle the extension's
+/// ValueError.
+pub(crate) fn room_stop(name: &str, failure: relaxed_room::Failure) -> Stop {
+    match failure {
+        relaxed_room::Failure::Tech(error) => rules_stop(name, error),
+        relaxed_room::Failure::Empty(empty) => Stop::RaisedAs("ValueError", empty.to_string()),
+        relaxed_room::Failure::Past64Bits => raised_in(
+            name,
+            "OverflowError",
+            "a coordinate past the 64 bits that a Rect or a Transform holds",
+        ),
+        relaxed_room::Failure::Edge(value) => raised_in(
+            name,
+            "OverflowError",
+            &format!("{value}: an edge past the 64 bits that a Rect holds"),
+        ),
+        relaxed_room::Failure::TooLarge => raised_in(
+            name,
+            "OverflowError",
+            "Python int too large to convert to C long",
+        ),
+    }
+}
+
+/// The rounds' stop of the layout `name` as relaxed_rules.py raised it: a
+/// room's (`room_stop`), the rules' and an emptied rectangle's, the
+/// extension's ValueError.
+pub(crate) fn pads_stop(name: &str, stop: relaxed_pads::Stop<std::convert::Infallible>) -> Stop {
+    use connectivity::Refusal;
+    match stop {
+        relaxed_pads::Stop::Room(failure) => room_stop(name, failure),
+        relaxed_pads::Stop::Notches(refusal) => match refusal {
+            Refusal::Rules(error) => rules_stop(name, error),
+            Refusal::Grown => raised_in(
+                name,
                 "OverflowError",
                 "a coordinate past the 64 bits that a Rect or a Transform holds",
             ),
-            relaxed_room::Failure::Edge(value) => self.raised(
+            Refusal::Emptied(empty) => Stop::RaisedAs("ValueError", empty.to_string()),
+            Refusal::Edge(value) => raised_in(
+                name,
                 "OverflowError",
                 &format!("{value}: an edge past the 64 bits that a Rect holds"),
             ),
-            relaxed_room::Failure::TooLarge => {
-                self.raised("OverflowError", "Python int too large to convert to C long")
-            }
-        }
+            Refusal::KLayout(words) => raised_in(name, "TypeError", &words),
+            Refusal::Asked(never) => match never {},
+        },
+        relaxed_pads::Stop::Caller(never) => match never {},
+    }
+}
+
+impl Finishing<'_, '_> {
+    /// A rooms' failure as relaxed_rules.py raised it (`room_stop`).
+    fn room_failed(&self, failure: relaxed_room::Failure) -> Stop {
+        room_stop(&self.name, failure)
     }
 
-    /// The rounds' stop as relaxed_rules.py raised it.
+    /// The rounds' stop as relaxed_rules.py raised it (`pads_stop`).
     fn pads_failed(&self, stop: relaxed_pads::Stop<std::convert::Infallible>) -> Stop {
-        use connectivity::Refusal;
-        match stop {
-            relaxed_pads::Stop::Room(failure) => self.room_failed(failure),
-            relaxed_pads::Stop::Notches(refusal) => match refusal {
-                Refusal::Rules(error) => self.rules_failed(error),
-                Refusal::Grown => self.raised(
-                    "OverflowError",
-                    "a coordinate past the 64 bits that a Rect or a Transform holds",
-                ),
-                Refusal::Emptied(empty) => Stop::Failed(Failure::Refused(empty.to_string())),
-                Refusal::Edge(value) => self.raised(
-                    "OverflowError",
-                    &format!("{value}: an edge past the 64 bits that a Rect holds"),
-                ),
-                Refusal::KLayout(words) => self.raised("TypeError", &words),
-                Refusal::Asked(never) => match never {},
-            },
-            relaxed_pads::Stop::Caller(never) => match never {},
-        }
+        pads_stop(&self.name, stop)
     }
 
     /// The statements of `kind`, as the passes read them.
@@ -452,7 +471,7 @@ impl Finishing<'_, '_> {
                             "a coordinate past the 64 bits that a Rect or a Transform holds",
                         )
                     })?
-                    .map_err(|empty| Stop::Failed(Failure::Refused(empty.to_string())))?;
+                    .map_err(|empty| Stop::RaisedAs("ValueError", empty.to_string()))?;
                 reaches.push((plate.layer.clone(), grown));
             }
         }

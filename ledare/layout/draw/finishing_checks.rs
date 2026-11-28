@@ -11,7 +11,7 @@ use geometry::{Rect, Transform};
 use placement_rust_proto::ledare::rows::{DeclaredRow, Placed as PlacedRows, declared_row};
 
 use crate::cells::{self, Flat, Unwalked};
-use crate::{Finishing, Stop};
+use crate::{Finishing, Stop, overflow_in};
 
 /// An area that the block states fill-sensitive (`FillExclusion`): its
 /// members and its reason.
@@ -178,39 +178,77 @@ pub struct Assembled<'t> {
     pub blocks: Vec<Block<'t>>,
 }
 
-impl Finishing<'_, '_> {
-    /// The rules' failure `error` as the Python's `Tech` raised it: a rule
-    /// or a layer that the descriptor lacks its TechError, a ValueError,
-    /// which the step says after its banner; else what the step didn't
-    /// catch, a traceback.
-    pub(crate) fn rules_failed(&self, error: tech::Error) -> Stop {
-        match error.class() {
-            tech::Class::TechError => Stop::Failed(Failure::Refused(error.to_string())),
-            class => self.raised(class.name(), &error.to_string()),
+/// The rules' failure `error` of the layout `name` as the Python's `Tech`
+/// raised it: a rule or a layer that the descriptor lacks its TechError, a
+/// ValueError, which the step says after its banner, of its class; else what
+/// the step didn't catch, a traceback.
+pub(crate) fn rules_stop(name: &str, error: tech::Error) -> Stop {
+    match error.class() {
+        tech::Class::TechError => Stop::RaisedAs("TechError", error.to_string()),
+        class => raised_in(name, class.name(), &error.to_string()),
+    }
+}
+
+/// An error of `class` that the step didn't catch, a traceback naming the
+/// layout `name`, with `words`.
+pub(crate) fn raised_in(name: &str, class: &str, words: &str) -> Stop {
+    Stop::Failed(Failure::Raised(Box::new(Raised::new(
+        name.as_bytes(),
+        class,
+        words,
+    ))))
+}
+
+/// A latch-up check's refusal of the layout `name` as latchup.py raised it:
+/// of no rectangles to bound, or of one emptied, the extension's
+/// ValueError.
+pub(crate) fn latchup_stop(name: &str, refusal: latchup::Refusal) -> Stop {
+    match refusal {
+        latchup::Refusal::NoRow(row) => raised_in(name, "KeyError", &python_format::repr(&row)),
+        latchup::Refusal::NoBound => {
+            Stop::RaisedAs("ValueError", "no rectangles to bound".to_string())
         }
+        latchup::Refusal::Emptied(empty) => Stop::RaisedAs("ValueError", empty.to_string()),
+        latchup::Refusal::Edge(value) => raised_in(
+            name,
+            "OverflowError",
+            &format!("{value}: an edge past the 64 bits that a Rect holds"),
+        ),
+        latchup::Refusal::Area => raised_in(name, "OverflowError", "an area past 128 bits"),
+    }
+}
+
+/// A walk of the cells of the layout `name` that stopped, as the Python's
+/// stopped: a coordinate past 64 bits; the recursion's limit; and an
+/// instance that its block lacks, `Block.instance`'s SchematicError, a
+/// ValueError, in its words.
+pub(crate) fn unwalked_stop(name: &str, unwalked: Unwalked) -> Stop {
+    match unwalked {
+        Unwalked::Overflow => overflow_in(name),
+        Unwalked::Recursion => {
+            raised_in(name, "RecursionError", "maximum recursion depth exceeded")
+        }
+        Unwalked::NoInstance(words) => Stop::RaisedAs("SchematicError", words),
+    }
+}
+
+impl Finishing<'_, '_> {
+    /// The rules' failure `error` as the Python's `Tech` raised it
+    /// (`rules_stop`).
+    pub(crate) fn rules_failed(&self, error: tech::Error) -> Stop {
+        rules_stop(&self.name, error)
     }
 
     /// An error of `class` that the step didn't catch, a traceback naming
     /// the layout, with `words`.
     pub(crate) fn raised(&self, class: &str, words: &str) -> Stop {
-        Stop::Failed(Failure::Raised(Box::new(Raised::new(
-            self.name.as_bytes(),
-            class,
-            words,
-        ))))
+        raised_in(&self.name, class, words)
     }
 
-    /// A walk of the cells that stopped, as the Python's stopped.
+    /// A walk of the cells that stopped, as the Python's stopped
+    /// (`unwalked_stop`).
     pub(crate) fn unwalked(&self, unwalked: Unwalked) -> Stop {
-        match unwalked {
-            Unwalked::Overflow => self.overflow(),
-            Unwalked::Recursion => {
-                self.raised("RecursionError", "maximum recursion depth exceeded")
-            }
-            Unwalked::NoInstance(block, name) => {
-                Stop::Failed(Failure::Refused(format!("{block} has no instance {name}")))
-            }
-        }
+        unwalked_stop(&self.name, unwalked)
     }
 
     /// `_flattened` of the drawn cell.
@@ -382,20 +420,9 @@ impl Finishing<'_, '_> {
         Ok(Some(latchup::Native { rows, rings }))
     }
 
-    /// A latch-up check's refusal as latchup.py raised it.
+    /// A latch-up check's refusal as latchup.py raised it (`latchup_stop`).
     fn latchup_refused(&self, refusal: latchup::Refusal) -> Stop {
-        match refusal {
-            latchup::Refusal::NoRow(name) => self.raised("KeyError", &python_format::repr(&name)),
-            latchup::Refusal::NoBound => {
-                Stop::Failed(Failure::Refused("no rectangles to bound".to_string()))
-            }
-            latchup::Refusal::Emptied(empty) => Stop::Failed(Failure::Refused(empty.to_string())),
-            latchup::Refusal::Edge(value) => self.raised(
-                "OverflowError",
-                &format!("{value}: an edge past the 64 bits that a Rect holds"),
-            ),
-            latchup::Refusal::Area => self.raised("OverflowError", "an area past 128 bits"),
-        }
+        latchup_stop(&self.name, refusal)
     }
 
     /// The PDK's marker over the forward-biased junctions' diffusion
@@ -446,7 +473,7 @@ impl Finishing<'_, '_> {
                     .map(|(k, _)| view.shapes[*k].1)
                     .collect();
                 let bound = Rect::bounding(owned).ok_or_else(|| {
-                    Stop::Failed(Failure::Refused("no rectangles to bound".to_string()))
+                    Stop::RaisedAs("ValueError", "no rectangles to bound".to_string())
                 })?;
                 drawn.push((names, bound));
             }
@@ -489,7 +516,7 @@ impl Finishing<'_, '_> {
                     .flat_map(|m| blocks[m].iter().copied())
                     .collect();
                 let bridged = fill_exclusion::bridges(&stated, space)
-                    .map_err(|words| Stop::Failed(Failure::Refused(words)))?;
+                    .map_err(|words| Stop::RaisedAs("ValueError", words))?;
                 for bridge in bridged {
                     areas.push((statement.clone(), bridge));
                 }
@@ -783,10 +810,11 @@ impl Finishing<'_, '_> {
         let inner = cells::bounds(block.tree, block.at)
             .map_err(|u| self.unwalked(u))?
             .ok_or_else(|| {
-                Stop::Failed(Failure::Refused(format!(
-                    "{} is empty",
-                    block.tree.name(block.at)
-                )))
+                // `Instance.bbox`'s CellError.
+                Stop::RaisedAs(
+                    "CellError",
+                    format!("{} is empty", block.tree.name(block.at)),
+                )
             })?;
         block
             .transform
@@ -1009,7 +1037,7 @@ impl Finishing<'_, '_> {
                     "a coordinate past the 64 bits that a Rect or a Transform holds",
                 ),
                 connectivity::Refusal::Emptied(empty) => {
-                    Stop::Failed(Failure::Refused(empty.to_string()))
+                    Stop::RaisedAs("ValueError", empty.to_string())
                 }
                 connectivity::Refusal::Edge(value) => self.raised(
                     "OverflowError",

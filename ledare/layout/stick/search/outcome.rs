@@ -39,8 +39,8 @@ pub fn lowering_cpu(report: &DrawReport) -> f64 {
 /// of it gives them (`Outcome.limit_met`), `work=10`, `conflicts=100000` or
 /// `budget=110`, with the pass and the solve that met it; or, of a report
 /// without the record, by its kind at the limits that it solved at
-/// (`DrawReport.limits`); or the harness's deadline, which no limit of the
-/// lowering's raises. `None` of another failure.
+/// (`DrawReport.limits`); or the drawing's deadline, the tool's, which no
+/// limit of the lowering's raises. `None` of another failure.
 pub fn limit_met(report: &DrawReport) -> Option<String> {
     let outcome = report.outcome.as_option()?;
     if outcome.stage.as_known() != Some(Stage::LOWERING) {
@@ -48,7 +48,7 @@ pub fn limit_met(report: &DrawReport) -> Option<String> {
     }
     let kind = outcome.kind.as_known()?;
     if kind == FailureKind::DEADLINE {
-        return Some("the harness's CPU deadline".to_string());
+        return Some("the drawing's deadline".to_string());
     }
     if let Some(met) = outcome.limit_met.as_option()
         && let Some(limit) = &met.limit

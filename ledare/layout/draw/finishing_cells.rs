@@ -54,12 +54,35 @@ pub struct Flattened {
 }
 
 /// Why a walk stopped: a coordinate past 64 bits, as Python's `Rect`
-/// refused it; the recursion's limit; or an instance that its block lacks.
+/// refused it; the recursion's limit; or an instance that its block lacks,
+/// in the words of `Block.instance`'s SchematicError (`no_instance`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unwalked {
     Overflow,
     Recursion,
-    NoInstance(String, String),
+    NoInstance(String),
+}
+
+/// The words of `Block.instance`'s SchematicError where `block`, whose
+/// instances are `instances`, has none named `name`: its instances sorted,
+/// or "none", as schematic.py says them.
+pub fn no_instance<'a>(
+    block: &str,
+    name: &str,
+    instances: impl IntoIterator<Item = &'a str>,
+) -> String {
+    let mut known: Vec<&str> = instances.into_iter().collect();
+    known.sort_unstable();
+    known.dedup();
+    let known = if known.is_empty() {
+        "none".to_string()
+    } else {
+        known.join(", ")
+    };
+    format!(
+        "{block} has no instance {} (its instances: {known})",
+        python_format::repr(name)
+    )
 }
 
 /// The pins of the cell made at `at` of `tree`, as `Cell.pins` holds them:
@@ -203,7 +226,13 @@ impl<'b> Children<'b> {
         self.modules
             .get(name)
             .and_then(|module| blocks.get(module).copied())
-            .ok_or_else(|| Unwalked::NoInstance(self.block.name.clone(), name.to_string()))
+            .ok_or_else(|| {
+                Unwalked::NoInstance(no_instance(
+                    &self.block.name,
+                    name,
+                    self.modules.keys().copied(),
+                ))
+            })
     }
 }
 

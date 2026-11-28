@@ -616,9 +616,11 @@ def python_lowered(
 # test's runfiles runs past the 255 bytes that a `#!` line holds.
 _STAND_IN = """import hashlib, os, sys
 # The program's own command line, `lower - -`, its request read from stdin
-# and its result written to stdout; any other refused, status 2, as the
-# program refuses it.
-if sys.argv[1:] != ["-", "-"]:
+# and its result written to stdout, after the flags of its limits that the
+# drawing program passes on, each `--name=value`; any other refused, status
+# 2, as the program refuses it.
+flags = sys.argv[1:-2]
+if sys.argv[-2:] != ["-", "-"] or not all(f.startswith("--") and "=" in f for f in flags):
     sys.stderr.write("draw_compare: the stand-in of `lower` takes `- -`, not %r\\n" % sys.argv[1:])
     sys.exit(2)
 root = {root!r}
@@ -637,6 +639,9 @@ if os.path.exists(renamed):
     with open(renamed, "rb") as given:
         old, new = given.read().split(b"\\0")
     os.rename(old, new)
+# The flags that it was given, a line each, beside the request.
+with open(os.path.join(root, "flags", number), "w") as kept:
+    kept.write("".join(f + "\\n" for f in flags))
 ran = os.path.join(root, "runs", hashlib.sha256(request).hexdigest())
 if not os.path.exists(ran + ".status"):
     sys.stderr.write("draw_compare: a request that the Python didn't make\\n")
@@ -670,14 +675,16 @@ def stand_in(
     """The runfiles `files` of a program whose lowering's program is a
     stand-in that replays `runs` (`_STAND_IN`), made anew: the stand-in's
     place in them, `_LOWER`. Each request that it is handed is kept in
-    `files`' `requests`, in its order; as it handles the request of each
-    number of `renames`, counted from 0, it renames that entry's first path
-    to its second. Its launcher is written as the bytes of its paths, which
-    may hold a byte of no UTF-8."""
+    `files`' `requests`, in its order, and the flags of the limits that it
+    is given with it in `flags`; as it handles the request of each number
+    of `renames`, counted from 0, it renames that entry's first path to its
+    second. Its launcher is written as the bytes of its paths, which may
+    hold a byte of no UTF-8."""
     shutil.rmtree(files, ignore_errors=True)
     lower = files / _LOWER
     lower.parent.mkdir(parents=True)
     (files / "requests").mkdir()
+    (files / "flags").mkdir()
     (files / "renames").mkdir()
     for number, (old, new) in (renames or {}).items():
         (files / "renames" / str(number)).write_bytes(

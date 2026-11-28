@@ -87,6 +87,28 @@ def _words(*given: str | bytes) -> Argv:
     return [os.fsencode(word) for word in given]
 
 
+def _recorded_whole(work: Path, argv: Argv) -> DrawFailure:
+    """The program's record of its failure (`--failure`), `argv` run whole
+    in `work`, into a directory of its own, on the Python's runs of the
+    lowering, apart from any comparison, as the record's run writes what its
+    lowering drew before a refusal of `finish`, which the Python's step
+    writes none of."""
+    runs: dict[bytes, draw_compare.Ran] = {}
+    draw_compare.python_lowered(argv, runs)
+    into = Path(tempfile.mkdtemp(dir=work)) / "recorded"
+    into.mkdir()
+    written = work / "failure.binpb"
+    written.unlink(missing_ok=True)
+    draw_compare.rust_lowered(
+        _runfile("DRAW"),
+        [*draw_compare.written_into(argv, into), b"--failure=" + os.fsencode(written)],
+        work,
+        runs,
+        flag=None,
+    )
+    return DrawFailure.FromString(written.read_bytes())
+
+
 class DrawTest(unittest.TestCase):
     """Command lines of every form, each read alike or refused alike."""
 
@@ -1360,16 +1382,26 @@ class DrawTest(unittest.TestCase):
         ):
             with self.subTest(kind):
                 self.setUp()
-                expected, python = self.child_owned(kind)
+                expected, python, record = self.child_owned(kind)
                 self.assertEqual(expected.status, 1, expected)
                 self.assertIn(words, expected.stderr)
+                if kind == "flatten":
+                    # The flatten's CellError, at `finish`, which the
+                    # program's record names (Sol's re-check of !1517).
+                    self.assertEqual(
+                        (record.stage, record.refusal_class),
+                        (DrawFailure.FINISH, "CellError"),
+                    )
                 written = [f for f in draw_compare.WRITTEN if python[f] is not None]
                 self.assertEqual(written, ["--cells"] if kind == "drawing" else [])
 
-    def child_owned(self, kind: str) -> tuple[Outcome, dict[str, draw_compare.Left]]:
+    def child_owned(
+        self, kind: str
+    ) -> tuple[Outcome, dict[str, draw_compare.Left], DrawFailure]:
         """The case `kind` of `test_an_instance_that_a_subcell_or_a_child_
         owns_is_refused_alike` run whole by both, alike: the Python's
-        outcome and files."""
+        outcome and files, and the program's record of its failure
+        (`_recorded_whole`)."""
         names = ("X1", "X2") if kind == "paired" else ("X1",)
         parent = circuit_pb2.Module(name="top")
         for name in names:
@@ -1522,7 +1554,7 @@ class DrawTest(unittest.TestCase):
         self.assertEqual(
             draw_compare.written_differences(expected, found, python, rust, argv), []
         )
-        return expected, python
+        return expected, python, _recorded_whole(self.work, argv)
 
 
 # The drawn block's parameters on gf180mcuD, which ledare/layout/stick's
@@ -1961,6 +1993,18 @@ class LoweringTest(unittest.TestCase):
                     self.assertEqual(expected.said, overflow)
                 else:
                     self.assertIn(refused, expected.stderr)
+                    # The program's record: the rows' step's refusal of a
+                    # scope turned otherwise, which names no class; and at
+                    # `finish`, protobuf's ValueError of a dummy past its
+                    # field's range, which it names (Sol's re-check of
+                    # !1517).
+                    record = _recorded_whole(self.work, argv)
+                    self.assertEqual(
+                        (record.kind, record.stage, record.refusal_class),
+                        (DrawFailure.REFUSED, DrawFailure.ROWS, "")
+                        if name == "unturned scope"
+                        else (DrawFailure.REFUSED, DrawFailure.FINISH, "ValueError"),
+                    )
 
     def test_a_fill_exclusion_names_a_subcell_alike(self) -> None:
         # nested.stk on gf180mcuD, its block's own layout keeping the fill out
@@ -2088,6 +2132,26 @@ class LoweringTest(unittest.TestCase):
         self.assertEqual(draw_compare.differences(expected, found), [], expected)
         return expected
 
+    def assertRecordedAlike(  # noqa: N802
+        self, argv: Argv
+    ) -> tuple[Outcome, DrawFailure]:
+        """`argv` refused alike (`assertLoweredAlike`), the program given its
+        failure's record too (`--failure`), which changes nothing that it
+        writes before `finish`, where the comparison stops it: the Python's
+        outcome and the program's record."""
+        runs: dict[bytes, draw_compare.Ran] = {}
+        expected = draw_compare.python_lowered(argv, runs)
+        written = self.work / "failure.binpb"
+        written.unlink(missing_ok=True)
+        found = draw_compare.rust_lowered(
+            _runfile("DRAW"),
+            [*argv, b"--failure=" + os.fsencode(written)],
+            self.work,
+            runs,
+        )
+        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        return expected, DrawFailure.FromString(written.read_bytes())
+
     def given(self, argv: Argv, flag: str) -> Path:
         """The file that `argv` gives as `--<flag>`."""
         prefix = f"--{flag}=".encode()
@@ -2138,6 +2202,9 @@ class LoweringTest(unittest.TestCase):
             added.devices.append("M1")
             added.why = "the rules read"
 
+        def kindless_statement(stated: Any) -> None:
+            stated.statements.add()
+
         # The diagram stating nothing, so that the rows are placed on no
         # statement and the expansion's are the first that the check reads.
         single = '        single_cuts(["d", "s"]),\n'
@@ -2169,6 +2236,17 @@ class LoweringTest(unittest.TestCase):
                 ("KeyError", None),
             ),
             ("a kindless device, expansion", True, kindless, None, None, relaxed, None),
+            # A statement of no kind, which `statement_of_message` refuses, a
+            # ValueError too.
+            (
+                "a statement of no kind, expansion",
+                True,
+                None,
+                None,
+                None,
+                kindless_statement,
+                None,
+            ),
             (
                 "no metals, expansion",
                 True,
@@ -2187,7 +2265,36 @@ class LoweringTest(unittest.TestCase):
                 None,
                 None,
             ),
+            # The matched devices' enclosures declined once the rows are
+            # drawn, which `Layout.state` refuses, a LayoutError.
+            (
+                "enclosures declined late, expansion",
+                True,
+                None,
+                None,
+                None,
+                declined,
+                None,
+            ),
         )
+        # The program's record of each, which a drawer in a tool's process
+        # reads (draw_failure.proto): the step that failed and, of a refusal
+        # that the lowering's step raised as another class than LayoutError
+        # itself, that class, `statement_of_message`'s and the check's
+        # ValueError, not `Layout.state`'s LayoutError (Sol's review of
+        # !1517); the rows' step's of none, as the harness gives a refusal
+        # there no kind.
+        recorded = {
+            "a missing part, rows": (DrawFailure.ROWS, ""),
+            "a kindless device, rows": (DrawFailure.ROWS, ""),
+            "a missing part, expansion": (DrawFailure.LOWERING, ""),
+            "a kindless device, expansion": (DrawFailure.LOWERING, "ValueError"),
+            "a statement of no kind, expansion": (DrawFailure.LOWERING, "ValueError"),
+            "no metals, expansion": (DrawFailure.LOWERING, ""),
+            "no matched cuts, rows": (DrawFailure.ROWS, ""),
+            "enclosures declined late, expansion": (DrawFailure.LOWERING, ""),
+        }
+        self.assertEqual(sorted(recorded), sorted(c[0] for c in cases))
         for name, stating_nothing, circuit, pdk, rows, expansion, failed in cases:
             with self.subTest(name):
                 argv = (
@@ -2211,9 +2318,17 @@ class LoweringTest(unittest.TestCase):
                         path.write_bytes(message.SerializeToString())
                 if expansion is not None:
                     self.expansion(expansion)
-                expected = self.assertLoweredAlike(argv)
+                expected, record = self.assertRecordedAlike(argv)
                 self.assertEqual(
                     (expected.status, expected.failed), (1, failed), expected
+                )
+                self.assertEqual(
+                    (record.kind, record.stage, record.refusal_class),
+                    (
+                        DrawFailure.RAISED if failed else DrawFailure.REFUSED,
+                        *recorded[name],
+                    ),
+                    expected.stderr,
                 )
 
     def test_a_diagram_is_lowered_alike(self) -> None:
@@ -2336,9 +2451,13 @@ class LoweringTest(unittest.TestCase):
         # which a drawer in a tool's process reads (draw_failure.proto): the
         # lowering's failure that its words say, the limits that the first
         # request was solved at, and the room as found, none, or why it
-        # couldn't be found; of a work limit met finding it that limit, and
-        # of the conflict led by what no gaps fix that conflict, each with no
-        # room, as the error that the Python raised in its place holds none.
+        # couldn't be found; of a work limit met finding it as the words ask
+        # for it, the conflict, as the Python's ConstraintError whose words
+        # say the limit, and that limit apart (Sol's review of !1517); of one
+        # met finding it at once, that limit, and of the conflict led by what
+        # no gaps fix that conflict, each with no room, as the error that the
+        # Python raised in its place holds none; and of each, the lowering's
+        # step, of no class.
         free = (
             _fixture("conflict")
             .read_text()
@@ -2587,6 +2706,9 @@ class LoweringTest(unittest.TestCase):
                     self.assertFalse(record.HasField("lowering"))
                     continue
                 self.assertEqual(record.kind, DrawFailure.REFUSED)
+                self.assertEqual(
+                    (record.stage, record.refusal_class), (DrawFailure.LOWERING, "")
+                )
                 self.assertTrue(record.words, name)
                 self.assertIn(record.words.encode(), words[name])
                 self.assertEqual(record.limits, conflict.limits)
@@ -2600,8 +2722,22 @@ class LoweringTest(unittest.TestCase):
                         record.room_unfound, "IndexError: list index out of range"
                     )
                     continue
-                if case.startswith("a work limit"):
+                if case.startswith("a work limit") and at_once:
                     self.assertEqual((kind, room), ("work_limit", None))
+                    continue
+                if case.startswith("a work limit"):
+                    self.assertEqual((kind, room), ("conflict", "room_limit"))
+                    met = limit if case == "a work limit" else named
+                    self.assertEqual(record.room_limit, messages.failure_of(met))
+                    # The conflict alone, as `ConstraintError.of` asks its room.
+                    self.assertEqual(
+                        record.lowering.conflict.lead,
+                        lowering_pb2.ConstraintFailure.CONFLICT,
+                    )
+                    self.assertEqual(
+                        record.lowering.conflict.conflict,
+                        conflict.failure.conflict.conflict,
+                    )
                     continue
                 self.assertEqual(kind, "conflict")
                 lead = record.lowering.conflict.lead
@@ -2689,6 +2825,38 @@ class LoweringTest(unittest.TestCase):
         )
         self.assertEqual(record.room_unfound, "IndexError: list index out of range")
 
+    def test_the_lowerings_limits_reach_each_request_the_rooms_too(self) -> None:
+        # conflict.stk, whose first request's result is a conflict, whose
+        # room's request follows: the program given its flags of the
+        # lowering's limits (draw_arguments.rs's `LIMITS`) passes them on to
+        # each request, in their order, the room's too, as a tool's room was
+        # found at the tool's limits (decisions/routing.md, "Budget the
+        # metric solve's work ..."); and given none, none, at a build's.
+        argv = self.line("conflict")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        said = draw_compare.python_lowered(argv, runs)
+        self.assertEqual(len(said.requests), 2, said)
+        flags = [
+            "--work-limit=20.0",
+            "--conflict-limit=200000",
+            "--budget=220.0",
+            "--workers=2",
+        ]
+        for given in (flags, []):
+            with self.subTest(given=given):
+                found = draw_compare.rust_lowered(
+                    _runfile("DRAW"),
+                    [*argv, *(os.fsencode(f) for f in given)],
+                    self.work,
+                    runs,
+                )
+                self.assertEqual(found.requests, said.requests)
+                passed = [
+                    (self.work / "runfiles" / "flags" / str(n)).read_text().split()
+                    for n in range(len(found.requests))
+                ]
+                self.assertEqual(passed, [given, given])
+
     def test_a_held_conflict_that_cant_be_written_asks_for_no_room(self) -> None:
         # conflict.stk, its first request's conflict of a kind held, the
         # run-cycle's, and of factors whose excess is past a float's range:
@@ -2729,6 +2897,11 @@ class LoweringTest(unittest.TestCase):
         self.assertFalse(record.HasField("lowering"))
         self.assertFalse(record.HasField("limits"))
         self.assertIsNone(record.WhichOneof("room_found"))
+        # The lowering's step's, of its class, metric.py's `Unwritable`, a
+        # subclass of LayoutError's (Sol's review of !1517).
+        self.assertEqual(
+            (record.stage, record.refusal_class), (DrawFailure.LOWERING, "Unwritable")
+        )
 
     def test_a_diagram_that_cant_be_read_again_ends_as_the_pythons(self) -> None:
         # conflict.stk, gone after the build's steps before `draw` read it:
@@ -2920,8 +3093,12 @@ class LoweringTest(unittest.TestCase):
             expanded.abut[:] = ["diagonal"]
 
         self.expansion(unkind)
-        expected = self.assertLoweredAlike(argv)
+        expected, record = self.assertRecordedAlike(argv)
         self.assertIn(b"graph.nodes[0]", expected.stderr)
+        # `graph_of_message`'s ValueError, which its record names.
+        self.assertEqual(
+            (record.stage, record.refusal_class), (DrawFailure.LOWERING, "ValueError")
+        )
         argv = self.line("transistor")
         self.expansion(lambda e: e.graph.MergeFromString(b"\x98\x06\x01"))
         expected = self.assertLoweredAlike(argv)
@@ -2947,9 +3124,14 @@ class LoweringTest(unittest.TestCase):
                     expanded.pins_at.add(port="d").at.CopyFrom(at)
 
                 self.expansion(placed)
-                expected = self.assertLoweredAlike(argv)
+                expected, record = self.assertRecordedAlike(argv)
                 self.assertEqual(expected.requests, ())
                 self.assertIn(words, expected.stderr)
+                # units.py's ValueError, which its record names.
+                self.assertEqual(
+                    (record.stage, record.refusal_class),
+                    (DrawFailure.LOWERING, "ValueError"),
+                )
 
     def test_a_within_by_its_points_is_refused_before_the_request(self) -> None:
         # A within that holds its item's points at an end, or on layers,
@@ -2980,9 +3162,13 @@ class LoweringTest(unittest.TestCase):
                     change(within)
 
                 self.expansion(added)
-                expected = self.assertLoweredAlike(argv)
+                expected, record = self.assertRecordedAlike(argv)
                 self.assertEqual(expected.requests, ())
                 self.assertIn(words, expected.stderr)
+                # A LayoutError, of no class in its record.
+                self.assertEqual(
+                    (record.stage, record.refusal_class), (DrawFailure.LOWERING, "")
+                )
 
     def test_an_infinite_stated_pin_ends_alike(self) -> None:
         # The parameters' pin of d at infinite µm, or at µm whose nm overflow
@@ -3066,16 +3252,27 @@ class LoweringTest(unittest.TestCase):
             room.shape.layer = "m8"
 
         argv = self.line("transistor")
-        for change, words in (
-            (shape_of_no_net, b"has no net 'zz'"),
-            (shape_before_room, b"no layer 'm9'"),
-            (room_alone, b"m8"),
+        written = self.work / "failure.binpb"
+        # Each failure's record names `apply`'s step and, of the rules'
+        # refusal, its TechError; a refused write, a LayoutError, no class.
+        for change, words, refusal_class in (
+            (shape_of_no_net, b"has no net 'zz'", ""),
+            (shape_before_room, b"no layer 'm9'", ""),
+            (room_alone, b"m8", "TechError"),
         ):
             with self.subTest(change.__name__):
-                expected, found = self.changed(argv, change, at=-1)
+                written.unlink(missing_ok=True)
+                expected, found = self.changed(
+                    argv, change, at=-1, more=[b"--failure=" + os.fsencode(written)]
+                )
                 self.assertEqual(draw_compare.differences(expected, found), [])
                 self.assertEqual(expected.status, 1, expected)
                 self.assertIn(words, expected.stderr)
+                record = DrawFailure.FromString(written.read_bytes())
+                self.assertEqual(
+                    (record.stage, record.refusal_class),
+                    (DrawFailure.APPLY, refusal_class),
+                )
                 # The state that the steps before the failing one wrote, on
                 # the copy that the Python's transaction drops, compared
                 # field by field: the shapes before the refused one among
@@ -3170,6 +3367,73 @@ class LoweringTest(unittest.TestCase):
         found = draw_compare.rust_checked(_runfile("DRAW"), argv, self.work, runs)
         expected = draw_compare.python_checked(argv, runs)
         return expected, found
+
+    def test_a_refusal_of_finish_writes_what_its_lowering_drew_for_a_record(
+        self,
+    ) -> None:
+        # transistor.stk on gf180mcuD, two markers of the fill exclusion
+        # 10 um apart, which `finish` refuses (`crowded`): run whole, the
+        # program writes none of the files, as the Python's step wrote none;
+        # given its failure's record too (`--failure`), which a caller in a
+        # tool's or a test's process asks for and no build line does, it
+        # writes first what its lowering chose and drew, as a drawing writes
+        # them, which a drawer reads (`diagram.drawn_before_refusal`), and still
+        # no cell, its record naming `finish` (Sol's review of !1517).
+        argv = self.line("transistor")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        request = draw_compare.python_lowered(argv, runs).requests[-1]
+        status, out, said = runs[request]
+        result = lowering_pb2.Result.FromString(out)
+        self.ndmy(100_000, 120_000)(result)
+        runs[request] = (status, result.SerializeToString(), said)
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        expected, python = draw_compare.python_written(argv, runs, into / "python")
+        found, rust = draw_compare.rust_written(
+            _runfile("DRAW"), argv, self.work, runs, into / "program"
+        )
+        self.assertEqual(
+            draw_compare.written_differences(expected, found, python, rust, argv), []
+        )
+        self.assertEqual(expected.status, 1, expected)
+        self.assertEqual([f for f, left in rust.items() if left is not None], [])
+        written = self.work / "failure.binpb"
+        recorded = into / "recorded"
+        recorded.mkdir()
+        again = draw_compare.rust_lowered(
+            _runfile("DRAW"),
+            [
+                *draw_compare.written_into(argv, recorded),
+                b"--failure=" + os.fsencode(written),
+            ],
+            self.work,
+            runs,
+            flag=None,
+        )
+        self.assertEqual((again.status, again.stderr), (found.status, found.stderr))
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual(
+            (record.kind, record.stage, record.refusal_class),
+            (DrawFailure.REFUSED, DrawFailure.FINISH, ""),
+        )
+        left = draw_compare.files_of(recorded)
+        self.assertEqual(
+            [f for f, given in left.items() if given is not None],
+            ["--choices", "--drawn"],
+        )
+        drawn = left["--drawn"]
+        assert isinstance(drawn, bytes)
+        self.assertEqual(
+            [s.shape.layer for s in lowering_pb2.Drawn.FromString(drawn).shapes].count(
+                "ndmy"
+            ),
+            2,
+        )
+        # Read as a drawer reads them, by `block_outputs`' names.
+        (recorded / "drawn").rename(recorded / "drawn.binpb")
+        (recorded / "choices").rename(recorded / "choices.txtpb")
+        lowered, chose = diagram.drawn_before_refusal(recorded)
+        self.assertIsNotNone(lowered)
+        self.assertIsNotNone(chose)
 
     def test_a_crowded_fill_exclusion_is_found_alike(self) -> None:
         # transistor.stk on gf180mcuD, two markers of the fill exclusion
@@ -3506,6 +3770,38 @@ class LoweringTest(unittest.TestCase):
             self.assertIsInstance(rust[flag], bytes, flag)
         for flag in ("--choices", "--drawn", "--lowered-rows"):
             self.assertIsNone(rust[flag], flag)
+        # Its record names the choices' step and the strict decoding's
+        # UnicodeDecodeError; and asking for it, the program writes what its
+        # lowering drew first, as of a refusal of `finish`, which a drawer
+        # reads, and nothing else that it didn't write (Sol's review of !1517
+        # and its re-check).
+        written = self.work / "failure.binpb"
+        recorded = into / "recorded"
+        recorded.mkdir()
+        again = draw_compare.rust_lowered(
+            _runfile("DRAW"),
+            [
+                *draw_compare.written_into(argv, recorded),
+                b"--failure=" + os.fsencode(written),
+            ],
+            self.work,
+            runs,
+            flag=None,
+        )
+        self.assertEqual((again.status, again.stderr), (found.status, found.stderr))
+        left = draw_compare.files_of(recorded)
+        drawn = left.pop("--drawn")
+        self.assertEqual(left, {f: r for f, r in rust.items() if f != "--drawn"})
+        assert isinstance(drawn, bytes), drawn
+        (recorded / "drawn").rename(recorded / "drawn.binpb")
+        lowered, chose = diagram.drawn_before_refusal(recorded)
+        self.assertIsNotNone(lowered)
+        self.assertIsNone(chose)
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual(
+            (record.kind, record.stage, record.refusal_class),
+            (DrawFailure.REFUSED, DrawFailure.CHOICES, "UnicodeDecodeError"),
+        )
 
     def test_a_rooms_choice_is_placed_before_its_vias(self) -> None:
         # transistor.stk, its g column labelled `Ᲊ` after a docstring of
@@ -3967,11 +4263,15 @@ class LoweringTest(unittest.TestCase):
         self.expansion(
             lambda e: e.passed.add(port="topp", contacts=["comparator.XC.missing"])
         )
-        expected = self.assertLoweredAlike(argv)
+        expected, record = self.assertRecordedAlike(argv)
         self.assertEqual(expected.status, 1, expected)
         self.assertIn(
             b"no row of this placement has contact 'comparator.XC.missing'",
             expected.stderr,
+        )
+        # The expansion's sayings' step, `NativeRows.contact`'s RowsError.
+        self.assertEqual(
+            (record.stage, record.refusal_class), (DrawFailure.SAID, "RowsError")
         )
 
     def test_a_meet_on_another_net_is_refused_where_it_stands(self) -> None:
@@ -3986,10 +4286,19 @@ class LoweringTest(unittest.TestCase):
             lambda e: e.meets.add(a=[pin.name], b=[pin.name], net="wrong", name="probe")
         )
         expected = draw_compare.python_lowered(argv, runs)
-        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        written = self.work / "failure.binpb"
+        found = draw_compare.rust_lowered(
+            _runfile("DRAW"),
+            [*argv, b"--failure=" + os.fsencode(written)],
+            self.work,
+            runs,
+        )
         self.assertEqual(draw_compare.differences(expected, found), [])
         self.assertEqual(expected.status, 1, expected)
         self.assertIn(b"probe: its pins don't meet on 'wrong'", expected.stderr)
+        # The expansion's sayings' step, a LayoutError of no class.
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual((record.stage, record.refusal_class), (DrawFailure.SAID, ""))
 
     def test_a_choice_of_cuts_out_of_order_is_held_as_python_holds_it(self) -> None:
         # A room's via whose cuts the result gives out of order: held sorted,

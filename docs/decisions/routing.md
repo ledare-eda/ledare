@@ -3328,11 +3328,12 @@ conflicts, never in time, as a guard against a solve that runs away, not as a
 target, each limit set from measurement with stated headroom: 10 deterministic
 units and 100,000 conflicts a solve, and 110 units for a metric's solves in all,
 always a build's; only a tool that a designer runs, or a test, gives others, as
-the lowering program's flags, through tool_limits.py or the drawing program's
-own flags, never a field of its request nor a build's line, and each result
-names its limits; Bazel's timeouts stop a hang.** The units are CP-SAT's own
-count of its work, the same on every machine, at every load and whatever the
-thread solved before (a patch of OR-Tools' keeps the last,
+the drawing program's own flags, which it passes on as the lowering program's,
+never a field of a request nor a build's line, and each result names its limits;
+Bazel's timeouts stop a hang in a build or a test, and in a tool, which no Bazel
+timeout bounds, the tool's deadline on the drawing program.** The units are
+CP-SAT's own count of its work, the same on every machine, at every load and
+whatever the thread solved before (a patch of OR-Tools' keeps the last,
 third_party/ortools/README.md), so a solve that reaches a limit does so
 everywhere, and its error says to state some of the lowering's open choices
 ("The lowering decides every open choice inside one solve, ..."). Of the 11,155
@@ -3406,62 +3407,66 @@ nothing that block code can import gives the program a flag. routing/lowered.py
 hands each request to the program through `result_of`, which gives none, or
 through a runner that its caller gives (`lower_with`), which block code, held by
 the purity test to running no process, can't make give flags; no function there
-takes limits. Two routes give them. The one runner that gives them is
-tool_limits.py's, whose Bazel target (`//ledare/layout/routing:tool_limits`) and
-whose source file itself (`exports_files`, as a source that a package uses is
-otherwise visible everywhere, and another library could take it in its own
-`srcs`) are visible to framework_tests alone, so that the build refuses a
-dependency of a block's on either when it is analysed, and framework_tests'
-`tool_limits_visibility_test` holds that of both by Bazel's own query of
-visibility. And the drawing program takes the same four as flags of its own
-(draw/draw_arguments.rs's `LIMITS`), which it passes on to each request's run,
-the room's among them, for a drawer in a tool's or a test's process
-(`DiagramLayout.drawn`'s and the test edits' `limits`, stick/diagram.py's
-`limit_words`), so that a tool that draws a block by the program, as the search
-will through the harness, draws it at its limits; it refuses a value that the
-lowering wouldn't take and a flag given twice, in its own words, before it reads
-a file, and its failure's record names the limits that the request that failed
-was solved at (draw_failure.proto's `limits`). No build gives them: no line that
+takes limits. One route gives them: the drawing program takes the four as flags
+of its own (draw/draw_arguments.rs's `LIMITS`), which it passes on to each
+request's run, the room's among them, as draw_test holds, for a drawer in a
+tool's or a test's process (`DiagramLayout.drawn`'s and the test edits'
+`limits`, stick/diagram.py's `limit_words`) and for the stick harness, which
+draws by the program (framework_tests' stick_layouts.py), so that a tool that
+draws a block draws it at its limits; it refuses a value that the lowering
+wouldn't take and a flag given twice, in its own words, before it reads a file,
+and its failure's record names the limits that the request that failed was
+solved at (draw_failure.proto's `limits`). No build gives them: no line that
 layout.bzl gives the program, a block's own drawing's or a subcell's of any
 level, of a diagram's or a script's, names one, which the drawer-lines tests
 hold of the layouts whose lines they read (ledare/layout/drawer_lines.py); the
 lines are layout.bzl's alone, which block code doesn't write. Adding the
-program's flags only when the harness moves onto the program was rejected: a
+program's flags only when the harness moved onto the program was rejected: a
 second change of the drawing program, which every layout action runs, so a
-second rerun of every layout for the same four flags. The tool that raises them
-is the search for a better track order ("The search for a better track order
+second rerun of every layout for the same four flags. The Python runner that
+gave the lowering's program flags, routing/tool_limits.py, a target that
+framework_tests alone could see, went when the harness moved onto the program,
+its one tool: a second route, of a `Layout` lowered in Python, which
+lowered.py's own tests stand in for until it goes. The tool that raises them is
+the search for a better track order ("The search for a better track order
 proposes, ..."), for its freed draws alone, as a freed lowering may need more
 work and benefits from parallel branching solves (`stick_search --limits` and
 `--workers`, handed to `stick_draw_report`, through the harness's
-`stick_layouts.draw`), whose report records them (`DrawReport.limits`). Every
-result names its limits (lowering.proto's `Result.limits`), which the caller's
-side surfaces on what it gives (`DrawnGraph.limits`, of the solve and not of
-what it drew, so no part of the drawing to compare) and raises
-(`lowered.limits_of`), every error made of a failure, a copy of a conflict's or
-a picture's in its place, naming them as the failure did (`named_like`), and so
-does every metric's trace (trace.proto's `Model.limits`), which the replay
-builds it again at, so that a tool's solve is never taken for a build's. A
-failure names the limit that it met at its value: a solve's work limit, a
-solve's conflict limit where the stopped solve took as many conflicts, or the
-budget, each the shortest decimal that reads back as it (10 and 110 at a
-build's). It names too what spent the work, so that a designer knows which
-choices to state and a tool which limit to raise: the pass whose metric met it,
-the level or the query whose solve met a solve's limit, and the calls of CP-SAT
-of the metric's chain (`Constraints::settle` carries it from one metric to the
-next), by their kind, solves, clearance queries, points within half the box and
-conflicts' narrowings, each with how many called it and the units that they
-took, the stopped call's among them (lowering.proto's `WorkLimit`, `Pass` and
-`Spent`; "A lowering's failure holds as records ..."); and, where the pass's
-solve or its proof met it, what the pass left its solve to choose, by the
-graph's names (`OpenChoices`), which says which choices to state. The metric
-adds up its calls' work by kind as it adds up its work (the crate `work`), and
-the entry names the pass, which the metric doesn't know: a room's request's
-builds and solves are the room's, whichever pass they make again. A limit below
-a build's is a limit as well, a quicker answer that proves less, as a limit is a
-guard: a tool may ask for one, and its result says so. A flag's value that isn't
-valid (a work limit or budget that isn't a positive, finite double, a conflict
-limit that isn't a whole number from 1 to 2^63 - 1, or a worker count that isn't
-a whole number from 1 to 2^31 - 1) is a wrong command line, exit 2.
+`stick_layouts.draw`), whose report records them (`DrawReport.limits`). A tool
+that a designer runs, `bazel run`'s, is under no Bazel timeout, so
+stick_draw_report, whose draws stick_search's are, gives the drawing program a
+deadline of an hour of wall-clock time (`stick_layouts.draw`'s and
+`run_drawing`'s `deadline`), far past any variant's drawing, and stops it there
+with the processes that it started, the lowering's among them, the report's
+DEADLINE; a test gives none, as Bazel's timeouts bound it. Every result names
+its limits (lowering.proto's `Result.limits`), which the caller's side surfaces
+on what it gives (`DrawnGraph.limits`, of the solve and not of what it drew, so
+no part of the drawing to compare) and raises (`lowered.limits_of`), every error
+made of a failure, a copy of a conflict's or a picture's in its place, naming
+them as the failure did (`named_like`), and so does every metric's trace
+(trace.proto's `Model.limits`), which the replay builds it again at, so that a
+tool's solve is never taken for a build's. A failure names the limit that it met
+at its value: a solve's work limit, a solve's conflict limit where the stopped
+solve took as many conflicts, or the budget, each the shortest decimal that
+reads back as it (10 and 110 at a build's). It names too what spent the work, so
+that a designer knows which choices to state and a tool which limit to raise:
+the pass whose metric met it, the level or the query whose solve met a solve's
+limit, and the calls of CP-SAT of the metric's chain (`Constraints::settle`
+carries it from one metric to the next), by their kind, solves, clearance
+queries, points within half the box and conflicts' narrowings, each with how
+many called it and the units that they took, the stopped call's among them
+(lowering.proto's `WorkLimit`, `Pass` and `Spent`; "A lowering's failure holds
+as records ..."); and, where the pass's solve or its proof met it, what the pass
+left its solve to choose, by the graph's names (`OpenChoices`), which says which
+choices to state. The metric adds up its calls' work by kind as it adds up its
+work (the crate `work`), and the entry names the pass, which the metric doesn't
+know: a room's request's builds and solves are the room's, whichever pass they
+make again. A limit below a build's is a limit as well, a quicker answer that
+proves less, as a limit is a guard: a tool may ask for one, and its result says
+so. A flag's value that isn't valid (a work limit or budget that isn't a
+positive, finite double, a conflict limit that isn't a whole number from 1 to
+2^63 - 1, or a worker count that isn't a whole number from 1 to 2^31 - 1) is a
+wrong command line, exit 2.
 
 *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
 at the most that a layout needs (the next layout to need more would fail where
@@ -3571,12 +3576,12 @@ single-worker CP-SAT in linear scan
 wide ±2^31 box domain one unit per feasible solution with zero conflicts and
 negligible deterministic time, hanging >1,000 s on
 `ledare/layout/stick/expansion/fixtures/order_row_track_far.stk` (16 s with it
-on). Multi-worker solves (`--workers=<n>`, tool-only through `tool_limits.py`)
-leave `use_objective_lb_search` off on the base parameters and prepend
-`objective_lb_search_max_lp` via `extra_subsolvers`, so worker 0 still runs the
-exact objective-LB strategy to guard against linear-scan box-stepping while the
-remaining portfolio workers (`default_lp`, `core`, `no_lp`, `max_lp`) run
-without level-0 objective shaving (which otherwise stalls freed-order big-M
+on). Multi-worker solves (`--workers=<n>`, tool-only, through the drawing
+program's flags) leave `use_objective_lb_search` off on the base parameters and
+prepend `objective_lb_search_max_lp` via `extra_subsolvers`, so worker 0 still
+runs the exact objective-LB strategy to guard against linear-scan box-stepping
+while the remaining portfolio workers (`default_lp`, `core`, `no_lp`, `max_lp`)
+run without level-0 objective shaving (which otherwise stalls freed-order big-M
 solves: with all 4 workers forcing `use_objective_lb_search(true)`,
 `current_dac` on sky130A `--free=*` timed out past 240 s, whereas the hybrid
 portfolio finishes in 39.1 s wall / 139.3 work). Multiple CP-SAT workers apply
@@ -9850,34 +9855,45 @@ ConstraintError or an Unproven among them, with what the words of the lowering's
 own refusal were made from, which the record holds apart: the lowering's
 failure, of plain values, as its result is raised again, the limits that the
 request that failed was solved at, and of a conflict between native rows the
-room that its words asked for, as its request found it (none of another
+room that its words asked for, as its request found it, or the work limit that
+finding it met as they asked, which they say in the conflict's place, the
+failure still the conflict, as the Python's ConstraintError was (none of another
 refusal), so that a tool or a test reads the room and the conflict as it read
-the Python's ConstraintError; and an error that the Python's step didn't catch
-as that error's class, an OSError's of its errno and path; its subcells' first,
-level by level from the depth that the reference gives down to 1, each subcell
-drawn on its own files and the parts and cells of the subcells that it calls,
-the level below, then the block's own, given level 1's parts and cells, from its
-own layout's derived source; its front end refuses a call deeper than that depth
-at the call, naming the depth that the block needs, as the build's does, and a
-tree that isn't whole, a callee that the level below lacks, is refused before
-anything is drawn, a fault of Ledare's, as the build's template refuses it; for
-a script, `ScriptLayout` (ledare/layout/procedural/script_layout.py), which
-writes them alike and runs the two steps, the host and the drawing program as
-processes ("A block's procedural layout is drawn by two build actions, ..."),
-its subcells' first, the host's plan at the depth that the reference gives and
-then each level's host runs and drawings, as the build's do. A child that is a
-diagram or a script is drawn so too (`--child-layout`), and a diagram or a
-script that places blocks is given their cells, drawn first so
-(`child_cells.drawn`), which the drawing program is given (`--child-cells`) and
-its rows of cells find by their modules, as the build's draw step is given those
-that its children's layout actions drew (`--child-cells`), so that the two draw
-one cell, and a script's host is given them too (`--cells`); `DiagramLayout` and
-`ScriptLayout` refuse a parent without them, naming `children`, on every call,
-their caches keyed by them too. A declared child that no instance is drawn from,
-but whose generator made a placed block, is drawn at its field's parameters and
-given by its module, as the build gives every declared child's cells, so that a
-row of cells refuses a module's two different cells in a tool's process as the
-build's does. The draw step makes the schematic's block from the circuit
+the Python's ConstraintError; with every failure the program's step that failed,
+and of a refusal before the files, `finish`'s among them, that the Python raised
+as another class than LayoutError itself, a ValueError or a subclass, that
+class, so that the stick harness gives each refusal the stage and the kind that
+it gave the Python's (framework_tests' stick_layouts.py, stick_draw_report.py's
+`failure_kind`) without running the program again, the class's name before the
+words, as the harness wrote the Python's error; where `finish` refuses, what the
+lowering drew and chose, and where the choices can't be said, what it drew,
+written for a caller that asks for the record before the refusal, as no build
+line does; and an error that the Python's step didn't catch as that error's
+class, an OSError's of its errno and path; its subcells' first, level by level
+from the depth that the reference gives down to 1, each subcell drawn on its own
+files and the parts and cells of the subcells that it calls, the level below,
+then the block's own, given level 1's parts and cells, from its own layout's
+derived source; its front end refuses a call deeper than that depth at the call,
+naming the depth that the block needs, as the build's does, and a tree that
+isn't whole, a callee that the level below lacks, is refused before anything is
+drawn, a fault of Ledare's, as the build's template refuses it; for a script,
+`ScriptLayout` (ledare/layout/procedural/script_layout.py), which writes them
+alike and runs the two steps, the host and the drawing program as processes ("A
+block's procedural layout is drawn by two build actions, ..."), its subcells'
+first, the host's plan at the depth that the reference gives and then each
+level's host runs and drawings, as the build's do. A child that is a diagram or
+a script is drawn so too (`--child-layout`), and a diagram or a script that
+places blocks is given their cells, drawn first so (`child_cells.drawn`), which
+the drawing program is given (`--child-cells`) and its rows of cells find by
+their modules, as the build's draw step is given those that its children's
+layout actions drew (`--child-cells`), so that the two draw one cell, and a
+script's host is given them too (`--cells`); `DiagramLayout` and `ScriptLayout`
+refuse a parent without them, naming `children`, on every call, their caches
+keyed by them too. A declared child that no instance is drawn from, but whose
+generator made a placed block, is drawn at its field's parameters and given by
+its module, as the build gives every declared child's cells, so that a row of
+cells refuses a module's two different cells in a tool's process as the build's
+does. The draw step makes the schematic's block from the circuit
 (`Block.of_package`), the tool's process has it from the generator; either
 places the instances' blocks, which a row of cells flattens. No check draws one:
 a parent's matching action reads the cells that its children's actions drew
@@ -9899,17 +9915,19 @@ double tail's inspection too, which reads the lowering's `Drawn` and the rows
 that it drew on (blocks.md, "The double tail's procedural layout is a block of
 its own, ..."). *Rejected:* a file of the diagram's arguments found by the
 layout's generator in the runfiles (!685: a name built from a module, and a
-repository's name written into Ledare's Python); the tools refusing a diagram
-block (a sweep is how a block's sizes are explored); each tool writing the
-variant's files and running the host itself (three copies of `ScriptLayout`'s
-steps, as the parity, renaming and derived gaps tests had them); a tool wrapping
-the drawing step's `apply_lowering` to keep what it drew (a private name of
-diagram.py's that each such tool would patch alike); a tool's process drawing a
-diagram parent on `Block.of_package` of the variant's circuit, as the draw step
-does (the generator's block places the same blocks, and keeps their origins);
-and the children's cells written to files and read back as `--child-cells` (a
-copy of `child_cells.drawn`'s cells through bytes, which hold the same
-Libraries).
+repository's name written into Ledare's Python); a refusal's stage told by
+running the program again to stop before `finish` (`--lowered`; Sol's review of
+!1517: it lowered twice, and placed a refusal of the choices, which `finish`
+comes before, at `finish`); the tools refusing a diagram block (a sweep is how a
+block's sizes are explored); each tool writing the variant's files and running
+the host itself (three copies of `ScriptLayout`'s steps, as the parity, renaming
+and derived gaps tests had them); a tool wrapping the drawing step's
+`apply_lowering` to keep what it drew (a private name of diagram.py's that each
+such tool would patch alike); a tool's process drawing a diagram parent on
+`Block.of_package` of the variant's circuit, as the draw step does (the
+generator's block places the same blocks, and keeps their origins); and the
+children's cells written to files and read back as `--child-cells` (a copy of
+`child_cells.drawn`'s cells through bytes, which hold the same Libraries).
 
 **A test that changes what one of a drawing's steps hands the next edits the
 drawing program's data between the drawers' steps, by a testonly library, never
