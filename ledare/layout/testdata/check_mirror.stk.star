@@ -1,0 +1,20 @@
+"""check_test's mirror: M1 and M2 over a tap of s, M1's drain x diode-connected
+to the gates (no port on x), with y exported on a free-ended m2 stub."""
+
+def layout():
+    """Place M1 and M2 over their tap and draw the diode, source strap and y stub."""
+    place_rows([row("nmos", "M1 M2", sd = "down"), rail("ground", "s")])
+    y_acc = access("nmos.y.sd.access", contacts("nmos", "y")[0], layer = "m2", side = "down")
+    x_joint = junction("nmos.x.sd.diode_joint", layer = "m1")
+    segment("nmos.x.sd.diode", contacts("nmos", "x")[0], x_joint, layer = "m1", direction = "up")
+    segment("nmos.x.sd.diode_bus", x_joint, gate("nmos", "x")[0], layer = "m1", direction = "right")
+    g_rail = terminal("ground.rail.0", source = "ground.rail")
+    s_strap = segment("nmos.s.sd.strap", contacts("nmos", "s")[0], g_rail, layer = "m1", direction = "down")
+    y_end = junction("end.C29.nmos+1", layer = "m2")
+    y_wire = segment("wire.nmos+1.C22-C29", y_acc.landing, y_end, layer = "m2", direction = "right")
+    above(y_acc.landing, rail_bound("ground"), name = "order.native.ground.rail.nmos.y.sd.access.via")
+    above(bound("nmos"), y_acc.landing, name = "order.nmos.y.sd.access.via.row.nmos")
+    above(y_wire, bound("ground"), name = "order.row.ground.wire.nmos+1.C22-C29")
+    above(bound("nmos"), y_wire, name = "order.wire.nmos+1.C22-C29.row.nmos")
+    export("y", y_wire)
+    export("s", s_strap)
