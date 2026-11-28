@@ -17,10 +17,14 @@ the first of the set's vias to the last.
 
 A Python parent finds the child's pin by `Instance.pin`, which takes one
 rectangle of a port, and a Stick parent lands on it. Each is drawn with the
-order completion's rule and with it reversed, as framework_tests's
-proof_soundness_test perturbs it, and each must finish, its routed metal no
-narrower than its layer's least width and no nearer another net's than the
-layout draws them (`connectivity`).
+order completion's rule reversed, as framework_tests's proof_soundness_test
+perturbs it, and must finish, its routed metal no narrower than its layer's
+least width and no nearer another net's than the layout draws them
+(`connectivity`). The rule reversed is lowered.py's, which the drawing
+program takes no input of, so this half stays on the Python's lowering
+until step 17 of proposals/layout_in_rust.md, with proof_soundness_test;
+at the rule itself, draw/'s drawers_test draws the same by the drawing
+program (`StrapsDrawnTest`).
 
 Usage: strap_span_drawn_test.py --stick_declarations=<rlocation>
     --stick_expand=<rlocation> --descriptors=<rlocation>
@@ -192,7 +196,7 @@ class PinsBetweenLandingsDrawnTest(unittest.TestCase):
         self.assertEqual([p.message for p in problems], [])
 
     def check(self, case: Case) -> None:
-        rules: tuple[Rule, ...] = (lowered.RULE, "reversed")
+        rules: tuple[Rule, ...] = ("reversed",)
         for name in ("gf180mcuD", "sky130A"):
             for rule in rules:
                 with (

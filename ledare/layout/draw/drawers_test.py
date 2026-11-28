@@ -24,20 +24,28 @@ expansion's fixtures' own, below).
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import cell_pb2
-from ledare.layout.cell import from_library
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2, connectivity
+from ledare.layout.cell import Cell, Instance, Shape, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.draw import placed_pb2
+from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
+from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import single_cuts
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
@@ -51,6 +59,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick import drawer_fixtures as diagrams
 from ledare.layout.stick import edited_steps as diagram_edits
 from ledare.layout.stick.edited_steps import TestEdits
+from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -82,6 +91,11 @@ class _Files:
     scripts: dict[str, Path]
     expansion_descriptors: Path
     expanded_fixtures: dict[str, Path]
+    # The rows' fixtures (rows/testdata/): their circuit, and the cells of
+    # its comparator and its arrays.
+    rows_circuit: Path
+    latch: Path
+    half: Path
 
 
 def _diagram(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayout:
@@ -963,10 +977,12 @@ def _pass_through(pdk: Pdk) -> Block:
     )
 
 
-def _fixture_drawn(name: str, block: Block, pdk_name: str) -> diagram.DrawnLayout:
+def _fixture_drawn(
+    name: str, block: Block, pdk_name: str, children: ChildCells | None = None
+) -> diagram.DrawnLayout:
     """The expansion's fixture `name`.stk drawn by the drawing program as a
     drawer draws it in a tool's process (`drawn_by_program`), its block
-    `block` on `pdk_name`, and finished."""
+    `block` on `pdk_name`, given the cells `children`, and finished."""
     pdk = pdk_lib.load(pdk_name)
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
@@ -981,7 +997,7 @@ def _fixture_drawn(name: str, block: Block, pdk_name: str) -> diagram.DrawnLayou
             "fixture",
         )
         return diagram.drawn_by_program(
-            _Files.programs, stick, variant, block, pdk, None, parameters, work
+            _Files.programs, stick, variant, block, pdk, children, parameters, work
         )
 
 
@@ -1054,6 +1070,554 @@ class FixturesDrawnTest(unittest.TestCase):
                 )
 
 
+def _rows_package() -> circuit_pb2.Package:
+    """rows/testdata/cells_circuit.txtpb, the rows' fixtures' circuit."""
+    return text_format.Parse(_Files.rows_circuit.read_text(), circuit_pb2.Package())
+
+
+def _rows_library(path: Path, pdk: str) -> cell_pb2.Library:
+    """The rows' fixture's cells at `path`, of rows/testdata/, on `pdk`."""
+    library = text_format.Parse(path.read_text(), cell_pb2.Library())
+    library.pdk = pdk
+    return library
+
+
+def _dac(pdk: str, *, clean: bool = False) -> tuple[Block, list[cell_pb2.Library]]:
+    """The rows' fixture's `dac`, a comparator XC, latch.txtpb's cell, over
+    two arrays XP and XN, half.txtpb's, with its instances' blocks, each of
+    its module alone, and its children's cells on `pdk`; where `clean`, as
+    `finish` can hold it: each array's vss on a port of its own, which its
+    `pass_through` pins, and the cells without the shapes of their nets
+    that no port is, which reach no device in a fixture that draws none."""
+    package = _rows_package()
+    modules = {m.name: m for m in package.modules}
+    if clean:
+        dac_module = modules["dac"]
+        for instance in dac_module.netlist.instances:
+            for connection in instance.connections:
+                if instance.name != "XC" and connection.net == "vss":
+                    connection.net = f"vss_{instance.name}"
+                    dac_module.netlist.nets.append(connection.net)
+                    (ground_port,) = [p for p in dac_module.ports if p.name == "vss"]
+                    port = dac_module.ports.add()
+                    port.CopyFrom(ground_port)
+                    port.name = connection.net
+
+    def alone(name: str) -> Block:
+        return Block(circuit_pb2.Package(top=name, modules=[modules[name]]))
+
+    dac = circuit_pb2.Package(top="dac", modules=package.modules)
+    instances = modules["dac"].netlist.instances
+    block = Block(dac, _blocks={i.name: alone(i.module) for i in instances})
+    libraries = []
+    for path in (_Files.latch, _Files.half):
+        library = _rows_library(path, pdk)
+        if clean:
+            for cell in library.cells:
+                ports = {p.name for p in modules[cell.name].ports}
+                kept = [s for s in cell.geometry.shapes if not s.net or s.net in ports]
+                del cell.geometry.shapes[:]
+                cell.geometry.shapes.extend(kept)
+        libraries.append(library)
+    return block, libraries
+
+
+def _children(libraries: list[cell_pb2.Library]) -> ChildCells:
+    """The children's cells `libraries`, each by a target of its top's."""
+    return ChildCells(ChildCell.of_library(c, f"//test:{c.top}") for c in libraries)
+
+
+def _expansion_drawn(
+    path: Path,
+    block: Block,
+    pdk_name: str,
+    children: ChildCells | None = None,
+    edits: TestEdits | None = None,
+    label: str = "fixture",
+) -> diagram.DrawnLayout:
+    """`block` on `pdk_name` drawn by the drawing program from the
+    expansion's diagram at `path`, of the block `label`, given the cells
+    `children`, as a drawer draws it in a test's process, its subcells
+    first, with `edits` of the program's data where given
+    (stick/edited_steps.py), which draw none."""
+    parameters = diagram.parameters_of(
+        _Files.expansion_descriptors, _EXPANSION_PARAMETERS, b""
+    )
+    stick = diagram.Diagram(
+        path, _Files.expansion_descriptors, ("gf180mcuD", "sky130A"), label
+    )
+    pdk = pdk_lib.load(pdk_name)
+    if edits is None:
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            variant = diagram.variant_files(block, pdk, parameters, work, "fixture")
+            return diagram.drawn_by_program(
+                _Files.programs, stick, variant, block, pdk, children, parameters, work
+            )
+    drawer = diagram.DiagramLayout(
+        Generator("fixture", type(parameters), lambda given, pdk: block),
+        stick,
+        _Files.programs,
+    )
+    return diagram_edits.drawn_with_test_edits(drawer, parameters, pdk, edits, children)
+
+
+# The DAC's diagram: the comparator over the arrays, their top plates meeting
+# its inputs, its ports' pins the cells' own; and the line of the first
+# meet, which a refusal names.
+_DAC = """layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator, arrays),
+                right_end(comparator, arrays),
+            ],
+            rows = [
+                comparator := cells("XC"),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        pass_through(comparator, arrays),
+    ],
+)
+"""
+_MEET_LINE = 16
+
+
+def _with(text: str, statement: str) -> str:
+    """`text` with `statement` last among its statements."""
+    found = text.replace("    ],\n)\n", f"        {statement},\n    ],\n)\n")
+    assert found != text
+    return found
+
+
+def _dac_drawn(
+    text: str,
+    libraries: list[cell_pb2.Library],
+    block: Block,
+    edits: TestEdits | None = None,
+) -> diagram.DrawnLayout:
+    """`block`, the DAC, on gf180mcuD, drawn by the drawing program from the
+    diagram `text`, named diagram.stk, given the cells `libraries`, with
+    `edits` of the program's data where given."""
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "diagram.stk"
+        path.write_text(text)
+        return _expansion_drawn(path, block, "gf180mcuD", _children(libraries), edits)
+
+
+def _crossed(expanded: Any) -> Any:
+    """`expanded` with its first meet's second set the right array's top
+    plate, which the comparator's topp input doesn't touch."""
+    expanded.meets[0].b[:] = ["arrays.XN.top"]
+    return expanded
+
+
+class CellsDrawnTest(unittest.TestCase):
+    """A row of cells' statements drawn by the drawing program (moved from
+    stick/expansion's cells_drawn_test and meets_test at 3c-2 of
+    proposals/layout_in_rust.md's follow-ups, as they may not depend on the
+    program): the DAC of the rows' fixtures (rows/testdata/cells_circuit.txtpb's
+    `dac`: a comparator XC, latch.txtpb's cell, over two arrays XP and XN,
+    half.txtpb's, mirror images), its `meet`s checked on the drawn cell, a
+    crossed one refused at its place, and a meet's half deciding which of a
+    net's pins on both halves it checks; and its arrays, given areas that
+    they state fill-sensitive, kept from the fill together, the parent's
+    exclusion spanning the gap between them. The transaction that a refused
+    meet leaves the layout as given by, and the rows placed again alike,
+    stay with stick/expansion's cells_drawn_test, on the Python's `Layout`."""
+
+    def test_its_meets_are_checked_on_the_drawn_cell(self) -> None:
+        block, libraries = _dac("gf180mcuD", clean=True)
+        _dac_drawn(_DAC, libraries, block)
+        # A meet whose pins don't touch, the comparator's topp input over
+        # the right array's top plate, is refused at its place, by the
+        # expansion's sayings' step.
+        with self.assertRaisesRegex(
+            diagram.DrawingRefused,
+            rf"fixture: diagram\.stk:{_MEET_LINE}:9: meet\(.*\): its pins don't meet "
+            r"on 'topp' in the drawn cell: arrays\.XN\.top is on 'topn'; "
+            r"comparator\.XC\.inp touches no pin of the other set",
+        ) as refused:
+            _dac_drawn(_DAC, libraries, block, TestEdits(expanded=_crossed))
+        self.assertEqual(refused.exception.stage, DrawFailure.SAID)
+
+    def test_a_meets_half_chooses_the_pins_that_it_checks(self) -> None:
+        # vss is a pin of both arrays: a meet of the left half's checks the
+        # left array's alone, which touches none of the comparator's, as it
+        # stands at the arrays' bottom; the right array's is never named.
+        # The rows are placed of the declarations without it, the diagram's
+        # own two meets', so that only the drawing checks it; the meet's two
+        # sets as the expansion wrote them, read before the drawing.
+        block, libraries = _dac("gf180mcuD")
+        expand = _with(
+            _DAC,
+            'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
+        )
+
+        def own_meets(declared: Declarations) -> Declarations:
+            kept = Declarations()
+            kept.CopyFrom(declared)
+            del kept.meets[2:]
+            return kept
+
+        sets: list[tuple[list[str], list[str]]] = []
+
+        def read(expanded: Any) -> Any:
+            vss = expanded.meets[2]
+            sets.append((list(vss.a), list(vss.b)))
+            return expanded
+
+        with self.assertRaises(diagram.DrawingRefused) as refused:
+            _dac_drawn(
+                expand,
+                libraries,
+                block,
+                TestEdits(declarations=own_meets, expanded=read),
+            )
+        self.assertEqual(sets, [(["comparator.XC.vss"], ["arrays.XP.vss"])])
+        self.assertEqual(refused.exception.stage, DrawFailure.SAID)
+        said = str(refused.exception)
+        self.assertIn(
+            f"diagram.stk:{_MEET_LINE + 3}:9: "
+            'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
+            said,
+        )
+        self.assertIn("arrays.XP.vss touches no pin of the other set", said)
+        self.assertNotIn("XN", said)
+
+    def test_its_arrays_are_kept_from_the_fill_together(self) -> None:
+        # Each array states its box fill-sensitive (PMNDMY), as an array of
+        # capacitors states its own, and draws NDMY over it, the diffusion
+        # fill's exclusion, which keeps 20 um from another's (DE.4): the two
+        # areas, nearer each other than the exclusion's space, merge over
+        # the gap between them, which the rows' placement keeps no NDMY
+        # space in, as it groups the arrays (`Declarations.fill_groups`).
+        block, libraries = _dac("gf180mcuD", clean=True)
+        for library in libraries:
+            if library.top != "half":
+                continue
+            (half,) = library.cells
+            rects = [s.rect for s in half.geometry.shapes]
+            for layer in ("pmndmy", "ndmy"):
+                area = half.geometry.shapes.add(layer=layer)
+                area.rect.x0 = min(r.x0 for r in rects)
+                area.rect.y0 = min(r.y0 for r in rects)
+                area.rect.x1 = max(r.x1 for r in rects)
+                area.rect.y1 = max(r.y1 for r in rects)
+        text = _with(_DAC, 'exclude_fill(arrays, why = "the arrays keep the fill out")')
+        cell = _dac_drawn(text, libraries, block).cell
+        rules = pdk_lib.load("gf180mcuD").descriptor.layout
+        areas = [
+            a
+            for i in cell.instances
+            if i.name in ("XP", "XN")
+            for a in fill_exclusion.stated_areas(i, rules)
+        ]
+        self.assertEqual(len(areas), 2)
+        span = Rect.bounding(areas)
+        for layer in ("ndmy", "pmndmy"):
+            with self.subTest(layer=layer):
+                own = [s.rect for s in cell.shapes if s.layer == layer]
+                self.assertEqual(own, [span])
+
+    def test_the_meets_of_a_diagram_of_meets_hold_on_the_drawn_cell(self) -> None:
+        # testdata/meets.stk's DAC on sky130A, of its cells as they are: its
+        # meets hold on the drawn cell, which `finish` then refuses for its
+        # ports, pinned nowhere; and a meet whose pins don't touch is
+        # refused at its place before it (moved from meets_test).
+        block, libraries = _dac("sky130A")
+        meets = _Files.expanded_fixtures["meets"]
+        children = _children(libraries)
+        with self.assertRaisesRegex(diagram.DrawingRefused, "has no pin") as finished:
+            _expansion_drawn(meets, block, "sky130A", children, label="dac")
+        self.assertEqual(finished.exception.stage, DrawFailure.FINISH)
+        with self.assertRaisesRegex(
+            diagram.DrawingRefused,
+            r"dac: meets\.stk:16:9: meet\(.*\): its pins don't meet on 'topp' in "
+            r"the drawn cell: arrays\.XN\.top is on 'topn'; comparator\.XC\.inp "
+            r"touches no pin of the other set",
+        ) as refused:
+            _expansion_drawn(
+                meets,
+                block,
+                "sky130A",
+                children,
+                TestEdits(expanded=_crossed),
+                label="dac",
+            )
+        self.assertEqual(refused.exception.stage, DrawFailure.SAID)
+
+
+def _before_finish(
+    draw: Callable[[], diagram.DrawnLayout],
+) -> tuple[diagram.DrawnLayout, list[Shape]]:
+    """What `draw` draws by the drawing program, a block without subcells,
+    and its drawing as it stood before `finish`, as the program writes it on
+    the same command line (`--lowered`): once what its lowering drew is
+    applied and the expansion's sayings done, every shape of its cell and of
+    the cells that its rows of cells placed, where they are placed, on the
+    cell's nets, as the drawing step reads them (applied.rs's
+    `flat_shapes`)."""
+    states: list[placed_pb2.Placed] = []
+    run = diagram.run_drawing
+
+    def both(program: Path, line: Sequence[str], deadline: float | None = None) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            written = Path(directory) / "lowered.binpb"
+            subprocess.run(
+                [str(program), f"--lowered={written}", *line],
+                check=True,
+                capture_output=True,
+            )
+            states.append(placed_pb2.Placed.FromString(written.read_bytes()))
+        run(program, line, deadline)
+
+    with mock.patch.object(diagram, "run_drawing", both):
+        drawn = draw()
+    (state,) = states
+    at = {
+        p.name: Transform(p.x, p.y, p.rotation, p.mirror) for p in state.cell.placements
+    }
+
+    def rect(r: cell_pb2.Rect) -> Rect:
+        return Rect(r.x0, r.y0, r.x1, r.y1)
+
+    flat = [Shape(s.layer, rect(s.rect), s.net) for s in state.cell.shapes]
+    for row_cell in state.row_cells:
+        moved = at[row_cell.name]
+        flat += [
+            Shape(s.layer, moved.rect(rect(s.rect)), s.net) for s in row_cell.shapes
+        ]
+    return drawn, flat
+
+
+def _sound(
+    test: unittest.TestCase, drawn: diagram.DrawnLayout, before: list[Shape]
+) -> None:
+    """What `drawn`'s lowering drew no narrower than its layer's least width
+    and no nearer another net's metal than the layout draws two nets' metal
+    apart (`connectivity`), against the drawing as it stood before `finish`,
+    `before` (`_before_finish`), as stick/expansion's tests measured it
+    against the placement's snapshot and what the lowering drew: none of
+    `finish`'s own metal, an end pad of a net that could hold a narrow piece
+    of it wide among it (Sol's review of !1538)."""
+    routed = [shape for _, shape in drawn.lowered.shapes]
+    problems = [
+        *connectivity.narrow(routed, before, drawn.tech),
+        *connectivity.unspaced(routed, before, drawn.tech, lambda a, b, layer: False),
+    ]
+    test.assertEqual([p.message for p in problems], [])
+
+
+def _strap_wide(pdk: Pdk) -> Block:
+    """Two diode-connected NMOS M1 and M2, their drains and gates on x and
+    their sources on vss, the port."""
+    netlist = Netlist()
+    nmos = pdk.device_class("core").nmos(w=units.um(2), l=units.nm(500))
+    netlist.add("M1", nmos, d="x", g="x", s="vss", b="vss")
+    netlist.add("M2", nmos, d="x", g="x", s="vss", b="vss")
+    return netlist.build("strap_wide_drawn", [ground("vss")])
+
+
+def _resistors(pdk: Pdk) -> Block:
+    """Three resistors R1, from outp to mid, and R2 and R3, from mid to vss,
+    on a body of vss, each 6 um long, so that the pin's 3 um across on m2 at
+    their top ends stands clear of the vss strap at their bottom: each net a
+    port."""
+    netlist = Netlist()
+    unit = pdk.resistor_class("poly_high").resistor(l=units.um(6))
+    netlist.add("R1", unit, a="outp", b="mid", body="vss")
+    netlist.add("R2", unit, a="mid", b="vss", body="vss")
+    netlist.add("R3", unit, a="mid", b="vss", body="vss")
+    return netlist.build("strap_span_drawn", [out("outp"), out("mid"), ground("vss")])
+
+
+def _transistors(pdk: Pdk) -> Block:
+    """Two diode-connected NMOS M1 and M2 of two fingers each, their drains
+    and gates on x and their sources on vss, the port: three source
+    contacts in one row."""
+    netlist = Netlist()
+    nmos = pdk.device_class("core").nmos(w=units.um(2), l=units.nm(500), fingers=2)
+    netlist.add("M1", nmos, d="x", g="x", s="vss", b="vss")
+    netlist.add("M2", nmos, d="x", g="x", s="vss", b="vss")
+    return netlist.build("wire_pin_drawn", [ground("vss")])
+
+
+def _resistors_parent(block: Block) -> Block:
+    """The resistors' `block` placed as X1, its ports the parent's."""
+    netlist = Netlist()
+    netlist.add("X1", block, outp="outp", mid="mid", vss="vss")
+    return netlist.build("strap_span_parent", [out("outp"), out("mid"), ground("vss")])
+
+
+def _transistors_parent(block: Block) -> Block:
+    """The transistors' `block` placed as X1, its port the parent's."""
+    netlist = Netlist()
+    netlist.add("X1", block, vss="vss")
+    return netlist.build("wire_pin_parent", [ground("vss")])
+
+
+@dataclass(frozen=True)
+class _PinCase:
+    """A child whose pin lies between columns landed among three contacts,
+    and its parent: the child's block, the parent's block of it, their
+    ports, the child's fixture and its parent's, the pin's net, its layer,
+    the prefix of its run's pieces and vias, and the pin's width across
+    where it has one of its own."""
+
+    block: Callable[[Pdk], Block]
+    placing: Callable[[Block], Block]
+    ports: frozenset[str]
+    child: str
+    parent: str
+    net: str
+    layer: str
+    run: str
+    across: int | None
+
+
+# The strap's own width, 3 um: so wide that a parent's landing on it stands
+# clear of the child's own landings' pads above it.
+_STRAP = _PinCase(
+    _resistors,
+    _resistors_parent,
+    frozenset({"outp", "mid", "vss"}),
+    "strap_span_drawn",
+    "strap_span_parent",
+    "mid",
+    "m2",
+    "strap.mid.chain-b/",
+    3000,
+)
+_WIRE = _PinCase(
+    _transistors,
+    _transistors_parent,
+    frozenset({"vss"}),
+    "wire_pin_drawn",
+    "wire_pin_parent",
+    "vss",
+    "m2",
+    "t.vss/",
+    None,
+)
+
+
+class StrapsDrawnTest(unittest.TestCase):
+    """Straps and wires drawn by the drawing program from the expansion's
+    fixtures, to `finish` (moved from stick/expansion's strap_wide_drawn_test
+    and, at the order completion's own rule, strap_span_drawn_test, as it
+    may not depend on the program; proposals/layout_in_rust.md, "The tests
+    of the Python drawing's own state"): a strap at the wide metal's width
+    and one just under it, on sky130A, whose wide metal is at least 3 um
+    wide and long; and pins between columns landed among bracketed sets, on
+    gf180mcuD and sky130A, landed on by parents. What the lowering drew of
+    each is no narrower than its layer's least width and no nearer another
+    net's metal than the layout draws them (`connectivity`)."""
+
+    def test_a_wide_strap_keeps_the_wide_space_and_one_under_it_the_least(
+        self,
+    ) -> None:
+        # A ground strap on m2 from a row's tap rail's end out to a column
+        # beyond it, under a wire of x on the track above, which the solve
+        # pulls down to it. x's metal above each strap, the pads of its
+        # wire's vias, stands no nearer than the PDK's space for the strap's
+        # width, 280 nm from the wide strap and 140 nm from the other, and
+        # the wide strap 140 nm further, the wide space's excess over the
+        # least.
+        tech = Tech(pdk_lib.load("sky130A"))
+        least, wide = tech.space("m2"), tech.wide_space("m2", 3000)
+        self.assertEqual((least, wide, tech.wide_space("m2", 2990)), (140, 280, 0))
+        gaps: dict[int, int] = {}
+        for width, rule in ((3000, wide), (2990, least)):
+            with self.subTest(width=width):
+                found, before = _before_finish(
+                    lambda: _fixture_drawn(
+                        f"strap_wide_{width}",
+                        _strap_wide(pdk_lib.load("sky130A")),
+                        "sky130A",
+                    )
+                )
+                _sound(self, found, before)
+                shapes = found.lowered.shapes
+                strap = [
+                    s.rect
+                    for o, s in shapes
+                    if o.startswith("strap.vss.") and s.layer == "m2"
+                ]
+                wire = [
+                    s.rect
+                    for o, s in shapes
+                    if o.startswith("t.x/") and s.layer == "m2"
+                ]
+                self.assertTrue(strap and wire, sorted({o for o, _ in shapes}))
+                top = max(r.y1 for r in strap)
+                self.assertEqual(max(r.y1 - r.y0 for r in strap), width)
+                gap = min(r.y0 for r in wire) - top
+                self.assertGreaterEqual(gap, rule)
+                gaps[width] = gap
+        self.assertEqual(gaps[3000] - gaps[2990], wide - least, gaps)
+
+    def pins_between_landings(self, case: _PinCase) -> None:
+        """`case`'s child, its pin one rectangle of a port, as a Python
+        parent takes it, from the first of the set's vias to the last within
+        the run as drawn; and its Stick parent, which lands on it and
+        finishes. The order completion's rule reversed, which the drawing
+        program takes no input of, stays with stick/expansion's
+        strap_span_drawn_test, on the Python's lowering."""
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                block = case.block(pdk)
+                inner, before = _before_finish(
+                    lambda: _fixture_drawn(case.child, block, name)
+                )
+                _sound(self, inner, before)
+                pin = Instance("X1", inner.cell, Cell("parent")).pin(case.net)
+                self.assertEqual(pin.layer, case.layer)
+                vias = [
+                    x
+                    for n, x, _ in inner.lowered.points
+                    if n.startswith(case.run) and n.endswith(".via")
+                ]
+                self.assertEqual(len(vias), 3, vias)
+                self.assertLessEqual(pin.rect.x0, min(vias))
+                self.assertGreaterEqual(pin.rect.x1, max(vias))
+                runs = [
+                    s.rect
+                    for o, s in inner.lowered.shapes
+                    if o.startswith(case.run) and s.layer == case.layer
+                ]
+                self.assertTrue(any(r.contains(pin.rect) for r in runs), runs)
+                if case.across is not None:
+                    self.assertEqual(pin.rect.height, case.across)
+                # A Stick parent lands on it, and finishes: its strap joins
+                # the child's pin, as `finish` holds each net to one piece.
+                cells = ChildCells([ChildCell.of_library(inner.library, case.child)])
+                outer, before = _before_finish(
+                    lambda: _fixture_drawn(
+                        case.parent, case.placing(block), name, cells
+                    )
+                )
+                _sound(self, outer, before)
+                self.assertEqual({p.net for p in outer.cell.pins}, case.ports)
+
+    def test_a_straps_pin_over_three_contacts_is_one_pin_for_its_parents(
+        self,
+    ) -> None:
+        self.pins_between_landings(_STRAP)
+
+    def test_a_wires_pin_over_three_contacts_is_one_pin_for_its_parents(
+        self,
+    ) -> None:
+        self.pins_between_landings(_WIRE)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     for flag in (
@@ -1070,6 +1634,8 @@ def main() -> None:
     parser.add_argument("--scripts", nargs="+", required=True)
     parser.add_argument("--expansion-descriptors", required=True)
     parser.add_argument("--expanded-fixtures", nargs="+", required=True)
+    for flag in ("--rows-circuit", "--latch", "--half"):
+        parser.add_argument(flag, required=True)
     args, rest = parser.parse_known_args()
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),
@@ -1088,6 +1654,9 @@ def main() -> None:
     _Files.expanded_fixtures = {
         Path(f).stem: _runfile(f) for f in args.expanded_fixtures
     }
+    _Files.rows_circuit = _runfile(args.rows_circuit)
+    _Files.latch = _runfile(args.latch)
+    _Files.half = _runfile(args.half)
     unittest.main(argv=[sys.argv[0], *rest])
 
 

@@ -453,8 +453,13 @@ rust_test(
     env = {
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
-    # A conflict's factor past 64 bits, which its room's request refuses.
-    deps = ["@crates//:num-bigint"],
+    deps = [
+        # The inputs that `met`'s test checks a meet of.
+        "//ledare/layout/model:child_cells_rust",
+        "@crates//:buffa-descriptor",
+        # A conflict's factor past 64 bits, which its room's request refuses.
+        "@crates//:num-bigint",
+    ],
 )
 
 # The state that a placement's result fills, the rows checked against the
@@ -581,11 +586,17 @@ py_test(
         "--expansion-descriptors=$(rlocationpath //ledare/layout/stick/expansion:expansion_test_descriptors)",
         "--expanded-fixtures",
         "$(rlocationpaths //ledare/layout/stick/expansion:drawn_fixtures)",
+        "--rows-circuit=$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.txtpb)",
+        "--latch=$(rlocationpath //ledare/layout/rows:testdata/latch.txtpb)",
+        "--half=$(rlocationpath //ledare/layout/rows:testdata/half.txtpb)",
     ],
     data = [
         ":draw",
         "//ledare/layout/procedural:drawing_scripts",
         "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/rows:testdata/cells_circuit.txtpb",
+        "//ledare/layout/rows:testdata/half.txtpb",
+        "//ledare/layout/rows:testdata/latch.txtpb",
         "//ledare/layout/stick:drawn_descriptors",
         "//ledare/layout/stick:fixtures",
         "//ledare/layout/stick:stated_descriptors",
@@ -596,14 +607,18 @@ py_test(
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
     deps = [
+        ":draw_placed_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout:errors",
         "//ledare/layout:layout_test_py_pb2",
         "//ledare/layout:statements",
+        "//ledare/layout/fill:fill_exclusion",
         "//ledare/layout/procedural:edited_steps",
         "//ledare/layout/procedural:script",
         "//ledare/layout/procedural:script_fixtures",
@@ -617,6 +632,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/tests/stick_block_test:drawn",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

@@ -7,7 +7,11 @@ again in a `Layout` (`Layout.place_declarations`, through
 beside the rows, as the drawing holds them to be; and those that
 it places again, where a lowering's solve leaves the gap, by the snapshot
 that the lowering reads and in the layout, after a second placement that
-is refused and after the message is changed.
+is refused and after the message is changed. That the drawn cell's pins
+meet, and a crossed meet's refusal at its place, draw/'s drawers_test holds
+of the drawing program (`CellsDrawnTest`; proposals/layout_in_rust.md, "The
+tests of the Python drawing's own state"), as this package may not depend
+on it.
 
 The block is the rows' fixture's DAC (rows/testdata/cells_circuit.txtpb's
 `dac`): a comparator XC, the cell of rows/testdata/latch.txtpb, over two
@@ -291,26 +295,6 @@ class MeetsTest(unittest.TestCase):
                 'meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))',
             ],
         )
-
-    def test_the_drawn_cells_pins_meet(self) -> None:
-        layout = self.layout()
-        self.place(layout, self.declared)
-        stick = diagram.Diagram(
-            Path(_file("--diagram")), Path(_file("--descriptors")), ("sky130A",), "dac"
-        )
-        diagram.met(layout, self.expanded, stick)
-        # A meet whose pins don't touch, the comparator's topp input over
-        # the right array's top plate, is refused at its place.
-        crossed = expansion_pb2.Expanded()
-        crossed.CopyFrom(self.expanded)
-        crossed.meets[0].b[:] = ["arrays.XN.top"]
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"dac: meets\.stk:16:9: meet\(.*\): its pins don't meet on 'topp' in "
-            r"the drawn cell: arrays\.XN\.top is on 'topn'; comparator\.XC\.inp "
-            r"touches no pin of the other set",
-        ):
-            diagram.met(layout, crossed, stick)
 
 
 def main() -> None:
