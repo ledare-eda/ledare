@@ -48,7 +48,6 @@ from ledare.schematic.schematic import (
     SchematicError,
     bias,
     clock,
-    generator,
     ground,
     inp,
     no_connect,
@@ -79,7 +78,7 @@ def _inverter(p: units_pb2.Length, pdk: Pdk) -> Block:
     return _inverter_netlist(mosfets).build("inverter", _PORTS)
 
 
-# A generator of a netlist's module, made as `@generator` makes one.
+# A generator of a netlist's module.
 inverter = Generator("inverter", units_pb2.Length, _inverter, __name__)
 
 
@@ -151,14 +150,15 @@ class SchematicTest(unittest.TestCase):
         sky130 = pdk_lib.load("sky130A")
         stage = inverter(units.nm(150), sky130)
 
-        @generator(
-            parameters=units_pb2.Length,
-            ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-        )
-        def buffer(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+        def _buffer(p: units_pb2.Length, pdk: Pdk) -> Block:
+            netlist = Netlist()
             netlist.add("X1", stage, a="a", y="mid", vdd="vdd", vss="vss")
             netlist.add("X2", stage, a="mid", y="y", vdd="vdd", vss="vss")
+            return netlist.build(
+                "buffer", [inp("a"), out("y"), supply("vdd"), ground("vss")]
+            )
 
+        buffer = Generator("buffer", units_pb2.Length, _buffer)
         block = buffer(units.nm(0), sky130)
         self.assertEqual(
             sorted(m.name for m in block.package.modules),
@@ -224,11 +224,13 @@ class SchematicTest(unittest.TestCase):
     def test_required_parameters(self) -> None:
         # Parameters that a generator computes for another are checked as
         # parameter files are.
-        @generator(parameters=parameters_pb2.MosfetSize, ports=[inp("g"), ground("s")])
-        def mosfet(p: parameters_pb2.MosfetSize, pdk: Pdk, netlist: Netlist) -> None:
+        def _mosfet(p: parameters_pb2.MosfetSize, pdk: Pdk) -> Block:
+            netlist = Netlist()
             netlist.net("g")
             netlist.net("s")
+            return netlist.build("mosfet", [inp("g"), ground("s")])
 
+        mosfet = Generator("mosfet", parameters_pb2.MosfetSize, _mosfet)
         size = parameters_pb2.MosfetSize(w=units.um(1))
         with self.assertRaisesRegex(SchematicError, "required parameters.*: l"):
             mosfet(size, pdk_lib.load("sky130A"))
@@ -240,12 +242,11 @@ class SchematicTest(unittest.TestCase):
         # 0 or 9, where its field means 1 to 8, isn't drawn as another.
         drawn: list[int] = []
 
-        @generator(
-            parameters=parameters_test_pb2.Count, ports=[ground("s", no_connect=True)]
-        )
-        def counted(p: parameters_test_pb2.Count, pdk: Pdk, netlist: Netlist) -> None:
+        def _counted(p: parameters_test_pb2.Count, pdk: Pdk) -> Block:
             drawn.append(p.n)
+            return Netlist().build("counted", [ground("s", no_connect=True)])
 
+        counted = Generator("counted", parameters_test_pb2.Count, _counted)
         sky130 = pdk_lib.load("sky130A")
         for n, refusal in (
             (0, "counted: n is 0, but must be at least 1"),
@@ -259,22 +260,6 @@ class SchematicTest(unittest.TestCase):
         self.assertEqual(drawn, [])
         counted(parameters_test_pb2.Count(n=8), sky130)
         self.assertEqual(drawn, [8])
-
-    def test_ports_from_parameters(self) -> None:
-        # An array's ports can follow from its parameters.
-        def ports(p: units_pb2.Length) -> list[PortSpec]:
-            return [inp(f"a{k}") for k in range(p.nm)] + [ground("vss")]
-
-        @generator(parameters=units_pb2.Length, ports=ports)
-        def bank(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-            resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-            for k in range(p.nm):
-                netlist.add(f"R{k}", resistor, a=f"a{k}", b="vss", body="vss")
-
-        block = bank(units.nm(3), pdk_lib.load("sky130A"))
-        self.assertEqual(
-            [port.name for port in block.module.ports], ["a0", "a1", "a2", "vss"]
-        )
 
     def test_ports_declare_where_a_parent_joins_them(self) -> None:
         """An edge is part of the port, and so of the circuit and its name;

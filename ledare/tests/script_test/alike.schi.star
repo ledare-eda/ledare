@@ -1,4 +1,4 @@
-"""A fixture of Ledare's, which alike.py states as a `@generator` too: a
+"""A fixture of Ledare's, which alike.py states with a Python `Netlist` too: a
 differential pair with its loads, its tail and an equalizer, a chain of
 resistors that biases the tail, binary-weighted capacitors, a diode and a
 child with a pin left open. It states every word of the format."""

@@ -35,6 +35,7 @@ holder = schematic_script(
     """,
     parameters=units_pb2.Length,
     children={"inverter": inverter},
+    module=__name__,
 )
 
 

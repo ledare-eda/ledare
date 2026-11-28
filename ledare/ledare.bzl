@@ -8767,9 +8767,8 @@ def _info_view_impl(ctx):
     elif circ.scene:
         # Variant of a drawn `.schi` block: its macro cannot read the block's
         # schematic extension at load time, so it leaves `schematic_view`
-        # unset to avoid failing analysis on `.schi.star` or Python-generator
-        # variants, and generates the schematic fragment here when `circ.scene`
-        # is present.
+        # unset to avoid failing analysis on `.schi.star` variants, and
+        # generates the schematic fragment here when `circ.scene` is present.
         schem_frag = ctx.actions.declare_file(ctx.label.name + "_schematic_fragment.html")
         view_children = ctx.attr.block[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in ctx.attr.block else {}
         spec = _schematic_view_action_spec(info, circ, view_children)

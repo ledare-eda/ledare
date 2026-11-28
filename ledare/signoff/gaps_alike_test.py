@@ -122,6 +122,7 @@ held_pair = schematic_script(
     """,
     parameters=units_pb2.Length,
     children={"held": held},
+    module=__name__,
 )
 
 

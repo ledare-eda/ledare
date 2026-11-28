@@ -17,7 +17,6 @@ import re
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -33,15 +32,8 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.quantity.quantity import value_in
-from ledare.schematic.schematic import (
-    Block,
-    Generator,
-    Netlist,
-    PortSpec,
-    generator,
-    ground,
-    inout,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 from ledare.sim import spice_writer
@@ -101,20 +93,6 @@ def _sizes(line: str) -> dict[str, float]:
         scale = prefixes.get(value[-1], 1.0)
         found[name] = float(value[:-1] if value[-1] in prefixes else value) * scale
     return found
-
-
-def _make_generator(
-    name: str,
-    ports: Sequence[PortSpec],
-    build: Callable[[pdk_lib.Pdk, Netlist], None],
-) -> Generator[NoParameters]:
-    """Builds a `NoParameters` schematic generator named `name`."""
-
-    def fn(_p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-        build(pdk, netlist)
-
-    fn.__name__ = name
-    return generator(parameters=NoParameters, ports=ports)(fn)
 
 
 class PassivesCheckTest(unittest.TestCase):
@@ -181,20 +159,21 @@ class PassivesCheckTest(unittest.TestCase):
         width_um: float = 0,
         resistor_class: str = "poly_high",
     ) -> Generator[NoParameters]:
-        ports: list[PortSpec] = [ground("vss")]
-        for k in range(count):
-            ports += [inout(f"a{k}"), inout(f"b{k}")]
-
-        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-            resistor = pdk.resistor_class(resistor_class).resistor(
-                l=units.um(length_um),
-                w=units.um(width_um) if width_um else None,
-                multiplier=multiplier,
-            )
-            for k in range(count):
-                netlist.add(f"R{k}", resistor, a=f"a{k}", b=f"b{k}", body="vss")
-
-        return _make_generator("resistors", ports, build)
+        port_decls = ['ground("vss")'] + [
+            f'inout("a{k}"), inout("b{k}")' for k in range(count)
+        ]
+        l_nm = units.length_nm(units.um(length_um))
+        w_arg = f", w = {units.length_nm(units.um(width_um))}" if width_um else ""
+        resistor_lines = "\n".join(
+            f'resistor("R{k}", {resistor_class!r}, a = "a{k}", b = "b{k}", '
+            f'body = "vss", l = {l_nm}{w_arg}, multiplier = {multiplier})'
+            for k in range(count)
+        )
+        return schematic_script(
+            "resistors",
+            f"ports([{', '.join(port_decls)}])\n{resistor_lines}\n",
+            module=__name__,
+        )
 
     def _capacitor(
         self,
@@ -205,17 +184,18 @@ class PassivesCheckTest(unittest.TestCase):
     ) -> Generator[NoParameters]:
         """A capacitor, and with `substrate` a port vss for the substrate,
         which no device in the schematic has."""
-        ports: list[PortSpec] = [inout("top"), inout("bottom")]
+        port_decls = ['inout("top")', 'inout("bottom")']
         if substrate:
-            ports.append(ground("vss", no_connect=True))
-
-        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-            capacitor = pdk.capacitor_class("mim").capacitor(
-                w=units.um(width_um), l=units.um(length_um), multiplier=multiplier
-            )
-            netlist.add("C", capacitor, a="top", b="bottom")
-
-        return _make_generator("capacitor", ports, build)
+            port_decls.append('ground("vss", no_connect = True)')
+        w_nm = units.length_nm(units.um(width_um))
+        l_nm = units.length_nm(units.um(length_um))
+        return schematic_script(
+            "capacitor",
+            f"ports([{', '.join(port_decls)}])\n"
+            f'capacitor("C", "mim", a = "top", b = "bottom", '
+            f"w = {w_nm}, l = {l_nm}, multiplier = {multiplier})\n",
+            module=__name__,
+        )
 
     def test_resistors(self) -> None:
         """Resistors of each class: two of the least size in parallel, a
@@ -309,14 +289,14 @@ class PassivesCheckTest(unittest.TestCase):
         self, diode_class: str, width_um: float, length_um: float
     ) -> Generator[NoParameters]:
         """A diode of `diode_class` from a to c, each a port."""
-
-        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-            diode = pdk.diode_class(diode_class).diode(
-                w=units.um(width_um), l=units.um(length_um)
-            )
-            netlist.add("D", diode, a="a", c="c")
-
-        return _make_generator("diode", [inout("a"), inout("c")], build)
+        w_nm = units.length_nm(units.um(width_um))
+        l_nm = units.length_nm(units.um(length_um))
+        return schematic_script(
+            "diode",
+            'ports([inout("a"), inout("c")])\n'
+            f'diode("D", {diode_class!r}, a = "a", c = "c", w = {w_nm}, l = {l_nm})\n',
+            module=__name__,
+        )
 
     def _written_diode_sizes(self, block: Block, cell: str) -> dict[str, float]:
         """The parameters of the diode of `cell` that the schematic's
@@ -465,13 +445,15 @@ class PassivesCheckTest(unittest.TestCase):
         as it does nets on ports: otherwise only the ends of resistors on
         ports would have the resistance of their contacts."""
         chain = ["a", "n1", "n2", "b"]
-
-        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-            resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-            for k, (a, b) in enumerate(zip(chain, chain[1:])):
-                netlist.add(f"R{k}", resistor, a=a, b=b, body="vss")
-
-        gen = _make_generator("chain", [inout("a"), inout("b"), ground("vss")], build)
+        resistor_lines = "\n".join(
+            f'resistor("R{k}", "poly_high", a = "{a}", b = "{b}", body = "vss", l = 5000)'
+            for k, (a, b) in enumerate(zip(chain, chain[1:]))
+        )
+        gen = schematic_script(
+            "chain",
+            'ports([inout("a"), inout("b"), ground("vss")])\n' + resistor_lines + "\n",
+            module=__name__,
+        )
         _, _, gds_path = self._draw_and_verify(
             "chain", gen, "check_resistor_chain.stk.star"
         )
