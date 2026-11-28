@@ -145,15 +145,9 @@ fn extent(shapes: &[Shape]) -> Rect {
     )
 }
 
-/// The first request of `graph` on a layout of the block `module`, its
-/// statements `stated` and its shapes `shapes`, at `pins` and, where
-/// given, `objects` (lowered.py's `request_of` writes none where a test
-/// gives none, and an empty message of an empty dict), as lowered.py's
-/// `request_of` built it of the snapshot of the layouts here.
-/// Fixture-shaped, not a general `request_of`: its rules are gf180mcuD's,
-/// it lets the lowering widen, and it needs a shape for the extent, as
-/// each case here does; the parity gate holds what it builds to the
-/// Python's requests.
+/// The first request of `graph` on a layout of the block `module` on
+/// gf180mcuD, its statements `stated` and its shapes `shapes`, at `pins`
+/// and, where given, `objects` (`request_on`).
 fn request_of(
     module: Module,
     stated: Vec<Statement>,
@@ -162,9 +156,30 @@ fn request_of(
     pins: Vec<placed::Pin>,
     objects: Option<Vec<placed::Object>>,
 ) -> lowering::Request {
-    let extent = extent(&shapes);
+    request_on("gf180mcuD", module, stated, shapes, graph, pins, objects)
+}
+
+/// The first request of `graph` on a layout of no rows of the block
+/// `module` on `pdk`, its statements `stated` and its shapes `shapes`, at
+/// `pins` and, where given, `objects` (lowered.py's `request_of` writes
+/// none where a test gives none, and an empty message of an empty dict),
+/// as lowered.py's `request_of` built it of the snapshot of the layouts
+/// here: their extent their shapes', none where nothing is drawn. Of a
+/// layout that states no edge, pin or abutment, and lets the lowering
+/// widen, as each case here does; the parity gate holds what it builds to
+/// the Python's requests.
+pub(crate) fn request_on(
+    pdk: &str,
+    module: Module,
+    stated: Vec<Statement>,
+    shapes: Vec<Shape>,
+    graph: graph::Graph,
+    pins: Vec<placed::Pin>,
+    objects: Option<Vec<placed::Object>>,
+) -> lowering::Request {
+    let extent = (!shapes.is_empty()).then(|| extent(&shapes));
     lowering::Request {
-        rules: MessageField::some(descriptor("gf180mcuD")),
+        rules: MessageField::some(descriptor(pdk)),
         circuit: MessageField::some(lowering::Circuit {
             name: module.name.clone(),
             module: MessageField::some(module),
@@ -173,7 +188,7 @@ fn request_of(
         stated,
         placed: MessageField::some(lowering::Placed {
             shapes,
-            extent: MessageField::some(extent),
+            extent: extent.map_or_else(MessageField::none, MessageField::some),
             ..Default::default()
         }),
         graph: MessageField::some(graph),
@@ -394,7 +409,7 @@ pub fn segment_block(pdk: &str, kind: &str) -> Package {
 }
 
 /// The top module of `package`.
-fn top(package: Package) -> Module {
+pub fn top(package: Package) -> Module {
     package
         .modules
         .into_iter()

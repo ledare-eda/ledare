@@ -19,6 +19,7 @@ pub mod request_testing;
 pub mod gate;
 pub mod hand_written;
 pub mod no_rows;
+pub mod segments;
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -163,6 +164,16 @@ pub fn failure(result: &lowering::Result) -> failures::Failure {
     messages::error_of_message(failure).expect("the failure read")
 }
 
+/// The room that `result` gave, as the lowering's messages read it
+/// (messages.py's `room_of_message`), or a panic naming what it gave
+/// instead.
+pub fn room(result: &lowering::Result) -> results::Room {
+    let Some(Given::Room(room)) = &result.result else {
+        panic!("a room: {result:?}");
+    };
+    messages::room_of_message(room).expect("the room read")
+}
+
 /// What `result` drew, or a panic naming what it gave instead.
 pub fn drawn(result: &lowering::Result) -> &lowering::Drawn {
     let Some(Given::Drawn(drawn)) = &result.result else {
@@ -187,5 +198,6 @@ pub fn choices(result: &lowering::Result) -> lowering::Choices {
 pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     let mut all = hand_written::cases();
     all.extend(no_rows::cases());
+    all.extend(segments::cases());
     all
 }

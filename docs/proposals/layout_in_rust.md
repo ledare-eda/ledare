@@ -2152,12 +2152,13 @@ Each MR's hand-in bar, for its review's findings:
     supply_wires_test.py and rail_continues_test.py). 17c, done: the layouts of
     segment_cases.py's specimens and of pins alone (own_orders_test.py,
     completion_test.py, site_bounds_test.py, and within_test.py but for its test
-    of the way there, below). These Python tests of the package stay, the
-    Python's own, which nothing in Rust holds: lowered.py's encoding of its
-    requests, `EncodingTest`'s 17 cases of requests_test.py (its hooks, its
-    reuse of a first request's encoding, its nesting and its threads), and
-    `RecordsTest`, of the records that `request_of` carries;
-    single_cut_vias_test.py's `StaleSnapshotTest` and
+    of the way there, below). 17d, done: segments_test.py's cases of the
+    specimens and of pins alone, but for its two of graph.py's sugar, below.
+    These Python tests of the package stay, the Python's own, which nothing in
+    Rust holds: lowered.py's encoding of its requests, `EncodingTest`'s 17 cases
+    of requests_test.py (its hooks, its reuse of a first request's encoding, its
+    nesting and its threads), and `RecordsTest`, of the records that
+    `request_of` carries; single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
@@ -2167,7 +2168,8 @@ Each MR's hand-in bar, for its review's findings:
     rows_messages_test.py's
     `test_the_snapshot_keeps_whether_a_rail_stands_upright`, of
     `lowered.rows_of`; and segments_test.py's
-    `test_same_core_and_path_expansion_on_both_pdks`, of graph.py's sugar on
+    `test_same_core_and_path_expansion_on_both_pdks` and
+    `test_path_exposes_named_segments_and_turns`, of graph.py's sugar on
     `segment_cases`' layouts; and within_test.py's
     `test_the_way_there_refuses_a_within_by_its_points_at_an_end_or_on_layers`,
     of graph_messages.py's `_within_message` alone, which refuses before any
@@ -2346,6 +2348,17 @@ is an MR of its own, at the point that it names.
   wire a nm in place of 100 (!1544's review), as the tie's case ties at 1 too. A
   fixture of real placement where a larger box buys a wire saving between 1 and
   100 times its growth tells them apart.
+
+- **A case where the proof alone holds an object's own space,** with the next MR
+  that edits the proof's check of it (passes/proofs.rs's `declared`) or the open
+  orders' offer of it (open_orders.rs): no test of the lowering's package or of
+  the drawing's lowering cases fails with that check's lack dropped, nor did
+  segments_test.py at 17d's base (17d's seeds). An object's own space
+  (`Object.spaces`, a MIM capacitor row's bound's, `NativeRows.object_spaces`)
+  is kept by an order of the object (graph_rows.rs's `own_space`), or offered by
+  the open orders from an object of one extent, so the proof lacks it only where
+  neither holds it. A fixture of an object whose space neither holds tells them
+  apart.
 
 - **block_golden.py's reading half,** at 12c or the first MR that reruns its
   users anyway: its `--drawing`, `--cells` and `--circuit` mode (`Drawn`,
