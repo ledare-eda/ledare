@@ -1678,4 +1678,157 @@ spec(
             "{smp_dbv}"
         );
     }
+
+    #[test]
+    fn a_curve_of_several_collections_matches_lines_of_each_collection() {
+        use buffa::Message;
+        use figure_rust_proto::ledare::measurements::Curve;
+        use measurement_rust_proto::ledare::{Condition, Limit, Measurement, limit};
+        use spec_fixtures::protocol::response::Outcome;
+        use spec_fixtures::protocol::{Response, Responses};
+        use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
+
+        let spec: &'static str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "range": test(
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(each(gain.outputs.low), q("0.6 V"), label = "low_{}"),
+                at_least(each(gain.alt_outputs.high), q("2.4 V"), label = "alt_high_{}"),
+            ],
+        ),
+    },
+)
+"#;
+        let meas = |label: &str, value: f64, kind: limit::Kind, margin: f64| Measurement {
+            test: "test_range".into(),
+            label: label.into(),
+            condition: MessageField::some(Condition {
+                corner: "tt".into(),
+                temperature: MessageField::some(crate::testing::q(27.0, "degC")),
+                vdd: MessageField::some(crate::testing::q(1.8, "V")),
+                ..Default::default()
+            }),
+            value,
+            unit: "V".into(),
+            limit: MessageField::some(Limit {
+                kind: Some(kind),
+                ..Default::default()
+            }),
+            passed: true,
+            margin,
+            no_relative_margin: true,
+            quantity: true,
+            ..Default::default()
+        };
+        let rows = vec![
+            meas("low_outa", 0.25, limit::Kind::AtMost(0.6), 0.35),
+            meas("alt_high_outa", 3.0, limit::Kind::AtLeast(2.4), 0.6),
+        ];
+        let summaries = rows
+            .iter()
+            .map(|m| ExpectationSummary {
+                test: m.test.clone(),
+                label: m.label.clone(),
+                passed: true,
+                evaluations: 1,
+                worst: MessageField::some(m.clone()),
+                ..Default::default()
+            })
+            .collect();
+        let report = SpecReport {
+            block: "//test:amp".into(),
+            pdk: "test".into(),
+            module: "amp_0".into(),
+            netlist: EnumValue::from(crate::testing::Netlist::SCHEMATIC),
+            expectations: summaries,
+            measurements: rows,
+            ..Default::default()
+        };
+        let shown = Figure {
+            panels: vec![Panel {
+                x: MessageField::some(Axis {
+                    label: "time".into(),
+                    unit: "ns".into(),
+                    ..Default::default()
+                }),
+                y: MessageField::some(Axis {
+                    label: "voltage".into(),
+                    unit: "V".into(),
+                    ..Default::default()
+                }),
+                curves: vec![Curve {
+                    name: "outa".into(),
+                    x: vec![0.0, 10.0],
+                    y: vec![0.25, 3.0],
+                    collection: "outputs".into(),
+                    more_collections: vec!["alt_outputs".into()],
+                    key: Some("outa".into()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            fields: vec![
+                FieldPlace {
+                    field: "outputs.low".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::Y),
+                    ..Default::default()
+                },
+                FieldPlace {
+                    field: "alt_outputs.high".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::Y),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let figures = Responses {
+            responses: vec![Response {
+                id: "range/0/gain/0".into(),
+                outcome: Some(Outcome::Figure(Box::new(shown))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let check = crate::results::Check {
+            reports: vec![report],
+            extracted: crate::testing::extracted(vec![(
+                "range/0/gain/0",
+                crate::testing::probe_result_with_collections(
+                    30.0,
+                    1.0,
+                    &[],
+                    &[("outa", 0.25, 3.0)],
+                    &[("outa", 0.25, 3.0)],
+                ),
+            )]),
+            pool: None,
+            figures: vec![figures.encode_to_vec()],
+            block_under_test: None,
+        };
+        let view = crate::testing::made_of(spec, Some(check), None).expect("view");
+        let page = crate::html::render(&view, &crate::html::Options::default(), true, "results");
+        let slice = |label: &str| {
+            let start = page.find(&format!("\"l\":\"{label}\"")).expect(label);
+            let rest = &page[start..];
+            let end = rest
+                .find("},{\"t\":")
+                .or_else(|| rest.find("],\"smp\":"))
+                .unwrap();
+            &rest[..end]
+        };
+        assert!(slice("low_outa").contains("\"mc\":\"outputs\""), "{page}");
+        assert!(
+            slice("alt_high_outa").contains("\"mc\":\"alt_outputs\""),
+            "{page}"
+        );
+    }
 }

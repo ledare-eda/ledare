@@ -30,6 +30,7 @@ from ledare.spec.measurements.figure_pb2 import (
     FieldPlace,
     Figure,
     Marker,
+    OpenRange,
     Panel,
     Reference,
     Side,
@@ -40,6 +41,7 @@ __all__ = [
     "FieldPlace",
     "Figure",
     "Marker",
+    "OpenRange",
     "Panel",
     "Side",
     "axis",
@@ -47,6 +49,8 @@ __all__ = [
     "curve",
     "figure",
     "marker",
+    "open_around",
+    "open_range",
     "panel",
     "place",
     "points",
@@ -59,22 +63,103 @@ def axis(label: str, unit: str, log: bool = False) -> Axis:
     return Axis(label=label, unit=unit, log=log)
 
 
+def open_range(low: float, high: float) -> OpenRange:
+    """An opening axis range `[low, high]` in the axis's unit."""
+    return OpenRange(low=float(low), high=float(high))
+
+
+def open_around(
+    values: Sequence[float],
+    margin: float = 0.25,
+    *,
+    log: bool = False,
+) -> OpenRange:
+    """An opening range framing `values` with `margin` of their span on each
+    side; for a single value or equal values, `margin` of `|value|` (or `1.0`
+    at zero) on a linear axis, or `margin` decades on a logarithmic axis."""
+    vals = [float(v) for v in values]
+    if not vals:
+        raise ValueError("open_around requires at least one value")
+    if any(not math.isfinite(v) for v in vals):
+        raise ValueError("open_around requires finite values")
+    if not math.isfinite(margin) or margin < 0:
+        raise ValueError(
+            f"open_around margin must be finite and non-negative, not {margin!r}"
+        )
+    lo, hi = min(vals), max(vals)
+    if log:
+        if lo <= 0:
+            raise ValueError(
+                "open_around on a logarithmic axis requires positive values"
+            )
+        a, b = math.log10(lo), math.log10(hi)
+        span = b - a
+        if span == 0:
+            if margin == 0:
+                raise ValueError("open_around needs a positive margin for equal values")
+            pad = margin
+        else:
+            pad = span * margin
+        out_lo, out_hi = 10.0 ** (a - pad), 10.0 ** (b + pad)
+        if not (
+            math.isfinite(out_lo) and math.isfinite(out_hi) and 0 < out_lo < out_hi
+        ):
+            raise ValueError(
+                f"open_around produced an invalid logarithmic range ({out_lo}, {out_hi})"
+            )
+        return OpenRange(low=out_lo, high=out_hi)
+    span = hi - lo
+    if span == 0:
+        if margin == 0:
+            raise ValueError("open_around needs a positive margin for equal values")
+        pad = (abs(lo) if lo != 0 else 1.0) * margin
+    else:
+        pad = span * margin
+    out_lo, out_hi = lo - pad, hi + pad
+    if not (math.isfinite(out_lo) and math.isfinite(out_hi) and out_lo < out_hi):
+        raise ValueError(f"open_around produced an invalid range ({out_lo}, {out_hi})")
+    return OpenRange(low=out_lo, high=out_hi)
+
+
+def _as_open_range(value: OpenRange | tuple[float, float]) -> OpenRange:
+    """Accepts an `OpenRange` or a `(low, high)` pair."""
+    if isinstance(value, OpenRange):
+        return value
+    if len(value) != 2:
+        raise ValueError(f"an opening range needs two ends, not {len(value)}")
+    return open_range(value[0], value[1])
+
+
+def _split_collections(collection: str | Sequence[str]) -> tuple[str, list[str]]:
+    """Splits a single collection string or sequence of collection strings into
+    `Curve.collection` and `Curve.more_collections`."""
+    if isinstance(collection, str):
+        return collection, []
+    cols = list(collection)
+    if not cols:
+        return "", []
+    return cols[0], cols[1:]
+
+
 def curve(
     name: str,
     x: Sequence[float] | npt.NDArray[np.float64],
     y: Sequence[float] | npt.NDArray[np.float64],
     *,
-    collection: str = "",
+    collection: str | Sequence[str] = "",
     key: str | None = None,
 ) -> Curve:
     """A named curve of points, its x and y in its panel's axes' units;
-    `collection` and `key`, where given together, name the result's
-    collection and member that it belongs to."""
+    `collection` (one path or several) and `key`, where given together, name
+    the result's collection(s) and member that it belongs to."""
     xs = [float(v) for v in x]
     ys = [float(v) for v in y]
     if len(xs) != len(ys):
         raise ValueError(f"the curve {name!r} has {len(xs)} x and {len(ys)} y")
-    found = Curve(name=name, x=xs, y=ys, collection=collection)
+    first, more = _split_collections(collection)
+    found = Curve(name=name, x=xs, y=ys, collection=first)
+    if more:
+        found.more_collections.extend(more)
     if key is not None:
         found.key = key
     return found
@@ -85,13 +170,13 @@ def points(
     x: Sequence[float] | npt.NDArray[np.float64],
     y: Sequence[float] | npt.NDArray[np.float64],
     *,
-    collection: str = "",
+    collection: str | Sequence[str] = "",
     key: str | None = None,
 ) -> Curve:
     """A named series of discrete points, its x and y in its panel's axes'
-    units, drawn without segments between them; `collection` and `key`, where
-    given together, name the result's collection and member that it belongs
-    to."""
+    units, drawn without segments between them; `collection` (one path or
+    several) and `key`, where given together, name the result's collection(s)
+    and member that it belongs to."""
     found = curve(name, x, y, collection=collection, key=key)
     found.kind = CurveKind.POINTS
     return found
@@ -146,15 +231,24 @@ def panel(
     curves: Sequence[Curve],
     markers: Sequence[Marker] = (),
     references: Sequence[Reference] = (),
+    *,
+    open_x: OpenRange | tuple[float, float] | None = None,
+    open_y: OpenRange | tuple[float, float] | None = None,
 ) -> Panel:
-    """A panel of the figure, its axes and what it draws."""
-    return Panel(
+    """A panel of the figure, its axes and what it draws; optional `open_x`
+    and `open_y` state the range it opens zoomed to in each axis's unit."""
+    found = Panel(
         x=x,
         y=y,
         curves=list(curves),
         markers=list(markers),
         references=list(references),
     )
+    if open_x is not None:
+        found.open_x.CopyFrom(_as_open_range(open_x))
+    if open_y is not None:
+        found.open_y.CopyFrom(_as_open_range(open_y))
+    return found
 
 
 def figure(
@@ -162,12 +256,18 @@ def figure(
     caption: str,
     fields: Sequence[FieldPlace] = (),
     shared_x: bool = False,
+    *,
+    open_x: OpenRange | tuple[float, float] | None = None,
 ) -> Figure:
     """A figure of `panels`, top to bottom, `shared_x` where they share the
-    last one's x axis, with its caption and where its result's fields lie."""
-    return Figure(
+    last one's x axis (with optional `open_x` for that shared axis), with its
+    caption and where its result's fields lie."""
+    found = Figure(
         panels=list(panels), caption=caption, fields=list(fields), shared_x=shared_x
     )
+    if open_x is not None:
+        found.open_x.CopyFrom(_as_open_range(open_x))
+    return found
 
 
 _ROLE_MESSAGES = frozenset({"ledare.Net", "ledare.Source", "ledare.Probe"})
@@ -572,6 +672,250 @@ def _placed_values(
     return values
 
 
+def _valid_open(r: OpenRange, axis: Axis, label: str, kind: str) -> tuple[float, float]:
+    """Checks that `r` is finite, strictly ordered, and positive on a
+    logarithmic axis, returning `(r.low, r.high)`."""
+    if not (math.isfinite(r.low) and math.isfinite(r.high)):
+        raise ValueError(
+            f"{kind}'s figure gives non-finite {label} ({r.low}, {r.high})"
+        )
+    if not r.low < r.high:
+        raise ValueError(
+            f"{kind}'s figure gives {label} with low {r.low} not below high {r.high}"
+        )
+    if axis.log and r.low <= 0:
+        raise ValueError(
+            f"{kind}'s figure gives non-positive {label} ({r.low}, {r.high}) "
+            "on a logarithmic axis"
+        )
+    return r.low, r.high
+
+
+def _segment_intersects_box(
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    bx0: float,
+    bx1: float,
+    by0: float,
+    by1: float,
+) -> bool:
+    """Whether the closed segment `(x0, y0) -> (x1, y1)` intersects
+    `[bx0, bx1] x [by0, by1]` (Liang-Barsky; unbounded sides pass `±math.inf`)."""
+    t0 = 0.0
+    t1 = 1.0
+    dx = x1 - x0
+    dy = y1 - y0
+    for p, q in (
+        (-dx, x0 - bx0),
+        (dx, bx1 - x0),
+        (-dy, y0 - by0),
+        (dy, by1 - y0),
+    ):
+        if not math.isfinite(q):
+            continue
+        if p == 0.0:
+            if q < 0.0:
+                return False
+        else:
+            t = q / p
+            if p < 0.0:
+                t0 = max(t0, t)
+            else:
+                t1 = min(t1, t)
+            if t0 > t1:
+                return False
+    return True
+
+
+def _panel_intersects_open(
+    panel: Panel,
+    open_x: tuple[float, float] | None,
+    open_y: tuple[float, float] | None,
+) -> bool:
+    """Whether any drawable point or line-curve segment of `panel` intersects
+    `(open_x, open_y)` on the panel's drawn scales; point series have no
+    segments."""
+    xlog = panel.x.log
+    ylog = panel.y.log
+    bx0 = (
+        math.log10(open_x[0])
+        if (open_x and xlog)
+        else (open_x[0] if open_x else -math.inf)
+    )
+    bx1 = (
+        math.log10(open_x[1])
+        if (open_x and xlog)
+        else (open_x[1] if open_x else math.inf)
+    )
+    by0 = (
+        math.log10(open_y[0])
+        if (open_y and ylog)
+        else (open_y[0] if open_y else -math.inf)
+    )
+    by1 = (
+        math.log10(open_y[1])
+        if (open_y and ylog)
+        else (open_y[1] if open_y else math.inf)
+    )
+
+    def place(xv: float, yv: float) -> tuple[float, float] | None:
+        if (
+            not math.isfinite(xv)
+            or not math.isfinite(yv)
+            or (xlog and xv <= 0.0)
+            or (ylog and yv <= 0.0)
+        ):
+            return None
+        return (math.log10(xv) if xlog else xv, math.log10(yv) if ylog else yv)
+
+    def point_in(px: float, py: float) -> bool:
+        return bx0 <= px <= bx1 and by0 <= py <= by1
+
+    for m in panel.markers:
+        pt = place(m.x, m.y)
+        if pt is not None and point_in(pt[0], pt[1]):
+            return True
+    for c in panel.curves:
+        is_line = c.kind != CurveKind.POINTS
+        prev: tuple[float, float] | None = None
+        for xv, yv in zip(c.x, c.y):
+            pt = place(xv, yv)
+            if pt is None:
+                prev = None
+                continue
+            if point_in(pt[0], pt[1]):
+                return True
+            if is_line and prev is not None:
+                if _segment_intersects_box(
+                    prev[0], prev[1], pt[0], pt[1], bx0, bx1, by0, by1
+                ):
+                    return True
+            prev = pt
+    return False
+
+
+def _check_placed_markers_in_open(
+    panel: Panel,
+    panel_index: int,
+    placed_on: dict[tuple[int, str], list[tuple[int, str]]],
+    side: int,
+    low: float,
+    high: float,
+    unit: str,
+    label: str,
+    kind: str,
+) -> None:
+    """Refuses any marker of a result field placed on `panel_index` whose
+    coordinate along `side` does not satisfy `low <= coord <= high` exactly."""
+    on_x = side == Side.X
+    for m in panel.markers:
+        if not m.field or (panel_index, m.field) not in placed_on:
+            continue
+        coord = m.x if on_x else m.y
+        if not (low <= coord <= high):
+            key = m.key if m.HasField("key") else None
+            named = f"{m.field!r}[{key!r}]" if key is not None else f"{m.field!r}"
+            raise ValueError(
+                f"{kind}'s figure sets {label} ({low}, {high}) {unit}, "
+                f"which hides placed marker {named} at {coord} {unit}"
+            )
+
+
+def _check_open_ranges(
+    figure: Figure,
+    placed_on: dict[tuple[int, str], list[tuple[int, str]]],
+    kind: str,
+) -> None:
+    """Checks `Figure.open_x` and each panel's `open_x` / `open_y`: placement
+    with `shared_x`, identical x unit and scale across panels for shared
+    `open_x`, finite ordering, positivity on log axes, real intersection with
+    drawable panel data, and exact containment of every placed field's marker
+    on that panel."""
+    shared_ox: tuple[float, float] | None = None
+    if figure.HasField("open_x"):
+        if not figure.shared_x:
+            raise ValueError(f"{kind}'s figure sets open_x without shared_x")
+        if not figure.panels:
+            raise ValueError(f"{kind}'s figure sets open_x with no panels")
+        x0 = figure.panels[0].x
+        shared_ox = _valid_open(figure.open_x, x0, "open_x", kind)
+        for panel_index, panel in enumerate(figure.panels):
+            if panel.x.log != x0.log:
+                raise ValueError(
+                    f"{kind}'s figure sets open_x with shared_x, but panel "
+                    f"{panel_index} x axis scale disagrees with panel 0"
+                )
+            if panel.x.unit != x0.unit:
+                raise ValueError(
+                    f"{kind}'s figure sets open_x with shared_x, but panel "
+                    f"{panel_index} x unit {panel.x.unit!r} disagrees with "
+                    f"panel 0's {x0.unit!r}"
+                )
+        if not any(
+            _panel_intersects_open(panel, shared_ox, None) for panel in figure.panels
+        ):
+            raise ValueError(
+                f"{kind}'s figure sets open_x {shared_ox}, which shows no drawable data"
+            )
+        for panel_index, panel in enumerate(figure.panels):
+            _check_placed_markers_in_open(
+                panel,
+                panel_index,
+                placed_on,
+                Side.X,
+                shared_ox[0],
+                shared_ox[1],
+                x0.unit,
+                "open_x",
+                kind,
+            )
+    for panel_index, panel in enumerate(figure.panels):
+        panel_ox: tuple[float, float] | None = shared_ox
+        if panel.HasField("open_x"):
+            if figure.shared_x:
+                raise ValueError(
+                    f"{kind}'s figure sets open_x on panel {panel_index} when "
+                    "shared_x is set; set Figure.open_x instead"
+                )
+            label = f"panel {panel_index} open_x"
+            panel_ox = _valid_open(panel.open_x, panel.x, label, kind)
+            _check_placed_markers_in_open(
+                panel,
+                panel_index,
+                placed_on,
+                Side.X,
+                panel_ox[0],
+                panel_ox[1],
+                panel.x.unit,
+                label,
+                kind,
+            )
+        panel_oy: tuple[float, float] | None = None
+        if panel.HasField("open_y"):
+            label = f"panel {panel_index} open_y"
+            panel_oy = _valid_open(panel.open_y, panel.y, label, kind)
+            _check_placed_markers_in_open(
+                panel,
+                panel_index,
+                placed_on,
+                Side.Y,
+                panel_oy[0],
+                panel_oy[1],
+                panel.y.unit,
+                label,
+                kind,
+            )
+        if (panel.HasField("open_x") or panel.HasField("open_y")) and (
+            not _panel_intersects_open(panel, panel_ox, panel_oy)
+        ):
+            raise ValueError(
+                f"{kind}'s figure sets panel {panel_index} opening range "
+                f"(x={panel_ox}, y={panel_oy}), which shows no drawable data"
+            )
+
+
 def check(figure: Figure, result: Message, kind: str) -> None:
     """Raises ValueError where `figure` names a field path (dot-separated proto
     field names crossing at most one unindexed collection, with optional
@@ -579,12 +923,15 @@ def check(figure: Figure, result: Message, kind: str) -> None:
     `result`, a `kind`'s, doesn't hold as a set quantity or non-empty
     collection of set quantities whose units convert to its axis's, or to a
     marker's value's, or a collection member that doesn't exist or is unset, or
-    a curve with only one of `collection` and `key`, or a curve's `collection`
-    that is no collection of `result` or doesn't hold `key`, or a panel or an
-    axis that it doesn't have, or gives the value of a field that it places, or
-    places a field's marker at a coordinate or explicit value that disagrees
-    with the result's quantity beyond float round-trip tolerance, or marks a
-    field on a panel that places it on no axis without giving its value."""
+    a curve with only one of `collection` and `key`, or `more_collections`
+    without them or repeating a collection, or a curve's collection that is no
+    collection of `result` or doesn't hold `key`, or a panel or an axis that it
+    doesn't have, or gives the value of a field that it places, or places a
+    field's marker at a coordinate or explicit value that disagrees with the
+    result's quantity beyond float round-trip tolerance, or marks a field on a
+    panel that places it on no axis without giving its value, or states an
+    invalid opening range or one that misses the panel's data or hides a placed
+    field's marker."""
     descriptor = result.DESCRIPTOR
     assert descriptor is not None
     placed = {f.field for f in figure.fields}
@@ -613,6 +960,17 @@ def check(figure: Figure, result: Message, kind: str) -> None:
         for c in panel.curves:
             has_key = c.HasField("key")
             has_collection = bool(c.collection)
+            has_more = len(c.more_collections) > 0
+            if has_more and not has_collection:
+                raise ValueError(
+                    f"{kind}'s figure gives more_collections on curve {c.name!r} "
+                    "with no collection"
+                )
+            if has_more and not has_key:
+                raise ValueError(
+                    f"{kind}'s figure gives more_collections on curve {c.name!r} "
+                    "with no key"
+                )
             if has_key and not has_collection:
                 raise ValueError(
                     f"{kind}'s figure gives key {c.key!r} on curve {c.name!r} "
@@ -624,14 +982,22 @@ def check(figure: Figure, result: Message, kind: str) -> None:
                     f"{c.name!r} with no key"
                 )
             if has_key and has_collection:
-                prefix, collection = _resolve_collection(descriptor, c.collection, kind)
-                parent = _walk_messages(
-                    result,
-                    prefix,
-                    f"{kind}'s figure names {c.collection!r}, "
-                    "which its result leaves unset",
-                )
-                _collection_item(parent, c.collection, collection, c.key, kind)
+                seen: set[str] = set()
+                for col_path in (c.collection, *c.more_collections):
+                    if col_path in seen:
+                        raise ValueError(
+                            f"{kind}'s figure repeats collection {col_path!r} on "
+                            f"curve {c.name!r}"
+                        )
+                    seen.add(col_path)
+                    prefix, collection = _resolve_collection(descriptor, col_path, kind)
+                    parent = _walk_messages(
+                        result,
+                        prefix,
+                        f"{kind}'s figure names {col_path!r}, "
+                        "which its result leaves unset",
+                    )
+                    _collection_item(parent, col_path, collection, c.key, kind)
         for m in panel.markers:
             key = m.key if m.HasField("key") else None
             if key is not None and not m.field:
@@ -684,3 +1050,4 @@ def check(figure: Figure, result: Message, kind: str) -> None:
                         f"{kind}'s figure marks {named} at {coord} {axis_unit}, "
                         f"not {expected} {axis_unit}"
                     )
+    _check_open_ranges(figure, placed_on, kind)

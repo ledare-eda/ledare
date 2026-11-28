@@ -4,6 +4,7 @@ helpers (`curve`, `points`, `marker`, `reference`, `place`, `panel`,
 
 from __future__ import annotations
 
+import math
 import unittest
 from collections.abc import Sequence
 
@@ -1530,6 +1531,497 @@ class CheckTest(unittest.TestCase):
                     ],
                     "Marker on absent element.",
                     [figure.place("outputs.steps[0].detail.samples[0]", 0, "x")],
+                ),
+                nested,
+                "Nested",
+            )
+
+    def test_open_range_and_open_around_helpers(self) -> None:
+        r = figure.open_range(-0.02, 0.03)
+        self.assertEqual((r.low, r.high), (-0.02, 0.03))
+        # Linear range from multiple values with default and explicit margin.
+        around = figure.open_around([0.0, 0.008, 0.01])
+        self.assertAlmostEqual(around.low, -0.0025)
+        self.assertAlmostEqual(around.high, 0.0125)
+        exact = figure.open_around([2.0, 6.0], margin=0.0)
+        self.assertEqual((exact.low, exact.high), (2.0, 6.0))
+        # Single value and equal values widen by margin * |v|, or margin at 0.
+        single = figure.open_around([10.0], margin=0.2)
+        self.assertAlmostEqual(single.low, 8.0)
+        self.assertAlmostEqual(single.high, 12.0)
+        equal = figure.open_around([-4.0, -4.0], margin=0.5)
+        self.assertAlmostEqual(equal.low, -6.0)
+        self.assertAlmostEqual(equal.high, -2.0)
+        zero = figure.open_around([0.0], margin=0.25)
+        self.assertAlmostEqual(zero.low, -0.25)
+        self.assertAlmostEqual(zero.high, 0.25)
+        # Logarithmic open_around works in decades; equal values widen by `margin` decades.
+        log_span = figure.open_around([10.0, 1000.0], margin=0.25, log=True)
+        self.assertAlmostEqual(log_span.low, 10.0**0.5)
+        self.assertAlmostEqual(log_span.high, 10.0**3.5)
+        log_single = figure.open_around([100.0], margin=0.5, log=True)
+        self.assertAlmostEqual(log_single.low, 10.0**1.5)
+        self.assertAlmostEqual(log_single.high, 10.0**2.5)
+        # Invalid inputs are refused.
+        for vals, margin, log, regex in (
+            ([], 0.25, False, "at least one"),
+            ([float("nan")], 0.25, False, "finite"),
+            ([float("inf"), 1.0], 0.25, False, "finite"),
+            ([1.0, 2.0], -0.1, False, "non-negative"),
+            ([1.0, 2.0], float("nan"), False, "non-negative"),
+            ([5.0], 0.0, False, "positive margin"),
+            ([0.0, 10.0], 0.25, True, "positive values"),
+            ([-1.0, 10.0], 0.25, True, "positive values"),
+            ([10.0], 0.0, True, "positive margin"),
+        ):
+            with self.assertRaisesRegex(ValueError, regex):
+                figure.open_around(vals, margin=margin, log=log)
+        # Leaving open_x and open_y unset keeps serialized bytes unchanged.
+        plain = _offset_figure()
+        self.assertFalse(plain.HasField("open_x"))
+        self.assertFalse(plain.panels[0].HasField("open_x"))
+        self.assertFalse(plain.panels[0].HasField("open_y"))
+        zoomed = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("offset", "mV"),
+                    figure.axis("level", "V"),
+                    [figure.curve("trace", [0.0, 1.0], [1.0, 2.0])],
+                    open_x=(0.2, 1.0),
+                    open_y=figure.open_range(1.5, 2.0),
+                )
+            ],
+            "Zoomed.",
+        )
+        self.assertEqual(
+            (zoomed.panels[0].open_x.low, zoomed.panels[0].open_x.high), (0.2, 1.0)
+        )
+        self.assertEqual(
+            (zoomed.panels[0].open_y.low, zoomed.panels[0].open_y.high), (1.5, 2.0)
+        )
+
+    def test_open_ranges_accepted_and_refused_by_check(self) -> None:
+        result = _offset_result(1e-3, "V")  # 1 mV
+
+        def one_panel(
+            *,
+            x_log: bool = False,
+            y_log: bool = False,
+            open_x: figure.OpenRange | tuple[float, float] | None = None,
+            open_y: figure.OpenRange | tuple[float, float] | None = None,
+            xs: Sequence[float] = (0.1, 1.0, 10.0),
+            ys: Sequence[float] = (0.1, 2.0, 20.0),
+            marker_x: float = 1.0,
+            marker_y: float = 2.0,
+            place_field: bool = True,
+        ) -> figure.Figure:
+            return figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("offset", "mV", log=x_log),
+                        figure.axis("level", "V", log=y_log),
+                        [figure.curve("trace", xs, ys)] if xs else [],
+                        markers=[
+                            figure.marker(
+                                marker_x,
+                                marker_y,
+                                "offset",
+                                "offset" if place_field else "",
+                            )
+                        ]
+                        if place_field
+                        else [],
+                        open_x=open_x,
+                        open_y=open_y,
+                    )
+                ],
+                "Check open ranges.",
+                [figure.place("offset", 0, "x")] if place_field else [],
+            )
+
+        # Narrowing ranges that keep the placed marker in view pass (linear and log).
+        figure.check(one_panel(open_x=(0.5, 2.0), open_y=(1.0, 3.0)), result, "T")
+        figure.check(
+            one_panel(x_log=True, y_log=True, open_x=(0.5, 2.0), open_y=(1.0, 3.0)),
+            result,
+            "T",
+        )
+        # A range covering all panel data is accepted (the view simply does not mark it).
+        figure.check(one_panel(open_x=(-5.0, 50.0), open_y=(-5.0, 50.0)), result, "T")
+        # Exact boundary inclusion of a placed marker passes.
+        figure.check(one_panel(open_x=(1.0, 5.0), open_y=(0.5, 2.0)), result, "T")
+        # Non-finite, unordered, or non-positive on log axis are refused.
+        for bad, regex in (
+            ((math.nan, 2.0), "non-finite"),
+            ((0.5, math.inf), "non-finite"),
+            ((2.0, 2.0), "not below"),
+            ((3.0, 1.0), "not below"),
+        ):
+            with self.assertRaisesRegex(ValueError, regex):
+                figure.check(one_panel(open_x=bad), result, "T")
+            with self.assertRaisesRegex(ValueError, regex):
+                figure.check(one_panel(open_y=bad), result, "T")
+        with self.assertRaisesRegex(ValueError, "logarithmic"):
+            figure.check(one_panel(x_log=True, open_x=(0.0, 2.0)), result, "T")
+        with self.assertRaisesRegex(ValueError, "logarithmic"):
+            figure.check(one_panel(y_log=True, open_y=(-1.0, 3.0)), result, "T")
+        # Disjoint from data or panel with no drawable data is refused.
+        with self.assertRaisesRegex(ValueError, "shows no drawable data"):
+            figure.check(one_panel(open_x=(20.0, 30.0), place_field=False), result, "T")
+        with self.assertRaisesRegex(ValueError, "shows no drawable data"):
+            figure.check(one_panel(open_y=(30.0, 40.0), place_field=False), result, "T")
+        with self.assertRaisesRegex(ValueError, "shows no drawable data"):
+            figure.check(
+                one_panel(xs=(), ys=(), open_x=(0.0, 1.0), place_field=False),
+                result,
+                "T",
+            )
+        # Hiding a placed field's marker on either axis is refused.
+        with self.assertRaisesRegex(ValueError, "hides placed marker 'offset'"):
+            figure.check(one_panel(open_x=(2.0, 5.0)), result, "T")
+        with self.assertRaisesRegex(ValueError, "hides placed marker 'offset'"):
+            figure.check(one_panel(open_y=(3.0, 10.0)), result, "T")
+        # Finding 4: marker containment is exact with no float tolerance.
+        with self.assertRaisesRegex(ValueError, "hides placed marker 'offset'"):
+            figure.check(one_panel(open_x=(1.0000000005, 1.00000005)), result, "T")
+        with self.assertRaisesRegex(ValueError, "hides placed marker 'offset'"):
+            figure.check(one_panel(open_x=(0.99999995, 0.9999999995)), result, "T")
+        with self.assertRaisesRegex(ValueError, "hides placed marker 'offset'"):
+            figure.check(one_panel(open_y=(2.000000001, 2.0000001)), result, "T")
+        # Finding 5: real 2D intersection of drawable data with the opening rectangle.
+        # Discrete points at (0, 0) and (1, 1) have no segments, so open_x=(0.4, 0.6)
+        # shows nothing and is refused.
+        pts_empty = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("x", "1"),
+                    figure.axis("y", "1"),
+                    [figure.points("p", [0.0, 1.0], [0.0, 1.0])],
+                    open_x=(0.4, 0.6),
+                )
+            ],
+            "Discrete points miss window.",
+        )
+        with self.assertRaisesRegex(ValueError, "shows no drawable data"):
+            figure.check(pts_empty, result, "T")
+        # A line curve (0, 0) -> (1, 1) crosses open_x=(0.4, 0.6), so it is accepted,
+        # but misses the 2D corner box open_x=(0.0, 0.2), open_y=(0.8, 1.0).
+        line_crosses_x = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("x", "1"),
+                    figure.axis("y", "1"),
+                    [figure.curve("c", [0.0, 1.0], [0.0, 1.0])],
+                    open_x=(0.4, 0.6),
+                )
+            ],
+            "Line crosses open_x.",
+        )
+        figure.check(line_crosses_x, result, "T")
+        line_misses_box = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("x", "1"),
+                    figure.axis("y", "1"),
+                    [figure.curve("c", [0.0, 1.0], [0.0, 1.0])],
+                    open_x=(0.0, 0.2),
+                    open_y=(0.8, 1.0),
+                )
+            ],
+            "Line misses 2D box.",
+        )
+        with self.assertRaisesRegex(ValueError, "shows no drawable data"):
+            figure.check(line_misses_box, result, "T")
+        # A gap breaks segments, so (0, 0), (NaN, NaN), (1, 1) does not cross (0.4, 0.6).
+        gapped_misses = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("x", "1"),
+                    figure.axis("y", "1"),
+                    [figure.curve("c", [0.0, math.nan, 1.0], [0.0, math.nan, 1.0])],
+                    open_x=(0.4, 0.6),
+                )
+            ],
+            "Gap breaks segment.",
+        )
+        with self.assertRaisesRegex(ValueError, "shows no drawable data"):
+            figure.check(gapped_misses, result, "T")
+        # Unplaced (auxiliary) markers may lie outside the opening range.
+        aux = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("offset", "mV"),
+                    figure.axis("level", "V"),
+                    [figure.curve("trace", [0.0, 1.0, 10.0], [0.0, 2.0, 20.0])],
+                    markers=[
+                        figure.marker(1.0, 2.0, "offset", "offset"),
+                        figure.marker(9.0, 18.0, "peak"),
+                    ],
+                    open_y=(0.0, 5.0),
+                )
+            ],
+            "Auxiliary marker outside.",
+            [figure.place("offset", 0, "x")],
+        )
+        figure.check(aux, result, "T")
+
+    def test_shared_x_open_range_and_collection_marker_checks(self) -> None:
+        nested = NestedResult(
+            outputs={
+                "outa": Span(low=Quantity(value=0.25, unit="V")),
+                "outb": Span(low=Quantity(value=0.8, unit="V")),
+            },
+            alt_outputs={
+                "outa": Span(low=Quantity(value=0.4, unit="V")),
+            },
+        )
+        # Shared x opening range stated once on Figure; all panels must share
+        # the same x unit and scale.
+        shared_ok = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("voltage", "V"),
+                    figure.axis("a", "1"),
+                    [figure.curve("c0", [0.0, 10.0], [0.0, 1.0])],
+                    markers=[
+                        figure.marker(0.25, 0.5, "a", "outputs.low", key="outa"),
+                        figure.marker(0.8, 0.5, "b", "outputs.low", key="outb"),
+                    ],
+                ),
+                figure.panel(
+                    figure.axis("voltage", "V"),
+                    figure.axis("b", "1"),
+                    [figure.curve("c1", [0.0, 10.0], [0.0, 1.0])],
+                    markers=[
+                        figure.marker(0.4, 0.5, "alt", "alt_outputs.low", key="outa"),
+                    ],
+                ),
+            ],
+            "Shared x.",
+            [
+                figure.place("outputs.low", 0, "x"),
+                figure.place("alt_outputs.low", 1, "x"),
+            ],
+            shared_x=True,
+            open_x=(0.0, 1.0),
+        )
+        figure.check(shared_ok, nested, "Nested")
+        # Finding 6: convertible-but-different x units (prefix or level) are refused,
+        # naming the offending panel.
+        for u0, u1 in (("V", "mV"), ("V/V", "dB")):
+            with self.assertRaisesRegex(ValueError, "panel 1.*unit"):
+                figure.check(
+                    figure.figure(
+                        [
+                            figure.panel(
+                                figure.axis("x", u0),
+                                figure.axis("a", "1"),
+                                [figure.curve("c0", [1.0, 10.0], [0.0, 1.0])],
+                            ),
+                            figure.panel(
+                                figure.axis("x", u1),
+                                figure.axis("b", "1"),
+                                [figure.curve("c1", [1.0, 10.0], [0.0, 1.0])],
+                            ),
+                        ],
+                        "Mismatched x units.",
+                        shared_x=True,
+                        open_x=(1.0, 5.0),
+                    ),
+                    nested,
+                    "Nested",
+                )
+        # Figure.open_x hiding a collection member's placed marker is refused.
+        shared_hides_member = figure.figure(
+            shared_ok.panels,
+            "Hides outb.",
+            shared_ok.fields,
+            shared_x=True,
+            open_x=(0.0, 0.5),
+        )
+        with self.assertRaisesRegex(
+            ValueError, r"hides placed marker 'outputs\.low'\['outb'\]"
+        ):
+            figure.check(shared_hides_member, nested, "Nested")
+        # Figure.open_x without shared_x is refused.
+        with self.assertRaisesRegex(ValueError, "open_x without shared_x"):
+            figure.check(
+                figure.figure(
+                    shared_ok.panels, "Bad.", shared_ok.fields, open_x=(0.0, 1.0)
+                ),
+                nested,
+                "Nested",
+            )
+        # Panel.open_x when shared_x is true is refused.
+        with self.assertRaisesRegex(ValueError, "shared_x is set"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("voltage", "V"),
+                            figure.axis("a", "1"),
+                            [figure.curve("c0", [0.0, 10.0], [0.0, 1.0])],
+                            open_x=(0.0, 1.0),
+                        )
+                    ],
+                    "Bad panel open_x.",
+                    shared_x=True,
+                ),
+                nested,
+                "Nested",
+            )
+        # Incompatible x scales across panels with Figure.open_x are refused.
+        with self.assertRaisesRegex(ValueError, "disagrees with panel 0"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("voltage", "V", log=False),
+                            figure.axis("a", "1"),
+                            [figure.curve("c0", [1.0, 10.0], [0.0, 1.0])],
+                        ),
+                        figure.panel(
+                            figure.axis("voltage", "V", log=True),
+                            figure.axis("b", "1"),
+                            [figure.curve("c1", [1.0, 10.0], [0.0, 1.0])],
+                        ),
+                    ],
+                    "Mismatched log.",
+                    shared_x=True,
+                    open_x=(1.0, 5.0),
+                ),
+                nested,
+                "Nested",
+            )
+
+    def test_curve_of_several_collections(self) -> None:
+        nested = NestedResult(
+            outputs={"outa": Span(low=Quantity(value=0.25, unit="V"))},
+            alt_outputs={"outa": Span(low=Quantity(value=0.4, unit="V"))},
+        )
+        # Single-element sequence produces identical bytes to a bare string.
+        one_str = figure.curve(
+            "outa", [0.0, 1.0], [0.0, 1.0], collection="outputs", key="outa"
+        )
+        one_seq = figure.curve(
+            "outa", [0.0, 1.0], [0.0, 1.0], collection=("outputs",), key="outa"
+        )
+        self.assertEqual(one_str.SerializeToString(), one_seq.SerializeToString())
+        # Two collections on one curve (line and discrete points) both pass check.
+        both = figure.curve(
+            "outa",
+            [0.0, 1.0],
+            [0.0, 1.0],
+            collection=("outputs", "alt_outputs"),
+            key="outa",
+        )
+        self.assertEqual(both.collection, "outputs")
+        self.assertEqual(list(both.more_collections), ["alt_outputs"])
+        both_pts = figure.points(
+            "outa",
+            [0.0, 1.0],
+            [0.0, 1.0],
+            collection=["outputs", "alt_outputs"],
+            key="outa",
+        )
+        self.assertEqual(both_pts.collection, "outputs")
+        self.assertEqual(list(both_pts.more_collections), ["alt_outputs"])
+        figure.check(
+            figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("x", "V"),
+                        figure.axis("y", "1"),
+                        [both, both_pts],
+                    )
+                ],
+                "Shared curve.",
+            ),
+            nested,
+            "Nested",
+        )
+        # Missing key in second collection, duplicate collection, empty collection,
+        # and more_collections without collection or key are all refused.
+        nested_only_first = NestedResult(
+            outputs={"outa": Span(low=Quantity(value=0.25, unit="V"))},
+        )
+        with self.assertRaisesRegex(ValueError, "doesn't have"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "V"), figure.axis("y", "1"), [both]
+                        )
+                    ],
+                    "Missing in second.",
+                ),
+                nested_only_first,
+                "Nested",
+            )
+        dup = figure.curve(
+            "outa",
+            [0.0, 1.0],
+            [0.0, 1.0],
+            collection=("outputs", "outputs"),
+            key="outa",
+        )
+        with self.assertRaisesRegex(ValueError, "repeats collection"):
+            figure.check(
+                figure.figure(
+                    [figure.panel(figure.axis("x", "V"), figure.axis("y", "1"), [dup])],
+                    "Dup.",
+                ),
+                nested,
+                "Nested",
+            )
+        empty_more = figure.curve(
+            "outa", [0.0, 1.0], [0.0, 1.0], collection=("outputs", ""), key="outa"
+        )
+        with self.assertRaisesRegex(ValueError, "no collection"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "V"), figure.axis("y", "1"), [empty_more]
+                        )
+                    ],
+                    "Empty extra.",
+                ),
+                nested,
+                "Nested",
+            )
+        no_col = figure.Curve(
+            name="bad", x=[0.0], y=[0.0], more_collections=["outputs"], key="outa"
+        )
+        with self.assertRaisesRegex(ValueError, "with no collection"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "V"), figure.axis("y", "1"), [no_col]
+                        )
+                    ],
+                    "No primary col.",
+                ),
+                nested,
+                "Nested",
+            )
+        no_key = figure.Curve(
+            name="bad",
+            x=[0.0],
+            y=[0.0],
+            collection="outputs",
+            more_collections=["alt_outputs"],
+        )
+        with self.assertRaisesRegex(ValueError, "with no key"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "V"), figure.axis("y", "1"), [no_key]
+                        )
+                    ],
+                    "No key.",
                 ),
                 nested,
                 "Nested",

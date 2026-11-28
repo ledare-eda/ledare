@@ -2173,3 +2173,463 @@ test("figure layout is a pure function of current width, every ResizeObserver re
     win.ResizeObserver = prevRO;
   }
 });
+
+test("a panel with a narrowing opening range opens zoomed, tears edges data continues past, and toggles with focus kept", () => {
+  const desc = {
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns", title: "time" },
+        y: {
+          label: "output",
+          unit: "V",
+          open: [-0.02, 0.03],
+        },
+        series: [curve([0, 5, 10, 30], [0, -0.93, 0.011, 0.01])],
+        markers: [{ x: 10, y: 0.011, label: "first 11 mV" }],
+        lines: [{ axis: "y", at: 0.005, role: "limit", label: "limit ≥ 5 mV" }],
+      },
+    ],
+  };
+  const host = mounted(desc);
+  // Opens on the stated y range; x stays whole.
+  nearAll(rangeOf(host).panels[0].y, [-0.02, 0.03]);
+  assert.equal(rangeOf(host).panels[0].x, undefined);
+
+  // Chip is a focusable button with an accessible name in the title row.
+  const chip = host.querySelector(":scope > .ptitle > button.zchip");
+  assert.ok(chip);
+  assert.equal(chip.getAttribute("type"), "button");
+  assert.ok(chip.classList.contains("on"));
+  assert.equal(chip.textContent, "Zoomed in · show all");
+  assert.ok(chip.getAttribute("aria-label").includes("show whole range"));
+
+  // Only the bottom edge is torn (data goes down to -0.93 V, max is 0.011 < 0.03).
+  const svg = plotOf(host);
+  assert.deepEqual(
+    [...svg.querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["bottom"],
+  );
+  assert.deepEqual(
+    [...svg.querySelectorAll("text.torn-note")].map((t) => [
+      t.getAttribute("data-edge"),
+      t.textContent,
+    ]),
+    [["bottom", "↓ continues to −930 mV"]],
+  );
+
+  // Clicking the chip returns to whole range, removes tears, and keeps the
+  // same button element so keyboard focus stays on it.
+  chip.focus();
+  assert.equal(document.activeElement, chip);
+  chip.click();
+  assert.deepEqual(rangeOf(host), {});
+  assert.equal(host.querySelector(":scope > .ptitle > button.zchip"), chip);
+  assert.equal(document.activeElement, chip);
+  assert.ok(!chip.classList.contains("on"));
+  assert.equal(chip.textContent, "Whole range · zoom to reading");
+  assert.equal(plotOf(host).querySelectorAll("path.torn").length, 0);
+  assert.equal(plotOf(host).querySelectorAll("text.torn-note").length, 0);
+
+  // Clicking again returns to the opening range and tears return.
+  chip.click();
+  nearAll(rangeOf(host).panels[0].y, [-0.02, 0.03]);
+  assert.ok(chip.classList.contains("on"));
+  assert.equal(document.activeElement, chip);
+  assert.deepEqual(
+    [...plotOf(host).querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["bottom"],
+  );
+
+  // An opening range containing all data and own limits is treated as no zoom,
+  // with resting DOM identical to omitting `open`.
+  const noZoom = {
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns", title: "time" },
+        y: { label: "output", unit: "V", open: [-1.0, 0.05] },
+        series: [curve([0, 5, 10, 30], [0, -0.93, 0.011, 0.01])],
+        lines: [{ axis: "y", at: 0.005, role: "limit", label: "limit ≥ 5 mV" }],
+      },
+    ],
+  };
+  const plain = structuredClone(noZoom);
+  delete plain.panels[0].y.open;
+  const hostNoZoom = mounted(noZoom);
+  const hostPlain = mounted(plain);
+  assert.deepEqual(rangeOf(hostNoZoom), {});
+  assert.equal(hostNoZoom.querySelector("button.zchip"), null);
+  assert.equal(plotOf(hostNoZoom).querySelectorAll("path.torn").length, 0);
+  assert.equal(hostNoZoom.outerHTML, hostPlain.outerHTML);
+});
+
+test("user zoom on a figure without an opening range shows chip and tears, and resets to identical resting DOM", () => {
+  const host = mounted(ZOOMABLE());
+  const html = host.outerHTML;
+  assert.equal(host.querySelector("button.zchip"), null);
+  assert.equal(plotOf(host).querySelectorAll("path.torn").length, 0);
+
+  // Zoom in by wheel: chip and torn edges appear.
+  wheel(plotOf(host), X(5), Y(5), { deltaY: -300, ctrlKey: true });
+  const chip = host.querySelector("button.zchip");
+  assert.ok(chip);
+  assert.equal(chip.textContent, "Zoomed in · show all");
+  assert.ok(plotOf(host).querySelectorAll("path.torn").length > 0);
+  assert.ok(plotOf(host).querySelectorAll("text.torn-note").length > 0);
+
+  // Clicking the chip restores the exact resting DOM (no chip, no tears).
+  chip.click();
+  assert.deepEqual(rangeOf(host), {});
+  assert.equal(host.querySelector("button.zchip"), null);
+  assert.equal(host.outerHTML, html);
+});
+
+test("shared x tears appear on every panel, the note once on the last, and off-panel own limits are named", () => {
+  const desc = {
+    x: { label: "time", unit: "ns", title: "time", open: [-1, 5] },
+    panels: [
+      {
+        title: "error, LSB",
+        y: { label: "error", unit: "LSB" },
+        series: [curve([-2, 0.8, 5, 600], [0.3, 0.1, 0.02, 0])],
+        markers: [{ x: 0.8, y: 0.1, label: "settling 0.8 ns" }],
+        lines: [
+          { axis: "x", at: 500, role: "limit", label: "limit ≤ 500 ns" },
+          { axis: "x", at: 400, role: "sibling", label: "other ≤ 400 ns" },
+        ],
+      },
+      {
+        title: "code, 1",
+        y: { label: "code", unit: "1" },
+        series: [curve([-2, 5, 600], [0, 1, 1])],
+      },
+    ],
+  };
+  const host = mounted(desc);
+  // Opening range narrower than 1/64 (6 / 602 = 1/100.3) is preserved.
+  nearAll(rangeOf(host).x, [-1, 5]);
+  // One chip on panel 0 alone (not duplicated on panel 1).
+  assert.equal(host.querySelectorAll("button.zchip").length, 1);
+
+  const [svg0, svg1] = host.querySelectorAll("svg.plot");
+  // Both panels have left and right tears.
+  assert.deepEqual(
+    [...svg0.querySelectorAll("path.torn")]
+      .map((p) => p.getAttribute("data-edge"))
+      .sort(),
+    ["left", "right"],
+  );
+  assert.deepEqual(
+    [...svg1.querySelectorAll("path.torn")]
+      .map((p) => p.getAttribute("data-edge"))
+      .sort(),
+    ["left", "right"],
+  );
+  // Notes appear once, on the last panel, naming own limit and not sibling.
+  assert.equal(svg0.querySelectorAll("text.torn-note").length, 0);
+  const notes1 = [...svg1.querySelectorAll("text.torn-note")].map((t) => [
+    t.getAttribute("data-edge"),
+    t.textContent,
+  ]);
+  assert.deepEqual(notes1, [
+    ["right", "continues to 600 ns, limit ≤ 500 ns →"],
+    ["left", "← continues to −2 ns"],
+  ]);
+
+  // Survives resize and redraw.
+  host.getBoundingClientRect = () => ({ width: 800, height: 300 });
+  resize(host);
+  nearAll(rangeOf(host).x, [-1, 5]);
+  assert.equal(host.querySelectorAll("button.zchip").length, 1);
+  assert.equal(plotOf(host, 1).querySelectorAll("text.torn-note").length, 2);
+
+  redraw(host, rangeOf(host));
+  nearAll(rangeOf(host).x, [-1, 5]);
+  assert.equal(plotOf(host, 1).querySelectorAll("text.torn-note").length, 2);
+
+  // Toggle chip resets shared x on both panels, then reopens both.
+  const chip = host.querySelector("button.zchip");
+  chip.click();
+  assert.deepEqual(rangeOf(host), {});
+  assert.equal(plotOf(host, 0).querySelectorAll("path.torn").length, 0);
+  assert.equal(plotOf(host, 1).querySelectorAll("path.torn").length, 0);
+  chip.click();
+  nearAll(rangeOf(host).x, [-1, 5]);
+  assert.equal(plotOf(host, 0).querySelectorAll("path.torn").length, 2);
+});
+
+test("condition update follows new opening ranges while opened, stays whole after show all, and keeps manual zoom", () => {
+  const make = (openY) => ({
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns" },
+        y: { label: "output", unit: "V", open: openY },
+        series: [curve([0, 10, 20], [0, -1.0, 0.01])],
+      },
+    ],
+  });
+  const host = mounted(make([-0.02, 0.03]));
+  nearAll(rangeOf(host).panels[0].y, [-0.02, 0.03]);
+
+  // Opened: condition change follows the new condition's opening range.
+  update(host, make([-0.04, 0.05]));
+  nearAll(rangeOf(host).panels[0].y, [-0.04, 0.05]);
+
+  // Click show all: condition change stays on the whole range, chip still offers reopen.
+  host.querySelector("button.zchip").click();
+  assert.deepEqual(rangeOf(host), {});
+  update(host, make([-0.01, 0.02]));
+  assert.deepEqual(rangeOf(host), {});
+  assert.equal(
+    host.querySelector("button.zchip").textContent,
+    "Whole range · zoom to reading",
+  );
+
+  // Reopen, then zoom manually: condition change keeps manual zoom.
+  host.querySelector("button.zchip").click();
+  nearAll(rangeOf(host).panels[0].y, [-0.01, 0.02]);
+  redraw(host, { panels: [{ y: [-0.5, 0.0] }] });
+  update(host, make([-0.04, 0.05]));
+  nearAll(rangeOf(host).panels[0].y, [-0.5, 0.0]);
+});
+
+test("torn edges work on reversed and logarithmic axes and when only an own limit lies off-panel", () => {
+  // Reversed y axis: domain [10, 0], opened on [8, 2].
+  const rev = mounted({
+    panels: [
+      {
+        title: "rows",
+        x: { label: "x", unit: "1" },
+        y: { label: "row", unit: "1", domain: [10, 0], open: [8, 2] },
+        series: [curve([0, 1], [10, 0])],
+      },
+    ],
+  });
+  const revNotes = [...plotOf(rev).querySelectorAll("text.torn-note")].map(
+    (t) => [t.getAttribute("data-edge"), t.textContent],
+  );
+  assert.deepEqual(revNotes, [
+    ["bottom", "↓ continues to 10"],
+    ["top", "↑ continues to 0"],
+  ]);
+
+  // Logarithmic x axis with only an own limit past the right edge.
+  const logFig = mounted({
+    panels: [
+      {
+        title: "gain, dB",
+        x: { label: "frequency", unit: "Hz", log: true, open: [10, 1e4] },
+        y: { label: "gain", unit: "dB" },
+        series: [curve([10, 1e3, 1e4], [40, 20, 0])],
+        lines: [{ axis: "x", at: 1e6, role: "limit", label: "limit ≥ 1 MHz" }],
+      },
+    ],
+  });
+  const logNotes = [...plotOf(logFig).querySelectorAll("text.torn-note")].map(
+    (t) => [t.getAttribute("data-edge"), t.textContent],
+  );
+  assert.deepEqual(logNotes, [["right", "limit ≥ 1 MHz →"]]);
+
+  // Sub-1e-12 numerical zero on a linear axis formats as 0 rather than fV noise.
+  const zeroNoise = mounted({
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns" },
+        y: { label: "output", unit: "V", open: [1.0, 2.0] },
+        series: [curve([0, 1, 2], [6.733e-20, 1.5, 3.63])],
+      },
+    ],
+  });
+  const znNotes = [...plotOf(zeroNoise).querySelectorAll("text.torn-note")].map(
+    (t) => [t.getAttribute("data-edge"), t.textContent],
+  );
+  assert.deepEqual(znNotes, [
+    ["bottom", "↓ continues to 0 V"],
+    ["top", "↑ continues to 3.63 V"],
+  ]);
+});
+
+test("very narrow opening widens to MAX_OPEN_ZOOM centred on it while reader zoom stays at 64x", () => {
+  const desc = {
+    panels: [
+      {
+        title: "pulse, V",
+        x: { label: "time", unit: "s", open: [0.5e-3, 0.500001e-3] },
+        y: { label: "v", unit: "V" },
+        series: [curve([0, 0.5e-3, 0.500001e-3, 1e-3], [0, 1, 1, 0])],
+      },
+    ],
+  };
+  const host = mounted(desc);
+  const [x0, x1] = rangeOf(host).panels[0].x;
+  const span = x1 - x0;
+  near(span, 1e-3 / 1024, 1e-6);
+  near((x0 + x1) / 2, 0.5000005e-3, 1e-6);
+  assert.ok(x0 <= 0.5e-3 && x1 >= 0.500001e-3);
+  // Reader's own zoom from whole range still stops at 1 / 64.
+  host.querySelector("button.zchip").click();
+  assert.deepEqual(rangeOf(host), {});
+  for (let i = 0; i < 40; i++)
+    wheel(plotOf(host), X(5), Y(5), { deltaY: -400, ctrlKey: true });
+  const [ux0, ux1] = rangeOf(host).panels[0].x;
+  near(ux1 - ux0, 1e-3 / 64, 1e-4);
+});
+
+test("opening range on an axis with given ticks widens to show at least two ticks", () => {
+  // Three ticks [0, 0.5, 1] with opening [0.45, 0.55]: leastWidth is 1, so it
+  // opens on the whole range showing all three ticks.
+  const three = mounted({
+    panels: [
+      {
+        title: "corners",
+        x: {
+          label: "corner",
+          domain: [0, 1],
+          ticks: [
+            [0, "a"],
+            [0.5, "b"],
+            [1, "c"],
+          ],
+          open: [0.45, 0.55],
+        },
+        y: { label: "v", unit: "V" },
+        series: [curve([0, 0.5, 1], [1, 2, 3])],
+      },
+    ],
+  });
+  assert.deepEqual(rangeOf(three), {});
+  const labels3 = texts(plotOf(three), "text").filter((t) =>
+    ["a", "b", "c"].includes(t),
+  );
+  assert.deepEqual(labels3, ["a", "b", "c"]);
+
+  // Five ticks [0, 0.25, 0.5, 0.75, 1] with opening [0.45, 0.55]: widens to
+  // [0.25, 0.75] (width 0.5), containing [0.45, 0.55] and showing >= 2 ticks.
+  const five = mounted({
+    panels: [
+      {
+        title: "corners",
+        x: {
+          label: "corner",
+          domain: [0, 1],
+          ticks: [
+            [0, "c0"],
+            [0.25, "c1"],
+            [0.5, "c2"],
+            [0.75, "c3"],
+            [1, "c4"],
+          ],
+          open: [0.45, 0.55],
+        },
+        y: { label: "v", unit: "V" },
+        series: [curve([0, 0.25, 0.5, 0.75, 1], [1, 2, 3, 2, 1])],
+      },
+    ],
+  });
+  nearAll(rangeOf(five).panels[0].x, [0.25, 0.75]);
+  const labels5 = texts(plotOf(five), "text").filter((t) => t.startsWith("c"));
+  assert.ok(labels5.length >= 2, labels5.join("|"));
+});
+
+test("redraw with the figure's current range keeps open mode for later condition updates", () => {
+  const make = (openY) => ({
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns" },
+        y: { label: "output", unit: "V", open: openY },
+        series: [curve([0, 10, 20], [0, -1.0, 0.01])],
+      },
+    ],
+  });
+  const host = mounted(make([-0.02, 0.03]));
+  nearAll(rangeOf(host).panels[0].y, [-0.02, 0.03]);
+  redraw(host, rangeOf(host));
+  update(host, make([-0.05, 0.06]));
+  nearAll(rangeOf(host).panels[0].y, [-0.05, 0.06]);
+});
+
+test("edge notes shorten or drop when crowded while chip accessible name and title always carry full notes", () => {
+  const longLimit =
+    "very_long_specification_limit_name_exceeding_frame ≤ 500 ns";
+  const desc = {
+    x: { label: "time", unit: "ns", title: "time", open: [0, 5] },
+    panels: [
+      {
+        title: "error, LSB",
+        y: { label: "error", unit: "LSB" },
+        series: [curve([0, 5, 600], [0.2, 0.1, 0])],
+        lines: [{ axis: "x", at: 500, role: "limit", label: longLimit }],
+      },
+      {
+        title: "code, 1",
+        y: { label: "code", unit: "1" },
+        series: [curve([0, 5, 600], [0, 1, 1])],
+      },
+    ],
+  };
+  const host = mounted(desc);
+  // Full note is wider than 470 px frame, so SVG shortens to drop the limit
+  // name while keeping the right tear on both panels.
+  const [svg0, svg1] = host.querySelectorAll("svg.plot");
+  assert.equal(svg0.querySelectorAll("path.torn").length, 1);
+  assert.equal(svg1.querySelectorAll("path.torn").length, 1);
+  const notes1 = [...svg1.querySelectorAll("text.torn-note")].map(
+    (t) => t.textContent,
+  );
+  assert.deepEqual(notes1, ["continues to 600 ns →"]);
+  // Panel 0's chip carries the full note (extreme + own limit) in both
+  // aria-label and title even though the SVG note shortened it.
+  const chip = host.querySelector("button.zchip");
+  assert.ok(chip.getAttribute("title").includes("continues to 600 ns"));
+  assert.ok(chip.getAttribute("title").includes(longLimit));
+  assert.ok(chip.getAttribute("aria-label").includes("continues to 600 ns"));
+  assert.ok(chip.getAttribute("aria-label").includes(longLimit));
+  // Returning to whole range clears the chip title.
+  chip.click();
+  assert.equal(chip.getAttribute("title"), null);
+});
+
+test("off-panel own-limit tear uses one data-unit predicate independent of panel pixel width", () => {
+  const desc = {
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "s", open: [0, 1] },
+        y: { label: "v", unit: "V" },
+        series: [curve([0, 0.5, 1], [0, 0.5, 1])],
+        // 0.0008 beyond x = 1: 0.32 px at 470 px width (< 0.5 px), 0.75 px at
+        // 1000 px width (> 0.5 px); must tear identically at both widths.
+        lines: [
+          { axis: "x", at: 1.0008, role: "limit", label: "limit ≤ 1.0008 s" },
+        ],
+      },
+    ],
+  };
+  const narrow = mounted(desc);
+  assert.deepEqual(
+    [...plotOf(narrow).querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["right"],
+  );
+  narrow.getBoundingClientRect = () => ({ width: 1000, height: 300 });
+  Object.defineProperty(narrow, "clientWidth", {
+    configurable: true,
+    get: () => 1000,
+  });
+  resize(narrow);
+  assert.deepEqual(
+    [...plotOf(narrow).querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["right"],
+  );
+});

@@ -2,12 +2,12 @@
 
 use buffa::{EnumValue, Message, MessageField};
 use figure_rust_proto::ledare::measurements::{
-    Axis, Curve, CurveKind, FieldPlace, Figure, Marker, Panel, Side,
+    Axis, Curve, CurveKind, FieldPlace, Figure, Marker, OpenRange, Panel, Side,
 };
 use spec_fixtures::protocol::response::Outcome;
 use spec_fixtures::protocol::{Response, Responses};
 
-use crate::figures::{along, thinned};
+use crate::figures::{along, thinned, thinned_with_open};
 use crate::testing::{Netlist, check, made_with};
 use crate::{html, proto};
 
@@ -2643,4 +2643,810 @@ fn keyed_curve_pins_markers_on_indexed_paths_after_its_collection() {
     };
     assert_eq!(extra_xs("outa"), vec![x[ia]]);
     assert_eq!(extra_xs("outb"), vec![x[ib]]);
+}
+
+#[test]
+fn opening_ranges_reach_json_and_absence_is_byte_identical() {
+    // Without opening ranges, encoding is byte-identical to the pre-opening-range
+    // wire format (pinned full JSON payload).
+    const PINNED_WITHOUT_OPEN: &str = concat!(
+        ",\"fg\":{",
+        "\"ax\":[\"AACAPwAAIEEAAMhC\"],",
+        "\"h\":[{\"sx\":0,\"cap\":\"gain is the gain at the lowest frequency.\",",
+        "\"f\":[[\"gain\",0,\"y\"]],\"a\":[[[\"frequency\",\"Hz\",1],[\"gain\",\"dB\",0]]]}],",
+        "\"calls\":{\"response/0/gain\":{\"e\":\"\",\"h\":0,\"p\":[{",
+        "\"c\":[[\"gain\",0,\"q\",0,34,\"/v+VlgAA\"]],",
+        "\"m\":[[1,34,\"gain\",\"gain\"]],\"r\":[]}]}}}"
+    );
+    let base_fig = figure(0);
+    let mut base_out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "response".to_string(),
+            condition: 0,
+            measure: "gain".to_string(),
+            figure: MessageField::some(base_fig.clone()),
+            ..Default::default()
+        }],
+        &[],
+        &mut base_out,
+    );
+    assert_eq!(base_out, PINNED_WITHOUT_OPEN);
+
+    // Per-panel opening ranges sit on each panel and vary across conditions
+    // without breaking shared-frame deduplication (`h`).
+    let mut c0 = base_fig.clone();
+    c0.panels[0].open_x = MessageField::some(OpenRange {
+        low: 1.0,
+        high: 10.0,
+        ..Default::default()
+    });
+    c0.panels[0].open_y = MessageField::some(OpenRange {
+        low: 18.0,
+        high: 36.0,
+        ..Default::default()
+    });
+    let mut c1 = figure(1);
+    c1.panels[0].open_y = MessageField::some(OpenRange {
+        low: 15.0,
+        high: 35.0,
+        ..Default::default()
+    });
+    let mut per_panel = String::new();
+    super::json(
+        &[
+            proto::CallFigure {
+                test: "response".to_string(),
+                condition: 0,
+                measure: "gain".to_string(),
+                figure: MessageField::some(c0),
+                ..Default::default()
+            },
+            proto::CallFigure {
+                test: "response".to_string(),
+                condition: 1,
+                measure: "gain".to_string(),
+                figure: MessageField::some(c1),
+                ..Default::default()
+            },
+        ],
+        &[],
+        &mut per_panel,
+    );
+    // Both conditions share one frame entry `h: 0`.
+    assert_eq!(per_panel.matches("\"h\":0").count(), 2, "{per_panel}");
+    assert!(per_panel.contains("\"ox\":[1,10]"), "{per_panel}");
+    assert!(per_panel.contains("\"oy\":[18,36]"), "{per_panel}");
+    assert!(per_panel.contains("\"oy\":[15,35]"), "{per_panel}");
+
+    // Shared-x opening range lives on the call object (`"ox":[lo,hi]`).
+    let mut sx = base_fig;
+    sx.shared_x = true;
+    sx.open_x = MessageField::some(OpenRange {
+        low: 1.0,
+        high: 10.0,
+        ..Default::default()
+    });
+    let mut shared_out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "response".to_string(),
+            condition: 0,
+            measure: "gain".to_string(),
+            figure: MessageField::some(sx),
+            ..Default::default()
+        }],
+        &[],
+        &mut shared_out,
+    );
+    assert!(
+        shared_out.contains("\"response/0/gain\":{\"e\":\"\",\"h\":0,\"p\":["),
+        "{shared_out}"
+    );
+    assert!(shared_out.contains("],\"ox\":[1,10]}"), "{shared_out}");
+}
+
+#[test]
+fn thinning_inside_opening_x_range_keeps_fine_detail_and_exact_markers() {
+    // 2000 samples over [0, 600] ns: 400 samples dense in [0, 5] ns with a
+    // damped oscillation (less than 1 % of the x span), then sparse out to 600 ns.
+    let mut x = Vec::with_capacity(2000);
+    let mut y = Vec::with_capacity(2000);
+    for i in 0..400 {
+        let t = f64::from(i) * 5.0 / 399.0;
+        x.push(t);
+        y.push((-t / 1.2).exp() * (t * 4.0).cos());
+    }
+    for i in 1..=1600 {
+        let t = 5.0 + f64::from(i) * 595.0 / 1600.0;
+        x.push(t);
+        y.push((-t / 1.2).exp() * (t * 4.0).cos());
+    }
+    let n = x.len();
+    // Without open_x, thinning_with_open matches thinned identically.
+    let plain = thinned(&x, &y, 120, false, false, &[1.234]);
+    assert_eq!(
+        thinned_with_open(&x, &y, 120, false, false, &[1.234], None, None),
+        plain
+    );
+    // An opening range covering the whole sweep also matches thinned identically.
+    assert_eq!(
+        thinned_with_open(
+            &x,
+            &y,
+            120,
+            false,
+            false,
+            &[1.234],
+            Some((0.0, 600.0)),
+            None
+        ),
+        plain
+    );
+
+    // With open_x = (0, 5), the opened window gets its own 120-point detail,
+    // while the whole sweep keeps its ends and structure and marker pins stay exact.
+    let marker_x = 1.234;
+    let opened = thinned_with_open(
+        &x,
+        &y,
+        120,
+        false,
+        false,
+        &[marker_x],
+        Some((0.0, 5.0)),
+        None,
+    );
+    assert_valid_thinning(&x, &y, &opened.kept, 240, false, false);
+    assert_eq!((opened.kept[0], *opened.kept.last().unwrap()), (0, n - 1));
+    let in_open = opened
+        .kept
+        .iter()
+        .filter(|&&i| x[i] >= 0.0 && x[i] <= 5.0)
+        .count();
+    assert!(
+        in_open >= 80,
+        "expected dense detail inside 1 % open_x, got {in_open} points"
+    );
+    // Marker's bracketing samples are present in kept + extras.
+    let mut merged = opened.kept.clone();
+    merged.extend(&opened.extras);
+    merged.sort_unstable();
+    merged.dedup();
+    let expected_pins = super::marker_pins(&x, &y, false, false, &[marker_x]);
+    for p in expected_pins {
+        assert!(merged.contains(&p), "missing marker pin {p}");
+    }
+
+    // Non-finite gap outside and inside open_x is never bridged.
+    let mut with_gap = y.clone();
+    with_gap[150] = f64::NAN;
+    with_gap[900] = f64::NAN;
+    let gapped = thinned_with_open(
+        &x,
+        &with_gap,
+        120,
+        false,
+        false,
+        &[],
+        Some((0.0, 5.0)),
+        None,
+    );
+    assert_valid_thinning(&x, &with_gap, &gapped.kept, 240, false, false);
+    assert!(gapped.kept.contains(&150));
+    assert!(gapped.kept.contains(&900));
+
+    // Logarithmic x axis with narrow opening range keeps fine detail inside it.
+    let lx: Vec<f64> = (0..1000)
+        .map(|i| 10f64.powf(f64::from(i) * 6.0 / 999.0))
+        .collect();
+    let ly: Vec<f64> = lx.iter().map(|&f| (f.log10() * 8.0).sin()).collect();
+    let log_opened = thinned_with_open(&lx, &ly, 120, true, false, &[], Some((100.0, 300.0)), None);
+    assert_valid_thinning(&lx, &ly, &log_opened.kept, 240, true, false);
+    let in_log_open = log_opened
+        .kept
+        .iter()
+        .filter(|&&i| lx[i] >= 100.0 && lx[i] <= 300.0)
+        .count();
+    assert!(
+        in_log_open >= 50,
+        "expected dense detail inside log open_x, got {in_log_open}"
+    );
+}
+
+#[test]
+fn thinning_inside_opening_y_range_keeps_flat_stretches_and_small_settling_faithful() {
+    // Preamp recovery shape on an uneven transient grid:
+    // - 0..5 ns: flat at 0 V (with tiny 1e-9 V solver noise)
+    // - 5..10 ns: large -0.93 V swing (whole span ~0.94 V)
+    // - 10..50 ns: small settling from +12 mV toward +10 mV with a 1.5 mV dip
+    let mut x = Vec::new();
+    let mut y = Vec::new();
+    for i in 0..80 {
+        let t = f64::from(i) * 5.0 / 79.0;
+        x.push(t);
+        y.push(if i % 2 == 0 { 1e-9 } else { -1e-9 });
+    }
+    // Steep drop and recovery pulse spanning -0.93 V with dense adaptive steps.
+    for i in 1..=350 {
+        let u = f64::from(i) / 350.0;
+        let t = 5.0 + 5.0 * u;
+        let pulse = -(std::f64::consts::PI * u).sin().powf(0.45) * 0.93;
+        x.push(t);
+        y.push(pulse);
+    }
+    // Recovery tail inside [-5 mV, 16 mV]: smooth exponential + small ripple.
+    for i in 1..=200 {
+        let u = f64::from(i) / 200.0;
+        let t = 10.0 + 40.0 * u * u;
+        let settle = 0.010 + 0.004 * (-(t - 10.0) / 8.0).exp() * ((t - 10.0) * 0.7).cos();
+        x.push(t);
+        y.push(settle);
+    }
+    let open_y = (-0.005, 0.016);
+    let win_sy = open_y.1 - open_y.0;
+    let marker_x = 12.5;
+    let marker_y = polyline_y_at(
+        &x,
+        &y,
+        &(0..x.len()).collect::<Vec<_>>(),
+        false,
+        false,
+        marker_x,
+        0.01,
+    )
+    .unwrap();
+
+    // Whole-curve thinning alone allows multi-mV error inside the 21 mV window.
+    let plain = thinned(&x, &y, 120, false, false, &[marker_x]);
+    // Opening range covering the whole curve stays identical to `thinned`.
+    assert_eq!(
+        thinned_with_open(
+            &x,
+            &y,
+            120,
+            false,
+            false,
+            &[marker_x],
+            None,
+            Some((-1.0, 0.1))
+        ),
+        plain
+    );
+
+    let opened = thinned_with_open(&x, &y, 120, false, false, &[marker_x], None, Some(open_y));
+    assert_valid_thinning(&x, &y, &opened.kept, 240, false, false);
+
+    // Every sample inside `open_y` stays well within 1 % of `open_y`'s span of
+    // the kept polyline.
+    let mut worst_in_win = 0.0_f64;
+    for pair in opened.kept.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let dx = x[b] - x[a];
+        for i in (a + 1)..b {
+            if y[i] >= open_y.0 && y[i] <= open_y.1 {
+                let expected = y[a] + (y[b] - y[a]) * (x[i] - x[a]) / dx;
+                worst_in_win = worst_in_win.max((y[i] - expected).abs() / win_sy);
+            }
+        }
+    }
+    assert!(
+        worst_in_win <= 0.01,
+        "max error inside open_y = {worst_in_win} > 1 % of window span"
+    );
+
+    // The 0..5 ns flat stretch stays flat at 0 V (no false ramp into the pulse).
+    for &t_probe in &[0.5, 1.5, 2.5, 3.5, 4.5, 4.95] {
+        let drawn = polyline_y_at(&x, &y, &opened.kept, false, false, t_probe, 0.0).unwrap();
+        assert!(
+            drawn.abs() <= 1e-5,
+            "flat stretch drifted at t={t_probe}: drawn={drawn}"
+        );
+    }
+
+    // Marker neighbours stay exact.
+    let drawn_mk = polyline_y_at(&x, &y, &opened.kept, false, false, marker_x, marker_y).unwrap();
+    assert!((drawn_mk - marker_y).abs() <= 1e-12);
+
+    // Through `super::json`, Panel.open_y drives opening-window thinning end to end.
+    let mut shown = figure(0);
+    shown.panels[0].x.as_option_mut().expect("x").log = false;
+    shown.panels[0].open_y = MessageField::some(OpenRange {
+        low: open_y.0,
+        high: open_y.1,
+        ..Default::default()
+    });
+    shown.panels[0].markers.clear();
+    shown.panels[0].curves = vec![Curve {
+        name: "output".to_string(),
+        x: x.clone(),
+        y: y.clone(),
+        ..Default::default()
+    }];
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "recovery".to_string(),
+            condition: 0,
+            measure: "output".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    let (_, _, dec_x, dec_y) = parse_and_decode_curve(&out, "output");
+    let dec_all: Vec<usize> = (0..dec_x.len()).collect();
+    for &t_probe in &[1.0, 2.5, 4.5] {
+        let v = polyline_y_at(&dec_x, &dec_y, &dec_all, false, false, t_probe, 0.0).unwrap();
+        assert!(
+            v.abs() < 1e-4,
+            "encoded flat stretch drifted at {t_probe}: {v}"
+        );
+    }
+
+    // Even sweep: a 3 mV bump on a 1 V ramp (0.3 % of whole span) keeps the
+    // shared stride without `open_y`, but refines when opened on [-5 mV, 20 mV]
+    // (12 % of window span) while preserving exact marker extras; a clean ramp
+    // without the bump keeps the shared stride untouched.
+    let ex: Vec<f64> = (0..401).map(|i| f64::from(i) / 400.0).collect();
+    let clean_y: Vec<f64> = ex.clone();
+    let stride = stride_indices(401, 120);
+    let bump_idx = (1..20)
+        .find(|i| !stride.contains(i))
+        .expect("dropped in window");
+    let mut bumped_y = clean_y.clone();
+    bumped_y[bump_idx] += 0.003;
+    let clean_plain = thinned(&ex, &clean_y, 120, false, false, &[0.501]);
+    assert_eq!(
+        thinned_with_open(
+            &ex,
+            &clean_y,
+            120,
+            false,
+            false,
+            &[0.501],
+            None,
+            Some((-0.005, 0.020))
+        ),
+        clean_plain
+    );
+    let bump_plain = thinned(&ex, &bumped_y, 120, false, false, &[0.501]);
+    assert_eq!(bump_plain.kept, stride, "0.3 % bump stays on whole stride");
+    let bump_open = thinned_with_open(
+        &ex,
+        &bumped_y,
+        120,
+        false,
+        false,
+        &[0.501],
+        None,
+        Some((-0.005, 0.020)),
+    );
+    assert!(bump_open.kept.contains(&bump_idx), "12 % window bump kept");
+    assert_eq!(bump_open.extras, bump_plain.extras);
+
+    // Shoot-through segment with no sample inside `open_y`: crossing endpoints
+    // are still kept.
+    let sx: Vec<f64> = (0..300).map(|i| f64::from(i) / 299.0).collect();
+    let mut sy = vec![1.0; 300];
+    sy[150] = -1.0;
+    sy[151] = -1.0;
+    let shoot = thinned_with_open(&sx, &sy, 120, false, false, &[], None, Some((-0.01, 0.01)));
+    assert_valid_thinning(&sx, &sy, &shoot.kept, 240, false, false);
+    assert!(shoot.kept.contains(&149) && shoot.kept.contains(&150));
+    assert!(shoot.kept.contains(&151) && shoot.kept.contains(&152));
+
+    // Logarithmic y axis with `open_y` and a non-positive gap: never bridges
+    // the gap and stays within 1 % of the opening log decade.
+    let lx: Vec<f64> = (0..500).map(|i| (f64::from(i) / 499.0).powi(2)).collect();
+    let mut ly: Vec<f64> = (0..500)
+        .map(|i| {
+            let u = f64::from(i) / 499.0;
+            let dec = -6.0
+                + 6.0 * u
+                + if u > 0.3 && u < 0.6 {
+                    0.08 * (u * 50.0).sin()
+                } else {
+                    0.0
+                };
+            10f64.powf(dec)
+        })
+        .collect();
+    ly[220] = 0.0; // non-positive gap on log y
+    let log_y_open = thinned_with_open(&lx, &ly, 120, false, true, &[], None, Some((1e-4, 1e-3)));
+    assert_valid_thinning(&lx, &ly, &log_y_open.kept, 240, false, true);
+    assert!(log_y_open.kept.contains(&220));
+    let mut worst_log = 0.0_f64;
+    for pair in log_y_open.kept.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if ly[a] <= 0.0 || ly[b] <= 0.0 {
+            continue;
+        }
+        let dx = lx[b] - lx[a];
+        let (ya, yb) = (ly[a].log10(), ly[b].log10());
+        for i in (a + 1)..b {
+            if ly[i] >= 1e-4 && ly[i] <= 1e-3 {
+                let expected = ya + (yb - ya) * (lx[i] - lx[a]) / dx;
+                worst_log = worst_log.max((ly[i].log10() - expected).abs() / 1.0);
+            }
+        }
+    }
+    assert!(worst_log <= 0.01, "worst log-y window err={worst_log}");
+
+    // Combined open_x and open_y: keeps dense detail inside open_x and stays
+    // within 1 % of open_y inside the 2D box.
+    let mut bx = Vec::with_capacity(600);
+    let mut by = Vec::with_capacity(600);
+    for i in 0..200 {
+        let t = f64::from(i) * 20.0 / 199.0;
+        bx.push(t);
+        by.push(0.005 + 0.004 * (t * 0.6).sin());
+    }
+    for i in 1..=400 {
+        let u = f64::from(i) / 400.0;
+        let t = 20.0 + 580.0 * u;
+        bx.push(t);
+        by.push(-0.9 * (std::f64::consts::PI * u).sin());
+    }
+    let both = thinned_with_open(
+        &bx,
+        &by,
+        120,
+        false,
+        false,
+        &[],
+        Some((0.0, 20.0)),
+        Some((-0.01, 0.02)),
+    );
+    assert_valid_thinning(&bx, &by, &both.kept, 240, false, false);
+    let in_box = both.kept.iter().filter(|&&i| bx[i] <= 20.0).count();
+    assert!(
+        in_box >= 50,
+        "expected dense detail in 2D window, got {in_box}"
+    );
+    let mut worst_2d = 0.0_f64;
+    for pair in both.kept.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let dx = bx[b] - bx[a];
+        for i in (a + 1)..b {
+            if bx[i] <= 20.0 && by[i] >= -0.01 && by[i] <= 0.02 {
+                let expected = by[a] + (by[b] - by[a]) * (bx[i] - bx[a]) / dx;
+                worst_2d = worst_2d.max((by[i] - expected).abs() / 0.03);
+            }
+        }
+    }
+    assert!(worst_2d <= 0.01, "worst 2D window err={worst_2d}");
+}
+
+#[test]
+fn opening_window_refinement_rejects_false_shortcuts_and_prioritizes_largest_errors_at_exhaustion()
+{
+    // Finding 3(a): reviewer's exact construction. Evenly spaced x = 0..=238,
+    // y = 0 except y[3] = 0.005 (outside open_y = [-20e-6, 0]), y[10] = -1/65533,
+    // y[9] = y[11] = y[10]/2, y[237] = 0.5, y[238] = 1.0.
+    // Whole-curve thinning keeps the even stride (0, 2, 4, ...), which drops
+    // index 3 and draws a flat line at y = 0 across x in [2, 4] even though
+    // the real curve leaves open_y up to +5 mV between x = 2 and x = 4.
+    let x: Vec<f64> = (0..=238).map(f64::from).collect();
+    let mut y = vec![0.0; 239];
+    y[3] = 0.005;
+    y[10] = -1.0 / 65533.0;
+    y[9] = y[10] / 2.0;
+    y[11] = y[10] / 2.0;
+    y[237] = 0.5;
+    y[238] = 1.0;
+    let open_y = (-20e-6, 0.0);
+    let plain = thinned(&x, &y, 120, false, false, &[]);
+    assert!(!plain.kept.contains(&3), "whole-curve stride drops index 3");
+    let opened = thinned_with_open(&x, &y, 120, false, false, &[], None, Some(open_y));
+    assert_valid_thinning(&x, &y, &opened.kept, 240, false, false);
+    assert!(
+        opened.kept.contains(&3),
+        "refinement must break the false flat shortcut across x=2..4 (kept={:?})",
+        &opened.kept[..opened.kept.len().min(10)]
+    );
+
+    // Multi-sample excursion out of open_y where middle point is farthest out:
+    // the flat shortcut between in-window endpoints must still be broken.
+    let mut y_wide = vec![0.0; 239];
+    y_wide[2] = 0.001;
+    y_wide[3] = 0.005;
+    y_wide[4] = 0.001;
+    y_wide[237] = 0.5;
+    y_wide[238] = 1.0;
+    let opened_wide = thinned_with_open(&x, &y_wide, 120, false, false, &[], None, Some(open_y));
+    assert_valid_thinning(&x, &y_wide, &opened_wide.kept, 240, false, false);
+    // No kept segment may lie flat at y = 0 across x = 3 where the real curve is +5 mV.
+    let at_3 = polyline_y_at(&x, &y_wide, &opened_wide.kept, false, false, 3.0, 0.005).unwrap();
+    assert!(
+        at_3 > 0.0,
+        "shortcut stayed inside open_y at x=3 where real curve is +5 mV: at_3={at_3}"
+    );
+
+    // Shallow exit out of open_y between two boundary points: real curve is
+    // absent from open_y across x=2..4 while shortcut lies along y=0, so error
+    // is at least the full window span (1.0) and the shortcut is still broken.
+    let mut y_shallow = vec![0.0; 239];
+    y_shallow[3] = 0.005;
+    y_shallow[237] = 0.5;
+    y_shallow[238] = 1.0;
+    let opened_shallow = thinned_with_open(
+        &x,
+        &y_shallow,
+        120,
+        false,
+        false,
+        &[],
+        None,
+        Some((-1.0, 0.0)),
+    );
+    assert!(
+        opened_shallow.kept.contains(&3),
+        "shallow excursion leaving open_y must break false visible shortcut"
+    );
+
+    // Sneaky exit where the shortcut stays inside open_y far past the real
+    // curve's exit even though the dropped sample's own shortcut point is just
+    // outside open_y.
+    let mut y_sneaky = vec![0.006; 239];
+    y_sneaky[2] = -0.005;
+    y_sneaky[3] = 0.5;
+    y_sneaky[4] = 0.006;
+    y_sneaky[238] = 1.0;
+    let opened_sneaky = thinned_with_open(
+        &x,
+        &y_sneaky,
+        120,
+        false,
+        false,
+        &[],
+        None,
+        Some((-1.0, 0.0)),
+    );
+    assert!(
+        opened_sneaky.kept.contains(&3),
+        "shortcut staying visible past real exit must be broken"
+    );
+
+    // 2D opening box where the real curve goes cleanly around the box while a
+    // whole-curve shortcut cuts straight across it. With x = 0..=238, y = 5
+    // everywhere except y[101] = 100 and y[238] = 20000, the whole-curve stride
+    // drops 101 and draws (100, 5) -> (102, 5) straight through [100.5, 101.5]
+    // x [2, 8] while the real segments miss the box completely.
+    let mut y_over = vec![5.0; 239];
+    y_over[101] = 100.0;
+    y_over[237] = 10002.5;
+    y_over[238] = 20000.0;
+    let plain_over = thinned(&x, &y_over, 120, false, false, &[]);
+    assert!(
+        !plain_over.kept.contains(&101),
+        "whole-curve stride should drop index 101"
+    );
+    let opened_over = thinned_with_open(
+        &x,
+        &y_over,
+        120,
+        false,
+        false,
+        &[],
+        Some((100.5, 101.5)),
+        Some((2.0, 8.0)),
+    );
+    assert!(
+        opened_over.kept.contains(&101),
+        "2D jump-over curve must break the false shortcut across the opening box"
+    );
+    let crosses_box = opened_over.kept.windows(2).any(|w| {
+        super::clip_segment_to_box(
+            x[w[0]],
+            y_over[w[0]],
+            x[w[1]],
+            y_over[w[1]],
+            (100.5, 101.5),
+            (2.0, 8.0),
+        )
+        .is_some()
+    });
+    assert!(
+        !crosses_box,
+        "2D jump-over curve must not draw a false shortcut across the opening box"
+    );
+
+    // Finding 3(b): a dense oscillation that exhausts the second pass's 120-point
+    // allowance stays within the 240-point cap, spends its allowance on the
+    // largest errors first (large half before small half), and may leave error
+    // above 1 % once the allowance is exhausted.
+    let n = 1001usize;
+    let ox: Vec<f64> = (0..n).map(|i| i as f64).collect();
+    let mut oy = Vec::with_capacity(n);
+    for i in 0..n {
+        if i >= 900 {
+            oy.push(-((i - 900) as f64 / 100.0));
+        } else if i < 450 {
+            // 150 cycles of +/- 8 mV (large error in [-10 mV, 10 mV]).
+            oy.push(0.008 * if i % 3 == 0 { 1.0 } else { -1.0 });
+        } else {
+            // 150 cycles of +/- 1 mV (smaller error in [-10 mV, 10 mV]).
+            oy.push(0.001 * if i % 3 == 0 { 1.0 } else { -1.0 });
+        }
+    }
+    let whole_osc = thinned(&ox, &oy, 120, false, false, &[]);
+    let open_osc = thinned_with_open(
+        &ox,
+        &oy,
+        120,
+        false,
+        false,
+        &[],
+        None,
+        Some((-0.010, 0.010)),
+    );
+    assert_valid_thinning(&ox, &oy, &open_osc.kept, 240, false, false);
+    assert_eq!(
+        open_osc.kept.len(),
+        whole_osc.kept.len() + 120,
+        "dense oscillation should exhaust the 120-point second-pass allowance"
+    );
+    let added_large = open_osc
+        .kept
+        .iter()
+        .filter(|&&i| i < 450 && !whole_osc.kept.contains(&i))
+        .count();
+    let added_small = open_osc
+        .kept
+        .iter()
+        .filter(|&&i| (450..900).contains(&i) && !whole_osc.kept.contains(&i))
+        .count();
+    assert!(
+        added_large > added_small * 4,
+        "allowance must go to largest errors first: large={added_large}, small={added_small}"
+    );
+}
+
+#[test]
+fn curve_of_several_collections_encodes_and_pins_markers_for_all_collections() {
+    let x: Vec<f64> = (0..401).map(|i| f64::from(i) * 100.0 / 400.0).collect();
+    let y: Vec<f64> = x.iter().map(|&v| (-v / 20.0).exp()).collect();
+    let stride = stride_indices(401, 120);
+    let dropped: Vec<usize> = (10..390).filter(|i| !stride.contains(i)).collect();
+    let (ia, ib, ic) = (dropped[0], dropped[15], dropped[30]);
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "range".to_string(),
+            condition: 0,
+            measure: "gain".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "time".to_string(),
+                        unit: "ns".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "voltage".to_string(),
+                        unit: "V".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![
+                        Curve {
+                            name: "outa".to_string(),
+                            x: x.clone(),
+                            y: y.clone(),
+                            collection: "outputs".to_string(),
+                            more_collections: vec!["alt_outputs".to_string()],
+                            key: Some("outa".to_string()),
+                            ..Default::default()
+                        },
+                        Curve {
+                            name: "outb".to_string(),
+                            x: x.clone(),
+                            y: y.clone(),
+                            collection: "outputs".to_string(),
+                            key: Some("outb".to_string()),
+                            ..Default::default()
+                        },
+                    ],
+                    markers: vec![
+                        Marker {
+                            x: x[ia],
+                            y: y[ia],
+                            label: "low".to_string(),
+                            field: "outputs.low".to_string(),
+                            key: Some("outa".to_string()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: x[ib],
+                            y: y[ib],
+                            label: "alt".to_string(),
+                            field: "alt_outputs.high".to_string(),
+                            key: Some("outa".to_string()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: x[ic],
+                            y: y[ic],
+                            label: "b".to_string(),
+                            field: "outputs.low".to_string(),
+                            key: Some("outb".to_string()),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    // Multi-collection curve encodes its collections as an array; single-collection
+    // curve keeps the plain string form unchanged.
+    assert!(
+        out.contains("[\"outputs\",\"alt_outputs\"],\"outa\""),
+        "{out}"
+    );
+    assert!(out.contains(",\"outputs\",\"outb\""), "{out}");
+    // outa pins markers from BOTH outputs and alt_outputs, and not outb's.
+    let extra_xs = |name: &str| -> Vec<f64> {
+        let (_, ex, _, _) = parse_and_decode_curve(&out, name);
+        let Some(b64) = ex else {
+            return Vec::new();
+        };
+        decode_base64(&b64)
+            .chunks_exact(18)
+            .map(|c| f64::from_le_bytes(c[2..10].try_into().unwrap()))
+            .collect()
+    };
+    assert_eq!(extra_xs("outa"), vec![x[ia], x[ib]]);
+    assert_eq!(extra_xs("outb"), vec![x[ic]]);
+}
+
+#[test]
+fn shared_open_x_requires_identical_x_unit_and_scale() {
+    let fig = Figure {
+        shared_x: true,
+        open_x: MessageField::some(OpenRange {
+            low: 1.0,
+            high: 2.0,
+            ..Default::default()
+        }),
+        panels: vec![
+            Panel {
+                x: MessageField::some(Axis {
+                    label: "vin".to_string(),
+                    unit: "V".to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Panel {
+                x: MessageField::some(Axis {
+                    label: "vin".to_string(),
+                    unit: "mV".to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Panel {
+                x: MessageField::some(Axis {
+                    label: "vin".to_string(),
+                    unit: "V".to_string(),
+                    log: true,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        super::panel_open_x(&fig, &fig.panels[0], false),
+        Some((1.0, 2.0))
+    );
+    assert_eq!(super::panel_open_x(&fig, &fig.panels[1], false), None);
+    assert_eq!(super::panel_open_x(&fig, &fig.panels[2], true), None);
 }

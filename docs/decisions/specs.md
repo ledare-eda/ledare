@@ -1711,17 +1711,39 @@ only when the line (`each(...)` or a constant-member line) or condition
 (`every(...)`) judging that member is open so that many members on one panel do
 not clutter it. A `Curve` may likewise bind itself to a collection member with
 both `collection` (the result path up to and including the free collection,
-implicit presence so unkeyed curves add no wire bytes) and optional `key` (whose
-collection and member `figure.check` verifies directly against the result,
-refusing either without the other): when the open line or `every(...)` cell
-judges a path crossing `collection` for that member (matched in Rust when
-writing the page's data, never by string surgery in the script), the view draws
-that member's curve as chosen with hover readout priority wherever it stands
-among the panel's curves, every other curve on that panel in the quiet plain
-role (no new ink), and filters other conditions' faint curves and the other
-stage's dashed curve to that member; where a keyed panel lacks a curve for the
-judged member, all curves stay quiet with no readout and a note under the figure
-says so, and a line of another collection leaves the panel as unkeyed.
+implicit presence so unkeyed curves add no wire bytes) and optional `key`, plus
+optional `more_collections` where one curve serves several collections with the
+same key (each collection and member verified by `figure.check` against the
+result, refusing either without the other): when the open line or `every(...)`
+cell judges a path crossing any of the curve's collections for that member
+(matched in Rust when writing the page's data, never by string surgery in the
+script), the view draws that member's curve as chosen with hover readout
+priority wherever it stands among the panel's curves, every other curve on that
+panel in the quiet plain role (no new ink), and filters other conditions' faint
+curves and the other stage's dashed curve to that member; where a keyed panel
+lacks a curve for the judged member, all curves stay quiet with no readout and a
+note under the figure says so, and a line of another collection leaves the panel
+as unkeyed. A type keeps all of its data and never crops curves to make a
+crowded panel readable; instead it may state an opening range per axis
+(`Figure.open_x` when `shared_x`, else `Panel.open_x`, and `Panel.open_y`, in
+the axis's unit) chosen from the data (`figure.open_around`). `figure.check`
+holds each opening range finite, ordered, positive on a log axis, overlapping
+the panel's drawable data (a point inside or a line-curve segment crossing the
+opening window on drawn scales; point series have no segments), requiring all
+panels' x axes to have the same unit and scale when `Figure.open_x` is used with
+`shared_x`, and containing every marker of a field placed on that panel with no
+float tolerance (limits may lie outside, and an opening range that covers all
+data is allowed and left unzoomed by the view). When a panel opens narrower than
+its data or own limits, the view opens zoomed to that range (never for a
+fallback figure shown for a budget-dropped condition, which opens on its whole
+range with no chip), places a toggle chip in the panel's title row ("Zoomed in ·
+show all" / "Whole range · zoom to reading"), and draws every edge that data or
+the line's own limit continues past torn in the accent colour with a note giving
+the extreme in that direction and naming any off-panel own limit (on a shared x
+axis, the left and right tears appear on every panel and the note once on the
+last; a note that does not fit inside the frame without covering an earlier
+label drops the limit's name and then drops the note while the tear stays and
+the chip's accessible name and `title` always carry the full notes).
 `figure.check` holds every field path (at most one unindexed collection, with
 optional constant non-negative decimal indices on unnamed repeated fields after
 it; non-empty when placed, every member set for an unindexed path, or for an
@@ -1769,7 +1791,10 @@ be keyed by one `Marker.key` or `Curve.key` string, and different indices of a
 repeated list such as 1% and 0.2% settling carry distinct limits); slices in
 `FieldPlace` (the collection is one whole axis, and the runner keys sliced
 elements by their whole-list indices); per-member ink colours for sibling curves
-(duplicates roles and breaks the figure's palette).
+(duplicates roles and breaks the figure's palette); a type cropping its curves
+(hides data silently, and markers and captions then depend on the crop); an
+inset map of the whole curve (takes plot area in small panels); the view
+choosing the opening range itself (it does not know what is judged).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -3802,101 +3827,116 @@ constant member of a collection (`response.absolute_error[0]`,
 list slice of one) with `each(...)` or `every(...)` (drawing a collection
 member's marker only when that member's line, or for `every(...)` the
 condition's judged member, is open; and where a panel's curves carry
-`Curve.collection` and `Curve.key` matching the open line's collection and
-member, drawing that member's curve as chosen with hover readout priority, other
-curves on that panel in the quiet plain role, and other conditions' and the
-other stage's curves filtered to that member, or leaving all quiet with no
-readout and a note when the judged member's curve is missing), and "Saved
-vectors" what its calls' simulations saved (the view's `curves`, of each pool's
-last plan and results, which the view's actions alone take): each analysis that
-swept something, its plot's vectors, those that the measurement's roles name
-first, which know nothing of the type, so draw no limit and no reading. A
-check's saved curves and its types' figures keep every condition's within a
-budget of 2 MB a check (`curves::BUDGET`), as a page of 1 or 2 MB travels over
-no network: the Miller OTA's 45 conditions keep all theirs, about 1.8 MB a
-check, its page 1.75 MB. Past it, as of the StrongARM's long transients, they
-keep only some of each line's conditions: its worst before and after layout, the
-nominal one, and of every value of every axis its worst by the report's order,
-so that each corner, temperature and supply is seen at its worst; a condition
-without them is still chosen, its figure area saying which conditions have one,
-drawing theirs faint, and still drawing the chosen condition's limit wherever
-its dropped figure's shared place (`dropped_figure_places` / `fg.dp`) matches
-the fallback panel's axis by label, unit and scale (converted where only a
-prefix differs). A figure's caption is its type's sentence; which curves are
-drawn how is a row of swatches under it, and what an operating point is stands
-once, behind "About these values". A family of more than four faint curves is
-drawn in a group whose opacity caps what they add up to where they overlap, each
-curve fainter as they grow many, as the Miller OTA's 44 others at .32 each
-stacked to the ink's full strength. A statistic's histogram stays in the unit of
-the statistic's samples (converting only by a positive linear scale to the
-line's unit, never through a logarithm, which would falsify the mean and make
-sigma infinite), and draws the report's estimate, bound and limit only where the
-line's value maps onto the samples' axis (results.rs, `sample_axis`): of a bare
-`mean(x)` where they are, of `abs(mean(x))` either side of 0, of `sigma(x)` and
-`k * sigma(x)` (resolving spec formulas in and around the statistic, including
-literal, value and keyed formulas) either side of the samples' mean, each limit
-that the line has, lower and upper, converting marks back from a level or
-difference unit where that is exact; of any other form or unconvertible unit,
-the raw distribution and the figures beside it, with a sentence of why no line
-is drawn; and its "how this is read" states the form's mapping. A member's line
-of `each(...)` across a collection samples its own key's element, by the
-runner's crossing of the collection (`member_path`), and a line of `every(...)`
-over a statistic samples at each condition the element that the report judged
-(`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
-shows no samples where the report gives no key. When the report also holds
-`Measurement.every.members`, the Samples tab shows a spread figure above the
-histogram whenever the cell is not merged (even when reading the judged member's
-samples fails, in which case the failure appears where the histogram would be
-while readable members stay inspectable): every finite member's bound and
-estimate as discrete point series (never joined), the line's limit with its
-forbidden side, the judged member marked (ringed when finite, else a vertical
-line), whole-number keys at their numbers spanning every member and named keys
-at equal steps with their names as tick labels (with an empty map key displayed
-as `[]` while keeping `""` for selection). Non-finite members are noted under
-the spread, reflected in the heading count when omitted from plotting, and stay
-selectable on the axis and in the table to inspect their report figures and
-samples. Clicking a member on the spread or choosing one in the
-keyboard-accessible native `<select>` in the figures table's `member` row (with
-the judged member marked `(judged)`) switches the histogram, its marks, its
-sentence and the figures table to that member, marking the chosen member with a
-vertical line (and an accent ring where it has a finite value) distinct from the
-judged mark, with a click on the judged member, choosing it in the select, or a
-reset button returning to it; the chosen member lives in the Alpine component's
-per-line detail state, not in the URL hash, like `tab`, `vec` and `dev`.
-Per-member bounds, estimates and non-judged samples are packed in page JSON as
-little-endian float64 base64 (or constant runs `["c", value, count]`), and the
-judged member's histogram marks use its packed float64 values too (with the
-cell's values as fallback where a report has no members) so every figure and
-histogram mark matches the report without losing digits on small spreads over a
-DC offset; plain `every(...)` lines omit them because their Curve tab already
-shows their spread; non-judged member samples share `curves::BUDGET` (2 MB a
-check), keeping the judged member's samples at every condition and all members'
-on each line's favoured conditions past the budget, with the tab saying so where
-a member's samples were dropped. Report marks are never removed from the
-histogram; one centered bar at the mean is drawn only when all samples are equal
-(noted as equal) or cannot be binned visibly on the axis that the marks and
-limit give (noted as all samples lying within their span of the mean). Where a
-cell merges several runner conditions that the report records alike
-(`Condition.indices` holds more than one), the Samples tab shows only a plain
-sentence of why; where the view cannot evaluate a member's samples expression,
-it shows no histogram or sample statistics (keeping the spread and report
-figures where `every.members` is present), never another condition's samples or
-a runner error that reads as a fault of the spec. A limit is converted against
-the axis of each panel and side that its own call's figure places its field on,
-and drawn in each; another call's figure is overlaid only where it has the same
-panels with the same axes in the same roles, each axis by its label, unit and
-scale, converted where only a prefix differs, the rest left out, which the
-figure says; both domains take everything drawn: the chosen curve, the faint
-ones, the other stage's dashed, the overlaid, and every finite limit, reference
-line and marker. A figure's continuous curve is thinned to at most 120 points
-(`figures.rs`): any value that its axis cannot draw (non-finite, or non-positive
-on a logarithmic x or y axis) is a gap for thinning, the stride test, pins, and
-encoding. An evenly spaced sweep with no gaps on the panel's scales keeps its
-shared stride across conditions whenever every dropped point stands within 1 %
-of the curve's drawable y span of the straight line between its two kept
-neighbours (measured on the panel's drawn scales: in log x on a logarithmic x
-axis and log y on a logarithmic y axis), and carries the curve's marker-pinned
-samples (`marker_pins`) — including any that the stride kept — as extra
+`Curve.collection` (and optional `Curve.more_collections`) and `Curve.key`
+matching the open line's collection and member, drawing that member's curve as
+chosen with hover readout priority, other curves on that panel in the quiet
+plain role, and other conditions' and the other stage's curves filtered to that
+member, or leaving all quiet with no readout and a note when the judged member's
+curve is missing), and "Saved vectors" what its calls' simulations saved (the
+view's `curves`, of each pool's last plan and results, which the view's actions
+alone take): each analysis that swept something, its plot's vectors, those that
+the measurement's roles name first, which know nothing of the type, so draw no
+limit and no reading. A check's saved curves and its types' figures keep every
+condition's within a budget of 2 MB a check (`curves::BUDGET`), as a page of 1
+or 2 MB travels over no network: the Miller OTA's 45 conditions keep all theirs,
+about 1.8 MB a check, its page 1.75 MB. Past it, as of the StrongARM's long
+transients, they keep only some of each line's conditions: its worst before and
+after layout, the nominal one, and of every value of every axis its worst by the
+report's order, so that each corner, temperature and supply is seen at its
+worst; a condition without them is still chosen, its figure area saying which
+conditions have one, drawing theirs faint, and still drawing the chosen
+condition's limit wherever its dropped figure's shared place
+(`dropped_figure_places` / `fg.dp`) matches the fallback panel's axis by label,
+unit and scale (converted where only a prefix differs). A figure's caption is
+its type's sentence; which curves are drawn how is a row of swatches under it,
+and what an operating point is stands once, behind "About these values". A
+family of more than four faint curves is drawn in a group whose opacity caps
+what they add up to where they overlap, each curve fainter as they grow many, as
+the Miller OTA's 44 others at .32 each stacked to the ink's full strength. A
+statistic's histogram stays in the unit of the statistic's samples (converting
+only by a positive linear scale to the line's unit, never through a logarithm,
+which would falsify the mean and make sigma infinite), and draws the report's
+estimate, bound and limit only where the line's value maps onto the samples'
+axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are, of
+`abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` (resolving
+spec formulas in and around the statistic, including literal, value and keyed
+formulas) either side of the samples' mean, each limit that the line has, lower
+and upper, converting marks back from a level or difference unit where that is
+exact; of any other form or unconvertible unit, the raw distribution and the
+figures beside it, with a sentence of why no line is drawn; and its "how this is
+read" states the form's mapping. A member's line of `each(...)` across a
+collection samples its own key's element, by the runner's crossing of the
+collection (`member_path`), and a line of `every(...)` over a statistic samples
+at each condition the element that the report judged (`Measurement.every.key`,
+`key_path`), naming that member on the Samples tab, or shows no samples where
+the report gives no key. When the report also holds `Measurement.every.members`,
+the Samples tab shows a spread figure above the histogram whenever the cell is
+not merged (even when reading the judged member's samples fails, in which case
+the failure appears where the histogram would be while readable members stay
+inspectable): every finite member's bound and estimate as discrete point series
+(never joined), the line's limit with its forbidden side, the judged member
+marked (ringed when finite, else a vertical line), whole-number keys at their
+numbers spanning every member and named keys at equal steps with their names as
+tick labels (with an empty map key displayed as `[]` while keeping `""` for
+selection). Non-finite members are noted under the spread, reflected in the
+heading count when omitted from plotting, and stay selectable on the axis and in
+the table to inspect their report figures and samples. Clicking a member on the
+spread or choosing one in the keyboard-accessible native `<select>` in the
+figures table's `member` row (with the judged member marked `(judged)`) switches
+the histogram, its marks, its sentence and the figures table to that member,
+marking the chosen member with a vertical line (and an accent ring where it has
+a finite value) distinct from the judged mark, with a click on the judged
+member, choosing it in the select, or a reset button returning to it; the chosen
+member lives in the Alpine component's per-line detail state, not in the URL
+hash, like `tab`, `vec` and `dev`. Per-member bounds, estimates and non-judged
+samples are packed in page JSON as little-endian float64 base64 (or constant
+runs `["c", value, count]`), and the judged member's histogram marks use its
+packed float64 values too (with the cell's values as fallback where a report has
+no members) so every figure and histogram mark matches the report without losing
+digits on small spreads over a DC offset; plain `every(...)` lines omit them
+because their Curve tab already shows their spread; non-judged member samples
+share `curves::BUDGET` (2 MB a check), keeping the judged member's samples at
+every condition and all members' on each line's favoured conditions past the
+budget, with the tab saying so where a member's samples were dropped. Report
+marks are never removed from the histogram; one centered bar at the mean is
+drawn only when all samples are equal (noted as equal) or cannot be binned
+visibly on the axis that the marks and limit give (noted as all samples lying
+within their span of the mean). Where a cell merges several runner conditions
+that the report records alike (`Condition.indices` holds more than one), the
+Samples tab shows only a plain sentence of why; where the view cannot evaluate a
+member's samples expression, it shows no histogram or sample statistics (keeping
+the spread and report figures where `every.members` is present), never another
+condition's samples or a runner error that reads as a fault of the spec. A limit
+is converted against the axis of each panel and side that its own call's figure
+places its field on, and drawn in each; another call's figure is overlaid only
+where it has the same panels with the same axes in the same roles, each axis by
+its label, unit and scale, converted where only a prefix differs, the rest left
+out, which the figure says; both domains take everything drawn: the chosen
+curve, the faint ones, the other stage's dashed, the overlaid, and every finite
+limit, reference line and marker. A figure's continuous curve is thinned to at
+most 120 points (`figures.rs`); when its panel states an opening range (`open_x`
+and/or `open_y`) narrower than the curve on the panel's drawn scales, a second
+pass of the same refinement (`refine_along`) adds up to 120 points, largest
+errors first, comparing the kept line with the real curve in both directions
+over the opening window (the real curve's visible parts against the shortcut,
+and the shortcut's visible parts against the real curve), scaled to the opening
+window's own spans (refining down to 0.2 % when only `open_y` narrows, keeping
+an already-qualifying shared stride untouched, and adding arc-length detail when
+`open_x` narrows) while whole-range, gap, and marker-pin precision stay intact.
+Inside an opening range the drawn curve is within 1 % of the opening's span of
+the real one, or within the encoding's step (one part in 65534 of the curve's
+whole range in y, float32 in x) where that is larger, and only while the
+120-point refinement allowance lasts; at the 1024-times opening zoom limit the
+float32 step stays a small part of any opened panel in x, and on an opening of
+1/50 of the y swing the uint16 step is about 0.08 % of the opening's span. Any
+value that its axis cannot draw (non-finite, or non-positive on a logarithmic x
+or y axis) is a gap for thinning, the stride test, pins, and encoding. An evenly
+spaced sweep with no gaps on the panel's scales keeps its shared stride across
+conditions whenever every dropped point stands within 1 % of the curve's
+drawable y span of the straight line between its two kept neighbours (measured
+on the panel's drawn scales: in log x on a logarithmic x axis and log y on a
+logarithmic y axis), and carries the curve's marker-pinned samples
+(`marker_pins`) — including any that the stride kept — as extra
 `(uint16 slot, float64 x, float64 y)` records beside the curve (18 bytes each,
 packed base64 in a trailing single-element array), where even `slot = 2 * k`
 replaces grid point `k` and odd `slot = 2 * k + 1` inserts between grid points
@@ -4367,11 +4407,28 @@ drawings it had, never of a drawing that its own handling caused, and only while
 the pointer is over the figure, which is in the document and shown, so that a
 handler that draws the figure again can't loop. Panels on a shared x axis zoom
 and pan across together, each its own up. The zoom is a window of fractions of
-each axis's domain, so a log axis and one turned round zoom alike; it stops at
-64 times (the 16 bits of a quantized curve still give steps under a pixel
-there), never so narrow that an axis with given ticks shows fewer than two of
-them wherever its window stands, zoomed or panned, and is kept through an update
-of the same axes (another condition), cut to the new domains and their limits. A
+each axis's domain, so a log axis and one turned round zoom alike; the reader's
+own zoom stops at 64 times (the 16 bits of a quantized curve still give steps
+under a pixel there), and an opening range stops at 1024 times (safely inside
+browser scroll-surface limits even at 4000 px width, widening any narrower
+opening to the narrowest range the mechanism holds, centred on it), both never
+so narrow that an axis with given ticks shows fewer than two of them wherever
+its window stands, zoomed or panned. Opening ranges and reader zoom share this
+mechanism: whenever a panel is narrower than its whole range (opened there or
+zoomed by hand), its title row carries a focusable toggle chip ("Zoomed in ·
+show all", offering "Whole range · zoom to reading" on the whole range where an
+opening range exists) and every frame edge that drawn data or the line's own
+limit continues past (by one data-unit predicate, with no pixel threshold) is
+drawn torn in the accent colour with an edge note placed by `labels.mjs` (on a
+shared x axis, left and right tears on every panel and the note once on the
+last; a note that does not fit inside the frame without covering an earlier
+label drops the limit's name and then drops the note while the tear stays and
+the chip's accessible name and `title` always carry the full notes); a panel
+with no opening range at its whole domain shows neither chip nor tears. An
+update of the same axes (another condition) keeps each axis's intent: following
+the new condition's opening range while still opened, staying on the whole range
+after "show all", or keeping a manual zoom cut to the new domains and their
+limits (and a `redraw` at the current range preserves each axis's intent). A
 touch zooms nothing: it does on a figure what it does anywhere on the page,
 scrolling it or pinching it, as the spec view's own rule is, since a figure that
 took two fingers swallowed a two-finger scroll of the page. _Rejected:_ a

@@ -7,7 +7,7 @@
 
 import { el } from "../../js/dom.mjs";
 import { eng, num } from "../../js/format.mjs";
-import { candidates, placed, textBox } from "./labels.mjs";
+import { candidates, placed, placedFitting, textBox } from "./labels.mjs";
 
 // Default panel width in SVG user units (CSS pixels when unscaled), used
 // when no laid-out container width is available.
@@ -312,10 +312,45 @@ const readouts = new WeakMap();
 const frames = new WeakMap();
 export const frameOf = (svg) => frames.get(svg) || null;
 
+// A zigzag path along one frame edge, oscillating ±2.5 px perpendicular to it.
+function tearPath(x1, y1, x2, y2) {
+  const horizontal = y1 === y2;
+  const len = horizontal ? x2 - x1 : y2 - y1;
+  const n = Math.max(4, Math.round(len / 7.5));
+  const step = len / n;
+  const amp = 2.5;
+  let d = "M" + x1.toFixed(1) + " " + y1.toFixed(1);
+  for (let i = 1; i <= n; i++) {
+    const end = step * i;
+    const mid = end - step / 2;
+    const off = i % 2 ? amp : -amp;
+    d += horizontal
+      ? " L" +
+        (x1 + mid).toFixed(1) +
+        " " +
+        (y1 + off).toFixed(1) +
+        " L" +
+        (x1 + end).toFixed(1) +
+        " " +
+        y1.toFixed(1)
+      : " L" +
+        (x1 + off).toFixed(1) +
+        " " +
+        (y1 + mid).toFixed(1) +
+        " L" +
+        x1.toFixed(1) +
+        " " +
+        (y1 + end).toFixed(1);
+  }
+  return d;
+}
+
 // One panel: `panel`, its description (figure.mjs), drawn over the
 // domains `x` and `y`, each `{dom, ticks, title, hide, log, unit}`, its
-// layout `{width, height, left}` (`width` defaults to `WIDTH`).
-export function panelSvg(panel, x, y, layout) {
+// layout `{width, height, left}` (`width` defaults to `WIDTH`), and
+// optional `tear` (`{left, right, top, bottom}`, each `{torn, note}` for
+// edges data continues past).
+export function panelSvg(panel, x, y, layout, tear = null) {
   const W = panelWidth(layout.width);
   const H = layout.height;
   // Of a y axis with a title, room above the plot for it (`TITLE_ROOM`).
@@ -359,36 +394,45 @@ export function panelSvg(panel, x, y, layout) {
   if (W > WIDTH) attrs.height = H;
   const svg = el("svg:svg", attrs);
   const add = (node) => svg.appendChild(node);
+  const tornTop = !!(tear && tear.top && tear.top.torn);
+  const tornBottom = !!(tear && tear.bottom && tear.bottom.torn);
+  const tornLeft = !!(tear && tear.left && tear.left.torn);
+  const tornRight = !!(tear && tear.right && tear.right.torn);
   for (const [v, label] of y.ticks) {
+    const py = Y(v);
+    if (
+      !(tornTop && Math.abs(py - m.t) <= 1.5) &&
+      !(tornBottom && Math.abs(py - (m.t + ph)) <= 1.5)
+    )
+      add(
+        el("svg:line", {
+          class: "gridl",
+          x1: m.l,
+          x2: W - m.r,
+          y1: py,
+          y2: py,
+        }),
+      );
     add(
-      el("svg:line", {
-        class: "gridl",
-        x1: m.l,
-        x2: W - m.r,
-        y1: Y(v),
-        y2: Y(v),
-      }),
-    );
-    add(
-      el(
-        "svg:text",
-        { x: m.l - 6, y: Y(v) + 3.5, "text-anchor": "end" },
-        label,
-      ),
+      el("svg:text", { x: m.l - 6, y: py + 3.5, "text-anchor": "end" }, label),
     );
   }
   const placedX = [];
   for (const [v, label] of x.ticks) {
     const px = X(v);
-    add(
-      el("svg:line", {
-        class: "gridl",
-        x1: px,
-        x2: px,
-        y1: m.t,
-        y2: m.t + ph,
-      }),
-    );
+    if (
+      !(tornLeft && Math.abs(px - m.l) <= 1.5) &&
+      !(tornRight && Math.abs(px - (m.l + pw)) <= 1.5)
+    )
+      add(
+        el("svg:line", {
+          class: "gridl",
+          x1: px,
+          x2: px,
+          y1: m.t,
+          y2: m.t + ph,
+        }),
+      );
     // A label at the frame's right end ends there. When the axis opts in
     // (`thinTicks`), colliding x labels are skipped and reappear when zoomed in.
     if (label && !x.hide) {
@@ -854,38 +898,77 @@ export function panelSvg(panel, x, y, layout) {
     for (const dot of dots) area.appendChild(dot);
     add(area);
   } else dots.forEach(add);
+  // Torn frame edges where data or the line's own limit continues off-panel,
+  // drawn over the curves and before labels so halos stay crisp.
+  if (tear) {
+    for (const [edge, coords] of [
+      ["bottom", [m.l, m.t + ph, m.l + pw, m.t + ph]],
+      ["top", [m.l, m.t, m.l + pw, m.t]],
+      ["right", [m.l + pw, m.t, m.l + pw, m.t + ph]],
+      ["left", [m.l, m.t, m.l, m.t + ph]],
+    ]) {
+      const side = tear[edge];
+      if (!side || !side.torn) continue;
+      add(
+        el("svg:path", {
+          class: "torn torn-" + edge,
+          "data-edge": edge,
+          d: tearPath(coords[0], coords[1], coords[2], coords[3]),
+        }),
+      );
+      if (side.note)
+        labels.push({
+          kind: "e",
+          edge,
+          text: side.note,
+          shortText: side.shortNote || "",
+          cls: "torn-note",
+          prefer: {},
+        });
+    }
+  }
   // The labels last, over every curve, each where it collides least: a
-  // line's own limit first, then the markers and the bounds, the
-  // references, and a sibling's limit.
+  // line's own limit first, then the markers and the bounds, the torn-edge
+  // notes, the references, and a sibling's limit.
   const rank = (l) =>
     /\blim\b/.test(l.cls) && !/\bsib\b/.test(l.cls)
       ? 0
       : l.kind === "m" || /\brefh\b/.test(l.cls)
         ? 1
-        : /\bsib\b/.test(l.cls)
-          ? 3
-          : 2;
+        : l.kind === "e"
+          ? 2
+          : /\bsib\b/.test(l.cls)
+            ? 4
+            : 3;
   for (const l of labels.slice().sort((a, b) => rank(a) - rank(b))) {
-    const [lx, ly, anchor] = placed(
-      candidates(l, frame),
-      l.text,
-      frame,
-      highlighted,
-      taken,
-    );
-    taken.push(textBox(l.text, lx, ly, anchor));
-    add(
-      el(
-        "svg:text",
-        {
-          class: (/\blim\b/.test(l.cls) ? "badt" : "lab") + " halo",
-          x: lx,
-          y: ly,
-          "text-anchor": anchor,
-        },
-        l.text,
-      ),
-    );
+    const opts = candidates(l, frame);
+    let text = l.text;
+    let pos;
+    if (l.kind === "e") {
+      pos = placedFitting(opts, l.text, frame, highlighted, taken);
+      if (!pos && l.shortText) {
+        text = l.shortText;
+        pos = placedFitting(opts, text, frame, highlighted, taken);
+      }
+      if (!pos) continue;
+    } else {
+      pos = placed(opts, l.text, frame, highlighted, taken);
+    }
+    const [lx, ly, anchor] = pos;
+    taken.push(textBox(text, lx, ly, anchor));
+    const attrs = {
+      class:
+        (l.kind === "e"
+          ? "torn-note"
+          : /\blim\b/.test(l.cls)
+            ? "badt"
+            : "lab") + " halo",
+      x: lx,
+      y: ly,
+      "text-anchor": anchor,
+    };
+    if (l.kind === "e") attrs["data-edge"] = l.edge;
+    add(el("svg:text", attrs, text));
   }
   const readable = series.filter(
     (s) => (s.kind === "curve" || isDiscrete(s)) && s.readout,

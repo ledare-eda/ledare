@@ -2563,3 +2563,125 @@ test("colliding collapsed sibling labels for different fields on one panel disam
   // Panel 1: single collapsed sibling with no collision on its panel stays plain.
   assert.deepEqual(texts(p1, "text.badt"), ["gain ≤ 1 V"]);
 });
+
+test("Rust-encoded opening ranges, off-panel own limits, condition changes, and multi-collection curves work end to end", async () => {
+  const data = rustFixtureData("tab_curve_open_range.html");
+
+  // 1. Open `range/output@0`: opens on shared open_x [0, 5] and panel 0 open_y
+  // [-20 mV, 30 mV]; own limit >= 5 mV is visible on panel 0; bottom edge of
+  // panel 0 is torn; right edge is torn on both panels with x note once on panel 1.
+  const dom = await load(specView("a", "range/output@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const host = tab.querySelector(".lv-figure");
+  const [p0, p1] = tab.querySelectorAll("svg.plot");
+  const chip = host.querySelector("button.zchip");
+  assert.ok(chip);
+  assert.equal(chip.textContent, "Zoomed in · show all");
+  assert.ok(texts(p0, "text.badt").includes("limit ≥ 5 mV"));
+  assert.deepEqual(
+    [...p0.querySelectorAll("path.torn")]
+      .map((p) => p.getAttribute("data-edge"))
+      .sort(),
+    ["bottom", "right"],
+  );
+  assert.deepEqual(
+    [...p1.querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["right"],
+  );
+  assert.deepEqual(
+    [...p0.querySelectorAll("text.torn-note")].map((t) => t.textContent),
+    ["↓ continues to −930 mV"],
+  );
+  assert.deepEqual(
+    [...p1.querySelectorAll("text.torn-note")].map((t) => t.textContent),
+    ["continues to 600 ns →"],
+  );
+
+  // Condition change while opened follows cond 1's wider opening ranges.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="1"]'));
+  assert.deepEqual(Array.from(host.ledareFigure.range.x), [0, 8]);
+  const [y0, y1] = Array.from(host.ledareFigure.range.panels[0].y);
+  assert.ok(Math.abs(y0 - -0.025) < 1e-9 && Math.abs(y1 - 0.04) < 1e-9);
+
+  // Click show all: whole range, zero tears; switching condition stays whole.
+  await click(dom, host.querySelector("button.zchip"));
+  assert.equal(Object.keys(host.ledareFigure.range).length, 0);
+  assert.equal(
+    host.querySelector("button.zchip").textContent,
+    "Whole range · zoom to reading",
+  );
+  assert.equal(tab.querySelectorAll("path.torn").length, 0);
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="0"]'));
+  assert.equal(Object.keys(host.ledareFigure.range).length, 0);
+  assert.equal(
+    host.querySelector("button.zchip").textContent,
+    "Whole range · zoom to reading",
+  );
+
+  // 2. Open `range/settle_outa@0`: own limit <= 500 ns lies beyond open_x [0, 5],
+  // so the shared-x right edge note on panel 1 names it.
+  await click(dom, cells(row(root, "range/settle_outa"))[0]);
+  const [, sp1] = figureTab(root).querySelectorAll("svg.plot");
+  assert.deepEqual(
+    [...sp1.querySelectorAll("text.torn-note")].map((t) => t.textContent),
+    ["continues to 600 ns, limit ≤ 500 ns →"],
+  );
+
+  // 3. Multi-collection curves on panel 1: one curve per node serves both
+  // `outputs` (`out_low_outa`) and `alt_outputs` (`alt_high_outa`), highlighting
+  // outa (.main) and keeping outb quiet (.cor) in both lines.
+  await click(dom, cells(row(root, "range/out_low_outa"))[0]);
+  const [, lowP1] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(lowP1.querySelectorAll("polyline.main").length, 1);
+  assert.equal(lowP1.querySelectorAll("polyline.cor").length, 1);
+
+  await click(dom, cells(row(root, "range/alt_high_outa"))[0]);
+  const [, altP1] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(altP1.querySelectorAll("polyline.main").length, 1);
+  assert.equal(altP1.querySelectorAll("polyline.cor").length, 1);
+});
+
+test("fallback figure for a budget-dropped condition opens on whole range with no chip or tears", async () => {
+  const data = JSON.parse(
+    JSON.stringify(rustFixtureData("tab_curve_open_range.html")),
+  );
+  // Drop cond 1's figure from the page while keeping cond 0's (which has ox/oy).
+  delete data.results.s.fg.calls["range/1/gain"];
+  if (data.results.x) delete data.results.x.fg.calls["range/1/gain"];
+  // Opening directly on dropped cond 1 shows whole range, no chip, no tears.
+  const dom = await load(specView("a", "range/output@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const host = tab.querySelector(".lv-figure");
+  assert.equal(Object.keys(host.ledareFigure.range).length, 0);
+  assert.equal(host.querySelector("button.zchip"), null);
+  assert.equal(tab.querySelectorAll("path.torn").length, 0);
+
+  // Switching to kept cond 0 opens zoomed with chip, and switching back to
+  // dropped cond 1 returns to whole range with no chip or tears.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="0"]'));
+  assert.ok(host.querySelector("button.zchip"));
+  assert.ok(tab.querySelectorAll("path.torn").length > 0);
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="1"]'));
+  assert.equal(Object.keys(host.ledareFigure.range).length, 0);
+  assert.equal(host.querySelector("button.zchip"), null);
+  assert.equal(tab.querySelectorAll("path.torn").length, 0);
+});
+
+test("shared_x open_x ignores mismatched x units across panels without converting", async () => {
+  const data = JSON.parse(
+    JSON.stringify(rustFixtureData("tab_curve_open_range.html")),
+  );
+  // Change panel 1's x unit from ns to us (prefix-convertible but different unit)
+  // and drop panel 0's open_y so only shared open_x could zoom.
+  data.results.s.fg.h[0].a[1][0] = ["time", "us", 0];
+  delete data.results.s.fg.calls["range/0/gain"].p[0].oy;
+  const dom = await load(specView("a", "range/output@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const host = figureTab(root).querySelector(".lv-figure");
+  assert.equal(Object.keys(host.ledareFigure.range).length, 0);
+  assert.equal(host.querySelector("button.zchip"), null);
+});

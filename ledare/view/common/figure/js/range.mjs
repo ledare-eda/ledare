@@ -12,6 +12,11 @@ import { isValue } from "./plot.mjs";
 // 65534 steps leave a thousand across the visible span, a step well under a
 // pixel, and the scroller's surface stays under 30000 px.
 export const MAX_ZOOM = 64;
+// How far a declared opening range may narrow an axis, in times its domain.
+// At 4000 px container width, 4000 * 1024 = 4,096,000 px, safely inside
+// browser scroll-surface limits (33,554,432 px in Chrome, ~17.89M px in
+// Firefox) so scroll positions are never clamped into spurious pans.
+export const MAX_OPEN_ZOOM = 1024;
 // How far a mouse moves before its press is a drag, not a click, as the
 // schematic view's.
 export const DRAG_SLOP = 3;
@@ -69,14 +74,14 @@ export function rangeOfWindow(axis, window) {
   return [valueAt(axis, window[0]), valueAt(axis, window[1])];
 }
 
-// The narrowest window of `axis`, as a fraction of its domain: of its
-// `MAX_ZOOM`; of one whose ticks are given (`ticks`, `[[value, label]]`, as
-// a list's corners or temperatures), never so narrow that, wherever it
-// stands in the domain, zoomed or panned, it shows fewer than two of them:
-// from the domain's start to its second tick, from its last but one to its
-// end, and from each tick to the next but one.
-export function leastWidth(axis, ticks) {
-  let least = 1 / MAX_ZOOM;
+// The narrowest window of `axis`, as a fraction of its domain: of `maxZoom`
+// (default `MAX_ZOOM`); of one whose ticks are given (`ticks`, `[[value,
+// label]]`, as a list's corners or temperatures), never so narrow that,
+// wherever it stands in the domain, zoomed or panned, it shows fewer than
+// two of them: from the domain's start to its second tick, from its last
+// but one to its end, and from each tick to the next but one.
+export function leastWidth(axis, ticks, maxZoom = MAX_ZOOM) {
+  let least = 1 / maxZoom;
   if (Array.isArray(ticks)) {
     const at = ticks
       .map(([v]) => fractionOf(axis, v))
@@ -99,12 +104,14 @@ function placed(start, width) {
 
 // `window` zoomed by `factor` (more than 1 in, less out) about the point
 // at the fraction `from` of its own width, which then stands at `to`, as
-// a pinch's fingers move; within the domain and no narrower than `least`.
+// a pinch's fingers move; within the domain and no narrower than `least`
+// (never jumping outward when `window` is already narrower from an opening).
 export function zoomed(window, factor, from, to = from, least = 1 / MAX_ZOOM) {
   if (!(factor > 0) || !isValue(factor)) return window;
   const width = window[1] - window[0];
   const at = window[0] + from * width;
-  const next = clamp(width / factor, Math.min(least, 1), 1);
+  const floor = Math.min(width, least, 1);
+  const next = clamp(width / factor, floor, 1);
   if (next >= 1) return WHOLE;
   return placed(at - to * next, next);
 }

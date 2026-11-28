@@ -319,7 +319,10 @@ function figureOf(row, measure, pick) {
       ? openLine.mc
       : null;
   const belongsToOpenCol = (c) =>
-    openCollection !== null && c.collection === openCollection;
+    openCollection !== null &&
+    (Array.isArray(c.collections)
+      ? c.collections.includes(openCollection)
+      : c.collection === openCollection);
   const isJudgedMember = (c) =>
     belongsToOpenCol(c) && openKey !== null && c.key === openKey;
   const shownMarker = (mk) =>
@@ -472,6 +475,7 @@ function figureOf(row, measure, pick) {
         log: !!panel.x[2],
         title: panel.x[0],
         ...(padX ? { pad: padX } : {}),
+        ...(own && panel.ox ? { open: panel.ox } : {}),
         ticks: { count: 5 },
       },
       y: {
@@ -482,6 +486,7 @@ function figureOf(row, measure, pick) {
         // markers of a figure whose condition keeps no curve, which aren't
         // drawn, spanned all the same, as the kept figure's are.
         headroom: 0.08,
+        ...(own && panel.oy ? { open: panel.oy } : {}),
         include: own ? [] : panel.m.filter(shownMarker).map((mk) => mk[1]),
         ticks: { count: 4 },
       },
@@ -534,9 +539,20 @@ function figureOf(row, measure, pick) {
     ? chosen.p.map((panel) => axisScale(panel.x, chosen.p[0].x))
     : null;
   const shared = across && across.every((scale) => scale !== null);
+  const sameSharedX =
+    shared &&
+    chosen.p.every(
+      (panel) =>
+        panel.x[1] === chosen.p[0].x[1] && !!panel.x[2] === !!chosen.p[0].x[2],
+    );
+  const sharedAxis = shared
+    ? own && chosen.ox && sameSharedX
+      ? { ...panels[0].x, open: chosen.ox }
+      : panels[0].x
+    : undefined;
   box.push(
     figure({
-      x: shared ? panels[0].x : undefined,
+      x: sharedAxis,
       left: 76,
       panels: shared
         ? panels.map((panel, k) =>

@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
   LEAST_SCROLL,
+  MAX_OPEN_ZOOM,
   MAX_ZOOM,
   WHOLE,
   enclosed,
@@ -201,4 +202,27 @@ test("a window of an axis's least width shows two of its given ticks wherever it
       assert.ok(shown.length >= 2, JSON.stringify([axis.dom, p, w]));
     }
   }
+});
+
+test("opening ranges cap at MAX_OPEN_ZOOM while reader zoom stays capped at MAX_ZOOM", () => {
+  assert.equal(MAX_OPEN_ZOOM, 1024);
+  near(leastWidth(LINEAR, null, MAX_OPEN_ZOOM), 1 / MAX_OPEN_ZOOM);
+  // Given ticks still win over MAX_OPEN_ZOOM.
+  near(
+    leastWidth(
+      LINEAR,
+      [
+        [0, "0"],
+        [5, "5"],
+        [10, "10"],
+      ],
+      MAX_OPEN_ZOOM,
+    ),
+    1,
+  );
+  // Zooming in from an already-opened window narrower than 1 / MAX_ZOOM stays
+  // put rather than jumping outward; zooming out widens smoothly.
+  const narrow = [0.495, 0.505];
+  nearAll(zoomed(narrow, 2, 0.5, 0.5, 1 / MAX_ZOOM), narrow);
+  nearAll(zoomed(narrow, 0.5, 0.5, 0.5, 1 / MAX_ZOOM), [0.49, 0.51]);
 });

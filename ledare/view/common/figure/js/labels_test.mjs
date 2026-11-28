@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { candidates, placed, textBox } from "./labels.mjs";
+import { candidates, placed, placedFitting, textBox } from "./labels.mjs";
 
 // The pass's own parts, on numbers: a label's box, where it may stand, and
 // which of those it takes.
@@ -116,4 +116,45 @@ test("the first place that crosses nothing is taken; else the least crossed, a f
   );
   // No place at all: the frame's corner.
   assert.deepEqual(placed([], "label", FRAME, [], []), [5, 11, "start"]);
+});
+
+test("torn-edge notes prefer their own edge inside the frame and dodge taken boxes", () => {
+  const bottom = candidates({ kind: "e", edge: "bottom", text: "note" }, FRAME);
+  assert.deepEqual(bottom.slice(0, 3), [
+    [7, 193, "start"],
+    [393, 193, "end"],
+    [200, 193, "middle"],
+  ]);
+  const top = candidates({ kind: "e", edge: "top", text: "note" }, FRAME);
+  assert.deepEqual(top.slice(0, 3), [
+    [7, 14, "start"],
+    [393, 14, "end"],
+    [200, 14, "middle"],
+  ]);
+  const right = candidates({ kind: "e", edge: "right", text: "note" }, FRAME);
+  assert.deepEqual(right.slice(0, 2), [
+    [393, 193, "end"],
+    [393, 14, "end"],
+  ]);
+  const left = candidates({ kind: "e", edge: "left", text: "note" }, FRAME);
+  assert.deepEqual(left.slice(0, 2), [
+    [7, 14, "start"],
+    [7, 193, "start"],
+  ]);
+  // A taken label at bottom-left moves the bottom note to bottom-right.
+  const taken = [textBox("limit", 5, 193, "start")];
+  assert.deepEqual(placed(bottom, "↓ continues to −930 mV", FRAME, [], taken), [
+    393,
+    193,
+    "end",
+  ]);
+  // placedFitting rejects placements that overflow the frame or cover a taken box.
+  const tooLong = "continues to 600 ns, " + "x".repeat(80) + " ≤ 500 ns →";
+  assert.equal(placedFitting(right, tooLong, FRAME, [], []), null);
+  const fullCover = [[0, 0, 400, 200]];
+  assert.equal(placedFitting(right, "note", FRAME, [], fullCover), null);
+  assert.deepEqual(
+    placedFitting(bottom, "↓ continues to −930 mV", FRAME, [], taken),
+    [393, 193, "end"],
+  );
 });

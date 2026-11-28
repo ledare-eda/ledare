@@ -18,6 +18,7 @@
   --lv-hue: var(--chart-1, var(--primary, #2563eb));
   --lv-hue-2: var(--chart-2, light-dark(#0f766e, #2dd4bf));
   --lv-hue-3: var(--chart-3, light-dark(#b45309, #fbbf24));
+  --lv-acc: var(--primary, light-dark(#2563eb, #60a5fa));
   --lv-bad: var(--destructive, #d03b3b);
   --lv-solid: var(--background, Canvas);
 }
@@ -39,6 +40,45 @@
   align-items: center;
   gap: 10px;
   white-space: nowrap;
+}
+
+.lv-figure > .ptitle .zchip {
+  margin-left: auto;
+  flex: none;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  border: 1px solid var(--lv-border-subtle);
+  background: transparent;
+  color: var(--lv-ink-2);
+  white-space: nowrap;
+}
+
+.lv-figure > .ptitle .pkeys + .zchip {
+  margin-left: 0;
+}
+
+.lv-figure > .ptitle .zchip.on {
+  border-color: var(--lv-acc);
+  color: var(--lv-fg);
+  background: color-mix(in srgb, var(--lv-acc) 18%, transparent);
+}
+
+.lv-figure > .ptitle .zchip:hover {
+  border-color: var(--lv-acc);
+  color: var(--lv-fg);
+}
+
+.lv-figure > .ptitle .zchip:focus-visible {
+  outline: 2px solid var(--lv-acc);
+  outline-offset: 2px;
+}
+
+.lv-figure > .ptitle .zchip b {
+  font-weight: 600;
 }
 
 .lv-figure > .ptitle .pkeys > span {
@@ -232,6 +272,22 @@
 
 .lv-figure .plot text.badt {
   fill: var(--lv-bad);
+}
+
+.lv-figure .plot .torn {
+  fill: none;
+  stroke: var(--lv-acc);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.lv-figure .plot text.torn-note {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--lv-acc);
+  pointer-events: none;
 }
 
 .lv-figure .plot .gridl {
