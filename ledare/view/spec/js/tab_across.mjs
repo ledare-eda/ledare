@@ -51,7 +51,7 @@ const caption = (text) => ({ text, open: !!quiet().read });
 // row a condition, the tightest first.
 export function across(row, pick) {
   const view = row.c;
-  const grid = gridOf(row.conditions);
+  const grid = gridOf(row.conditions, row.grid);
   const placed = view.cells.filter(measured).map((c) => place(row, c));
   const theirs = row.o
     ? row.o.cells.filter(measured).map((c) => place(row, c))

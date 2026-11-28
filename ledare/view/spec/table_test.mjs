@@ -742,3 +742,35 @@ test("an unsimulated line shows 'unsimulated' with its reason on hover while oth
     "The report holds no measurement of this line after layout.",
   );
 });
+
+test("what the results rest on includes a check's curve-budget note once when shared and per stage when distinct", async () => {
+  const budgetNote =
+    "Some conditions' curves and figures were left out to keep the page small. A check whose data passes 2 MB keeps curves and figures only for each line's worst condition before and after layout, the nominal one, the worst of every grid slice, and the worst at each corner, passive corner, temperature, supply, and swept parameter value.";
+
+  // Both stages hit the budget with the same note: listed once under rnotes.
+  const both = JSON.parse(JSON.stringify(RESULTS));
+  both.results.s.cv = { axes: [], calls: {}, bg: "2 MB", note: budgetNote };
+  both.results.x.cv = { axes: [], calls: {}, bg: "2 MB", note: budgetNote };
+  const domBoth = await load(specView("a", "rest", false, both));
+  const restBoth = pane(viewOf(domBoth.window.document, "a")).querySelector(
+    "details.rnotes",
+  );
+  const itemsBoth = Array.from(
+    restBoth.querySelectorAll(":scope > ul:first-of-type > li"),
+  ).map((li) => li.textContent);
+  assert.equal(itemsBoth.filter((t) => t.includes("2 MB")).length, 1);
+  assert.ok(itemsBoth.includes(budgetNote), String(itemsBoth));
+
+  // Only after-layout hit the budget: prefixed with "After layout: ".
+  const one = JSON.parse(JSON.stringify(RESULTS));
+  one.results.s.cv = { axes: [], calls: {}, note: "" };
+  one.results.x.cv = { axes: [], calls: {}, bg: "2 MB", note: budgetNote };
+  const domOne = await load(specView("b", "rest", false, one));
+  const restOne = pane(viewOf(domOne.window.document, "b")).querySelector(
+    "details.rnotes",
+  );
+  const itemsOne = Array.from(
+    restOne.querySelectorAll(":scope > ul:first-of-type > li"),
+  ).map((li) => li.textContent);
+  assert.ok(itemsOne.includes("After layout: " + budgetNote), String(itemsOne));
+});

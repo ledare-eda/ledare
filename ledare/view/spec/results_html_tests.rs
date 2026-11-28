@@ -1831,4 +1831,61 @@ spec(
             "{page}"
         );
     }
+
+    #[test]
+    fn curves_json_emits_budget_size_only_when_budgeted() {
+        let mut view = crate::testing::made_with(
+            Some(crate::testing::check(
+                crate::testing::Netlist::SCHEMATIC,
+                "amp_0",
+                [34.0, 31.0, 33.0],
+            )),
+            None,
+        );
+        let unbudgeted =
+            crate::html::render(&view, &crate::html::Options::default(), true, "results");
+        assert!(!unbudgeted.contains("\"bg\":\""), "{unbudgeted}");
+        assert!(!unbudgeted.contains("\"dr\":"), "{unbudgeted}");
+
+        let results = view.schematic.as_option_mut().expect("schematic");
+        results.curves = buffa::MessageField::some(crate::proto::Curves {
+            budgeted: true,
+            note: crate::curves::budget_note(),
+            dropped: vec![
+                crate::proto::DroppedCall {
+                    test: "response".into(),
+                    condition: 3,
+                    measure: "gain".into(),
+                    ..Default::default()
+                },
+                crate::proto::DroppedCall {
+                    test: "response".into(),
+                    condition: 0,
+                    measure: "gain".into(),
+                    ..Default::default()
+                },
+                crate::proto::DroppedCall {
+                    test: "response".into(),
+                    condition: 0,
+                    measure: "gain".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let budgeted =
+            crate::html::render(&view, &crate::html::Options::default(), true, "results");
+        assert!(
+            budgeted.contains(&format!("\"bg\":\"{}\"", crate::curves::budget_text())),
+            "{budgeted}"
+        );
+        assert!(
+            budgeted.contains("\"dr\":{\"response/gain\":[0,3]}"),
+            "{budgeted}"
+        );
+        assert!(
+            budgeted.contains(&crate::curves::budget_note()),
+            "{budgeted}"
+        );
+    }
 }

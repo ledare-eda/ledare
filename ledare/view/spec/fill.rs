@@ -73,6 +73,9 @@ pub struct Inputs<'a> {
     /// What the target's spec checks leave out (`unsimulated` in BUILD.bazel):
     /// `(kind, why)` pairs from `--unsimulated=<kind>|<why>`.
     pub unsimulated: Vec<(String, String)>,
+    /// Keep every condition's curves, figures, operating points and per-member
+    /// samples without applying `curves::BUDGET` (`--all-curves`).
+    pub all_curves: bool,
 }
 
 /// The sentinel cell error meaning the report had no measurement at that
@@ -354,28 +357,40 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
                 },
             };
             let reserved = figures + favoured_ms_bytes;
-            let op_budget = crate::curves::BUDGET.saturating_sub(reserved) / 4;
+            let op_budget = if inputs.all_curves {
+                usize::MAX
+            } else {
+                crate::curves::BUDGET.saturating_sub(reserved) / 4
+            };
             let points = crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of);
             let op_bytes: usize = points.snapshots.iter().map(crate::op::size).sum();
-            let curves = crate::curves::read(
-                pool,
-                &calls,
-                &first,
-                crate::curves::BUDGET.saturating_sub(reserved + op_bytes),
-            );
+            let curves_budget = if inputs.all_curves {
+                usize::MAX
+            } else {
+                crate::curves::BUDGET.saturating_sub(reserved + op_bytes)
+            };
+            let mut curves = crate::curves::read(pool, &calls, &first, curves_budget);
             results.operating_points = MessageField::some(points);
             already_budgeted = curves.budgeted;
-            // Past the budget, keep only the favoured conditions' figures,
-            // retaining each dropped figure's field places and axes so every
-            // condition's limit can still be drawn on a matching fallback axis.
+            // Past the threshold, keep only the favoured conditions' figures
+            // (and any error-only figure entries so type errors stay visible),
+            // recording every trimmed figure call in `curves.dropped` and
+            // retaining its field places and axes so every condition's limit
+            // can still be drawn on a matching fallback axis.
             if curves.budgeted {
                 let mut kept_figures = Vec::new();
+                let mut dropped: BTreeSet<(String, u32, String)> = curves
+                    .dropped
+                    .iter()
+                    .map(|d| (d.test.clone(), d.condition, d.measure.clone()))
+                    .collect();
                 for f in results.figures.drain(..) {
                     if first.iter().any(|c| {
                         (&c.test, c.condition, &c.measure) == (&f.test, f.condition, &f.measure)
                     }) {
                         kept_figures.push(f);
                     } else if let Some(figure) = f.figure.as_option() {
+                        dropped.insert((f.test.clone(), f.condition, f.measure.clone()));
                         let fields: Vec<proto::PlacedField> = figure
                             .fields
                             .iter()
@@ -404,14 +419,25 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
                                 ..Default::default()
                             });
                         }
+                    } else {
+                        kept_figures.push(f);
                     }
                 }
                 results.figures = kept_figures;
+                curves.dropped = dropped
+                    .into_iter()
+                    .map(|(test, condition, measure)| proto::DroppedCall {
+                        test,
+                        condition,
+                        measure,
+                        ..Default::default()
+                    })
+                    .collect();
             }
             other_bytes = figures + op_bytes + crate::curves::bytes(&curves);
             results.curves = MessageField::some(curves);
         }
-        if all_ms_bytes > 0 {
+        if all_ms_bytes > 0 && !inputs.all_curves {
             budget_member_samples(
                 results,
                 &favoured,

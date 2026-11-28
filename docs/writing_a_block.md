@@ -1308,16 +1308,31 @@ bazel run //ledare/view/tabs:tab_view -- \
 ```
 
 Spec view pages (`<block>_<pdk>_prelayout_spec_view`, `<block>_<pdk>_spec_view`)
-omit saved simulator vectors for calls whose type draws a figure by default;
-request them alongside figures with `--output_groups=saved_curves` (writing
-`<name>_saved_curves.html`, or
-`<block>_<pdk>_prelayout_spec_view_saved_curves.html` on a block without a
-layout where `<block>_<pdk>_spec_view` aliases its prelayout view;
-`--saved-curves` on `//ledare/view/spec:bench_view`):
+omit saved simulator vectors for calls whose type draws a figure by default, and
+trim a check's curves, figures, operating points and non-judged per-member
+samples to favoured conditions once the check's data passes 2 MB:
+
+- Request saved simulator vectors alongside figures with
+  `--output_groups=saved_curves` (writing `<name>_saved_curves.html`, or
+  `<block>_<pdk>_prelayout_spec_view_saved_curves.html` on a block without a
+  layout where `<block>_<pdk>_spec_view` aliases its prelayout view;
+  `--saved-curves` on `//ledare/view/spec:bench_view`):
 
 ```sh
 bazel build --output_groups=saved_curves //blocks/miller_ota:miller_ota_sky130A_spec_view
 # writes bazel-bin/blocks/miller_ota/miller_ota_sky130A_spec_view_saved_curves.html
+```
+
+- Lift the 2 MB per-check trimming threshold so every condition keeps its
+  curves, figures, operating points and per-member samples with
+  `--output_groups=all_curves` (writing `<name>_all_curves.html`, or
+  `<block>_<pdk>_prelayout_spec_view_all_curves.html` on a block without a
+  layout; `--all-curves` on `//ledare/view/spec:bench_view`, independent of and
+  combinable with `--saved-curves`):
+
+```sh
+bazel build --output_groups=all_curves //blocks/double_tail:double_tail_gf180mcuD_spec_view
+# writes bazel-bin/blocks/double_tail/double_tail_gf180mcuD_spec_view_all_curves.html
 ```
 
 `//ledare/view/layout:layout_view_png` renders any generated HTML view

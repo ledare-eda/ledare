@@ -3813,23 +3813,28 @@ where its reader asks what was measured).
 `<block>_<pdk>_prelayout_spec_view`, and `<block>_<pdk>_spec_view`) exposes its
 view alone in its `fragment` output group via a separate
 `LedareBenchViewFragment` action, and each spec view target exposes a page with
-saved curves beside figures in its `saved_curves` output group via a separate
-`LedareBenchViewSavedCurves` action (`--saved-curves`).** Keeping each in a
-separate action that runs only when `--output_groups=fragment` or
-`--output_groups=saved_curves` (or a downstream target) asks for it leaves the
+saved curves beside figures in its `saved_curves` output group via
+`LedareBenchViewSavedCurves` (`--saved-curves`) and a page without the per-check
+size budget in its `all_curves` output group via `LedareBenchViewAllCurves`
+(`--all-curves`).** Keeping each in a separate action that runs only when
+`--output_groups=fragment`, `--output_groups=saved_curves`, or
+`--output_groups=all_curves` (or a downstream target) asks for it leaves the
 default `LedareBenchView` page action's inputs, arguments, and outputs
 untouched, while letting hosts such as `//ledare/view/tabs:tab_view` compose any
 block's bench or spec view alongside its schematic and layout fragments and
-letting a reader request `<name>_saved_curves.html` beside the default page; on
-blocks without a layout, the `_spec_view` alias forwards both output groups from
-`_prelayout_spec_view` (writing
-`<block>_<pdk>_prelayout_spec_view_fragment.html` and
-`<block>_<pdk>_prelayout_spec_view_saved_curves.html`). No separate output group
-is offered for a fragment with saved curves because every block view shares the
-single `fragment` output group for multi-tab composition, while `--fragment` and
-`--saved-curves` still combine on the `bench_view` command line. _Rejected:_
-adding the fragment or saved-curves page as extra outputs of `LedareBenchView`
-(would run them even when only the default standalone page is requested).
+letting a reader request `<name>_saved_curves.html` or `<name>_all_curves.html`
+beside the default page; on blocks without a layout, the `_spec_view` alias
+forwards all three output groups from `_prelayout_spec_view` (writing
+`<block>_<pdk>_prelayout_spec_view_fragment.html`,
+`<block>_<pdk>_prelayout_spec_view_saved_curves.html`, and
+`<block>_<pdk>_prelayout_spec_view_all_curves.html`). No separate output group
+is offered for combinations (`fragment` with `saved_curves` or `all_curves`, or
+`all_curves` with `saved_curves` — keeping raw saved vectors for every condition
+of a long-transient block would inflate the page enormously while rarely being
+needed beside type figures), while `--fragment`, `--saved-curves`, and
+`--all-curves` combine freely on the `bench_view` command line. _Rejected:_
+adding extra pages as outputs of `LedareBenchView` (would run them even when
+only the default standalone page is requested).
 
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it
@@ -3867,28 +3872,65 @@ _Rejected:_ a larger size limit (still drops curves silently as the script or a
 block grows); a limit that does not count the script (still a silent cutoff
 between blocks); always carrying both (inflates every default page with raw
 vectors rarely needed beside the type's figure). A check's saved curves and its
-types' figures keep every condition's within a budget of 2 MB a check
-(`curves::BUDGET`), as a page of 1 or 2 MB travels over no network: the Miller
-OTA's 45 conditions keep all theirs, about 1.8 MB a check, its page 1.75 MB.
-Past it, as of the StrongARM's long transients, they keep only some of each
-line's conditions: its worst before and after layout, the nominal one, and of
-every value of every axis its worst by the report's order, so that each corner,
-temperature and supply is seen at its worst; a condition without them is still
-chosen, its figure area saying which conditions have one, drawing theirs faint,
-and still drawing the chosen condition's limit wherever its dropped figure's
-shared place (`dropped_figure_places` / `fg.dp`) matches the fallback panel's
-axis by label, unit and scale (converted where only a prefix differs). A
-figure's caption is its type's sentence; which curves are drawn how is a row of
-swatches under it, and what an operating point is stands once, behind "About
-these values". A family of more than four faint curves is drawn in a group whose
-opacity caps what they add up to where they overlap, each curve fainter as they
-grow many, as the Miller OTA's 44 others at .32 each stacked to the ink's full
-strength. A statistic's histogram stays in the unit of the statistic's samples
-(converting only by a positive linear scale to the line's unit, never through a
-logarithm, which would falsify the mean and make sigma infinite), and draws the
-report's estimate, bound and limit only where the line's value maps onto the
-samples' axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are,
-of `abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` (resolving
+types' figures keep every condition's so long as the check's data (figures,
+favoured per-member samples, operating points, and curves) stays at or below 2
+MB (`curves::BUDGET`), keeping default pages to a few megabytes instead of tens
+or hundreds on long-transient blocks (the Miller OTA's 45 conditions keep all
+theirs, about 1.8 MB a check, its page 1.75 MB); `--all-curves` (and a spec view
+target's `all_curves` output group) lifts that threshold so every condition
+keeps its curves, figures, operating points, and per-member samples when a
+reader asks for them, independently of `--saved-curves`. Once a check's data
+passes 2 MB, as on the double-tail comparator's and current DAC's checks, it
+trims non-favoured conditions and keeps curves and figures only for each line's
+favoured conditions (whatever their combined size — 2 MB is the trimming
+threshold, not a hard cap, so a check's favoured conditions alone can pass 2
+MB): its worst before and after layout, the nominal one, the worst measured cell
+of every grid slice (matching the condition grid's `◂` mark, by the report's
+order), and of every value of every varied axis (corner, passive corner,
+temperature, supply, and swept parameters) its worst by the report's order, so
+that every grid slice's worst and each corner, temperature, supply, and swept
+parameter value is seen at its worst. Rust (`curves::grid_layout`) decides each
+test's grid and switch axes once and embeds `g: [rows, cols]` in the page JSON
+for the condition grid (`js/conditions.mjs`) and the Across tab
+(`js/tab_across.mjs`), so the trimming rule and the view cannot disagree (and
+the reader cannot transpose the grid's axes). Rust also embeds the exact
+per-call list of calls trimmed for size (`Curves.dropped` / `cv.dr`, keyed by
+`"<test>/<measure>": [condition, ...]`, mirroring `cv.om`), excluding failed
+simulations and error-only figure entries; every budget-dropped claim on the
+page (figure notice, saved-vectors notice, switch presence, and cell tooltip in
+grid and list modes) rests solely on `cv.dr` (for a multi-measure line, a
+condition counts as trimmed when at least one of its curve measures is in
+`cv.dr` and none has saved curves or a drawn figure to show there, and when
+another measure failed the notice still shows the failure rather than only "left
+out"), so a failed call shows the cell's own error and a call missing for
+another reason keeps the unbudgeted wording. A condition without curves is still
+chosen, and conditions without curves are dimmed (`.nk`) in both grid cells and
+list rows: above its fallback figure (and in the Saved vectors view), the Curve
+tab states that the condition's curves were left out because the check's data
+passes the threshold (`cv.bg` from `curves::BUDGET`), names which condition's
+figure supplies the fallback axes and reference lines, and places the full
+kept-conditions rule (`cv.note`), a sentence that the page can be built with
+every condition's curves (with no command, flag, or label), and the dimming hint
+("In the grid" or "In the list" to match the condition view) behind a "more"
+disclosure; kept saved-vectors curves do not repeat the budget `cv.note` under
+"how this is read" (keeping only non-budget notes such as a pool decode error);
+the check's "What the results rest on" panel carries the reason and full rule,
+and each dropped condition's cell tooltip states the short threshold reason,
+while the fallback figure draws the kept conditions faint and still draws the
+chosen condition's limit wherever its dropped figure's shared place
+(`dropped_figure_places` / `fg.dp`) matches the fallback panel's axis by label,
+unit and scale (converted where only a prefix differs). A figure's caption is
+its type's sentence; which curves are drawn how is a row of swatches under it,
+and what an operating point is stands once, behind "About these values". A
+family of more than four faint curves is drawn in a group whose opacity caps
+what they add up to where they overlap, each curve fainter as they grow many, as
+the Miller OTA's 44 others at .32 each stacked to the ink's full strength. A
+statistic's histogram stays in the unit of the statistic's samples (converting
+only by a positive linear scale to the line's unit, never through a logarithm,
+which would falsify the mean and make sigma infinite), and draws the report's
+estimate, bound and limit only where the line's value maps onto the samples'
+axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are, of
+`abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` (resolving
 spec formulas in and around the statistic, including literal, value and keyed
 formulas) either side of the samples' mean, each limit that the line has, lower
 and upper, converting marks back from a level or difference unit where that is
@@ -4049,25 +4091,29 @@ the pool's block under test (`RunnerPoolInfo`'s `block_under_test`, which no
 check's action of the view's reads anew); a device of several fingers sums their
 currents and transconductances and takes the voltages of its finger of least
 margin, and a card that no device is found of, a dummy's, is left out and
-counted. Each distinct snapshot of a check is held once, and the snapshots take
-their bytes of the budget before the curves, at most a quarter of it. The
-summary names, at each line's worst condition, the three MOSFETs closest to
-leaving saturation, in words where past it ("M5 15.83 mV past saturation, M2
-+542.4 mV"), or the three largest noise shares. The block's scene view under
-"Schematic" keeps no panel, as its device table is the tab's. Each fixture's
-drawing shows its own measure's call's readings, and where its measurement has
-its own condition says the whole condition that the call ran at, as the call's
-own request of the runner's first round records it (`CallSnapshot.ran`), since a
-measurement that sets its temperature alone runs at its test's corner and
-supply; the Schematic tab and the summary prefer a solved snapshot to a failed
-one, name the condition that its call ran at, and say how many of the line's
-calls ran there where there are several ("of the call of offset, one of 2
-calls"), and where a line's measures kept different operating points the tab
-offers each (tab_schematic.mjs, `opChoice`). A card is named as the netlister
-names it (ledare/sim/spice_writer.py, `spice_name`: `XM1` of SKY130's subcircuit
-MOSFETs, `DD1` of GF180MCU's primitive diodes; fill.rs, `card`), which a test
-holds to the cards that the netlister writes of one device of each kind on each
-PDK (card_names_test.py), and the nets inside the block are its circuit's own by
+counted. Each distinct snapshot of a check is held once; by default the
+snapshots take their bytes of the 2 MB trimming threshold (`curves::BUDGET`)
+before the curves, at most a quarter of what remains after figures and favoured
+per-member samples (past that share, only the favoured conditions' snapshots are
+kept, whatever their size), while `--all-curves` lifts that threshold so every
+condition's operating point is kept. The summary names, at each line's worst
+condition, the three MOSFETs closest to leaving saturation, in words where past
+it ("M5 15.83 mV past saturation, M2 +542.4 mV"), or the three largest noise
+shares. The block's scene view under "Schematic" keeps no panel, as its device
+table is the tab's. Each fixture's drawing shows its own measure's call's
+readings, and where its measurement has its own condition says the whole
+condition that the call ran at, as the call's own request of the runner's first
+round records it (`CallSnapshot.ran`), since a measurement that sets its
+temperature alone runs at its test's corner and supply; the Schematic tab and
+the summary prefer a solved snapshot to a failed one, name the condition that
+its call ran at, and say how many of the line's calls ran there where there are
+several ("of the call of offset, one of 2 calls"), and where a line's measures
+kept different operating points the tab offers each (tab_schematic.mjs,
+`opChoice`). A card is named as the netlister names it
+(ledare/sim/spice_writer.py, `spice_name`: `XM1` of SKY130's subcircuit MOSFETs,
+`DD1` of GF180MCU's primitive diodes; fill.rs, `card`), which a test holds to
+the cards that the netlister writes of one device of each kind on each PDK
+(card_names_test.py), and the nets inside the block are its circuit's own by
 name, dots and all. _Rejected:_ the operating point in the layout of the `Curve`
 tab (it is no curve, and a noise line's share would hide its spectrum); the join
 in Python before the view (a second reader of the capture's outputs); every

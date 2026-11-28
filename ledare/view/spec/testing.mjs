@@ -419,6 +419,7 @@ export const RESULTS = {
   tests: {
     response: {
       c: PVT,
+      g: ["corner", "temperature"],
       nom: -1,
       e: {
         gain: expectation(
@@ -627,6 +628,8 @@ export function curves(k) {
   return {
     axes: [f32(FREQUENCY)],
     calls,
+    dr: { "sweep/gain": [1, 2] },
+    bg: "1 MB",
     note: "Curves are kept for each line's worst and nominal conditions only: all of them would pass the page's budget of 1 MB.",
   };
 }
@@ -847,12 +850,13 @@ export function productOf({
 
 // A spec view of one line, grid/x, at `conditions`, each of `margin`'s
 // margin, its limit 0 V.
-export function gridData(conditions, margin) {
+export function gridData(conditions, margin, g = ["corner", "temperature"]) {
   return {
     ...RESULTS,
     tests: {
       grid: {
         c: conditions,
+        g,
         nom: -1,
         e: { x: expectation([], "at_least", "x at least 0 V") },
         m: {},

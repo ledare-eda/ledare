@@ -332,19 +332,24 @@ follower = fixture(
     alias, built once), so that every block with a spec has both names. Each
     target's `fragment` output group (`--output_groups=fragment`) writes the
     view alone (`*_fragment.html`) for a page that holds several; by default the
-    page omits saved simulator vectors for calls whose type draws a figure, and
-    its `saved_curves` output group (`--output_groups=saved_curves`) writes a
-    page with both (`*_saved_curves.html`; on a block without a layout, both
-    groups write under `<block>_<pdk>_prelayout_spec_view_*`). Each page has a
-    top row of its switches and the block's pill, a failure's notice where any
-    line fails, then a table of the spec's lines, each on its own scale, a dot a
-    condition against the limit's forbidden side, in the spec's order or the
-    tightest first; a click on a line opens its detail in a row under it, one at
-    a time, and none is open at the start, compact: its claim on one line, the
-    rest behind "more": its value and margin at the chosen condition, its
-    conditions as a grid of corners by temperatures or a list, the figure that
-    its type shows of its result with the line's limit on it
-    ([measurement_types.md](measurement_types.md#showing-what-it-judges)), or
+    page omits saved simulator vectors for calls whose type draws a figure and
+    trims each check's curves, figures, operating points and non-judged
+    per-member samples to favoured conditions once the check's data passes 2 MB.
+    Its `saved_curves` output group (`--output_groups=saved_curves`) writes a
+    page with saved vectors beside figures (`*_saved_curves.html`), and its
+    `all_curves` output group (`--output_groups=all_curves`) lifts that 2 MB
+    trimming threshold so every condition keeps its curves, figures, operating
+    points and per-member samples (`*_all_curves.html`; on a block without a
+    layout, these groups write under `<block>_<pdk>_prelayout_spec_view_*`).
+    Each page has a top row of its switches and the block's pill, a failure's
+    notice where any line fails, then a table of the spec's lines, each on its
+    own scale, a dot a condition against the limit's forbidden side, in the
+    spec's order or the tightest first; a click on a line opens its detail in a
+    row under it, one at a time, and none is open at the start, compact: its
+    claim on one line, the rest behind "more": its value and margin at the
+    chosen condition, its conditions as a grid of corners by temperatures or a
+    list, the figure that its type shows of its result with the line's limit on
+    it ([measurement_types.md](measurement_types.md#showing-what-it-judges)), or
     what its simulations saved (an AC analysis's magnitude and phase, a DC
     sweep's or a transient's vectors, a noise density and its sum), the chosen
     condition's highlighted, its values across them, a Monte Carlo line's
@@ -355,13 +360,16 @@ follower = fixture(
     margin, then a table of the lines by conditions. It builds the check's pool
     and reports. The views' program, `//ledare/view/spec:bench_view`, takes
     `--fragment`, `--saved-curves` (keep saved simulator vectors beside a type's
-    figure, which are omitted by default), `--id`, `--height` (a fixed height in
-    pixels, in which the page's panes scroll; else it takes its natural height)
-    and `--focus=<selector>`, as `results`, `frequency_response/dc_gain` (a
-    line, its worst condition chosen), `frequency_response/dc_gain@ss,125` (a
-    line and its condition, by its index, `@3`, by words that it alone has, or
-    `@worst`), `test:noise` (its heading open), `how:frequency_response/dc_gain`
-    (under "How it is measured") or `rest` ("What the results rest on" open);
+    figure, which are omitted by default), `--all-curves` (lift the 2 MB
+    per-check trimming threshold so every condition keeps its curves, figures,
+    operating points and per-member samples; independent of and combinable with
+    `--saved-curves`), `--id`, `--height` (a fixed height in pixels, in which
+    the page's panes scroll; else it takes its natural height) and
+    `--focus=<selector>`, as `results`, `frequency_response/dc_gain` (a line,
+    its worst condition chosen), `frequency_response/dc_gain@ss,125` (a line and
+    its condition, by its index, `@3`, by words that it alone has, or `@worst`),
+    `test:noise` (its heading open), `how:frequency_response/dc_gain` (under
+    "How it is measured") or `rest` ("What the results rest on" open);
     `measurement:loop` and `fixture:follower` open the first line that they
     measure under "How it is measured", and `state:`, `activity:`, a DC state's
     or an activity's name and `overview` open `rest`; a page opens on its URL's

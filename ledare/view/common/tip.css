@@ -7,11 +7,15 @@
   pointer-events: none;
   z-index: 9;
   display: none;
+  box-sizing: border-box;
+  max-width: min(38ch, calc(100vw - 24px));
   padding: 4px 7px;
   border-radius: 5px;
   font-size: 12px;
+  line-height: 1.35;
   background: var(--popover, var(--background, Canvas));
   color: var(--popover-foreground, var(--foreground, currentColor));
   border: 1px solid var(--lv-border-subtle);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

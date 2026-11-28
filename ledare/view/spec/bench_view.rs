@@ -13,7 +13,7 @@
 //!     [--plan=<check>=<plan.binpb>] [--results=<check>=<directory>]...
 //!     [--first=<check>=<requests.binpb>]...
 //!     [--figures=<check>=<responses.binpb>]...
-//!     [--fragment] [--saved-curves] [--id=<id>] [--height=<px>] [--focus=<selector>]
+//!     [--fragment] [--saved-curves] [--all-curves] [--id=<id>] [--height=<px>] [--focus=<selector>]
 //!     [--layout=<layout_view_fragment.html>]
 //!     [--probe-group=<block's label>@<pdk>] [--block-scene=<scene.binpb>]
 //!     [--block-declarations=<declarations.binpb> --block-schematic=<block.schi>
@@ -134,6 +134,7 @@ fn run() -> Result<(), String> {
     let mut given: Vec<(String, String)> = Vec::new();
     let mut fragment = false;
     let mut saved_curves = false;
+    let mut all_curves = false;
     // The block's drawn children, as the schematic view takes them.
     let mut hierarchy = schematic_view::HierarchyFlags::default();
     for argument in std::env::args().skip(1) {
@@ -146,6 +147,10 @@ fn run() -> Result<(), String> {
         }
         if argument == "--saved-curves" {
             saved_curves = true;
+            continue;
+        }
+        if argument == "--all-curves" {
+            all_curves = true;
             continue;
         }
         match argument.split_once('=') {
@@ -423,6 +428,7 @@ fn run() -> Result<(), String> {
         block_scene,
         block_levels,
         unsimulated,
+        all_curves,
     })
     .map_err(|errors| errors.join("\n"))?;
 

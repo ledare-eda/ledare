@@ -500,6 +500,10 @@ mod tests {
         ));
         assert!(untabbed.contains(".tip"));
         assert!(!untabbed.contains("data-fixed-height"));
+        assert!(TIP_CSS.contains("white-space: normal;"), "{TIP_CSS}");
+        assert!(TIP_CSS.contains("overflow-wrap: anywhere;"), "{TIP_CSS}");
+        assert!(TIP_CSS.contains("max-width: min("), "{TIP_CSS}");
+        assert!(!TIP_CSS.contains("white-space: nowrap"), "{TIP_CSS}");
 
         let with_light = shadow_fragment_hosted_with_light(
             "demo-3",

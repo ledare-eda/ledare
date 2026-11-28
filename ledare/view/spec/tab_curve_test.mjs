@@ -84,13 +84,12 @@ test("Curve is the first tab and the default where a line has curves", async () 
       .filter((t) => /Hz$/.test(t)),
     ["1 Hz", "10 Hz", "100 Hz", "1 kHz", "10 kHz", "100 kHz"],
   );
-  assert.ok(
-    tab
-      .querySelector(".fcap")
-      .textContent.startsWith(
-        "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
-      ),
+  assert.equal(
+    tab.querySelector(".fcap").textContent,
+    "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
   );
+  // A kept curve does not repeat the budget rule under "how this is read".
+  assert.ok(!tab.querySelector(".fcap").textContent.includes("1 MB"));
   // What is drawn how, a row of swatches: the other check's dashed.
   assert.deepEqual(texts(tab, ".clegend > span"), [
     "chosen",
@@ -194,10 +193,20 @@ test("noise: its density on log scales above its sum, and a condition without cu
   ).map((t) => t.textContent);
   assert.ok(ticks.includes("10 nV/√Hz"), ticks.join("|"));
   await click(dom, pane(root).querySelector('.cgrid td[data-cond="1"]'));
-  // A condition that keeps no curve says so, and which conditions do.
+  // A condition that keeps no curve says why (threshold) and which conditions
+  // do, with the full rule behind "more".
   assert.equal(
-    curveTab(root).textContent,
-    "No curve was kept for tt, 27 °C, iin 20 uA; the conditions that have one: iin 5 uA.",
+    curveTab(root).querySelector(".cnote > p.dim").textContent,
+    "No curve was kept for tt, 27 °C, iin 20 uA: left out because this check's data passes 1 MB. Saved vectors were kept for iin 5 uA.",
+  );
+  assert.equal(
+    curveTab(root).querySelector(".cnote details.about > summary").textContent,
+    "more",
+  );
+  assert.equal(
+    curveTab(root).querySelector(".cnote details.about > p").textContent,
+    CURVES.results.x.cv.note +
+      " The page can be built with every condition's curves.",
   );
   // A statistic's samples are its own; it has no curve.
   await click(dom, cells(row(root, "mismatch/spread"))[1]);
@@ -346,21 +355,39 @@ test("a condition whose curves the page didn't keep: its family faint, and which
   };
   const after = withFigures(CURVES.results.x, 0.97);
   delete after.fg.calls["response/2/gain"];
-  after.cv = { ...after.cv, calls: { ...after.cv.calls } };
+  after.cv = {
+    ...after.cv,
+    calls: { ...after.cv.calls },
+    dr: { ...after.cv.dr, "response/gain": [2] },
+  };
   delete after.cv.calls["response/2/gain"];
   data.results.x = after;
   const dom = await load(specView("a", "response/gain@2", false, data));
   const root = viewOf(dom.window.document, "a");
-  const [gain] = figureTab(root).querySelectorAll("svg.plot");
+  const tab = figureTab(root);
+  const [gain] = tab.querySelectorAll("svg.plot");
   assert.equal(gain.querySelectorAll("polyline.main").length, 0);
   assert.equal(gain.querySelectorAll("polyline.fam").length, 2);
   assert.ok(gain.querySelectorAll("line.lim").length > 0, "its limit drawn");
-  const caption = figureTab(root).querySelector(".fcap").textContent;
+  const notice = tab.querySelector(".cnote");
+  assert.ok(notice, "dropped notice shown");
   assert.ok(
-    caption.includes(
-      "No curve was kept for ss, −40 °C; faint, the conditions that have one:",
-    ),
-    caption,
+    notice.compareDocumentPosition(tab.querySelector(".lv-figure")) &
+      dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
+    "notice stands above the fallback figure",
+  );
+  assert.equal(
+    notice.querySelector("p.dim").textContent,
+    "No figure was kept for ss, −40 °C: left out because this check's data passes 1 MB. Shown below: axes and reference lines of tt, −40 °C, with faint curves of tt, −40 °C; tt, 125 °C.",
+  );
+  assert.equal(
+    notice.querySelector("details.about > summary").textContent,
+    "more",
+  );
+  assert.equal(
+    notice.querySelector("details.about > p").textContent,
+    CURVES.results.x.cv.note +
+      " The page can be built with every condition's curves.",
   );
   // The grid dims it, as the condition that keeps no curve.
   const dimmed = Array.from(pane(root).querySelectorAll(".cgrid td.nk")).map(
@@ -1602,9 +1629,12 @@ test("Rust-encoded dotted map-of-messages, keyed curves, and sliced every lines 
   const [, , linXDrop] = figureTab(root).querySelectorAll("svg.plot");
   assert.equal(linXDrop.querySelectorAll("polyline.main").length, 0);
   assert.equal(linXDrop.querySelectorAll("polyline.fam").length, 2);
-  assert.deepEqual(Array.from(descXDrop.notes), [
-    "No curve was kept for ff, 27 °C; faint, the conditions that have one: tt; ss.",
-  ]);
+  assert.deepEqual(Array.from(descXDrop.notes), []);
+  assert.equal(
+    figureTab(root).querySelector(".cnote > p.dim").textContent,
+    "No figure was kept for ff, 27 °C. Shown below: axes and reference lines of tt, 27 °C, with faint curves of tt; ss.",
+  );
+  assert.equal(figureTab(root).querySelector(".cnote details.about"), null);
 });
 
 test("unkeyed background curve first in a keyed panel does not steal hover readout from the judged member", async () => {
@@ -2765,6 +2795,8 @@ test("omitted saved vectors keep the switch and show a short note, distinct from
       axes: [],
       calls: {},
       om: { "response/gain": [0, 1] },
+      dr: { "response/gain": [2] },
+      bg: "2 MB",
       note: budgetNote,
     };
     delete stage.fg.calls["response/2/gain"];
@@ -2794,11 +2826,18 @@ test("omitted saved vectors keep the switch and show a short note, distinct from
   assert.ok(!noteEl.textContent.includes("bazel"));
   assert.ok(!noteEl.textContent.includes("saved_curves"));
 
-  // A condition dropped by curves::BUDGET keeps the budget note, never the omitted note.
+  // A condition dropped by curves::BUDGET keeps the budget notice, never the omitted note.
   await click(dom, pane(root).querySelector('.cgrid td[data-cond="2"]'));
-  const budgetEl = figureTab(root).querySelector("p.dim");
-  assert.ok(budgetEl, "budget note shown");
-  assert.equal(budgetEl.textContent, budgetNote);
+  const budgetEl = figureTab(root).querySelector(".cnote > p.dim");
+  assert.ok(budgetEl, "budget notice shown");
+  assert.equal(
+    budgetEl.textContent,
+    "No curve was kept for ss, −40 °C: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(
+    figureTab(root).querySelector(".cnote details.about > p").textContent,
+    budgetNote + " The page can be built with every condition's curves.",
+  );
   assert.notEqual(budgetEl.textContent, omittedText);
 
   // Switching back to condition 1 and back to "Figure" restores the figure.
@@ -2847,6 +2886,8 @@ test("saved-vectors choice follows what the chosen condition has across all curv
       axes: [],
       calls: {},
       om: { "response/gain": [0, 1] },
+      dr: { "response/gain": [3] },
+      bg: "2 MB",
       note: budgetNote,
     };
     delete stage.fg.calls["response/3/gain"];
@@ -2874,14 +2915,21 @@ test("saved-vectors choice follows what the chosen condition has across all curv
   assert.ok(!figureTab(rootA).textContent.includes(omittedText));
 
   // Cond 3 (dropped by budget): switch stays on "Saved vectors" (remembered),
-  // showing the budget note; switching to "Figure" shows the fallback figure.
+  // showing the budget notice; switching to "Figure" shows the fallback figure.
   await click(domA, pane(rootA).querySelector('.cgrid td[data-cond="3"]'));
   assert.equal(
     figureTab(rootA).querySelector('[data-set="cview"][aria-pressed="true"]')
       .dataset.v,
     "vectors",
   );
-  assert.equal(figureTab(rootA).querySelector("p.dim").textContent, budgetNote);
+  assert.equal(
+    figureTab(rootA).querySelector(".cnote > p.dim").textContent,
+    "No curve was kept for ss, 125 °C: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(
+    figureTab(rootA).querySelector(".cnote details.about > p").textContent,
+    budgetNote + " The page can be built with every condition's curves.",
+  );
   await click(
     domA,
     figureTab(rootA).querySelector('[data-set="cview"][data-v="figure"]'),
@@ -3130,6 +3178,8 @@ test("a kept call with no saved analyses is not treated as budget-dropped", asyn
     axes: [],
     calls: { "response/0/gain": { e: "", a: [] } },
     om: { "response/gain": [1] },
+    dr: { "response/gain": [2] },
+    bg: "2 MB",
     note: budgetNote,
   };
 
@@ -3155,23 +3205,32 @@ test("a kept call with no saved analyses is not treated as budget-dropped", asyn
   assert.ok(!figureTab(root).textContent.includes(budgetNote));
 
   // Choosing C (absent from fg.calls, cv.calls, and cv.om): genuinely dropped
-  // by budget, so switch stays on "Saved vectors" and shows the budget note.
+  // by budget, so switch stays on "Saved vectors" and shows the budget notice.
   await click(dom, pane(root).querySelector('.cgrid td[data-cond="2"]'));
   assert.equal(
     figureTab(root).querySelector('[data-set="cview"][aria-pressed="true"]')
       .dataset.v,
     "vectors",
   );
-  assert.equal(figureTab(root).querySelector("p.dim").textContent, budgetNote);
+  assert.equal(
+    figureTab(root).querySelector(".cnote > p.dim").textContent,
+    "No curve was kept for ss, −40 °C: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(
+    figureTab(root).querySelector(".cnote details.about > p").textContent,
+    budgetNote + " The page can be built with every condition's curves.",
+  );
 
   // 2. Consistent in curvesTab (no figures on the line, stage has budget note):
   // cond 1 kept with a: [] says this call saved no curves (neither "No curve
-  // was kept" nor budgetNote), while absent cond 2 says no curve was kept.
+  // was kept" nor budgetNote), while cond 2 in cv.dr says no curve was kept.
   const noFig = JSON.parse(JSON.stringify(CURVES));
   noFig.results.s.cv.calls = {
     "response/0/gain": noFig.results.s.cv.calls["response/0/gain"],
     "response/1/gain": { e: "", a: [] },
   };
+  noFig.results.s.cv.dr = { "response/gain": [2] };
+  noFig.results.s.cv.bg = "2 MB";
   noFig.results.s.cv.note = budgetNote;
   const dom2 = await load(specView("b", "response/gain@1", false, noFig));
   const root2 = viewOf(dom2.window.document, "b");
@@ -3185,10 +3244,465 @@ test("a kept call with no saved analyses is not treated as budget-dropped", asyn
   );
   assert.ok(!curveTab(root2).textContent.includes(budgetNote));
   await click(dom2, pane(root2).querySelector('.cgrid td[data-cond="2"]'));
-  assert.ok(
-    curveTab(root2)
-      .querySelector("p.dim")
-      .textContent.startsWith("No curve was kept for "),
-    curveTab(root2).textContent,
+  assert.equal(
+    curveTab(root2).querySelector(".cnote > p.dim").textContent,
+    "No curve was kept for ss, −40 °C: left out because this check's data passes 2 MB. Saved vectors were kept for tt, −40 °C.",
   );
+  assert.equal(
+    curveTab(root2).querySelector(".cnote details.about > p").textContent,
+    budgetNote + " The page can be built with every condition's curves.",
+  );
+});
+
+test("dropped-curve notices explain the threshold from cv.bg, rest on cv.dr, name the fallback condition, match grid vs list, and tuck the rule behind more", async () => {
+  const rule =
+    "A check whose data passes 2 MB keeps curves and figures only for each line's worst condition before and after layout, the nominal one, the worst of every grid slice, and the worst at each corner, passive corner, temperature, supply, and swept parameter value.";
+  const budgetNote =
+    "Some conditions' curves and figures were left out to keep the page small. " +
+    rule;
+
+  // 1. Many conditions (>6 kept, 2 dropped in cv.dr) in grid mode with fallback
+  // figure + omitted vectors: short notice sits above the figure, names the
+  // fallback condition, uses cv.bg threshold wording, never claims the page can
+  // be built with omitted vectors, and opens the full rule + all-curves + grid
+  // dimming hint behind "more".
+  const many = JSON.parse(JSON.stringify(FIGURES));
+  const corners = ["tt", "ff", "ss", "sf", "fs"];
+  const temps = [-40, 125];
+  many.tests.response.c = corners.flatMap((c) =>
+    temps.map((t) => [c + ", " + t + " °C", c, "", t, 1, 1.8, ""]),
+  );
+  const templateFig = many.results.x.fg.calls["response/0/gain"];
+  const cells10 = many.tests.response.c.map((_, i) =>
+    cell(34 - i * 0.2, 30, null),
+  );
+  for (const stage of [many.results.s, many.results.x]) {
+    stage.lines = ranked([
+      line("response", "gain", cells10, {
+        u: "dB",
+        du: "dB",
+        lim: "≥ 30 dB",
+        fl: placedLimits(
+          "gain",
+          "gain",
+          cells10.map(() => 30),
+          cells10.map(() => null),
+          0,
+          "y",
+        ),
+      }),
+    ]);
+    stage.fg.calls = {};
+    for (let i = 0; i < 8; i++)
+      stage.fg.calls["response/" + i + "/gain"] = templateFig;
+    stage.cv = {
+      axes: [],
+      calls: {},
+      om: { "response/gain": [0, 1, 2, 3, 4, 5, 6, 7] },
+      dr: { "response/gain": [8, 9] },
+      bg: "2 MB",
+      note: budgetNote,
+    };
+  }
+  const dom = await load(specView("a", "response/gain@8", false, many));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const notice = tab.querySelector(".cnote");
+  assert.ok(notice, "notice above fallback figure");
+  assert.ok(
+    notice.compareDocumentPosition(tab.querySelector(".lv-figure")) &
+      dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  assert.equal(
+    notice.querySelector("p.dim").textContent,
+    "No figure was kept for fs, -40 °C: left out because this check's data passes 2 MB. Shown below: axes and reference lines of tt, -40 °C, with 8 kept conditions faint.",
+  );
+  assert.ok(!notice.textContent.includes("the page can be built with them"));
+  const more = notice.querySelector("details.about");
+  assert.ok(more && !more.open);
+  assert.equal(more.querySelector("summary").textContent, "more");
+  assert.equal(
+    more.querySelector("p").textContent,
+    rule +
+      " The page can be built with every condition's curves. In the grid, conditions without curves are dimmed.",
+  );
+  assert.ok(!more.textContent.includes("--all-curves"));
+  assert.ok(!more.textContent.includes("all_curves"));
+  assert.ok(!more.textContent.includes("bazel"));
+  await click(dom, more.querySelector("summary"));
+  assert.ok(more.open, "more disclosure opens on click");
+
+  // Saved vectors tab on the same dropped condition: short reason + more, never omitted note.
+  await click(dom, tab.querySelector('[data-set="cview"][data-v="vectors"]'));
+  const vecTab = figureTab(root);
+  assert.equal(
+    vecTab.querySelector(".cnote > p.dim").textContent,
+    "No curve was kept for fs, -40 °C: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(
+    vecTab.querySelector(".cnote details.about > p").textContent,
+    rule + " The page can be built with every condition's curves.",
+  );
+  assert.ok(!vecTab.textContent.includes("the page can be built with them"));
+  assert.ok(!vecTab.textContent.includes("--all-curves"));
+  assert.ok(!vecTab.textContent.includes("all_curves"));
+  assert.ok(!vecTab.textContent.includes("bazel"));
+
+  // Kept condition 0 on the same budgeted line: notice slot is hidden and empty.
+  await click(dom, vecTab.querySelector('[data-set="cview"][data-v="figure"]'));
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="0"]'));
+  const keptNotice = figureTab(root).querySelector(".cnote");
+  assert.ok(keptNotice && keptNotice.hidden && keptNotice.textContent === "");
+
+  // 2. List mode (no grid axes, >6 kept conditions): "more" says "In the list"
+  // instead of "In the grid" in both Figure and Saved vectors views, and
+  // dropped list rows are dimmed with .nk.
+  const manyList = JSON.parse(JSON.stringify(many));
+  delete manyList.tests.response.g;
+  const savedTemplate = CURVES.results.x.cv.calls["response/0/gain"];
+  for (const stage of [manyList.results.s, manyList.results.x]) {
+    stage.cv.axes = CURVES.results.x.cv.axes;
+    stage.cv.calls = {};
+    for (let i = 0; i < 8; i++)
+      stage.cv.calls["response/" + i + "/gain"] = savedTemplate;
+    delete stage.cv.om;
+  }
+  const domList = await load(specView("l", "response/gain@8", false, manyList));
+  const rootList = viewOf(domList.window.document, "l");
+  const listFigMore = figureTab(rootList).querySelector(
+    ".cnote details.about > p",
+  ).textContent;
+  assert.ok(
+    listFigMore.includes("In the list, conditions without curves are dimmed."),
+    listFigMore,
+  );
+  assert.ok(!listFigMore.includes("In the grid"), listFigMore);
+  await click(
+    domList,
+    figureTab(rootList).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  const listVecMore = figureTab(rootList).querySelector(
+    ".cnote details.about > p",
+  ).textContent;
+  assert.ok(
+    listVecMore.includes("In the list, conditions without curves are dimmed."),
+    listVecMore,
+  );
+  assert.ok(!listVecMore.includes("In the grid"), listVecMore);
+  const dimmedRows = Array.from(
+    pane(rootList).querySelectorAll(".cgrid.list td.nm.nk"),
+  ).map((td) => td.dataset.cond);
+  assert.deepEqual(dimmedRows, ["9", "8"]);
+
+  // 3. Dropped measure with NO fallback figure at all (a line reading two
+  // measures where `second` has only an error figure at cond 0 and was trimmed
+  // for size at cond 1, recorded in cv.dr): shows the threshold reason + more.
+  const noFallback = JSON.parse(JSON.stringify(FIGURES));
+  noFallback.tests.response.m.second = ["gain", ""];
+  noFallback.tests.response.e.gain.m = ["gain", "second"];
+  noFallback.results.x.fg.calls["response/0/second"] = {
+    e: "ValueError: no second figure",
+  };
+  noFallback.results.x.cv = {
+    axes: [],
+    calls: {},
+    om: { "response/gain": [0, 1, 2, 3] },
+    dr: { "response/second": [1] },
+    bg: "2 MB",
+    note: budgetNote,
+  };
+  const domNoFb = await load(
+    specView("b", "response/gain@1", false, noFallback),
+  );
+  const rootNoFb = viewOf(domNoFb.window.document, "b");
+  const visibleNoFb = Array.from(
+    figureTab(rootNoFb).querySelectorAll(".cnote"),
+  ).find((el) => !el.hidden);
+  assert.ok(visibleNoFb, "visible dropped notice for measure without fallback");
+  assert.equal(
+    visibleNoFb.querySelector("p.dim").textContent,
+    "No figure was kept for tt, 125 °C: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(
+    visibleNoFb.querySelector("details.about > p").textContent,
+    rule + " The page can be built with every condition's curves.",
+  );
+
+  // 4. Failed simulation in a budgeted check (not in cv.dr) says what the cell
+  // says in both Figure and Saved vectors views, never blaming the threshold;
+  // a measured call missing without cv.dr keeps the unbudgeted wording.
+  const failed = JSON.parse(JSON.stringify(FIGURES));
+  delete failed.results.x.fg.calls["response/2/gain"];
+  delete failed.results.x.fg.calls["response/3/gain"];
+  failed.results.x.cv = {
+    axes: [],
+    calls: {},
+    om: { "response/gain": [0, 1] },
+    dr: {},
+    bg: "2 MB",
+    note: budgetNote,
+  };
+  // Cond 3 of response/high failed ("the solver didn't converge").
+  const domFailFig = await load(
+    specView("f", "response/high@3", false, failed),
+  );
+  const rootFailFig = viewOf(domFailFig.window.document, "f");
+  assert.equal(
+    figureTab(rootFailFig).querySelector("p.bad").textContent,
+    "the solver didn't converge",
+  );
+  assert.ok(!figureTab(rootFailFig).textContent.includes("2 MB"));
+  assert.equal(figureTab(rootFailFig).querySelector(".cnote"), null);
+
+  // Cond 2 of response/gain is measured, absent from fg/cv, and NOT in cv.dr:
+  // keeps unbudgeted wording without blaming the threshold.
+  const domUnbud = await load(specView("u", "response/gain@2", false, failed));
+  const rootUnbud = viewOf(domUnbud.window.document, "u");
+  const unbudNotice = figureTab(rootUnbud).querySelector(".cnote");
+  assert.ok(
+    unbudNotice
+      .querySelector("p.dim")
+      .textContent.startsWith(
+        "No figure was kept for ss, −40 °C. Shown below:",
+      ),
+    unbudNotice.textContent,
+  );
+  assert.ok(!unbudNotice.textContent.includes("2 MB"), unbudNotice.textContent);
+  assert.equal(unbudNotice.querySelector("details.about"), null);
+
+  // Saved-vectors-only line with a failed cell in a budgeted check also shows
+  // the cell's own error rather than blaming the threshold.
+  const failedVec = JSON.parse(JSON.stringify(CURVES));
+  delete failedVec.results.x.cv.calls["response/3/gain"];
+  failedVec.results.x.cv.bg = "2 MB";
+  failedVec.results.x.cv.note = budgetNote;
+  const domFailVec = await load(
+    specView("v", "response/high@3", false, failedVec),
+  );
+  const rootFailVec = viewOf(domFailVec.window.document, "v");
+  assert.equal(
+    curveTab(rootFailVec).querySelector("p.bad").textContent,
+    "the solver didn't converge",
+  );
+  assert.ok(!curveTab(rootFailVec).textContent.includes("2 MB"));
+
+  // 5. Pool plan decode error in cv.note is not mislabelled as a curve
+  // threshold drop, and still appears in the caption of a kept saved-vectors
+  // curve (unlike a budget note, which is omitted there).
+  const broken = JSON.parse(JSON.stringify(FIGURES));
+  delete broken.results.x.fg.calls["response/2/gain"];
+  broken.results.x.cv = {
+    axes: [],
+    calls: {},
+    note: "The pool's plan doesn't decode: unexpected EOF",
+  };
+  const domErr = await load(specView("c", "response/gain@2", false, broken));
+  const rootErr = viewOf(domErr.window.document, "c");
+  const errNotice = figureTab(rootErr).querySelector(".cnote");
+  assert.ok(!errNotice.textContent.includes("pass"), errNotice.textContent);
+  assert.equal(errNotice.querySelector("details.about"), null);
+
+  const nonBudgetNote = JSON.parse(JSON.stringify(CURVES));
+  delete nonBudgetNote.results.x.cv.bg;
+  delete nonBudgetNote.results.x.cv.dr;
+  nonBudgetNote.results.x.cv.note =
+    "The pool's plan doesn't decode: unexpected EOF";
+  const domCap = await load(
+    specView("n", "response/gain@1", false, nonBudgetNote),
+  );
+  const capText = curveTab(viewOf(domCap.window.document, "n")).querySelector(
+    ".fcap",
+  ).textContent;
+  assert.ok(
+    capText.includes("The pool's plan doesn't decode: unexpected EOF"),
+    capText,
+  );
+});
+
+test("two-measure line with a trimmed curve measure and an OP-only or failed companion keeps switch, notices, and failures truthful", async () => {
+  const rule =
+    "A check whose data passes 2 MB keeps curves and figures only for each line's worst condition before and after layout, the nominal one, the worst of every grid slice, and the worst at each corner, passive corner, temperature, supply, and swept parameter value.";
+  const budgetNote =
+    "Some conditions' curves and figures were left out to keep the page small. " +
+    rule;
+  const omittedText =
+    "Saved vectors were omitted to keep this page small; the page can be built with them.";
+
+  // Line response/gain reads two measures: `gain` (transient/AC with figure
+  // and saved vectors) and `bias` (operating-point-only, never saves swept
+  // curves, never in cv.dr, no figure).
+  // - cond 0: favoured — `gain` has figure + cv.om; `bias` has `{ e: "", a: [] }`
+  // - cond 1: trimmed — `gain` in cv.dr; `bias` absent (truncated with rest)
+  // - cond 2: trimmed — `gain` in cv.dr; `bias` kept with `{ e: "", a: [] }`
+  // - cond 3: `gain` trimmed in cv.dr, `bias` failed simulation (cell.e set)
+  const mixed = JSON.parse(JSON.stringify(FIGURES));
+  mixed.tests.response.m.bias = ["op", ""];
+  mixed.tests.response.e.gain.m = ["gain", "bias"];
+  const x = mixed.results.x;
+  delete x.fg.calls["response/1/gain"];
+  delete x.fg.calls["response/2/gain"];
+  delete x.fg.calls["response/3/gain"];
+  x.cv = {
+    axes: [],
+    calls: {
+      "response/0/bias": { e: "", a: [] },
+      "response/2/bias": { e: "", a: [] },
+    },
+    om: { "response/gain": [0] },
+    dr: { "response/gain": [1, 2, 3] },
+    bg: "2 MB",
+    note: budgetNote,
+  };
+  x.lines.find((l) => l.t === "response" && l.l === "gain").c[3] = {
+    e: "bias: operating point did not converge",
+  };
+
+  const dom = await load(specView("m", "response/gain@0", false, mixed));
+  const root = viewOf(dom.window.document, "m");
+  const gridTip = (i) =>
+    pane(root)
+      .querySelector(`.dleft .cgrid td[data-cond="${i}"]`)
+      .getAttribute("data-tip") || "";
+
+  // 1. Grid tooltips and dimming: cond 1 (bias absent) and cond 2 (bias with
+  // a: []) are dimmed and carry the threshold tooltip; cond 3 (bias failed)
+  // carries the failure error rather than only "left out".
+  const dimmed = Array.from(pane(root).querySelectorAll(".cgrid td.nk"))
+    .map((td) => td.dataset.cond)
+    .sort();
+  assert.deepEqual(dimmed, ["1", "2", "3"]);
+  assert.equal(
+    gridTip(1),
+    "◂ The worst. Click a condition, here or as a dot in the row above. No curve was kept: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(
+    gridTip(2),
+    "No curve was kept: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(gridTip(3), "bias: operating point did not converge");
+
+  // 2. Staying on "Saved vectors" across cond 0 -> cond 1 -> cond 2 keeps the
+  // switch present and reaches the saved-vectors threshold notice (instead of
+  // losing the switch and falling back to Figure).
+  await click(
+    dom,
+    figureTab(root).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  assert.equal(figureTab(root).querySelector("p.dim").textContent, omittedText);
+
+  for (const [cond, label] of [
+    [1, "tt, 125 °C"],
+    [2, "ss, −40 °C"],
+  ]) {
+    await click(
+      dom,
+      pane(root).querySelector(`.cgrid td[data-cond="${cond}"]`),
+    );
+    assert.equal(
+      figureTab(root).querySelector('[data-set="cview"][aria-pressed="true"]')
+        .dataset.v,
+      "vectors",
+    );
+    assert.equal(
+      figureTab(root).querySelector(".cnote > p.dim").textContent,
+      `No curve was kept for ${label}: left out because this check's data passes 2 MB.`,
+    );
+    assert.equal(
+      figureTab(root).querySelector(".cnote details.about > p").textContent,
+      rule + " The page can be built with every condition's curves.",
+    );
+    assert.equal(figureTab(root).querySelector(".cnote > p.bad"), null);
+  }
+
+  // Switching to Figure at cond 1 shows the threshold figure notice + fallback.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="1"]'));
+  await click(
+    dom,
+    figureTab(root).querySelector('[data-set="cview"][data-v="figure"]'),
+  );
+  assert.equal(
+    figureTab(root).querySelector(".cnote > p.dim").textContent,
+    "No figure was kept for tt, 125 °C: left out because this check's data passes 2 MB. Shown below: axes and reference lines of tt, −40 °C, with its curve faint.",
+  );
+  assert.equal(figureTab(root).querySelector(".cnote > p.bad"), null);
+
+  // 3. Cond 3 (`gain` trimmed, `bias` failed): both Figure and Saved vectors
+  // show the failure in p.bad alongside the threshold notice, never only
+  // "left out".
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  assert.equal(
+    figureTab(root).querySelector(".cnote > p.bad").textContent,
+    "bias: operating point did not converge",
+  );
+  assert.equal(
+    figureTab(root).querySelector(".cnote > p.dim").textContent,
+    "No figure was kept for ss, 125 °C: left out because this check's data passes 2 MB. Shown below: axes and reference lines of tt, −40 °C, with its curve faint.",
+  );
+  await click(
+    dom,
+    figureTab(root).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  assert.equal(
+    figureTab(root).querySelector('[data-set="cview"][aria-pressed="true"]')
+      .dataset.v,
+    "vectors",
+  );
+  assert.equal(
+    figureTab(root).querySelector(".cnote > p.bad").textContent,
+    "bias: operating point did not converge",
+  );
+  assert.equal(
+    figureTab(root).querySelector(".cnote > p.dim").textContent,
+    "No curve was kept for ss, 125 °C: left out because this check's data passes 2 MB.",
+  );
+
+  // 4. Trimmed measure + companion curve-read error (measured cell, second
+  // measure in cv.calls with e != "" and a: []): Saved vectors shows the
+  // curve-read failure above the threshold notice instead of hiding it.
+  const readErr = JSON.parse(JSON.stringify(CURVES));
+  readErr.tests.response.m.bias = ["op", ""];
+  readErr.tests.response.e.gain.m = ["gain", "bias"];
+  delete readErr.results.x.cv.calls["response/2/gain"];
+  readErr.results.x.cv.calls["response/2/bias"] = {
+    e: "raw plot truncated",
+    a: [],
+  };
+  readErr.results.x.cv.dr = { "response/gain": [2] };
+  readErr.results.x.cv.bg = "2 MB";
+  readErr.results.x.cv.note = budgetNote;
+  const domReadErr = await load(
+    specView("r", "response/gain@2", false, readErr),
+  );
+  const rootReadErr = viewOf(domReadErr.window.document, "r");
+  assert.equal(
+    curveTab(rootReadErr).querySelector(".cnote > p.bad").textContent,
+    "raw plot truncated",
+  );
+  assert.ok(
+    curveTab(rootReadErr)
+      .querySelector(".cnote > p.dim")
+      .textContent.startsWith(
+        "No curve was kept for ss, −40 °C: left out because this check's data passes 2 MB.",
+      ),
+  );
+
+  // 5. Trimmed measure + companion measure that DOES have saved curves at
+  // cond 2: the condition is not treated as dropped (draws the kept measure's
+  // curves, cell is not dimmed, no "No curve was kept" tooltip).
+  const oneKept = JSON.parse(JSON.stringify(CURVES));
+  oneKept.tests.response.m.other = ["gain", ""];
+  oneKept.tests.response.e.gain.m = ["gain", "other"];
+  oneKept.results.x.cv.calls["response/2/other"] =
+    oneKept.results.x.cv.calls["response/2/gain"];
+  delete oneKept.results.x.cv.calls["response/2/gain"];
+  oneKept.results.x.cv.dr = { "response/gain": [2] };
+  oneKept.results.x.cv.bg = "2 MB";
+  oneKept.results.x.cv.note = budgetNote;
+  const domKept = await load(specView("k", "response/gain@2", false, oneKept));
+  const rootKept = viewOf(domKept.window.document, "k");
+  assert.ok(curveTab(rootKept).querySelector("svg.plot"));
+  assert.equal(curveTab(rootKept).querySelector(".cnote"), null);
+  const cond2Cell = pane(rootKept).querySelector('.cgrid td[data-cond="2"]');
+  assert.ok(!cond2Cell.classList.contains("nk"));
+  assert.ok(!(cond2Cell.getAttribute("data-tip") || "").includes("left out"));
 });

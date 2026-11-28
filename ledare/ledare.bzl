@@ -1907,10 +1907,12 @@ def _bench_view_impl(ctx):
         "summary": depset([out.summary]),
     }
 
-    # For spec views (which carry simulation results), a page that also keeps
-    # saved simulator vectors beside each call's type figure, in the
-    # `saved_curves` output group: a separate action that runs only when
-    # requested, leaving the default page action untouched.
+    # For spec views (which carry simulation results), separate opt-in actions
+    # that run only when requested, leaving the default page action untouched:
+    # - `saved_curves`: also keeps saved simulator vectors beside each call's
+    #   type figure (`--saved-curves`);
+    # - `all_curves`: lifts the per-check size budget so every condition keeps
+    #   its curves, figures, operating points and member samples (`--all-curves`).
     if getattr(ctx.attr, "schematic_report", None):
         saved_curves = ctx.actions.declare_file(ctx.label.name + "_saved_curves.html")
         single_cpu_action(
@@ -1926,6 +1928,21 @@ def _bench_view_impl(ctx):
             progress_message = "Writing the view of the bench and spec of %{label} with saved curves",
         )
         output_groups["saved_curves"] = depset([saved_curves])
+
+        all_curves = ctx.actions.declare_file(ctx.label.name + "_all_curves.html")
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._bench_view[DefaultInfo].files_to_run,
+            args = view_args + [
+                "--all-curves",
+                "--output=" + all_curves.path,
+            ],
+            inputs = inputs,
+            outputs = [all_curves],
+            mnemonic = "LedareBenchViewAllCurves",
+            progress_message = "Writing the view of the bench and spec of %{label} with all curves",
+        )
+        output_groups["all_curves"] = depset([all_curves])
     return [
         DefaultInfo(files = depset([out.html]), data_runfiles = ctx.runfiles(files = [out.html])),
         OutputGroupInfo(**output_groups),
@@ -2101,8 +2118,11 @@ _bench_view = rule(
 # with each check's results, of its reports (`name_<pdk>_report`,
 # `name_<pdk>_postlayout_report`) and its pool's extractions
 # (`RunnerPoolInfo`), and nothing else of the check. By default the page
-# omits saved vectors for calls whose type draws a figure; its `saved_curves`
-# output group (`<name>_saved_curves.html`) builds a page that keeps both.
+# omits saved vectors for calls whose type draws a figure and trims curves past
+# the per-check budget; its `saved_curves` output group (`<name>_saved_curves.html`)
+# keeps both figures and saved vectors, and its `all_curves` output group
+# (`<name>_all_curves.html`) lifts the per-check budget so every condition keeps
+# its curves, figures and operating points.
 _spec_view = rule(
     implementation = _bench_view_impl,
     attrs = _VIEW_ATTRS | {

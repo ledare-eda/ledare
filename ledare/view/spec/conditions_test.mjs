@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  CURVES,
+  FIGURES,
   RESULTS,
   button,
   cell,
@@ -162,7 +164,7 @@ test("two axes that aren't corner and temperature: the most values down, a numbe
       "a",
       "grid/x",
       false,
-      gridData(conditions, () => 1),
+      gridData(conditions, () => 1, ["swept:iin", "supply"]),
     ),
   );
   const root = viewOf(dom.window.document, "a");
@@ -348,7 +350,10 @@ const product = (corners, temperatures, supplies = [1], swept = [""]) =>
   );
 
 test("two axes are a grid of corners down and temperatures across, with no switch", () => {
-  const grid = gridOf(product(["ss", "tt", "ff"], [125, -40, 27]));
+  const grid = gridOf(product(["ss", "tt", "ff"], [125, -40, 27]), [
+    "corner",
+    "temperature",
+  ]);
   assert.equal(grid.rows.key, "corner");
   assert.equal(grid.cols.key, "temperature");
   // Corners in their order, temperatures as numbers.
@@ -359,7 +364,7 @@ test("two axes are a grid of corners down and temperatures across, with no switc
 
 test("a third and a fourth axis are switches; a slice holds the chosen condition's values", () => {
   const three = product(["tt", "ss"], [-40, 125], [0.9, 1.1]);
-  const grid = gridOf(three);
+  const grid = gridOf(three, ["corner", "temperature"]);
   assert.deepEqual(
     grid.switches.map((a) => a.key),
     ["supply"],
@@ -370,7 +375,7 @@ test("a third and a fourth axis are switches; a slice holds the chosen condition
     [0.9, 1.1],
     ["iin=5 uA", "iin=20 uA"],
   );
-  const g4 = gridOf(four);
+  const g4 = gridOf(four, ["corner", "temperature"]);
   assert.deepEqual(
     g4.switches.map((a) => a.key),
     ["supply", "swept:iin"],
@@ -388,17 +393,31 @@ test("a third and a fourth axis are switches; a slice holds the chosen condition
   assert.equal(at("ss", 125), 13);
   assert.equal(at("ss", -40), 9);
   assert.equal(at("tt", 125), 5);
+  // Grid obeys the [rows, cols] pair supplied from Rust (`test.g`), even when
+  // it isn't corner × temperature.
+  const swapped = gridOf(three, ["supply", "corner"]);
+  assert.equal(swapped.rows.key, "supply");
+  assert.equal(swapped.cols.key, "corner");
+  assert.deepEqual(
+    swapped.switches.map((a) => a.key),
+    ["temperature"],
+  );
 });
 
-test("conditions that are no full product, or of one axis, are no grid", () => {
+test("conditions that are no full product, of one axis, or without grid axes are no grid", () => {
   const full = product(["tt", "ss"], [-40, 125]);
-  assert.equal(gridOf(full.slice(0, 3)), null);
-  assert.equal(gridOf(product(["tt", "ss", "ff"], [27])), null);
+  assert.equal(gridOf(full, null), null);
+  assert.equal(gridOf(full, undefined), null);
+  assert.equal(gridOf(full.slice(0, 3), ["corner", "temperature"]), null);
+  assert.equal(
+    gridOf(product(["tt", "ss", "ff"], [27]), ["corner", "temperature"]),
+    null,
+  );
   // A condition twice is no product either.
-  assert.equal(gridOf(full.concat([full[0]])), null);
+  assert.equal(gridOf(full.concat([full[0]]), ["corner", "temperature"]), null);
 });
 
-test("two axes of the block's own: the most values down, a numeric one across, non-numeric values in their order", () => {
+test("two axes of the block's own: non-numeric values stay in their order, numeric ones sort", () => {
   const conditions = ["low", "mid", "high"].flatMap((m) =>
     ["2", "10", "1"].map((n) => [
       "",
@@ -410,9 +429,96 @@ test("two axes of the block's own: the most values down, a numeric one across, n
       "mode=" + m + ", n=" + n,
     ]),
   );
-  const grid = gridOf(conditions);
+  const grid = gridOf(conditions, ["swept:mode", "swept:n"]);
   assert.equal(grid.rows.key, "swept:mode");
   assert.deepEqual(grid.rows.values, ["low", "mid", "high"]);
   assert.equal(grid.cols.key, "swept:n");
   assert.deepEqual(grid.cols.values, ["1", "2", "10"]);
+});
+
+test("dropped condition cells explain the curve threshold in their tooltip in both grid and list modes and dim list rows", async () => {
+  const rule =
+    "A check whose data passes 2 MB keeps curves and figures only for each line's worst condition before and after layout, the nominal one, the worst of every grid slice, and the worst at each corner, passive corner, temperature, supply, and swept parameter value.";
+  const budgetNote =
+    "Some conditions' curves and figures were left out to keep the page small. " +
+    rule;
+
+  // Grid mode: cond 2 trimmed for size (`cv.dr`), cond 0 & 1 kept; cond 3
+  // missing without `cv.dr` keeps unbudgeted wording.
+  const gridPage = JSON.parse(JSON.stringify(FIGURES));
+  const x = gridPage.results.x;
+  delete x.fg.calls["response/2/gain"];
+  delete x.cv.calls["response/2/gain"];
+  delete x.fg.calls["response/3/gain"];
+  delete x.cv.calls["response/3/gain"];
+  x.cv.dr = { "response/gain": [2] };
+  x.cv.bg = "2 MB";
+  x.cv.note = budgetNote;
+  const domGrid = await load(specView("a", "response/gain@1", false, gridPage));
+  const rootGrid = viewOf(domGrid.window.document, "a");
+  const gridTip = (i) =>
+    pane(rootGrid)
+      .querySelector(`.dleft .cgrid td[data-cond="${i}"]`)
+      .getAttribute("data-tip") || "";
+  assert.equal(
+    gridTip(2),
+    "No curve was kept: left out because this check's data passes 2 MB.",
+  );
+  assert.equal(gridTip(3), "No curve was kept for this condition.");
+  assert.ok(!gridTip(0).includes("No curve was kept"), gridTip(0));
+
+  // Failed cell in a budgeted check keeps the cell's own error, never blaming
+  // the size threshold.
+  const domFailed = await load(
+    specView("f", "response/high@1", false, gridPage),
+  );
+  const failedTip =
+    pane(viewOf(domFailed.window.document, "f"))
+      .querySelector('.dleft .cgrid td[data-cond="3"]')
+      .getAttribute("data-tip") || "";
+  assert.equal(failedTip, "the solver didn't converge");
+
+  // Unbudgeted grid drop stays truthful without blaming the threshold.
+  const unbudgeted = JSON.parse(JSON.stringify(gridPage));
+  delete unbudgeted.results.x.cv.dr;
+  delete unbudgeted.results.x.cv.bg;
+  unbudgeted.results.x.cv.note = "";
+  const domPlain = await load(
+    specView("b", "response/gain@1", false, unbudgeted),
+  );
+  const plainTip =
+    pane(viewOf(domPlain.window.document, "b"))
+      .querySelector('.dleft .cgrid td[data-cond="2"]')
+      .getAttribute("data-tip") || "";
+  assert.equal(plainTip, "No curve was kept for this condition.");
+
+  // List mode (sweep/level has 1 swept axis, rendered as a list): cond 1 is
+  // both worst and dropped; cond 2 is dropped only; size comes from cv.bg;
+  // dropped list rows are dimmed with .nk on both name and value cells.
+  const listPage = JSON.parse(JSON.stringify(CURVES));
+  listPage.results.x.cv.bg = "4 MB";
+  listPage.results.x.cv.note = budgetNote;
+  const domList = await load(specView("c", "sweep/level@0", false, listPage));
+  const rootList = viewOf(domList.window.document, "c");
+  const listTip = (i) =>
+    pane(rootList)
+      .querySelector(`.dleft .cgrid.list td[data-cond="${i}"]:not(.nm)`)
+      .getAttribute("data-tip") || "";
+  assert.equal(
+    listTip(1),
+    "◂ The worst. Click a condition, here or as a dot in the row above. No curve was kept: left out because this check's data passes 4 MB.",
+  );
+  assert.equal(
+    listTip(2),
+    "No curve was kept: left out because this check's data passes 4 MB.",
+  );
+  const listNk = (sel) =>
+    Array.from(pane(rootList).querySelectorAll(sel)).map(
+      (td) => td.dataset.cond,
+    );
+  assert.deepEqual(listNk(".dleft .cgrid.list td.nm.nk").sort(), ["1", "2"]);
+  assert.deepEqual(listNk(".dleft .cgrid.list td.nk:not(.nm)").sort(), [
+    "1",
+    "2",
+  ]);
 });

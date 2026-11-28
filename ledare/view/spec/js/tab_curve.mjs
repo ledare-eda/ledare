@@ -10,22 +10,27 @@
 import { figure } from "../../common/figure/js/figure.mjs";
 import { eng, unprefixed, withUnit } from "../../common/js/format.mjs";
 import { spanOf } from "../../common/figure/js/plot.mjs";
+import { gridOf } from "./conditions.mjs";
 import { STAGES, data, lineOf } from "./context.mjs";
 import {
   axisOf,
+  budgetReason,
+  callBudgetDropped,
   callCurves,
   callFigure,
   callOmitted,
+  curveBudget,
   curveMeasures,
   droppedPlaceAxis,
   figureCurve,
   hasFigure,
   hasOmittedVectors,
   hasVectors,
+  measureBudgetDropped,
   valuesOf,
 } from "./data.mjs";
 import { el, seg } from "./dom.mjs";
-import { conditionName, other, shortName } from "./model.mjs";
+import { conditionName, measured, other, shortName } from "./model.mjs";
 import { R, quiet } from "./state.mjs";
 
 export { spanOf };
@@ -263,8 +268,32 @@ function figureOf(row, measure, pick) {
   const given = callFigure(R.stage, row.test, pick, measure);
   if (given && !given.p)
     return [el("p", { class: "bad" }, given.e || "Its type gave no figure.")];
-  if (!given && drawn === undefined)
-    return [el("p", { class: "dim" }, "No figure is kept of this condition.")];
+  const pickName = conditionName(row.test, pick);
+  const stageBudget = curveBudget(R.stage);
+  const pickDropped = measureBudgetDropped(R.stage, row.test, pick, measure);
+  const stageLine = lineOf(R.stage, row.key);
+  const stageCell = stageLine && stageLine.c ? stageLine.c[pick] : null;
+  const cellError =
+    stageCell && !measured(stageCell) && stageCell.e ? stageCell.e : "";
+  if (!given && !pickDropped && cellError)
+    return [el("p", { class: "bad" }, cellError)];
+  if (!given && drawn === undefined) {
+    if (pickDropped)
+      return [
+        droppedNotice(
+          "No figure was kept for " +
+            pickName +
+            ": " +
+            budgetReason(stageBudget) +
+            ".",
+          [stageBudget.rule, ALL_CURVES_NOTE].filter(Boolean).join(" "),
+          cellError,
+        ),
+      ];
+    return [
+      el("p", { class: "dim" }, "No figure was kept for " + pickName + "."),
+    ];
+  }
   // A condition whose figure the page didn't keep: the kept ones' faint,
   // on the axes of the first of them, and the chosen condition's limits.
   const chosen = given || callFigure(R.stage, row.test, drawn, measure);
@@ -298,14 +327,12 @@ function figureOf(row, measure, pick) {
   // axis by everything that it draws, of a shared x axis every panel's.
   const dashedFigure =
     theirs && own ? callFigure(theirs, row.test, pick, measure) : null;
-  const stageLine = lineOf(R.stage, row.key);
   const openLine = stageLine || lineOf(other(), row.key);
   const openField =
     openLine &&
     (openLine.bf || (openLine.fl ? [openLine.fl.m, openLine.fl.f] : null));
   const openFieldName =
     openField && openField[0] === measure ? openField[1] : "";
-  const stageCell = stageLine && stageLine.c ? stageLine.c[pick] : null;
   const openKey =
     openField && openField[0] === measure
       ? typeof openLine.mk === "string"
@@ -516,19 +543,65 @@ function figureOf(row, measure, pick) {
       lines,
     };
   });
-  // Where the chosen condition keeps no curve, which ones do; where keyed
-  // panels lack a curve for the judged member, say so (whole figure if none
-  // has one, else the missing panel or panels); then what is drawn how, a
-  // row of swatches, the type's sentence behind it.
-  const notes = own
-    ? []
-    : [
-        "No curve was kept for " +
-          conditionName(row.test, pick) +
-          "; " +
-          keptWords(row, kept) +
-          ".",
-      ];
+  // Where the chosen condition keeps no figure, explain why right above the
+  // fallback figure and name whose figure supplies its axes and references.
+  // Keep the notice slot present (hidden when `own`) so the figure host stays
+  // at the same child index and `fillIn` updates it in place across clicks.
+  if (own) {
+    box.push(el("div", { class: "cnote", hidden: "" }));
+  } else {
+    const drawnKept = kept.filter((i) => {
+      const f = callFigure(R.stage, row.test, i, measure);
+      return !!(f && f.p);
+    });
+    const drawnName = conditionName(row.test, drawn);
+    const hasRefs = chosen.p.some((p) => p.r.length > 0);
+    const faintPhrase =
+      drawnKept.length === 1 && drawnKept[0] === drawn
+        ? "its curve faint"
+        : drawnKept.length <= 6
+          ? "faint curves of " +
+            drawnKept.map((i) => shortName(row.test, i)).join("; ")
+          : drawnKept.length + " kept conditions faint";
+    const shownBelow =
+      "Shown below: " +
+      (hasRefs ? "axes and reference lines of " : "axes of ") +
+      drawnName +
+      ", with " +
+      faintPhrase +
+      ".";
+    const where = conditionView(row);
+    const dimHint =
+      drawnKept.length > 6
+        ? "In the " + where + ", conditions without curves are dimmed."
+        : "";
+    if (pickDropped) {
+      box.push(
+        droppedNotice(
+          "No figure was kept for " +
+            pickName +
+            ": " +
+            budgetReason(stageBudget) +
+            ". " +
+            shownBelow,
+          [stageBudget.rule, ALL_CURVES_NOTE, dimHint]
+            .filter(Boolean)
+            .join(" "),
+          cellError,
+        ),
+      );
+    } else {
+      box.push(
+        droppedNotice(
+          ["No figure was kept for " + pickName + ".", shownBelow, dimHint]
+            .filter(Boolean)
+            .join(" "),
+          "",
+        ),
+      );
+    }
+  }
+  const notes = [];
   if (missingPanels.length > 0)
     notes.push(
       missingMemberNote(chosen.p, keyedPanels, missingPanels, openKey, own),
@@ -647,17 +720,24 @@ function captionOf(sentences) {
   return { text: sentences.filter(Boolean).join(" "), open: !!quiet().read };
 }
 
+// Whether `row`'s conditions are shown as a grid or a list (`conditions.mjs`).
+const conditionView = (row) =>
+  gridOf(row.conditions, row.grid) ? "grid" : "list";
+
 // Which conditions keep their curves, in words: each where they are
-// few, else how many, which the grid marks.
+// few, else how many, which the grid or list dims.
 function keptWords(row, kept, faint = true) {
   const drawn = faint ? "faint, the " : "the ";
+  const where = conditionView(row);
   return kept.length <= 6
     ? drawn +
         "conditions that have one: " +
         kept.map((i) => shortName(row.test, i)).join("; ")
     : drawn +
         kept.length +
-        " conditions that have one; in the grid, those without one are dimmed";
+        " conditions that have one; in the " +
+        where +
+        ", those without one are dimmed";
 }
 
 // What a figure leaves out of a line that reads it, in one plain
@@ -716,23 +796,29 @@ function gap(row, measure, figure, pick, own, drawn) {
     : null;
 }
 
+// Short visible notice for a condition without a figure or saved curves, with
+// the full kept-conditions rule tucked behind a "more" disclosure and an
+// optional failure sentence above it when another measure of the line failed.
+function droppedNotice(shortText, moreText, failure = "") {
+  const parts = [];
+  if (failure) parts.push(el("p", { class: "bad" }, failure));
+  parts.push(el("p", { class: "dim" }, shortText));
+  if (moreText)
+    parts.push(
+      el(
+        "details",
+        { class: "about" },
+        el("summary", {}, "more"),
+        el("p", {}, moreText),
+      ),
+    );
+  return el("div", { class: "cnote" }, parts);
+}
+
+const ALL_CURVES_NOTE = "The page can be built with every condition's curves.";
+
 const OMITTED_VECTORS_NOTE =
   "Saved vectors were omitted to keep this page small; the page can be built with them.";
-
-// Whether `pick`'s call was dropped by `curves::BUDGET`: absent from the
-// stage's figures and saved curves altogether (not present even with no
-// analyses, not flagged omitted) while the stage carries a budget note.
-function callBudgetDropped(row, pick) {
-  const measures = curveMeasures(row);
-  if (!measures.length) return false;
-  if (!((data.results[R.stage] || {}).cv || {}).note) return false;
-  return measures.every(
-    (m) =>
-      !callFigure(R.stage, row.test, pick, m) &&
-      !callCurves(R.stage, row.test, pick, m) &&
-      !callOmitted(R.stage, row.test, pick, m),
-  );
-}
 
 // The Curve tab: the types' figures, or what the simulations saved,
 // chosen from what the picked condition's call has (keeping the reader's
@@ -853,16 +939,17 @@ function curvesTab(row, pick) {
       anyAbsent = true;
     }
   }
+  const budget = curveBudget(R.stage);
   const note = ((data.results[R.stage] || {}).cv || {}).note;
   if (!shown.length) {
     if (omitted.length) {
       box.appendChild(el("p", { class: "dim" }, OMITTED_VECTORS_NOTE));
       return box;
     }
+    const curveErr = (savedNothing.find((f) => f.e) || {}).e || "";
     if (savedNothing.length && !anyAbsent) {
-      const err = savedNothing.find((f) => f.e);
       box.appendChild(
-        el("p", { class: "dim" }, err ? err.e : "This call saved no curves."),
+        el("p", { class: "dim" }, curveErr || "This call saved no curves."),
       );
       return box;
     }
@@ -874,17 +961,65 @@ function curvesTab(row, pick) {
           return found && found.a.length;
         }),
       );
+    const pickName = conditionName(row.test, pick);
+    const droppedByBudget = !!budget && callBudgetDropped(row, pick);
+    const stageLine = lineOf(R.stage, row.key);
+    const stageCell = stageLine && stageLine.c ? stageLine.c[pick] : null;
+    const cellError =
+      stageCell && !measured(stageCell) && stageCell.e ? stageCell.e : "";
+    const failure = cellError || curveErr;
+    if (!droppedByBudget && failure) {
+      box.appendChild(el("p", { class: "bad" }, failure));
+      return box;
+    }
+    if (droppedByBudget) {
+      const keptText =
+        kept.length === 0
+          ? ""
+          : kept.length === 1
+            ? " Saved vectors were kept for " +
+              shortName(row.test, kept[0]) +
+              "."
+            : kept.length <= 6
+              ? " Saved vectors were kept for: " +
+                kept.map((i) => shortName(row.test, i)).join("; ") +
+                "."
+              : " Saved vectors were kept for " + kept.length + " conditions.";
+      const where = conditionView(row);
+      const moreText = [
+        budget.rule,
+        ALL_CURVES_NOTE,
+        kept.length > 6
+          ? "In the " + where + ", conditions without curves are dimmed."
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      box.appendChild(
+        droppedNotice(
+          "No curve was kept for " +
+            pickName +
+            ": " +
+            budgetReason(budget) +
+            "." +
+            keptText,
+          moreText,
+          failure,
+        ),
+      );
+      return box;
+    }
     box.appendChild(
       el(
         "p",
         { class: "dim" },
         kept.length
           ? "No curve was kept for " +
-              conditionName(row.test, pick) +
+              pickName +
               "; " +
               keptWords(row, kept, false) +
               "."
-          : note || "No curve is kept of this condition.",
+          : (!budget && note) || "No curve was kept for " + pickName + ".",
       ),
     );
     return box;
@@ -1042,7 +1177,7 @@ function curvesTab(row, pick) {
   const said = [
     "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
   ];
-  if (note) said.push(note);
+  if (note && !budget) said.push(note);
   if (drawnPanels)
     box.appendChild(
       figure({

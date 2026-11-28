@@ -1052,17 +1052,32 @@ test("tip helpers scope data-tip to the owning shadow root and clamp within the 
   const win = { innerWidth: 400, innerHeight: 300 };
   const tipEl = { offsetWidth: 120, offsetHeight: 40 };
 
-  // Above placement (spec view default): clamps x to viewport right edge, y = clientY - 30.
+  // Above placement (spec view default): clamps x to viewport right edge,
+  // places above cursor using tipH (100 - 40 - 10 = 50) so wrapped tips do not
+  // cover the hovered cell.
   placeTip(tip, "hello", { clientX: 350, clientY: 100 }, tipEl, win);
   assert.equal(tip.on, true);
   assert.equal(tip.text, "hello");
   assert.equal(tip.x, 276);
-  assert.equal(tip.y, 70);
+  assert.equal(tip.y, 50);
   assert.deepEqual(tipStyle(tip), {
     display: "block",
     left: "276px",
-    top: "70px",
+    top: "50px",
   });
+
+  // Above placement flips below when near top edge, and clamps inside short
+  // viewports when neither above nor below fits.
+  placeTip(tip, "tall", { clientX: 20, clientY: 20 }, tipEl, win);
+  assert.equal(tip.y, 34);
+  placeTip(
+    tip,
+    "tall",
+    { clientX: 20, clientY: 30 },
+    { offsetWidth: 120, offsetHeight: 80 },
+    { innerWidth: 390, innerHeight: 100 },
+  );
+  assert.equal(tip.y, 16);
 
   // Below placement flips above when near bottom edge.
   placeTip(tip, "long", { clientX: 20, clientY: 270 }, tipEl, win, {
