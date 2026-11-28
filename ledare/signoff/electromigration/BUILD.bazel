@@ -68,9 +68,9 @@ rust_library(
     ],
     deps = [
         ":electromigration_report_rust_proto",
+        "//ledare:portable_hypot_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout/compat:python_hypot_rust",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",

@@ -392,10 +392,10 @@ fn python_max3(a: f64, b: f64, c: f64) -> f64 {
     found
 }
 
-/// How far `place` is from `rect`, in nm: 0 inside it, as CPython's
-/// `math.hypot` measures it.
+/// How far `place` is from `rect`, in nm: 0 inside it, measured with the
+/// portable `hypot` (`//ledare:portable_hypot_rust`).
 pub fn apart((x, y): (f64, f64), rect: &Rect) -> f64 {
-    python_hypot::hypot(&[
+    portable_hypot::hypot(&[
         python_max3(rect.x0 as f64 - x, 0.0, x - rect.x1 as f64),
         python_max3(rect.y0 as f64 - y, 0.0, y - rect.y1 as f64),
     ])

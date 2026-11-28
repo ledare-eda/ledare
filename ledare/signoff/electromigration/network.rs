@@ -383,7 +383,7 @@ fn narrow_corner(rects: &[Rect]) -> Result<Option<(Rect, Rect, Rect)>, Raised> {
             if w >= aw.min(bw) || h >= ah.min(bh) {
                 continue;
             }
-            let diagonal = python_hypot::hypot(&[w as f64, h as f64]);
+            let diagonal = portable_hypot::hypot(&[w as f64, h as f64]);
             if below_int(diagonal, aw.min(ah).min(bw).min(bh)) {
                 return Ok(Some((*a, *b, Rect { x0, y0, x1, y1 })));
             }
@@ -601,7 +601,7 @@ impl<'a> Builder<'a> {
                      {overlap}, where the metal narrows to {} um across the overlap's \
                      diagonal, narrower than either, which the check's cross-sections \
                      don't measure: draw them to overlap across one's whole width",
-                    general(python_hypot::hypot(&[w as f64, h as f64]) / 1000.0, 3)
+                    general(portable_hypot::hypot(&[w as f64, h as f64]) / 1000.0, 3)
                 )));
             }
             let least = match rules.min_width_nm.get(layer).copied().unwrap_or(0) {

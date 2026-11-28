@@ -188,9 +188,10 @@ pub fn sensitivity(numbers: &[f64; COUNT], stated: &str) -> Result<GradientSensi
     })
 }
 
-/// The length of the vector of `coordinates`, as CPython 3.12's `math.hypot`
-/// computes it: `python_hypot::hypot`, which the layout's checks share.
-pub use python_hypot::hypot;
+/// The length of the vector of `coordinates`, computed with the portable
+/// `hypot` (`//ledare:portable_hypot_rust`, CPython 3.12's algorithm, kept
+/// for cross-platform bit-exactness across Linux and macOS).
+pub use portable_hypot::hypot;
 
 #[cfg(test)]
 #[path = "gradients_tests.rs"]

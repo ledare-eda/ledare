@@ -1006,8 +1006,8 @@ rust_library(
         "//ledare/layout/draw:__pkg__",
     ],
     deps = [
+        "//ledare:portable_hypot_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout/compat:python_hypot_rust",
         "//ledare/layout/model:geometry_rust",
     ],
 )

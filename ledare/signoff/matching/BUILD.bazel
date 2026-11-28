@@ -333,8 +333,8 @@ rust_library(
     ],
     deps = [
         ":matching_rules_rust",
+        "//ledare:portable_hypot_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout/compat:python_hypot_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/signoff:exact_rust",

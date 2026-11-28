@@ -278,17 +278,18 @@ Then the intervening rows (the crate `intervening_rows`), of the cell's flat
 shapes and the descriptor's figures, which the Python reads from its message as
 it did, its regions, boundaries, separations and words the Python's to the bit:
 a boundary's midpoints Python's floats, compared with ints exactly, a separation
-CPython's `math.hypot` (the crate `python_hypot`, which the gradients share),
-and `named`, the caller's callable, asked of each channel that a problem names,
-when the Python asked it, and held to give exactly a str. Then the subcells'
-flatten, its parts of plain data in the crate `flatten` of the package
-`subcells/`, after rows/ in the proposal's order: the subcells' order and each
-instance's place among them, so that moving one reads no other; the names of the
-cell's instances, by which a subcell's blocks are placed again without reading
-every instance before them; and the plan of the dummies, of their keys, under
-the next free name, each key protobuf's writing of the dummy's MOSFET with its
-fingers cleared, made once a dummy in subcells.py (`_key`), the Python's own
-comparison; the extension applies them to the cell's own lists
+the portable `hypot` (`//ledare:portable_hypot_rust`, CPython 3.12's algorithm
+kept for cross-platform bit-exactness across Linux and macOS, which sign-off and
+the gradients share), and `named`, the caller's callable, asked of each channel
+that a problem names, when the Python asked it, and held to give exactly a str.
+Then the subcells' flatten, its parts of plain data in the crate `flatten` of
+the package `subcells/`, after rows/ in the proposal's order: the subcells'
+order and each instance's place among them, so that moving one reads no other;
+the names of the cell's instances, by which a subcell's blocks are placed again
+without reading every instance before them; and the plan of the dummies, of
+their keys, under the next free name, each key protobuf's writing of the dummy's
+MOSFET with its fingers cleared, made once a dummy in subcells.py (`_key`), the
+Python's own comparison; the extension applies them to the cell's own lists
 (`SubcellsFlattening`), its shapes moved, its instances placed again and each
 subcell's instance removed, an occurrence a move, at the end, or, before a
 subcell that holds the cell's own list of instances reads it, every one taken so

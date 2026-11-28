@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
@@ -29,6 +30,7 @@ exports_files([
     "ledare.bzl",
     "listing.bzl",
     "parallel.bzl",
+    "testdata/hypot_cpython.txt",
 ])
 
 py_library(
@@ -359,9 +361,37 @@ rust_test(
     crate = ":python_digits_rust",
 )
 
-# Python's formats, `float` and digits reach nothing of a directory that
-# reads them, ledare/layout's, ledare/signoff's or ledare/circuit's, so that
-# each may read them.
+# A portable, platform-independent vector norm (`portable_hypot.rs`), using
+# CPython 3.12's `math.hypot` / `vector_norm` algorithm so Linux and macOS
+# compute identical IEEE-754 bits regardless of host libm. At the root, below
+# every directory, so layout, sign-off and spec crates share it without upward
+# dependencies.
+rust_library(
+    name = "portable_hypot_rust",
+    srcs = ["portable_hypot.rs"],
+    crate_name = "portable_hypot",
+)
+
+rust_test(
+    name = "portable_hypot_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = ["testdata/hypot_cpython.txt"],
+    crate = ":portable_hypot_rust",
+)
+
+# Writes testdata/hypot_cpython.txt again, as its docstring says how.
+py_binary(
+    name = "hypot_cpython",
+    srcs = ["testdata/hypot_cpython.py"],
+    main = "testdata/hypot_cpython.py",
+)
+
+# Portable hypot and Python's formats, `float` and digits reach nothing of a
+# directory that reads them, ledare/circuit's, ledare/layout's,
+# ledare/signoff's or ledare/spec's, so that each may read them.
 no_target_test(
     name = "python_crates_test",
     size = "small",
@@ -369,13 +399,15 @@ no_target_test(
         "ledare/circuit",
         "ledare/layout",
         "ledare/signoff",
+        "ledare/spec",
     ],
     programs = [
+        ":portable_hypot_rust",
         ":python_digits_rust",
         ":python_float_rust",
         ":python_format_rust",
     ],
-    why = "Python's formats, float and digits stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
+    why = "portable_hypot and Python's formats, float and digits stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
 )
 
 # The table of the characters that Python reads as digits

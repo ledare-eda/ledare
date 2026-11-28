@@ -706,26 +706,28 @@ the bit: IEEE's operations in its order; Python's `min`, which keeps the first
 of those that tie and of a NaN and a number the first, where `f64::min` gives
 the number; numpy's sum, pairwise in blocks of eight within numpy's default
 buffers of 8192 values, which no program of Ledare's changes (`np.setbufsize`),
-and `np.std`'s two passes; CPython's `math.hypot`, its own algorithm, ported
-(gradients.rs), which hypot_cpython_test holds to the interpreter's, bit by bit,
-on vectors written once, where Rust's `f64::hypot` is libm's; and in its words,
-Python's formats, which are one crate, the layout's `python_format`, which the
-layout's crates and `expectations`, `reports` and `reading` read: a float as
-Python's `repr` writes it, the nearest of the shortest decimals, a tie to the
-even digit, where Rust's shortest form rounds a tie up, and as its formats "g",
-"f" and "%" do, with "+", and a str's lines as `str.splitlines` splits them. Its
-first slice holds a limit made from its bounds, a value's margins at it, the
-bound of a statistic that it checks, the value nearest failing of several, and a
-label's worst measurement (`worst`, `least`); its second a report's summaries
-and the one check of a label's units (`summarize`, `unit_problems`, in
-`reports`) and the merge of a check's shards (`merge`, in `reading`), in
-Python's orders of dicts and of tuples of strs, but for a report's unknown
-fields, which only a report of another schema holds: the crate keeps them in
-their order and compares two in it, where Python compares them as sets, and
-writes a varint among them canonically; its third, recording a measurement: a
-statement's values, each quantity checked whole, and what its limit holds; its
-limit made of quantities, into whose unit its values convert; and the
-measurement that it records, but its test and condition, which spec.py's
+and `np.std`'s two passes; the portable `hypot` (`//ledare:portable_hypot_rust`,
+CPython 3.12's `math.hypot` algorithm kept for cross-platform bit-exactness
+across Linux and macOS, re-exported in `gradients.rs`), which
+`//ledare:portable_hypot_rust_test` and `hypot_cpython_test` hold to the CPython
+3.12 test vectors bit by bit, where Rust's `f64::hypot` is libm's; and in its
+words, Python's formats, which are one crate, the layout's `python_format`,
+which the layout's crates and `expectations`, `reports` and `reading` read: a
+float as Python's `repr` writes it, the nearest of the shortest decimals, a tie
+to the even digit, where Rust's shortest form rounds a tie up, and as its
+formats "g", "f" and "%" do, with "+", and a str's lines as `str.splitlines`
+splits them. Its first slice holds a limit made from its bounds, a value's
+margins at it, the bound of a statistic that it checks, the value nearest
+failing of several, and a label's worst measurement (`worst`, `least`); its
+second a report's summaries and the one check of a label's units (`summarize`,
+`unit_problems`, in `reports`) and the merge of a check's shards (`merge`, in
+`reading`), in Python's orders of dicts and of tuples of strs, but for a
+report's unknown fields, which only a report of another schema holds: the crate
+keeps them in their order and compares two in it, where Python compares them as
+sets, and writes a varint among them canonically; its third, recording a
+measurement: a statement's values, each quantity checked whole, and what its
+limit holds; its limit made of quantities, into whose unit its values convert;
+and the measurement that it records, but its test and condition, which spec.py's
 recording gave and the runner gives; its fourth, several values in one statement
 (`every`, `each`): their keys, a mapping's as spec.py named them, by `str`, and
 positions, a label's `{}` and two keys that name one measurement, a limit by
@@ -6166,34 +6168,35 @@ threshold (a measurement in volts gives a length, 1 µm being 1 µV per mV/mm) a
 per %/mm for the current factor, with each parameter's `worst`: the sum of the
 two polarities' lengths of (x, y), the most that two gradients of size one, one
 per polarity, each in its own direction, move it by. The expectation core
-computes both, from the cases in gradient_cases.bzl's order, each length as
-CPython's `math.hypot` does (ledare/spec/gradients.rs; "The expectation core is
-the crate `expectations`, ..."), and holds the reference gradients' sizes, which
-the conditions read. A spec bounds the worst with a limit, from its budget and
-the gradients that it assumes, and the figures are in its report, its datasheet
-and a sweep's table like any other measurement, before and after layout. Of the
-low-offset OTA at its sizes, the base OTA's plain pair gives 23.4 µm (gf180mcuD)
-and 139.1 µm (sky130A) after layout, the quads 0.025 and 0.056 µm; per %/mm,
-27.6 and 82.5 µV against 0.11 and 0.04 µV, as the proposal's spike measured
-them. ledare/spec/gradients_tests.rs holds the reduction on made-up
-measurements: the cases in gradient_cases.bzl's order; the parts odd in each
-gradient, per unit of it, a common shift left out, in IEEE's order and their
-unit; and polarities whose parts cancel under one gradient, which `worst` adds.
-hypot_cpython_test holds the lengths to CPython's `math.hypot`, to the bit, on
-random vectors; the runner's tests.rs the sixteen conditions of
-`gradients(...)`, and report_tests.rs a report's worst to the reduction of its
-cases. *Rejected:* a gradient of threshold alone (it counts an OTA load's
-difference by its transconductance over the pair's, 0.12 on gf180mcuD, where a
-gradient of current factor counts it as the pair's; and stress from the package
-acts mostly on the current factor); one gradient for NMOS and PMOS (the pair's
-part and the load's cancel by the sign convention's accident: SKY130's plain
-pair gives 139.1 µm per polarity and 28.9 µm with one gradient, and the
-polarities' dopings, wells and responses to stress differ); gradients as random
-variables in Monte Carlo (it mixes an assumed distribution of gradients into the
-random offset, and needs many samples for what sixteen simulations show); a
-gradient size per PDK in its descriptor (the PDKs publish none, and the figure
-per unit of gradient needs none: the size that a spec assumes is the design's,
-which `blocks/process.py` states for every spec since
+computes both, from the cases in gradient_cases.bzl's order, each length with
+`//ledare:portable_hypot_rust` (CPython 3.12's `math.hypot` algorithm kept for
+cross-platform bit-exactness, re-exported in ledare/spec/gradients.rs; "The
+expectation core is the crate `expectations`, ..."), and holds the reference
+gradients' sizes, which the conditions read. A spec bounds the worst with a
+limit, from its budget and the gradients that it assumes, and the figures are in
+its report, its datasheet and a sweep's table like any other measurement, before
+and after layout. Of the low-offset OTA at its sizes, the base OTA's plain pair
+gives 23.4 µm (gf180mcuD) and 139.1 µm (sky130A) after layout, the quads 0.025
+and 0.056 µm; per %/mm, 27.6 and 82.5 µV against 0.11 and 0.04 µV, as the
+proposal's spike measured them. ledare/spec/gradients_tests.rs holds the
+reduction on made-up measurements: the cases in gradient_cases.bzl's order; the
+parts odd in each gradient, per unit of it, a common shift left out, in IEEE's
+order and their unit; and polarities whose parts cancel under one gradient,
+which `worst` adds. hypot_cpython_test holds the lengths to CPython's
+`math.hypot`, to the bit, on random vectors; the runner's tests.rs the sixteen
+conditions of `gradients(...)`, and report_tests.rs a report's worst to the
+reduction of its cases. *Rejected:* a gradient of threshold alone (it counts an
+OTA load's difference by its transconductance over the pair's, 0.12 on
+gf180mcuD, where a gradient of current factor counts it as the pair's; and
+stress from the package acts mostly on the current factor); one gradient for
+NMOS and PMOS (the pair's part and the load's cancel by the sign convention's
+accident: SKY130's plain pair gives 139.1 µm per polarity and 28.9 µm with one
+gradient, and the polarities' dopings, wells and responses to stress differ);
+gradients as random variables in Monte Carlo (it mixes an assumed distribution
+of gradients into the random offset, and needs many samples for what sixteen
+simulations show); a gradient size per PDK in its descriptor (the PDKs publish
+none, and the figure per unit of gradient needs none: the size that a spec
+assumes is the design's, which `blocks/process.py` states for every spec since
 proposals/done/gradient.md's step 5, below); gradients after layout only (the
 test before layout would have nothing to measure; and the drawn cell gives the
 low-offset OTA's plain pair the extracted netlist's figures within 0.1 %, and

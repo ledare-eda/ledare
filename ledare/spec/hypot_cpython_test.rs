@@ -1,13 +1,14 @@
 //! The expectation core's `hypot` and a sensitivity's worsts, held to
-//! CPython's `math.hypot` to the bit on the random vectors of
-//! testdata/hypot_cpython.txt, which testdata/hypot_cpython.py wrote once
-//! with the repository's interpreter, so that the test needs no Python.
+//! CPython 3.12's `math.hypot` to the bit on the random vectors of
+//! //ledare:testdata/hypot_cpython.txt, which ledare/testdata/hypot_cpython.py
+//! wrote once with the repository's interpreter, so that the test needs no
+//! Python.
 
 use expectations::gradients::{Sensitivity, hypot};
 
 /// Each vector of the file and CPython's length of it.
 fn cases() -> Vec<(Vec<f64>, f64)> {
-    include_str!("testdata/hypot_cpython.txt")
+    include_str!("../testdata/hypot_cpython.txt")
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .map(|line| {
