@@ -62,6 +62,9 @@ message BenchView {
   // block's picture open, a picture whose drawing is the first level itself;
   // empty where the block has no drawn schematic.
   string block_levels = 18;
+  // What the target's spec checks leave out (`unsimulated` in BUILD.bazel):
+  // each kind ("gradients", "monte_carlo") and its reason, sorted by kind.
+  repeated Reason unsimulated = 19;
 }
 
 message BlockPart {
@@ -641,7 +644,8 @@ message Hook {
 }
 
 message Reason {
-  // "no_dc_state", "no_activity" or "no_steering".
+  // "no_dc_state", "no_activity" or "no_steering"; or in
+  // BenchView.unsimulated, a kind of UNSIMULATED ("gradients", "monte_carlo").
   string name = 1;
   string why = 2;
 }

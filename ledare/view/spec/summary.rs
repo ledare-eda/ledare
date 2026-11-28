@@ -125,6 +125,11 @@ pub fn render(view: &BenchView) -> String {
     if let Some(supply) = view.nominal_supply.as_option() {
         let _ = writeln!(out, "Nominal supply: {}", supply.text);
     }
+    if view.schematic.as_option().is_none() && view.extracted.as_option().is_none() {
+        for sentence in crate::fill::unsimulated_sentences(view) {
+            let _ = writeln!(out, "  Unsimulated: {sentence}");
+        }
+    }
     for results in [view.schematic.as_option(), view.extracted.as_option()]
         .into_iter()
         .flatten()
@@ -147,6 +152,12 @@ pub fn render(view: &BenchView) -> String {
         if !test.measures.is_empty() {
             let measures: Vec<&str> = test.measures.iter().map(|m| m.written.as_str()).collect();
             let _ = writeln!(out, "    measures: {}", measures.join("; "));
+        }
+        if view.schematic.as_option().is_none()
+            && view.extracted.as_option().is_none()
+            && let Some(why) = crate::fill::test_unsimulated(view, &test.name)
+        {
+            let _ = writeln!(out, "    unsimulated: {why}");
         }
         for expectation in &test.expectations {
             let _ = writeln!(out, "    {}: {}", expectation.label, claim(expectation));
@@ -410,6 +421,9 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
     for note in &results.notes {
         let _ = writeln!(out, "  Note: {}", one_line(note));
     }
+    for sentence in crate::fill::unsimulated_sentences(view) {
+        let _ = writeln!(out, "  Unsimulated: {sentence}");
+    }
     for line in &results.lines {
         let worst = (line.worst >= 0).then(|| &line.cells[line.worst as usize]);
         let at = worst
@@ -425,7 +439,13 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
             .iter()
             .filter(|e| e.test == line.test || e.test.strip_prefix("test_") == Some(&line.test))
             .collect();
-        let (limit, verdict) = line_words(line, &erred);
+        let (limit, mut verdict) = line_words(line, &erred);
+        if !line.checked
+            && !crate::fill::line_has_error(line, &erred)
+            && let Some(why) = crate::fill::test_unsimulated(view, &line.test)
+        {
+            verdict = format!("unsimulated: {why}");
+        }
         let _ = writeln!(
             out,
             "  {}/{}: {limit}; worst {value} at {at}; margin {}; {verdict}",

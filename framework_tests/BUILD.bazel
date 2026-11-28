@@ -9,6 +9,7 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
@@ -3878,4 +3879,31 @@ rust_test(
         "@rules_rust//rust/runfiles",
         "@view_crates//:serde_json",
     ],
+)
+
+# Spec and bench view actions pass `--unsimulated=<kind>|<why>` to
+# LedareBenchView, LedareBenchViewFragment, and LedareBenchViewSavedCurves
+# when the target sets `unsimulated`, and omit it otherwise.
+spec_view_actions_test(
+    name = "strongarm_four_tracks_sky130A_spec_view_actions_test",
+    expected_unsimulated_kinds = [
+        "gradients",
+        "monte_carlo",
+    ],
+    target_under_test = "//blocks/strongarm:strongarm_four_tracks_sky130A_spec_view",
+)
+
+spec_view_actions_test(
+    name = "strongarm_four_tracks_sky130A_bench_view_actions_test",
+    expect_saved_curves = False,
+    expected_unsimulated_kinds = [
+        "gradients",
+        "monte_carlo",
+    ],
+    target_under_test = "//blocks/strongarm:strongarm_four_tracks_sky130A_bench_view",
+)
+
+spec_view_actions_test(
+    name = "strongarm_sky130A_spec_view_actions_test",
+    target_under_test = "//blocks/strongarm:strongarm_sky130A_spec_view",
 )

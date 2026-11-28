@@ -248,6 +248,16 @@ pub(crate) fn made_of(
     schematic: Option<crate::results::Check>,
     extracted: Option<crate::results::Check>,
 ) -> Result<BenchView, Vec<String>> {
+    made_of_unsimulated(spec, schematic, extracted, Vec::new())
+}
+
+/// The view of the tests' bench and `spec`, with `unsimulated` entries.
+pub(crate) fn made_of_unsimulated(
+    spec: &'static str,
+    schematic: Option<crate::results::Check>,
+    extracted: Option<crate::results::Check>,
+    unsimulated: Vec<(String, String)>,
+) -> Result<BenchView, Vec<String>> {
     let descriptors = descriptors();
     let pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
     let parameters = message(
@@ -300,6 +310,7 @@ pub(crate) fn made_of(
         probe_group: "//amp:amp@test",
         block_scene: None,
         block_levels: None,
+        unsimulated,
     })
 }
 

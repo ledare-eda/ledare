@@ -87,6 +87,43 @@ test("what the results rest on lists what no line judges and what sign-off assum
     rest.querySelector("ul.assumed li").textContent,
     "no_activity: biased at DC",
   );
+  assert.equal(rest.querySelector("ul.unsimulated"), null);
+});
+
+test("what the results rest on lists left-unsimulated reasons and counts them when data.us is set", async () => {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  data.un = [["noise", "probe", "follower"]];
+  data.as = ["no_activity: biased at DC"];
+  data.us = {
+    gradients: ["under the gradients across the die", "kept as an example"],
+    monte_carlo: ["of Monte Carlo samples", "kept as an example"],
+  };
+  const dom = await load(specView("a", "rest", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const rest = pane(root).querySelector("details.rnotes");
+  assert.ok(rest.open, "rest opens it");
+  assert.deepEqual(
+    Array.from(rest.querySelectorAll("summary > span")).map((s) => [
+      s.className,
+      s.textContent,
+    ]),
+    [
+      ["title", "What the results rest on"],
+      ["count", "5"],
+    ],
+  );
+  assert.deepEqual(
+    Array.from(rest.querySelectorAll("h5")).map((h) => h.textContent),
+    ["Left unsimulated", "Measured but not judged", "What sign-off assumes"],
+  );
+  assert.deepEqual(
+    Array.from(rest.querySelectorAll("ul.unsimulated li")).map(
+      (li) => li.textContent,
+    ),
+    [
+      "Its tests of Monte Carlo samples and under the gradients across the die aren't simulated, as its BUILD.bazel lists: kept as an example",
+    ],
+  );
 });
 
 test("a view without results is the same view: Line and Limit, the heading rows, How it is measured", async () => {

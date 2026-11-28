@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BENCH,
   FACTS,
   RESULTS,
   button,
@@ -202,4 +203,75 @@ test("a measurement's error at a condition is its readout's sentence", async () 
     pane(root).querySelector(".rdetail .readout").textContent,
     /✕ the solver didn't converge$/,
   );
+});
+
+test("an unchecked line explains its BUILD.bazel unsimulated reason in spec_view and bench_view, while other unchecked lines keep the generic message", async () => {
+  const data = copied(RESULTS);
+  data.us = {
+    monte_carlo: ["of Monte Carlo samples", "kept as an example"],
+  };
+  for (const k of ["s", "x"]) {
+    const spread = data.results[k].lines.find(
+      (l) => l.t === "mismatch" && l.l === "spread",
+    );
+    Object.assign(spread, { k: 0, p: 0, w: -1, n: 0, f: 0, c: [{}] });
+    const area = data.results[k].lines.find(
+      (l) => l.t === "area" && l.l === "area",
+    );
+    Object.assign(area, { k: 0, p: 0, w: -1, n: 0, f: 0, c: [{}] });
+  }
+  const dom = await load(specView("a", "result:mismatch/spread", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const note = () => pane(root).querySelector(".rdetail > p.dim");
+  assert.notEqual(note().style.display, "none");
+  assert.equal(
+    note().textContent,
+    "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: kept as an example",
+  );
+  // An unchecked line whose test doesn't match `data.us` keeps the generic message.
+  await click(dom, cells(row(root, "area/area"))[0]);
+  assert.equal(
+    note().textContent,
+    "The report holds no measurement of this line after layout.",
+  );
+
+  // When a stage's report omits the line completely (`!row.c`), an unsimulated
+  // line still explains its BUILD.bazel reason while other lines keep the
+  // stage-specific "Not checked" note.
+  const omitted = copied(RESULTS);
+  omitted.us = {
+    monte_carlo: ["of Monte Carlo samples", "kept as an example"],
+  };
+  omitted.results.x.lines = omitted.results.x.lines.filter(
+    (l) =>
+      !(l.t === "mismatch" && l.l === "spread") &&
+      !(l.t === "area" && l.l === "area"),
+  );
+  const odom = await load(
+    specView("o", "result:mismatch/spread", false, omitted),
+  );
+  const oroot = viewOf(odom.window.document, "o");
+  const onote = () => pane(oroot).querySelector(".rdetail > p.dim");
+  assert.equal(
+    onote().textContent,
+    "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: kept as an example",
+  );
+  await click(odom, cells(row(oroot, "area/area"))[0]);
+  assert.equal(onote().textContent, "Not checked after layout.");
+
+  // In bench_view (no results), opening the unsimulated line also explains why.
+  const bench = copied(BENCH);
+  bench.us = {
+    monte_carlo: ["of Monte Carlo samples", "kept as an example"],
+  };
+  const bdom = await load(view("b", "mismatch/spread", false, bench));
+  const broot = viewOf(bdom.window.document, "b");
+  const bnote = () => pane(broot).querySelector(".rdetail > p.dim");
+  assert.notEqual(bnote().style.display, "none");
+  assert.equal(
+    bnote().textContent,
+    "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: kept as an example",
+  );
+  await click(bdom, cells(row(broot, "response/gain"))[0]);
+  assert.equal(bnote().style.display, "none");
 });

@@ -14,7 +14,11 @@ Verifies that:
   registered;
 - On `_spec_view` targets without measurement types (`expect_figures = False`),
   no `LedareFigureRequests` or `LedareMeasurementShow` action is registered and
-  no `--figures=` flag is passed.
+  no `--figures=` flag is passed;
+- `LedareBenchView`, `LedareBenchViewFragment`, and `LedareBenchViewSavedCurves`
+  receive `--unsimulated=<kind>|<why>` flags in sorted kind order matching
+  `expected_unsimulated_kinds` (and none when empty), while non-view actions
+  (`LedareFigureRequests`, `LedareMeasurementShow`) receive no `--unsimulated=`.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
@@ -109,6 +113,26 @@ def _spec_view_actions_impl(ctx):
             fig_flags = [arg for arg in action.argv if arg.startswith("--figures=")]
             asserts.equals(env, [], fig_flags, "%s passes no --figures=" % action.mnemonic)
 
+    for action in page_actions + frag_actions + sc_actions:
+        us_flags = [arg for arg in action.argv if arg.startswith("--unsimulated=")]
+        us_kinds = []
+        for flag in us_flags:
+            value = flag[len("--unsimulated="):]
+            kind, sep, why = value.partition("|")
+            asserts.equals(env, "|", sep, "%s passes well-formed --unsimulated=<kind>|<why>: %s" % (action.mnemonic, flag))
+            asserts.true(env, bool(why.strip()), "%s passes non-blank reason in %s" % (action.mnemonic, flag))
+            us_kinds.append(kind)
+        asserts.equals(
+            env,
+            ctx.attr.expected_unsimulated_kinds,
+            us_kinds,
+            "%s --unsimulated= kinds" % action.mnemonic,
+        )
+
+    for action in fig_req_actions + fig_show_actions:
+        us_flags = [arg for arg in action.argv if arg.startswith("--unsimulated=")]
+        asserts.equals(env, [], us_flags, "%s passes no --unsimulated=" % action.mnemonic)
+
     return analysistest.end(env)
 
 spec_view_actions_test = analysistest.make(
@@ -117,5 +141,6 @@ spec_view_actions_test = analysistest.make(
         "expect_figures": attr.bool(default = True),
         "expect_saved_curves": attr.bool(default = True),
         "expected_stem": attr.string(default = ""),
+        "expected_unsimulated_kinds": attr.string_list(default = []),
     },
 )

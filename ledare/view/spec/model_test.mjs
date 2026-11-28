@@ -113,7 +113,63 @@ test("a line of `each({...})` judges its own member: its claim, its measurement,
 // The report's order of nearest failing, as the page's data carries it
 // (each cell's `or`, results.rs's `worst_first`).
 unitView();
-const { worstAmong, reportOrder } = await import("./js/model.mjs");
+const { describeUnsimulated, unsimulatedOf, worstAmong, reportOrder } =
+  await import("./js/model.mjs");
+
+test("describeUnsimulated sorts in reverse key order and groups identical reasons", () => {
+  assert.deepEqual(
+    describeUnsimulated([
+      ["gradients", ["under the gradients across the die", "slow"]],
+      ["monte_carlo", ["of Monte Carlo samples", "slow"]],
+    ]),
+    [
+      "Its tests of Monte Carlo samples and under the gradients across the die aren't simulated, as its BUILD.bazel lists: slow",
+    ],
+  );
+  assert.deepEqual(
+    describeUnsimulated([
+      ["gradients", ["under the gradients across the die", "a"]],
+      ["monte_carlo", ["of Monte Carlo samples", "b"]],
+    ]),
+    [
+      "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: b",
+      "Its tests under the gradients across the die aren't simulated, as its BUILD.bazel lists: a",
+    ],
+  );
+  assert.deepEqual(
+    describeUnsimulated([
+      ["a", ["alpha", "same"]],
+      ["b", ["beta", "same"]],
+      ["c", ["gamma", "same"]],
+    ]),
+    [
+      "Its tests gamma, beta and alpha aren't simulated, as its BUILD.bazel lists: same",
+    ],
+  );
+  assert.deepEqual(describeUnsimulated([]), []);
+});
+
+test("unsimulatedOf joins distinct reasons without doubling trailing punctuation", async () => {
+  const { data } = await import("./js/context.mjs");
+  const prev = data.us;
+  data.us = {
+    monte_carlo: ["of Monte Carlo samples", "too slow."],
+    gradients: ["under the gradients across the die", "no gradient model"],
+  };
+  try {
+    assert.equal(
+      unsimulatedOf({
+        measures: {
+          mc: ["samples", "monte_carlo"],
+          g: ["grad", "gradients"],
+        },
+      }),
+      "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: too slow. Its tests under the gradients across the die aren't simulated, as its BUILD.bazel lists: no gradient model",
+    );
+  } finally {
+    data.us = prev;
+  }
+});
 
 test("the worst of some conditions is the report's, by its order, not the least margin", () => {
   // Lower limits of 1 V and 100 V, readings of 1.1 V and 101 V: the report

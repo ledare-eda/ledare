@@ -70,10 +70,162 @@ pub struct Inputs<'a> {
     /// fixtures' blocks under test and the block's view open
     /// (`schematic_view::hierarchy`).
     pub block_levels: Option<schematic_view::Hierarchy>,
+    /// What the target's spec checks leave out (`unsimulated` in BUILD.bazel):
+    /// `(kind, why)` pairs from `--unsimulated=<kind>|<why>`.
+    pub unsimulated: Vec<(String, String)>,
+}
+
+/// The sentinel cell error meaning the report had no measurement at that
+/// condition (not a simulator failure). Matches `js/context.mjs`'s `NONE` and
+/// `results.rs::tightest_first`.
+pub(crate) const NO_MEASUREMENT: &str = "no measurement at this condition";
+
+/// Characters that break a line in `ledare/listing.bzl`'s `LINE_BREAKS`
+/// (matching Python's `str.splitlines()`).
+const LINE_BREAKS: [char; 10] = [
+    '\n', '\x0b', '\x0c', '\r', '\x1c', '\x1d', '\x1e', '\u{0085}', '\u{2028}', '\u{2029}',
+];
+
+/// Parses one `--unsimulated=<kind>|<why>` flag value by splitting once on `'|'`.
+pub fn parse_unsimulated(value: &str) -> Result<(String, String), String> {
+    let Some((kind, why)) = value.split_once('|') else {
+        return Err(format!(
+            "--unsimulated={value} isn't --unsimulated=<kind>|<why>"
+        ));
+    };
+    if kind.is_empty() || why.trim().is_empty() {
+        return Err(format!(
+            "--unsimulated={value} isn't --unsimulated=<kind>|<why>"
+        ));
+    }
+    Ok((kind.to_string(), why.to_string()))
+}
+
+/// Validates `(kind, why)` pairs from `Inputs.unsimulated` and sorts them by kind.
+fn validate_unsimulated(entries: Vec<(String, String)>) -> Result<Vec<proto::Reason>, Vec<String>> {
+    let mut allowed: Vec<&str> = reading::words::UNSIMULATED
+        .iter()
+        .map(|(kind, _)| *kind)
+        .collect();
+    allowed.sort_unstable();
+    let mut by_kind: BTreeMap<String, String> = BTreeMap::new();
+    let mut errors = Vec::new();
+    for (kind, why) in entries {
+        if !reading::words::UNSIMULATED.iter().any(|(k, _)| *k == kind) {
+            errors.push(format!(
+                "unsimulated: {kind} is no simulation that a spec check leaves out; those are {}",
+                allowed.join(", ")
+            ));
+            continue;
+        }
+        if by_kind.contains_key(&kind) {
+            errors.push(format!("unsimulated: {kind} is listed more than once"));
+            continue;
+        }
+        if why.trim().is_empty() {
+            errors.push(format!("unsimulated: {kind} has a blank reason"));
+            continue;
+        }
+        if why.contains(LINE_BREAKS) {
+            errors.push(format!(
+                "unsimulated: {kind} has a reason with a line break"
+            ));
+            continue;
+        }
+        by_kind.insert(kind, why);
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    Ok(by_kind
+        .into_iter()
+        .map(|(name, why)| proto::Reason {
+            name,
+            why,
+            ..Default::default()
+        })
+        .collect())
+}
+
+/// Whether `line` carries a real error (an ownership error, a test-level error
+/// in `erred`, or an unmeasured cell with an error other than `NO_MEASUREMENT`),
+/// matching `js/model.mjs`'s `stageOf` error precedence.
+pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> bool {
+    !line.unowned.is_empty()
+        || !erred.is_empty()
+        || line
+            .cells
+            .iter()
+            .any(|c| !c.measured && !c.error.is_empty() && c.error != NO_MEASUREMENT)
+}
+
+/// Joins sentences without doubling trailing sentence-ending punctuation.
+fn join_sentences(sentences: &[String]) -> String {
+    let mut out = String::new();
+    for sentence in sentences {
+        if !out.is_empty() {
+            if out.trim_end().ends_with(['.', '!', '?']) {
+                out.push(' ');
+            } else {
+                out.push_str(". ");
+            }
+        }
+        out.push_str(sentence);
+    }
+    out
+}
+
+/// Sentences describing `view.unsimulated` in `reading::words::describe_unsimulated`'s words.
+pub(crate) fn unsimulated_sentences(view: &proto::BenchView) -> Vec<String> {
+    let left_out: Vec<(String, String)> = view
+        .unsimulated
+        .iter()
+        .filter(|r| {
+            reading::words::UNSIMULATED
+                .iter()
+                .any(|(k, _)| *k == r.name)
+        })
+        .map(|r| (r.name.clone(), r.why.clone()))
+        .collect();
+    if left_out.is_empty() {
+        return Vec::new();
+    }
+    reading::words::describe_unsimulated(&left_out).unwrap_or_default()
+}
+
+/// If `test_name` declares any measure whose population is listed in
+/// `view.unsimulated`, returns the sentence(s) describing why it was left out.
+pub(crate) fn test_unsimulated(view: &proto::BenchView, test_name: &str) -> Option<String> {
+    if view.unsimulated.is_empty() {
+        return None;
+    }
+    let test = view.tests.iter().find(|t| t.name == test_name)?;
+    let mut matched: Vec<(String, String)> = Vec::new();
+    for measure in &test.measures {
+        if measure.population.is_empty() || matched.iter().any(|(k, _)| k == &measure.population) {
+            continue;
+        }
+        if let Some(entry) = view
+            .unsimulated
+            .iter()
+            .find(|r| r.name == measure.population)
+            && reading::words::UNSIMULATED
+                .iter()
+                .any(|(k, _)| *k == entry.name)
+        {
+            matched.push((entry.name.clone(), entry.why.clone()));
+        }
+    }
+    if matched.is_empty() {
+        return None;
+    }
+    let sentences = reading::words::describe_unsimulated(&matched).ok()?;
+    (!sentences.is_empty()).then(|| join_sentences(&sentences))
 }
 
 /// The view of `inputs`, or every reason that its files don't check.
 pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
+    let unsimulated = validate_unsimulated(inputs.unsimulated)?;
     // The schematic's own devices and instances, whose operating points a
     // check before layout joins by their cards (`op::Join::schematic`), and
     // its nets.
@@ -113,6 +265,7 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     };
     let mut view = filler.view(inputs.block, inputs.pdk_name, &inputs.scenes)?;
     view.probe_group = inputs.probe_group.to_string();
+    view.unsimulated = unsimulated;
     if let Some(check) = &inputs.schematic {
         view.schematic = MessageField::some(filler.results(&view, check)?);
     }

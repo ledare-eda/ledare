@@ -409,8 +409,8 @@ fn schematic() -> Markup {
 
 /// What the results rest on, a panel as the other views' information panels
 /// are (view_common's `.inspector`), its title and its count in its
-/// heading, closed by default: the check's notes, the measurements that no
-/// line reads, and what sign-off assumes.
+/// heading, closed by default: the check's notes, what `unsimulated` left
+/// out, the measurements that no line reads, and what sign-off assumes.
 fn rest() -> Markup {
     html! {
         details.rnotes.inspector x-show="problems().count || files" x-effect="showRest($el, rest)" {
@@ -425,6 +425,14 @@ fn rest() -> Markup {
             p.files x-show="files" x-text="files" {}
             ul x-show="problems().notes.length" {
                 template x-for="(n, ni) in problems().notes" x-bind:key="ni" { li x-text="n" {} }
+            }
+            template x-if="problems().unsimulated.length" {
+                h5 { "Left unsimulated" }
+            }
+            template x-if="problems().unsimulated.length" {
+                ul.unsimulated {
+                    template x-for="(u, ui) in problems().unsimulated" x-bind:key="ui" { li x-text="u" {} }
+                }
             }
             h5 x-show="problems().unjudged.length" { "Measured but not judged" }
             ul.unjudged x-show="problems().unjudged.length" {
@@ -471,6 +479,26 @@ pub fn fallback(view: &BenchView) -> Markup {
                     };
                     display::text(text)
                 };
+                let erred: Vec<&crate::proto::Problem> = results
+                    .errors
+                    .iter()
+                    .filter(|e| {
+                        e.test == line.test || e.test.strip_prefix("test_") == Some(&line.test)
+                    })
+                    .collect();
+                let (worst_text, worst_tip) = match worst {
+                    Some(c) => (
+                        display::figure(&c.text, if unit.is_empty() { &line.unit } else { "" }),
+                        None,
+                    ),
+                    None if !line.checked && !crate::fill::line_has_error(line, &erred) => {
+                        match crate::fill::test_unsimulated(view, &line.test) {
+                            Some(why) => ("unsimulated".to_string(), Some(why)),
+                            None => (String::new(), None),
+                        }
+                    }
+                    None => (String::new(), None),
+                };
                 rows.push((
                     line.test.clone(),
                     line.label.clone(),
@@ -479,11 +507,10 @@ pub fn fallback(view: &BenchView) -> Markup {
                         .map(bound)
                         .collect::<Vec<_>>()
                         .join(" to "),
-                    worst.map_or(String::new(), |c| {
-                        display::figure(&c.text, if unit.is_empty() { &line.unit } else { "" })
-                    }),
+                    worst_text,
                     worst.map_or(String::new(), |c| bound(&c.margin_text)),
                     shown_unit,
+                    worst_tip,
                 ));
             }
         }
@@ -503,6 +530,7 @@ pub fn fallback(view: &BenchView) -> Markup {
                             String::new(),
                             String::new(),
                             String::new(),
+                            None,
                         ));
                     }
                 }
@@ -528,17 +556,37 @@ pub fn fallback(view: &BenchView) -> Markup {
                     @if simulated { th.n { "Worst" } th.n { "Margin" } th aria-label="Unit" {} }
                 } }
                 tbody {
-                    @for (i, (test, label, limit, worst, margin, unit)) in rows.iter().enumerate() {
+                    @for (i, (test, label, limit, worst, margin, unit, tip)) in rows.iter().enumerate() {
                         @if i == 0 || rows[i - 1].0 != *test {
-                            tr.group { td colspan=(if simulated { 5 } else { 2 }) { span.tname { (test) } } }
+                            @let group_unsimulated = if simulated {
+                                rows[i..]
+                                    .iter()
+                                    .take_while(|r| r.0 == *test)
+                                    .find_map(|r| r.6.as_deref())
+                                    .map(str::to_owned)
+                            } else {
+                                crate::fill::test_unsimulated(view, test)
+                            };
+                            tr.group {
+                                td colspan=(if simulated { 5 } else { 2 }) {
+                                    span.tname { (test) }
+                                    @if let Some(why) = group_unsimulated {
+                                        " "
+                                        span.dim { "— " (why) }
+                                    }
+                                }
+                            }
                         }
                         tr.row {
                             td.line { (label) }
                             td { (limit) }
-                            @if simulated { td.n.judged { (worst) } td.n { (margin) } td.unit { (unit) } }
+                            @if simulated { td.n.judged title=[tip.as_deref()] { (worst) } td.n { (margin) } td.unit { (unit) } }
                         }
                     }
                 }
+            }
+            @for sentence in crate::fill::unsimulated_sentences(view) {
+                p.dim { (sentence) }
             }
             p.files { (files_line(view)) }
         }

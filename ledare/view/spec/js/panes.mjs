@@ -14,6 +14,8 @@ import {
   remarks,
   repeatsOf,
   sentence,
+  stageHasError,
+  unsimulatedOf,
 } from "./model.mjs";
 import { R, memo } from "./state.mjs";
 import { across } from "./tab_across.mjs";
@@ -35,16 +37,26 @@ export function saidOf() {
       remarks: "",
       repeats: "",
     };
-    if (!row || !stages.length) return none;
+    if (!row) return none;
+    if (!stages.length) {
+      const note = unsimulatedOf(row);
+      return note ? { ...none, note } : none;
+    }
     const view = row.c;
-    if (!view) return { ...none, note: "Not checked " + STAGES[R.stage] + "." };
+    const why = stageHasError(row, R.stage) ? "" : unsimulatedOf(row);
+    if (!view)
+      return {
+        ...none,
+        note: why || "Not checked " + STAGES[R.stage] + ".",
+      };
     if (view.status === "unchecked")
       return {
         ...none,
         note:
+          why ||
           "The report holds no measurement of this line " +
-          STAGES[R.stage] +
-          ".",
+            STAGES[R.stage] +
+            ".",
       };
     const pick = pickOf(row);
     // A line of no condition: its readout's sentence alone.

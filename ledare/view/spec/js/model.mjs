@@ -369,6 +369,76 @@ export function instances(row) {
   return found;
 }
 
+// What the target's spec checks leave out, matching
+// `reading::words::describe_unsimulated`: each entry is `[kind, [words, why]]`,
+// sorted in reverse key order (`monte_carlo` before `gradients`) and grouped by
+// identical `why`.
+export function describeUnsimulated(entries) {
+  const sorted = entries
+    .slice()
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0));
+  const byWhy = [];
+  for (const [, [words, why]] of sorted) {
+    const existing = byWhy.find((item) => item[0] === why);
+    if (existing) existing[1].push(words);
+    else byWhy.push([why, [words]]);
+  }
+  return byWhy.map(([why, kinds]) => {
+    const joined =
+      kinds.length === 1
+        ? kinds[0]
+        : kinds.slice(0, -1).join(", ") + " and " + kinds[kinds.length - 1];
+    return (
+      "Its tests " +
+      joined +
+      " aren't simulated, as its BUILD.bazel lists: " +
+      why
+    );
+  });
+}
+
+function joinSentences(sentences) {
+  let out = "";
+  for (const sentence of sentences) {
+    if (out) out += /[.!?]\s*$/.test(out) ? " " : ". ";
+    out += sentence;
+  }
+  return out;
+}
+
+// If `row.test` declares any measure whose population is listed in `data.us`
+// (matching the runner's rule that any test declaring a measure of an
+// unsimulated population is skipped), returns the sentence(s) describing why;
+// else "".
+export function unsimulatedOf(row) {
+  if (!row || !data.us) return "";
+  const seen = new Set();
+  const matched = [];
+  for (const measure of Object.values(row.measures || {})) {
+    const population = measure && measure[1];
+    if (
+      population &&
+      Object.prototype.hasOwnProperty.call(data.us, population) &&
+      !seen.has(population)
+    ) {
+      seen.add(population);
+      matched.push([population, data.us[population]]);
+    }
+  }
+  return matched.length ? joinSentences(describeUnsimulated(matched)) : "";
+}
+
+// Whether `stage`'s report recorded a test-level error for `row.test`
+// (`data.results[stage].err`, matching `summary.rs` and `live.rs`).
+export function stageHasError(row, stage) {
+  if (!row || !stage) return false;
+  const errors =
+    (data.results && data.results[stage] && data.results[stage].err) || [];
+  return errors.some(
+    ([test]) => test === row.test || test === "test_" + row.test,
+  );
+}
+
 // The sentence of the chosen condition: its value and margin, the worst,
 // and the other check's value there.
 export function sentence(row, pick) {
