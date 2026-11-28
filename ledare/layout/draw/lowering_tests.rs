@@ -259,3 +259,215 @@ fn what_the_statements_check_raised_is_refused_of_its_class() {
     );
     assert_eq!(index.class, "");
 }
+
+fn valid_limits() -> LimitsMessage {
+    LimitsMessage {
+        work: 10.0,
+        conflicts: 100_000,
+        budget: 110.0,
+        workers: 1,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn room_request_of_matches_room_on_a_native_row_conflict() {
+    let conflict = conflicts::Conflict {
+        rows: vec![conflicts::Row::new(&[("a.x", 1)], 5, None, "r")],
+        grid: 5,
+        factors: None,
+        of: 1,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+    };
+    let found = failures::Failure::Constraint(failures::ConstraintFailure {
+        held: None,
+        conflict: Some(conflict),
+        reason: "why".to_string(),
+        lead: failures::Lead::Rows,
+        notes: vec!["a note".to_string()],
+        orders: Vec::new(),
+        crossings: Some(Default::default()),
+    });
+    let outcome = Outcome {
+        result: Some(result::Result::Failure(Box::new(
+            messages::failure_message(&found).expect("failure message"),
+        ))),
+        limits: MessageField::some(valid_limits()),
+        ..Default::default()
+    };
+    let mut first = RequestMessage::default();
+    assert_eq!(
+        room_request_of(&first, &outcome).ok(),
+        Some(None),
+        "non-native rows ask for no room"
+    );
+    first
+        .placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default();
+    let (_, expected) = room(&found, &first)
+        .expect("a room's request")
+        .expect("a conflict that can be written");
+    assert_eq!(room_request_of(&first, &outcome).ok(), Some(Some(expected)));
+}
+
+#[test]
+fn room_request_of_refuses_non_failure_outcomes() {
+    let first = RequestMessage::default();
+    let no_room = Outcome {
+        result: Some(result::Result::NoRoom(Default::default())),
+        limits: MessageField::some(valid_limits()),
+        ..Default::default()
+    };
+    let err = room_request_of(&first, &no_room).expect_err("NoRoom refused");
+    let Failure::Raised(raised) = &err.failure else {
+        panic!("expected ProgramError Raised, got {:?}", err.failure);
+    };
+    assert_eq!(raised.class, "ProgramError");
+    assert_eq!(raised.words, "the first request gave no room");
+
+    let drawn_outcome = Outcome {
+        result: Some(result::Result::Drawn(Box::new(
+            lowering_rust_proto::ledare::lowering::Drawn {
+                discovery: MessageField::some(Default::default()),
+                work: MessageField::some(Default::default()),
+                objective: MessageField::some(Default::default()),
+                choices: MessageField::some(Default::default()),
+                ..Default::default()
+            },
+        ))),
+        limits: MessageField::some(valid_limits()),
+        ..Default::default()
+    };
+    let err = room_request_of(&first, &drawn_outcome).expect_err("Drawn refused");
+    let Failure::Raised(raised) = &err.failure else {
+        panic!("expected ProgramError Raised, got {:?}", err.failure);
+    };
+    assert_eq!(raised.class, "ProgramError");
+    assert_eq!(raised.words, "room_request_of requires a Failure result");
+}
+
+#[test]
+fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
+    use buffa_descriptor::DescriptorPool;
+    use buffa_descriptor::generated::descriptor::{
+        DescriptorProto, FileDescriptorProto, FileDescriptorSet,
+    };
+    use buffa_descriptor::reflect::DynamicMessage;
+    use circuit_rust_proto::ledare::Package;
+    use graph_rust_proto::ledare::routing::{Graph, Within, within::End};
+
+    let pool = DescriptorPool::new(FileDescriptorSet {
+        file: vec![FileDescriptorProto {
+            name: Some("t.proto".into()),
+            package: Some("t".into()),
+            syntax: Some("proto3".into()),
+            message_type: vec![DescriptorProto {
+                name: Some("P".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("parameter descriptors");
+    let runfiles = runfiles::Runfiles::create().expect("runfiles");
+    let pdk_path = runfiles
+        .rlocation(std::env::var("SKY130A").expect("SKY130A"))
+        .expect("sky130A descriptor");
+    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(
+        &std::fs::read(pdk_path).expect("pdk bytes"),
+    )
+    .expect("pdk decode");
+    let inputs = Inputs {
+        source: draw_inputs::Source::Diagram(PathBuf::from("d.stk")),
+        part: None,
+        message: "t.P".into(),
+        parameters: DynamicMessage::new_by_name(std::sync::Arc::new(pool), "t.P")
+            .expect("empty parameters"),
+        tech: tech::Tech::new(pdk).expect("tech rules"),
+        package: Package {
+            top: "m".into(),
+            modules: vec![Module {
+                name: "m".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        children: child_cells::Children::new(Vec::new()),
+        subcells: Vec::new(),
+        declarations: Default::default(),
+        statements: Default::default(),
+    };
+    let expanded = Expanded {
+        graph: MessageField::some(Graph {
+            withins: vec![Within {
+                name: "w".into(),
+                item: "v".into(),
+                object: "o".into(),
+                points: true,
+                end: End::LEFT.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let said = Said {
+        block: "m",
+        name: "d.stk",
+        path: OsStr::new("d.stk"),
+        script: false,
+    };
+
+    let make_drawing = |x: i64| {
+        let mut drawing = Drawing::default();
+        drawing.rows.native = Some(draw_state::Native {
+            rows: Object::Rows(Box::default()),
+            placed: None,
+        });
+        drawing
+            .rows
+            .row_cells
+            .push(Object::RowCell(Box::new(draw_rows::row_cells::RowCell {
+                name: "X1".into(),
+                row: "r".into(),
+                shapes: Vec::new(),
+                bbox: Rect::new(0, 0, 10, 10),
+            })));
+        drawing.cell.placements.push(PlacementMessage {
+            name: "X1".into(),
+            x,
+            y: 0,
+            ..Default::default()
+        });
+        drawing
+    };
+
+    // With an overflowing child placement and an invalid point `within`,
+    // `prepared_of` reports the snapshot's OverflowError first, matching `lowered`.
+    let mut overflowing = make_drawing(i64::MAX);
+    let err = prepared_of(&mut overflowing, &inputs, &expanded, &said)
+        .err()
+        .expect("OverflowError before withins");
+    let Failure::Raised(raised) = &err.failure else {
+        panic!("expected OverflowError Raised, got {:?}", err.failure);
+    };
+    assert_eq!(raised.class, "OverflowError");
+
+    // Without overflow, `prepared_of` reaches `withins` and reports its refusal.
+    let mut valid = make_drawing(0);
+    let err = prepared_of(&mut valid, &inputs, &expanded, &said)
+        .err()
+        .expect("withins refusal");
+    let Failure::Refused(words) = &err.failure else {
+        panic!("expected Failure::Refused, got {:?}", err.failure);
+    };
+    assert!(
+        words.contains("a within by its points takes no end, left"),
+        "{words}"
+    );
+}
