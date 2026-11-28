@@ -2398,7 +2398,7 @@ thick-oxide region): where an image's union with the shapes, or with another
 image, takes such a boundary inside it, around which the generator keeps
 nothing, the fill blocks the part of that boundary's ring that the generator
 misses, so a drawing that is its own image there fills as before
-(ledare/layout/fill/fill_generators_test.rs, layout/fill/fill_pattern_test.py).
+(ledare/layout/fill/fill_generators_test.rs, layout/fill/fill_pattern_test.rs).
 The sky130A fill is the style's coarser passes, each metal's kept from the
 metals beside it (`MagicFill`): with every pass its squares filled gaps between
 wires and moved the StrongARM's outputs by 28 % and its threshold scan. The

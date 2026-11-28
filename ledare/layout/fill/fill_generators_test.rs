@@ -11,7 +11,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use fill_testing::{Box4, Drawn, Plan, Rect, descriptor, filled, holder, nm, nm_box, polygons};
+use fill_testing::{
+    Box4, Drawn, Plan, Rect, descriptor, filled, gds_layer as layer, holder, nm, nm_box, polygons,
+};
 use pdk_rust_proto::ledare::{FillBoundary, Pdk};
 
 /// The block's box, in µm: 80 wide about the axis, 60 tall.
@@ -27,14 +29,6 @@ const BOUNDARY_BOX: (f64, f64, f64, f64) = (-90.0, 0.0, 90.0, 140.0);
 
 /// A fill square: its layer, its datatype and its corners in nm.
 type Key = (u16, u16, Box4);
-
-/// The PDK's layer of `name`, as GDS numbers it.
-fn layer(pdk: &Pdk, name: &str) -> (u16, u16) {
-    let found = (pdk.layout.layers.iter())
-        .find(|l| l.name == name)
-        .unwrap_or_else(|| panic!("no layer {name}"));
-    (found.gds.layer as u16, found.gds.datatype as u16)
-}
 
 fn rect((layer, datatype): (u16, u16), corners: Box4) -> Rect {
     Rect {
