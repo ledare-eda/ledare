@@ -183,8 +183,20 @@ fn inverter_sky130a_and_gf180mcud_signoff_views_render_cleanly() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|i| i["accepted_flag"].as_bool() == Some(true)),
-        "Hot carriers should mark accepted items"
+            .any(|i| i["accepted_flag"].as_bool() == Some(true)
+                && i.get("bound").and_then(Value::as_str) == Some("ratio")
+                && i["bound_words"]
+                    .as_str()
+                    .unwrap_or("")
+                    .starts_with("at most ")
+                && i["strip"]["marks"].as_array().is_some_and(|m| m.len() == 1)),
+        "Hot carriers should mark RATIO-bounded accepted items with bound_words"
+    );
+    assert!(
+        hc["share"]["strip"]["marks"]
+            .as_array()
+            .is_some_and(|m| !m.is_empty()),
+        "Hot carriers row strip should emit marks for RATIO bounds"
     );
     // Voltages: transients & junctions on inverter sky130A are OK rows with
     // dots past 1 and carry explanatory captions under their strips.

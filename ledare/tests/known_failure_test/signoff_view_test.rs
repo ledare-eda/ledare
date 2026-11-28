@@ -17,7 +17,9 @@ use std::path::PathBuf;
 use buffa::Message;
 use runfiles::Runfiles;
 use serde_json::Value;
-use signoff_table_rust_proto::ledare::signoff::table::{Line, Rating, SignoffTable, sentence};
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Bound, Line, Rating, SignoffTable, sentence,
+};
 use signoff_view::model::{focus_from_places, format_ratio, is_statement_header, rating_words};
 
 fn locate(rf: &Runfiles, env_var: &str) -> PathBuf {
@@ -234,6 +236,104 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
             "{pdk} {:?}: over_accepted_count",
             line.check
         );
+
+        // Row strip marks must match the distinct finite Bound::RATIO `at_most`
+        // values on the line, sorted ascending, never COUNT or UNREAD bounds.
+        let mut expected_marks: Vec<f64> = findings
+            .iter()
+            .filter(|i| i.bound.as_known() == Some(Bound::RATIO))
+            .filter_map(|i| i.at_most.filter(|v| v.is_finite()))
+            .map(|v| if v == 0.0 { 0.0 } else { v })
+            .collect();
+        expected_marks.sort_by(f64::total_cmp);
+        expected_marks.dedup_by(|a, b| a.to_bits() == b.to_bits());
+        let actual_marks: Vec<f64> = row["share"]["strip"]
+            .get("marks")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .map(|m| m["at"].as_f64().expect("mark.at is number"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(
+            actual_marks, expected_marks,
+            "{pdk} {:?}: row strip marks mismatch",
+            line.check
+        );
+
+        // Each mark's tip names the data's items at that bound (all of them
+        // up to four, then four and a count of the rest) and ends with the
+        // data's words for it.
+        for mark in row["share"]["strip"]
+            .get("marks")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let at = mark["at"].as_f64().expect("mark.at is number");
+            let tip = mark["tip"].as_str().unwrap_or("");
+            let mut names: Vec<&str> = Vec::new();
+            let mut words: Vec<&str> = Vec::new();
+            for i in findings.iter().filter(|i| {
+                i.bound.as_known() == Some(Bound::RATIO)
+                    && i.at_most.is_some_and(|v| v.to_bits() == at.to_bits())
+            }) {
+                if !names.contains(&i.item.as_str()) {
+                    names.push(&i.item);
+                }
+                if !i.bound_words.is_empty() && !words.contains(&i.bound_words.as_str()) {
+                    words.push(&i.bound_words);
+                }
+            }
+            assert!(
+                !names.is_empty(),
+                "{pdk} {:?}: a mark at {at} that no item's bound is at",
+                line.check
+            );
+            let listed = match words.as_slice() {
+                [] => tip,
+                [only] => tip.strip_suffix(&format!(": {only}")).unwrap_or_else(|| {
+                    panic!(
+                        "{pdk} {:?}: the mark's tip {tip:?} doesn't end with the data's words {only:?}",
+                        line.check
+                    )
+                }),
+                _ => {
+                    for w in &words {
+                        assert!(tip.contains(w), "{pdk} {:?}: {tip:?} lacks {w:?}", line.check);
+                    }
+                    tip
+                }
+            };
+            if names.len() <= 4 {
+                for name in &names {
+                    assert!(
+                        listed.contains(name),
+                        "{pdk} {:?}: the mark's tip {tip:?} doesn't name {name:?}",
+                        line.check
+                    );
+                }
+                assert!(
+                    !listed.contains(" more"),
+                    "{pdk} {:?}: the mark's tip {tip:?} counts more than the data has",
+                    line.check
+                );
+            } else {
+                assert!(
+                    listed.ends_with(&format!(", and {} more", names.len() - 4)),
+                    "{pdk} {:?}: the mark's tip {tip:?} doesn't count the other {} of {}",
+                    line.check,
+                    names.len() - 4,
+                    names.len()
+                );
+                assert!(
+                    names.iter().filter(|name| listed.contains(**name)).count() >= 4,
+                    "{pdk} {:?}: the mark's tip {tip:?} names fewer than four of the data's items",
+                    line.check
+                );
+            }
+        }
     }
 
     let row_items = row["items"].as_array().expect("items array");
@@ -256,6 +356,57 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
         "{pdk} {:?}: accepted item count",
         line.check
     );
+    // Each item's words for its bound are the data's own (`Item.bound_words`),
+    // item by item; compared as sorted pairs of name and words, as the page
+    // orders a line's items its own way.
+    let mut data_words: Vec<(&str, &str)> = findings
+        .iter()
+        .map(|i| (i.item.as_str(), i.bound_words.as_str()))
+        .collect();
+    let mut page_words: Vec<(&str, &str)> = row_items
+        .iter()
+        .map(|i| {
+            (
+                i["item"].as_str().expect("item name"),
+                i["bound_words"].as_str().expect("bound_words"),
+            )
+        })
+        .collect();
+    data_words.sort_unstable();
+    page_words.sort_unstable();
+    assert_eq!(
+        page_words, data_words,
+        "{pdk} {:?}: each item's bound words are the data's",
+        line.check
+    );
+    let data_ratio_bounds = findings
+        .iter()
+        .filter(|i| {
+            i.bound.as_known() == Some(Bound::RATIO) && i.at_most.is_some_and(f64::is_finite)
+        })
+        .count();
+    let row_ratio_bounds = row_items
+        .iter()
+        .filter(|i| i.get("bound").and_then(Value::as_str) == Some("ratio"))
+        .count();
+    assert_eq!(
+        row_ratio_bounds, data_ratio_bounds,
+        "{pdk} {:?}: ratio bound count",
+        line.check
+    );
+    let data_count_bounds = findings
+        .iter()
+        .filter(|i| i.bound.as_known() == Some(Bound::COUNT))
+        .count();
+    let row_count_bounds = row_items
+        .iter()
+        .filter(|i| i.get("bound").and_then(Value::as_str) == Some("count"))
+        .count();
+    assert_eq!(
+        row_count_bounds, data_count_bounds,
+        "{pdk} {:?}: count bound count",
+        line.check
+    );
     for it in row_items {
         if it["held"].as_bool() == Some(false) {
             assert_eq!(
@@ -263,6 +414,21 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
                 Some(""),
                 "{pdk} {:?}: unheld item must not populate numeric value_limit_text",
                 line.check
+            );
+        } else if let Some(istrip) = it.get("strip").and_then(Value::as_object) {
+            let imarks = istrip
+                .get("marks")
+                .and_then(Value::as_array)
+                .map(Vec::len)
+                .unwrap_or(0);
+            let expect_mark = it.get("bound").and_then(Value::as_str) == Some("ratio")
+                && it.get("at_most").and_then(Value::as_f64).is_some();
+            assert_eq!(
+                imarks,
+                usize::from(expect_mark),
+                "{pdk} {:?}: item strip mark count mismatch for {:?}",
+                line.check,
+                it["item"]
             );
         }
     }

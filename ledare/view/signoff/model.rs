@@ -4,10 +4,11 @@
 //! between two precomputed index orders), parses backtick spans once into
 //! [`RichText`] runs for both the static fallback and live DOM, formats every
 //! ratio in the single share direction (past 1 falling short) via Rust's
-//! correctly rounded decimal formatting ([`format_ratio`]), links accepted
-//! items strictly through `Item.acceptance` sentence indices, folds quiet
-//! guideline-deck OK lines identified by `CheckedBy.deck_guideline`, and
-//! collects `LeftOut` sentences of passing (`OK`) checks for the
+//! correctly rounded decimal formatting ([`format_ratio`]), emits strip marks
+//! for `Bound::RATIO` bounds at `Item.at_most` unconverted, links accepted
+//! items strictly through `Item.acceptance` sentence indices,
+//! folds quiet guideline-deck OK lines identified by `CheckedBy.deck_guideline`,
+//! and collects `LeftOut` sentences of passing (`OK`) checks for the
 //! "Left out of checks that pass" section.
 
 use std::cmp::Ordering;
@@ -15,8 +16,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, CheckedBy, HeldEstimate, Item, LeftOut, Line, Part, Place,
-    ProcessTable, Purpose, Rating, Resting, SignoffTable, held_estimate, left_out, resting,
+    Acceptance, AcceptedItem, Basis, Bound, CheckedBy, HeldEstimate, Item, LeftOut, Line, Part,
+    Place, ProcessTable, Purpose, Rating, Resting, SignoffTable, held_estimate, left_out, resting,
     sentence,
 };
 use view_common::display;
@@ -237,7 +238,7 @@ pub struct StripDescription {
     pub domain: [f64; 2],
     /// Limit at `1.0` with its forbidden side hatched past it.
     pub limits: StripLimits,
-    /// Extra scale marks (none emitted until the proto states a bound's unit).
+    /// Extra scale marks without a forbidden band (accepted `Bound::RATIO` bounds).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<StripMark>,
     /// Held items' dots in visual stacking order (shortfalls after ok, worst last).
@@ -677,6 +678,18 @@ pub struct ItemModel {
     pub accepted_reason: RichText,
     /// Plain tooltip text for the accepted chip.
     pub accepted_tip: String,
+    /// What `at_most` bounds (`"ratio"`, `"count"`, `"unread"`, or `""` when unset).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub bound: String,
+    /// Finite accepted bound (`Item.at_most`) when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_most: Option<f64>,
+    /// Bound in its acceptance's own words, as the item carries them
+    /// (`Item.bound_words`), or `""` when none is stated.
+    pub bound_words: String,
+    /// What a `Bound::COUNT` bound counts (`Item.counts`), or `""` else.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub counts: String,
     /// Estimate name holding this item, if any.
     pub estimate: String,
     /// Formatted estimate line (`""` or `"Estimate: <name>"`).
@@ -1250,12 +1263,12 @@ fn build_legend_strips() -> Vec<LegendStripModel> {
         worst,
         tip: None,
     };
-    let make_strip = |dots: Vec<StripDot>| StripDescription {
+    let make_strip = |marks: Vec<StripMark>, dots: Vec<StripDot>| StripDescription {
         mode: "scale",
         tip: None,
         domain: STRIP_DOMAIN,
         limits: strip_limits(),
-        marks: Vec::new(),
+        marks,
         dots,
     };
     vec![
@@ -1264,40 +1277,58 @@ fn build_legend_strips() -> Vec<LegendStripModel> {
             label: "Limit (1)".to_owned(),
             description: "the check's figure at 1; the hatched band to the right is past it."
                 .to_owned(),
-            strip: make_strip(Vec::new()),
+            strip: make_strip(Vec::new(), Vec::new()),
+        },
+        LegendStripModel {
+            id: "bound".to_owned(),
+            label: "Accepted bound".to_owned(),
+            description: "how far past its figure the block accepts an item.".to_owned(),
+            strip: make_strip(
+                vec![StripMark {
+                    at: 1.35,
+                    tip: None,
+                }],
+                Vec::new(),
+            ),
         },
         LegendStripModel {
             id: "item".to_owned(),
             label: "Item".to_owned(),
             description: "one held item on the shared 0 to 1.5 scale (past 1 when accepted, held to the block's own figure, or within tolerance); click a dot to inspect it."
                 .to_owned(),
-            strip: make_strip(vec![make_dot(0.45, false, false)]),
+            strip: make_strip(Vec::new(), vec![make_dot(0.45, false, false)]),
         },
         LegendStripModel {
             id: "worst".to_owned(),
             label: "Worst item".to_owned(),
             description: "the line's worst share (largest shortfall, else largest share), emphasized on top of the other dots."
                 .to_owned(),
-            strip: make_strip(vec![
-                make_dot(0.25, false, false),
-                make_dot(0.72, false, true),
-            ]),
+            strip: make_strip(
+                Vec::new(),
+                vec![
+                    make_dot(0.25, false, false),
+                    make_dot(0.72, false, true),
+                ],
+            ),
         },
         LegendStripModel {
             id: "failing".to_owned(),
             label: "Falls short".to_owned(),
             description: "falls short of the figure and nothing accepts it.".to_owned(),
-            strip: make_strip(vec![make_dot(1.28, true, true)]),
+            strip: make_strip(Vec::new(), vec![make_dot(1.28, true, true)]),
         },
         LegendStripModel {
             id: "beyond".to_owned(),
             label: "Beyond 1.5".to_owned(),
             description: "items past 1.5 (or at \u{221e}) draw past the // break as arrowheads with their count."
                 .to_owned(),
-            strip: make_strip(vec![
-                make_dot(2.0, false, false),
-                make_dot(3.0, false, true),
-            ]),
+            strip: make_strip(
+                Vec::new(),
+                vec![
+                    make_dot(2.0, false, false),
+                    make_dot(3.0, false, true),
+                ],
+            ),
         },
     ]
 }
@@ -1924,8 +1955,104 @@ fn dot_placement(raw_ratio: f64) -> (Option<f64>, Option<&'static str>) {
     }
 }
 
+const MAX_MARK_TIP_ITEMS: usize = 4;
+
+fn bound_kind(bound: Option<Bound>) -> &'static str {
+    match bound {
+        Some(Bound::RATIO) => "ratio",
+        Some(Bound::COUNT) => "count",
+        Some(Bound::UNREAD) => "unread",
+        Some(Bound::BOUND_UNSPECIFIED) | None => "",
+    }
+}
+
+fn ratio_bound(it: &ItemModel) -> Option<f64> {
+    (it.bound == "ratio").then_some(it.at_most).flatten()
+}
+
+/// Formats a strip mark's hover tooltip from the distinct item names and
+/// stated bound words sharing one `Bound::RATIO` `at_most` position.
+/// Uses the items' own `bound_words` verbatim and composes none when
+/// absent.
+fn format_mark_tip(names: &[&str], words: &[&str]) -> Option<String> {
+    let listed = if names.is_empty() {
+        String::new()
+    } else {
+        let count = names.len();
+        let shown = &names[..count.min(MAX_MARK_TIP_ITEMS)];
+        let rest = count.saturating_sub(shown.len());
+        if rest > 0 {
+            format!("{}, and {rest} more", shown.join(", "))
+        } else {
+            shown.join(", ")
+        }
+    };
+    let bound_text = words.join("; ");
+    match (listed.is_empty(), bound_text.is_empty()) {
+        (true, true) => None,
+        (false, true) => Some(listed),
+        (true, false) => Some(bound_text),
+        (false, false) => Some(format!("{listed}: {bound_text}")),
+    }
+}
+
+fn item_strip_mark(it: &ItemModel) -> Option<StripMark> {
+    let at = ratio_bound(it)?;
+    let names: Vec<&str> = (!it.item.is_empty())
+        .then_some(it.item.as_str())
+        .into_iter()
+        .collect();
+    let words: Vec<&str> = (!it.bound_words.is_empty())
+        .then_some(it.bound_words.as_str())
+        .into_iter()
+        .collect();
+    Some(StripMark {
+        at,
+        tip: format_mark_tip(&names, &words),
+    })
+}
+
+/// Builds one strip mark per distinct finite `at_most` among `items` whose
+/// `bound` is `Bound::RATIO`, unconverted (also on a line whose figure is a
+/// least), sorted ascending by position. Marks outside the page's `[0, 1.5]`
+/// domain are kept in the description for the strip widget to omit cleanly.
+fn build_row_marks(items: &[ItemModel]) -> Vec<StripMark> {
+    let mut groups: Vec<(f64, Vec<&str>, Vec<&str>)> = Vec::new();
+    let mut by_bits: HashMap<u64, usize> = HashMap::new();
+    for it in items {
+        let Some(at) = ratio_bound(it) else {
+            continue;
+        };
+        let bits = at.to_bits();
+        let idx = match by_bits.get(&bits).copied() {
+            Some(idx) => idx,
+            None => {
+                let idx = groups.len();
+                by_bits.insert(bits, idx);
+                groups.push((at, Vec::new(), Vec::new()));
+                idx
+            }
+        };
+        let (_, names, words) = &mut groups[idx];
+        if !it.item.is_empty() && !names.contains(&it.item.as_str()) {
+            names.push(it.item.as_str());
+        }
+        if !it.bound_words.is_empty() && !words.contains(&it.bound_words.as_str()) {
+            words.push(it.bound_words.as_str());
+        }
+    }
+    groups.sort_by(|a, b| a.0.total_cmp(&b.0));
+    groups
+        .into_iter()
+        .map(|(at, names, words)| StripMark {
+            at,
+            tip: format_mark_tip(&names, &words),
+        })
+        .collect()
+}
+
 /// Populates each held item's single-dot strip on the page-wide `[0, 1.5]`
-/// domain and limit `1.0`.
+/// domain and limit `1.0`, marking its own `Bound::RATIO` bound when present.
 fn populate_item_strips(items: &mut [ItemModel], worst_idx: Option<usize>) {
     for (idx, it) in items.iter_mut().enumerate() {
         let Some(r) = it.raw_ratio else {
@@ -1941,12 +2068,13 @@ fn populate_item_strips(items: &mut [ItemModel], worst_idx: Option<usize>) {
             worst: worst_idx == Some(idx),
             tip: Some(tip.clone()),
         };
+        let marks = item_strip_mark(it).into_iter().collect();
         it.strip = Some(StripDescription {
             mode: "scale",
             tip: Some(tip),
             domain: STRIP_DOMAIN,
             limits: strip_limits(),
-            marks: Vec::new(),
+            marks,
             dots: vec![dot],
         });
     }
@@ -1954,9 +2082,8 @@ fn populate_item_strips(items: &mut [ItemModel], worst_idx: Option<usize>) {
 
 /// Builds the line-level strip description for `items` in visual stacking
 /// order: items that do not fall short first, then items that fall short
-/// (accepted before unaccepted failing), and the line's worst item last.
-/// Emits no `marks` because `signoff_table.proto` does not state the unit of
-/// `Item.at_most` without knowing the check family.
+/// (accepted before unaccepted failing), and the line's worst item last, with
+/// one mark per distinct `Bound::RATIO` `at_most`.
 fn build_row_strip(items: &[ItemModel], worst_idx: Option<usize>, tip: String) -> StripDescription {
     let mut entries: Vec<(usize, &ItemModel, f64)> = items
         .iter()
@@ -1993,7 +2120,7 @@ fn build_row_strip(items: &[ItemModel], worst_idx: Option<usize>, tip: String) -
         tip: Some(tip),
         domain: STRIP_DOMAIN,
         limits: strip_limits(),
-        marks: Vec::new(),
+        marks: build_row_marks(items),
         dots,
     }
 }
@@ -2460,6 +2587,14 @@ fn build_item(
     };
     let accepted_reason = RichText::parse(&accepted_reason_str);
 
+    let bound = bound_kind(item.bound.as_known()).to_owned();
+    let at_most = item.at_most.filter(|v| v.is_finite()).map(normalize_zero);
+    // The item's own words for its bound, which the data gives on the item
+    // (`Item.bound_words`, held by the table's gate to its acceptance's
+    // entry): no entry of the acceptance is looked up for them.
+    let bound_words = item.bound_words.clone();
+    let counts = item.counts.clone();
+
     let accepted_as =
         if accepted_flag && !item.accepted_as.is_empty() && item.accepted_as != item.item {
             item.accepted_as.clone()
@@ -2473,6 +2608,9 @@ fn build_item(
         let mut tip_parts = Vec::new();
         if !accepted_as.is_empty() {
             tip_parts.push(format!("via {accepted_as}"));
+        }
+        if !bound_words.is_empty() {
+            tip_parts.push(bound_words.clone());
         }
         let reason_plain = accepted_reason.plain();
         if !reason_plain.is_empty() {
@@ -2523,6 +2661,10 @@ fn build_item(
         accepted_as,
         accepted_reason,
         accepted_tip,
+        bound,
+        at_most,
+        bound_words,
+        counts,
         estimate: item.estimate.clone(),
         estimate_line,
     }

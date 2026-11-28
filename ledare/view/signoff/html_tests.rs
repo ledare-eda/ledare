@@ -221,6 +221,7 @@ fn fragment_and_page_embed_chrome_full_static_fallback_json_and_alpine_once() {
         "x-if=\"hasOwnTransients\"",
         "x-on:focusin=\"onFocusIn($event)\"",
         "class=\"legend-box inspector\"",
+        "pickedItem(entry.row).bound_words",
         "<details class=\"left-out inspector\">",
     ] {
         assert!(

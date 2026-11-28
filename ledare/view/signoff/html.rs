@@ -868,6 +868,9 @@ fn live_item_readout() -> Markup {
                             code x-text="pickedItem(entry.row).accepted_as" {}
                         }
                     }
+                    template x-if="pickedItem(entry.row).bound_words" {
+                        span.chip.ir-bound x-text="pickedItem(entry.row).bound_words" {}
+                    }
                     template x-if="pickedItem(entry.row).accepted_reason.length > 0" {
                         span.ir-why x-effect="mountRich($el, pickedItem(entry.row).accepted_reason)" {}
                     }

@@ -829,8 +829,16 @@ table.items .it-note-clamp {
   align-items: baseline;
 }
 
-.item-readout .ir-acc .acc-chip {
+.item-readout .ir-acc .acc-chip,
+.item-readout .ir-acc .ir-bound {
   margin-left: 0;
+  font-size: 10px;
+}
+
+.item-readout .ir-acc .ir-bound {
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .item-readout .ir-meta {

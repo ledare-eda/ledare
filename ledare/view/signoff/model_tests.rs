@@ -1,7 +1,7 @@
 use buffa::MessageField;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, CheckedBy, Item, LeftOut, Line, Part, ProcessTable, Purpose,
-    Rating, Sentence, SignoffTable, Worst, left_out, sentence,
+    Acceptance, AcceptedItem, Basis, Bound, CheckedBy, Item, LeftOut, Line, Part, ProcessTable,
+    Purpose, Rating, Sentence, SignoffTable, Worst, left_out, sentence,
 };
 
 use super::*;
@@ -1121,8 +1121,11 @@ fn strip_descriptions_use_shared_domain_limit_stacking_order_and_beyond_for_infi
                 over: true,
                 accepted_by: "known_violation".to_owned(),
                 acceptance: Some(0),
+                accepted_item: Some(0),
                 accepted: "accepted".to_owned(),
                 at_most: Some(1.3),
+                bound: Bound::RATIO.into(),
+                bound_words: "at most 1.3".to_owned(),
                 ..Item::default()
             },
             held_item("unacc_over", 1.15, true, false),
@@ -1176,22 +1179,32 @@ fn strip_descriptions_use_shared_domain_limit_stacking_order_and_beyond_for_infi
     let process = select_process(&table, "sky130A").unwrap();
     let model = build(&table, process, None).unwrap();
 
-    // Legend carries all five strip-mark descriptions on the shared [0, 1.5] scale.
+    // Legend carries all six strip-mark descriptions on the shared [0, 1.5] scale.
     let legend_ids: Vec<&str> = model.legend_strips.iter().map(|s| s.id.as_str()).collect();
     assert_eq!(
         legend_ids,
-        vec!["limit", "item", "worst", "failing", "beyond"]
+        vec!["limit", "bound", "item", "worst", "failing", "beyond"]
     );
     for ls in &model.legend_strips {
         assert_eq!(ls.strip.mode, "scale");
         assert_eq!(ls.strip.domain, [0.0, 1.5]);
         assert_eq!(ls.strip.limits.high, Some(1.0));
-        assert!(ls.strip.marks.is_empty());
+        if ls.id == "bound" {
+            assert_eq!(
+                ls.strip.marks,
+                vec![StripMark {
+                    at: 1.35,
+                    tip: None,
+                }]
+            );
+        } else {
+            assert!(ls.strip.marks.is_empty());
+        }
         assert!(ls.strip.dots.iter().all(|d| d.id.is_none()));
     }
 
     // Row 0 (`Mixed strip`): 5 held dots (unheld item excluded), shared domain/limit,
-    // no `marks` (unit of `at_most` not carried in proto), ordered:
+    // 1 RATIO mark at 1.3 for `A_over_acc`, ordered:
     // non-shortfall first (0.25, 0.80), accepted shortfall (1.25, failing=false),
     // unaccepted shortfall (1.15, failing=true), worst last (1.80, failing=true, worst=true).
     let mixed = &model.parts[0].rows[0];
@@ -1201,7 +1214,13 @@ fn strip_descriptions_use_shared_domain_limit_stacking_order_and_beyond_for_infi
     assert_eq!(strip.domain, [0.0, 1.5]);
     assert_eq!(strip.limits.low, None);
     assert_eq!(strip.limits.high, Some(1.0));
-    assert!(strip.marks.is_empty());
+    assert_eq!(
+        strip.marks,
+        vec![StripMark {
+            at: 1.3,
+            tip: Some("A_over_acc: at most 1.3".to_owned()),
+        }]
+    );
     assert!(
         strip
             .tip
@@ -1248,6 +1267,17 @@ fn strip_descriptions_use_shared_domain_limit_stacking_order_and_beyond_for_infi
             assert_eq!(istrip.limits.high, Some(1.0));
             assert_eq!(istrip.dots.len(), 1);
             assert_eq!(istrip.dots[0].id, None);
+            if it.item == "A_over_acc" {
+                assert_eq!(
+                    istrip.marks,
+                    vec![StripMark {
+                        at: 1.3,
+                        tip: Some("A_over_acc: at most 1.3".to_owned()),
+                    }]
+                );
+            } else {
+                assert!(istrip.marks.is_empty());
+            }
         } else {
             assert!(it.strip.is_none(), "unheld item has no strip");
         }
@@ -2979,4 +3009,564 @@ fn layout_groups_handle_empty_sections_and_scope_disambiguation_per_section() {
     assert_eq!(lg_split.shortfalls[0].shortfall_text, "1 of 2 falls short");
     assert_eq!(lg_split.shortfalls[0].items[0].layer_tag, "");
     assert_eq!(lg_split.within[0].items[0].layer_tag, "");
+}
+
+#[test]
+fn ratio_bounds_mark_row_and_item_strips_unconverted_including_least_and_shared_bounds() {
+    // 1. Line with:
+    //    - two items named "M1: V_GB" sharing at_most=1.25 (deduplicated in row mark tip);
+    //    - two distinct items "M3: V_DS", "M4: V_DS" sharing at_most=1.42 (one mark);
+    //    - six distinct items "N1".."N6" sharing at_most=1.03 (one mark, names 4 + "and 2 more");
+    //    - an item with no bound ("M_ok");
+    let mut shared_items = vec![
+        Item {
+            item: "M1: V_GB".to_owned(),
+            held: true,
+            value: 2.41,
+            limit: 1.95,
+            ratio: 1.24,
+            unit: "V".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted_as: "inn: overshoot".to_owned(),
+            acceptance: Some(0),
+            accepted_item: Some(1),
+            accepted: "input overshoot".to_owned(),
+            at_most: Some(1.25),
+            bound: Bound::RATIO.into(),
+            bound_words: "at most 1.25".to_owned(),
+            ..Item::default()
+        },
+        Item {
+            item: "M1: V_GB".to_owned(),
+            held: true,
+            value: 2.20,
+            limit: 1.95,
+            ratio: 1.13,
+            unit: "V".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted_as: "inn: overshoot".to_owned(),
+            acceptance: Some(0),
+            accepted_item: Some(1),
+            accepted: "input overshoot".to_owned(),
+            at_most: Some(1.25),
+            bound: Bound::RATIO.into(),
+            bound_words: "at most 1.25".to_owned(),
+            ..Item::default()
+        },
+        Item {
+            item: "M3: V_DS".to_owned(),
+            held: true,
+            value: 1.40,
+            limit: 1.0,
+            ratio: 1.40,
+            unit: "V".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted: "high swing".to_owned(),
+            at_most: Some(1.42),
+            bound: Bound::RATIO.into(),
+            bound_words: "at most 1.42".to_owned(),
+            ..Item::default()
+        },
+        Item {
+            item: "M4: V_DS".to_owned(),
+            held: true,
+            value: 1.38,
+            limit: 1.0,
+            ratio: 1.38,
+            unit: "V".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted: "high swing".to_owned(),
+            at_most: Some(1.42),
+            bound: Bound::RATIO.into(),
+            bound_words: "at most 1.42".to_owned(),
+            ..Item::default()
+        },
+        held_item("M_ok", 0.50, false, false),
+    ];
+    for n in 1..=6 {
+        shared_items.push(Item {
+            item: format!("N{n}: V_GS"),
+            held: true,
+            value: 1.02,
+            limit: 1.0,
+            ratio: 1.02 - f64::from(n) * 0.001,
+            unit: "V".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted: "clock kick".to_owned(),
+            at_most: Some(1.03),
+            bound: Bound::RATIO.into(),
+            bound_words: "at most 1.03".to_owned(),
+            ..Item::default()
+        });
+    }
+    let shared_line = make_line(
+        "voltages",
+        "Voltages: gate and channel",
+        Basis::RULE,
+        Rating::NOT_OK,
+        shared_items,
+        vec![Sentence {
+            words:
+                "Accepts `other` (at most 1.1) and `inn: overshoot` (at most 1.25): input overshoot"
+                    .to_owned(),
+            of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                statement: "known_violation".to_owned(),
+                why: "input overshoot".to_owned(),
+                items: vec![
+                    AcceptedItem {
+                        item: "other".to_owned(),
+                        at_most: Some(1.1),
+                        bound: Bound::RATIO.into(),
+                        bound_words: "at most 1.1".to_owned(),
+                        ..AcceptedItem::default()
+                    },
+                    AcceptedItem {
+                        item: "inn: overshoot".to_owned(),
+                        at_most: Some(1.25),
+                        bound: Bound::RATIO.into(),
+                        bound_words: "at most 1.25".to_owned(),
+                        ..AcceptedItem::default()
+                    },
+                ],
+                ..Acceptance::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 2. Line whose figure is a least (`least: true`): `at_most` is 1.12 on
+    //    `Item.ratio`'s own axis (past 1 falling short), while `bound_words`
+    //    says "at least 0.89 of the figure". The strip mark MUST sit at 1.12
+    //    unconverted with those exact words.
+    let least_line = make_line(
+        "contact_coverage",
+        "Contact coverage",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "M1".to_owned(),
+            held: true,
+            value: 2.7,
+            limit: 3.0,
+            ratio: 3.0 / 2.7,
+            unit: "%".to_owned(),
+            least: true,
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            acceptance: Some(0),
+            accepted_item: Some(0),
+            accepted: "narrow source".to_owned(),
+            at_most: Some(1.12),
+            bound: Bound::RATIO.into(),
+            bound_words: "at least 0.89 of the figure".to_owned(),
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Accepts `M1` (at least 0.89 of the figure): narrow source".to_owned(),
+            of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                statement: "known_violation".to_owned(),
+                why: "narrow source".to_owned(),
+                items: vec![AcceptedItem {
+                    item: "M1".to_owned(),
+                    at_most: Some(1.12),
+                    least: true,
+                    bound: Bound::RATIO.into(),
+                    bound_words: "at least 0.89 of the figure".to_owned(),
+                    ..AcceptedItem::default()
+                }],
+                ..Acceptance::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 3. Failing line with a RATIO bound whose `bound_words` is empty (no
+    //    acceptance sentence): still emits the mark at `at_most`, never composes
+    //    bound words of its own.
+    let unworded_ratio = make_line(
+        "em",
+        "Electromigration",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "vdd: m1".to_owned(),
+            held: true,
+            value: 1.2,
+            limit: 1.0,
+            ratio: 1.2,
+            unit: "mA per um".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted: "peak wire".to_owned(),
+            at_most: Some(1.3),
+            bound: Bound::RATIO.into(),
+            bound_words: String::new(),
+            ..Item::default()
+        }],
+        vec![],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![shared_line, unworded_ratio],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![least_line],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+
+    // Shared row strip marks sorted ascending: 1.03 (6 items -> 4 + "and 2 more"),
+    // 1.25 (two "M1: V_GB" deduplicated to one name), 1.42 (two distinct items).
+    let v_row = &model.parts[0].rows[0];
+    let v_marks = &v_row.share.as_ref().unwrap().strip.marks;
+    assert_eq!(
+        v_marks,
+        &vec![
+            StripMark {
+                at: 1.03,
+                tip: Some(
+                    "N1: V_GS, N2: V_GS, N3: V_GS, N4: V_GS, and 2 more: at most 1.03".to_owned()
+                ),
+            },
+            StripMark {
+                at: 1.25,
+                tip: Some("M1: V_GB: at most 1.25".to_owned()),
+            },
+            StripMark {
+                at: 1.42,
+                tip: Some("M3: V_DS, M4: V_DS: at most 1.42".to_owned()),
+            },
+        ]
+    );
+    // Item 2 (M1: V_GB at 1.24) carries its own `bound_words`.
+    let m1 = v_row
+        .items
+        .iter()
+        .find(|i| i.item == "M1: V_GB" && i.share == Some(1.24))
+        .unwrap();
+    assert_eq!(m1.bound, "ratio");
+    assert_eq!(m1.at_most, Some(1.25));
+    assert_eq!(m1.bound_words, "at most 1.25");
+    assert_eq!(m1.bound_words, v_row.acceptances[0].items[1].bound_words);
+    assert_eq!(
+        m1.accepted_tip,
+        "via inn: overshoot \u{2014} at most 1.25 \u{2014} input overshoot"
+    );
+    assert_eq!(
+        m1.strip.as_ref().unwrap().marks,
+        vec![StripMark {
+            at: 1.25,
+            tip: Some("M1: V_GB: at most 1.25".to_owned()),
+        }]
+    );
+    // Item with no bound has no mark and empty bound fields.
+    let m_ok = v_row.items.iter().find(|i| i.item == "M_ok").unwrap();
+    assert_eq!(m_ok.bound, "");
+    assert_eq!(m_ok.at_most, None);
+    assert_eq!(m_ok.bound_words, "");
+    assert!(m_ok.strip.as_ref().unwrap().marks.is_empty());
+
+    // Least line: mark sits at 1.12 unconverted, worded "at least 0.89 of the figure".
+    let least_row = &model.parts[1].rows[0];
+    let expected_least_mark = vec![StripMark {
+        at: 1.12,
+        tip: Some("M1: at least 0.89 of the figure".to_owned()),
+    }];
+    assert_eq!(
+        least_row.share.as_ref().unwrap().strip.marks,
+        expected_least_mark
+    );
+    assert_eq!(
+        least_row.items[0].strip.as_ref().unwrap().marks,
+        expected_least_mark
+    );
+    assert_eq!(
+        least_row.items[0].bound_words,
+        "at least 0.89 of the figure"
+    );
+    assert_eq!(
+        least_row.items[0].accepted_tip,
+        "at least 0.89 of the figure \u{2014} narrow source"
+    );
+
+    // Unworded RATIO bound: mark at 1.3, tip names the item alone without composing words.
+    let em_row = &model.parts[0].rows[1];
+    assert_eq!(
+        em_row.share.as_ref().unwrap().strip.marks,
+        vec![StripMark {
+            at: 1.3,
+            tip: Some("vdd: m1".to_owned()),
+        }]
+    );
+    assert_eq!(em_row.items[0].bound_words, "");
+}
+
+#[test]
+fn count_and_unread_bounds_never_mark_strips_but_keep_bound_words() {
+    // 1. COUNT bounds with stated words ("1 U", "2 Us"), on items that no figure holds.
+    let count_line = make_line(
+        "u_shaped_diffusion",
+        "U-shaped diffusion",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            Item {
+                item: "M7/MD7".to_owned(),
+                held: false,
+                over: true,
+                accepted_by: "known_violation".to_owned(),
+                acceptance: Some(0),
+                accepted_item: Some(0),
+                accepted: "shallow U".to_owned(),
+                at_most: Some(1.0),
+                bound: Bound::COUNT.into(),
+                bound_words: "1 U".to_owned(),
+                counts: "U".to_owned(),
+                ..Item::default()
+            },
+            // A check that counts holds no figure: its items are never held.
+            Item {
+                item: "M8/MD8".to_owned(),
+                held: false,
+                over: true,
+                accepted_by: "known_violation".to_owned(),
+                accepted: "shallow U".to_owned(),
+                at_most: Some(2.0),
+                bound: Bound::COUNT.into(),
+                bound_words: "2 Us".to_owned(),
+                counts: "U".to_owned(),
+                ..Item::default()
+            },
+        ],
+        vec![Sentence {
+            words: "Accepts `M7/MD7` (1 U): shallow U".to_owned(),
+            of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                statement: "known_violation".to_owned(),
+                why: "shallow U".to_owned(),
+                items: vec![AcceptedItem {
+                    item: "M7/MD7".to_owned(),
+                    at_most: Some(1.0),
+                    bound: Bound::COUNT.into(),
+                    bound_words: "1 U".to_owned(),
+                    counts: "U".to_owned(),
+                    ..AcceptedItem::default()
+                }],
+                ..Acceptance::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 2. COUNT bound with empty `bound_words` (e.g. redundant_cuts statements):
+    //    never marked, never composes bound words.
+    let unworded_count = make_line(
+        "redundant_cuts",
+        "Redundant cuts",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "inn: via1".to_owned(),
+            quantity: "redundant_cuts".to_owned(),
+            role: "statement".to_owned(),
+            held: false,
+            over: true,
+            detail: "2 single cuts".to_owned(),
+            accepted_by: "redundant_cuts".to_owned(),
+            accepted: "matched input cap".to_owned(),
+            at_most: Some(2.0),
+            bound: Bound::COUNT.into(),
+            bound_words: String::new(),
+            counts: "stated single cut".to_owned(),
+            ..Item::default()
+        }],
+        vec![],
+    );
+
+    // 3. UNREAD bound on a held item: never marked on row or item strip, keeps words.
+    let unread_line = make_line(
+        "well_bias",
+        "Well bias",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "nwell: M1".to_owned(),
+            held: true,
+            value: 1.2,
+            limit: 1.0,
+            ratio: 1.2,
+            unit: "V".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted: "unvalidated bound".to_owned(),
+            at_most: Some(1.3),
+            bound: Bound::UNREAD.into(),
+            bound_words: "at most 1.3".to_owned(),
+            ..Item::default()
+        }],
+        vec![],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![unread_line],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![count_line, unworded_count],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+
+    // UNREAD: no strip marks on row or item, words preserved.
+    let u_row = &model.parts[0].rows[0];
+    assert!(u_row.share.as_ref().unwrap().strip.marks.is_empty());
+    assert!(u_row.items[0].strip.as_ref().unwrap().marks.is_empty());
+    assert_eq!(u_row.items[0].bound, "unread");
+    assert_eq!(u_row.items[0].at_most, Some(1.3));
+    assert_eq!(u_row.items[0].bound_words, "at most 1.3");
+    assert_eq!(
+        u_row.items[0].accepted_tip,
+        "at most 1.3 \u{2014} unvalidated bound"
+    );
+
+    // COUNT with words: a check that counts holds no figure, so its row and
+    // its items have no strip to mark; words & counts preserved.
+    let c_row = &model.parts[1].rows[0];
+    assert!(c_row.share.is_none());
+    let other_c = c_row.items.iter().find(|i| i.item == "M8/MD8").unwrap();
+    assert!(other_c.strip.is_none());
+    assert_eq!(other_c.bound, "count");
+    assert_eq!(other_c.at_most, Some(2.0));
+    assert_eq!(other_c.counts, "U");
+    assert_eq!(other_c.bound_words, "2 Us");
+    let unheld_c = c_row.items.iter().find(|i| i.item == "M7/MD7").unwrap();
+    assert_eq!(unheld_c.bound, "count");
+    assert_eq!(unheld_c.at_most, Some(1.0));
+    assert_eq!(unheld_c.counts, "U");
+    assert_eq!(unheld_c.bound_words, "1 U");
+    assert_eq!(unheld_c.accepted_tip, "1 U \u{2014} shallow U");
+
+    // COUNT without stated words: stays empty (no composed words).
+    let rc_row = &model.parts[1].rows[1];
+    assert!(rc_row.share.is_none());
+    assert_eq!(rc_row.items[0].bound, "count");
+    assert_eq!(rc_row.items[0].at_most, Some(2.0));
+    assert_eq!(rc_row.items[0].counts, "stated single cut");
+    assert_eq!(rc_row.items[0].bound_words, "");
+    assert_eq!(rc_row.items[0].accepted_tip, "matched input cap");
+}
+
+#[test]
+fn accepted_item_beyond_its_bound_gets_no_judgement_or_failing_colour() {
+    let line = make_line(
+        "electromigration",
+        "Electromigration",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "vdd: m1".to_owned(),
+                role: "over".to_owned(),
+                held: true,
+                value: 1.40,
+                limit: 1.0,
+                ratio: 1.40,
+                unit: "mA per um".to_owned(),
+                over: true,
+                accepted_by: "known_violation".to_owned(),
+                accepted: "layer accepted".to_owned(),
+                at_most: Some(1.25),
+                bound: Bound::RATIO.into(),
+                bound_words: "at most 1.25".to_owned(),
+                ..Item::default()
+            },
+            Item {
+                item: "vdd: m1".to_owned(),
+                role: "worst".to_owned(),
+                held: true,
+                value: 1.15,
+                limit: 1.0,
+                ratio: 1.15,
+                unit: "mA per um".to_owned(),
+                over: true,
+                accepted_by: "known_violation".to_owned(),
+                accepted: "layer accepted".to_owned(),
+                at_most: Some(1.25),
+                bound: Bound::RATIO.into(),
+                bound_words: "at most 1.25".to_owned(),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let row = &model.parts[0].rows[0];
+    let share = row.share.as_ref().unwrap();
+    // Both accepted items stay non-failing (no ratio-vs-bound judgement).
+    assert_eq!(share.over_unaccepted_count, 0);
+    assert_eq!(share.caption_class, "warn");
+    assert_eq!(share.caption_text, "2 fall short (all accepted)");
+    assert!(share.strip.dots.iter().all(|d| !d.failing));
+    assert_eq!(
+        share.strip.marks,
+        vec![StripMark {
+            at: 1.25,
+            tip: Some("vdd: m1: at most 1.25".to_owned()),
+        }]
+    );
+    for it in &row.items {
+        assert!(it.accepted_flag);
+        assert_eq!(it.bound_words, "at most 1.25");
+        assert!(!it.accepted_tip.contains("within"));
+        assert!(!it.accepted_tip.contains("beyond"));
+        let istrip = it.strip.as_ref().unwrap();
+        assert!(!istrip.dots[0].failing);
+        assert_eq!(istrip.marks.len(), 1);
+        assert_eq!(istrip.marks[0].at, 1.25);
+    }
 }

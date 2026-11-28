@@ -11,7 +11,7 @@ use electromigration_report_rust_proto::ledare::{
 use listing::{Dict, Entry, TransientFigure};
 use pdk_rust_proto::ledare::voltage_figures::Kind as VoltageKind;
 use report_rust_proto::ledare::{
-    G13LineFinding, SignoffFinding, SignoffReport, StatedGap, StatedGapsAlike,
+    G13LineFinding, SignoffFinding, SignoffReport, StatedGap, StatedGapsAlike, StatedSingleCuts,
 };
 use signoff_table::arguments::Block;
 use signoff_table::electromigration::electromigration_line;
@@ -25,7 +25,7 @@ use signoff_table::symmetry::symmetry_lines;
 use signoff_table::table::process_table;
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::{Line, SignoffTable, sentence};
-use signoff_view::model::{CellBoxSpec, PageModel, RowModel, build, build_with_layout};
+use signoff_view::model::{CellBoxSpec, PageModel, RowModel, StripMark, build, build_with_layout};
 use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
 use voltages_report_rust_proto::ledare::{TimePast, VoltageCause, VoltageFinding, VoltagesReport};
 
@@ -210,6 +210,28 @@ fn worst_plus_n_comes_from_composed_worst_sentence_not_exact_share_grouping() {
         worst.more_tip,
         "5 other items at table worst 1.0: M2: V_GS, M3: V_GS, M4: V_GS, M5: V_GS, M6: V_GS"
     );
+    // All 6 accepted findings share at_most=1.06 -> one mark on the row strip
+    // naming the first 4 + "and 2 more", and one mark on each accepted item's strip.
+    assert_eq!(
+        gc_row.share.as_ref().unwrap().strip.marks,
+        vec![StripMark {
+            at: 1.06,
+            tip: Some(
+                "M1: V_GS, M2: V_GS, M3: V_GS, M4: V_GS, and 2 more: at most 1.06".to_owned()
+            ),
+        }]
+    );
+    assert_eq!(
+        gc_row.items[0].strip.as_ref().unwrap().marks,
+        vec![StripMark {
+            at: 1.06,
+            tip: Some("M1: V_GS: at most 1.06".to_owned()),
+        }]
+    );
+    assert_eq!(gc_row.items[0].bound_words, "at most 1.06");
+    let m7 = gc_row.items.iter().find(|i| i.item == "M7: V_GS").unwrap();
+    assert!(m7.strip.as_ref().unwrap().marks.is_empty());
+    assert_eq!(m7.bound_words, "");
 
     // Supply: Failure sentence alone (no Worst sentence) shows single worst
     // item and NO "+N" even though both items share exact ratio 1.20.
@@ -446,6 +468,13 @@ fn diverging_worst_composed_through_voltages_lines() {
         "{}",
         tr_share.caption_text
     );
+    assert_eq!(
+        tr_share.strip.marks,
+        vec![StripMark {
+            at: 1.15,
+            tip: Some("M2: V_DS: at most 1.15".to_owned()),
+        }]
+    );
 
     // Junctions: table Worst names M4: forward V_DB (over, 1.04) at "1.0", NOT
     // M3: forward V_DB (within tolerance, 1.07). View agrees on M4: forward V_DB.
@@ -476,6 +505,13 @@ fn diverging_worst_composed_through_voltages_lines() {
         .find(|d| d.worst)
         .expect("marked worst dot");
     assert_eq!(j_row.items[j_dot.id.unwrap()].item, "M4: forward V_DB");
+    assert_eq!(
+        j_share.strip.marks,
+        vec![StripMark {
+            at: 1.06,
+            tip: Some("M4: forward V_DB: at most 1.06".to_owned()),
+        }]
+    );
 }
 
 #[test]
@@ -979,4 +1015,159 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
         .max()
         .unwrap();
     assert!(rule_max_pos < g13_pos);
+}
+
+#[test]
+fn composed_ratio_least_and_count_bounds_through_signoff_line() {
+    // Composes gated signoff_table lines for:
+    // 1. A `least` RATIO check (`contact_coverage`, `at_least: true`, `at_most: 1.12`):
+    //    strip mark sits at 1.12 unconverted while `bound_words` reads
+    //    "at least 0.89 of the figure", agreeing with `acceptances`.
+    // 2. A worded COUNT check (`u_shaped_diffusion`, `at_most: 2.0`):
+    //    no strip, `bound = "count"`, `counts = "U"`, `bound_words = "2 Us"`.
+    // 3. An unworded COUNT check (`redundant_cuts`, `at_most: 2.0`):
+    //    no strip, `bound = "count"`, `counts = "stated single cut"`, `bound_words = ""`.
+    let mut cc_entries: Dict<Entry> = Dict::new();
+    cc_entries.set(
+        b"M1",
+        Entry {
+            why: "narrow source".into(),
+            at_most: Some(1.12),
+        },
+    );
+    let mut u_entries: Dict<Entry> = Dict::new();
+    u_entries.set(
+        b"M7/MD7",
+        Entry {
+            why: "shallow Us".into(),
+            at_most: Some(2.0),
+        },
+    );
+    let mut rc_entries: Dict<Entry> = Dict::new();
+    rc_entries.set(
+        b"vdd: via1",
+        Entry {
+            why: "tight landing".into(),
+            at_most: Some(2.0),
+        },
+    );
+    let mut listed_entries: Dict<Dict<Entry>> = Dict::new();
+    listed_entries.set(b"contact_coverage", cc_entries);
+    listed_entries.set(b"u_shaped_diffusion", u_entries);
+    listed_entries.set(b"redundant_cuts", rc_entries);
+    let listed = Listed {
+        listed_entries,
+        diagram: true,
+        ..Listed::default()
+    };
+
+    let cc_report = SignoffReport {
+        cell: "composed_demo".into(),
+        pdk: PDK.into(),
+        checked: vec!["contact_coverage".into()],
+        findings: vec![SignoffFinding {
+            hazard: "contact_coverage".into(),
+            item: "M1".into(),
+            value: 2.7,
+            limit: 3.0,
+            ratio: 3.0 / 2.7,
+            unit: "%".into(),
+            at_least: true,
+            ..SignoffFinding::default()
+        }],
+        ..SignoffReport::default()
+    };
+    let u_report = SignoffReport {
+        cell: "composed_demo".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["u_shaped_diffusion".into()],
+        findings: vec![SignoffFinding {
+            hazard: "u_shaped_diffusion".into(),
+            item: "M7/MD7".into(),
+            value: 2.0,
+            ..SignoffFinding::default()
+        }],
+        ..SignoffReport::default()
+    };
+    let rc_report = SignoffReport {
+        cell: "composed_demo".into(),
+        pdk: PDK.into(),
+        checked: vec!["redundant_cuts".into()],
+        stated: vec![StatedSingleCuts {
+            item: "vdd: via1".into(),
+            cuts: 2,
+            why: "tight landing".into(),
+            ..StatedSingleCuts::default()
+        }],
+        ..SignoffReport::default()
+    };
+
+    let blk = block();
+    let lines = vec![
+        signoff_line(
+            "contact_coverage",
+            "SkyWater's contact rules",
+            true,
+            &cc_report,
+            &listed,
+            &blk,
+        )
+        .expect("contact_coverage"),
+        signoff_line(
+            "u_shaped_diffusion",
+            "GF180MCU SH.6",
+            true,
+            &u_report,
+            &listed,
+            &blk,
+        )
+        .expect("u_shaped_diffusion"),
+        signoff_line(
+            "redundant_cuts",
+            "SkyWater's via rules",
+            true,
+            &rc_report,
+            &listed,
+            &blk,
+        )
+        .expect("redundant_cuts"),
+    ];
+    let (_, model) = build_gated_model(lines);
+
+    let cc_row = find_row(&model, "Contact coverage");
+    let expected_cc_mark = vec![StripMark {
+        at: 1.12,
+        tip: Some("M1: at least 0.89 of the figure".to_owned()),
+    }];
+    assert_eq!(cc_row.share.as_ref().unwrap().strip.marks, expected_cc_mark);
+    assert_eq!(
+        cc_row.items[0].strip.as_ref().unwrap().marks,
+        expected_cc_mark
+    );
+    assert_eq!(cc_row.items[0].bound, "ratio");
+    assert_eq!(cc_row.items[0].at_most, Some(1.12));
+    assert_eq!(cc_row.items[0].bound_words, "at least 0.89 of the figure");
+    assert_eq!(
+        cc_row.items[0].bound_words,
+        cc_row.acceptances[0].items[0].bound_words
+    );
+
+    let u_row = find_row(&model, "U-shaped diffusion");
+    assert!(u_row.share.is_none());
+    assert_eq!(u_row.items[0].bound, "count");
+    assert_eq!(u_row.items[0].at_most, Some(2.0));
+    assert_eq!(u_row.items[0].counts, "U");
+    assert_eq!(u_row.items[0].bound_words, "2 Us");
+    assert_eq!(
+        u_row.items[0].bound_words,
+        u_row.acceptances[0].items[0].bound_words
+    );
+    assert!(u_row.items[0].accepted_tip.contains("2 Us"));
+
+    let rc_row = find_row(&model, "Redundant cuts");
+    assert!(rc_row.share.is_none());
+    assert_eq!(rc_row.items[0].bound, "count");
+    assert_eq!(rc_row.items[0].at_most, Some(2.0));
+    assert_eq!(rc_row.items[0].counts, "stated single cut");
+    assert_eq!(rc_row.items[0].bound_words, "");
 }
