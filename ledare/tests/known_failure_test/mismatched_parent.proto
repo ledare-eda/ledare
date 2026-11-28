@@ -5,9 +5,9 @@ edition = "2023";
 
 package ledare.tests.known_failure_test;
 
-import "ledare/parameters.proto";
+import "ledare/tests/pdk_parameters.proto";
 
 message MismatchedParentParameters {
   // The mismatched block, placed as X1.
-  ledare.NoParameters mismatched = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.tests.MinLengthParameters mismatched = 1 [features.field_presence = LEGACY_REQUIRED];
 }

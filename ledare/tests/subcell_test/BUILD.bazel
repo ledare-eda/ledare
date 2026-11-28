@@ -5,6 +5,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 package(default_testonly = True)
@@ -50,14 +51,19 @@ descriptor_set(
 # `_subcells_level`), and placed alone in a row of cells of the block's own
 # layout, whose drawing flattens it, so that its layout's checks, DRC and
 # LVS among them, its golden and its spec read one cell, as any block's.
+_MIN_LENGTH = pdk_parameters_files(
+    name = "min_length_pdk_parameters",
+    fields = {"l": "device.core.min_length"},
+    pdks = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
 ledare_block(
     name = "cut",
-    srcs = [
-        "cut.py",
-    ],
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
     exceptions = "cut_exceptions.txtpb",
-    generator = "cut:cut",
     layout = "cut.stk",
     # Two fingers, each as wide as stick_block_test's transistors: twice
     # gf180mcuD's least channel length, and sky130A's least width of a core
@@ -66,6 +72,9 @@ ledare_block(
         "gf180mcuD": {"w": {"nm": 1120}},
         "sky130A": {"w": {"nm": 840}},
     },
+    parameters_files = _MIN_LENGTH,
+    parameters_type = "ledare.tests.subcell_test.CutParameters",
+    schematic = "cut.schi.star",
     spec = spec_of_data(
         bench = "cut.bench",
         descriptors = ":cut_descriptors",
@@ -90,17 +99,16 @@ ledare_block(
 # holds none of the subcells' pins.
 ledare_block(
     name = "cut_paired",
-    srcs = [
-        "cut_paired.py",
-    ],
     exceptions = "cut_exceptions.txtpb",
-    generator = "cut_paired:cut_paired",
     layout = "cut_paired.stk",
     # Two fingers, each wide enough for two cuts across its contacts.
     parameters = {
         "gf180mcuD": {"w": {"nm": 2240}},
         "sky130A": {"w": {"nm": 1680}},
     },
+    parameters_files = _MIN_LENGTH,
+    parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
+    schematic = "cut_paired.schi.star",
     spec = spec_of_data(
         bench = "cut_paired.bench",
         descriptors = ":cut_descriptors",
@@ -124,17 +132,16 @@ ledare_block(
 # M2's gates across, beside M3's.
 ledare_block(
     name = "cut_turned",
-    srcs = [
-        "cut_turned.py",
-    ],
     exceptions = "cut_exceptions.txtpb",
-    generator = "cut_turned:cut_turned",
     layout = "cut_turned.stk",
     # Two fingers, each as wide as cut's.
     parameters = {
         "gf180mcuD": {"w": {"nm": 1120}},
         "sky130A": {"w": {"nm": 840}},
     },
+    parameters_files = _MIN_LENGTH,
+    parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
+    schematic = "cut_turned.schi.star",
     spec = spec_of_data(
         bench = "cut_turned.bench",
         descriptors = ":cut_descriptors",
@@ -159,17 +166,16 @@ ledare_block(
 # width at which it continues the rail.
 ledare_block(
     name = "cut_upright",
-    srcs = [
-        "cut_upright.py",
-    ],
     exceptions = "cut_exceptions.txtpb",
-    generator = "cut_upright:cut_upright",
     layout = "cut_upright.stk",
     # One finger, as wide as each of cut_turned's.
     parameters = {
         "gf180mcuD": {"w": {"nm": 1120}},
         "sky130A": {"w": {"nm": 840}},
     },
+    parameters_files = _MIN_LENGTH,
+    parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
+    schematic = "cut_upright.schi.star",
     spec = spec_of_data(
         bench = "cut_upright.bench",
         descriptors = ":cut_descriptors",
@@ -638,18 +644,17 @@ py_test(
 # spec read one cell, as cut's do.
 ledare_block(
     name = "cut_nested",
-    srcs = [
-        "cut_nested.py",
-    ],
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
     exceptions = "cut_exceptions.txtpb",
-    generator = "cut_nested:cut_nested",
     layout = "cut_nested.stk",
     # cut's.
     parameters = {
         "gf180mcuD": {"w": {"nm": 1120}},
         "sky130A": {"w": {"nm": 840}},
     },
+    parameters_files = _MIN_LENGTH,
+    parameters_type = "ledare.tests.subcell_test.CutParameters",
+    schematic = "cut_nested.schi.star",
     spec = spec_of_data(
         bench = "cut.bench",
         descriptors = ":cut_descriptors",
@@ -673,17 +678,16 @@ ledare_block(
 # (cut_paired_nested_test).
 ledare_block(
     name = "cut_paired_nested",
-    srcs = [
-        "cut_paired_nested.py",
-    ],
     exceptions = "cut_exceptions.txtpb",
-    generator = "cut_paired_nested:cut_paired_nested",
     layout = "cut_paired_nested.stk",
     # cut_paired's.
     parameters = {
         "gf180mcuD": {"w": {"nm": 2240}},
         "sky130A": {"w": {"nm": 1680}},
     },
+    parameters_files = _MIN_LENGTH,
+    parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
+    schematic = "cut_paired_nested.schi.star",
     spec = spec_of_data(
         bench = "cut_paired.bench",
         descriptors = ":cut_descriptors",
@@ -813,17 +817,15 @@ fails_to_build_test(
 # (cut_turned_passives_test).
 ledare_block(
     name = "cut_turned_passives",
-    srcs = [
-        "cut_turned_passives.py",
-    ],
     exceptions = "cut_turned_passives_exceptions.txtpb",
-    generator = "cut_turned_passives:cut_turned_passives",
     layout = "cut_turned_passives.stk",
     parameters = {pdk: {
         "c_length": {"um": 8},
         "c_width": {"um": 5},
         "r_length": {"um": 4},
     } for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.subcell_test.CutTurnedPassivesParameters",
+    schematic = "cut_turned_passives.schi.star",
     spec = spec_of_data(
         bench = "cut_turned_passives.bench",
         descriptors = ":cut_descriptors",

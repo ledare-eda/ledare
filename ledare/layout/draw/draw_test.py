@@ -1559,9 +1559,11 @@ class DrawTest(unittest.TestCase):
         return expected, python, _recorded_whole(self.work, argv)
 
 
-# The drawn block's parameters on gf180mcuD, which ledare/layout/stick's
-# fixtures' diagrams draw.
-_DRAWN = DrawnParameters(w=nm(560))
+def _drawn_parameters(pdk: pdk_lib.Pdk) -> DrawnParameters:
+    """The drawn block's parameters on `pdk`, which ledare/layout/stick's
+    fixtures' diagrams draw."""
+    return DrawnParameters(w=nm(560), l=nm(pdk.device_class("core").min_length_nm))
+
 
 # The rows' fixture's DAC, as stick/expansion/cells_drawn_test.py draws it:
 # a comparator, latch.txtpb's cell, over two arrays, half.txtpb's, its
@@ -1623,7 +1625,8 @@ class LoweringTest(unittest.TestCase):
         the expansion."""
         work = self.work
         pdk = pdk_lib.load(pdk_name)
-        block = drawn(_DRAWN, pdk)
+        drawn_p = _drawn_parameters(pdk)
+        block = drawn(drawn_p, pdk)
         descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
         if written is None:
             path = _fixture(fixture)
@@ -1638,17 +1641,17 @@ class LoweringTest(unittest.TestCase):
             Path(_runfile("STICK_EXPAND")),
             Path(_runfile("PDK_DESCRIPTORS")),
         )
-        variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+        variant = diagram.variant_files(block, pdk, drawn_p, work, drawn.name)
         text = work / "parameters.txtpb"
         text.write_text(
             f"# proto-message: {variant.message}\n"
-            + text_format.MessageToString(_DRAWN)
+            + text_format.MessageToString(drawn_p)
         )
         declared, stated = work / "declarations.binpb", work / "statements.binpb"
         diagram.declarations(programs, diagram_, variant, declared, stated)
         placed = diagram.place(
             Layout(block, pdk),
-            _DRAWN,
+            drawn_p,
             Declarations.FromString(declared.read_bytes()),
             Statements.FromString(stated.read_bytes()),
             diagram_.block,
@@ -1696,7 +1699,8 @@ class LoweringTest(unittest.TestCase):
         test to seed."""
         work = self.work
         pdk = pdk_lib.load(pdk_name)
-        block = drawn(_DRAWN, pdk)
+        drawn_p = _drawn_parameters(pdk)
+        block = drawn(drawn_p, pdk)
         descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
         diagram_ = diagram.Diagram(
             _fixture(fixture),
@@ -1709,14 +1713,14 @@ class LoweringTest(unittest.TestCase):
             Path(_runfile("STICK_EXPAND")),
             Path(_runfile("PDK_DESCRIPTORS")),
         )
-        variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+        variant = diagram.variant_files(block, pdk, drawn_p, work, drawn.name)
         text = work / "parameters.txtpb"
         text.write_text(
             f"# proto-message: {variant.message}\n"
-            + text_format.MessageToString(_DRAWN)
+            + text_format.MessageToString(drawn_p)
         )
         diagram.drawn_with_subcells(
-            programs, diagram_, variant, block, pdk, None, _DRAWN, work, depth
+            programs, diagram_, variant, block, pdk, None, drawn_p, work, depth
         )
         words = [
             "draw",
@@ -2054,13 +2058,14 @@ class LoweringTest(unittest.TestCase):
             library.pdk = "gf180mcuD"
             libraries.append(library)
         pdk = pdk_lib.load("gf180mcuD")
+        drawn_p = _drawn_parameters(pdk)
         descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
         programs = diagram.Programs(
             Path(_runfile("STICK_DECLARATIONS")),
             Path(_runfile("STICK_EXPAND")),
             Path(_runfile("PDK_DESCRIPTORS")),
         )
-        variant = diagram.variant_files(block, pdk, _DRAWN, work, "dac")
+        variant = diagram.variant_files(block, pdk, drawn_p, work, "dac")
         path = work / "dac.stk"
         path.write_text(_DAC)
         diagram_ = diagram.Diagram(path, descriptors, ("gf180mcuD",), "//test:dac")
@@ -2076,7 +2081,7 @@ class LoweringTest(unittest.TestCase):
         )
         placed = diagram.place(
             Layout(block, pdk, given),
-            _DRAWN,
+            drawn_p,
             Declarations.FromString(declared.read_bytes()),
             Statements.FromString(stated.read_bytes()),
             diagram_.block,
@@ -2088,7 +2093,7 @@ class LoweringTest(unittest.TestCase):
         text = work / "parameters.txtpb"
         text.write_text(
             f"# proto-message: {variant.message}\n"
-            + text_format.MessageToString(_DRAWN)
+            + text_format.MessageToString(drawn_p)
         )
         words = [
             "draw",

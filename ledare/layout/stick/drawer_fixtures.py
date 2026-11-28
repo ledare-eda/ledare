@@ -19,7 +19,7 @@ from ledare.units import nm
 BLOCK = "//ledare/tests/stick_block_test:drawn"
 
 # The block's parameters on gf180mcuD.
-DRAWN = DrawnParameters(w=nm(560))
+DRAWN = DrawnParameters(w=nm(560), l=nm(280))
 
 # Where the parameters state the drain's pin, along the top edge.
 PIN_NM = 560

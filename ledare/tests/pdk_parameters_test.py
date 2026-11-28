@@ -162,6 +162,8 @@ class PdkParametersTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pdk_parameters.parse_fields(["1bad=device.core.min_length"])
         with self.assertRaises(ValueError):
+            pdk_parameters.parse_fields(["l\n=device.core.min_length"])
+        with self.assertRaises(ValueError):
             pdk_parameters.parse_fields(
                 ["l=device.core.min_length", "l=device.core.min_width"]
             )

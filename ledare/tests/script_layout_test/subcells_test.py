@@ -327,10 +327,13 @@ class SplitGroupTest(unittest.TestCase):
                     )
 
 
-def _across(*at: str) -> DrawnParameters:
-    """cut_across's parameters on gf180mcuD, as its BUILD states them, with
+def _across(pdk: pdk_lib.Pdk, *at: str) -> DrawnParameters:
+    """cut_across's parameters on `pdk`, as its BUILD states them, with
     the single cuts of vss at the vias `at`."""
-    parameters = text_format.Parse("w { um: 1.76 } fingers: 2", DrawnParameters())
+    l_nm = pdk.device_class("core").min_length_nm
+    parameters = text_format.Parse(
+        f"w {{ um: 1.76 }} l {{ nm: {l_nm} }} fingers: 2", DrawnParameters()
+    )
     parameters.single_cuts.add(nets=["vss"], at=list(at), why="a regression")
     return parameters
 
@@ -344,9 +347,8 @@ class SingleCutsTest(unittest.TestCase):
     on its ground column by `vss_landing`."""
 
     def _drawn(self, *at: str) -> diagram.DrawnLayout:
-        return _layout("cut_across", schematic=cut_across).drawn(
-            _across(*at), pdk_lib.load("gf180mcuD")
-        )
+        pdk = pdk_lib.load("gf180mcuD")
+        return _layout("cut_across", schematic=cut_across).drawn(_across(pdk, *at), pdk)
 
     @staticmethod
     def _stated(layout: diagram.DrawnLayout) -> dict[str, list[tuple[str, ...]]]:

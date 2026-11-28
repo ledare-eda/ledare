@@ -11,6 +11,8 @@ import "ledare/units.proto";
 message StageParameters {
   // The width of each of the stage's two NMOS.
   ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The channel length of each of the stage's two NMOS (derived from the PDK).
+  ledare.Length l = 2 [features.field_presence = LEGACY_REQUIRED];
 }
 
 message ChainParameters {

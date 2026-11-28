@@ -29,4 +29,6 @@ message DrawnParameters {
   // parent continues on m1 at the rail's width, as `tapping` does, its s
   // column then no pin: as its variant `drawn_tapped` does.
   bool tap_pin = 5;
+  // The transistor's channel length (derived from the PDK).
+  ledare.Length l = 6 [features.field_presence = LEGACY_REQUIRED];
 }

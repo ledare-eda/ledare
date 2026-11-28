@@ -46,9 +46,9 @@ extension:
 ```starlark
 ledare_block(
     name = "drawn",
-    srcs = ["drawn.py"],
-    generator = "drawn:drawn",
     layout = "drawn.stk.star",
+    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    schematic = "drawn.schi.star",
     ...
     deps = [":drawn_py_pb2"],
 )

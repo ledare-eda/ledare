@@ -30,4 +30,7 @@ message DrawnParameters {
   // placing none, so that its call tree changes with its parameters: the
   // variant `drawn_nested_flat`, whose build's levels draw nothing.
   bool flat = 5;
+
+  // Each transistor's channel length (derived from the PDK).
+  ledare.Length l = 6 [features.field_presence = LEGACY_REQUIRED];
 }

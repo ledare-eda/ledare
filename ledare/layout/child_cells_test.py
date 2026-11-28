@@ -54,15 +54,17 @@ low_offset_layout = DiagramLayout(
 )
 
 
-def _w(um: float) -> StageParameters:
-    """The stage's parameters, `um` wide."""
-    return StageParameters(w=units.um(um))
+def _w(um: float, pdk: pdk_lib.Pdk) -> StageParameters:
+    """The stage's parameters, `um` wide on `pdk`."""
+    return StageParameters(
+        w=units.um(um), l=units.nm(pdk.device_class("core").min_length_nm)
+    )
 
 
-def _chain(first: float, second: float) -> ChainParameters:
+def _chain(first: float, second: float, pdk: pdk_lib.Pdk) -> ChainParameters:
     """The chain's parameters, its stages `first` and `second` um
-    wide."""
-    return ChainParameters(first=_w(first), second=_w(second))
+    wide on `pdk`."""
+    return ChainParameters(first=_w(first, pdk), second=_w(second, pdk))
 
 
 @generator(parameters=ChainParameters, ports=_CHAIN_PORTS)
@@ -126,7 +128,7 @@ def _library(um: float, pdk: pdk_lib.Pdk) -> cell_pb2.Library:
     other widths."""
     built = {1: "stage", 2: "stage_x2"}.get(um)
     if built is None:
-        return stage_layout(_w(um), pdk).library(pdk.name)
+        return stage_layout(_w(um, pdk), pdk).library(pdk.name)
     return cell_pb2.Library.FromString(
         testing.built(built, pdk.name).cells.read_bytes()
     )
@@ -135,7 +137,7 @@ def _library(um: float, pdk: pdk_lib.Pdk) -> cell_pb2.Library:
 def _given(um: float, pdk: pdk_lib.Pdk) -> ChildCell:
     """The stage's cells `um` wide on `pdk`, as its layout action wrote
     them, given with what drew them."""
-    return ChildCell(stage, _w(um), _library(um, pdk), "//test:stage's layout")
+    return ChildCell(stage, _w(um, pdk), _library(um, pdk), "//test:stage's layout")
 
 
 class ChildCellsTest(unittest.TestCase):
@@ -166,7 +168,7 @@ class ChildCellsTest(unittest.TestCase):
         )
         # A child's cells are made once, and its instances share them: with
         # its stages alike, the chain's two stages are one child.
-        block = chain(_chain(1, 1), self.pdk)
+        block = chain(_chain(1, 1, self.pdk), self.pdk)
         given = ChildCells([_given(1, self.pdk)])
         self.assertIs(
             given.cell("X1", block.instance("X1"), self.pdk),
@@ -174,17 +176,26 @@ class ChildCellsTest(unittest.TestCase):
         )
 
     def test_what_placing_refuses(self) -> None:
-        block = chain(_chain(1, 2), self.pdk)
+        block = chain(_chain(1, 2, self.pdk), self.pdk)
         x2 = block.instance("X2")
         sky130 = pdk_lib.load("sky130A")
         cases = {
-            "drawn on sky130A, not on gf180mcuD": ChildCells([_given(2, sky130)]),
+            "drawn on sky130A, not on gf180mcuD": ChildCells(
+                [
+                    ChildCell(
+                        stage,
+                        _w(2, self.pdk),
+                        _library(2, sky130),
+                        "//test:stage's layout",
+                    )
+                ]
+            ),
             "at its parameters, from //test:stage's layout, are of stage_": (
                 ChildCells(
                     [
                         ChildCell(
                             stage,
-                            _w(2),
+                            _w(2, self.pdk),
                             _library(3, self.pdk),
                             "//test:stage's layout",
                         )
@@ -200,7 +211,7 @@ class ChildCellsTest(unittest.TestCase):
                 given.cell("X2", x2, self.pdk)
 
     def test_one_childs_cells_twice_differ(self) -> None:
-        other = ChildCell(stage, _w(2), _library(3, self.pdk), "elsewhere")
+        other = ChildCell(stage, _w(2, self.pdk), _library(3, self.pdk), "elsewhere")
         with self.assertRaisesRegex(LayoutError, "come twice, different"):
             ChildCells([_given(2, self.pdk), other])
         # The same cells twice are one child's.
@@ -211,7 +222,7 @@ class ChildCellsTest(unittest.TestCase):
         their Library's top, whether they were given with what drew them
         or by their module alone, as a diagram parent's are; the one cell
         made of them is the one that `cell` places."""
-        block = chain(_chain(1, 2), self.pdk)
+        block = chain(_chain(1, 2, self.pdk), self.pdk)
         module = block.instance("X2").name
         given = _given(2, self.pdk)
         alone = ChildCell.of_library(given.library, "//test:stage's cells")
@@ -235,7 +246,7 @@ class ChildCellsTest(unittest.TestCase):
         self.assertEqual(len(ChildCells([alone, alone])), 1)
 
     def test_what_finding_a_cell_by_its_module_refuses(self) -> None:
-        block = chain(_chain(1, 2), self.pdk)
+        block = chain(_chain(1, 2, self.pdk), self.pdk)
         module = block.instance("X2").name
         other = _library(3, self.pdk)
         other.top = module
@@ -268,7 +279,10 @@ class ChildCellsTest(unittest.TestCase):
         their diagrams, and then a parent drawn from a diagram of its own
         (testdata/placed_child.stk) that places the chain's cell."""
         drawn = child_cells.draw(
-            chains_layout(), _chain(1, 2), self.pdk, [chain_layout, stage_layout]
+            chains_layout(),
+            _chain(1, 2, self.pdk),
+            self.pdk,
+            [chain_layout, stage_layout],
         )
         (chain_cell,) = [i.cell for i in drawn.cell.instances]
         self.assertEqual(len(chain_cell.instances), 2)
@@ -278,14 +292,16 @@ class ChildCellsTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, r"chain_\w+ places stage_\w+, stage_\w+, whose cells"
         ):
-            child_cells.draw(chains_layout(), _chain(1, 3), self.pdk, [chain_layout])
+            child_cells.draw(
+                chains_layout(), _chain(1, 3, self.pdk), self.pdk, [chain_layout]
+            )
 
     def test_two_layouts_of_one_block_are_refused(self) -> None:
         """Layouts, as a fixture gives them, draw a block by its schematic
         generator alone, so two of one are refused."""
         with self.assertRaisesRegex(ValueError, "both lay out stage"):
             child_cells.drawn(
-                chain(_chain(1, 2), self.pdk),
+                chain(_chain(1, 2, self.pdk), self.pdk),
                 self.pdk,
                 [stage_layout, low_offset_layout],
             )
@@ -297,7 +313,7 @@ class ChildCellsTest(unittest.TestCase):
         block's and its low-offset variant's, is drawn by the one that its
         child's target has (the review of !697 found a sweep refusing it)."""
         declared = (ChildLayout("x", low_offset_layout),)
-        p = _chain(1, 2)
+        p = _chain(1, 2, self.pdk)
         cells = child_cells.drawn(chain(p, self.pdk), self.pdk, declared)
         self.assertEqual(
             _sources(cells),
@@ -311,7 +327,7 @@ class ChildCellsTest(unittest.TestCase):
         # other test draws the chain at, as a layout caches its cells.
         drawn = child_cells.draw(
             chains_layout(),
-            _chain(1, 5),
+            _chain(1, 5, self.pdk),
             self.pdk,
             (ChildLayout("x", chain_layout, declared),),
         )
@@ -326,7 +342,7 @@ class ChildCellsTest(unittest.TestCase):
             ChildLayout("first", stage_layout),
             ChildLayout("second", low_offset_layout),
         )
-        p = _chain(1, 3)
+        p = _chain(1, 3, self.pdk)
         cells = child_cells.drawn(chain(p, self.pdk), self.pdk, declared)
         self.assertEqual(
             _sources(cells),
@@ -339,7 +355,9 @@ class ChildCellsTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "more than one of those fields holds the parameters"
         ):
-            child_cells.drawn(chain(_chain(2, 2), self.pdk), self.pdk, declared)
+            child_cells.drawn(
+                chain(_chain(2, 2, self.pdk), self.pdk), self.pdk, declared
+            )
         # The parameters of a stage placed alone have no such fields.
         with self.assertRaisesRegex(
             ValueError,
@@ -347,7 +365,7 @@ class ChildCellsTest(unittest.TestCase):
             r"by the targets of first \(\S+:stage's stage\.stk\), second "
             r"\(//test:low_offset's stage\.stk\), and none of those fields holds",
         ):
-            child_cells.drawn(alone(_w(2), self.pdk), self.pdk, declared)
+            child_cells.drawn(alone(_w(2, self.pdk), self.pdk), self.pdk, declared)
 
     def test_a_declared_child_that_draws_a_placed_module_again(self) -> None:
         """A declared child that no instance is drawn from, but whose
@@ -460,9 +478,10 @@ class ChildCellsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
             children, cells = [], []
+            l_nm = self.pdk.device_class("core").min_length_nm
             for field, um in (("first", 2), ("second", 1)):
                 parameters = directory / f"{field}.txtpb"
-                parameters.write_text(f"w {{ um: {um} }}")
+                parameters.write_text(f"w {{ um: {um} }} l {{ nm: {l_nm} }}")
                 children.append(
                     f"{field}|//test:{field}|ledare.tests.chain_fixture.stage:"
                     f"stage|{parameters}"
