@@ -155,50 +155,63 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
         (&inputs.schematic, &before, &after),
         (&inputs.extracted, &after, &before),
     ] {
-        let Some(pool) = check.as_ref().and_then(|c| c.pool.as_ref()) else {
-            continue;
-        };
-        let (calls, first) = crate::curves::calls(&view, own, theirs);
+        let favoured = favoured_conditions(&view, own, theirs);
+        let (calls, first) = if check.as_ref().and_then(|c| c.pool.as_ref()).is_some() {
+            Some(crate::curves::calls(&view, own, theirs))
+        } else {
+            None
+        }
+        .unzip();
         let results = if std::ptr::eq(own, &before) {
             view.schematic.as_option_mut()
         } else {
             view.extracted.as_option_mut()
         };
-        // The types' figures take their share of the budget: past it, the
-        // curves and the figures of the kept conditions alone.
-        let figures = results.as_ref().map_or(0, |r| {
-            let mut written = String::new();
-            crate::figures::json(&r.figures, &[], &mut written);
-            written.len()
-        });
-        // The operating points take theirs, at most a quarter of what is
-        // left, before the curves.
-        let devices = match check
-            .as_ref()
-            .and_then(|c| c.block_under_test.as_ref())
-            .and_then(|b| b.dut.as_option())
-        {
-            Some(dut) => crate::op::Devices::Extracted {
-                dut,
-                modules: modules.clone(),
-            },
-            None => crate::op::Devices::Schematic {
-                cards: cards.clone(),
-                nets: nets.clone(),
-                modules: modules.clone(),
-            },
+        let Some(results) = results else {
+            continue;
         };
-        let op_budget = crate::curves::BUDGET.saturating_sub(figures) / 4;
-        let points = crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of);
-        let op_bytes: usize = points.snapshots.iter().map(crate::op::size).sum();
-        let curves = crate::curves::read(
-            pool,
-            &calls,
-            &first,
-            crate::curves::BUDGET.saturating_sub(figures + op_bytes),
-        );
-        if let Some(results) = results {
+        // The types' figures and favoured-condition per-member samples take
+        // their share of the budget before operating points and curves.
+        let figures = {
+            let mut written = String::new();
+            crate::figures::json(&results.figures, &[], &mut written);
+            written.len()
+        };
+        let (all_ms_bytes, favoured_ms_bytes) = member_samples_bytes(results, &favoured);
+        let mut other_bytes = figures;
+        let mut already_budgeted = false;
+        if let Some(pool) = check.as_ref().and_then(|c| c.pool.as_ref()) {
+            let calls = calls.expect("calls computed when pool present");
+            let first = first.expect("first computed when pool present");
+            // The operating points take theirs, at most a quarter of what is
+            // left, before the curves.
+            let devices = match check
+                .as_ref()
+                .and_then(|c| c.block_under_test.as_ref())
+                .and_then(|b| b.dut.as_option())
+            {
+                Some(dut) => crate::op::Devices::Extracted {
+                    dut,
+                    modules: modules.clone(),
+                },
+                None => crate::op::Devices::Schematic {
+                    cards: cards.clone(),
+                    nets: nets.clone(),
+                    modules: modules.clone(),
+                },
+            };
+            let reserved = figures + favoured_ms_bytes;
+            let op_budget = crate::curves::BUDGET.saturating_sub(reserved) / 4;
+            let points = crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of);
+            let op_bytes: usize = points.snapshots.iter().map(crate::op::size).sum();
+            let curves = crate::curves::read(
+                pool,
+                &calls,
+                &first,
+                crate::curves::BUDGET.saturating_sub(reserved + op_bytes),
+            );
             results.operating_points = MessageField::some(points);
+            already_budgeted = curves.budgeted;
             // Past the budget, keep only the favoured conditions' figures,
             // retaining each dropped figure's field places and axes so every
             // condition's limit can still be drawn on a matching fallback axis.
@@ -242,7 +255,17 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
                 }
                 results.figures = kept_figures;
             }
+            other_bytes = figures + op_bytes + crate::curves::bytes(&curves);
             results.curves = MessageField::some(curves);
+        }
+        if all_ms_bytes > 0 {
+            budget_member_samples(
+                results,
+                &favoured,
+                other_bytes,
+                already_budgeted,
+                crate::curves::BUDGET,
+            );
         }
     }
     // The block's own schematic, where a check kept operating points.
@@ -287,6 +310,135 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
         view.block_levels = schematic_view::html::shared_levels(&levels.levels());
     }
     Ok(view)
+}
+
+/// For each line in `own` (by `(test, label)`), the conditions that keep their
+/// curves, figures and per-member samples past `curves::BUDGET`.
+pub(crate) fn favoured_conditions(
+    view: &proto::BenchView,
+    own: &[proto::Line],
+    theirs: &[proto::Line],
+) -> BTreeMap<(String, String), BTreeSet<u32>> {
+    let mut favoured = BTreeMap::new();
+    for line in own {
+        let Some(test) = view.tests.iter().find(|t| t.name == line.test) else {
+            continue;
+        };
+        let conditions = test
+            .conditions
+            .as_option()
+            .map(|c| c.conditions.as_slice())
+            .unwrap_or_default();
+        let other = theirs
+            .iter()
+            .find(|l| l.test == line.test && l.label == line.label);
+        favoured.insert(
+            (line.test.clone(), line.label.clone()),
+            crate::curves::kept_conditions(conditions, line, other),
+        );
+    }
+    favoured
+}
+
+/// Estimated page-JSON bytes of non-judged per-member samples in `results`:
+/// `(all_conditions, favoured_conditions)`. Matches `results_html`'s packed
+/// representation (`["c", value, count]` for constant runs, base64 float64
+/// otherwise) and skips the judged member (carried in `Samples.values`).
+pub(crate) fn member_samples_bytes(
+    results: &proto::Results,
+    favoured: &BTreeMap<(String, String), BTreeSet<u32>>,
+) -> (usize, usize) {
+    let judged_of = |s: &proto::Samples| -> Option<&str> {
+        results
+            .lines
+            .iter()
+            .find(|l| l.test == s.test && l.label == s.label)
+            .and_then(|l| l.cells.get(s.condition as usize))
+            .and_then(|c| c.every_key.as_deref())
+    };
+    let mut all = 0usize;
+    let mut kept = 0usize;
+    for s in &results.samples {
+        if s.members.is_empty() {
+            continue;
+        }
+        let judged = judged_of(s);
+        let bytes: usize = s
+            .members
+            .iter()
+            .filter(|m| judged != Some(m.key.as_str()))
+            .map(|m| {
+                if !m.note.is_empty() {
+                    m.key.len() + m.note.len() + 12
+                } else if let Some(&first) = m.values.first()
+                    && first.is_finite()
+                    && m.values.iter().all(|v| v.to_bits() == first.to_bits())
+                {
+                    m.key.len() + 28
+                } else {
+                    m.key.len() + (m.values.len() * 8).div_ceil(3) * 4 + 14
+                }
+            })
+            .sum();
+        all += bytes;
+        if favoured
+            .get(&(s.test.clone(), s.label.clone()))
+            .is_some_and(|set| set.contains(&s.condition))
+        {
+            kept += bytes;
+        }
+    }
+    (all, kept)
+}
+
+/// Drops non-judged per-member samples on non-favoured conditions when the
+/// check's figures, operating points, curves and member samples pass `budget`
+/// (or curves already passed it), keeping the judged member's `Samples.values`
+/// at every condition and marking dropped conditions `members_budgeted`.
+pub(crate) fn budget_member_samples(
+    results: &mut proto::Results,
+    favoured: &BTreeMap<(String, String), BTreeSet<u32>>,
+    other_bytes: usize,
+    already_budgeted: bool,
+    budget: usize,
+) {
+    let (all_ms, _) = member_samples_bytes(results, favoured);
+    if all_ms == 0 || (!already_budgeted && other_bytes + all_ms <= budget) {
+        return;
+    }
+    let judged_keys: BTreeMap<(String, String, u32), String> = results
+        .lines
+        .iter()
+        .flat_map(|line| {
+            line.cells.iter().filter_map(|cell| {
+                cell.every_key.as_ref().map(|k| {
+                    (
+                        (line.test.clone(), line.label.clone(), cell.condition),
+                        k.clone(),
+                    )
+                })
+            })
+        })
+        .collect();
+    for s in &mut results.samples {
+        if s.members.is_empty() {
+            continue;
+        }
+        let is_favoured = favoured
+            .get(&(s.test.clone(), s.label.clone()))
+            .is_some_and(|set| set.contains(&s.condition));
+        if is_favoured {
+            continue;
+        }
+        let judged = judged_keys
+            .get(&(s.test.clone(), s.label.clone(), s.condition))
+            .map(String::as_str);
+        let had_others = s.members.iter().any(|m| judged != Some(m.key.as_str()));
+        s.members.clear();
+        if had_others {
+            s.members_budgeted = true;
+        }
+    }
 }
 
 /// The cards of the instances and devices of `circuit`'s top module, each

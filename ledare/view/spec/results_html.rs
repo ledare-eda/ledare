@@ -107,6 +107,9 @@ pub(crate) fn nominal(conditions: &[proto::Condition]) -> i64 {
     }
 }
 
+/// Per-member bound and estimate converted onto the samples' axis, by key.
+type MemberMarks<'a> = Vec<(&'a str, Option<[Option<f64>; 2]>)>;
+
 /// What the script reads of the results: per test, its conditions, its
 /// nominal one and its expectations; per check, its lines, its samples,
 /// errors and notes, its calls' curves and its types' figures; where
@@ -306,10 +309,13 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
             // where exact; otherwise draw no marks.
             let mut axis = s.axis.as_str();
             let mut marks: Option<[Option<f64>; 4]> = None;
-            if !s.values.is_empty()
-                && s.error.is_empty()
-                && s.note.is_empty()
+            let mut member_marks: Option<MemberMarks<'_>> = None;
+            let has_any_samples =
+                !s.values.is_empty() || s.members.iter().any(|m| !m.values.is_empty());
+            if has_any_samples
+                && s.note != crate::results::MERGED_SAMPLES_NOTE
                 && !axis.is_empty()
+                && !unit.is_empty()
                 && let Some(line) = lines_by_key.get(&(s.test.as_str(), s.label.as_str()))
                 && let Some(cell) = line.cells.get(s.condition as usize)
                 && cell.measured
@@ -326,6 +332,9 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
                         unit
                     };
                     let convert_mark = |v: f64| -> Option<f64> {
+                        if !v.is_finite() {
+                            return None;
+                        }
                         let out = if line.unit == target {
                             v
                         } else {
@@ -339,17 +348,50 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
                             None => Some(None),
                         }
                     };
-                    match (
-                        convert_mark(cell.value),
-                        convert_opt(cell.estimate),
-                        convert_opt(cell.low),
-                        convert_opt(cell.high),
-                    ) {
-                        (Some(bound), Some(est), Some(lo), Some(hi)) => {
-                            marks = Some([Some(bound), est, lo, hi]);
-                        }
-                        _ => {
+                    if !cell.every_members.is_empty() {
+                        let unit_converts = line.unit == target
+                            || quantity::convert(1.0, &line.unit, target).is_ok();
+                        if unit_converts {
+                            let bound = convert_mark(cell.value);
+                            let est = cell.estimate.and_then(convert_mark);
+                            let lo = cell.low.and_then(convert_mark);
+                            let hi = cell.high.and_then(convert_mark);
+                            marks = Some([bound, est, lo, hi]);
+                            let judged = cell.every_key.as_deref();
+                            let entries: MemberMarks<'_> = cell
+                                .every_members
+                                .iter()
+                                .filter(|m| judged != Some(m.key.as_str()))
+                                .map(|m| {
+                                    let mb = convert_mark(m.value);
+                                    let me = m.estimate.and_then(convert_mark);
+                                    let pair = if mb.is_some() || me.is_some() {
+                                        Some([mb, me])
+                                    } else {
+                                        None
+                                    };
+                                    (m.key.as_str(), pair)
+                                })
+                                .collect();
+                            if !entries.is_empty() {
+                                member_marks = Some(entries);
+                            }
+                        } else {
                             axis = "unmapped";
+                        }
+                    } else {
+                        match (
+                            convert_mark(cell.value),
+                            convert_opt(cell.estimate),
+                            convert_opt(cell.low),
+                            convert_opt(cell.high),
+                        ) {
+                            (Some(bound), Some(est), Some(lo), Some(hi)) => {
+                                marks = Some([Some(bound), est, lo, hi]);
+                            }
+                            _ => {
+                                axis = "unmapped";
+                            }
                         }
                     }
                 }
@@ -381,6 +423,60 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
                     opt(lo),
                     opt(hi)
                 );
+            }
+            let judged_key = lines_by_key
+                .get(&(s.test.as_str(), s.label.as_str()))
+                .and_then(|line| line.cells.get(s.condition as usize))
+                .and_then(|cell| cell.every_key.as_deref());
+            let member_entries: Vec<(&str, String)> = s
+                .members
+                .iter()
+                .filter(|m| judged_key != Some(m.key.as_str()))
+                .map(|m| {
+                    let encoded = if !m.error.is_empty() {
+                        format!("[\"e\",{}]", js(&m.error))
+                    } else if !m.note.is_empty() {
+                        format!("[\"n\",{}]", js(&m.note))
+                    } else {
+                        let converted_vals: Vec<f64> = m.values.iter().map(|v| to(*v)).collect();
+                        packed_samples(&converted_vals)
+                    };
+                    (m.key.as_str(), encoded)
+                })
+                .collect();
+            if !member_entries.is_empty() {
+                out.push_str(",\"ms\":{");
+                for (j, (key, encoded)) in member_entries.iter().enumerate() {
+                    if j > 0 {
+                        out.push(',');
+                    }
+                    let _ = write!(out, "{}:{encoded}", js(key));
+                }
+                out.push('}');
+                if sigma_unit != unit {
+                    let _ = write!(out, ",\"su\":{}", js(&display::unit(&sigma_unit)));
+                }
+            }
+            if let Some(entries) = member_marks {
+                let opt = |v: Option<f64>| v.map_or("null".to_string(), num);
+                out.push_str(",\"mm\":{");
+                for (j, (key, pair)) in entries.iter().enumerate() {
+                    if j > 0 {
+                        out.push(',');
+                    }
+                    match pair {
+                        Some([bound, est]) => {
+                            let _ = write!(out, "{}:[{},{}]", js(key), opt(*bound), opt(*est));
+                        }
+                        None => {
+                            let _ = write!(out, "{}:null", js(key));
+                        }
+                    }
+                }
+                out.push('}');
+            }
+            if s.members_budgeted {
+                out.push_str(",\"mb\":1");
             }
             out.push('}');
         }
@@ -510,6 +606,28 @@ fn curves_json(
         out.push_str("]}");
     }
     let _ = write!(out, "}},\"note\":{}}}", js(&curves.note));
+}
+
+/// `values` as little-endian IEEE-754 float64 bytes, base64-encoded.
+pub(crate) fn f64_base64(values: &[f64]) -> String {
+    let mut bytes = Vec::with_capacity(values.len() * 8);
+    for &value in values {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    base64(&bytes)
+}
+
+/// `values` packed for the page's JSON: `["c", <value>, <count>]` where every
+/// sample shares one finite bit pattern, else `["d", <base64 float64>]`.
+fn packed_samples(values: &[f64]) -> String {
+    if let Some(&first) = values.first()
+        && first.is_finite()
+        && values.iter().all(|v| v.to_bits() == first.to_bits())
+    {
+        format!("[\"c\",{},{}]", num(first), values.len())
+    } else {
+        format!("[\"d\",{}]", js(&f64_base64(values)))
+    }
 }
 
 /// `bytes` in base64, its standard alphabet and padding.
@@ -956,6 +1074,31 @@ fn line_json(
         }
         if let Some(key) = &c.every_key {
             let _ = write!(out, ",\"ek\":{}", js(key));
+        }
+        // Per-member bounds and estimates of `every(...)` over a statistic,
+        // packed as little-endian float64 base64 so every figure on the spread
+        // and histogram marks matches the report exactly; plain `every(...)`
+        // lines already show their spread on the Curve tab.
+        if c.estimate.is_some() && !c.every_members.is_empty() {
+            let keys: Vec<String> = c.every_members.iter().map(|m| js(&m.key)).collect();
+            let values: Vec<f64> = c.every_members.iter().map(|m| value(m.value)).collect();
+            let estimates_b64 = if c.every_members.iter().any(|m| m.estimate.is_some()) {
+                let estimates: Vec<f64> = c
+                    .every_members
+                    .iter()
+                    .map(|m| m.estimate.map(value).unwrap_or(f64::NAN))
+                    .collect();
+                f64_base64(&estimates)
+            } else {
+                String::new()
+            };
+            let _ = write!(
+                out,
+                ",\"em\":[[{}],{},{}]",
+                keys.join(","),
+                js(&f64_base64(&values)),
+                js(&estimates_b64)
+            );
         }
         if c.ranked {
             let _ = write!(out, ",\"tg\":{}", close(c.tightness));

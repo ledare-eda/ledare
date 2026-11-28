@@ -15,6 +15,7 @@ import {
   worstAmong,
 } from "./model.mjs";
 import { R, memo, unwatched } from "./state.mjs";
+import { hasSampleView } from "./tab_samples.mjs";
 import { tabShown } from "./tabs.mjs";
 
 // The axes of a test's conditions that take more than one value, in this
@@ -206,10 +207,7 @@ export function gridModel() {
     const n = view.cells.length;
     const found = samplesOf(row, pick);
     const figures = !!(
-      found &&
-      tab === "samples" &&
-      !found.e &&
-      found.v.length
+      tab === "samples" && hasSampleView(view.cells[pick], found)
     );
     if (n <= 1) return unwatched({ ...none, shown: figures });
     // The unit at the caption row's end, the stage on hover.

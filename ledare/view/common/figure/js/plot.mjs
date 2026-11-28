@@ -298,29 +298,41 @@ export function panelSvg(panel, x, y, layout) {
       ),
     );
   }
+  const placedX = [];
   for (const [v, label] of x.ticks) {
+    const px = X(v);
     add(
       el("svg:line", {
         class: "gridl",
-        x1: X(v),
-        x2: X(v),
+        x1: px,
+        x2: px,
         y1: m.t,
         y2: m.t + ph,
       }),
     );
-    // A label at the frame's right end ends there.
-    if (label && !x.hide)
+    // A label at the frame's right end ends there. When the axis opts in
+    // (`thinTicks`), colliding x labels are skipped and reappear when zoomed in.
+    if (label && !x.hide) {
+      const lx = Math.min(px, W - 2);
+      const anchor = px > W - m.r - 24 ? "end" : "middle";
+      if (x.thinTicks) {
+        const box = textBox(label, lx, m.t + ph + 14, anchor);
+        if (placedX.some(([a, b]) => box[0] < b + 4 && a < box[2] + 4))
+          continue;
+        placedX.push([box[0], box[2]]);
+      }
       add(
         el(
           "svg:text",
           {
-            x: Math.min(X(v), W - 2),
+            x: lx,
             y: m.t + ph + 14,
-            "text-anchor": X(v) > W - m.r - 24 ? "end" : "middle",
+            "text-anchor": anchor,
           },
           label,
         ),
       );
+    }
   }
   if (x.title && !x.hide)
     add(
@@ -512,6 +524,7 @@ export function panelSvg(panel, x, y, layout) {
     ? el("svg:g", { class: "famg", opacity: ptShade.group })
     : null;
   const discreteNodes = [];
+  const columns = new Map();
   let discreteReaches = false;
   const markShape = (cx, cy, r, mark, cls) => {
     const kind = (mark || 0) % 3;
@@ -550,7 +563,9 @@ export function panelSvg(panel, x, y, layout) {
     const roleCls = CURVE_CLASS[s.role] || "cor";
     const mark = s.mark || 0;
     const hue = s.role === "chosen" && mark % 3 > 0 ? " s" + (mark % 3) : "";
-    const cls = "sp " + roleCls + hue;
+    const dataKeys = s.data ? Object.keys(s.data) : [];
+    const clickable = dataKeys.length > 0;
+    const cls = "sp " + roleCls + hue + (clickable ? " click" : "");
     const r =
       s.role === "chosen" || s.role === "other"
         ? 3.2
@@ -562,8 +577,39 @@ export function panelSvg(panel, x, y, layout) {
     const ys = s.y || [];
     for (let i = 0; i < xs.length; i++) {
       const p = [xs[i], ys[i]];
-      if (!placeable(p) || !onX(p[0]) || !onY(p[1])) continue;
-      const [cx, cy] = [X(p[0]), Y(p[1])];
+      const xOk = isValue(p[0]) && (!x.log || p[0] > 0) && onX(p[0]);
+      if (!xOk) continue;
+      const yFinite = isValue(p[1]) && (!y.log || p[1] > 0);
+      const yOk = yFinite && onY(p[1]);
+      const cx = X(p[0]);
+      let attrs = null;
+      if (clickable) {
+        attrs = [];
+        for (const key of dataKeys) {
+          const val = s.data[key]?.[i];
+          if (val !== undefined && val !== null) attrs.push([key, String(val)]);
+        }
+        if (attrs.length) {
+          const sig = JSON.stringify(attrs);
+          const existing = columns.get(p[0]);
+          if (!existing)
+            columns.set(p[0], {
+              px: cx,
+              attrs,
+              sig,
+              ok: true,
+              hasDrawn: yOk,
+              hasFiniteY: yFinite,
+            });
+          else {
+            if (existing.sig !== sig) existing.ok = false;
+            if (yOk) existing.hasDrawn = true;
+            if (yFinite) existing.hasFiniteY = true;
+          }
+        }
+      }
+      if (!yOk) continue;
+      const cy = Y(p[1]);
       discreteReaches =
         discreteReaches ||
         cx - painted < m.l ||
@@ -571,6 +617,10 @@ export function panelSvg(panel, x, y, layout) {
         cy - painted < m.t ||
         cy + painted > m.t + ph;
       const shape = markShape(cx, cy, r, mark, cls);
+      if (attrs) {
+        for (const [key, text] of attrs)
+          shape.setAttribute("data-" + key, text);
+      }
       if (ptFamily && s.role === "faint") {
         shape.style.opacity = ptShade.each;
         ptFamily.appendChild(shape);
@@ -581,6 +631,39 @@ export function panelSvg(panel, x, y, layout) {
           [cx + 3.5, cy + 3.5],
         ]);
     }
+  }
+  const hitCols = Array.from(columns.values())
+    .filter((c) => c.ok && (c.hasDrawn || !c.hasFiniteY))
+    .sort((a, b) => a.px - b.px);
+  for (let j = 0; j < hitCols.length; j++) {
+    const c = hitCols[j];
+    const leftHalf =
+      hitCols.length === 1
+        ? Math.min(18, pw / 2)
+        : j > 0
+          ? (c.px - hitCols[j - 1].px) / 2
+          : (hitCols[1].px - c.px) / 2;
+    const rightHalf =
+      hitCols.length === 1
+        ? Math.min(18, pw / 2)
+        : j + 1 < hitCols.length
+          ? (hitCols[j + 1].px - c.px) / 2
+          : (c.px - hitCols[j - 1].px) / 2;
+    const x0 = Math.max(m.l, c.px - Math.min(leftHalf, 18));
+    const x1 = Math.min(m.l + pw, c.px + Math.min(rightHalf, 18));
+    if (!(x1 > x0)) continue;
+    const dataAttrs = {};
+    for (const [key, text] of c.attrs) dataAttrs["data-" + key] = text;
+    add(
+      el("svg:rect", {
+        class: "sphit",
+        x: x0.toFixed(1),
+        y: m.t,
+        width: (x1 - x0).toFixed(1),
+        height: ph,
+        ...dataAttrs,
+      }),
+    );
   }
   if (ptFamily && ptFamily.childNodes.length) discreteNodes.unshift(ptFamily);
   if (discreteNodes.length) {
@@ -623,12 +706,13 @@ export function panelSvg(panel, x, y, layout) {
     );
   for (const k of panel.markers || []) {
     if (!placeable([k.x, k.y]) || !onX(k.x) || !onY(k.y)) continue;
+    const chosenRing = k.ring && k.role === "chosen";
     add(
       el("svg:circle", {
-        class: k.ring ? "mk ring" : "mk",
+        class: chosenRing ? "mk ring pick" : k.ring ? "mk ring" : "mk",
         cx: X(k.x),
         cy: Y(k.y),
-        r: k.ring ? 6 : 4.5,
+        r: chosenRing ? 6.5 : k.ring ? 6 : 4.5,
       }),
     );
     if (k.label)
@@ -760,7 +844,17 @@ export function panelSvg(panel, x, y, layout) {
         between(x.log, p[0], q[0], u),
         between(y.log, p[1], q[1], u),
       ],
-      fx: (v) => eng(v, x.unit || ""),
+      fx: x.readoutTicks
+        ? (v) => {
+            const hit = x.ticks.find(([tv]) => Math.abs(tv - v) <= 1e-9);
+            return hit &&
+              hit[1] !== undefined &&
+              hit[1] !== null &&
+              hit[1] !== ""
+              ? String(hit[1])
+              : eng(v, x.unit || "");
+          }
+        : (v) => eng(v, x.unit || ""),
       fy: (v) => eng(v, y.unit || ""),
     });
   }

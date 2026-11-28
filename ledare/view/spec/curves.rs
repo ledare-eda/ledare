@@ -365,6 +365,11 @@ fn size(calls: &[proto::CallCurves]) -> usize {
         .sum()
 }
 
+/// The bytes that `curves` holds, its series and shared axes.
+pub(crate) fn bytes(curves: &proto::Curves) -> usize {
+    size(&curves.calls) + curves.axes.iter().map(Vec::len).sum::<usize>()
+}
+
 /// The abscissae that the analyses share, each once.
 #[derive(Default)]
 struct Axes {

@@ -1104,4 +1104,235 @@ spec(
         assert!(slice("compliance_outa").contains("\"mc\":\"outputs\""));
         assert!(slice("alt_outa").contains("\"mc\":\"alt_outputs\""));
     }
+
+    #[test]
+    fn every_members_and_member_samples_encode_compactly_and_plain_every_omits_em() {
+        let mut view = proto::BenchView {
+            block: "cdac".into(),
+            pdk: "test".into(),
+            tests: vec![proto::Test {
+                name: "mc".into(),
+                conditions: MessageField::some(proto::Conditions {
+                    conditions: vec![proto::Condition {
+                        corner: "tt".into(),
+                        temperature_c: 27.0,
+                        supply_scale: 1.0,
+                        vdd: 1.8,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            schematic: MessageField::some(proto::Results {
+                netlist: "schematic".into(),
+                lines: vec![
+                    // Statistic every(...) line: emits `em` with exact f64 base64.
+                    proto::Line {
+                        test: "mc".into(),
+                        label: "inl_3sigma".into(),
+                        unit: "LSB".into(),
+                        difference_unit: "LSB".into(),
+                        checked: true,
+                        passed: true,
+                        worst: 0,
+                        cells: vec![proto::Cell {
+                            condition: 0,
+                            measured: true,
+                            value: 0.21,
+                            text: "0.21".into(),
+                            estimate: Some(0.17),
+                            samples: 4,
+                            confidence: 0.95,
+                            every: "the one nearest failing of 3, at [1]".into(),
+                            every_key: Some("1".into()),
+                            every_members: vec![
+                                proto::EveryMember {
+                                    key: "0".into(),
+                                    value: 0.0,
+                                    estimate: Some(0.0),
+                                    ..Default::default()
+                                },
+                                proto::EveryMember {
+                                    key: "1".into(),
+                                    value: 0.21,
+                                    estimate: Some(0.17),
+                                    ..Default::default()
+                                },
+                                proto::EveryMember {
+                                    key: "2".into(),
+                                    value: 0.14,
+                                    estimate: Some(0.11),
+                                    ..Default::default()
+                                },
+                            ],
+                            high: Some(0.5),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    // Plain every(...) line (no estimate): omits `em`.
+                    proto::Line {
+                        test: "mc".into(),
+                        label: "dnl_plain".into(),
+                        unit: "LSB".into(),
+                        difference_unit: "LSB".into(),
+                        checked: true,
+                        passed: true,
+                        worst: 0,
+                        cells: vec![proto::Cell {
+                            condition: 0,
+                            measured: true,
+                            value: 0.12,
+                            text: "0.12".into(),
+                            every: "the one nearest failing of 2, at [1]".into(),
+                            every_key: Some("1".into()),
+                            every_members: vec![
+                                proto::EveryMember {
+                                    key: "0".into(),
+                                    value: 0.05,
+                                    estimate: None,
+                                    ..Default::default()
+                                },
+                                proto::EveryMember {
+                                    key: "1".into(),
+                                    value: 0.12,
+                                    estimate: None,
+                                    ..Default::default()
+                                },
+                            ],
+                            high: Some(0.5),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                samples: vec![proto::Samples {
+                    test: "mc".into(),
+                    label: "inl_3sigma".into(),
+                    condition: 0,
+                    statistic: "3 * sigma(w.inl)".into(),
+                    values: vec![-0.05, 0.02, 0.04, -0.01],
+                    mean: 0.0,
+                    sigma: 0.04,
+                    unit: "LSB".into(),
+                    axis: "spread".into(),
+                    members: vec![
+                        proto::MemberSamples {
+                            key: "0".into(),
+                            values: vec![0.0, 0.0, 0.0, 0.0],
+                            ..Default::default()
+                        },
+                        proto::MemberSamples {
+                            key: "1".into(),
+                            values: vec![-0.05, 0.02, 0.04, -0.01],
+                            ..Default::default()
+                        },
+                        proto::MemberSamples {
+                            key: "2".into(),
+                            values: vec![-0.03, 0.01, 0.02, 0.0],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut out = String::new();
+        crate::results_html::json(&view, &mut out, false);
+        // Statistic line carries compact `em` with exact f64 base64 values & estimates.
+        let expected_vals = crate::results_html::f64_base64(&[0.0, 0.21, 0.14]);
+        let expected_ests = crate::results_html::f64_base64(&[0.0, 0.17, 0.11]);
+        assert!(
+            out.contains(&format!(
+                "\"em\":[[\"0\",\"1\",\"2\"],\"{expected_vals}\",\"{expected_ests}\"]"
+            )),
+            "{out}"
+        );
+        // Plain every(...) line omits `em`.
+        let plain_at = out.find("\"l\":\"dnl_plain\"").expect("plain line");
+        let smp_at = out.find("\"smp\":").expect("smp");
+        assert!(!out[plain_at..smp_at].contains("\"em\":"), "{out}");
+        // `ms` packs constant [0] as ["c",0,4], skips judged [1], packs [2] as ["d", b64].
+        let smp_json = &out[smp_at..];
+        assert!(smp_json.contains("\"0\":[\"c\",0,4]"), "{smp_json}");
+        assert!(!smp_json.contains("\"1\":["), "{smp_json}");
+        let m2_b64 = crate::results_html::f64_base64(&[-0.03, 0.01, 0.02, 0.0]);
+        assert!(
+            smp_json.contains(&format!("\"2\":[\"d\",\"{m2_b64}\"]")),
+            "{smp_json}"
+        );
+        assert!(!smp_json.contains("\"mb\":1"), "{smp_json}");
+
+        // Budgeted condition emits `"mb":1` and omits `"ms"`.
+        let s = &mut view.schematic.as_option_mut().unwrap().samples[0];
+        s.members.clear();
+        s.members_budgeted = true;
+        let mut budgeted_out = String::new();
+        crate::results_html::json(&view, &mut budgeted_out, false);
+        let smp_b = &budgeted_out[budgeted_out.find("\"smp\":").unwrap()..];
+        assert!(smp_b.contains("\"mb\":1"), "{smp_b}");
+        assert!(!smp_b.contains("\"ms\":"), "{smp_b}");
+
+        // Judged-member failure on a converted-unit (dBV -> V) line still emits
+        // `mk`, `mm`, `ms` (including `["e", ...]` for extraction errors and
+        // `["n", ...]` for view notes), and preserves non-finite f64 in `em`.
+        let mut dbv_view = view;
+        let res = dbv_view.schematic.as_option_mut().unwrap();
+        let line = &mut res.lines[0];
+        line.unit = "dBV".into();
+        line.difference_unit = "dB".into();
+        let cell = &mut line.cells[0];
+        cell.value = f64::INFINITY;
+        cell.estimate = Some(f64::NAN);
+        cell.high = Some(10.0);
+        cell.every_members[0].value = 0.0;
+        cell.every_members[0].estimate = Some(0.0);
+        cell.every_members[1].value = f64::INFINITY;
+        cell.every_members[1].estimate = Some(f64::NAN);
+        cell.every_members[2].value = 6.0;
+        cell.every_members[2].estimate = Some(4.0);
+        let smp = &mut res.samples[0];
+        smp.values.clear();
+        smp.note = "judged [1] missing".into();
+        smp.unit = "V".into();
+        smp.axis = "mean".into();
+        smp.members_budgeted = false;
+        smp.members = vec![
+            proto::MemberSamples {
+                key: "0".into(),
+                values: vec![0.9, 1.0, 1.1],
+                ..Default::default()
+            },
+            proto::MemberSamples {
+                key: "1".into(),
+                note: "judged [1] missing".into(),
+                ..Default::default()
+            },
+            proto::MemberSamples {
+                key: "2".into(),
+                error: "sample 0: solver diverged".into(),
+                ..Default::default()
+            },
+        ];
+        let mut dbv_out = String::new();
+        crate::results_html::json(&dbv_view, &mut dbv_out, false);
+        let nf_vals = crate::results_html::f64_base64(&[0.0, f64::INFINITY, 6.0]);
+        let nf_ests = crate::results_html::f64_base64(&[0.0, f64::NAN, 4.0]);
+        assert!(
+            dbv_out.contains(&format!(
+                "\"em\":[[\"0\",\"1\",\"2\"],\"{nf_vals}\",\"{nf_ests}\"]"
+            )),
+            "{dbv_out}"
+        );
+        let smp_dbv = &dbv_out[dbv_out.find("\"smp\":").unwrap()..];
+        assert!(smp_dbv.contains("\"mk\":[null,null,null,"), "{smp_dbv}");
+        assert!(smp_dbv.contains("\"mm\":{\"0\":[1,1],\"2\":["), "{smp_dbv}");
+        assert!(
+            smp_dbv.contains("\"2\":[\"e\",\"sample 0: solver diverged\"]"),
+            "{smp_dbv}"
+        );
+    }
 }

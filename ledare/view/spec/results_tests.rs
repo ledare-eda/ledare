@@ -2744,4 +2744,582 @@ mod reading {
             );
         }
     }
+
+    #[test]
+    fn cell_every_members_convert_units_keep_order_and_match_judged_cell() {
+        use measurement_rust_proto::ledare::{Every, EveryMember, Limit, Sampled, limit};
+        // Values in V around 20 mV so `line_unit` picks mV; member order is
+        // preserved, units convert to mV, and the judged member matches cell.
+        let mut with_members = crate::testing::measured("t", "spread", "tt", 27.0, 0.024, 0.006);
+        with_members.unit = "V".into();
+        with_members.quantity = true;
+        with_members.limit = MessageField::some(Limit {
+            kind: Some(limit::Kind::AtMost(0.030)),
+            ..Default::default()
+        });
+        with_members.sampled = MessageField::some(Sampled {
+            samples: 20,
+            estimate: 0.018,
+            confidence: 0.95,
+            ..Default::default()
+        });
+        with_members.every = MessageField::some(Every {
+            key: "outb".into(),
+            count: 3,
+            members: vec![
+                EveryMember {
+                    key: "outa".into(),
+                    value: 0.012,
+                    estimate: Some(0.009),
+                    ..Default::default()
+                },
+                EveryMember {
+                    key: "outb".into(),
+                    value: 0.024,
+                    estimate: Some(0.018),
+                    ..Default::default()
+                },
+                EveryMember {
+                    key: "outc".into(),
+                    value: 0.006,
+                    estimate: Some(0.0045),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let cell = crate::results::cell_of(&with_members, 0, "mV", "V/V");
+        let keys: Vec<&str> = cell.every_members.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(keys, ["outa", "outb", "outc"]);
+        assert!((cell.every_members[0].value - 12.0).abs() < 1e-12);
+        assert!((cell.every_members[0].estimate.unwrap() - 9.0).abs() < 1e-12);
+        // Judged member matches cell's own value and estimate identically.
+        assert_eq!(cell.every_members[1].value, cell.value);
+        assert_eq!(cell.every_members[1].estimate, cell.estimate);
+        assert!((cell.every_members[2].value - 6.0).abs() < 1e-12);
+
+        // Older report without `Every.members` leaves `every_members` empty.
+        let mut older = with_members.clone();
+        older.every.as_option_mut().unwrap().members.clear();
+        let older_cell = crate::results::cell_of(&older, 0, "mV", "V/V");
+        assert!(older_cell.every_members.is_empty());
+        assert_eq!(older_cell.every_key.as_deref(), Some("outb"));
+    }
+
+    #[test]
+    fn every_statistic_reads_all_member_samples_across_lists_slices_and_maps() {
+        use measurement_rust_proto::ledare::{Every, EveryMember, Limit, Sampled, limit};
+        let spec = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "codes": test(
+            conditions = corners("tt"),
+            measures = [curves := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(every(3 * sigma(curves.linearity)), q("2 1"), label = "lin_all"),
+                at_most(every(3 * sigma(curves.linearity[1:])), q("2 1"), label = "lin_slice"),
+                at_most(every(mean(curves.outputs.low)), q("1 V"), label = "out_map"),
+            ],
+        ),
+    },
+)
+"#;
+        let mk_meas = |label: &str,
+                       unit: &str,
+                       limit_val: f64,
+                       judged: &str,
+                       members: &[(&str, f64, f64)]| {
+            let &(jk, jv, je) = members.iter().find(|(k, ..)| *k == judged).unwrap();
+            let mut m = crate::testing::measured("codes", label, "tt", 27.0, jv, limit_val - jv);
+            m.unit = unit.into();
+            m.quantity = true;
+            m.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(limit_val)),
+                ..Default::default()
+            });
+            m.sampled = MessageField::some(Sampled {
+                samples: 3,
+                estimate: je,
+                confidence: 0.95,
+                ..Default::default()
+            });
+            m.every = MessageField::some(Every {
+                key: jk.into(),
+                count: i32::try_from(members.len()).unwrap(),
+                members: members
+                    .iter()
+                    .map(|&(k, v, e)| EveryMember {
+                        key: k.into(),
+                        value: v,
+                        estimate: Some(e),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            });
+            m
+        };
+        let m_all = mk_meas(
+            "lin_all",
+            "1",
+            2.0,
+            "1",
+            &[("0", 0.0, 0.0), ("1", 0.6, 0.3), ("2", 0.3, 0.15)],
+        );
+        let m_slice = mk_meas(
+            "lin_slice",
+            "1",
+            2.0,
+            "1",
+            &[("1", 0.6, 0.3), ("2", 0.3, 0.15)],
+        );
+        let m_map = mk_meas(
+            "out_map",
+            "V",
+            1.0,
+            "outb",
+            &[("outa", 0.25, 0.2), ("outb", 0.65, 0.5)],
+        );
+        let measurements = vec![m_all, m_slice, m_map];
+        let expectations = measurements
+            .iter()
+            .map(|m| spec_report_rust_proto::ledare::ExpectationSummary {
+                test: "test_codes".into(),
+                label: m.label.clone(),
+                passed: true,
+                evaluations: 1,
+                worst: MessageField::some(m.clone()),
+                ..Default::default()
+            })
+            .collect();
+        let report = spec_report_rust_proto::ledare::SpecReport {
+            block: "//test:amp".into(),
+            pdk: "test".into(),
+            module: "amp_0".into(),
+            netlist: buffa::EnumValue::from(Netlist::SCHEMATIC),
+            expectations,
+            measurements,
+            ..Default::default()
+        };
+        let check = crate::results::Check {
+            reports: vec![report],
+            extracted: extracted(vec![
+                (
+                    "codes/0/curves/0",
+                    crate::testing::probe_result_with_collections(
+                        2.0,
+                        1.0,
+                        &[0.0, 0.1, 0.2],
+                        &[("outa", 0.18, 3.0), ("outb", 0.45, 3.0)],
+                        &[],
+                    ),
+                ),
+                (
+                    "codes/0/curves/1",
+                    crate::testing::probe_result_with_collections(
+                        2.0,
+                        1.0,
+                        &[0.0, 0.2, 0.25],
+                        &[("outa", 0.20, 3.0), ("outb", 0.50, 3.0)],
+                        &[],
+                    ),
+                ),
+                (
+                    "codes/0/curves/2",
+                    crate::testing::probe_result_with_collections(
+                        2.0,
+                        1.0,
+                        &[0.0, 0.3, 0.3],
+                        &[("outa", 0.22, 3.0), ("outb", 0.55, 3.0)],
+                        &[],
+                    ),
+                ),
+            ]),
+            pool: None,
+            figures: Vec::new(),
+            block_under_test: None,
+        };
+        let view = crate::testing::made_of(spec, Some(check), None).expect("view");
+        let res = results(&view, false);
+        let smp = |label: &str| {
+            res.samples
+                .iter()
+                .find(|s| s.label == label)
+                .unwrap_or_else(|| panic!("samples for {label}"))
+        };
+
+        // Plain list: 3 members in order, [0] constant 0.0, judged [1] matches values.
+        let all = smp("lin_all");
+        assert_eq!(
+            all.members
+                .iter()
+                .map(|m| m.key.as_str())
+                .collect::<Vec<_>>(),
+            ["0", "1", "2"]
+        );
+        assert_eq!(all.members[0].values, [0.0, 0.0, 0.0]);
+        assert_eq!(all.members[1].values, all.values);
+        assert_eq!(all.members[2].values, [0.2, 0.25, 0.3]);
+
+        // List slice `[1:]`: keys "1" and "2" only, values match element 1 and 2.
+        let slice = smp("lin_slice");
+        assert_eq!(
+            slice
+                .members
+                .iter()
+                .map(|m| m.key.as_str())
+                .collect::<Vec<_>>(),
+            ["1", "2"]
+        );
+        assert_eq!(slice.members[0].values, [0.1, 0.2, 0.3]);
+        assert_eq!(slice.members[1].values, [0.2, 0.25, 0.3]);
+
+        // Map of messages (`outputs.low`): scaled linearly from V to mV along with line unit.
+        let map = smp("out_map");
+        assert_eq!(map.unit, "mV");
+        assert_eq!(
+            map.members
+                .iter()
+                .map(|m| m.key.as_str())
+                .collect::<Vec<_>>(),
+            ["outa", "outb"]
+        );
+        assert!((map.members[0].values[0] - 180.0).abs() < 1e-9);
+        assert!((map.members[1].values[1] - 500.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn member_samples_budget_keeps_judged_everywhere_and_all_members_on_favoured_conditions() {
+        let cond = |corner: &str, temp: f64, idx: u32| proto::Condition {
+            corner: corner.into(),
+            temperature_c: temp,
+            supply_scale: 1.0,
+            vdd: 1.8,
+            indices: vec![idx],
+            ..Default::default()
+        };
+        let view = proto::BenchView {
+            tests: vec![proto::Test {
+                name: "mc".into(),
+                conditions: MessageField::some(proto::Conditions {
+                    // 4 conditions: 0 = nominal (tt, 27), 1 = worst (ss, 27),
+                    // 2 = axis-worst (tt, 125), 3 = non-favoured (tt, 85 ->
+                    // wait: temp 85 is unique so give two ss/125? Make 4 cells
+                    // of a 2x2 grid: (tt,27)=0 nom, (tt,125)=1, (ss,27)=2, (ss,125)=3).
+                    // If rank order is: 3 (worst=1), 0 (nom=2), 2 (ss,27=3), 1 (tt,125=4):
+                    // favoured = worst(3), nom(0), corner tt->0, corner ss->3, temp 27->0, temp 125->3.
+                    // So conditions 1 and 2 are NOT favoured!
+                    conditions: vec![
+                        cond("tt", 27.0, 0),
+                        cond("tt", 125.0, 1),
+                        cond("ss", 27.0, 2),
+                        cond("ss", 125.0, 3),
+                    ],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let cell = |condition: u32, rank: u32| proto::Cell {
+            condition,
+            measured: true,
+            rank,
+            every_key: Some("1".into()),
+            ..Default::default()
+        };
+        let line = proto::Line {
+            test: "mc".into(),
+            label: "dnl".into(),
+            worst: 3,
+            cells: vec![cell(0, 2), cell(1, 4), cell(2, 3), cell(3, 1)],
+            ..Default::default()
+        };
+        let mk_smp = |condition: u32| proto::Samples {
+            test: "mc".into(),
+            label: "dnl".into(),
+            condition,
+            values: vec![0.1, 0.2, 0.3],
+            members: vec![
+                proto::MemberSamples {
+                    key: "0".into(),
+                    values: (0..20).map(|i| i as f64 * 0.01).collect(),
+                    ..Default::default()
+                },
+                proto::MemberSamples {
+                    key: "1".into(),
+                    values: vec![0.1, 0.2, 0.3],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let mut res = proto::Results {
+            lines: vec![line.clone()],
+            samples: (0..4).map(mk_smp).collect(),
+            ..Default::default()
+        };
+        let favoured = crate::fill::favoured_conditions(&view, &[line], &[]);
+        assert!(favoured[&("mc".into(), "dnl".into())].contains(&0));
+        assert!(favoured[&("mc".into(), "dnl".into())].contains(&3));
+        assert!(!favoured[&("mc".into(), "dnl".into())].contains(&1));
+        assert!(!favoured[&("mc".into(), "dnl".into())].contains(&2));
+
+        // Within a generous budget: every condition keeps its member samples.
+        let mut within = res.clone();
+        crate::fill::budget_member_samples(&mut within, &favoured, 0, false, 100_000);
+        assert!(
+            within
+                .samples
+                .iter()
+                .all(|s| !s.members.is_empty() && !s.members_budgeted)
+        );
+
+        // Over a tight budget: favoured conditions (0, 3) keep all members,
+        // non-favoured (1, 2) drop `members` and set `members_budgeted`, while
+        // every condition keeps `values` (judged member).
+        crate::fill::budget_member_samples(&mut res, &favoured, 0, false, 500);
+        assert!(!res.samples[0].members.is_empty() && !res.samples[0].members_budgeted);
+        assert!(res.samples[1].members.is_empty() && res.samples[1].members_budgeted);
+        assert!(res.samples[2].members.is_empty() && res.samples[2].members_budgeted);
+        assert!(!res.samples[3].members.is_empty() && !res.samples[3].members_budgeted);
+        for s in &res.samples {
+            assert_eq!(s.values, [0.1, 0.2, 0.3]);
+        }
+    }
+
+    #[test]
+    fn every_member_samples_share_normative_unit_across_members_and_fresh_formula_cache_per_condition()
+     {
+        // Condition-dependent formula `shift = condition().vdd` and mixed units
+        // across members (`mV` on judged member "b", `V`/`mV` on member "a";
+        // `dBV`/`V`/`mV` across members on `mixed_log`) must not leak cached
+        // formula values across conditions and must pick one normative unit (`V`)
+        // across all members of a condition.
+        let spec = r#"
+shift = condition().vdd
+
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "conds": test(
+            conditions = corners("tt") * supplies(0.8, 1.2),
+            measures = [m := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(every(mean(m.outputs.low + shift)), q("5 V"), label = "shifted"),
+                at_most(every(mean(m.alt_outputs.low)), q("15 V"), label = "mixed_log"),
+            ],
+        ),
+    },
+)
+"#;
+        let pool = std::sync::Arc::new(
+            buffa_descriptor::DescriptorPool::new(crate::testing::descriptors()).expect("pool"),
+        );
+        let mk_map = |entries: &[(&str, f64, &str)]| {
+            use buffa_descriptor::reflect::{
+                DynamicMessage, MapKey, MapValue, ReflectMessageMut, Value as Field,
+            };
+            let mut map = MapValue::new();
+            for &(name, val, u) in entries {
+                let mut span =
+                    DynamicMessage::new_by_name(pool.clone(), "ledare.bench_view_test.ProbeSpan")
+                        .expect("span");
+                let desc = pool.message(span.message_index());
+                span.try_set(
+                    desc.field_by_name("low").unwrap(),
+                    crate::testing::quantity(&pool, val, u),
+                )
+                .unwrap();
+                span.try_set(
+                    desc.field_by_name("high").unwrap(),
+                    crate::testing::quantity(&pool, 3.0, "V"),
+                )
+                .unwrap();
+                map.insert(MapKey::String(name.into()), Field::Message(span));
+            }
+            Field::Map(map)
+        };
+        let mk_outcome = |out: &[(&str, f64, &str)], alt: &[(&str, f64, &str)]| {
+            let payload = crate::testing::message(
+                &pool,
+                "ledare.bench_view_test.ProbeResult",
+                vec![
+                    ("gain", crate::testing::quantity(&pool, 2.0, "V/V")),
+                    ("high", crate::testing::quantity(&pool, 1.0, "V")),
+                    ("outputs", mk_map(out)),
+                    ("alt_outputs", mk_map(alt)),
+                ],
+            );
+            Outcome::Result(Box::new(spec_fixtures::protocol::Packed {
+                type_name: "ledare.bench_view_test.ProbeResult".into(),
+                payload,
+                ..Default::default()
+            }))
+        };
+        // Condition 0: vdd = 1.44 V; condition 1: vdd = 2.16 V.
+        // For `shifted`: judged member "b" is pure mV while non-judged "a"
+        // mixes V and mV -> condition's shared normative unit is V (never
+        // picked from the judged member alone), and condition 1 adds 2.16 V
+        // (fresh formula cache per condition) for both members.
+        // For `mixed_log`: condition 0 has member "a" pure dBV (`[0, 20, 20] dBV`)
+        // and judged member "b" mixing dBV and V (`[20 dBV, 10 V, 10 V]`);
+        // condition 1 has judged member "b" pure dBV (`[20, 20, 20] dBV`) and
+        // member "a" mixing mV and dBV (`[1000 mV, 20 dBV, 20 dBV]`): both
+        // resolve to normative unit V across every member.
+        let extracted_bytes = extracted(vec![
+            (
+                "conds/0/m/0",
+                mk_outcome(
+                    &[("a", 0.10, "V"), ("b", 400.0, "mV")],
+                    &[("a", 0.0, "dBV"), ("b", 20.0, "dBV")],
+                ),
+            ),
+            (
+                "conds/0/m/1",
+                mk_outcome(
+                    &[("a", 200.0, "mV"), ("b", 500.0, "mV")],
+                    &[("a", 20.0, "dBV"), ("b", 10.0, "V")],
+                ),
+            ),
+            (
+                "conds/0/m/2",
+                mk_outcome(
+                    &[("a", 300.0, "mV"), ("b", 600.0, "mV")],
+                    &[("a", 20.0, "dBV"), ("b", 10.0, "V")],
+                ),
+            ),
+            (
+                "conds/1/m/0",
+                mk_outcome(
+                    &[("a", 0.10, "V"), ("b", 400.0, "mV")],
+                    &[("a", 1000.0, "mV"), ("b", 20.0, "dBV")],
+                ),
+            ),
+            (
+                "conds/1/m/1",
+                mk_outcome(
+                    &[("a", 200.0, "mV"), ("b", 500.0, "mV")],
+                    &[("a", 20.0, "dBV"), ("b", 20.0, "dBV")],
+                ),
+            ),
+            (
+                "conds/1/m/2",
+                mk_outcome(
+                    &[("a", 300.0, "mV"), ("b", 600.0, "mV")],
+                    &[("a", 20.0, "dBV"), ("b", 20.0, "dBV")],
+                ),
+            ),
+        ]);
+        let check = evaluated_check(spec, "conds", extracted_bytes);
+        let view = crate::testing::made_of(spec, Some(check), None).expect("view");
+        let res = results(&view, false);
+        let s0 = res
+            .samples
+            .iter()
+            .find(|s| s.label == "shifted" && s.condition == 0)
+            .unwrap();
+        let s1 = res
+            .samples
+            .iter()
+            .find(|s| s.label == "shifted" && s.condition == 1)
+            .unwrap();
+        assert_eq!(s0.unit, "V");
+        assert_eq!(s1.unit, "V");
+        assert!((s0.members[0].values[0] - 1.54).abs() < 1e-9);
+        assert!((s0.members[0].values[1] - 1.64).abs() < 1e-9);
+        assert!((s0.members[0].values[2] - 1.74).abs() < 1e-9);
+        assert!((s0.members[1].values[0] - 1.84).abs() < 1e-9);
+        assert!((s1.members[0].values[0] - 2.26).abs() < 1e-9);
+        assert!((s1.members[0].values[1] - 2.36).abs() < 1e-9);
+        assert!((s1.members[0].values[2] - 2.46).abs() < 1e-9);
+        assert!((s1.members[1].values[0] - 2.56).abs() < 1e-9);
+
+        // Mixed dBV, V and mV across samples and members resolve to V.
+        for cond_idx in [0u32, 1u32] {
+            let r = res
+                .samples
+                .iter()
+                .find(|s| s.label == "mixed_log" && s.condition == cond_idx)
+                .unwrap();
+            assert_eq!(r.unit, "V");
+            assert!((r.members[0].values[0] - 1.0).abs() < 1e-9);
+            assert!((r.members[0].values[1] - 10.0).abs() < 1e-9);
+            assert!((r.members[0].values[2] - 10.0).abs() < 1e-9);
+            assert!((r.members[1].values[0] - 10.0).abs() < 1e-9);
+            assert!((r.members[1].values[1] - 10.0).abs() < 1e-9);
+            assert!((r.members[1].values[2] - 10.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn missing_judged_key_keeps_other_every_members_readable_and_establishes_unit() {
+        let spec = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "miss": test(
+            measures = [m := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(every(3 * sigma(m.linearity)), q("1 1"), label = "lin"),
+            ],
+        ),
+    },
+)
+"#;
+        let extracted_bytes = extracted(vec![
+            ("miss/0/m/0", probe_result(2.0, 1.0, &[0.0, 0.10, -0.08])),
+            ("miss/0/m/1", probe_result(2.0, 1.0, &[0.0, 0.12, 0.00])),
+            ("miss/0/m/2", probe_result(2.0, 1.0, &[0.0, 0.14, 0.08])),
+        ]);
+        let mut check = evaluated_check(spec, "miss", extracted_bytes);
+        // Point the report's judged key at a missing member ("99") while
+        // keeping readable members "0", "1", "2" in `every.members`.
+        let meas = &mut check.reports[0].measurements[0];
+        let every = meas.every.as_option_mut().unwrap();
+        every.key = "99".into();
+        every
+            .members
+            .push(measurement_rust_proto::ledare::EveryMember {
+                key: "99".into(),
+                value: 0.9,
+                estimate: Some(0.8),
+                ..Default::default()
+            });
+        let view = crate::testing::made_of(spec, Some(check), None).expect("view");
+        let res = results(&view, false);
+        let smp = res
+            .samples
+            .iter()
+            .find(|s| s.test == "miss" && s.label == "lin")
+            .unwrap();
+        assert!(smp.values.is_empty());
+        assert_eq!(smp.error, "");
+        assert!(smp.note.contains("[99]"), "{}", smp.note);
+        assert_eq!(smp.unit, "1");
+        assert_eq!(smp.axis, "spread");
+        assert_eq!(smp.members.len(), 4);
+        assert_eq!(smp.members[0].values, [0.0, 0.0, 0.0]);
+        assert_eq!(smp.members[1].values, [0.10, 0.12, 0.14]);
+        assert_eq!(smp.members[2].values, [-0.08, 0.0, 0.08]);
+        assert!(smp.members[3].values.is_empty());
+        assert!(
+            smp.members[3].note.contains("[99]"),
+            "{}",
+            smp.members[3].note
+        );
+    }
 }

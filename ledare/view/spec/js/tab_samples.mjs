@@ -1,10 +1,13 @@
 // The Samples tab: a Monte Carlo line's samples as a histogram, its marks,
-// and their figures; the histogram a figure's description that the shared
-// renderer draws (ledare/view/common/figure). `sampleMarks` and `binWidth` are
-// exported for their tests.
+// and their figures, plus (for `every(...)` lines whose report keeps
+// members) the spread across every member above the histogram, where
+// clicking a member shows its samples below; drawn by the shared figure
+// renderer (ledare/view/common/figure). `sampleMarks`, `binWidth`,
+// `readingOf` and `spreadDescription` are exported for their tests.
 
 import { figure } from "../../common/figure/js/figure.mjs";
 import {
+  eng,
   num,
   prefixOf,
   sig,
@@ -13,6 +16,7 @@ import {
 } from "../../common/js/format.mjs";
 import { padded } from "../../common/figure/js/plot.mjs";
 import { STAGES } from "./context.mjs";
+import { everyMembers, memberSampleData } from "./data.mjs";
 import { el } from "./dom.mjs";
 import { conditionName, limitOf, measured } from "./model.mjs";
 import { R, quiet } from "./state.mjs";
@@ -20,6 +24,304 @@ import { R, quiet } from "./state.mjs";
 // The role of a mark's line in the figure: the samples' mean or the
 // estimate, the bound that is judged, a limit.
 const ROLE = { ref: "ref", refh: "bound", lim: "limit" };
+
+// Left margin shared by the spread and stacked histogram so their plot
+// frames align vertically.
+const SPREAD_LEFT = 64;
+
+// Note written by results.rs when a cell merges several runner conditions that
+// the report records alike.
+const MERGED_SAMPLES_NOTE =
+  "This cell holds several conditions that the report records alike, so their samples cannot be told apart; no samples are shown.";
+
+const isFiniteNum = (v) => typeof v === "number" && isFinite(v);
+
+// Display text for a member key: bare on ticks/hover (with `[]` for an empty
+// map key), bracketed (`[16]`, `[outa]`, `[]`) in sentences, markers and tables.
+const memberLabel = (key) => (key === "" ? "[]" : key);
+const memberTag = (key) => "[" + key + "]";
+
+const nonFiniteWord = (v) =>
+  v === Infinity ? "∞" : v === -Infinity ? "\u2212∞" : "NaN";
+
+const formatValue = (v, unit) =>
+  isFiniteNum(v) ? withUnit(num(v), unit) : nonFiniteWord(v);
+
+// Whether the Samples tab has figures or a spread to show at this condition
+// (used by both the left-column figures table and its visibility check).
+export function hasSampleView(cell, found) {
+  if (!found) return false;
+  if (found.nt === MERGED_SAMPLES_NOTE) return false;
+  if (measured(cell) && everyMembers(cell)?.length) return true;
+  return !found.e && !found.nt && found.v.length > 0;
+}
+
+// Sample mean and sample standard deviation of `values`.
+function meanSigma(values) {
+  const n = values.length;
+  if (!n) return [0, 0];
+  const mean = values.reduce((a, b) => a + b, 0) / n;
+  const sigma =
+    n > 1
+      ? Math.sqrt(
+          values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1),
+        )
+      : 0;
+  return [mean, sigma];
+}
+
+// Which member of `cell`'s `every(...)` members is currently active: the
+// chosen member (`selectedKey`) where it exists among the cell's members
+// and differs from the judged member, else the judged member.
+function activeMemberOf(cell, selectedKey) {
+  const members = everyMembers(cell);
+  const judgedKey = typeof cell.ek === "string" ? cell.ek : null;
+  if (!members || !members.length)
+    return { members: null, judgedKey, chosen: null, isJudged: true };
+  if (
+    selectedKey !== null &&
+    selectedKey !== undefined &&
+    selectedKey !== judgedKey
+  ) {
+    const hit = members.find((m) => m.key === selectedKey);
+    if (hit) return { members, judgedKey, chosen: hit, isJudged: false };
+  }
+  const hit =
+    judgedKey !== null
+      ? members.find((m) => m.key === judgedKey) || null
+      : null;
+  return { members, judgedKey, chosen: hit, isJudged: true };
+}
+
+// Plain-data description of the spread figure for an `every(...)` statistic
+// line: every member's bound and estimate as discrete point series (never
+// joined), the line's limit with its forbidden side, the judged member ringed,
+// and any chosen non-judged member marked by a vertical line and accent ring.
+export function spreadDescription(row, cell, members, active, caption = null) {
+  const unit = row.c.unit;
+  const isIntKey = (k) => /^-?(?:0|[1-9]\d*)$/.test(k);
+  const intNums = members.every((m) => isIntKey(m.key))
+    ? members.map((m) => Number(m.key))
+    : null;
+  const numbered =
+    !!intNums &&
+    intNums.every(Number.isSafeInteger) &&
+    new Set(intNums).size === members.length;
+  const xs = numbered ? intNums : members.map((_, i) => i);
+  const keys = members.map((m) => m.key);
+  let xAxis;
+  if (numbered) {
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const span = maxX - minX;
+    if (members.length === 1) {
+      xAxis = {
+        label: "member",
+        title: "member",
+        domain: [xs[0] - 0.5, xs[0] + 0.5],
+        ticks: [[xs[0], memberLabel(members[0].key)]],
+        thinTicks: true,
+        readoutTicks: true,
+      };
+    } else if (span <= 8 && members.length <= 8) {
+      const sorted = xs
+        .map((x, i) => [x, memberLabel(members[i].key)])
+        .sort((a, b) => a[0] - b[0]);
+      xAxis = {
+        label: "member",
+        title: "member",
+        include: [minX, maxX],
+        pad: 0.03,
+        ticks: sorted,
+        thinTicks: true,
+        readoutTicks: true,
+      };
+    } else {
+      xAxis = {
+        label: "member",
+        title: "member",
+        include: [minX, maxX],
+        pad: 0.03,
+        ticks: { count: 6, style: "number" },
+      };
+    }
+  } else {
+    xAxis = {
+      label: "member",
+      title: "member",
+      domain: [-0.5, members.length - 0.5],
+      ticks: members.map((m, i) => [i, memberLabel(m.key)]),
+      thinTicks: true,
+      readoutTicks: true,
+    };
+  }
+  const boundName = cell.conf ? sig(cell.conf * 100) + "% bound" : "bound";
+  const bounds = members.map((m) => m.value);
+  const hasEstimateField = members.some((m) => m.estimate !== undefined);
+  const estimates = hasEstimateField ? members.map((m) => m.estimate) : [];
+  const hasFiniteEstimates = estimates.some(isFiniteNum);
+  const isMissing = (m) =>
+    !isFiniteNum(m.value) && !(hasEstimateField && isFiniteNum(m.estimate));
+  const isPartial = (m) =>
+    !isMissing(m) &&
+    (!isFiniteNum(m.value) || (hasEstimateField && !isFiniteNum(m.estimate)));
+  const missing = members.filter(isMissing);
+  const partial = members.filter(isPartial);
+  const plottedCount = members.length - missing.length;
+  const describeNonFinite = (list) => {
+    const shown = list.slice(0, 5).map((m) => {
+      const parts = [];
+      if (!isFiniteNum(m.value))
+        parts.push(boundName + " " + nonFiniteWord(m.value));
+      if (hasEstimateField && !isFiniteNum(m.estimate))
+        parts.push("estimate " + nonFiniteWord(m.estimate));
+      return memberTag(m.key) + " (" + parts.join(", ") + ")";
+    });
+    return list.length > 5
+      ? shown.join(", ") + " and " + (list.length - 5) + " more"
+      : shown.join(", ");
+  };
+  const spreadNotes = [];
+  if (missing.length)
+    spreadNotes.push(
+      "Not plotted (non-finite): " + describeNonFinite(missing) + ".",
+    );
+  if (partial.length)
+    spreadNotes.push(
+      "Non-finite figure omitted: " + describeNonFinite(partial) + ".",
+    );
+  const nonFiniteTips = missing.length
+    ? members.map((m) =>
+        isMissing(m)
+          ? memberLabel(m.key) +
+            ": " +
+            boundName +
+            " " +
+            nonFiniteWord(m.value) +
+            (hasEstimateField ? ", estimate " + nonFiniteWord(m.estimate) : "")
+          : null,
+      )
+    : null;
+  const seriesData = nonFiniteTips
+    ? { member: keys, tip: nonFiniteTips }
+    : { member: keys };
+  const series = [
+    {
+      kind: "points",
+      role: "chosen",
+      name: boundName,
+      x: xs,
+      y: bounds,
+      mark: 0,
+      readout: true,
+      data: seriesData,
+    },
+  ];
+  if (hasFiniteEstimates) {
+    series.push({
+      kind: "points",
+      role: "chosen",
+      name: "estimate",
+      x: xs,
+      y: estimates,
+      mark: 1,
+      readout: true,
+      data: seriesData,
+    });
+  }
+  const lines = [];
+  for (const [bound, word, lower] of [
+    [cell.lo, "≥", true],
+    [cell.hi, "≤", false],
+  ]) {
+    if (!isFiniteNum(bound)) continue;
+    lines.push({
+      axis: "y",
+      at: bound,
+      role: "limit",
+      label: "limit " + word + " " + eng(bound, unit),
+      forbidden: lower ? "lower" : "upper",
+      below: lower,
+    });
+  }
+  const markers = [];
+  const yOf = (m) =>
+    isFiniteNum(m.value)
+      ? m.value
+      : hasEstimateField && isFiniteNum(m.estimate)
+        ? m.estimate
+        : null;
+  const judgedIdx =
+    active.judgedKey !== null
+      ? members.findIndex((m) => m.key === active.judgedKey)
+      : -1;
+  if (judgedIdx >= 0) {
+    const jy = yOf(members[judgedIdx]);
+    if (jy !== null) {
+      markers.push({
+        x: xs[judgedIdx],
+        y: jy,
+        ring: true,
+        label: "judged " + memberTag(members[judgedIdx].key),
+      });
+    } else {
+      lines.push({
+        axis: "x",
+        at: xs[judgedIdx],
+        role: "ref",
+        label: "judged " + memberTag(members[judgedIdx].key),
+      });
+    }
+  }
+  if (!active.isJudged && active.chosen) {
+    const chosenIdx = members.findIndex((m) => m.key === active.chosen.key);
+    if (chosenIdx >= 0) {
+      lines.push({
+        axis: "x",
+        at: xs[chosenIdx],
+        role: "bound",
+        label: "shown " + memberTag(active.chosen.key),
+      });
+      const cy = yOf(members[chosenIdx]);
+      if (cy !== null) {
+        markers.push({
+          x: xs[chosenIdx],
+          y: cy,
+          ring: true,
+          role: "chosen",
+        });
+      }
+    }
+  }
+  const allY = bounds.concat(estimates, [cell.lo, cell.hi]).filter(isFiniteNum);
+  const nonNegative = allY.length > 0 && allY.every((v) => v >= 0);
+  const title = missing.length
+    ? "Spread across " + plottedCount + " of " + members.length + " members"
+    : "Spread across " + members.length + " members";
+  return {
+    left: SPREAD_LEFT,
+    panels: [
+      {
+        title,
+        height: 175,
+        x: xAxis,
+        y: {
+          label: row.label,
+          unit,
+          title: "",
+          include: nonNegative ? [0] : [],
+          headroom: 0.12,
+          ticks: { count: 5 },
+        },
+        series,
+        markers,
+        lines,
+      },
+    ],
+    ...(spreadNotes.length ? { notes: spreadNotes } : {}),
+    caption,
+  };
+}
 
 // The width of a histogram's bins: a round step that makes about 12 to
 // 18 of them over `span`.
@@ -60,15 +362,15 @@ export function sampleMarks(found, cell, s) {
     : cell;
   const marks = [];
   if (spread) {
-    // Either side of the mean, labelled on the upper side.
-    marks.push({ x: mean, label: "mean", cls: "ref", row: 0 });
+    // Either side of the mean, labelled on the upper side; prefer the lower
+    // side for "mean" so it stays clear of estimate and bound on narrow spreads.
+    marks.push({ x: mean, label: "mean", cls: "ref", row: 0, left: true });
     const either = (width, label, cls, row) => {
       marks.push({ x: mean - width, label: "", cls, row });
       marks.push({ x: mean + width, label, cls, row, left: true });
     };
-    if (mark.est !== undefined && mark.est !== null)
-      either(s(mark.est), "estimate", "ref", 1);
-    if (mark.v !== undefined && mark.v !== null)
+    if (isFiniteNum(mark.est)) either(s(mark.est), "estimate", "ref", 1);
+    if (isFiniteNum(mark.v))
       either(
         s(mark.v),
         mark.conf ? sig(mark.conf * 100) + "% bound" : "bound",
@@ -76,8 +378,7 @@ export function sampleMarks(found, cell, s) {
         2,
       );
     for (const bound of [mark.lo, mark.hi])
-      if (bound !== null && bound !== undefined)
-        either(s(bound), "limit", "lim", 3);
+      if (isFiniteNum(bound)) either(s(bound), "limit", "lim", 3);
     return { marks, spread, drawn: true };
   }
   marks.push({ x: mean, label: "mean " + found.mt, cls: "ref", row: 0 });
@@ -85,7 +386,7 @@ export function sampleMarks(found, cell, s) {
     return { marks, spread, drawn: false };
   const mirrored = found.ax === "abs";
   const sign = mirrored && mean < 0 ? -1 : 1;
-  if (mark.v !== undefined && mark.v !== null)
+  if (isFiniteNum(mark.v))
     marks.push({
       x: sign * s(mark.v),
       label: mark.conf ? sig(mark.conf * 100) + "% bound" : "bound",
@@ -93,7 +394,7 @@ export function sampleMarks(found, cell, s) {
       row: 1,
     });
   for (const bound of [mark.lo, mark.hi]) {
-    if (bound === null || bound === undefined) continue;
+    if (!isFiniteNum(bound)) continue;
     const x = s(bound);
     marks.push({ x, label: "limit", cls: "lim", row: 2 });
     if (mirrored) marks.push({ x: -x, label: "", cls: "lim", row: 2 });
@@ -152,15 +453,199 @@ export function readingOf(ax, statistic, fromUnit, axisUnit) {
   );
 }
 
-// A sampled line's samples at the chosen condition: their histogram with
-// the mean, the estimate, the bound that is judged and the limit, where
-// they stand on its axis (`sampleMarks`).
+// A sampled line's samples at the chosen condition: for `every(...)` lines
+// whose report keeps members, the spread figure across every member above
+// the histogram; and the active member's histogram with the mean, estimate,
+// bound and limit where they stand on its axis (`sampleMarks`).
 export function samples(row, pick, found) {
   const cell = row.c.cells[pick];
-  if (found.e) return [el("p", { class: "bad" }, found.e)];
-  if (found.nt) return [el("p", { class: "dim" }, found.nt)];
-  if (!found.v.length || !measured(cell))
-    return [el("p", { class: "dim" }, "No samples.")];
+  if (found.nt === MERGED_SAMPLES_NOTE)
+    return [el("p", { class: "dim" }, found.nt)];
+
+  const active = measured(cell)
+    ? activeMemberOf(cell, R.member)
+    : { members: null, judgedKey: null, chosen: null, isJudged: true };
+  const hasSpread = !!(active.members && active.members.length);
+
+  if (!hasSpread) {
+    if (found.e) return [el("p", { class: "bad" }, found.e)];
+    if (found.nt) return [el("p", { class: "dim" }, found.nt)];
+    if (!found.v.length || !measured(cell))
+      return [el("p", { class: "dim" }, "No samples.")];
+  }
+
+  const boundName = cell.conf ? sig(cell.conf * 100) + "% bound" : "bound";
+  const spreadHelp = hasSpread
+    ? "The upper plot shows every member's " +
+      boundName +
+      " and estimate against the limit; the judged member is ringed. Click a member or pick one in the table to see its samples below. "
+    : "";
+
+  // Resolve the active member's sample values, report figures and marks.
+  let rawValues = found.v;
+  let memberError = "";
+  let memberNote = "";
+  let activeFound = found;
+  let activeCell = cell;
+  let activeBoundText = isFiniteNum(cell.v)
+    ? withUnit(cell.t, row.c.unit)
+    : nonFiniteWord(cell.v);
+  let activeEstText = cell.estt;
+
+  if (active.isJudged) {
+    // Use the packed float64 member value for the judged member's marks too
+    // so they match the report and spread without cell.v's 6-digit rounding.
+    if (active.chosen) {
+      activeBoundText = formatValue(active.chosen.value, row.c.unit);
+      activeEstText =
+        active.chosen.estimate !== undefined
+          ? formatValue(active.chosen.estimate, row.c.unit)
+          : cell.estt;
+      activeCell = {
+        ...cell,
+        v: active.chosen.value,
+        est:
+          active.chosen.estimate !== undefined
+            ? active.chosen.estimate
+            : cell.est,
+      };
+    }
+    if (found.e) {
+      rawValues = [];
+      memberError = found.e;
+    } else if (found.nt) {
+      rawValues = [];
+      memberNote = found.nt;
+    } else if (!found.v.length) {
+      rawValues = [];
+      memberNote = "No samples.";
+    }
+  } else if (active.chosen) {
+    const chosen = active.chosen;
+    const extra = memberSampleData(found, chosen.key);
+    activeBoundText = formatValue(chosen.value, row.c.unit);
+    activeEstText =
+      chosen.estimate !== undefined
+        ? formatValue(chosen.estimate, row.c.unit)
+        : undefined;
+    if (!extra || !extra.values.length) {
+      rawValues = [];
+      if (extra && extra.error) memberError = extra.error;
+      else if (extra && extra.note) memberNote = extra.note;
+      else if (found.mb)
+        memberNote =
+          "Samples for " +
+          memberTag(chosen.key) +
+          " are not kept at this condition to stay within the page's size budget. Per-member samples are kept at the line's worst, nominal and axis-worst conditions; the judged member's samples are kept at every condition.";
+      else if (found.e) memberError = found.e;
+      else if (found.nt) memberNote = found.nt;
+      else
+        memberNote = "No samples are kept for " + memberTag(chosen.key) + ".";
+    } else {
+      rawValues = extra.values;
+      const [mean] = meanSigma(rawValues);
+      const hasMemberMarks =
+        found.mm && Object.prototype.hasOwnProperty.call(found.mm, chosen.key);
+      const mmPair = hasMemberMarks ? found.mm[chosen.key] : undefined;
+      const ax =
+        found.ax === "unmapped" ||
+        (hasMemberMarks && mmPair === null && !found.mk)
+          ? "unmapped"
+          : found.ax;
+      const mk = found.mk
+        ? Array.isArray(mmPair)
+          ? [mmPair[0], mmPair[1], found.mk[2], found.mk[3]]
+          : hasMemberMarks
+            ? [null, null, found.mk[2], found.mk[3]]
+            : undefined
+        : undefined;
+      activeFound = {
+        ...found,
+        v: rawValues,
+        m: mean,
+        mt: withUnit(num(mean), found.u),
+        ax,
+        mk,
+      };
+      activeCell = {
+        v: chosen.value,
+        est: chosen.estimate,
+        lo: cell.lo,
+        hi: cell.hi,
+        conf: cell.conf,
+      };
+    }
+  }
+
+  const activeKeyForText = active.chosen ? active.chosen.key : active.judgedKey;
+  const memberSentence =
+    !active.isJudged && active.chosen
+      ? "Samples at " +
+        memberTag(active.chosen.key) +
+        (active.judgedKey !== null
+          ? " (judged: " + memberTag(active.judgedKey) + ")"
+          : "") +
+        "."
+      : cell.ev
+        ? "Samples of " + cell.ev + "."
+        : typeof cell.ek === "string"
+          ? "Samples at " + memberTag(cell.ek) + "."
+          : "";
+
+  const memberBar = hasSpread
+    ? el(
+        "div",
+        { class: "smember" },
+        el("span", {}, memberSentence),
+        !active.isJudged && active.judgedKey !== null
+          ? el(
+              "button",
+              {
+                type: "button",
+                class: "smback",
+                "data-member-reset": "1",
+              },
+              "Back to judged " + memberTag(active.judgedKey),
+            )
+          : null,
+      )
+    : null;
+
+  if (!rawValues.length) {
+    const spreadCaption = hasSpread
+      ? {
+          open: !!quiet().read,
+          text:
+            spreadHelp +
+            (activeKeyForText !== null
+              ? "At " + memberTag(activeKeyForText) + ", "
+              : "") +
+            boundName +
+            " is " +
+            activeBoundText +
+            (activeEstText ? " (estimate " + activeEstText + ")" : "") +
+            " against " +
+            (limitOf(cell, row.c.unit) || "its limit") +
+            " at " +
+            conditionName(row.test, pick) +
+            ", " +
+            STAGES[R.stage] +
+            ".",
+        }
+      : null;
+    return [
+      hasSpread
+        ? figure(
+            spreadDescription(row, cell, active.members, active, spreadCaption),
+          )
+        : null,
+      memberBar,
+      memberError
+        ? el("p", { class: "bad" }, memberError)
+        : el("p", { class: "dim" }, memberNote || "No samples."),
+    ].filter(Boolean);
+  }
+
   // The samples in the unit that reads best for their range, by the
   // page's own prefixes: mV, not ±6000 µV; units that take no SI prefix
   // (dB, degrees, LSB, %, ppm, sq, 1) keep theirs.
@@ -169,139 +654,332 @@ export function samples(row, pick, found) {
     base &&
     base !== "1" &&
     !/^(dB|°)|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(base);
-  const markV = found.mk ? found.mk[0] : cell.v;
-  const largest =
+  const markV = activeFound.mk ? activeFound.mk[0] : activeCell.v;
+  let largest =
     Math.max(
-      ...found.v.map(Math.abs),
-      found.ax &&
-        found.ax !== "unmapped" &&
-        markV !== null &&
-        markV !== undefined
+      ...rawValues.map(Math.abs),
+      activeFound.ax && activeFound.ax !== "unmapped" && isFiniteNum(markV)
         ? Math.abs(markV)
         : 0,
     ) * Math.pow(10, given);
+  if (largest === 0 && activeFound.ax && activeFound.ax !== "unmapped") {
+    const loLim = activeFound.mk ? activeFound.mk[2] : activeCell.lo;
+    const hiLim = activeFound.mk ? activeFound.mk[3] : activeCell.hi;
+    largest =
+      Math.max(
+        0,
+        isFiniteNum(loLim) ? Math.abs(loLim) : 0,
+        isFiniteNum(hiLim) ? Math.abs(hiLim) : 0,
+      ) * Math.pow(10, given);
+  }
   const [power, symbol] = prefixable ? prefixOf(largest) : [given, ""];
   const k = Math.pow(10, given - power);
   const u = prefixable ? symbol + base : found.u;
   const s = (x) => (x === null || x === undefined ? x : x * k);
-  const v = found.v.map(s);
-  const { marks, spread } = sampleMarks(found, cell, s);
+  const v = rawValues.map(s);
+  const { marks, spread } = sampleMarks(activeFound, activeCell, s);
+  const rawLo = Math.min(...rawValues);
+  const rawHi = Math.max(...rawValues);
+  const rawSpan = rawHi - rawLo;
+  const exact = rawHi === rawLo;
+  const spanS = s(rawSpan);
   const lo = Math.min(...v);
   const hi = Math.max(...v);
-  const width = binWidth(hi - lo || Math.abs(hi) || 1);
-  const start = Math.floor(lo / width) * width;
-  const counts = [];
-  for (const x of v) {
-    const k = Math.min(
-      Math.floor((x - start) / width + 1e-9),
-      Math.max(0, Math.ceil((hi - start) / width) - 1),
-    );
-    counts[k] = (counts[k] || 0) + 1;
-  }
+  const meanS = s(activeFound.m);
+  const markXs = marks.map((m) => m.x).filter(isFinite);
+  const allXs = markXs.concat([lo, hi]);
+  const axisSpan = Math.max(...allXs) - Math.min(...allXs);
+  const sampleSpan = hi - lo;
+  const width = sampleSpan === 0 ? 0 : binWidth(sampleSpan);
+  // Draw one centered bar only when all samples are equal, cannot step across
+  // bins in float64 (including when display-unit scaling rounds unequal samples
+  // to one float64), or occupy too tiny a fraction of the axis given by the
+  // marks and limit (< 0.5%, under ~2 px on a 400 px plot) to bin visibly.
+  const unbinnable =
+    exact ||
+    sampleSpan === 0 ||
+    !(lo + width > lo) ||
+    (axisSpan > 0 && spanS < axisSpan * 0.005);
+
   const bars = [];
-  counts.forEach((n, k) => {
-    if (!n) return;
-    const a = start + k * width;
+  let xd;
+  let top;
+  let unspreadNote = "";
+
+  if (unbinnable) {
+    const refSpan = axisSpan > 0 ? axisSpan : Math.abs(meanS) * 0.2 || 1;
+    const half = refSpan * 0.02;
     bars.push({
-      x0: a,
-      x1: a + width,
-      n,
-      tip:
-        n +
-        " of " +
-        v.length +
-        " samples from " +
-        num(a) +
-        " to " +
-        withUnit(num(a + width), u),
+      x0: meanS - half,
+      x1: meanS + half,
+      n: v.length,
+      tip: exact
+        ? v.length +
+          " of " +
+          v.length +
+          " samples at " +
+          withUnit(num(meanS), u)
+        : v.length +
+          " of " +
+          v.length +
+          " samples within " +
+          withUnit(num(spanS), u) +
+          " of " +
+          withUnit(num(meanS), u),
     });
-  });
-  const xd = padded(
-    v.concat(
-      marks.map((m) => m.x),
-      [start, start + counts.length * width],
-    ),
-    0.04,
-  );
-  const top = Math.max(...counts.filter(Boolean)) * 1.5;
+    xd = padded(
+      [meanS - refSpan * 0.5, meanS + refSpan * 0.5].concat(
+        marks.map((m) => m.x),
+      ),
+      0.04,
+    );
+    top = v.length * 1.5;
+    unspreadNote = exact
+      ? "All " +
+        v.length +
+        " samples are equal (" +
+        withUnit(num(meanS), u) +
+        ")."
+      : "All " +
+        v.length +
+        " samples lie within " +
+        withUnit(num(spanS), u) +
+        " of " +
+        withUnit(num(meanS), u) +
+        ".";
+  } else {
+    const start =
+      Math.abs(lo) / width > 1e12 ? lo : Math.floor(lo / width) * width;
+    const counts = [];
+    for (const x of v) {
+      const idx = Math.min(
+        Math.floor((x - start) / width + 1e-9),
+        Math.max(0, Math.ceil((hi - start) / width) - 1),
+      );
+      counts[idx] = (counts[idx] || 0) + 1;
+    }
+    counts.forEach((n, idx) => {
+      if (!n) return;
+      const a = start + idx * width;
+      bars.push({
+        x0: a,
+        x1: a + width,
+        n,
+        tip:
+          n +
+          " of " +
+          v.length +
+          " samples from " +
+          num(a) +
+          " to " +
+          withUnit(num(a + width), u),
+      });
+    });
+    xd = padded(
+      v.concat(
+        marks.map((m) => m.x),
+        [start, start + counts.length * width],
+      ),
+      0.04,
+    );
+    top = Math.max(...counts.filter(Boolean)) * 1.5;
+  }
+
   const statistic = found.s;
   const argument = /\(([^()]+)\)/.exec(statistic);
-  const note = cell.ev
-    ? "Samples of " + cell.ev + "."
-    : typeof cell.ek === "string"
-      ? "Samples at [" + cell.ek + "]."
-      : "";
-  return [
-    figure({
-      panels: [
-        {
-          x: {
-            label: argument ? argument[1] : "a figure",
-            unit: u,
-            title:
-              (argument ? argument[1] : "a figure") + " of one sample, " + u,
-            domain: xd,
-            ticks: { count: 8, style: "number" },
-          },
-          y: {
-            label: "samples",
-            title: "samples",
-            domain: [0, top],
-            ticks: { count: 5, style: "number" },
-          },
-          series: [{ kind: "bars", bars }],
-          lines: marks.map((m) => ({
-            axis: "x",
-            at: m.x,
-            role: ROLE[m.cls],
-            label: m.label,
-            left: m.left,
-          })),
+  const histNotes = hasSpread
+    ? unspreadNote
+      ? [unspreadNote]
+      : []
+    : [memberSentence, unspreadNote].filter(Boolean);
+  const histDesc = {
+    ...(hasSpread ? { left: SPREAD_LEFT } : {}),
+    panels: [
+      {
+        ...(hasSpread ? { height: 185 } : {}),
+        x: {
+          label: argument ? argument[1] : "a figure",
+          unit: u,
+          title: (argument ? argument[1] : "a figure") + " of one sample, " + u,
+          domain: xd,
+          ticks: { count: 8, style: "number" },
         },
-      ],
-      notes: note ? [note] : [],
-      caption: {
-        open: !!quiet().read,
-        text:
-          (spread && cell.est !== undefined
-            ? statistic +
-              " of these " +
-              v.length +
-              " samples is " +
-              cell.estt +
-              ". "
-            : "The mean of these " +
-              v.length +
-              " samples is " +
-              found.mt +
-              ". ") +
-          "The line is judged at " +
-          withUnit(cell.t, row.c.unit) +
-          (cell.conf ? ", its " + sig(cell.conf * 100) + "% bound," : "") +
-          " against " +
-          (limitOf(cell, row.c.unit) || "its limit") +
-          ". " +
-          readingOf(
-            found.ax,
-            statistic,
-            found.mk || found.ax === "unmapped" ? row.c.unit : "",
-            u,
-          ) +
-          v.length +
-          " Monte Carlo samples at " +
-          conditionName(row.test, pick) +
-          ", " +
-          STAGES[R.stage] +
-          ".",
+        y: {
+          label: "samples",
+          title: "samples",
+          domain: [0, top],
+          ticks: { count: 5, style: "number" },
+        },
+        series: [{ kind: "bars", bars }],
+        lines: marks.map((m) => ({
+          axis: "x",
+          at: m.x,
+          role: ROLE[m.cls],
+          label: m.label,
+          left: m.left,
+        })),
       },
-    }),
+    ],
+    notes: histNotes,
+    caption: {
+      open: !!quiet().read,
+      text:
+        spreadHelp +
+        (spread && activeEstText !== undefined
+          ? statistic +
+            " of these " +
+            v.length +
+            " samples is " +
+            activeEstText +
+            ". "
+          : "The mean of these " +
+            v.length +
+            " samples is " +
+            activeFound.mt +
+            ". ") +
+        (active.isJudged
+          ? "The line is judged at "
+          : "This member's bound is ") +
+        activeBoundText +
+        (active.isJudged && cell.conf
+          ? ", its " + sig(cell.conf * 100) + "% bound,"
+          : "") +
+        " against " +
+        (limitOf(cell, row.c.unit) || "its limit") +
+        ". " +
+        readingOf(
+          activeFound.ax,
+          statistic,
+          activeFound.mk || activeFound.ax === "unmapped" ? row.c.unit : "",
+          u,
+        ) +
+        v.length +
+        " Monte Carlo samples at " +
+        conditionName(row.test, pick) +
+        ", " +
+        STAGES[R.stage] +
+        ".",
+    },
+  };
+  if (!hasSpread) return [figure(histDesc)];
+  return [
+    figure(spreadDescription(row, cell, active.members, active)),
+    memberBar,
+    figure(histDesc),
   ];
 }
 
-// The samples' figures in short.
+// The samples' figures in short, following the active member when an
+// `every(...)` line carries members, with a keyboard-accessible select in
+// the `member` row bound to the same selection state as clicking the spread.
 export function sampleFigures(row, pick, found) {
   const cell = row.c.cells[pick];
   const line = (k, v) => el("tr", {}, el("th", {}, k), el("td", {}, v));
+  const active = measured(cell)
+    ? activeMemberOf(cell, R.member)
+    : { members: null, judgedKey: null, chosen: null, isJudged: true };
+
+  if (active.members && active.members.length) {
+    const activeKey = active.chosen
+      ? active.chosen.key
+      : active.judgedKey !== null
+        ? active.judgedKey
+        : active.members[0].key;
+    const options = [];
+    if (
+      active.judgedKey !== null &&
+      !active.members.some((m) => m.key === active.judgedKey)
+    ) {
+      options.push({
+        key: active.judgedKey,
+        text: memberTag(active.judgedKey) + " (judged)",
+      });
+    }
+    for (const m of active.members) {
+      options.push({
+        key: m.key,
+        text:
+          memberTag(m.key) + (m.key === active.judgedKey ? " (judged)" : ""),
+      });
+    }
+    const selectEl = el(
+      "select",
+      {
+        class: "smselect",
+        "data-member-select": "1",
+        "aria-label": "Member",
+      },
+      options.map((o) =>
+        el(
+          "option",
+          { value: o.key, selected: o.key === activeKey ? "" : null },
+          o.text,
+        ),
+      ),
+    );
+    selectEl.value = activeKey;
+
+    let hasSamples = false;
+    let sampleCountText = "unavailable";
+    let meanText = "";
+    let sigmaText = "";
+    if (active.isJudged) {
+      if (found && !found.e && !found.nt && found.v.length) {
+        hasSamples = true;
+        sampleCountText = String(found.v.length);
+        meanText = found.mt;
+        sigmaText = found.sdt;
+      }
+    } else if (active.chosen) {
+      const extra = memberSampleData(found, active.chosen.key);
+      if (extra && extra.values.length) {
+        const [mean, sigma] = meanSigma(extra.values);
+        const sigmaUnit = found.su || found.u;
+        hasSamples = true;
+        sampleCountText = String(extra.values.length);
+        meanText = withUnit(num(mean), found.u);
+        sigmaText = withUnit(num(sigma), sigmaUnit);
+      } else if (extra && (extra.error || extra.note)) {
+        sampleCountText = "unavailable";
+      } else if (found && found.mb) {
+        sampleCountText = "not kept";
+      } else {
+        sampleCountText = "unavailable";
+      }
+    }
+
+    const boundText = active.chosen
+      ? formatValue(active.chosen.value, row.c.unit)
+      : isFiniteNum(cell.v)
+        ? withUnit(cell.t, row.c.unit)
+        : nonFiniteWord(cell.v);
+    const hasEst = active.chosen
+      ? active.chosen.estimate !== undefined
+      : cell.est !== undefined;
+    const estText = active.chosen
+      ? active.chosen.estimate !== undefined
+        ? formatValue(active.chosen.estimate, row.c.unit)
+        : undefined
+      : cell.estt;
+
+    return el(
+      "table",
+      { class: "cgrid stat" },
+      el("caption", {}, STAGES[R.stage]),
+      el(
+        "tbody",
+        {},
+        line("member", selectEl),
+        line("samples", sampleCountText),
+        hasSamples ? line("mean", meanText) : null,
+        hasSamples ? line("σ", sigmaText) : null,
+        hasEst ? line("estimate", estText) : null,
+        line(cell.conf ? sig(cell.conf * 100) + "% bound" : "bound", boundText),
+        line("limit", limitOf(cell, row.c.unit)),
+      ),
+    );
+  }
+
   return el(
     "table",
     { class: "cgrid stat" },
@@ -310,7 +988,7 @@ export function sampleFigures(row, pick, found) {
       "tbody",
       {},
       measured(cell) && typeof cell.ek === "string"
-        ? line("member", "[" + cell.ek + "]")
+        ? line("member", memberTag(cell.ek))
         : null,
       line("samples", String(found.v.length)),
       line("mean", found.mt),

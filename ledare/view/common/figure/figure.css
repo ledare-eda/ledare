@@ -345,6 +345,15 @@
   pointer-events: none;
 }
 
+.lv-figure .plot .sp.click {
+  cursor: pointer;
+}
+
+.lv-figure .plot .sphit {
+  fill: transparent;
+  cursor: pointer;
+}
+
 .lv-figure .plot .mk {
   fill: var(--lv-hue);
   stroke: var(--lv-solid);
@@ -355,6 +364,12 @@
   fill: none;
   stroke: var(--lv-fg);
   stroke-width: 1.8;
+  pointer-events: none;
+}
+
+.lv-figure .plot .mk.ring.pick {
+  stroke: var(--lv-hue);
+  stroke-width: 2;
 }
 
 .lv-figure .plot .lim.sib {

@@ -564,16 +564,30 @@ pub(crate) fn linear_scale(from: &str, to: &str) -> bool {
 
 /// Which element of a collection a statistic's line samples at one condition:
 /// an `each(...)` member's by its pattern and line label, or an `every(...)`
-/// line's by the judged member's key at that condition (`Measurement.every.key`).
+/// line's by a member's key at that condition (`Measurement.every.key` for the
+/// judged member, or any key of `Measurement.every.members`).
 #[derive(Clone, Copy)]
 enum SampleMember<'a> {
     Each(&'a str, &'a str),
-    Every(&'a str),
+    Every { key: &'a str, judged: bool },
+}
+
+/// The sample mean and sample standard deviation of `values`, or `None` when
+/// either is not finite.
+fn mean_sigma(values: &[f64]) -> Option<(f64, f64)> {
+    let count = values.len() as f64;
+    let mean = values.iter().sum::<f64>() / count.max(1.0);
+    let sigma = if values.len() > 1 {
+        (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (count - 1.0)).sqrt()
+    } else {
+        0.0
+    };
+    (mean.is_finite() && sigma.is_finite()).then_some((mean, sigma))
 }
 
 /// Shown on the Samples tab when a cell merges several runner conditions that
 /// the report records alike.
-const MERGED_SAMPLES_NOTE: &str = "This cell holds several conditions that the report records alike, so their samples cannot be told apart; no samples are shown.";
+pub(crate) const MERGED_SAMPLES_NOTE: &str = "This cell holds several conditions that the report records alike, so their samples cannot be told apart; no samples are shown.";
 
 /// Why one condition's samples could not be read: a pool/extraction error (shown
 /// as an error) or a view-side inability to identify or evaluate the samples
@@ -733,6 +747,24 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> pr
         })
         .unwrap_or_default();
     let every_key = measurement.every.as_option().map(|every| every.key.clone());
+    let every_members = measurement
+        .every
+        .as_option()
+        .map(|every| {
+            every
+                .members
+                .iter()
+                .map(|member| proto::EveryMember {
+                    key: member.key.clone(),
+                    value: converted(member.value, &measurement.unit, unit),
+                    estimate: member
+                        .estimate
+                        .map(|est| converted(est, &measurement.unit, unit)),
+                    ..Default::default()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     proto::Cell {
         condition: index,
         measured: true,
@@ -749,6 +781,7 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> pr
         sampled,
         every,
         every_key,
+        every_members,
         low,
         high,
         unit_margin: difference(measurement.margin, &measurement.unit, unit),
@@ -1136,6 +1169,9 @@ impl Filler<'_> {
                         if linear_scale(&found.unit, &shown) {
                             let to = |v: f64| converted(v, &found.unit, &shown);
                             found.values = found.values.iter().map(|v| to(*v)).collect();
+                            for member in &mut found.members {
+                                member.values = member.values.iter().map(|v| to(*v)).collect();
+                            }
                             found.mean = to(found.mean);
                             found.sigma = to(found.sigma);
                             found.unit = shown.clone();
@@ -1472,15 +1508,20 @@ impl Filler<'_> {
                 continue;
             }
             let runner = runner_index(&conditions.conditions, i) as usize;
+            let has_every_members =
+                expectation.every && cells.get(i).is_some_and(|c| !c.every_members.is_empty());
             // A member's line of `each(...)` reads the element that its label
             // names; a line of `every(...)` reads the judged member's key at
             // this condition, carrying through any extraction error first and
-            // leaving samples empty where the report simply gives no key.
+            // leaving samples empty where the report simply gives no key (still
+            // reading any report members below so one member's failure never
+            // throws away the rest).
+            let mut no_key_error: Option<String> = None;
             let member = if expectation.label.contains("{}") {
                 Some(SampleMember::Each(expectation.label.as_str(), label))
             } else if expectation.every {
                 match cells.get(i).and_then(|c| c.every_key.as_deref()) {
-                    Some(key) => Some(SampleMember::Every(key)),
+                    Some(key) => Some(SampleMember::Every { key, judged: true }),
                     None => {
                         // As the runner refuses the condition: the first
                         // call of the test's measures, in their order, whose
@@ -1517,8 +1558,12 @@ impl Filler<'_> {
                                 })
                             })
                         });
-                        found.push(empty(error.unwrap_or_default(), String::new()));
-                        continue;
+                        if !has_every_members {
+                            found.push(empty(error.unwrap_or_default(), String::new()));
+                            continue;
+                        }
+                        no_key_error = error;
+                        None
                     }
                 }
             } else {
@@ -1551,123 +1596,295 @@ impl Filler<'_> {
                 block: Some(block),
             };
             let key_hint = match member {
-                Some(SampleMember::Every(key)) => Some(key),
+                Some(SampleMember::Every { key, .. }) => Some(key),
                 Some(SampleMember::Each(..)) => line_key,
                 None => None,
             };
-            let mut raw = Vec::new();
-            let mut resolved_key = key_hint.map(str::to_string);
-            let mut failure: Option<SampleError> = None;
-            for sample in 0..mc.samples {
-                let id = format!("{}/{runner}/{}/{sample}", test.name, population.name);
-                let step = self
-                    .decoded(outcomes.get(id.as_str()).copied())
-                    .map_err(|why| SampleError::Extraction(format!("sample {sample}: {why}")))
-                    .and_then(|message| {
-                        self.sample_figure(
-                            &statistic.argument,
-                            &population.name,
-                            &message,
-                            &scope,
-                            runner,
-                            spec_test,
-                            member,
-                            resolved_key.as_deref(),
-                            outcomes,
-                        )
-                    });
-                match step {
-                    Ok((val, key)) => {
-                        if resolved_key.is_none() {
-                            resolved_key = key;
+            // Decode each sample message lazily once per condition so reading
+            // every member of `every(...)` does not re-decode the pool's results.
+            let mut decoded_samples: Vec<Option<Result<DynamicMessage, String>>> =
+                vec![None; mc.samples as usize];
+            let mut read_raw = |target: Option<SampleMember<'_>>,
+                                hint: Option<&str>|
+             -> Result<Vec<Value>, SampleError> {
+                let mut raw = Vec::with_capacity(mc.samples as usize);
+                let mut resolved_key = hint.map(str::to_string);
+                for sample in 0..mc.samples {
+                    let slot = &mut decoded_samples[sample as usize];
+                    if slot.is_none() {
+                        let id = format!("{}/{runner}/{}/{sample}", test.name, population.name);
+                        *slot = Some(self.decoded(outcomes.get(id.as_str()).copied()));
+                    }
+                    let message = match slot.as_ref().expect("sample slot filled") {
+                        Ok(message) => message,
+                        Err(why) => {
+                            return Err(SampleError::Extraction(format!("sample {sample}: {why}")));
                         }
-                        raw.push(val);
+                    };
+                    let (val, key) = self.sample_figure(
+                        &statistic.argument,
+                        &population.name,
+                        message,
+                        &scope,
+                        runner,
+                        spec_test,
+                        target,
+                        resolved_key.as_deref(),
+                        outcomes,
+                    )?;
+                    if resolved_key.is_none() {
+                        resolved_key = key;
                     }
-                    Err(err) => {
-                        failure = Some(err);
-                        break;
+                    raw.push(val);
+                }
+                Ok(raw)
+            };
+            let judged_raw: Option<Result<Vec<Value>, SampleError>> =
+                if expectation.every && member.is_none() {
+                    None
+                } else {
+                    Some(read_raw(member, key_hint))
+                };
+            // When there are no report members to keep independent of the
+            // judged member, stop immediately on any judged-member failure.
+            if !has_every_members {
+                match &judged_raw {
+                    Some(Err(SampleError::Extraction(e))) => {
+                        found.push(empty(e.clone(), String::new()));
+                        continue;
                     }
+                    Some(Err(SampleError::View(n))) => {
+                        found.push(empty(String::new(), n.clone()));
+                        continue;
+                    }
+                    _ => {}
                 }
             }
-            if let Some(err) = failure {
-                found.push(match err {
-                    SampleError::Extraction(e) => empty(e, String::new()),
-                    SampleError::View(n) => empty(String::new(), n),
-                });
-                continue;
+            // Read every member's raw values before choosing the condition's
+            // single normative unit so all readable members of a condition
+            // agree on one unit (never picked from the first sample or first
+            // member), and a failure reading the judged member never discards
+            // the readable samples of the other members.
+            enum MemberRaw {
+                Judged(String),
+                Other {
+                    key: String,
+                    values: Result<Vec<Value>, SampleError>,
+                },
             }
-            // Take the samples' unit from the whole population by the runner's
-            // normative-unit rule (`expectations::statistics::normative`),
+            let mut raw_members: Vec<MemberRaw> = Vec::new();
+            if has_every_members && let Some(cell) = cells.get(i) {
+                let judged = cell.every_key.as_deref();
+                for every_member in &cell.every_members {
+                    if judged == Some(every_member.key.as_str()) {
+                        raw_members.push(MemberRaw::Judged(every_member.key.clone()));
+                        continue;
+                    }
+                    let res = read_raw(
+                        Some(SampleMember::Every {
+                            key: &every_member.key,
+                            judged: false,
+                        }),
+                        Some(&every_member.key),
+                    );
+                    raw_members.push(MemberRaw::Other {
+                        key: every_member.key.clone(),
+                        values: res,
+                    });
+                }
+            }
+            // Take the samples' unit from the condition's whole population by
+            // the runner's normative-unit rule (`expectations::statistics::normative`),
             // keeping a shared linear unit unchanged when every sample already
-            // carries it.
-            let raw_units: Vec<&str> = raw.iter().map(|v| v.unit.as_str()).collect();
-            let Ok(normative) =
-                expectations::statistics::normative(&raw_units, statistic.statistic.name)
-            else {
+            // carries it. If a non-judged member carries an incompatible
+            // dimension, fall back to the judged member's population (or the
+            // first readable member when the judged member failed) so only the
+            // incompatible member fails conversion.
+            let judged_units: Vec<&str> = match &judged_raw {
+                Some(Ok(raw)) => raw.iter().map(|v| v.unit.as_str()).collect(),
+                _ => Vec::new(),
+            };
+            let mut all_units: Vec<&str> = judged_units.clone();
+            for entry in &raw_members {
+                if let MemberRaw::Other {
+                    values: Ok(vals), ..
+                } = entry
+                {
+                    all_units.extend(vals.iter().map(|v| v.unit.as_str()));
+                }
+            }
+            let choose_unit = |units: &[&str]| -> Option<String> {
+                if units.is_empty() {
+                    return None;
+                }
+                let normative =
+                    expectations::statistics::normative(units, statistic.statistic.name).ok()?;
+                Some(match units.first().copied() {
+                    Some(first)
+                        if units.iter().all(|u| *u == first)
+                            && (first == normative || linear_scale(first, &normative)) =>
+                    {
+                        first.to_string()
+                    }
+                    _ => normative,
+                })
+            };
+            let resolved_unit: Option<String> = choose_unit(&all_units)
+                .or_else(|| choose_unit(&judged_units))
+                .or_else(|| {
+                    raw_members.iter().find_map(|entry| {
+                        if let MemberRaw::Other {
+                            values: Ok(vals), ..
+                        } = entry
+                        {
+                            let member_units: Vec<&str> =
+                                vals.iter().map(|v| v.unit.as_str()).collect();
+                            choose_unit(&member_units)
+                        } else {
+                            None
+                        }
+                    })
+                });
+            if resolved_unit.is_none() && !has_every_members {
                 found.push(empty(
                     String::new(),
                     "The samples do not establish one linear unit, so no histogram is shown."
                         .to_string(),
                 ));
                 continue;
-            };
-            let unit = match raw_units.first().copied() {
-                Some(first)
-                    if raw_units.iter().all(|u| *u == first)
-                        && (first == normative || linear_scale(first, &normative)) =>
-                {
-                    first.to_string()
-                }
-                _ => normative,
-            };
-            let mut values = Vec::with_capacity(raw.len());
-            for val in &raw {
-                let num_value = if val.unit == unit {
-                    Ok(val.value)
-                } else {
-                    quantity::convert(val.value, &val.unit, &unit).map_err(|_| {
-                        SampleError::View(
-                            "The samples do not convert to one unit, so no histogram is shown."
-                                .to_string(),
-                        )
-                    })
-                };
-                match num_value {
-                    Ok(v) if v.is_finite() => values.push(v),
-                    Ok(_) => {
-                        failure = Some(SampleError::View(
+            }
+            let convert_raw = |vals: &[Value], unit: &str| -> Result<Vec<f64>, SampleError> {
+                let mut out = Vec::with_capacity(vals.len());
+                for val in vals {
+                    let num_value = if val.unit == unit {
+                        val.value
+                    } else {
+                        quantity::convert(val.value, &val.unit, unit).map_err(|_| {
+                            SampleError::View(
+                                "The samples do not convert to one unit, so no histogram is shown."
+                                    .to_string(),
+                            )
+                        })?
+                    };
+                    if !num_value.is_finite() {
+                        return Err(SampleError::View(
                             "A sample is not finite in the samples' unit, so no histogram is shown."
                                 .to_string(),
                         ));
-                        break;
                     }
-                    Err(err) => {
-                        failure = Some(err);
-                        break;
-                    }
+                    out.push(num_value);
                 }
-            }
-            if let Some(err) = failure {
-                found.push(match err {
-                    SampleError::Extraction(e) => empty(e, String::new()),
-                    SampleError::View(n) => empty(String::new(), n),
-                });
-                continue;
-            }
-            let count = values.len() as f64;
-            let mean = values.iter().sum::<f64>() / count.max(1.0);
-            let sigma = if values.len() > 1 {
-                (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (count - 1.0)).sqrt()
-            } else {
-                0.0
+                Ok(out)
             };
-            if !mean.is_finite() || !sigma.is_finite() {
-                found.push(empty(
+            let (values, mean, sigma, judged_error, judged_note) = match &judged_raw {
+                Some(Ok(raw)) => match resolved_unit.as_deref() {
+                    Some(unit) => match convert_raw(raw, unit) {
+                        Ok(values) => match mean_sigma(&values) {
+                            Some((mean, sigma)) => {
+                                (values, mean, sigma, String::new(), String::new())
+                            }
+                            None => (
+                                Vec::new(),
+                                0.0,
+                                0.0,
+                                String::new(),
+                                "The samples' mean or standard deviation is not finite, so no histogram is shown."
+                                    .to_string(),
+                            ),
+                        },
+                        Err(SampleError::Extraction(e)) => {
+                            (Vec::new(), 0.0, 0.0, e, String::new())
+                        }
+                        Err(SampleError::View(n)) => (Vec::new(), 0.0, 0.0, String::new(), n),
+                    },
+                    None => (
+                        Vec::new(),
+                        0.0,
+                        0.0,
+                        String::new(),
+                        "The samples do not establish one linear unit, so no histogram is shown."
+                            .to_string(),
+                    ),
+                },
+                Some(Err(SampleError::Extraction(e))) => {
+                    (Vec::new(), 0.0, 0.0, e.clone(), String::new())
+                }
+                Some(Err(SampleError::View(n))) => {
+                    (Vec::new(), 0.0, 0.0, String::new(), n.clone())
+                }
+                None => (
+                    Vec::new(),
+                    0.0,
+                    0.0,
+                    no_key_error.unwrap_or_default(),
                     String::new(),
-                    "The samples' mean or standard deviation is not finite, so no histogram is shown."
-                        .to_string(),
-                ));
-                continue;
+                ),
+            };
+            let mut members = Vec::with_capacity(raw_members.len());
+            for entry in raw_members {
+                match entry {
+                    MemberRaw::Judged(key) => members.push(proto::MemberSamples {
+                        key,
+                        values: values.clone(),
+                        note: judged_note.clone(),
+                        error: judged_error.clone(),
+                        ..Default::default()
+                    }),
+                    MemberRaw::Other {
+                        key,
+                        values: Ok(vals),
+                    } => match resolved_unit.as_deref() {
+                        Some(unit) => match convert_raw(&vals, unit) {
+                            Ok(member_values) if mean_sigma(&member_values).is_some() => {
+                                members.push(proto::MemberSamples {
+                                    key,
+                                    values: member_values,
+                                    ..Default::default()
+                                });
+                            }
+                            Ok(_) => members.push(proto::MemberSamples {
+                                key,
+                                note: "The samples' mean or standard deviation is not finite, so no histogram is shown."
+                                    .to_string(),
+                                ..Default::default()
+                            }),
+                            Err(SampleError::View(note)) => members.push(proto::MemberSamples {
+                                key,
+                                note,
+                                ..Default::default()
+                            }),
+                            Err(SampleError::Extraction(error)) => {
+                                members.push(proto::MemberSamples {
+                                    key,
+                                    error,
+                                    ..Default::default()
+                                })
+                            }
+                        },
+                        None => members.push(proto::MemberSamples {
+                            key,
+                            note: "The samples do not establish one linear unit, so no histogram is shown."
+                                .to_string(),
+                            ..Default::default()
+                        }),
+                    },
+                    MemberRaw::Other {
+                        key,
+                        values: Err(SampleError::View(note)),
+                    } => members.push(proto::MemberSamples {
+                        key,
+                        note,
+                        ..Default::default()
+                    }),
+                    MemberRaw::Other {
+                        key,
+                        values: Err(SampleError::Extraction(error)),
+                    } => members.push(proto::MemberSamples {
+                        key,
+                        error,
+                        ..Default::default()
+                    }),
+                }
             }
             let axis = self.sample_axis_at(&converted, &scope, runner, spec_test, outcomes);
             found.push(proto::Samples {
@@ -1678,8 +1895,11 @@ impl Filler<'_> {
                 values,
                 mean,
                 sigma,
-                unit,
+                unit: resolved_unit.unwrap_or_default(),
+                error: judged_error,
+                note: judged_note,
                 axis: axis.to_string(),
+                members,
                 ..Default::default()
             });
         }
@@ -1798,7 +2018,7 @@ impl Filler<'_> {
             )
         };
         let mut resolved_key: Option<String> = match member {
-            Some(SampleMember::Every(key)) => Some(key.to_string()),
+            Some(SampleMember::Every { key, .. }) => Some(key.to_string()),
             _ => key_hint.map(str::to_string),
         };
         let mut values: BTreeMap<String, Value> = BTreeMap::new();
@@ -1817,10 +2037,11 @@ impl Filler<'_> {
                     *resolved_key = Some(key.to_string());
                     Ok(crossed.element(rest, part))
                 }
-                Some(SampleMember::Every(key)) => {
+                Some(SampleMember::Every { key, judged }) => {
                     let element = key_path(&crossed, rest, key).map_err(|_| {
+                        let which = if judged { "judged member" } else { "member" };
                         SampleError::View(format!(
-                            "The view cannot find the judged member [{key}] in this condition's extracted samples, so no histogram is shown."
+                            "The view cannot find the {which} [{key}] in this condition's extracted samples, so no histogram is shown."
                         ))
                     })?;
                     *resolved_key = Some(key.to_string());
