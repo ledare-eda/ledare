@@ -92,11 +92,14 @@ def _parameters(**changed: object) -> OutputStepParameters:
         fractions=[Quantity(value=0.01, unit="1")],
     )
     for name, value in changed.items():
-        field = getattr(parameters, name)
-        if isinstance(value, Quantity):
-            field.CopyFrom(value)
+        if isinstance(value, bool):
+            setattr(parameters, name, value)
         else:
-            field.name = str(value)
+            field = getattr(parameters, name)
+            if isinstance(value, Quantity):
+                field.CopyFrom(value)
+            else:
+                field.name = str(value)
     return parameters
 
 
@@ -180,7 +183,8 @@ class OutputStepTest(unittest.TestCase):
         self.assertEqual(end, 21e-9)
         maximum = min(1e-9 / 10, 4e-7 / 1000)
         self.assertEqual(
-            planned.analyses, (Tran(min(1e-9 / 50, maximum), end + 4e-7, maximum),)
+            planned.analyses,
+            (Tran(min(1e-9 / 50, maximum), end + 4e-7, maximum, method="gear"),),
         )
         before = _HELD - (_HELD - 0.5)
         after = _HELD - (_HELD + 0.5)
@@ -194,15 +198,16 @@ class OutputStepTest(unittest.TestCase):
                 ),
             ),
         )
-        # A longest step of its own, where it is less.
+        # A longest step of its own, where it is less, and trapezoidal
+        # integration where asked.
         fine = OutputStep().plan(
-            _parameters(max_step=Quantity(value=50e-12, unit="s")),
+            _parameters(max_step=Quantity(value=50e-12, unit="s"), trapezoidal=True),
             Fixture(_held()),
             condition,
         )
         self.assertEqual(
             fine.analyses,
-            (Tran(min(1e-9 / 50, 50e-12), end + 4e-7, 50e-12),),
+            (Tran(min(1e-9 / 50, 50e-12), end + 4e-7, 50e-12, method="trapezoidal"),),
         )
 
     def test_its_roles_and_times_are_refused_where_they_mean_nothing(self) -> None:
