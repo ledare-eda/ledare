@@ -21,15 +21,10 @@ from ledare.layout.choices import (
     RoomVia,
     SideTaken,
 )
-from ledare.layout.layout import (
-    LayoutError,
-    at_least,
-    auto,
-    side,
-    single_cuts,
-    two_cuts,
-)
+from ledare.layout.errors import LayoutError
 from ledare.layout.routing.pins import Pins, pinning
+from ledare.layout.rows.native import at_least, auto
+from ledare.layout.statements import side, single_cuts, two_cuts
 from ledare.layout.techniques import Ordered
 
 WHY = "the solve's choice"

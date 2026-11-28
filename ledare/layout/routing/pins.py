@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from ledare.layout.choices import Choices
-from ledare.layout.layout import side, single_cuts, two_cuts
+from ledare.layout.statements import side, single_cuts, two_cuts
 from ledare.layout.techniques import Ordered, Sided, SingleCuts, Stated, TwoCuts
 
 
