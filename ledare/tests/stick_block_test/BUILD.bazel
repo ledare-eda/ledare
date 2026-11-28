@@ -1347,7 +1347,7 @@ rust_test(
     },
     deps = [
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/signoff/cells:cells_rust",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

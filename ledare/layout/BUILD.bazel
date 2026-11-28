@@ -495,49 +495,6 @@ buffa_rust_library(
     ],
 )
 
-# The rules, `Tech` of tech.py, in Rust, from the PDK's descriptor
-# (proposals/done/rows_in_rust.md, step 5): the crate `tech`, beside tech.py,
-# which calls it through ledare.layout._core. Its sources aren't a
-# directory `tech`, which would be a Python package beside tech.py.
-rust_library(
-    name = "tech_rust",
-    srcs = [
-        "tech.rs",
-        "tech_tests.rs",
-    ],
-    crate_name = "tech",
-    deps = [
-        "//ledare:python_format_rust",
-        "//ledare/pdk:figures_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        # The electromigration figures, quantities: `_core` links a copy of
-        # the crate `quantity`, as the rows' extension links copies of
-        # `_core`'s crates (decisions/pdks_and_tools.md, "Ledare's Rust
-        # reaches Python through PyO3 extensions, ...").
-        "//ledare/quantity:quantity_rust",
-        "//ledare/quantity:quantity_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-# What tech_test.py, which tests the rules through tech.py, can't reach:
-# Python's formats and divisions, exact comparisons, tied entries and the
-# order of the well spaces asked, on each PDK's descriptor.
-rust_test(
-    name = "tech_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":tech_rust",
-    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
-    env = {
-        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
-        for pdk in PDKS
-    },
-    deps = ["@rules_rust//rust/runfiles"],
-)
-
 # A vector's length as CPython's `math.hypot` computes it (python_hypot.rs):
 # a crate of its own, so that only the checks that compute one link it, the
 # intervening rows' and the spec's gradients, and no program that doesn't
@@ -610,78 +567,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":python_hash_rust",
-)
-
-# Geometry's algorithms over many rectangles, of geometry.py, in Rust
-# (proposals/done/rows_in_rust.md, step 6): the crate `geometry`, which
-# geometry.py calls through ledare.layout._core.
-rust_library(
-    name = "geometry_rust",
-    srcs = [
-        "geometry.rs",
-        "geometry_tests.rs",
-    ],
-    crate_name = "geometry",
-    # Overflow checks, as the devices' drawing reads its arithmetic of one
-    # rectangle: a length past 64 bits panics rather than wraps. `Rect`'s
-    # methods check their own (`in_64_bits`), as a crate that calls them
-    # compiles them with its own flags.
-    rustc_flags = ["-Coverflow-checks=on"],
-    # Python's formats and divisions, for a rectangle's words in um.
-    deps = ["//ledare:python_format_rust"],
-)
-
-# What geometry_test.py can't reach: `encloses`' doubled midpoints against
-# Python's floats, the orders that Python's answers keep, how far `covered`
-# reads, and lengths at the ends of 64 bits.
-rust_test(
-    name = "geometry_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":geometry_rust",
-)
-
-# The spacing, of spacing.py, in Rust (proposals/done/rows_in_rust.md, step 6):
-# the crate `spacing`, on the rules of the crate `tech`, which spacing.py
-# calls through ledare.layout._core with the rules that its `Tech` holds.
-rust_library(
-    name = "spacing_rust",
-    srcs = [
-        "spacing.rs",
-        "spacing_tests.rs",
-    ],
-    crate_name = "spacing",
-    deps = [
-        ":geometry_rust",
-        ":tech_rust",
-        "//ledare/pdk:pdk_rust_proto",
-    ],
-)
-
-# What spacing_test.py and the spacing's callers' tests can't reach: the
-# rules read both ways, the orders and words of Python's answers, and
-# lengths past 64 bits, on sky130A's descriptor and changes of it.
-rust_test(
-    name = "spacing_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":spacing_rust",
-    data = [
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-    ],
-    env = {
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
-    },
-    deps = [
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 # KLayout's answers that the crate `cornered` is held to (cornered.proto):
@@ -776,11 +661,8 @@ pyo3_module(
     py_deps = [":cell_py_pb2"],
     deps = [
         ":cell_rust_proto",
-        ":geometry_rust",
         ":mirrored_rust",
         ":python_hash_rust",
-        ":spacing_rust",
-        ":tech_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:devices_rust",
@@ -809,8 +691,11 @@ pyo3_module(
         "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/model:end_pads_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:margins_rust",
         "//ledare/layout/model:row_gaps_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/rows:intervening_rows_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/rows/taps:taps_rust",

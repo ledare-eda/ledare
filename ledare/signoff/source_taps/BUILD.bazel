@@ -16,7 +16,7 @@ rust_library(
     crate_root = "source_taps.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
         "//ledare/signoff:boxes_rust",
         "//ledare/signoff:exact_rust",
@@ -143,7 +143,7 @@ rust_test(
     data = [":fixtures"],
     deps = [
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:fixture_reading_rust",

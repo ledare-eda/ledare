@@ -17,7 +17,7 @@ rust_library(
     deps = [
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:report_rust_proto",
     ],

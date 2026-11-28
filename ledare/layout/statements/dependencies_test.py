@@ -177,7 +177,7 @@ class DependenciesTest(unittest.TestCase):
         self.assertEqual(
             below(
                 [
-                    "//ledare/layout:geometry_rust",
+                    "//ledare/layout/model:geometry_rust",
                     "//ledare/layout:statements_rust_proto",
                     "//ledare/layout/model:row_gaps_rust",
                     "//ledare/layout/devices:fingers_rust",

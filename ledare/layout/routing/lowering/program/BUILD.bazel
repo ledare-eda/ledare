@@ -110,9 +110,9 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:spacing_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/passes:keep_off_rust",
         "//ledare/layout/routing/lowering/passes:open_orders_rust",
@@ -174,8 +174,8 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":realization_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "//ledare/layout/routing/lowering/passes:array_rule_rust",
@@ -265,8 +265,8 @@ rust_library(
     deps = [
         ":assembly_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/passes:graph_order_rust",
         "//ledare/layout/routing/lowering/passes:least_gaps_rust",
@@ -331,7 +331,7 @@ rust_binary(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing/lowering:array_conformance_rust_proto",
         "//ledare/layout/routing/lowering/passes:array_rule_rust",
         "//ledare/layout/routing/lowering/solve:metric_rust",

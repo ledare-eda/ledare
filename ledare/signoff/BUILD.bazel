@@ -463,8 +463,8 @@ rust_library(
     deps = [
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
         "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
     ],
 )
@@ -488,8 +488,8 @@ pyo3_module(
     deps = [
         ":passive_units_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
         "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
@@ -808,7 +808,7 @@ rust_library(
     crate_root = "boxes.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//ledare/signoff:__subpackages__"],
-    deps = ["//ledare/layout:geometry_rust"],
+    deps = ["//ledare/layout/model:geometry_rust"],
 )
 
 rust_test(
@@ -1199,7 +1199,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
     ],
@@ -1893,8 +1893,8 @@ rust_library(
         ":report_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:geometry_rust",
         "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",

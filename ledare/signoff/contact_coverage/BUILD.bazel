@@ -17,7 +17,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
     ],
 )

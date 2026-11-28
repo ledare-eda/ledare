@@ -18,7 +18,7 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",
@@ -108,7 +108,7 @@ rust_test(
     args = ["--test-threads=1"],
     data = [":fixtures"],
     deps = [
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/rows/taps:taps_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",

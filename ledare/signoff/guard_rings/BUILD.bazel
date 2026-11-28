@@ -17,7 +17,7 @@ rust_library(
     crate_root = "guard_rings.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
     ],
 )
@@ -137,7 +137,7 @@ rust_test(
     deps = [
         ":guard_rings_rust",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:fixture_reading_rust",

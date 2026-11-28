@@ -240,7 +240,7 @@ class ReadingTest(unittest.TestCase):
     def test_a_path_below_rows_is_found_and_an_allowance_stops_it(self) -> None:
         rows, stick = f"{PACKAGE}:a_rust", "//ledare/layout/stick/frontend:x"
         graph = {
-            rows: ["//ledare/layout:geometry_rust", f"{PACKAGE}:b_rust"],
+            rows: ["//ledare/layout/model:geometry_rust", f"{PACKAGE}:b_rust"],
             f"{PACKAGE}:b_rust": ["//ledare/layout/model:m"],
             "//ledare/layout/model:m": [stick],
             f"{PACKAGE}:t": ["//ledare/layout:layout", "//ledare/layout/devices:d"],

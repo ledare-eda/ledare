@@ -18,7 +18,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
         "//ledare/pdk:signoff_rust_proto",
         "@crates//:num-bigint",
@@ -97,7 +97,7 @@ rust_test(
     data = [":fixtures"],
     deps = [
         ":u_shaped_diffusion_rust",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:fixture_reading_rust",

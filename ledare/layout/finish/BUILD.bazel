@@ -59,7 +59,7 @@ rust_library(
     crate_name = "pinning",
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
     ],
 )
 
@@ -93,11 +93,11 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:spacing_rust",
-        "//ledare/layout:tech_rust",
         "//ledare/layout/model:cornered_rust",
         "//ledare/layout/model:cut_connections_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
     ],
 )
 
@@ -145,9 +145,9 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:spacing_rust",
         "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
         "//ledare/layout/rows:placed_rust",
     ],
 )
@@ -184,8 +184,8 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
         "//ledare/layout/model:cornered_rust",
+        "//ledare/layout/model:geometry_rust",
     ],
 )
 
@@ -225,10 +225,10 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
         "//ledare/layout:python_hash_rust",
-        "//ledare/layout:spacing_rust",
         "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
         "//ledare/layout/rows/taps:taps_rust",
         "//ledare/pdk:pdk_rust_proto",
     ],
@@ -264,10 +264,10 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:spacing_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:margins_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/statements:statements_rust",
     ],
 )
@@ -314,8 +314,8 @@ rust_library(
     deps = [
         ":joined_rust",
         ":relaxed_room_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/statements:statements_rust",
     ],
 )
@@ -363,10 +363,10 @@ rust_library(
     deps = [
         ":joined_rust",
         ":relaxed_room_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
         "//ledare/layout/model:end_pads_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/layout/model:tech_rust",
     ],
 )
 
@@ -426,12 +426,12 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:spacing_rust",
-        "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/rows:rows_rust",
         "//ledare/layout/statements:statements_rust",
         "@crates//:num-bigint",
@@ -483,10 +483,10 @@ rust_library(
         ":relaxed_fill_rust",
         ":relaxed_room_rust",
         ":relaxed_widths_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:spacing_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/statements:statements_rust",
     ],
 )
@@ -535,9 +535,9 @@ rust_library(
         ":relaxed_pads_rust",
         ":relaxed_room_rust",
         ":relaxed_widths_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/statements:statements_rust",
     ],
 )
@@ -577,7 +577,7 @@ rust_library(
         "joined_tests.rs",
     ],
     crate_name = "joined",
-    deps = ["//ledare/layout:geometry_rust"],
+    deps = ["//ledare/layout/model:geometry_rust"],
 )
 
 rust_test(

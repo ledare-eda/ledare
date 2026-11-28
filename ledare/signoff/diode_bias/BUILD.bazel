@@ -56,7 +56,7 @@ rust_library(
         ":diode_bias_report_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:figures_rust",
         "//ledare/pdk:pdk_rust_proto",
