@@ -198,10 +198,10 @@ def _finished_untied(name: str) -> Fixture:
     ties another well to, written into its cell before it is finished:
     `finish` gives it none, so that no net stands in for its missing tap."""
     pdk = pdk_lib.load(name)
-    layout = hazard_fixtures.high_voltage_well_layout(pdk)
-    layout.cell.add("nwell", Rect(50_000, 0, 52_000, 2_000), "w", cell_pb2.Shape.BLOCK)
-    cell = layout.finish()
-    return Fixture(cell.library(pdk.name), layout.schematic.package, pdk)
+    drawing = hazard_fixtures.high_voltage_well_layout(pdk)
+    drawing.add("nwell", Rect(50_000, 0, 52_000, 2_000), "w", cell_pb2.Shape.BLOCK)
+    cell = drawing.finish()
+    return Fixture(cell.library(pdk.name), drawing.block.package, pdk)
 
 
 def _empty(with_spec: bool) -> fixture_files.Case:

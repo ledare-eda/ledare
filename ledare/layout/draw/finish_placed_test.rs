@@ -1,8 +1,14 @@
-//! Tests of `finish_placed --records`: the row records (`guard_rings`,
-//! `tap_rows`, `transistor_rows`) match `draw`'s own `finish` on a routed
-//! diagram, populate both rings and width-derived `contact_rows` on a
-//! nested-ring rows-only gf180mcuD diagram, return empty records on a rowless
-//! cell without `--declarations`, and refuse rows without `--declarations`.
+//! Tests of `finish_placed`:
+//! - `--records` mode: writes the same `guard_rings`, `tap_rows` and
+//!   `transistor_rows` as `draw`'s own `finish`, populates nested rings and
+//!   width-derived `contact_rows` on gf180mcuD, returns empty records on a
+//!   rowless cell without `--declarations`, and refuses rows without
+//!   `--declarations`.
+//! - Finishing mode: matches `draw`'s five output files byte for byte, rejects
+//!   a broken shape with its connectivity/pin-coverage diagnostic, expands
+//!   `open_layers` via `draw_lowering::applied::open_layers`, finishes a
+//!   rowless cell without `--declarations`, refuses mixing `--records` with
+//!   finishing flags, and refuses a flag passed where a value is expected.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,7 +17,7 @@ use buffa::{EnumValue, Message, MessageField};
 use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
-use cell_rust_proto::ledare::{Geometry, Library, Pin, Rect, Shape, cell, shape};
+use cell_rust_proto::ledare::{Geometry, Library, OpenLayers, Pin, Rect, Shape, cell, shape};
 use circuit_rust_proto::ledare::{
     Device, Module, Mosfet, Netlist, Package, Polarity, Port, device, module, port,
 };
@@ -197,9 +203,17 @@ fn run_ok(program: &Path, args: &[String], label: &str) {
     );
 }
 
-#[test]
-fn records_match_draws_finished_cell() {
-    let dir = temp_dir("routed_records");
+struct PreparedSky130 {
+    dir: PathBuf,
+    circuit: PathBuf,
+    pdk: PathBuf,
+    declarations: PathBuf,
+    lowered: PathBuf,
+    draw_outputs: [(&'static str, PathBuf); 5],
+}
+
+fn prepare_sky130_transistor(tag: &str) -> PreparedSky130 {
+    let dir = temp_dir(tag);
     let diagram = dir.join("transistor.stk");
     let descriptors = dir.join("descriptors.binpb");
     let parameters = dir.join("parameters.binpb");
@@ -211,8 +225,6 @@ fn records_match_draws_finished_cell() {
     let rows = dir.join("rows.binpb");
     let expanded = dir.join("expanded.binpb");
     let lowered = dir.join("lowered.binpb");
-    let draw_cells = dir.join("draw.cells.binpb");
-    let records_path = dir.join("records.binpb");
     let pdk = runfile("SKY130A");
     let pdk_descriptors = runfile("PDK_DESCRIPTORS");
 
@@ -278,6 +290,13 @@ fn records_match_draws_finished_cell() {
         "stick_expand",
     );
 
+    let draw_outputs = [
+        ("--gds", dir.join("draw.gds")),
+        ("--cells", dir.join("draw.cells.binpb")),
+        ("--drawing", dir.join("draw.drawing.binpb")),
+        ("--drawn-circuit", dir.join("draw.drawn_circuit.binpb")),
+        ("--circuit", dir.join("draw.circuit.binpb")),
+    ];
     let common_draw = |extra: Option<String>| {
         let mut argv = vec![
             "draw".to_string(),
@@ -297,15 +316,10 @@ fn records_match_draws_finished_cell() {
             format!("--statements={}", statements.display()),
             format!("--rows={}", rows.display()),
             format!("--expanded={}", expanded.display()),
-            format!("--gds={}", dir.join("draw.gds").display()),
-            format!("--cells={}", draw_cells.display()),
-            format!("--drawing={}", dir.join("draw.drawing.binpb").display()),
-            format!(
-                "--drawn-circuit={}",
-                dir.join("draw.drawn_circuit.binpb").display()
-            ),
-            format!("--circuit={}", dir.join("draw.circuit.binpb").display()),
         ];
+        for (flag, path) in &draw_outputs {
+            argv.push(format!("{flag}={}", path.display()));
+        }
         if let Some(flag) = extra {
             argv.push(flag);
         }
@@ -317,19 +331,85 @@ fn records_match_draws_finished_cell() {
         &common_draw(Some(format!("--lowered={}", lowered.display()))),
         "draw --lowered",
     );
+
+    PreparedSky130 {
+        dir,
+        circuit,
+        pdk,
+        declarations,
+        lowered,
+        draw_outputs,
+    }
+}
+
+fn rowless_wire_inputs(tag: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+    let dir = temp_dir(tag);
+    let pdk = runfile("SKY130A");
+    let package = Package {
+        top: "wire".to_string(),
+        modules: vec![Module {
+            name: "wire".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![port("a", port::Direction::INOUT, port::Role::SIGNAL)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["a".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let rect = Rect {
+        x0: 0,
+        y0: 0,
+        x1: 1000,
+        y1: 500,
+        ..Default::default()
+    };
+    let placed = Placed {
+        cell: MessageField::some(Geometry {
+            shapes: vec![Shape {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(rect.clone()),
+                source: EnumValue::from(shape::Source::BLOCK),
+                ..Default::default()
+            }],
+            pins: vec![Pin {
+                net: "a".to_string(),
+                layer: "m1".to_string(),
+                rect: MessageField::some(rect),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let placed_path = dir.join("placed.binpb");
+    let circuit_path = dir.join("circuit.binpb");
+    std::fs::write(&placed_path, placed.encode_to_vec()).expect("write placed");
+    std::fs::write(&circuit_path, package.encode_to_vec()).expect("write circuit");
+    (dir, placed_path, circuit_path, pdk)
+}
+
+#[test]
+fn records_match_draws_finished_cell() {
+    let prep = prepare_sky130_transistor("routed_records");
+    let records_path = prep.dir.join("records.binpb");
     run_ok(
         &runfile("FINISH_PLACED"),
         &[
-            format!("--placed={}", lowered.display()),
-            format!("--declarations={}", declarations.display()),
-            format!("--circuit-in={}", circuit.display()),
-            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--placed={}", prep.lowered.display()),
+            format!("--declarations={}", prep.declarations.display()),
+            format!("--circuit-in={}", prep.circuit.display()),
+            format!("--pdk-descriptor={}", prep.pdk.display()),
             format!("--records={}", records_path.display()),
         ],
         "finish_placed --records",
     );
 
-    let library = Library::decode_from_slice(&std::fs::read(&draw_cells).expect("read cells"))
+    let (_, draw_cells) = &prep.draw_outputs[1];
+    let library = Library::decode_from_slice(&std::fs::read(draw_cells).expect("read cells"))
         .expect("decode Library");
     let finished = library
         .cells
@@ -518,53 +598,8 @@ fn records_populate_nested_rings_on_gf180mcud() {
 
 #[test]
 fn records_empty_on_rowless_cell_without_declarations() {
-    let dir = temp_dir("rowless_records");
-    let pdk = runfile("SKY130A");
-    let package = Package {
-        top: "wire".to_string(),
-        modules: vec![Module {
-            name: "wire".to_string(),
-            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
-            ports: vec![port("a", port::Direction::INOUT, port::Role::SIGNAL)],
-            body: Some(module::Body::Netlist(Box::new(Netlist {
-                nets: vec!["a".to_string()],
-                ..Default::default()
-            }))),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let rect = Rect {
-        x0: 0,
-        y0: 0,
-        x1: 1000,
-        y1: 500,
-        ..Default::default()
-    };
-    let placed = Placed {
-        cell: MessageField::some(Geometry {
-            shapes: vec![Shape {
-                layer: "m1".to_string(),
-                net: "a".to_string(),
-                rect: MessageField::some(rect.clone()),
-                source: EnumValue::from(shape::Source::BLOCK),
-                ..Default::default()
-            }],
-            pins: vec![Pin {
-                net: "a".to_string(),
-                layer: "m1".to_string(),
-                rect: MessageField::some(rect),
-                ..Default::default()
-            }],
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let placed_path = dir.join("placed.binpb");
-    let circuit_path = dir.join("circuit.binpb");
+    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("rowless_records");
     let records_path = dir.join("records.binpb");
-    std::fs::write(&placed_path, placed.encode_to_vec()).expect("write placed");
-    std::fs::write(&circuit_path, package.encode_to_vec()).expect("write circuit");
 
     run_ok(
         &runfile("FINISH_PLACED"),
@@ -581,4 +616,223 @@ fn records_empty_on_rowless_cell_without_declarations() {
     assert!(records.guard_rings.is_empty());
     assert!(records.tap_rows.is_empty());
     assert!(records.transistor_rows.is_empty());
+}
+
+#[test]
+fn finishes_placed_byte_identical_to_draw() {
+    let prep = prepare_sky130_transistor("parity");
+    let finished_outputs = [
+        ("--gds", prep.dir.join("fin.gds")),
+        ("--cells", prep.dir.join("fin.cells.binpb")),
+        ("--drawing", prep.dir.join("fin.drawing.binpb")),
+        ("--drawn-circuit", prep.dir.join("fin.drawn_circuit.binpb")),
+        ("--circuit", prep.dir.join("fin.circuit.binpb")),
+    ];
+    let mut argv = vec![
+        format!("--placed={}", prep.lowered.display()),
+        format!("--declarations={}", prep.declarations.display()),
+        format!("--circuit-in={}", prep.circuit.display()),
+        format!("--pdk-descriptor={}", prep.pdk.display()),
+    ];
+    for (flag, path) in &finished_outputs {
+        argv.push(format!("{flag}={}", path.display()));
+    }
+    run_ok(&runfile("FINISH_PLACED"), &argv, "finish_placed");
+
+    for ((flag, draw_path), (_, fin_path)) in prep.draw_outputs.iter().zip(&finished_outputs) {
+        let expected = std::fs::read(draw_path).expect("read draw output");
+        let actual = std::fs::read(fin_path).expect("read finish_placed output");
+        assert!(!expected.is_empty(), "{flag}: draw produced empty output");
+        assert_eq!(
+            actual, expected,
+            "{flag}: finish_placed output differs from draw"
+        );
+    }
+}
+
+#[test]
+fn refuses_broken_shape_in_placed() {
+    let prep = prepare_sky130_transistor("broken");
+    let bytes = std::fs::read(&prep.lowered).expect("read lowered");
+    let mut placed = Placed::decode_from_slice(&bytes).expect("decode Placed");
+    let cell = placed.cell.get_or_insert_default();
+    let before = cell.shapes.len();
+    // Drop routed metal shapes on net "d" so net "d" opens between drain and pin.
+    cell.shapes
+        .retain(|s| !(s.net == "d" && (s.layer == "m1" || s.layer == "m2" || s.layer == "m3")));
+    assert!(
+        cell.shapes.len() < before,
+        "expected routed shapes on net d to remove"
+    );
+    let broken_path = prep.dir.join("broken.binpb");
+    std::fs::write(&broken_path, placed.encode_to_vec()).expect("write broken Placed");
+
+    let out = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", broken_path.display()),
+            format!("--declarations={}", prep.declarations.display()),
+            format!("--circuit-in={}", prep.circuit.display()),
+            format!("--pdk-descriptor={}", prep.pdk.display()),
+            format!("--cells={}", prep.dir.join("broken.cells.binpb").display()),
+        ])
+        .output()
+        .expect("run finish_placed on broken Placed");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "finish_placed unexpectedly succeeded on broken net d"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.starts_with("finish_placed:"),
+        "expected finishing refusal, not CLI/input error: {stderr}"
+    );
+    assert!(
+        stderr.contains("pin d at m3") && stderr.contains("is not on a shape of its net"),
+        "expected pin-coverage diagnostic for net d, got: {stderr}"
+    );
+}
+
+#[test]
+fn finishes_rowless_cell_without_declarations() {
+    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("rowless_finish");
+    let cells_path = dir.join("cells.binpb");
+
+    run_ok(
+        &runfile("FINISH_PLACED"),
+        &[
+            format!("--placed={}", placed_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--cells={}", cells_path.display()),
+        ],
+        "finish_placed rowless",
+    );
+    let bytes = std::fs::read(&cells_path).expect("read rowless cells");
+    let library = Library::decode_from_slice(&bytes).expect("decode Library");
+    assert_eq!(library.top, "wire");
+    assert_eq!(library.pdk, "sky130A");
+    assert_eq!(library.cells.len(), 1);
+}
+
+#[test]
+fn refuses_mixing_records_and_finishing_flags() {
+    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("mixed_flags");
+    let out = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", placed_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--records={}", dir.join("records.binpb").display()),
+            format!("--cells={}", dir.join("cells.binpb").display()),
+        ])
+        .output()
+        .expect("run finish_placed with mixed flags");
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("--records"),
+        "expected --records mode error, got: {stderr}"
+    );
+}
+
+#[test]
+fn refuses_flag_consumed_as_missing_value() {
+    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("missing_flag_value");
+    let out = Command::new(runfile("FINISH_PLACED"))
+        .current_dir(&dir)
+        .args([
+            "--placed",
+            placed_path.to_str().expect("utf8 path"),
+            "--circuit-in",
+            circuit_path.to_str().expect("utf8 path"),
+            "--pdk-descriptor",
+            pdk.to_str().expect("utf8 path"),
+            "--records",
+            "--cells",
+            dir.join("out.cells.binpb").to_str().expect("utf8 path"),
+        ])
+        .output()
+        .expect("run finish_placed with --records --cells");
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("missing value for --records"),
+        "expected missing value error for --records, got: {stderr}"
+    );
+    assert!(
+        !dir.join("--cells").exists(),
+        "must not write a file named --cells"
+    );
+}
+
+#[test]
+fn expands_open_layers_on_rowless_cell() {
+    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("open_layers");
+    let mut placed = Placed::decode_from_slice(&std::fs::read(&placed_path).expect("read placed"))
+        .expect("decode Placed");
+    placed
+        .cell
+        .get_or_insert_default()
+        .open_layers
+        .push(OpenLayers {
+            layers: vec!["m3".to_string(), "m1".to_string()],
+            why: "wires run over it".to_string(),
+            ..Default::default()
+        });
+    let opened_path = dir.join("opened.binpb");
+    std::fs::write(&opened_path, placed.encode_to_vec()).expect("write opened Placed");
+    let cells_path = dir.join("cells.binpb");
+
+    run_ok(
+        &runfile("FINISH_PLACED"),
+        &[
+            format!("--placed={}", opened_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--cells={}", cells_path.display()),
+        ],
+        "finish_placed open_layers",
+    );
+    let library = Library::decode_from_slice(&std::fs::read(&cells_path).expect("read cells"))
+        .expect("decode Library");
+    let top = library
+        .cells
+        .iter()
+        .find(|c| c.name == library.top)
+        .expect("top cell");
+    let geom = match &top.body {
+        Some(cell::Body::Geometry(g)) => g,
+        other => panic!("expected geometry, got {other:?}"),
+    };
+    assert_eq!(geom.open_layers.len(), 1);
+    assert_eq!(
+        geom.open_layers[0].layers,
+        vec!["li".to_string(), "m1".to_string(), "m3".to_string()]
+    );
+    assert_eq!(geom.open_layers[0].why, "wires run over it");
+
+    // Unknown layer is refused in leave_open's words.
+    placed.cell.get_or_insert_default().open_layers = vec![OpenLayers {
+        layers: vec!["bogus".to_string()],
+        why: "invalid".to_string(),
+        ..Default::default()
+    }];
+    let bad_path = dir.join("bad_open.binpb");
+    std::fs::write(&bad_path, placed.encode_to_vec()).expect("write bad Placed");
+    let bad = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", bad_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--cells={}", dir.join("bad.cells.binpb").display()),
+        ])
+        .output()
+        .expect("run finish_placed on bogus open layer");
+    assert_eq!(bad.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(
+        stderr.contains("leave_open: sky130A draws no bogus"),
+        "expected leave_open refusal, got: {stderr}"
+    );
 }

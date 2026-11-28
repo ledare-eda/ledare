@@ -1232,6 +1232,21 @@ fn exclude_fill(
     Ok(())
 }
 
+/// Applies `leave_open` to `drawing.cell.open_layers` on an unfinished drawing
+/// (validating the layers and reason, closing over the PDK's fill marks, and
+/// ordering by the PDK's layer order): for the placed fixtures' test-only
+/// binary (`finish_placed`). The drawing program applies `leave_open` within
+/// its lowering.
+pub fn open_layers(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    layers: &[String],
+    why: &str,
+) -> Result<(), Failure> {
+    let module = crate::top(inputs)?;
+    leave_open(drawing, inputs, module, layers, why)
+}
+
 #[cfg(test)]
 #[path = "applied_tests.rs"]
 mod tests;

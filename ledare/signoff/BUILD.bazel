@@ -1817,6 +1817,36 @@ py_test(
     ],
 )
 
+# Placed rows and rowless cells finished by the Rust `finish_placed` binary
+# (`stick_declarations`, `place_rows`, `draw --placed`, `finish_placed`), for
+# sign-off fixtures that edit placed drawings before finishing without Python
+# `Layout` (finish_placed.py; proposals/layout_in_rust.md, step 17).
+py_library(
+    name = "finish_placed",
+    testonly = True,
+    srcs = ["finish_placed.py"],
+    data = glob(["testdata/*.stk"]) + [
+        ":diagrams_descriptors",
+        "//ledare/layout/draw",
+        "//ledare/layout/draw:finish_placed",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare:schematic_circuit",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/devices",
+        "//ledare/layout/draw:draw_placed_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The files of a check's fixtures, which a test-only generator of its
 # package writes as a build's action, its cells drawn in Python and the
 # reports that the sign-off program writes of them, or a pool check's
@@ -2043,10 +2073,10 @@ py_library(
     srcs = ["hazard_fixtures.py"],
     deps = [
         ":diagrams",
+        ":finish_placed",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
