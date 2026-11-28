@@ -380,6 +380,8 @@ ledare_measurement(
     parameters = ":decision_threshold_proto",
     result = ":decision_threshold_proto",
     deps = [
+        "//ledare:analysis",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
@@ -388,14 +390,34 @@ ledare_measurement(
     ],
 )
 
-# Its brackets, of scans whose decisions the test gives.
+# Its brackets, of scans whose decisions the test gives, and its figure run
+# through `decision_threshold_program` on ideal-comparator simulations and
+# synthetic transients.
 py_test(
     name = "decision_threshold_test",
     size = "small",
     srcs = ["measurements/decision_threshold_test.py"],
+    data = [":decision_threshold_program"],
     deps = [
         ":decision_threshold_library",
+        ":decision_threshold_py_pb2",
+        "//ledare:analysis",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
         "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "@pypi//numpy",
     ],
 )
 
