@@ -24,11 +24,12 @@ from unittest import mock
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import block_golden, golden, golden_pb2
+from ledare.layout import block_golden, golden_pb2
 from ledare.layout.block_golden_test_pb2 import Parameters, Stage
 from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.geometry import Rect
+from ledare.layout.golden import golden
 from ledare.layout.layout import LayoutError
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.diagram import DiagramLayout

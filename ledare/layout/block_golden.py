@@ -108,12 +108,12 @@ from ledare.layout import (
     cell_pb2,
     child_cells,
     fingers,
-    golden,
     golden_pb2,
     references,
 )
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildLayout, Drawer
+from ledare.layout.golden import golden
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
 

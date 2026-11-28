@@ -63,7 +63,8 @@ from python.runfiles import runfiles
 
 from framework_tests import stick_layouts
 from framework_tests.stick_layouts_failures import FAILURES
-from ledare.layout import block_golden, fingers, golden
+from ledare.layout import block_golden, fingers
+from ledare.layout.golden import golden
 from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowering.results import Drawn
 

@@ -22,9 +22,10 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, golden, golden_pb2
+from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, Pin, Shape
 from ledare.layout.geometry import Rect
+from ledare.layout.golden import golden
 
 # A shape as (layer, rect, net), a pin as (net, layer, rect), and a
 # placement of the child cell as (instance, x, y).
@@ -926,34 +927,6 @@ def _entries(width: int = 100) -> list[golden.Entry]:
         golden.failed("gf180mcuD M1 fingers+1", ValueError("odd")),
         golden.drawn("sky130A", golden.cell_drawing(cell, {}, "")),
     ]
-
-
-class ShardTest(unittest.TestCase):
-    def test_reads_bazel_coordinates_and_acknowledges_sharding(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            status = Path(directory) / "shard_status"
-            with mock.patch.dict(
-                os.environ,
-                {
-                    "TEST_TOTAL_SHARDS": "3",
-                    "TEST_SHARD_INDEX": "1",
-                    "TEST_SHARD_STATUS_FILE": str(status),
-                },
-            ):
-                shard = golden.Shard.from_env()
-            self.assertTrue(status.is_file())
-            self.assertEqual(list(shard.select(range(8))), [1, 4, 7])
-
-    def test_without_bazel_coordinates_selects_every_entry(self) -> None:
-        with mock.patch.dict(os.environ, clear=True):
-            self.assertEqual(golden.Shard.from_env(), golden.Shard())
-        self.assertEqual(list(golden.Shard().select(range(4))), [0, 1, 2, 3])
-
-    def test_rejects_invalid_coordinates(self) -> None:
-        for count, index in ((0, 0), (2, -1), (2, 2)):
-            with self.subTest(count=count, index=index):
-                with self.assertRaisesRegex(ValueError, "invalid test shard"):
-                    golden.Shard(count, index)
 
 
 class TextTest(unittest.TestCase):

@@ -3,7 +3,7 @@ finished drawing on each of its PDKs (fixture_goldens.py)."""
 
 import sys
 
-from ledare.layout import golden
+from ledare.layout.golden import golden
 from ledare.layout.stick.cases import fixture_goldens
 
 

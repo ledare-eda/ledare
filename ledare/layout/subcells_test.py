@@ -41,7 +41,6 @@ from ledare.layout import (
     child_cells,
     gds,
     generate,
-    golden,
     relaxed_rules,
     switch_case,
 )
@@ -76,6 +75,7 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.devices import primitives
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect, Transform
+from ledare.layout.golden import golden
 from ledare.layout.layout import Layout, NativeRows, least_spaces, no_end_pads
 from ledare.layout.model import part_pb2
 from ledare.layout.routing import lowered

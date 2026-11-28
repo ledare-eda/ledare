@@ -31,6 +31,21 @@ toolchain(
     toolchain_type = "@protobuf//bazel/private:python_toolchain_type",
 )
 
+# A Bazel shard's round-robin share of a test's items (shard.py), which the
+# golden tests and the tests that shard by their draws take.
+py_library(
+    name = "shard",
+    srcs = ["shard.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "shard_test",
+    size = "small",
+    srcs = ["shard_test.py"],
+    deps = [":shard"],
+)
+
 py_library(
     name = "sharded_unittest",
     srcs = ["sharded_unittest.py"],

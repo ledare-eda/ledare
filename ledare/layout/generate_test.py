@@ -21,10 +21,11 @@ from google.protobuf.message import Message
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout import block_golden, cell_pb2, dummies, golden, golden_pb2, turned
+from ledare.layout import block_golden, cell_pb2, dummies, golden_pb2, turned
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import Drawer
 from ledare.layout.errors import LayoutError
+from ledare.layout.golden import golden
 from ledare.layout.stick.diagram import DiagramLayout, DrawnLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.matching import matching_program, matching_report_pb2
