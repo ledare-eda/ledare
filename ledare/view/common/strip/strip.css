@@ -25,7 +25,10 @@
     var(--lv-hue, var(--chart-1, var(--primary, #2563eb)))
   );
   --_bad: var(--lv-strip-bad, var(--lv-bad, var(--destructive, #d03b3b)));
-  --_mark: var(--lv-strip-mark, var(--_ink-2));
+  --_mark: var(
+    --lv-strip-mark,
+    color-mix(in srgb, var(--_fg) 76%, transparent)
+  );
   position: relative;
   height: 22px;
 }
@@ -59,24 +62,35 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 7px;
-  margin-left: -3.5px;
 }
 
 .lv-strip .mark:not([data-tip]) {
   pointer-events: none;
 }
 
-.lv-strip .mark::after {
-  content: "";
+.lv-strip .mark-pin {
   position: absolute;
   top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 0;
-  margin-left: -0.75px;
-  border-left: 1.5px dashed var(--_mark);
+  width: 7px;
+  height: 22px;
+  margin-left: -3.5px;
   pointer-events: none;
+  overflow: visible;
+}
+
+.lv-strip .mark-pin .stem {
+  stroke: var(--_mark);
+  stroke-width: 1.15;
+  stroke-opacity: 0.55;
+}
+
+.lv-strip .mark-pin .head {
+  fill: var(--_mark);
+}
+
+.lv-strip .mark:hover + .mark-pin .stem {
+  stroke-opacity: 1;
+  stroke-width: 1.35;
 }
 
 .lv-strip .rng {
