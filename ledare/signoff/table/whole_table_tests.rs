@@ -1549,9 +1549,9 @@ fn rendered_table_uses_not_ok_in_rules_and_not_followed_in_guidelines() {
         Taken::default(),
     );
     let text = rendered(&inputs);
-    assert!(text.contains("Not OK where a rule's check identified one"));
-    assert!(text.contains("Not followed where a guideline's check identified one"));
-    assert!(text.contains("within OK, Not OK and Not followed."));
+    assert!(text.contains("- **Not OK**: a rule's check found one"));
+    assert!(text.contains("- **Not followed**: a guideline's check found one"));
+    assert!(text.contains("and is not the foundry's sign-off;"));
     let heading = |part: &str| -> String {
         text.split('\n')
             .find(|line| line.starts_with(&format!("## sky130A {part}: ")))

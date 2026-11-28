@@ -10,36 +10,26 @@
 
 use signoff_table::render::{ESTIMATES_INTRO, INTRO, OWN_TRANSIENTS_INTRO};
 
-const EXPECTED_INTRO: &str = "What a foundry's sign-off asks of the block, on each of its processes, \
-in separate Rules and Guidelines parts, a line per check: what came of it and what checked it, \
-from the checks' reports and the PDK's answers to what sign-off checks, with what the block \
-accepts, and why. A check is OK where it identified no issue; Not OK where a rule's check \
-identified one, also one that the block accepts in its exceptions file; Not followed where a \
-guideline's check identified one, including cuts its parameters state remain single and declined \
-guidelines, with their reason and exact finding pin in its exceptions file; Unchecked where the \
-block leaves it unchecked, as its exceptions file lists, or as it has no layout or no spec, and a \
-guideline that only a limit of its spec can hold where the spec states none; and Unsupported \
-where Ledare can't check it yet in what the block has, as docs/layout_coverage.md lists. The \
-checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: \
-pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check \
-settles. A check of part of what its line names is rated on that part, but Unchecked where the \
-block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. Each part's \
-heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each \
-where a line is of it. A ratio is the worst value's to the figure that holds it, to two \
-significant figures, and names every item at it: the most that the value may be, or, where it \
-says at least, the least, below 1 where it falls short.";
+const EXPECTED_INTRO: &str = "A line per check that a foundry's sign-off asks of the block, per process, \
+Rules and Guidelines separately:\n\n\
+- **OK**: no issue found.\n\
+- **Not OK**: a rule's check found one, even one that the block accepts.\n\
+- **Not followed**: a guideline's check found one; also a guideline that the block declines, and \
+cuts that it states remain single.\n\
+- **Unchecked**: the block leaves it out, or lacks its layout, spec or a spec limit.\n\
+- **Unsupported**: Ledare can't check it yet (`docs/layout_coverage.md`).\n\n\
+A ratio is the worst value's to its figure: above 1 exceeds a maximum, below 1 misses a minimum; \
+the row says where a tolerance or the block's own figure still holds it. Not listed: the chip's \
+checks, as pads, ESD and the seal ring, and what the PDK can't support in the block. More in `docs/writing_a_block.md`, \"Sign-off tables\".";
 
-const EXPECTED_ESTIMATES_INTRO: &str = "A line against Ledare's estimate, or Ledare's rough estimate, \
-is held to a figure that the PDK doesn't publish, which Ledare chose \
-(ledare/pdk/<pdk>_estimates.txtpb), and is not the foundry's sign-off; one against the block's \
-own figure is held to the figure that its BUILD.bazel gives in the estimate's place; and a \
-process's heading counts the lines against Ledare's estimates within OK, Not OK and Not followed.";
+const EXPECTED_ESTIMATES_INTRO: &str = "A line against Ledare's estimate, rough or not, is held to a \
+figure that Ledare chose where the PDK publishes none (`ledare/pdk/<pdk>_estimates.txtpb`), and \
+is not the foundry's sign-off; one against the block's own figure, to the figure that its \
+BUILD.bazel gives in the estimate's place.";
 
 const EXPECTED_OWN_TRANSIENTS_INTRO: &str = "A line with transients against the block's own figure \
-holds the items of a class of its devices that its activities put past the voltage figures that \
-hold them at DC to a peak and a time past those figures in each period that its BUILD.bazel \
-gives, with why, in their place: the block's judgment, not the foundry's or the PDK's figure; and \
-a process's heading counts those lines within OK and Not OK.";
+holds its devices' transients past their DC voltage figures to a peak and a time past them per \
+period that its BUILD.bazel gives, with why: the block's judgment, not the foundry's or the PDK's figure.";
 
 const DRIFT_HINT: &str = "SignoffTable's introduction changed in ledare/signoff/table/render.rs; \
 re-read the sign-off view's Legend and Not listed prose in ledare/view/signoff/html.rs (and \

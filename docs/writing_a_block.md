@@ -2488,8 +2488,10 @@ Every block and variant has a sign-off table, which says, on each of its PDKs,
 what a foundry's sign-off asks of it, a line per check but those that the PDK
 can't support in it, for a reader who doesn't know Ledare's checks: the check
 rated OK, Not OK, Not followed, Unchecked or Unsupported, what came of it and
-what checked it. Its binary renders it, as the qualification table's does, and a
-README says how, rather than linking to a file
+what checked it. Its introduction says only what a reader needs to read a row,
+the ratings and a ratio's direction in a few words, and points here: this
+section is the table's whole account. Its binary renders it, as the
+qualification table's does, and a README says how, rather than linking to a file
 ([Rendering the tables](#rendering-the-tables)):
 
 ```sh
@@ -2526,70 +2528,77 @@ block declines them (and when undeclined, failing its test); a changed count
 fails its test, and the rendered table shows the places for review. Unchecked
 where the block leaves it unchecked, as it could change: its exceptions file's
 `unchecked` names it, its `unsimulated` leaves out some of its spec's tests (the
-Spec line), or it has no spec or no layout; and Unsupported where Ledare can't
-check it yet in what the block has: a matched group of instances, which the
-matching test has no rules for yet, or of resistors or capacitors, which the
-symmetry test and the drops compare none of, say, as
-[layout_coverage.md](layout_coverage.md) lists. What the PDK doesn't support
-checking in what the block has isn't listed: a hazard that the PDK answers
-unchecked, unless Ledare estimates it, and a check where no source gives a
-figure for anything that it measured. What is the chip's has no line; the
-table's introduction names it. A device that the block chose is no opt-out: its
-line is Unsupported, or not listed. A check of part of what its line names is
-rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest
-out. Each PDK's heading counts the block's three ratings, then, after a
-semicolon, the Unsupported lines, each only where a line is of it.
+Spec line), it has no spec or no layout, or it is a guideline that only a limit
+of the block's spec can hold and the spec states none (`holds`; see
+[Spec](#spec)); and Unsupported where Ledare can't check it yet in what the
+block has: a matched group of instances, which the matching test has no rules
+for yet, or of resistors or capacitors, which the symmetry test and the drops
+compare none of, say, as [layout_coverage.md](layout_coverage.md) lists. What
+the PDK doesn't support checking in what the block has isn't listed: a hazard
+that the PDK answers unchecked, unless Ledare estimates it, and a check where no
+source gives a figure for anything that it measured. What is the chip's has no
+line: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners,
+which no block's check settles; the table's introduction names some of it, and
+says that it isn't listed. A device that the block chose is no opt-out: its line
+is Unsupported, or not listed. A check of part of what its line names is rated
+on that part, but Unchecked where the block's BUILD.bazel leaves the rest out.
+Each PDK's heading counts the block's three ratings, then, after a semicolon,
+the Unsupported lines, each only where a line is of it.
 
 A check that passed says so in a few words; one that holds a figure gives its
-worst ratio to it, to two significant figures, and names every item at it, those
-over their figures first, of a line with items over their figures the worst of
-those; an item above its figure that meets it within the tolerance of the
-analysis that gave it says so; what the block lists comes with why and the bound
-that it accepts, a node and its cause where it lists the voltages' excursions
-so, and says so where listing it marks the block unfinished; what a check left
-out comes with why (a layer that no source limits, a quantity that the PDK gives
-no figure for, a DC state or an activity that the spec refuses); and a hazard
-that the PDK answers unchecked has no line unless its test fails, as where the
-block lists it in its exceptions file: then it is Not OK (or Not followed in
-Guidelines). A check that fails says what fails it, as its test does. A block
-without a layout has a line that its layout's checks don't apply. A passing line
-gives no worst item's value, place, state or condition, so a change that moves a
-ratio by less than its second figure leaves the table as it was, unless the
-ratio sits at a rounding boundary. The Spec line says, after its rating, what
-its results rest on that the PDK doesn't publish, in the words of how far to
-trust it, "Spec: OK, with Ledare's estimated resistor mismatch", or against the
-block's own figure, "with the block's own resistor mismatch, in place of
-Ledare's estimate", or what a decline leaves out, "without Ledare's estimated
-resistor mismatch", and in its result what each varies and in which tests, and
-the block's reason; then what each run's netlist rests on or leaves out: after
-layout, the extraction's estimate of the transistors' nrs and nrd, where it
-gives other squares than the wide-contact reading alone, with how many and the
-most that it adds to a terminal, "after layout, with Ledare's rough estimate of
-the diffusion's resistance where a source's or a drain's contacts don't span its
-width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and the
-block's own fill, the PDK's generator's, as the descriptor names it, "and with
-its own fill, 196 squares of SkyWater's Magic fill style, its coarser passes
-kept from the metals beside, Ledare's choice, extracted as floating metal and
-taken out exactly as the couplings that they add", the layers that the block
-leaves open, "and without the fill or wiring over it on m3 and m4, which it
-leaves open to what places it", and where the PDK asks for no exclusion,
-Ledare's reading of the areas that the block states, "and its fill kept out of 1
-stated area by SkyWater's waffle drops, Ledare's reading, as no rule of
-SkyWater's asks for them" ([layout.md](layout.md#fill)); and before layout, on a
-PDK whose models have the stress of the diffusion's length, as sky130A's do,
-which a schematic's transistors lack, "before layout, without the PDK's stress
-from the diffusion's length"; on gf180mcuD, where Ledare estimates the stress,
-"before layout, without Ledare's rough estimate of the diffusion's stress; after
-layout, with ... and with Ledare's rough estimate of the diffusion's stress,
-from SKY130's coefficients". A line whose check holds one of Ledare's estimates
-of a check's figure is rated against it, "Well bias: OK, against Ledare's rough
-estimate", or in part, "Voltages: gate and channel: Not OK, V_GB against
-Ledare's rough estimate", Not OK so only where an item that the estimate holds
-falls short, and what checked it is the estimate, with why the PDK has none;
-declined, it is Unchecked, with the reason; overridden, "against the block's own
-figure, in place of Ledare's estimate", with both figures and the reason. The
-voltage check keeps the one `voltages` key in the exceptions file and renders
-separate rows:
+worst ratio to it, the worst value's to the figure, to two significant figures,
+above 1 where the value exceeds a maximum, and below 1 where it misses a minimum
+("Worst 1.1 of at least 3 %" passes), and names every item at it, those over
+their figures first, of a line with items over their figures the worst of those;
+an item above its figure that meets it within the tolerance of the analysis that
+gave it says so; what the block lists comes with why and the bound that it
+accepts, a node and its cause where it lists the voltages' excursions so, and
+says so where listing it marks the block unfinished; what a check left out comes
+with why (a layer that no source limits, a quantity that the PDK gives no figure
+for, a DC state or an activity that the spec refuses); and a hazard that the PDK
+answers unchecked has no line unless its test fails, as where the block lists it
+in its exceptions file: then it is Not OK (or Not followed in Guidelines). A
+check that fails says what fails it, as its test does. A block without a layout
+has a line that its layout's checks don't apply. A passing line gives no worst
+item's value, place, state or condition, so a change that moves a ratio by less
+than its second figure leaves the table as it was, unless the ratio sits at a
+rounding boundary. The Spec line says, after its rating, what its results rest
+on that the PDK doesn't publish, in the words of how far to trust it, "Spec: OK,
+with Ledare's estimated resistor mismatch", or against the block's own figure,
+"with the block's own resistor mismatch, in place of Ledare's estimate", or what
+a decline leaves out, "without Ledare's estimated resistor mismatch", and in its
+result what each varies and in which tests, and the block's reason; then what
+each run's netlist rests on or leaves out: after layout, the extraction's
+estimate of the transistors' nrs and nrd, where it gives other squares than the
+wide-contact reading alone, with how many and the most that it adds to a
+terminal, "after layout, with Ledare's rough estimate of the diffusion's
+resistance where a source's or a drain's contacts don't span its width, in 6 of
+its 6 transistors, adding at most 4.0 mΩ a terminal", and the block's own fill,
+the PDK's generator's, as the descriptor names it, "and with its own fill, 196
+squares of SkyWater's Magic fill style, its coarser passes kept from the metals
+beside, Ledare's choice, extracted as floating metal and taken out exactly as
+the couplings that they add", the layers that the block leaves open, "and
+without the fill or wiring over it on m3 and m4, which it leaves open to what
+places it", and where the PDK asks for no exclusion, Ledare's reading of the
+areas that the block states, "and its fill kept out of 1 stated area by
+SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks for
+them" ([layout.md](layout.md#fill)); and before layout, on a PDK whose models
+have the stress of the diffusion's length, as sky130A's do, which a schematic's
+transistors lack, "before layout, without the PDK's stress from the diffusion's
+length"; on gf180mcuD, where Ledare estimates the stress, "before layout,
+without Ledare's rough estimate of the diffusion's stress; after layout, with
+... and with Ledare's rough estimate of the diffusion's stress, from SKY130's
+coefficients". A line whose check holds one of Ledare's estimates of a check's
+figure is rated against it, "Well bias: OK, against Ledare's rough estimate", or
+in part, "Voltages: gate and channel: Not OK, V_GB against Ledare's rough
+estimate", Not OK so only where an item that the estimate holds falls short, and
+what checked it is the estimate, with why the PDK has none: such a line is held
+to a figure that Ledare chose (`ledare/pdk/<pdk>_estimates.txtpb`), not the
+foundry's sign-off, as the table's introduction says wherever one is; declined,
+it is Unchecked, with the reason; overridden, "against the block's own figure,
+in place of Ledare's estimate", with both figures and the reason. The voltage
+check keeps the one `voltages` key in the exceptions file and renders separate
+rows:
 
 - `Voltages: supply`: the use's highest supply against each device class.
 - `Voltages: gate and channel`: V_GS, V_GD, V_GB and V_DS at the DC states and
@@ -2601,9 +2610,10 @@ separate rows:
 - `Voltages: passives`: a resistor's or capacitor's V_AB, including the MIM
   capacitor's voltage, GF180MCU's electrical specification 6.2(c).
 - `Voltages: transients`: only findings held by the block's own figure for a
-  class's transients, with the items, peak, time past the DC figure and reason.
-  For example, "Voltages: transients: OK, transients against the block's own
-  figure".
+  class's transients, with the items, peak, time past the DC figure per period
+  and reason: the block's judgment, not the foundry's or the PDK's figure, as
+  the table's introduction says wherever such a row is. For example, "Voltages:
+  transients: OK, transients against the block's own figure".
 
 Each row has its own rating, source and kind of figure, estimates and accepted
 items. Its source column names only the PDK figures that held its own quantities

@@ -174,7 +174,7 @@ rendered_table_test(
     parts = [
         "| Voltages: transients: OK, V_GB against Ledare's rough estimate; transients against the block's own figure | ",
         "Its BUILD.bazel gives it in place of the DC figure: a test of a block's own figure for its transients, with $ and \\| and ' in its reason",
-        "A line with transients against the block's own figure holds the items of a class of its devices that its activities put past the voltage figures that hold them at DC to a peak and a time past those figures in each period that its BUILD.bazel gives, with why, in their place: the block's judgment, not the foundry's or the PDK's figure; and a process's heading counts those lines within OK and Not OK.",
+        "A line with transients against the block's own figure holds its devices' transients past their DC voltage figures to a peak and a time past them per period that its BUILD.bazel gives, with why: the block's judgment, not the foundry's or the PDK's figure.",
     ],
     path = "ledare/tests/transient_figures_test/kicked_signoff.md",
     table = ":kicked_signoff_table_launcher",

@@ -145,7 +145,7 @@ test("mounts live Alpine view with zero errors, tab-reachable host, no focus bar
   assert.ok(
     !sr
       .querySelector(".signoff")
-      .textContent.includes("What a foundry's sign-off asks of"),
+      .textContent.includes("A line per check that a foundry's sign-off asks"),
   );
 
   // No top legend panel row at rest; instead the Legend button sits in `.bar`

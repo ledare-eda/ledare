@@ -1,6 +1,6 @@
 //! The markdown of a table's data, as table_test.py's MainTest holds
 //! table.py's: its first lines and the heading's form (test_it_prints_...),
-//! the introduction's words (test_the_introduction_...), the ratings' words
+//! the introduction's words (what a reader needs to read a row), the ratings' words
 //! in Rules and Guidelines (test_rendered_table_uses_not_ok_...), and a pipe
 //! in a reason escaped (test_a_pipe_in_a_reason_is_escaped). The heading's
 //! counts are heading.rs's, tested there, and a table of every family's
@@ -81,20 +81,30 @@ fn it_prints_the_table() {
     assert!(text.ends_with("|\n") && !text.contains("Unlisted"));
 }
 
-/// MainTest.test_the_introduction_sends_the_reader_to_the_exceptions_file.
+/// The introduction says what a reader needs to read a row, the five
+/// ratings a list item each, a ratio's direction and what isn't listed, and
+/// sends the reader to the guide for the rest; its conditional paragraphs
+/// say what isn't the foundry's sign-off.
 #[test]
-fn the_introduction_sends_the_reader_to_the_exceptions_file() {
+fn the_introduction_says_how_to_read_a_row() {
     for words in [
-        "Not OK where a rule's check identified one, also one that the block accepts in its \
-         exceptions file;",
-        "declined guidelines, with their reason and exact finding pin in its exceptions file;",
-        "Unchecked where the block leaves it unchecked, as its exceptions file lists,",
-        "Unchecked where the block's BUILD.bazel leaves the rest",
+        "Rules and Guidelines separately:\n\n- **OK**: no issue found.\n",
+        "\n- **Not OK**: a rule's check found one, even one that the block accepts.\n",
+        "\n- **Not followed**: a guideline's check found one; also a guideline that the block declines, and cuts that it states remain single.\n",
+        "\n- **Unchecked**: the block leaves it out,",
+        "\n- **Unsupported**: Ledare can't check it yet (`docs/layout_coverage.md`).\n\n",
+        "A ratio is the worst value's to its figure: above 1 exceeds a maximum, below 1 misses a minimum; the row says where a tolerance or the block's own figure still holds it.",
+        "Not listed: the chip's checks,",
+        "`docs/writing_a_block.md`, \"Sign-off tables\".",
     ] {
         assert!(INTRO.contains(words), "{words}");
     }
-    assert!(!INTRO.contains("  ") && !ESTIMATES_INTRO.contains("  "));
-    assert!(!OWN_TRANSIENTS_INTRO.contains("  "));
+    assert!(ESTIMATES_INTRO.contains("is not the foundry's sign-off"));
+    assert!(OWN_TRANSIENTS_INTRO.contains("the block's judgment, not the foundry's"));
+    for text in [INTRO, ESTIMATES_INTRO, OWN_TRANSIENTS_INTRO] {
+        assert!(!text.contains("  ") && !text.ends_with('\n'), "{text}");
+    }
+    assert!(!ESTIMATES_INTRO.contains('\n') && !OWN_TRANSIENTS_INTRO.contains('\n'));
 }
 
 /// MainTest.test_rendered_table_uses_not_ok_in_rules_and_not_followed_in_
@@ -134,8 +144,8 @@ fn not_ok_in_rules_and_not_followed_in_guidelines() {
     assert!(text.contains(
         "| Matched pair size: Not followed, non-minimum size against Ledare's rough estimate | "
     ));
-    assert!(text.contains(&format!("{INTRO} {ESTIMATES_INTRO}\n")));
-    assert!(text.contains("within OK, Not OK and Not followed."));
+    assert!(text.contains(&format!("{INTRO}\n\n{ESTIMATES_INTRO}\n")));
+    assert!(text.contains("is not the foundry's sign-off;"));
     assert!(text.contains("\n## sky130A rules\n") && text.contains("\n## sky130A guidelines\n"));
 }
 
@@ -163,12 +173,12 @@ fn the_introductions_sentences() {
     );
     own.own_transients = true;
     let text = render(&table(vec![part(Basis::RULE, "", vec![own])])).expect("rendered");
-    assert!(text.contains(&format!("{INTRO} {OWN_TRANSIENTS_INTRO}\n")));
+    assert!(text.contains(&format!("{INTRO}\n\n{OWN_TRANSIENTS_INTRO}\n")));
 }
 
 /// A line without a rating, which would be Unlisted, a part without its
 /// basis, or a table without its introduction is refused; `render` writes
-/// `table.introduction` joined by a space.
+/// `table.introduction`'s parts a blank line apart.
 #[test]
 fn what_it_refuses() {
     let unrated = Line {
@@ -186,5 +196,5 @@ fn what_it_refuses() {
     );
     without_intro.introduction = vec!["First.".into(), "Second.".into()];
     let rendered = render(&without_intro).expect("rendered");
-    assert!(rendered.contains("\n\nFirst. Second.\n"));
+    assert!(rendered.contains("\n\nFirst.\n\nSecond.\n"));
 }

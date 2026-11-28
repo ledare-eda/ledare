@@ -52,7 +52,7 @@ fn assert_introduction(table: &SignoffTable, expect_estimates: bool, expect_own_
         table.introduction
     );
     assert!(
-        table.introduction[0].starts_with("What a foundry's sign-off asks"),
+        table.introduction[0].starts_with("A line per check that a foundry's sign-off asks"),
         "unexpected base intro: {:?}",
         table.introduction[0]
     );
