@@ -1226,6 +1226,50 @@ py_library(
     ],
 )
 
+# What draw_test expects of the program, case by case (expectation.proto,
+# draw_expected.py): each run as its comparison with the Python saw it,
+# which the test holds the program to, and to which it holds alone once the
+# Python drawing goes.
+proto_library(
+    name = "expectation_proto",
+    srcs = ["expectation.proto"],
+    deps = [":read_proto"],
+)
+
+py_proto_library(
+    name = "expectation_py_pb2",
+    testonly = True,
+    deps = [":expectation_proto"],
+)
+
+py_library(
+    name = "draw_expected",
+    testonly = True,
+    srcs = ["draw_expected.py"],
+    deps = [
+        ":draw_compare",
+        ":draw_placed_py_pb2",
+        ":expectation_py_pb2",
+        ":read_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:golden_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# How draw_test's runs are written, held to their golden file and rewritten
+# by `--update`. Small: no program runs.
+py_test(
+    name = "draw_expected_test",
+    size = "small",
+    srcs = ["draw_expected_test.py"],
+    deps = [
+        ":draw_compare",
+        ":draw_expected",
+        ":draw_placed_py_pb2",
+    ],
+)
+
 # The program against the Python's drawing step, draw_reference.py, on the
 # same command lines: what each reads, a diagram's and a script's, a block's and a
 # subcell's, and each refusal, its exit status and its whole output, on
@@ -1233,6 +1277,10 @@ py_library(
 # places, the drawing's state field by field, and each refusal of them, on
 # a made inverter's rows and seeded changes to them; and a script's build
 # lines, drawn_nested's, level by level, every file written byte for byte.
+# Each run of the program that it compares is held to the golden file of its
+# expectations (draw_test_expected.txtpb, draw_expected.py), which
+# `bazel run //ledare/layout:golden_update` rewrites, as the test is tagged
+# `layout_golden`, or `bazel run :draw_test -- --update`.
 py_test(
     name = "draw_test",
     # Medium, as it runs near small's 60 s: 38.6 s on an x86-64 Linux
@@ -1241,7 +1289,13 @@ py_test(
     # (2026-11-27).
     size = "medium",
     srcs = ["draw_test.py"],
+    args = [
+        "--golden=$(rlocationpath draw_test_expected.txtpb)",
+        "--source=ledare/layout/draw/draw_test_expected.txtpb",
+        "--target=//ledare/layout/draw:draw_test",
+    ],
     data = [
+        "draw_test_expected.txtpb",
         ":draw",
         "//ledare/layout/rows:testdata/cells.binpb",
         "//ledare/layout/rows:testdata/cells_circuit.binpb",
@@ -1272,8 +1326,10 @@ py_test(
         "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
         "STICK_FIXTURES": "$(rlocationpaths //ledare/layout/stick:fixtures)",
     },
+    tags = ["layout_golden"],
     deps = [
         ":draw_compare",
+        ":draw_expected",
         ":draw_placed_py_pb2",
         ":draw_reference",
         ":drawing_lines",
@@ -1290,6 +1346,7 @@ py_test(
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing:graph_py_pb2",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lower_stand_in",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",

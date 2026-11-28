@@ -1019,15 +1019,16 @@ These depend on no other step, start at once, and run beside Part A.
    What waits for "The tests of the Python drawing's own state" (Follow-ups) and
    step 17: diagram.py's and script_layout.py's Python drawing, lowered.py's
    part of it and generate.py, which those tests read; draw_test's comparison,
-   whose cases become recorded expectations once the Python drawing goes; and
-   the drawers' move to draw/, as their users in stick/, which may not depend on
-   draw/, must move first: stick/cases' case_drawing and fixture_goldens, with
-   the root package's stick-case tests through them, diagram_test's and
-   script_test's cache cases, and room_test's `main`. While diagram.py and
-   script_layout.py keep their Python drawing, both import layout.py and
-   routing/lowered.py at import time, so every test that draws through
-   `DiagramLayout` or `ScriptLayout` still loads layout.py until that follow-up
-   deletes their Python drawing; none makes a Python `Layout` at draw time (8d).
+   whose cases are recorded expectations too, which hold the program alone once
+   the Python drawing goes; and the drawers' move to draw/, as their users in
+   stick/, which may not depend on draw/, must move first: stick/cases'
+   case_drawing and fixture_goldens, with the root package's stick-case tests
+   through them, diagram_test's and script_test's cache cases, and room_test's
+   `main`. While diagram.py and script_layout.py keep their Python drawing, both
+   import layout.py and routing/lowered.py at import time, so every test that
+   draws through `DiagramLayout` or `ScriptLayout` still loads layout.py until
+   that follow-up deletes their Python drawing; none makes a Python `Layout` at
+   draw time (8d).
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
@@ -2853,21 +2854,28 @@ is an MR of its own, at the point that it names.
       and diagram_test's `test_a_subcells_layout_reads_no_edges`, of the Python
       `Layout`'s own `edges` of a part, which goes at step 17 with that
       `Layout`.
-  - **draw_test, as recorded expectations**, once the Python drawing goes:
-    draw_test holds the program to draw/draw_reference.py, stick_layout.py's
-    draw step, which 8b moved there for it, case by case through the whole
-    command. When the Python drawing goes, each case's outcome, the files that
-    the program writes, its exit status and its failure's words, becomes an
-    expectation that the test records, as a golden is, by `--update`, and
-    draw_compare.py and draw_reference.py go. What draw_test reads of the
-    requests that the program hands the lowering's program, as
-    `SubcellDrawingTest` reads a subcell's first request, it keeps reading by
-    draw_compare.py's stand-in for that program (`stand_in`), which records each
-    request's bytes as the program sends them: it moves into a test helper of
-    draw/'s own, replaying the lowering's program itself rather than the
-    Python's recorded runs, before draw_compare.py goes. `draw --placed` stays
-    when draw_compare.py goes, as `ledare/signoff/placed_rows.py` uses it for
-    the rows-only sign-off fixtures and tests.
+  - **draw_test, as recorded expectations:** draw_test holds the program to
+    draw/draw_reference.py, stick_layout.py's draw step, which 8b moved there
+    for it, case by case through the whole command.
+    - **Done, the expectations recorded:** each run of the program that a
+      comparison holds is recorded too, its exit status, its outputs, its
+      failure's words and the files that it writes, as an expectation of
+      draw_test_expected.txtpb (draw/draw_expected.py), which the test holds the
+      program to beside the comparison, rewritten by `--update`, as a golden is
+      (layout_library.md, "draw_test records each run of the drawing program
+      that its comparison holds as an expectation in a golden file, ...").
+    - **Done, the requests:** what draw_test reads of the requests that the
+      program hands the lowering's program outside a comparison, as
+      `SubcellDrawingTest` reads a subcell's first request, it reads through the
+      shared stand-in for that program (//ledare/layout/routing/lowering's
+      lower_stand_in.py and lower_proxy.rs), which records each request and
+      forwards it to the lowering's program itself, rather than
+      draw_compare.py's stand-in, which replays the Python's recorded runs; the
+      requests that a comparison sees are its runs' expectations.
+    - **When the Python drawing goes**, draw_compare.py and draw_reference.py
+      go, and the expectations hold the program alone. `draw --placed` stays, as
+      `ledare/signoff/placed_rows.py` uses it for the rows-only sign-off
+      fixtures and tests.
   - **The drawers' move to draw/**, last: `DiagramLayout` and `ScriptLayout`,
     with `drawn_by_program`, `read_drawn` and `run_drawing`, which stand in
     stick/ and procedural/ until their users there have moved, as those may not

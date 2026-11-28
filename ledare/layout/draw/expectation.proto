@@ -1,0 +1,122 @@
+// What draw_test expects of the drawing program, case by case
+// (draw_expected.py; draw_test_expected.txtpb, written by
+// `bazel run //ledare/layout/draw:draw_test -- --update`): each run's outcome
+// as the test's comparison with the Python's drawing step saw it, so that
+// the test holds the program to it once the Python drawing goes
+// (proposals/layout_in_rust.md, Follow-ups, "draw_test, as recorded
+// expectations"). Each sha256 is of the bytes exactly as the program wrote
+// or sent them. In a run's words, which are text, the paths of the test's
+// own temporary files and of its runfiles are written as `<tmp>` and
+// `<runfiles>`, and the lines of draw_test.py that they name as
+// `draw_test.py:<line>`, so that an expectation holds from one run to the
+// next and over an edit of the test elsewhere.
+
+syntax = "proto3";
+
+package ledare.draw;
+
+import "ledare/layout/draw/read.proto";
+
+message DrawExpectations {
+  // In the order that the test ran them.
+  repeated DrawExpectation cases = 1;
+}
+
+// One run of the program: what the test compared of it.
+message DrawExpectation {
+  // The test's id, and the run's place among the test's runs, counted from
+  // 0: "LoweringTest.test_a_case#2".
+  string name = 1;
+  int32 status = 2;
+  Output stdout = 3;
+  Output stderr = 4;
+  // What it read, where it stopped there (`--read`).
+  Read read = 5;
+  // Of a traceback: its class, the input that it named, where it named one,
+  // and its words.
+  string failed_class = 6;
+  optional string failed_input = 7;
+  optional string said = 8;
+  // The drawing's state where it stopped with it (`--placed`, `--lowered`,
+  // `--checked`).
+  PlacedSummary placed = 9;
+  // The sha256 of each request that it handed the lowering's program, in
+  // its order.
+  repeated string requests = 10;
+  // Each file that it left where a run written whole writes, by its flag.
+  repeated Written written = 11;
+}
+
+// What a run printed to a stream: the whole of it where it is short;
+// else its sha256, its size and its last line, where a refusal's own words
+// stand after what it printed before them, as argparse's usage.
+message Output {
+  bytes whole = 1;
+  string sha256 = 2;
+  int64 size = 3;
+  bytes last_line = 4;
+}
+
+// A count by name (placed.proto has a `Count` of its own).
+message Tally {
+  string name = 1;
+  int64 count = 2;
+}
+
+// The drawing's state (placed.proto's `Placed`): its sha256, and what tells
+// where it differs.
+message PlacedSummary {
+  string sha256 = 1;
+  int64 stated = 2;
+  repeated Tally drawn = 3;
+  repeated string rows = 4;
+  CellSummary cell = 5;
+  int64 lowerings = 6;
+  // What `finish`'s checks found, each check by its step and its number of
+  // problems, the refusal's words and where the checks stopped.
+  repeated Tally checked = 7;
+  bytes refusal = 8;
+  string terminal = 9;
+}
+
+// A cell: its shapes on each layer, its pins and each cell that it places,
+// where and how turned.
+message CellSummary {
+  reserved 4;
+  string name = 1;
+  repeated Tally shapes = 2;
+  int64 pins = 3;
+  repeated PlacementSummary placed = 5;
+}
+
+// A cell placed (cell.proto's `Placement`): its name, the cell, and its
+// transform.
+message PlacementSummary {
+  string name = 1;
+  string cell = 2;
+  int64 x = 3;
+  int64 y = 4;
+  int32 rotation = 5;
+  bool mirror = 6;
+}
+
+// What a run left where it writes a file.
+message Written {
+  string flag = 1;
+  enum Left {
+    LEFT_UNSPECIFIED = 0;
+    NOTHING = 1;
+    DIRECTORY = 2;
+    FILE = 3;
+  }
+  Left left = 2;
+  string sha256 = 3;
+  int64 size = 4;
+  // A small file's text: a text file's, or a small message's text form.
+  string text = 5;
+  // Of the cells (`--cells`), each cell, by its name.
+  repeated CellSummary cells = 6;
+  // Where a file that its summary reads (`--cells`, `--drawing`) doesn't
+  // decode, why, its sha256 kept.
+  string undecoded = 7;
+}
