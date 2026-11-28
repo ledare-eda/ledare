@@ -79,7 +79,7 @@ fn bodies_on_the_supply_and_ground_find_nothing() {
 
 /// A PMOS in a well of its own, on its source, as the folded cascode's
 /// input pair is: a finding of a rule, by the device, with the descriptor's
-/// source, no figure and no place.
+/// source, no figure and no point, of the device and its body's net.
 #[test]
 fn a_source_tied_pmos_falls_short_of_the_rule() {
     let rules = rules();
@@ -98,6 +98,10 @@ fn a_source_tied_pmos_falls_short_of_the_rule() {
     assert_eq!(finding.ratio, 0.0);
     assert_eq!(finding.unit, "");
     assert!(finding.x_um.is_none() && finding.y_um.is_none());
+    assert_eq!(
+        (finding.devices.as_slice(), finding.nets.as_slice()),
+        (&["MP".to_owned()][..], &["tail".to_owned()][..])
+    );
     assert_eq!((&finding.source, finding.guideline), (&rules.source, true));
     assert_eq!(
         finding.context,
@@ -229,10 +233,11 @@ fn rings(fixture: &str) -> (Vec<SignoffFinding>, usize) {
 }
 
 /// The whole finding of an n-well's second ring `item` around the ring
-/// `around`, on `place`: of gf180mcuD's well bias, its source, a rule's,
-/// not a guideline's, whatever LU.9's answer says, as the I/O rules' second
-/// ring is, with no figure and no place.
-fn second(item: &str, around: &str, place: &str) -> SignoffFinding {
+/// `around`, on `place`, its net `net`: of gf180mcuD's well bias, its
+/// source, a rule's, not a guideline's, whatever LU.9's answer says, as the
+/// I/O rules' second ring is, with no figure and no point, of its net and
+/// no device.
+fn second(item: &str, around: &str, place: &str, net: &str) -> SignoffFinding {
     SignoffFinding {
         hazard: HAZARD.to_string(),
         item: item.to_string(),
@@ -242,6 +247,7 @@ fn second(item: &str, around: &str, place: &str) -> SignoffFinding {
             "its taps, an n-well's, a second ring around ring '{around}', on {place}; LU.9 asks \
              for a SUPPLY port's net, as the I/O latch-up rules ask a second ring's"
         ),
+        nets: vec![net.to_string()],
         ..Default::default()
     }
 }
@@ -263,7 +269,7 @@ fn a_second_ring_on_another_net_falls_short() {
     ] {
         assert_eq!(
             rings(&format!("ringed_{net}")),
-            (vec![second("second", "guard", place)], 1),
+            (vec![second("second", "guard", place, net)], 1),
             "{net}"
         );
     }
@@ -277,7 +283,7 @@ fn a_flattened_subcells_second_ring_is_held_by_its_path() {
     assert_eq!(
         rings("flattened_mid"),
         (
-            vec![second("first/second", "first/guard", "mid, no port")],
+            vec![second("first/second", "first/guard", "mid, no port", "mid")],
             1
         )
     );
@@ -292,7 +298,10 @@ fn a_childs_second_ring_is_held_where_its_parent_joins_it() {
     assert_eq!(rings("child_ring_vdd"), (Vec::new(), 1));
     assert_eq!(
         rings("child_ring_a"),
-        (vec![second("X1:second", "guard", "a, a SIGNAL port")], 1)
+        (
+            vec![second("X1:second", "guard", "a, a SIGNAL port", "a")],
+            1
+        )
     );
 }
 

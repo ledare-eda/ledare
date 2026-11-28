@@ -14,11 +14,14 @@ reports {
     findings {
       hazard: "u_shaped_diffusion"
       item: "MD1"
+      x_um: 0.0
+      y_um: 2.015
       value: 1.0
       unit: "U"
       source: "GF180MCU design manual, 5.1 (SH.6)"
       guideline: true
       context: "a U of COMP with a mouth 0.5 um wide between walls 0.5 and 0.5 um deep, MD1\'s diffusion narrower than its neighbours\' on both sides; SH.6 advises against U-shaped COMP"
+      devices: "MD1"
     }
     checked: "u_shaped_diffusion"
   }
@@ -42,11 +45,14 @@ reports {
     findings {
       hazard: "u_shaped_diffusion"
       item: "n"
+      x_um: 1.5
+      y_um: 1.0
       value: 1.0
       unit: "U"
       source: "GF180MCU design manual, 5.1 (SH.6)"
       guideline: true
       context: "a U of COMP with a mouth 1 um wide between walls 0.2 and 0.2 um deep, n\'s diffusion narrower than its neighbours\' on both sides; SH.6 advises against U-shaped COMP"
+      nets: "n"
     }
     checked: "u_shaped_diffusion"
   }
@@ -59,11 +65,14 @@ reports {
     findings {
       hazard: "u_shaped_diffusion"
       item: "n"
+      x_um: 1.5
+      y_um: 1.0
       value: 2.0
       unit: "U"
       source: "GF180MCU design manual, 5.1 (SH.6)"
       guideline: true
       context: "2 Us of COMP, with a mouth 1 um wide between walls 0.2 and 0.2 um deep; a mouth 1 um wide between walls 0.2 and 0.2 um deep, n\'s diffusion narrower than its neighbours\' on both sides; SH.6 advises against U-shaped COMP"
+      nets: "n"
     }
     checked: "u_shaped_diffusion"
   }

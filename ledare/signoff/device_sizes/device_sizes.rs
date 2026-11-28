@@ -23,7 +23,8 @@
 //! device names it (`items.device`: "M3", "X1:M3"). The rule states sizes, not
 //! a figure that a ratio could hold, so a finding has value, limit and ratio 0,
 //! and every one falls short; its `context` says which of the device's sizes
-//! its class doesn't allow, and what the class allows. The answer says whether
+//! its class doesn't allow, and what the class allows, and its `devices` the
+//! device, so that the sign-off view can show it. The answer says whether
 //! it runs: by the classes' sizes (`limits`); a hazard that a deck answers is
 //! DRC's, and one that is unchecked the report lists without a finding.
 //!
@@ -131,6 +132,7 @@ pub fn findings(
         if !context.is_empty() {
             found.push(SignoffFinding {
                 hazard: HAZARD.to_owned(),
+                devices: vec![item.clone()],
                 item,
                 source: sizes.source.clone(),
                 guideline: hazard.guideline,

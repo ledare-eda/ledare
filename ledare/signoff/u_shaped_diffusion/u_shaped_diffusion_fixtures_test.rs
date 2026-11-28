@@ -41,10 +41,42 @@ fn us_of(fixture: &str) -> Vec<U> {
     us(&comp)
 }
 
-fn found(fixture: &str, hazard: &UShapedDiffusion) -> Vec<SignoffFinding> {
+/// `fixture`'s findings whole (`placed`).
+fn found_whole(fixture: &str, hazard: &UShapedDiffusion) -> Vec<SignoffFinding> {
     cells(PACKAGE, fixture)
         .u_shaped_diffusion(hazard)
         .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
+}
+
+/// `fixture`'s findings but where they are, their point, devices and nets,
+/// which `each_finding_is_at_its_first_us_floor` holds.
+fn found(fixture: &str, hazard: &UShapedDiffusion) -> Vec<SignoffFinding> {
+    found_whole(fixture, hazard)
+        .into_iter()
+        .map(|f| SignoffFinding {
+            x_um: None,
+            y_um: None,
+            devices: Vec::new(),
+            nets: Vec::new(),
+            ..f
+        })
+        .collect()
+}
+
+/// Where each finding of `fixture` is: its point, in um, its devices and
+/// its nets.
+type Placed = ((Option<f64>, Option<f64>), Vec<String>, Vec<String>);
+fn placed(fixture: &str) -> Vec<Placed> {
+    found_whole(fixture, &sh6())
+        .into_iter()
+        .map(|f| ((f.x_um, f.y_um), f.devices, f.nets))
+        .collect()
+}
+
+/// The middle of `u`'s floor, in um.
+fn floor_middle(u: &U) -> (Option<f64>, Option<f64>) {
+    let middle = |a: i64, b: i64| Some((a + b) as f64 / 2000.0);
+    (middle(u.start.0, u.end.0), middle(u.start.1, u.end.1))
 }
 
 fn items(found: &[SignoffFinding]) -> Vec<(&str, f64)> {
@@ -168,6 +200,47 @@ fn the_items_come_in_order() {
         found("hand_order_gf180mcuD", &sh6()),
         [finding("a", &[u]), finding("aa", &[u]), finding("z", &[u])]
     );
+}
+
+/// Each finding is at the middle of its first U's floor, the first by its
+/// start, in the top cell's frame, and of the devices whose gates stand on
+/// its floor, or, where none does, of the nets there, as its item names
+/// them.
+#[test]
+fn each_finding_is_at_its_first_us_floor() {
+    for pdk in PDKS {
+        for way in ["up", "down"] {
+            let fixture = format!("rows_u_{way}_{pdk}");
+            if found_whole(&fixture, &sh6()).is_empty() {
+                continue;
+            }
+            let u = &us_of(&fixture)[0];
+            assert_eq!(
+                placed(&fixture),
+                [(floor_middle(u), vec!["MD1".to_owned()], Vec::new())],
+                "{fixture}"
+            );
+        }
+    }
+    let u = &us_of("hand_u_gf180mcuD")[0];
+    assert_eq!(
+        placed("hand_u_gf180mcuD"),
+        [(floor_middle(u), Vec::new(), vec!["n".to_owned()])]
+    );
+    let two = us_of("hand_two_gf180mcuD");
+    assert_eq!(two.len(), 2);
+    assert_eq!(
+        placed("hand_two_gf180mcuD"),
+        [(floor_middle(&two[0]), Vec::new(), vec!["n".to_owned()])]
+    );
+    let nets: Vec<Vec<String>> = placed("hand_order_gf180mcuD")
+        .into_iter()
+        .map(|(_, devices, nets)| {
+            assert!(devices.is_empty());
+            nets
+        })
+        .collect();
+    assert_eq!(nets, [["a"], ["aa"], ["z"]].map(|n| vec![n[0].to_owned()]));
 }
 
 /// The pieces of the top's own COMP that the check holds, as the Python's

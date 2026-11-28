@@ -795,9 +795,11 @@ message Place {
   // hot carrier device, a resistor's or a diode's item, a symmetry
   // comparison's members, a matched-cut statement's devices, a matched
   // group's members (`MatchingGroup.members`), of each of its rules and
-  // crossings.
+  // crossings, a sign-off finding's devices (`SignoffFinding.devices`), in
+  // one place with its nets and its point.
   repeated string devices = 1;
-  // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes. They
+  // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes, a
+  // sign-off finding's nets (`SignoffFinding.nets`). They
   // are named from the top cell, its own or a placed block's by its path
   // ("X1/mid", "X1:mid", as the check's report writes it), but in a place
   // whose `frame` names a cell: there they are that cell's own

@@ -121,6 +121,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.23 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     findings {
       hazard: "source_tap_distance"
@@ -134,6 +135,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on t, off its body\'s vdd, stands 2.23 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MP"
     }
     checked: "source_tap_distance"
   }
@@ -198,6 +200,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.23 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     findings {
       hazard: "source_tap_distance"
@@ -211,6 +214,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on t, off its body\'s vdd, stands 2.23 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MP"
     }
     checked: "source_tap_distance"
   }
@@ -232,6 +236,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.205 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     findings {
       hazard: "source_tap_distance"
@@ -245,6 +250,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on t, off its body\'s vdd, stands 2.205 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MP"
     }
     checked: "source_tap_distance"
   }
@@ -282,6 +288,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.23 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     findings {
       hazard: "source_tap_distance"
@@ -295,6 +302,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on t, off its body\'s vdd, stands 2.23 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MP"
     }
     checked: "source_tap_distance"
   }
@@ -316,6 +324,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.205 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     findings {
       hazard: "source_tap_distance"
@@ -329,6 +338,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on t, off its body\'s vdd, stands 2.205 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MP"
     }
     checked: "source_tap_distance"
   }
@@ -366,6 +376,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on sma, off its body\'s vss, stands 0.41 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MA"
     }
     checked: "source_tap_distance"
   }
@@ -387,6 +398,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on sma, off its body\'s vss, stands 0.29 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MA"
     }
     checked: "source_tap_distance"
   }
@@ -506,6 +518,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1.16 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -527,6 +540,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1.03 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -564,6 +578,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1.135 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.13 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -585,6 +600,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1.015 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -606,6 +622,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1.16 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -627,6 +644,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1.03 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -664,6 +682,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1.085 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.065 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -685,6 +704,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 1 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.98 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -722,6 +742,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     checked: "source_tap_distance"
   }
@@ -743,6 +764,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     checked: "source_tap_distance"
   }
@@ -764,6 +786,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     checked: "source_tap_distance"
   }
@@ -785,6 +808,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     checked: "source_tap_distance"
   }
@@ -886,6 +910,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on sh, off its body\'s vss, stands 1.16 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -907,6 +932,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on sh, off its body\'s vss, stands 1.03 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -944,6 +970,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on sh, off its body\'s vss, stands 1.67 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.65 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -965,6 +992,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on sh, off its body\'s vss, stands 1.98 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.96 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MH"
     }
     checked: "source_tap_distance"
   }
@@ -1008,6 +1036,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 0.46 um from its nearest tap, at its row\'s left, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     findings {
       hazard: "source_tap_distance"
@@ -1021,6 +1050,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on t, off its body\'s vdd, stands 0.46 um from its nearest tap, at its row\'s left, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MP"
     }
     checked: "source_tap_distance"
   }
@@ -1142,6 +1172,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 7.02236 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     checked: "source_tap_distance"
   }
@@ -1163,6 +1194,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 7.03848 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MN"
     }
     checked: "source_tap_distance"
   }
@@ -1184,6 +1216,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.95 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MG"
     }
     checked: "source_tap_distance"
   }
@@ -1205,6 +1238,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.87 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MG"
     }
     checked: "source_tap_distance"
   }
@@ -1226,6 +1260,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.95 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MG"
     }
     checked: "source_tap_distance"
   }
@@ -1247,6 +1282,7 @@ reports {
       source: "GF180MCU design manual, 14.3.4 item 3"
       guideline: true
       context: "its source on s, off its body\'s vss, stands 2.87 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+      devices: "MG"
     }
     checked: "source_tap_distance"
   }

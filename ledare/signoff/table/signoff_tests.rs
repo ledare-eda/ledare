@@ -1171,6 +1171,217 @@ fn caught(line: &Line, problem: &str, mutate: impl Fn(&mut Line)) {
     assert!(found.iter().any(|p| p == problem), "{problem}: {found:?}");
 }
 
+/// A finding of a rule, which states no figure, by `hazard` of `item`, of
+/// `devices` and `nets`.
+fn of_rule(hazard: &str, item: &str, devices: &[&str], nets: &[&str]) -> SignoffFinding {
+    SignoffFinding {
+        hazard: hazard.into(),
+        item: item.into(),
+        devices: devices.iter().map(|s| s.to_string()).collect(),
+        nets: nets.iter().map(|s| s.to_string()).collect(),
+        ..SignoffFinding::default()
+    }
+}
+
+/// A finding's devices, nets and point are one place of its item, as the
+/// report gives them, which a view lights and marks together; one with
+/// none of them has none. The gate holds the place's shape, and of each
+/// hazard what its check names, from the item, its value or its detail.
+#[test]
+fn a_finding_s_place_is_its_devices_nets_and_point() {
+    let mut found = report("gf180mcuD", &["well_bias"]);
+    found.findings = vec![
+        of_rule("well_bias", "MP", &["MP"], &["tail"]),
+        of_rule("well_bias", "X1:second", &[], &["X1:mid"]),
+        of_rule("well_bias", "MQ", &[], &[]),
+    ];
+    let none = listed(&[], false, Taken::default());
+    let line = line_of("gf180mcuD", "well_bias", &found, &none);
+    let places: Vec<Vec<Place>> = line.items.iter().map(|i| i.places.clone()).collect();
+    assert_eq!(
+        places,
+        [
+            vec![Place {
+                devices: vec!["MP".into()],
+                nets: vec!["tail".into()],
+                ..Place::default()
+            }],
+            vec![Place {
+                nets: vec!["X1:mid".into()],
+                ..Place::default()
+            }],
+            vec![],
+        ]
+    );
+    let shape = "a finding's place isn't its devices, its nets and its point";
+    let named = "a finding's devices and nets aren't what its check names";
+    caught(&line, shape, |l| l.items[0].places[0].layer = "m1".into());
+    caught(&line, shape, |l| l.items[0].places[0].cell = "X1".into());
+    caught(&line, shape, |l| {
+        l.items[1].places[0].box_nm = BoxNm {
+            x1: 10,
+            y1: 10,
+            ..BoxNm::default()
+        }
+        .into()
+    });
+    caught(&line, shape, |l| l.items[2].places.push(Place::default()));
+    caught(&line, "a finding has more than one place", |l| {
+        let again = l.items[0].places[0].clone();
+        l.items[0].places.push(again);
+    });
+    caught(
+        &line,
+        "a finding's place names a device or a net twice, or none by its name",
+        |l| l.items[0].places[0].nets.push("tail".into()),
+    );
+    caught(
+        &line,
+        "a finding's place names a device or a net twice, or none by its name",
+        |l| l.items[1].places[0].devices.push(String::new()),
+    );
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices = vec!["MQ".into()]
+    });
+    caught(&line, named, |l| l.items[0].places[0].nets.clear());
+    caught(&line, named, |l| {
+        l.items[1].places[0].nets.push("vdd".into())
+    });
+
+    // The point beside the device, of a source's distance to its taps, in
+    // one place.
+    let mut found = report("gf180mcuD", &["source_tap_distance"]);
+    found.findings = vec![SignoffFinding {
+        x_um: Some(2.5),
+        y_um: Some(-1.0),
+        devices: vec!["M3".into()],
+        ..finding("source_tap_distance", "M3", 3.0, 2.0, "um")
+    }];
+    let line = line_of("gf180mcuD", "source_tap_distance", &found, &none);
+    assert_eq!(
+        line.items[0].places,
+        [Place {
+            devices: vec!["M3".into()],
+            x_um: Some(2.5),
+            y_um: Some(-1.0),
+            ..Place::default()
+        }]
+    );
+    caught(&line, named, |l| {
+        l.items[0].places[0].nets = vec!["s".into()]
+    });
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices = vec!["M4".into()]
+    });
+
+    // A speed-critical net's devices are as many as its fanout.
+    let mut found = report("gf180mcuD", &["speed_critical_fanout"]);
+    found.findings = vec![SignoffFinding {
+        devices: vec!["M1".into(), "X1:M2".into()],
+        nets: vec!["clk".into()],
+        ..finding("speed_critical_fanout", "clk", 2.0, 10.0, "devices")
+    }];
+    let line = line_of("gf180mcuD", "speed_critical_fanout", &found, &none);
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices.pop();
+    });
+    caught(&line, named, |l| {
+        l.items[0].places[0].nets.push("clk2".into())
+    });
+
+    // The MOS capacitors' as many as their detail counts.
+    let mut found = report("gf180mcuD", &["mos_capacitor_area"]);
+    found.findings = vec![SignoffFinding {
+        context: "2 MOSFETs wired as capacitors, the largest M1, 6 um^2".into(),
+        devices: vec!["M1".into(), "X1:M1".into()],
+        ..finding("mos_capacitor_area", "MOS capacitors", 8.0, 10.0, "um^2")
+    }];
+    let line = line_of("gf180mcuD", "mos_capacitor_area", &found, &none);
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices.push("M9".into())
+    });
+    // Fewer, where the detail counts a cell's dummy that it doesn't name.
+    let mut fewer = line.clone();
+    fewer.items[0].places[0].devices.pop();
+    assert_eq!(problems(&fewer), Vec::<String>::new());
+    caught(&line, named, |l| l.items[0].places[0].nets.push("a".into()));
+
+    // A U's devices, or its nets, joined its item, with its point.
+    let mut found = report("gf180mcuD", &["u_shaped_diffusion"]);
+    found.findings = vec![
+        SignoffFinding {
+            x_um: Some(1.0),
+            y_um: Some(0.5),
+            value: 1.0,
+            unit: "U".into(),
+            ..of_rule("u_shaped_diffusion", "M7/MD7", &["M7", "MD7"], &[])
+        },
+        SignoffFinding {
+            x_um: Some(4.0),
+            y_um: Some(0.5),
+            value: 1.0,
+            unit: "U".into(),
+            ..of_rule("u_shaped_diffusion", "vss", &[], &["vss"])
+        },
+    ];
+    let line = line_of("gf180mcuD", "u_shaped_diffusion", &found, &none);
+    assert_eq!(line.items[1].places[0].nets, ["vss"]);
+    caught(&line, named, |l| l.items[0].places[0].devices.reverse());
+    caught(&line, named, |l| {
+        l.items[0].places[0].nets.push("vss".into())
+    });
+    caught(&line, named, |l| {
+        l.items[1].places[0].nets = vec!["vdd".into()]
+    });
+    // Fewer devices than the item names, where one of them is a dummy that
+    // a cell draws and the circuit doesn't have; but each a member of the
+    // item, and none that it doesn't name.
+    for kept in ["M7", "MD7"] {
+        let mut fewer = line.clone();
+        fewer.items[0].places[0].devices = vec![kept.into()];
+        assert_eq!(problems(&fewer), Vec::<String>::new(), "{kept}");
+    }
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices = vec!["M".into()]
+    });
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices = vec!["M7".into(), "M9".into()]
+    });
+
+    // A device's sizes name the device, and no net.
+    let mut found = report("gf180mcuD", &["device_sizes"]);
+    found.findings = vec![SignoffFinding {
+        devices: vec!["M3".into()],
+        ..finding("device_sizes", "M3", 3.0, 2.0, "um")
+    }];
+    let line = line_of("gf180mcuD", "device_sizes", &found, &none);
+    assert_eq!(
+        line.items[0].places,
+        [Place {
+            devices: vec!["M3".into()],
+            ..Place::default()
+        }]
+    );
+    caught(&line, named, |l| {
+        l.items[0].places[0].nets = vec!["s".into()]
+    });
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices = vec!["M4".into()]
+    });
+
+    // Another hazard's check names none.
+    let mut found = report("gf180mcuD", &["tap_distance"]);
+    found.findings = vec![SignoffFinding {
+        x_um: Some(1.0),
+        y_um: Some(1.0),
+        ..finding("tap_distance", "M1", 3.0, 6.0, "um")
+    }];
+    let line = line_of("gf180mcuD", "tap_distance", &found, &none);
+    caught(&line, named, |l| {
+        l.items[0].places[0].devices.push("M1".into())
+    });
+}
+
 /// A finding's line: its item's held, over, figure, ratio, unit and least
 /// as its worst and its words say them; its acceptance's reason and bound
 /// on the item that it names; its source as what checked it says; and
@@ -1234,9 +1445,11 @@ fn a_finding_s_structure_is_its_words() {
     caught(&line, "an item has what no sign-off finding gives", |l| {
         l.items[0].unchecked = "x".into()
     });
-    caught(&line, "an item's place isn't a point", |l| {
-        l.items[0].places[0].role = "gate".into()
-    });
+    caught(
+        &line,
+        "a finding's place isn't its devices, its nets and its point",
+        |l| l.items[0].places[0].role = "gate".into(),
+    );
     caught(&line, "an item's quantity is no statement's", |l| {
         l.items[0].quantity = "bogus".into()
     });

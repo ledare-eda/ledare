@@ -8,7 +8,7 @@
 //! of its rings; and the U-shaped diffusion (the crate `u_shaped_diffusion`),
 //! of the top's own COMP and fingers.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use cell_rust_proto::ledare::{GuardRing, TapRow, cell};
@@ -250,6 +250,31 @@ fn within_64_bits(tech: &Tech, region: &Rect, space: Option<i64>) -> Result<(), 
     Ok(())
 }
 
+/// The middle of `ring`'s `side`, its taps', in um, in the top cell's frame,
+/// its frame placed there by `placed`, none of the top's own; refused, as a
+/// frame's shapes are, past 64 bits.
+fn side_middle(
+    ring: &guard_rings::Ring,
+    side: &str,
+    placed: Option<&Transform>,
+) -> Result<Option<(f64, f64)>, Failure> {
+    let taps = match side {
+        "top" => ring.top,
+        "bottom" => ring.bottom,
+        "left" => ring.left,
+        _ => ring.right,
+    };
+    let taps = match placed {
+        None => taps,
+        Some(placed) => placed
+            .checked_rect(&taps)
+            .ok_or(Failure::Rings(guard_rings::Error::PastBits))?,
+    };
+    let middle =
+        |a: i64, b: i64| python_format::true_divide_wide(i128::from(a) + i128::from(b), 2000);
+    Ok(Some((middle(taps.x0, taps.x1), middle(taps.y0, taps.y1))))
+}
+
 /// A ring as the crate reads it, of what a cell records.
 fn ring_of(ring: &GuardRing) -> guard_rings::Ring {
     guard_rings::Ring {
@@ -276,16 +301,19 @@ fn tap_rows(rows: &[TapRow]) -> Vec<guard_rings::TapRow> {
 
 /// A guard ring's finding (the guard rings' Python's `_finding`): of a side's
 /// contacts, those that it holds as its value and those that fit as its least;
-/// of another, no figure.
+/// of another, no figure; at `at`, in um, where it is a side's.
 fn ring_finding(
     hazard: &GuardRings,
     item: String,
     context: String,
     contacts: Option<(i128, i128)>,
+    at: Option<(f64, f64)>,
 ) -> SignoffFinding {
     let mut finding = SignoffFinding {
         hazard: "guard_rings".to_string(),
         item,
+        x_um: at.map(|(x, _)| x),
+        y_um: at.map(|(_, y)| y),
         source: hazard.source.clone(),
         guideline: hazard.guideline,
         context,
@@ -335,7 +363,9 @@ impl Cells {
     /// contacts, the cell's own rings in its frame, within its bounding box, by
     /// its tap rows, then each flattened subcell's in its own, named by its
     /// path; none where the PDK doesn't answer the hazard by its rules or the
-    /// block states no ring.
+    /// block states no ring. A side's finding is at the middle of the side's
+    /// taps, in the top cell's frame, so that the sign-off view can show it;
+    /// one of the ring's metal, around all its sides, has no point.
     pub fn guard_rings(&self, hazard: &GuardRings) -> Result<Vec<SignoffFinding>, Failure> {
         use signoff_rust_proto::ledare::guard_rings::Answer;
         if !matches!(hazard.answer, Some(Answer::Limits(_))) || self.guard_rings_held() == 0 {
@@ -391,6 +421,7 @@ impl Cells {
             &bound,
             &tap_rows(&geometry.tap_rows),
             "",
+            None,
         )?;
         for scope in &geometry.subcells {
             if scope.guard_rings.is_empty() {
@@ -420,6 +451,7 @@ impl Cells {
                 &cell_tree::rect(scope.r#box.as_option()),
                 &tap_rows(&scope.tap_rows),
                 &format!("{}/", scope.path),
+                Some(placed),
             )?);
         }
         Ok(found)
@@ -428,7 +460,8 @@ impl Cells {
     /// The findings of `rings`, of `shapes` in their frame within `bound`, by
     /// the frame's tap rows `rows`, each named after `prefix`, each ring's
     /// checks asked in turn and worded as the guard rings' Python's `_findings`
-    /// worded them.
+    /// worded them; a side's at the middle of its taps, in the top cell's
+    /// frame, the frame placed there by `placed`, none of the top's own.
     #[allow(clippy::too_many_arguments)]
     fn ring_findings(
         &self,
@@ -439,6 +472,7 @@ impl Cells {
         bound: &Rect,
         rows: &[guard_rings::TapRow],
         prefix: &str,
+        placed: Option<Transform>,
     ) -> Result<Vec<SignoffFinding>, Failure> {
         let Some(signoff_rust_proto::ledare::guard_rings::Answer::Limits(limits)) = &hazard.answer
         else {
@@ -448,6 +482,7 @@ impl Cells {
         for ring in rings {
             let name = format!("{prefix}{}", ring.name);
             let held = ring_of(ring);
+            let at = |side: &str| side_middle(&held, side, placed.as_ref());
             let contacts =
                 guard_rings::contacts(rules, &held, shapes).map_err(|e| rules.failure(e))?;
             for (side, drawn, fits) in contacts {
@@ -461,6 +496,7 @@ impl Cells {
                             limits.contacts
                         ),
                         Some((drawn, fits)),
+                        at(side)?,
                     ));
                 }
             }
@@ -473,6 +509,7 @@ impl Cells {
                          its widest",
                         ring.net, limits.contacts
                     ),
+                    None,
                     None,
                 ));
             }
@@ -502,6 +539,7 @@ impl Cells {
                         limits.contacts
                     ),
                     None,
+                    at(side)?,
                 ));
             }
             let rooms =
@@ -516,6 +554,7 @@ impl Cells {
                         limits.room
                     ),
                     None,
+                    at(side)?,
                 ));
             }
         }
@@ -657,7 +696,10 @@ impl Cells {
 
     /// The U-shaped diffusion's findings (the U-shaped diffusion's Python's
     /// `findings`) by `hazard`, of the top's own COMP and its own fingers'
-    /// channels; none where the PDK doesn't answer the hazard by its rule.
+    /// channels, each at the middle of its first U's floor, in the top
+    /// cell's frame, of its devices that the circuit has (not a dummy that
+    /// the cell draws) or its nets; none where the PDK doesn't answer the
+    /// hazard by its rule.
     pub fn u_shaped_diffusion(
         &self,
         hazard: &UShapedDiffusion,
@@ -672,19 +714,47 @@ impl Cells {
             .filter(|f| f.path.is_empty())
             .map(|f| (f.device.as_bytes().to_vec(), f.channel))
             .collect();
-        let words = |text: Vec<u8>| String::from_utf8_lossy(&text).into_owned();
-        Ok(u_shaped_diffusion::findings(&self.own_comp(), &own, hazard)
-            .into_iter()
-            .map(|f| SignoffFinding {
-                hazard: "u_shaped_diffusion".to_string(),
-                item: words(f.item),
-                value: f.value as f64,
-                unit: "U".to_string(),
-                source: hazard.source.clone(),
-                guideline: hazard.guideline,
-                context: words(f.context),
-                ..Default::default()
+        // The devices of which every own finger is a dummy that the cell
+        // draws: the circuit has none of them, so a finding doesn't name
+        // them as devices.
+        let circuits: HashSet<&str> = self
+            .found()?
+            .iter()
+            .filter(|f| f.path.is_empty() && !f.dummy)
+            .map(|f| f.device.as_str())
+            .collect();
+        let drawn: HashSet<Vec<u8>> = own
+            .iter()
+            .filter(|(device, _)| {
+                std::str::from_utf8(device).is_ok_and(|name| !circuits.contains(name))
             })
-            .collect())
+            .map(|(device, _)| device.clone())
+            .collect();
+        let words = |text: Vec<u8>| String::from_utf8_lossy(&text).into_owned();
+        // The middle of a floor, in um, of its ends in nm, halved exactly.
+        let middle =
+            |a: i64, b: i64| python_format::true_divide_wide(i128::from(a) + i128::from(b), 2000);
+        Ok(
+            u_shaped_diffusion::findings_of(&self.own_comp(), &own, &drawn, hazard)
+                .into_iter()
+                .map(|f| {
+                    let (start, end) = f.floor;
+                    SignoffFinding {
+                        hazard: "u_shaped_diffusion".to_string(),
+                        item: words(f.item),
+                        x_um: Some(middle(start.0, end.0)),
+                        y_um: Some(middle(start.1, end.1)),
+                        value: f.value as f64,
+                        unit: "U".to_string(),
+                        source: hazard.source.clone(),
+                        guideline: hazard.guideline,
+                        context: words(f.context),
+                        devices: f.devices.into_iter().map(words).collect(),
+                        nets: f.nets.into_iter().map(words).collect(),
+                        ..Default::default()
+                    }
+                })
+                .collect(),
+        )
     }
 }

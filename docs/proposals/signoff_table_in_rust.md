@@ -891,7 +891,7 @@ From the reports' fields (read: each `*_report.proto`):
 | G13, rows, gaps | each `G13LineFinding`; each `StatedLeastRows`, by its cell (`item` "X1", "the block"); each `StatedGapsAlike` gap with its width | G13's net, layer and line rect in its cell's frame (`Place.frame`), the drawing that drew it (`Place.drawing`); the rows' and gaps' path |
 | Matching | each group's rules (`role` "rule": rule, value, limit, unit, passed, estimate, detail), each drawing's crossing ("crossing"), accepted by its drawing's waiver, and each group not checked ("group") | the group's members as devices (`MatchingGroup.members`, since 2026-11-28: gap 3, closed), and a crossing's drawing too (`Place.drawing`, "" of the cell's own) |
 | Symmetry, drops | each mirror comparison, its difference against its limit, and each mismatch that no comparison holds; each group as the report has it, then each of its rules of the line's kind, its worst and its shortfalls (`MemberComparison`), the difference against its limit; every item that an entry names with the entry's reason and bound (MR 7, as built) | a member comparison's members as devices and its net; a mirror comparison names its nets in words alone, none |
-| Sign-off hazards | each `SignoffFinding` (`role` "finding"); each `StatedSingleCuts` and `StatedMatchedCuts` ("statement"), a matched cuts' by its cell ("X1", "the block") | `x_um`, `y_um` where set; no device, net or layer field (gap 1); a single cuts' statement's cuts, a box of each (`StatedSingleCuts.singles`, since 2026-11-28) |
+| Sign-off hazards | each `SignoffFinding` (`role` "finding"); each `StatedSingleCuts` and `StatedMatchedCuts` ("statement"), a matched cuts' by its cell ("X1", "the block") | `x_um`, `y_um` where set; the finding's devices and nets (`SignoffFinding.devices`, `nets`, since 2026-11-28: gap 1, in part), no layer field (gap 1); a single cuts' statement's cuts, a box of each (`StatedSingleCuts.singles`, since 2026-11-28) |
 | Voltages | each `VoltageFinding` of `supplies`, `terminals`, `transients` (volts, limit, ratio, over, unchecked, estimate, time, causes) | `device` and the causes' nodes as nets; no coordinates (gap 2) |
 | Resistor currents | each `ResistorCurrentFinding` of the DC states (`role` "state"; ma per µm, limit, ratio, width in `detail`), then each peak over the activities ("peak"), which no figure holds | the item, a resistor's name, as a device |
 | Poly currents | each `PolyNet` with its worst run | the net; the run's `x_um`, `y_um`, `instance` (`Place.cell`) |
@@ -927,8 +927,10 @@ What the mock shows, or would, that the reports can't give today:
    and test once, as each of step 15's MRs did. **Leave it out of this port**;
    an MR of its own when the view wants it (open question 3). **In part closed
    on 2026-11-28:** `StatedSingleCuts.singles` gives each single cut's
-   rectangle, and a butted tap's finding has its point; a finding's device, net
-   and layer are still not in the report.
+   rectangle, and a butted tap's finding has its point; and a finding names its
+   devices and nets where its check knows them (`SignoffFinding.devices`,
+   `nets`), and a U-shaped diffusion's and a guard ring side's finding have a
+   point. A finding's layer is still not in the report.
 2. **A voltage item's place.** `VoltageFinding` has `device` and its causes'
    nodes (voltages_report.proto:124-204), no coordinates. The view selects a
    device or a net by name. **Leave it out**: nothing to add.
@@ -1338,8 +1340,8 @@ line that fails, that its block opts out of, or whose estimate it declines,
 whose words name no acceptance), and a voltage finding of a stated junction
 whose row's acceptance names the junction by another finding of its item; a
 framed box, which it shows at every placement of its cell; the places that the
-reports don't hold (a sign-off finding's device;
-[Checked against the mock](#checked-against-the-mock)).
+reports don't hold (a sign-off finding's layer, its devices and nets since
+2026-11-28 held; [Checked against the mock](#checked-against-the-mock)).
 
 ## 4. The MR split
 

@@ -34,10 +34,13 @@
 //! error. Its item is the device, by its path as every item that names a device
 //! names it (`items.device`: "M3", "X1:M3"). The rule states no figure, so a
 //! finding has value, limit and ratio 0, and every one falls short; its
-//! `context` says where the body is and what the rule asks for. The
-//! descriptor's answer says whether it runs: by its rules (`limits`), which
-//! name the source's rule for each body; a hazard that a deck answers is DRC's,
-//! and one that is unchecked the report lists without a finding.
+//! `context` says where the body is and what the rule asks for, and its
+//! `devices` and `nets` the device and its body's net, a second ring's its
+//! net, each named as an item names a device, so that the sign-off view can
+//! show it. The descriptor's answer says whether it runs: by its rules
+//! (`limits`), which name the source's rule for each body; a hazard that a
+//! deck answers is DRC's, and one that is unchecked the report lists without
+//! a finding.
 //!
 //! A body that is an n-well, a PMOS's or a P+ diode's cathode, must be on a net
 //! of a `SUPPLY` port, and one that is the substrate, an NMOS's, a resistor's
@@ -254,6 +257,8 @@ fn body_finding(
             "its body, {kind}, on {}; {rule} asks for a {wanted} port's net",
             place(&body.net, &body.path, role)
         ),
+        devices: vec![body.device.clone()],
+        nets: vec![signoff_items::device(&body.path, &body.net)],
         ..Default::default()
     }
 }
@@ -385,6 +390,7 @@ pub fn ring_findings(
                 python_format::repr(&ring.around),
                 place(&ring.net, &ring.path, role)
             ),
+            nets: vec![signoff_items::device(&ring.path, &ring.net)],
             ..Default::default()
         });
     }

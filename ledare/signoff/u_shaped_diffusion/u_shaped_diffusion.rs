@@ -30,7 +30,9 @@
 //! fails the decline; its `context` gives each U's mouth and walls. The
 //! descriptor's answer says whether it runs: by its rule (`limits`); a hazard
 //! that a deck answers is DRC's, and one that is unchecked the report lists
-//! without a finding.
+//! without a finding. A finding gives the devices or the nets that its item
+//! names, and the middle of its first U's floor, so that the sign-off view
+//! can show it.
 //!
 //! A piece's outline is found on the grid of its rectangles' edges, each cell
 //! of it covered or not, as the Python found it, a column at a time: a column's
@@ -53,7 +55,7 @@
 //! text crossing as "surrogatepass" wrote it, so that no name that the Python
 //! read was refused, which is why names are bytes.)
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use geometry::Rect;
 use num_bigint::BigInt;
@@ -88,12 +90,17 @@ impl U {
 }
 
 /// A finding of the check: its item, how many Us it names, and its words,
-/// of which the Python makes its message.
+/// of which the Python makes its message; the devices or the nets that its
+/// item names, in its order, none of "COMP"; and its first U's floor, by
+/// its ends, where the caller places it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub item: Text,
     pub value: usize,
     pub context: Text,
+    pub devices: Vec<Text>,
+    pub nets: Vec<Text>,
+    pub floor: (Point, Point),
 }
 
 /// Each U of the outline of the pieces of `comp`, the COMP's rectangles, by
@@ -384,10 +391,25 @@ fn on_floors<'a>(found: &[U], named: &'a [(Text, Rect)]) -> Vec<BTreeSet<&'a [u8
 /// the order of the items; none where the PDK doesn't answer the hazard by
 /// its rule. An item is the devices whose gates' channels have an edge on
 /// its floor, joined by "/" in order of their names; or, where none has,
-/// the nets of the COMP with an edge there, or "COMP".
+/// the nets of the COMP with an edge there, or "COMP"; each finding with
+/// them, and with the floor of its first U, the first by its start.
 pub fn findings(
     comp: &[(Rect, Text)],
     fingers: &[(Text, Rect)],
+    hazard: &UShapedDiffusion,
+) -> Vec<Finding> {
+    findings_of(comp, fingers, &HashSet::new(), hazard)
+}
+
+/// `findings`, where some of `fingers`' devices are `drawn`: dummies that
+/// the cell draws and the circuit doesn't have. An item names them, as its
+/// words do; a finding's `devices` doesn't, as they name the circuit's
+/// devices, which are all that a view of the layout's devices knows. A
+/// finding of drawn devices alone names none, and has its floor.
+pub fn findings_of(
+    comp: &[(Rect, Text)],
+    fingers: &[(Text, Rect)],
+    drawn: &HashSet<Text>,
     hazard: &UShapedDiffusion,
 ) -> Vec<Finding> {
     let Some(Answer::Limits(limits)) = &hazard.answer else {
@@ -402,19 +424,36 @@ pub fn findings(
         .collect();
     let devices = on_floors(&found, fingers);
     let named = on_floors(&found, &nets);
-    let mut by_item: BTreeMap<Text, Vec<U>> = BTreeMap::new();
+    // Each item's devices, or its nets, and its Us, in the order of their
+    // floors.
+    type Named = (Vec<Text>, Vec<Text>, Vec<U>);
+    let mut by_item: BTreeMap<Text, Named> = BTreeMap::new();
     for ((u, devices), nets) in found.into_iter().zip(devices).zip(named) {
-        let on = if devices.is_empty() { nets } else { devices };
+        let gated = !devices.is_empty();
+        let on: Vec<Text> = if gated { devices } else { nets }
+            .into_iter()
+            .map(<[u8]>::to_vec)
+            .collect();
         let item = if on.is_empty() {
             b"COMP".to_vec()
         } else {
-            on.into_iter().collect::<Vec<_>>().join(&b'/')
+            on.join(&b'/')
         };
-        by_item.entry(item).or_default().push(u);
+        let (devices, nets) = if gated {
+            let circuits = on.into_iter().filter(|d| !drawn.contains(d)).collect();
+            (circuits, Vec::new())
+        } else {
+            (Vec::new(), on)
+        };
+        by_item
+            .entry(item)
+            .or_insert_with(|| (devices, nets, Vec::new()))
+            .2
+            .push(u);
     }
     by_item
         .into_iter()
-        .map(|(item, found)| {
+        .map(|(item, (devices, nets, found))| {
             let mut context = described(&found).into_bytes();
             context.extend_from_slice(b", ");
             context.extend_from_slice(&item);
@@ -430,6 +469,9 @@ pub fn findings(
                 value: found.len(),
                 item,
                 context,
+                devices,
+                nets,
+                floor: (found[0].start, found[0].end),
             }
         })
         .collect()

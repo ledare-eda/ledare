@@ -253,8 +253,8 @@ message SignoffFinding {
   // block placed as XC), a net and a layer ("vdd: m3", "vss: li"), a region
   // of the tap contacts ("substrate", "n-well of M7").
   string item = 2;
-  // Where in the cell, in um; unset for a check that reads the circuit
-  // alone.
+  // Where in the cell, in um, in the top cell's frame; unset for a check
+  // that reads the circuit alone.
   optional double x_um = 3;
   optional double y_um = 4;
   // The worst value, the figure that holds it, in `unit`, and their ratio,
@@ -297,6 +297,21 @@ message SignoffFinding {
   // (`SignoffReport.estimated`), by its name, "estimated_well_bias"; empty
   // where the PDK's, whose `source` says it.
   string estimate = 17;
+  // The devices and the nets that the finding is of, where the check knows
+  // them, so that a view shows the finding on the layout by them, which
+  // nobody reads out of `item` or `context`: the well bias's device and its
+  // body's net, a device of the device sizes, the butted taps or a source's
+  // distance to its taps, the MOS capacitors' devices that the circuit has
+  // (not a cell's dummy, which no view of the circuit's devices names), a
+  // speed-critical net
+  // and the devices whose gates it drives, the devices or the nets on a
+  // U-shaped diffusion's floor. Each named in the block's terms, as
+  // `VoltageFinding.device` and `VoltageCause.node` name one: of the block's
+  // own module by its name, "M3", "tail", and inside a placed block by the
+  // path of its instances and ":", "X1:M3", "X1/X3:mid". Empty where the
+  // check knows none, or the finding is of none, as a ring's side.
+  repeated string devices = 18;
+  repeated string nets = 19;
 }
 
 // A hazard that the descriptor answers as unchecked.

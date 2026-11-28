@@ -180,7 +180,7 @@ fn a_transistor_within_its_bins_finds_nothing() {
 }
 
 /// A finding of a rule, by the device, with its class's source, no figure
-/// and no place; between the bins, as beyond them. As the bins' union is no
+/// and no point, of the device; between the bins, as beyond them. As the bins' union is no
 /// rectangle, it names the nearest bin.
 #[test]
 fn a_transistor_in_no_bin_falls_short() {
@@ -199,6 +199,8 @@ fn a_transistor_in_no_bin_falls_short() {
     );
     assert_eq!((finding.ratio, finding.unit.as_str()), (0.0, ""));
     assert!(finding.x_um.is_none() && finding.y_um.is_none());
+    assert_eq!(finding.devices, ["M1"]);
+    assert!(finding.nets.is_empty());
     assert_eq!(
         (finding.source.as_str(), finding.guideline),
         ("the bins", false)
@@ -353,6 +355,8 @@ fn a_placed_blocks_devices_by_their_paths() {
         found_by("grandparent_gf180mcuD", &test_answer(), &test_bins()).expect("the findings");
     let items: Vec<&str> = found.iter().map(|f| f.item.as_str()).collect();
     assert_eq!(items, ["M1", "XP/X1:M1"]);
+    let devices: Vec<&[String]> = found.iter().map(|f| f.devices.as_slice()).collect();
+    assert_eq!(devices, [["M1".to_owned()], ["XP/X1:M1".to_owned()]]);
 }
 
 #[test]

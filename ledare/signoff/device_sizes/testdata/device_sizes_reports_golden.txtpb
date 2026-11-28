@@ -24,6 +24,7 @@ reports {
       item: "MN"
       source: "GF180MCU\'s models: the bins of the cells\' models"
       context: "its fingers, 1 um wide and 60 um long, are in no bin of nfet_03v3\'s models, whose 16 bins hold fingers from 0.22 um to 100.001 um wide and from 0.28 um to 50.001 um long"
+      devices: "MN"
     }
     checked: "device_sizes"
   }
@@ -38,6 +39,7 @@ reports {
       item: "MN"
       source: "GF180MCU\'s models: the bins of the cells\' models"
       context: "its fingers, 1 um wide and 60 um long, are in no bin of nfet_03v3\'s models, of which the nearest holds fingers from 0.22 um to 2 um wide and from 0.28 um to 10 um long"
+      devices: "MN"
     }
     checked: "device_sizes"
   }
@@ -63,12 +65,14 @@ reports {
       item: "D_ndiode"
       source: "GF180MCU design manual, 7.2: DF.9; GF\'s KLayout PCells (pymacros/cells/diode.py)"
       context: "its area, 0.20025 um^2, is below the least that ndiode allows, 0.2025 um^2"
+      devices: "D_ndiode"
     }
     findings {
       hazard: "device_sizes"
       item: "D_pdiode"
       source: "GF180MCU design manual, 7.2: DF.9; GF\'s KLayout PCells (pymacros/cells/diode.py)"
       context: "its area, 0.20025 um^2, is below the least that pdiode allows, 0.2025 um^2"
+      devices: "D_pdiode"
     }
     checked: "device_sizes"
   }
@@ -83,12 +87,14 @@ reports {
       item: "D_ndiode"
       source: "Magic\'s generator of sky130_fd_pr__diode_pw2nd_05v5 (sky130A.tcl)"
       context: "its width, 0.445 um, is below the least that ndiode allows, 0.45 um"
+      devices: "D_ndiode"
     }
     findings {
       hazard: "device_sizes"
       item: "D_pdiode"
       source: "Magic\'s generator of sky130_fd_pr__diode_pd2nw_05v5 (sky130A.tcl)"
       context: "its width, 0.445 um, is below the least that pdiode allows, 0.45 um"
+      devices: "D_pdiode"
     }
     checked: "device_sizes"
   }
@@ -103,6 +109,7 @@ reports {
       item: "C1"
       source: "Magic\'s generator of sky130_fd_pr__cap_mim_m3_1 (sky130A.tcl)"
       context: "its width, 40 um, is above the most that mim allows, 30 um; its length, 40 um, is above the most that mim allows, 30 um"
+      devices: "C1"
     }
     checked: "device_sizes"
   }
@@ -117,6 +124,7 @@ reports {
       item: "R1"
       source: "SkyWater\'s device details, res_high_po (lines 18 to 26); Magic\'s generator of sky130_fd_pr__res_high_po_0p35 (sky130A.tcl)"
       context: "its width, 0.69 um, isn\'t one that poly_high allows, 0.35 um"
+      devices: "R1"
     }
     checked: "device_sizes"
   }
@@ -131,6 +139,7 @@ reports {
       item: "R1"
       source: "GF180MCU design manual, 10.1: PRES.1; Magic\'s generator of ppolyf_u (gf180mcuD.tcl)"
       context: "its length, 0.995 um, is below the least that poly_p allows, 1 um"
+      devices: "R1"
     }
     checked: "device_sizes"
   }

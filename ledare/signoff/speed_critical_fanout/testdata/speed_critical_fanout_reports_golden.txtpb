@@ -21,6 +21,11 @@ reports {
       source: "GF180MCU design manual, 14.1.4.1 c"
       guideline: true
       context: "M1, M2, M3 and M4"
+      devices: "M1"
+      devices: "M2"
+      devices: "M3"
+      devices: "M4"
+      nets: "clk"
     }
     checked: "speed_critical_fanout"
   }
@@ -40,6 +45,11 @@ reports {
       source: "GF180MCU design manual, 14.1.4.1 c"
       guideline: true
       context: "M1, M2, M3 and M4"
+      devices: "M1"
+      devices: "M2"
+      devices: "M3"
+      devices: "M4"
+      nets: "clk"
     }
     checked: "speed_critical_fanout"
   }
@@ -59,6 +69,17 @@ reports {
       source: "GF180MCU design manual, 14.1.4.1 c"
       guideline: true
       context: "M1, M2, M3 and 7 more"
+      devices: "M1"
+      devices: "M2"
+      devices: "M3"
+      devices: "M4"
+      devices: "M5"
+      devices: "M6"
+      devices: "M7"
+      devices: "M8"
+      devices: "M9"
+      devices: "M10"
+      nets: "clk"
     }
     checked: "speed_critical_fanout"
   }
@@ -78,6 +99,18 @@ reports {
       source: "GF180MCU design manual, 14.1.4.1 c"
       guideline: true
       context: "M1, M2, M3 and 8 more"
+      devices: "M1"
+      devices: "M2"
+      devices: "M3"
+      devices: "M4"
+      devices: "M5"
+      devices: "M6"
+      devices: "M7"
+      devices: "M8"
+      devices: "M9"
+      devices: "M10"
+      devices: "M11"
+      nets: "clk"
     }
     checked: "speed_critical_fanout"
   }
@@ -98,6 +131,18 @@ reports {
       guideline: true
       context: "M1, M2, M3 and 8 more"
       estimate: "estimated_speed_critical_fanout"
+      devices: "M1"
+      devices: "M2"
+      devices: "M3"
+      devices: "M4"
+      devices: "M5"
+      devices: "M6"
+      devices: "M7"
+      devices: "M8"
+      devices: "M9"
+      devices: "M10"
+      devices: "M11"
+      nets: "clk"
     }
     checked: "speed_critical_fanout"
     estimated {

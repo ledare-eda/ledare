@@ -31,7 +31,10 @@
 //! placed block's by the path of its instances, "X1/clk", as the well bias
 //! names a placed block's other nets; its value the net's fanout, against the
 //! figure, which it must not exceed; its `context` names the devices, "M0, M7,
-//! M8 and 2 more". A circuit that states no net has no finding. The answer says
+//! M8 and 2 more", and its `nets` and `devices` give the net, by the
+//! outermost module that has it, as the voltage check names a node ("clk",
+//! "X1:clk"), and each device, so that the sign-off view can show them. A
+//! circuit that states no net has no finding. The answer says
 //! whether it runs: by its figure (`limits`); one that is unchecked the report
 //! lists without a finding.
 //!
@@ -82,14 +85,22 @@ pub enum Error {
     NotAnInt(String),
 }
 
-/// A net that a module states speed-critical, as an item names it, and the
-/// devices whose gates it drives, as an item names a device
-/// (`signoff_items::device`), in their natural order.
+/// A net that a module states speed-critical, as an item names it; the
+/// net in the block's terms, by the outermost module that has it, as an
+/// item names a device (`signoff_items::device`: "clk", "X1:clk"), where a
+/// port of the module that states it carries it out; and the devices whose
+/// gates it drives, as an item names a device, in their natural order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Net {
     pub item: String,
+    pub net: String,
     pub devices: Vec<String>,
 }
+
+/// The nets of the module that places a module on which its ports are, as
+/// the block names them: each by the placement of the outermost module
+/// that has it and its name there.
+type Joined<'a> = HashMap<&'a str, (usize, &'a str)>;
 
 /// The speed-critical fanout's findings of the circuit `package`, its top
 /// module the block's: each stated net's fanout against the figure,
@@ -120,6 +131,8 @@ pub fn findings(
             source: hazard.source.clone(),
             guideline: hazard.guideline,
             context: named(&net.devices),
+            nets: vec![net.net],
+            devices: net.devices,
             ..Default::default()
         });
     }
@@ -255,8 +268,9 @@ fn ordered(names: Vec<String>, digits: &impl Digits) -> Result<Vec<String>, Erro
 
 /// Each net that a module of the circuit `package` states speed-critical,
 /// its top module's and those of the modules that it places, at every
-/// level, where each is placed, with the devices whose gates it drives
-/// within that module, in the natural order of their items. Each module's
+/// level, where each is placed, with the net as the block names it and the
+/// devices whose gates it drives within that module, in the natural order
+/// of their items. Each module's
 /// nets come in their order, then its instances' modules', depth first, as
 /// speed_critical_fanout.py walked them, and its errors so. Names are read
 /// in the natural order as Python reads their digits, `digits`.
@@ -269,10 +283,10 @@ pub fn nets(package: &Package, digits: &impl Digits) -> Result<Vec<Net>, Error> 
     let top = circuit.module(&package.top)?;
     let mut found = Vec::new();
     let mut active: HashSet<&str> = HashSet::new();
-    let mut pending: Vec<Step<'_, (), &str>> = vec![Step::Visit(None, (), ROOT)];
+    let mut pending: Vec<Step<'_, Joined<'_>, &str>> = vec![Step::Visit(None, Joined::new(), ROOT)];
     while let Some(step) = pending.pop() {
-        let (name, at) = match step {
-            Step::Visit(name, (), at) => (name, at),
+        let (name, joined, at) = match step {
+            Step::Visit(name, joined, at) => (name, joined, at),
             Step::Leave(at, key) => {
                 active.remove(key);
                 circuit.placements.release(at);
@@ -295,14 +309,27 @@ pub fn nets(package: &Package, digits: &impl Digits) -> Result<Vec<Net>, Error> 
             let devices = ordered(driven.into_iter().collect(), digits)?;
             let mut item = circuit.placements.path(at);
             item.push(net);
+            let (owner, outer) = joined.get(net).copied().unwrap_or((at, net));
             found.push(Net {
                 item: item.join("/"),
+                net: signoff_items::device(&circuit.placements.path(owner), outer),
                 devices,
             });
         }
         for instance in netlist.instances.iter().rev() {
             let inner = circuit.placements.place(at, instance.name.as_str());
-            pending.push(Step::Visit(Some(instance.module.as_str()), (), inner));
+            let carried: Joined<'_> = instance
+                .connections
+                .iter()
+                .map(|c| {
+                    let net = c.net.as_str();
+                    (
+                        c.port.as_str(),
+                        joined.get(net).copied().unwrap_or((at, net)),
+                    )
+                })
+                .collect();
+            pending.push(Step::Visit(Some(instance.module.as_str()), carried, inner));
         }
     }
     let mut keyed = Vec::with_capacity(found.len());

@@ -117,10 +117,12 @@ fn the_capacitors_as_the_block_connects_their_nets() {
             Capacitor {
                 device: "M1".to_owned(),
                 area_um2: 6.0,
+                dummy: false,
             },
             Capacitor {
                 device: "X1:M1".to_owned(),
                 area_um2: 2.0,
+                dummy: false,
             },
         ]
     );
@@ -136,8 +138,25 @@ fn a_dummy_on_another_net_is_a_capacitor() {
         vec![mosfet("dummy1", "d", "g", "d", 1000, 1000)],
     )]);
     let found = capacitors(&block(), &dummies).unwrap();
-    let devices: Vec<&str> = found.iter().map(|c| c.device.as_str()).collect();
-    assert_eq!(devices, ["M1", "X1:M1", "X1:dummy1", "X2:dummy1"]);
+    let devices: Vec<(&str, bool)> = found.iter().map(|c| (c.device.as_str(), c.dummy)).collect();
+    assert_eq!(
+        devices,
+        [
+            ("M1", false),
+            ("X1:M1", false),
+            ("X1:dummy1", true),
+            ("X2:dummy1", true)
+        ]
+    );
+    // Its finding counts the dummies, and names the circuit's devices
+    // alone, as no view of the circuit's devices has a cell's dummy.
+    let finding = &findings(&block(), &limit(4.0, "um^2"), &dummies).unwrap()[0];
+    assert!(
+        finding.context.starts_with("4 MOSFETs"),
+        "{}",
+        finding.context
+    );
+    assert_eq!(finding.devices, ["M1", "X1:M1"]);
 }
 
 #[test]
@@ -159,6 +178,9 @@ fn the_finding_against_the_figure() {
         (finding.item.as_str(), finding.unit.as_str()),
         (ITEM, "um^2")
     );
+    // Of every capacitor, by its name, a placed block's by its path.
+    assert_eq!(finding.devices, ["M1", "X1:M1"]);
+    assert!(finding.nets.is_empty() && finding.x_um.is_none());
     // In another unit of area, converted.
     let converted = findings(&block(), &limit(4e-12, "m^2"), &Dummies::new()).unwrap();
     assert!((converted[0].limit - 4.0).abs() < 1e-9);

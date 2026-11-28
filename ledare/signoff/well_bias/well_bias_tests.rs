@@ -187,6 +187,30 @@ fn each_body_off_its_rail() {
         ]
     );
     assert!(found.iter().all(|f| f.guideline && f.source == "manual"));
+    // Each of its device and its body's net, as the block names them: a
+    // placed block's by its path, a net of its own that no port carries
+    // out too.
+    let named: Vec<(Vec<&str>, Vec<&str>)> = found
+        .iter()
+        .map(|f| {
+            (
+                f.devices.iter().map(String::as_str).collect(),
+                f.nets.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (vec!["D2"], vec!["x"]),
+            (vec!["M1"], vec!["vss"]),
+            (vec!["R1"], vec!["a"]),
+            (vec!["X1:R1"], vec!["X1:local"]),
+            (vec!["X2:M1"], vec!["X2:w"]),
+            (vec!["X2:R1"], vec!["X2:local"]),
+        ]
+    );
+    assert!(found.iter().all(|f| f.x_um.is_none() && f.y_um.is_none()));
     assert_eq!(held(&block(), &diodes()), Ok(9));
     assert_eq!(
         findings(&block(), &WellBias::default(), &diodes()),
@@ -308,6 +332,11 @@ fn the_second_rings_and_their_findings() {
         ]
     );
     assert!(found.iter().all(|f| !f.guideline));
+    // Each of its net, as the block names it, and of no device: a
+    // subcell's on its cell's nets, a placed cell's own by its path.
+    let nets: Vec<&[String]> = found.iter().map(|f| f.nets.as_slice()).collect();
+    assert_eq!(nets, [["a".to_owned()], ["X2:p".to_owned()]]);
+    assert!(found.iter().all(|f| f.devices.is_empty()));
     assert_eq!(
         ring_findings(&cells, &circuit, &WellBias::default()),
         Ok(vec![])

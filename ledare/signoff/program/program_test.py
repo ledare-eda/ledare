@@ -409,7 +409,9 @@ class ProgramTest(unittest.TestCase):
         added to what main.py gave. gf180mcuD's matched_cuts and
         speed_critical_fanout reports were rewritten from the program's
         output when the butted taps' findings got their points (`x_um`,
-        `y_um`), which alone moved in them."""
+        `y_um`), which alone moved in them; and every report but the
+        routing over resistors' when the findings got their devices and
+        nets (`devices`, `nets`), which alone moved in them."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(
@@ -437,7 +439,9 @@ class ProgramTest(unittest.TestCase):
 
     def test_a_circuit_s_report_alone_is_base_s(self) -> None:
         """Four fixtures' circuits' reports alone on both PDKs, the same
-        bytes as main.py's `measure_circuit` gave of them."""
+        bytes as main.py's `measure_circuit` gave of them, but their
+        findings' devices and nets (`devices`, `nets`), which the program
+        has since added and from whose output they were rewritten."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(

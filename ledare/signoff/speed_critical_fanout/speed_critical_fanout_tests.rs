@@ -126,14 +126,17 @@ fn a_nets_gates_through_the_hierarchy_each_once() {
         [
             Net {
                 item: "X1/b".to_owned(),
+                net: "y".to_owned(),
                 devices: vec!["X1:M2".to_owned()],
             },
             Net {
                 item: "X2/b".to_owned(),
+                net: "X2:b".to_owned(),
                 devices: vec!["X2:M2".to_owned()],
             },
             Net {
                 item: "clk".to_owned(),
+                net: "clk".to_owned(),
                 devices: ["M1", "M3", "X1:M1", "X2:M1"].map(str::to_owned).to_vec(),
             },
         ]
@@ -149,6 +152,29 @@ fn the_findings_against_the_figure() {
     assert_eq!(clk.context, "M1, M3, X1:M1 and X2:M1");
     assert_eq!((clk.unit.as_str(), clk.source.as_str()), ("devices", "src"));
     assert!(clk.guideline);
+    // Of the net and each device that it drives, all of them; a placed
+    // block's net by the outermost module that has it, the block's own
+    // where a port carries it out, and by its path where none does.
+    assert_eq!(
+        (clk.nets.as_slice(), clk.devices.as_slice()),
+        (
+            &["clk".to_owned()][..],
+            &["M1", "M3", "X1:M1", "X2:M1"].map(str::to_owned)[..]
+        )
+    );
+    let nets: Vec<(&str, &[String])> = found
+        .iter()
+        .map(|f| (f.item.as_str(), f.nets.as_slice()))
+        .collect();
+    assert_eq!(
+        nets,
+        [
+            ("X1/b", &["y".to_owned()][..]),
+            ("X2/b", &["X2:b".to_owned()][..]),
+            ("clk", &["clk".to_owned()][..]),
+        ]
+    );
+    assert!(found.iter().all(|f| f.x_um.is_none()));
     assert_eq!(
         findings(
             &block(),
@@ -432,6 +458,7 @@ fn a_part_of_digits_that_arent_decimal() {
         nets(&of("M\u{b2}"), &signoff_items::Unicode),
         Ok(vec![Net {
             item: "clk".to_owned(),
+            net: "clk".to_owned(),
             devices: vec!["M\u{b2}".to_owned()],
         }])
     );
