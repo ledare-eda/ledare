@@ -2686,6 +2686,71 @@ test("shared_x open_x ignores mismatched x units across panels without convertin
   assert.equal(host.querySelector("button.zchip"), null);
 });
 
+test("panel opening range stays active on lines where only a sibling limit lies beyond it", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  // Add a panel 1 opening range [0, 1.5 V] enclosing all curves (<= 1.0 V) and
+  // push the `high` limit to 16.5 V so on `response/gain` it is a sibling
+  // limit beyond open_y and on `response/high` it is the line's own limit.
+  for (const stage of [data.results.s, data.results.x]) {
+    for (const call of Object.values(stage.fg.calls)) {
+      if (call.p && call.p[1]) {
+        call.p[1].c = [["high", 0, ...q16([0, 0.2, 0.4, 0.6, 0.8, 1.0])]];
+        call.p[1].m = [[1000, 1.0, "high", "high"]];
+        call.p[1].oy = [0, 1.5];
+      }
+    }
+    for (const l of stage.lines) {
+      if (l.l === "high" && l.fl) {
+        l.fl = placedLimits(
+          "gain",
+          "high",
+          [null, null, null, null],
+          [16.5, 16.5, 16.5, null],
+          1,
+          "y",
+        );
+      }
+    }
+  }
+
+  // On `response/gain@1`, `high <= 16.5 V` is a sibling limit beyond open_y:
+  // panel 1 opens zoomed on [0, 1.5] with the chip and no torn edge, and
+  // clicking "show all" reveals the sibling limit.
+  const dom = await load(specView("a", "response/gain@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const host = tab.querySelector(".lv-figure");
+  const [, highPlot] = tab.querySelectorAll("svg.plot");
+  assert.deepEqual(Array.from(host.ledareFigure.range.panels[1].y), [0, 1.5]);
+  const chip = host.querySelector("button.zchip");
+  assert.ok(chip);
+  assert.equal(chip.textContent, "Zoomed in · show all");
+  assert.equal(highPlot.querySelectorAll("path.torn").length, 0);
+  assert.equal(highPlot.querySelectorAll("text.torn-note").length, 0);
+  assert.equal(highPlot.querySelectorAll("line.lim.sib").length, 0);
+
+  await click(dom, chip);
+  const [, wholeHigh] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(Object.keys(host.ledareFigure.range).length, 0);
+  assert.equal(wholeHigh.querySelectorAll("line.lim.sib").length, 1);
+
+  // On `response/high@1`, the same limit is the line's own: panel 1 opens on
+  // [0, 1.5] with the top edge torn and naming the limit.
+  const domOwn = await load(specView("b", "response/high@1", false, data));
+  const rootOwn = viewOf(domOwn.window.document, "b");
+  const [, ownHigh] = figureTab(rootOwn).querySelectorAll("svg.plot");
+  assert.deepEqual(
+    [...ownHigh.querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["top"],
+  );
+  assert.deepEqual(
+    [...ownHigh.querySelectorAll("text.torn-note")].map((t) => t.textContent),
+    ["↑ limit ≤ 16.5 V"],
+  );
+});
+
 test("omitted saved vectors keep the switch and show a short note, distinct from empty and budget-dropped calls", async () => {
   const omittedText =
     "Saved vectors were omitted to keep this page small; the page can be built with them.";

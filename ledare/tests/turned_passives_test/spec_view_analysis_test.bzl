@@ -11,7 +11,10 @@ Verifies that:
   unchanged;
 - On `_bench_view` targets (which hold no simulation results), no
   `saved_curves` output group or `LedareBenchViewSavedCurves` action is
-  registered.
+  registered;
+- On `_spec_view` targets without measurement types (`expect_figures = False`),
+  no `LedareFigureRequests` or `LedareMeasurementShow` action is registered and
+  no `--figures=` flag is passed.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
@@ -94,11 +97,24 @@ def _spec_view_actions_impl(ctx):
         )
         asserts.equals(env, 0, len(sc_actions), "bench view registers no LedareBenchViewSavedCurves action")
 
+    fig_req_actions = [a for a in actions if a.mnemonic == "LedareFigureRequests"]
+    fig_show_actions = [a for a in actions if a.mnemonic == "LedareMeasurementShow"]
+    if ctx.attr.expect_saved_curves and ctx.attr.expect_figures:
+        asserts.true(env, len(fig_req_actions) >= 1, "spec view with types registers LedareFigureRequests")
+        asserts.true(env, len(fig_show_actions) >= 1, "spec view with types registers LedareMeasurementShow")
+    else:
+        asserts.equals(env, 0, len(fig_req_actions), "no LedareFigureRequests action")
+        asserts.equals(env, 0, len(fig_show_actions), "no LedareMeasurementShow action")
+        for action in page_actions + frag_actions + sc_actions:
+            fig_flags = [arg for arg in action.argv if arg.startswith("--figures=")]
+            asserts.equals(env, [], fig_flags, "%s passes no --figures=" % action.mnemonic)
+
     return analysistest.end(env)
 
 spec_view_actions_test = analysistest.make(
     _spec_view_actions_impl,
     attrs = {
+        "expect_figures": attr.bool(default = True),
         "expect_saved_curves": attr.bool(default = True),
         "expected_stem": attr.string(default = ""),
     },

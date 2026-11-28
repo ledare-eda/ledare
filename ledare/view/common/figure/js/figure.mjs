@@ -58,9 +58,10 @@
 //                             // axis their positive values alone, and a
 //                             // given domain that it can't place ignored
 //     open: [lo, hi],         // optional opening range in the axis's unit:
-//                             // when narrower than the drawn data or own
-//                             // limits, the figure opens zoomed to it with
-//                             // a title-row toggle chip and torn edges
+//                             // when narrower than the panel's unpadded
+//                             // whole range on that axis, the figure opens
+//                             // zoomed to it with a title-row toggle chip
+//                             // and tears edges that data or own limits pass
 //     extent: "all" | "chosen", // which data a domain from them spans:
 //                             // everything drawn along the axis (else),
 //                             // or the chosen curves alone
@@ -521,9 +522,18 @@ function beyondSide(dom, log, v) {
   return null;
 }
 
-// Whether any drawn datum or own limit of `panels` along `axisName` lies
-// outside `dom` on its scale.
-function hasBeyond(panels, axisName, dom, log, sharedX) {
+// Whether anything of `panels` along `axisName` lies outside `dom` on its
+// scale: a drawn datum or an own limit, or what else makes the whole range
+// (an explicit `domain`, else any placeable value of `valuesAlong`: markers,
+// lines of any role, row labels, and `include`).
+function hasBeyond(panels, axisName, givenAxis, dom, log, sharedX) {
+  const explicit = usable(givenAxis.domain, log);
+  if (
+    explicit &&
+    (beyondSide(dom, log, explicit[0]) !== null ||
+      beyondSide(dom, log, explicit[1]) !== null)
+  )
+    return true;
   for (const p of panels) {
     const logs = {
       x: !!(sharedX || p.x || {}).log,
@@ -533,24 +543,30 @@ function hasBeyond(panels, axisName, dom, log, sharedX) {
       if (beyondSide(dom, log, v)) return true;
     for (const l of ownLimitsAlong(p, axisName, log))
       if (beyondSide(dom, log, l.at)) return true;
+    if (explicit) continue;
+    for (const v of valuesAlong(p, axisName, givenAxis, logs))
+      if (isValue(v) && (!log || v > 0) && beyondSide(dom, log, v)) return true;
   }
   return false;
 }
 
-// Opening window for `openRange` on `wholeAxis`: widened to at least
-// `leastWidth(wholeAxis, ticks, MAX_OPEN_ZOOM)` centred on `openRange` so an
-// opening stays inside scroll-surface limits and shows two of the axis's
+// Opening window for `givenAxis.open` on `wholeAxis`: widened to at least
+// `leastWidth(wholeAxis, givenAxis.ticks, MAX_OPEN_ZOOM)` centred on the
+// opening so it stays inside scroll-surface limits and shows two of the axis's
 // given ticks where it has two; null when absent, invalid, whole, or
-// containing all drawn data and own limits along `axisName`.
-function openWindowOf(panels, axisName, wholeAxis, openRange, sharedX, ticks) {
+// containing everything that determines the whole range along `axisName`.
+function openWindowOf(panels, axisName, wholeAxis, givenAxis, sharedX) {
+  const openRange = givenAxis.open;
   if (!usable(openRange, wholeAxis.log) || openRange[0] === openRange[1])
     return null;
   let w = windowOf(wholeAxis, openRange);
-  const minW = leastWidth(wholeAxis, ticks, MAX_OPEN_ZOOM);
+  const minW = leastWidth(wholeAxis, givenAxis.ticks, MAX_OPEN_ZOOM);
   if (w[1] - w[0] < minW) w = enclosed(WHOLE, w[0], w[1], minW);
   if (isWhole(w)) return null;
   const vis = [valueAt(wholeAxis, w[0]), valueAt(wholeAxis, w[1])];
-  return hasBeyond(panels, axisName, vis, wholeAxis.log, sharedX) ? w : null;
+  return hasBeyond(panels, axisName, givenAxis, vis, wholeAxis.log, sharedX)
+    ? w
+    : null;
 }
 
 // Format a data extreme as `axis` formats values.
@@ -1006,8 +1022,8 @@ function openWindowsOf(state) {
 }
 
 // `description` drawn into a host of its own, `div.lv-figure`, at `range`,
-// else at each axis's opening range where one narrows the data, else at its
-// domains; zoomed and panned by its reader (`listen`).
+// else at each axis's opening range where one narrows its whole range, else
+// at its domains; zoomed and panned by its reader (`listen`).
 export function figure(description, range) {
   const state = {
     description,
@@ -1166,36 +1182,15 @@ function axesOf(state) {
     const shared = state.description.x || null;
     const sharedOpen =
       shared && panels.length
-        ? openWindowOf(
-            panels,
-            "x",
-            drawn[0].x,
-            shared.open,
-            shared,
-            shared.ticks,
-          )
+        ? openWindowOf(panels, "x", drawn[0].x, shared, shared)
         : null;
     own.axes = panels.map((panel, k) => {
       const xGiven = shared || panel.x || {};
       const yGiven = panel.y || {};
       const xOpen = shared
         ? sharedOpen
-        : openWindowOf(
-            [panel],
-            "x",
-            drawn[k].x,
-            xGiven.open,
-            null,
-            xGiven.ticks,
-          );
-      const yOpen = openWindowOf(
-        [panel],
-        "y",
-        drawn[k].y,
-        yGiven.open,
-        shared,
-        yGiven.ticks,
-      );
+        : openWindowOf([panel], "x", drawn[k].x, xGiven, null);
+      const yOpen = openWindowOf([panel], "y", drawn[k].y, yGiven, shared);
       return {
         x: {
           dom: drawn[k].x.dom,

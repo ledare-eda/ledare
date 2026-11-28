@@ -2633,3 +2633,165 @@ test("off-panel own-limit tear uses one data-unit predicate independent of panel
     ["right"],
   );
 });
+
+test("an opening that only another condition's curve passes stays active, with its tears", () => {
+  // The x domain spans the chosen curve alone; a faint curve drawn beyond the
+  // opening tears both edges, though it is no part of the whole range.
+  const host = mounted({
+    x: { extent: "chosen", pad: 0.1, open: [0, 10] },
+    panels: [
+      {
+        series: [
+          curve([0, 5, 10], [0, 1, 0]),
+          curve([-0.8, 5, 10.8], [0, 0.5, 0], "faint"),
+        ],
+      },
+    ],
+  });
+  nearAll(rangeOf(host).x, [0, 10]);
+  assert.ok(host.querySelector(":scope > .ptitle > button.zchip.on"));
+  assert.equal(host.querySelectorAll("path.torn").length, 2);
+});
+
+// As `nearAll`, at the scale of picojoules.
+const tight = (a, b) => {
+  assert.equal(a.length, b.length, a + " ≠ " + b);
+  a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-18, a + " ≠ " + b));
+};
+
+test("opening range activates when only a sibling limit or reference line lies beyond, with chip and no tears", () => {
+  // Sibling limit alone beyond open_y: opens on open_y, shows chip with no
+  // torn edge or note, and "show all" reveals the sibling limit.
+  const withSibling = mounted({
+    panels: [
+      {
+        title: "driver energy, J",
+        x: { label: "time", unit: "ns", title: "time" },
+        y: {
+          label: "driver energy",
+          unit: "J",
+          headroom: 0.08,
+          open: [0, 1.46e-12],
+        },
+        series: [curve([0, 100, 600], [0, 1.15e-12, 1.17e-12])],
+        markers: [{ x: 600, y: 1.17e-12, label: "drive energy 1.17 pJ" }],
+        lines: [
+          { axis: "y", at: 0, role: "sibling", label: "drive_energy ≥ 0 J" },
+          {
+            axis: "y",
+            at: 16.5e-12,
+            role: "sibling",
+            label: "drive_energy_budget ≤ 16.5 pJ",
+          },
+        ],
+      },
+    ],
+  });
+  tight(rangeOf(withSibling).panels[0].y, [0, 1.46e-12]);
+  const sibChip = withSibling.querySelector(":scope > .ptitle > button.zchip");
+  assert.ok(sibChip);
+  assert.ok(sibChip.classList.contains("on"));
+  assert.equal(sibChip.textContent, "Zoomed in · show all");
+  assert.equal(sibChip.getAttribute("title"), null);
+  assert.equal(plotOf(withSibling).querySelectorAll("path.torn").length, 0);
+  assert.equal(
+    plotOf(withSibling).querySelectorAll("text.torn-note").length,
+    0,
+  );
+  assert.equal(plotOf(withSibling).querySelectorAll("line.lim.sib").length, 1);
+
+  // Clicking "show all" reveals the off-panel sibling limit; clicking again
+  // returns to the opening range.
+  sibChip.click();
+  assert.deepEqual(rangeOf(withSibling), {});
+  assert.equal(sibChip.textContent, "Whole range · zoom to reading");
+  assert.equal(plotOf(withSibling).querySelectorAll("line.lim.sib").length, 2);
+  sibChip.click();
+  tight(rangeOf(withSibling).panels[0].y, [0, 1.46e-12]);
+  assert.equal(plotOf(withSibling).querySelectorAll("path.torn").length, 0);
+
+  // Reference line alone beyond open_y: opens on open_y with chip, no tear or
+  // note, and "show all" reveals the reference line.
+  const withRef = mounted({
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns", title: "time" },
+        y: { label: "output", unit: "V", headroom: 0.08, open: [0, 1.5] },
+        series: [curve([0, 10, 20], [0, 0.8, 1.0])],
+        lines: [{ axis: "y", at: 5.0, role: "ref", label: "supply" }],
+      },
+    ],
+  });
+  nearAll(rangeOf(withRef).panels[0].y, [0, 1.5]);
+  const refChip = withRef.querySelector(":scope > .ptitle > button.zchip");
+  assert.ok(refChip);
+  assert.equal(refChip.textContent, "Zoomed in · show all");
+  assert.equal(plotOf(withRef).querySelectorAll("path.torn").length, 0);
+  assert.equal(plotOf(withRef).querySelectorAll("text.torn-note").length, 0);
+  assert.equal(plotOf(withRef).querySelectorAll("line.ref").length, 0);
+  refChip.click();
+  assert.deepEqual(rangeOf(withRef), {});
+  assert.equal(plotOf(withRef).querySelectorAll("line.ref").length, 1);
+
+  // When nothing (data, own limits, sibling limits, reference lines) lies
+  // beyond `open`, the panel stays unzoomed with no chip or tear even though
+  // y-axis padding and headroom extend past `open`.
+  const nothingBeyond = {
+    panels: [
+      {
+        title: "driver energy, J",
+        x: { label: "time", unit: "ns", title: "time" },
+        y: {
+          label: "driver energy",
+          unit: "J",
+          headroom: 0.08,
+          open: [0, 1.46e-12],
+        },
+        series: [curve([0, 100, 600], [0, 1.15e-12, 1.17e-12])],
+        lines: [
+          { axis: "y", at: 0, role: "sibling", label: "drive_energy ≥ 0 J" },
+          { axis: "y", at: 1.2e-12, role: "ref", label: "target" },
+        ],
+      },
+    ],
+  };
+  const plainNothing = structuredClone(nothingBeyond);
+  delete plainNothing.panels[0].y.open;
+  const hostNothing = mounted(nothingBeyond);
+  const hostPlain = mounted(plainNothing);
+  assert.deepEqual(rangeOf(hostNothing), {});
+  assert.equal(hostNothing.querySelector("button.zchip"), null);
+  assert.equal(plotOf(hostNothing).querySelectorAll("path.torn").length, 0);
+  assert.equal(hostNothing.outerHTML, hostPlain.outerHTML);
+
+  // Own limit and data still tear and name their edges while a sibling limit
+  // beyond the opposite edge does not tear that edge.
+  const mixed = mounted({
+    panels: [
+      {
+        title: "output, V",
+        x: { label: "time", unit: "ns", title: "time" },
+        y: { label: "output", unit: "V", open: [0, 1.5] },
+        series: [curve([0, 10, 20], [-2.0, 0.5, 1.0])],
+        lines: [
+          { axis: "y", at: 10.0, role: "sibling", label: "sibling ≤ 10 V" },
+        ],
+      },
+    ],
+  });
+  nearAll(rangeOf(mixed).panels[0].y, [0, 1.5]);
+  assert.deepEqual(
+    [...plotOf(mixed).querySelectorAll("path.torn")].map((p) =>
+      p.getAttribute("data-edge"),
+    ),
+    ["bottom"],
+  );
+  assert.deepEqual(
+    [...plotOf(mixed).querySelectorAll("text.torn-note")].map((t) => [
+      t.getAttribute("data-edge"),
+      t.textContent,
+    ]),
+    [["bottom", "↓ continues to −2 V"]],
+  );
+});

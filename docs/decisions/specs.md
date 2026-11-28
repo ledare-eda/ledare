@@ -1732,69 +1732,73 @@ the panel's drawable data (a point inside or a line-curve segment crossing the
 opening window on drawn scales; point series have no segments), requiring all
 panels' x axes to have the same unit and scale when `Figure.open_x` is used with
 `shared_x`, and containing every marker of a field placed on that panel with no
-float tolerance (limits may lie outside, and an opening range that covers all
-data is allowed and left unzoomed by the view). When a panel opens narrower than
-its data or own limits, the view opens zoomed to that range (never for a
-fallback figure shown for a budget-dropped condition, which opens on its whole
-range with no chip), places a toggle chip in the panel's title row ("Zoomed in ·
-show all" / "Whole range · zoom to reading"), and draws every edge that data or
-the line's own limit continues past torn in the accent colour with a note giving
-the extreme in that direction and naming any off-panel own limit (on a shared x
-axis, the left and right tears appear on every panel and the note once on the
-last; a note that does not fit inside the frame without covering an earlier
-label drops the limit's name and then drops the note while the tear stays and
-the chip's accessible name and `title` always carry the full notes).
-`figure.check` holds every field path (at most one unindexed collection, with
-optional constant non-negative decimal indices on unnamed repeated fields after
-it; non-empty when placed, every member set for an unindexed path, or for an
-indexed path at least one member holding the indexed element and every present
-element set — skipping members where the indexed element is absent because its
-repeated field is shorter or an intermediate message before the last index is
-unset — and convertible to the axis's unit) and every field marker (singular or
-keyed, requiring its named member and every field and indexed element along its
-path to exist and be set) to the result's quantity on its placed axis or
-explicit `value` within float round-trip tolerance
-(`rel_tol=1e-9, abs_tol=1e-15`), and refuses one on a panel that places its
-field on no axis and gives no value. Sibling limits from multiple lines of one
-`each(...)` expectation that share identical bounds on one field and axis
-collapse into one sibling line. The call is the protocol's `Show`, beside plan,
-advance and extract, made by the view's rule (`_view_figures`) from the pool's
-last plan, first round, results and extractions, of a type whose description
-says that it shows, so that building a check runs nothing more and no simulation
-reruns; a type without `show` describes itself as before. A curve's `kind`
-(`CurveKind`: line by default, `POINTS` for discrete samples) lets a figure draw
-discrete measurements such as a DAC's codes or a capacitor array's weights
-without segments suggesting values between them, while keeping line curves'
-serialized bytes unchanged when unset; discrete point series are never thinned
-by the view (so a type uses `POINTS` only for series few enough to read as
-points). A figure places every quantity (singular or collection) of its type's
-result on an axis, or its type's test lists it, with why, as a rate that is no
-position on a figure against time, which a marker gives as its value instead
-(`Marker.value`), or an input-referred noise of a figure of the output's; and
-where a line judges a field that its figure doesn't place, or an expression of
-fields, the page says so in a sentence under the figure, so that a sibling's
-limit is never the only limit on it unexplained (the Miller OTA's unity-gain and
-phase-margin lines showed only `dc_gain`'s). _Rejected:_ the figure in
-`extract`'s result (every report and sign-off check would rerun at each change
-of a figure, and carry its curves); the view reading the curves by each type's
-name (the type's knowledge in the view, twice); a show call in the pool (a check
-would run it whether a view is built or not); limits drawn on expressions of
-fields (a statistic's bound is no point of the figure); a rate's limit drawn as
-a slope (a slope's angle reads as no value); a separate `Points` message beside
-`Curve` (duplicates coordinates and forces every consumer to encode, thin and
-merge two parallel lists); per-member keys or indices before a collection on
-`FieldPlace` (unneeded when all members share one axis and would make a single
-collection's placed path ambiguous); drawing every collection member's marker at
-once (clutters a panel with 8 or 13 overlapping labels); two free collections in
-`FieldPlace` such as unindexed `outputs.settling` (two free collections cannot
-be keyed by one `Marker.key` or `Curve.key` string, and different indices of a
-repeated list such as 1% and 0.2% settling carry distinct limits); slices in
-`FieldPlace` (the collection is one whole axis, and the runner keys sliced
-elements by their whole-list indices); per-member ink colours for sibling curves
-(duplicates roles and breaks the figure's palette); a type cropping its curves
-(hides data silently, and markers and captions then depend on the crop); an
-inset map of the whole curve (takes plot area in small panels); the view
-choosing the opening range itself (it does not know what is judged).
+float tolerance (limits may lie outside, and an opening range that covers
+everything determining the panel's unpadded whole range on that axis is allowed
+and left unzoomed by the view). When an opening range is narrower than the
+panel's unpadded whole range on that axis — whether drawn data, own or sibling
+limits, reference lines, markers, or an explicit domain extend beyond it — the
+view opens zoomed to that range (never for a fallback figure shown for a
+budget-dropped condition, which opens on its whole range with no chip), places a
+toggle chip in the panel's title row ("Zoomed in · show all" / "Whole range ·
+zoom to reading"), and draws every edge that drawn data or the line's own limit
+continues past torn in the accent colour with a note giving the extreme in that
+direction and naming any off-panel own limit (on a shared x axis, the left and
+right tears appear on every panel and the note once on the last; a note that
+does not fit inside the frame without covering an earlier label drops the
+limit's name and then drops the note while the tear stays and the chip's
+accessible name and `title` always carry the full notes; a sibling's limit or
+reference line beyond an edge tears nothing and gets no note). `figure.check`
+holds every field path (at most one unindexed collection, with optional constant
+non-negative decimal indices on unnamed repeated fields after it; non-empty when
+placed, every member set for an unindexed path, or for an indexed path at least
+one member holding the indexed element and every present element set — skipping
+members where the indexed element is absent because its repeated field is
+shorter or an intermediate message before the last index is unset — and
+convertible to the axis's unit) and every field marker (singular or keyed,
+requiring its named member and every field and indexed element along its path to
+exist and be set) to the result's quantity on its placed axis or explicit
+`value` within float round-trip tolerance (`rel_tol=1e-9, abs_tol=1e-15`), and
+refuses one on a panel that places its field on no axis and gives no value.
+Sibling limits from multiple lines of one `each(...)` expectation that share
+identical bounds on one field and axis collapse into one sibling line. The call
+is the protocol's `Show`, beside plan, advance and extract, made by the view's
+rule (`_view_figures`) from the pool's last plan, first round, results and
+extractions, of a type whose description says that it shows, so that building a
+check runs nothing more and no simulation reruns; a type without `show`
+describes itself as before. A curve's `kind` (`CurveKind`: line by default,
+`POINTS` for discrete samples) lets a figure draw discrete measurements such as
+a DAC's codes or a capacitor array's weights without segments suggesting values
+between them, while keeping line curves' serialized bytes unchanged when unset;
+discrete point series are never thinned by the view (so a type uses `POINTS`
+only for series few enough to read as points). A figure places every quantity
+(singular or collection) of its type's result on an axis, or its type's test
+lists it, with why, as a rate that is no position on a figure against time,
+which a marker gives as its value instead (`Marker.value`), or an input-referred
+noise of a figure of the output's; and where a line judges a field that its
+figure doesn't place, or an expression of fields, the page says so in a sentence
+under the figure, so that a sibling's limit is never the only limit on it
+unexplained (the Miller OTA's unity-gain and phase-margin lines showed only
+`dc_gain`'s). _Rejected:_ the figure in `extract`'s result (every report and
+sign-off check would rerun at each change of a figure, and carry its curves);
+the view reading the curves by each type's name (the type's knowledge in the
+view, twice); a show call in the pool (a check would run it whether a view is
+built or not); limits drawn on expressions of fields (a statistic's bound is no
+point of the figure); a rate's limit drawn as a slope (a slope's angle reads as
+no value); a separate `Points` message beside `Curve` (duplicates coordinates
+and forces every consumer to encode, thin and merge two parallel lists);
+per-member keys or indices before a collection on `FieldPlace` (unneeded when
+all members share one axis and would make a single collection's placed path
+ambiguous); drawing every collection member's marker at once (clutters a panel
+with 8 or 13 overlapping labels); two free collections in `FieldPlace` such as
+unindexed `outputs.settling` (two free collections cannot be keyed by one
+`Marker.key` or `Curve.key` string, and different indices of a repeated list
+such as 1% and 0.2% settling carry distinct limits); slices in `FieldPlace` (the
+collection is one whole axis, and the runner keys sliced elements by their
+whole-list indices); per-member ink colours for sibling curves (duplicates roles
+and breaks the figure's palette); a type cropping its curves (hides data
+silently, and markers and captions then depend on the crop); an inset map of the
+whole curve (takes plot area in small panels); the view choosing the opening
+range itself (it does not know what is judged).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -4436,31 +4440,35 @@ browser scroll-surface limits even at 4000 px width, widening any narrower
 opening to the narrowest range the mechanism holds, centred on it), both never
 so narrow that an axis with given ticks shows fewer than two of them wherever
 its window stands, zoomed or panned. Opening ranges and reader zoom share this
-mechanism: whenever a panel is narrower than its whole range (opened there or
-zoomed by hand), its title row carries a focusable toggle chip ("Zoomed in ·
-show all", offering "Whole range · zoom to reading" on the whole range where an
-opening range exists) and every frame edge that drawn data or the line's own
-limit continues past (by one data-unit predicate, with no pixel threshold) is
-drawn torn in the accent colour with an edge note placed by `labels.mjs` (on a
-shared x axis, left and right tears on every panel and the note once on the
-last; a note that does not fit inside the frame without covering an earlier
-label drops the limit's name and then drops the note while the tear stays and
-the chip's accessible name and `title` always carry the full notes); a panel
-with no opening range at its whole domain shows neither chip nor tears. An
-update of the same axes (another condition) keeps each axis's intent: following
-the new condition's opening range while still opened, staying on the whole range
-after "show all", or keeping a manual zoom cut to the new domains and their
-limits (and a `redraw` at the current range preserves each axis's intent). A
-touch zooms nothing: it does on a figure what it does anywhere on the page,
-scrolling it or pinching it, as the spec view's own rule is, since a figure that
-took two fingers swallowed a two-finger scroll of the page. _Rejected:_ a
-touchscreen's pinch (the owner never asked for it, and it took the page's
-scroll); panning by dragging (the drag is the rectangle's, and a scroller pans
-with the platform's own inertia and hand-off to the page); the plot scaled as a
-picture (its lines, labels and ticks would grow with it, and nothing past the
-domains' samples could be drawn again); a modifier to pan (a gesture to learn,
-where scrolling already pans everything else on the page); a slight zoom snapped
-back to the domains (a slow pinch's small steps were each dropped).
+mechanism: an opening range is active whenever anything determining the panel's
+unpadded whole range on that axis (drawn data, own or sibling limits, reference
+lines, markers, or an explicit domain) lies beyond it; whenever a panel is
+narrower than its whole range (opened there or zoomed by hand), its title row
+carries a focusable toggle chip ("Zoomed in · show all", offering "Whole range ·
+zoom to reading" on the whole range where an opening range exists) and every
+frame edge that drawn data or the line's own limit continues past (by one
+data-unit predicate, with no pixel threshold) is drawn torn in the accent colour
+with an edge note placed by `labels.mjs` (on a shared x axis, left and right
+tears on every panel and the note once on the last; a note that does not fit
+inside the frame without covering an earlier label drops the limit's name and
+then drops the note while the tear stays and the chip's accessible name and
+`title` always carry the full notes; a sibling's limit or reference line beyond
+an edge tears nothing and gets no note, leaving the chip alone to offer "show
+all"); a panel with no active opening range at its whole domain shows neither
+chip nor tears. An update of the same axes (another condition) keeps each axis's
+intent: following the new condition's opening range while still opened, staying
+on the whole range after "show all", or keeping a manual zoom cut to the new
+domains and their limits (and a `redraw` at the current range preserves each
+axis's intent). A touch zooms nothing: it does on a figure what it does anywhere
+on the page, scrolling it or pinching it, as the spec view's own rule is, since
+a figure that took two fingers swallowed a two-finger scroll of the page.
+_Rejected:_ a touchscreen's pinch (the owner never asked for it, and it took the
+page's scroll); panning by dragging (the drag is the rectangle's, and a scroller
+pans with the platform's own inertia and hand-off to the page); the plot scaled
+as a picture (its lines, labels and ticks would grow with it, and nothing past
+the domains' samples could be drawn again); a modifier to pan (a gesture to
+learn, where scrolling already pans everything else on the page); a slight zoom
+snapped back to the domains (a slow pinch's small steps were each dropped).
 
 **In-cell strips of every view are drawn by the shared widget from a plain-data
 description.** A view says what a table row's horizontal strip shows, and the
