@@ -743,13 +743,15 @@ test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () =>
     width: 470,
     height: 175,
   });
-  const x0 = 64 + ((0 - -0.5) / 3) * (470 - 64 - 12);
+  const col0Dot = svgEl.querySelector("circle.sp.main");
+  const x0 = Number(col0Dot.getAttribute("cx"));
+  const y0 = Number(col0Dot.getAttribute("cy"));
   svgEl.dispatchEvent(
     new dom.window.MouseEvent("mousemove", {
       bubbles: true,
       composed: true,
       clientX: x0,
-      clientY: 80,
+      clientY: y0,
     }),
   );
   await new Promise((r) => dom.window.setTimeout(r, 0));

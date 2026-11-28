@@ -10,7 +10,9 @@ import {
   descriptionOf,
   isFigure,
   panelHeight,
+  rangeOf,
   redraw,
+  resolve,
 } from "../common/figure/js/figure.mjs";
 import {
   CURVES,
@@ -829,15 +831,15 @@ test("discrete point series in a figure draw with roles, multi-series keys, padd
   const tab = figureTab(root);
   const host = tab.querySelector(".lv-figure");
   const desc = descriptionOf(host);
-  // Panel 0 hands discrete points (readout) and continuous fit line; panel 1
-  // hands DNL (mark 0) and INL (mark 1), both with readout.
+  // Panel 0 hands discrete points and continuous fit line, both hover-eligible;
+  // panel 1 hands DNL (mark 0) and INL (mark 1), both with readout.
   assert.equal(desc.x.pad, 0.03);
   const p0Chosen = desc.panels[0].series.filter((s) => s.role === "chosen");
   assert.deepEqual(
     Array.from(p0Chosen, (s) => [s.kind, s.name, s.readout]),
     [
       ["points", "differential current", true],
-      ["curve", "endpoint fit", false],
+      ["curve", "endpoint fit", true],
     ],
   );
   const p1Chosen = desc.panels[1].series.filter((s) => s.role === "chosen");
@@ -853,12 +855,39 @@ test("discrete point series in a figure draw with roles, multi-series keys, padd
   assert.equal(p0.querySelectorAll("polyline.main").length, 1);
   assert.equal(p0.querySelectorAll("circle.sp.oth").length, 4);
   assert.equal(p0.querySelectorAll("circle.sp.fam").length, 8);
-  // Panel 1 title carries the DNL / INL inline key.
-  assert.deepEqual(texts(tab, ".ptitle .pkeys > span"), ["DNL", "INL"]);
+  // Panel 0 carries differential current / endpoint fit keys; panel 1 carries
+  // the DNL / INL inline key.
+  const titles = tab.querySelectorAll(".ptitle");
+  assert.deepEqual(texts(titles[0], ".pkeys > span"), [
+    "differential current",
+    "endpoint fit",
+  ]);
+  assert.deepEqual(texts(titles[1], ".pkeys > span"), ["DNL", "INL"]);
   assert.equal(p1.querySelectorAll("circle.sp.main").length, 3);
   assert.equal(p1.querySelectorAll("polygon.sp.main.s1").length, 4);
   assert.equal(p1.querySelectorAll("circle.sp.oth").length, 3);
   assert.equal(p1.querySelectorAll("polygon.sp.oth").length, 4);
+  // Both the discrete points and the continuous endpoint fit line on panel 0
+  // are hoverable; point marks get a thicker stroke on hover (.sp.main.hot)
+  // rather than being overridden by .sp.main.
+  const fitPoly = p0.querySelector("polyline.main");
+  const fitPts = fitPoly
+    .getAttribute("points")
+    .trim()
+    .split(/\s+/)
+    .map((pair) => pair.split(",").map(Number));
+  const midFitX = (fitPts[0][0] + fitPts[fitPts.length - 1][0]) / 2;
+  const midFitY = (fitPts[0][1] + fitPts[fitPts.length - 1][1]) / 2;
+  const fitTip = await hoverPlot(dom, root, p0, midFitX, midFitY);
+  assert.ok(fitTip && fitTip.includes("endpoint fit"), String(fitTip));
+  assert.ok(fitPoly.classList.contains("hot"));
+
+  const firstDot = p0.querySelector("circle.sp.main");
+  const dotX = Number(firstDot.getAttribute("cx"));
+  const dotY = Number(firstDot.getAttribute("cy"));
+  const dotTip = await hoverPlot(dom, root, p0, dotX, dotY);
+  assert.ok(dotTip && dotTip.includes("differential current"), String(dotTip));
+  assert.ok(firstDot.classList.contains("hot"));
   // LSB ticks keep no SI prefix.
   const p1Ticks = texts(p1, "text");
   assert.ok(
@@ -1433,8 +1462,88 @@ function rustFixtureData(filename) {
   return JSON.parse(matches[matches.length - 1][1]);
 }
 
-// Dispatches a hover at SVG viewBox x `vx` (and optional `vy`) on `svg` and
-// returns the active `.tip` text (or null when hidden).
+// Returns the exact viewBox y coordinate on the first readout curve of `svg`
+// at `vx`, or null if none spans `vx`.
+function chosenCurveYAt(svg, vx) {
+  const host = svg.closest && svg.closest(".lv-figure");
+  const desc = host && descriptionOf(host);
+  if (desc) {
+    const plots = Array.from(host.querySelectorAll("svg.plot"));
+    const idx = plots.indexOf(svg);
+    const panel = desc.panels[idx];
+    if (panel) {
+      const first = (panel.series || []).find(
+        (s) => s.role === "chosen" && s.readout && s.kind === "curve",
+      );
+      if (first && first.x && first.x.length) {
+        const [, , w, h] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
+        const drawn = resolve(desc, rangeOf(host) || {}, w)[idx];
+        const left = drawn.layout.left;
+        const right = w - 12;
+        const top = drawn.y.title ? 22 : 8;
+        const bottom = h - (drawn.x.hide ? 6 : 30);
+        const scale = (dom, log, a, b) => (v) => {
+          const [lo, hi] = dom;
+          const f = log
+            ? (Math.log10(v) - Math.log10(lo)) /
+              (Math.log10(hi) - Math.log10(lo))
+            : (v - lo) / (hi - lo);
+          return a + f * (b - a);
+        };
+        const X = scale(drawn.x.dom, drawn.x.log, left, right);
+        const Y = scale(drawn.y.dom, drawn.y.log, bottom, top);
+        const n = Math.min(first.x.length, first.y.length);
+        for (let i = 1; i < n; i++) {
+          const x0 = first.x[i - 1];
+          const y0 = first.y[i - 1];
+          const x1 = first.x[i];
+          const y1 = first.y[i];
+          if (
+            typeof x0 !== "number" ||
+            typeof y0 !== "number" ||
+            typeof x1 !== "number" ||
+            typeof y1 !== "number"
+          )
+            continue;
+          const ax = X(x0);
+          const ay = Y(y0);
+          const bx = X(x1);
+          const by = Y(y1);
+          if (vx >= Math.min(ax, bx) - 1e-6 && vx <= Math.max(ax, bx) + 1e-6) {
+            if (Math.abs(bx - ax) <= 1e-9) return ay;
+            const u = Math.max(0, Math.min(1, (vx - ax) / (bx - ax)));
+            return ay + (by - ay) * u;
+          }
+        }
+      }
+    }
+  }
+  for (const poly of svg.querySelectorAll("polyline.main")) {
+    const pts = (poly.getAttribute("points") || "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((pair) => pair.split(",").map(Number));
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1];
+      const [bx, by] = pts[i];
+      if (
+        vx >= Math.min(ax, bx) - 1 &&
+        vx <= Math.max(ax, bx) + 1 &&
+        bx !== ax
+      ) {
+        const u = Math.max(0, Math.min(1, (vx - ax) / (bx - ax)));
+        return ay + (by - ay) * u;
+      }
+    }
+    if (pts.length === 1) return pts[0][1];
+  }
+  return null;
+}
+
+// Dispatches a hover at SVG viewBox x `vx` (and optional `vy`; defaults to
+// resting on the panel's chosen curve at `vx`, or `h / 2` if none) on `svg`
+// and returns the active `.tip` text (or null when hidden).
 async function hoverPlot(dom, root, svg, vx, vy = null) {
   const [, , w, h] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
   svg.getBoundingClientRect = () => ({
@@ -1445,12 +1554,13 @@ async function hoverPlot(dom, root, svg, vx, vy = null) {
     right: w,
     bottom: h,
   });
+  const y = vy === null ? (chosenCurveYAt(svg, vx) ?? h / 2) : vy;
   svg.dispatchEvent(
     new dom.window.MouseEvent("mousemove", {
       bubbles: true,
       composed: true,
       clientX: vx,
-      clientY: vy === null ? h / 2 : vy,
+      clientY: y,
     }),
   );
   await tick(dom);
@@ -3705,4 +3815,45 @@ test("two-measure line with a trimmed curve measure and an OP-only or failed com
   const cond2Cell = pane(rootKept).querySelector('.cgrid td[data-cond="2"]');
   assert.ok(!cond2Cell.classList.contains("nk"));
   assert.ok(!(cond2Cell.getAttribute("data-tip") || "").includes("left out"));
+});
+
+test("multi-curve panels colour every chosen curve, pair before-layout curves, and hover each curve with its name and swatch", async () => {
+  const data = rustFixtureData("tab_curve_two_collections.html");
+  const dom = await load(specView("a", "range/compliance_outa@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const [, p1] = tab.querySelectorAll("svg.plot");
+  const titles = tab.querySelectorAll(".ptitle");
+  // Panel 1 is unkeyed on this line, so both chosen curves are coloured,
+  // listed in .pkeys, and hoverable individually.
+  assert.deepEqual(
+    Array.from(p1.querySelectorAll("polyline.main"), (l) =>
+      l.getAttribute("class"),
+    ),
+    ["main", "main s1"],
+  );
+  assert.deepEqual(texts(titles[1], ".pkeys > span"), ["alt outa", "alt outb"]);
+  const midX = 76 + (470 - 76 - 12) / 2;
+  const ptsOf = (poly) =>
+    poly
+      .getAttribute("points")
+      .trim()
+      .split(/\s+/)
+      .map((pair) => pair.split(",").map(Number));
+  const [c0, c1] = p1.querySelectorAll("polyline.main");
+  const y0 = ptsOf(c0)[Math.floor(ptsOf(c0).length / 2)][1];
+  const y1 = ptsOf(c1)[Math.floor(ptsOf(c1).length / 2)][1];
+  assert.ok(
+    Math.abs(y0 - y1) > 10,
+    `expected separated curves: ${y0} vs ${y1}`,
+  );
+
+  const tip0 = await hoverPlot(dom, root, p1, midX, y0);
+  assert.ok(tip0 && tip0.includes("alt outa"), String(tip0));
+  const swatch = pane(root).querySelector(".tip .tip-swatch");
+  assert.ok(swatch && swatch.style.background.includes("--chart-1"));
+
+  const tip1 = await hoverPlot(dom, root, p1, midX, y1);
+  assert.ok(tip1 && tip1.includes("alt outb"), String(tip1));
+  assert.ok(swatch.style.background.includes("--chart-3"));
 });

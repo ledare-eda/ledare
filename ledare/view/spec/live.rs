@@ -118,8 +118,11 @@ pub fn live() -> Markup {
                 // row, and keeps here while none is open.
                 div.dhold hidden { (detail()) }
                 (rest())
-                div.tip x-text="tip.text"
-                    x-bind:style="'display:' + (tip.on ? 'block' : 'none') + ';left:' + tip.x + 'px;top:' + tip.y + 'px'" {}
+                div.tip
+                    x-bind:style="'display:' + (tip.on ? 'block' : 'none') + ';left:' + tip.x + 'px;top:' + tip.y + 'px'" {
+                    i.tip-swatch aria-hidden="true" x-show="tip.swatch" x-bind:style="'background:' + tip.swatch" {}
+                    span x-text="tip.text" {}
+                }
             }
         }
     }

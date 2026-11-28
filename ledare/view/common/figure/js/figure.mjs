@@ -151,14 +151,21 @@ import { wheelZoomFactor } from "../../js/viewport.mjs";
 import {
   WIDTH,
   axisTicks,
+  clearCrosshair,
+  clearKeyHighlight,
   crosshair,
+  crosshairDetail,
   fitted,
   frameOf,
   isValue,
   panelHeight,
+  panelKeyEntries,
   panelSvg,
   panelWidth,
+  seriesColors,
+  setKeyHighlight,
   spanOf,
+  syncHoverAfterRedraw,
   yAxisTicks,
 } from "./plot.mjs";
 import {
@@ -179,7 +186,7 @@ import {
   zoomed,
 } from "./range.mjs";
 
-export { crosshair, panelHeight, WIDTH };
+export { WIDTH, crosshair, crosshairDetail, panelHeight, seriesColors };
 
 // The class of a figure's host, under which the figures' rules apply.
 export const HOST = "lv-figure";
@@ -390,27 +397,27 @@ function legendRow(description, open) {
   );
 }
 
-// Distinct named discrete series on a panel, for its title's inline key
-// when two or more share one axis.
-function panelSeriesKeys(panel) {
-  const seen = new Map();
-  for (const s of panel.series || []) {
-    if (
-      s.kind === "points" &&
-      Array.isArray(s.x) &&
-      s.role === "chosen" &&
-      s.name &&
-      !seen.has(s.name)
-    )
-      seen.set(s.name, s.mark || 0);
-  }
-  if (seen.size < 2) return null;
+// Distinct named chosen series on a panel (continuous curves and discrete
+// points), for its title's inline key when two or more share one axis.
+function panelSeriesKeys(panel, colors = null) {
+  const entries = panelKeyEntries(panel, colors);
+  if (entries.length < 2) return null;
   return el(
     "span",
     { class: "pkeys" },
-    Array.from(seen.entries()).map(([name, mark]) =>
-      el("span", {}, el("i", { class: "sp" + (mark % 3) }), name),
-    ),
+    entries.map((info) => {
+      const slotCls = info.slot > 0 ? " s" + info.slot : "";
+      const swatchCls =
+        info.kind === "points"
+          ? "sp" + (info.mark % 3) + slotCls
+          : "ln" + slotCls;
+      return el(
+        "span",
+        { "data-series": info.name },
+        el("i", { class: swatchCls, "aria-hidden": "true" }),
+        info.name,
+      );
+    }),
   );
 }
 
@@ -882,8 +889,8 @@ function makeChip(panel, chipState) {
   return chip;
 }
 
-function buildTitle(panel, chipState) {
-  const keys = panelSeriesKeys(panel);
+function buildTitle(panel, chipState, colors = null) {
+  const keys = panelSeriesKeys(panel, colors);
   if (!panel.title && !keys && !chipState) return null;
   if (panel.title && !keys && !chipState)
     return el("div", { class: "ptitle" }, panel.title);
@@ -896,7 +903,7 @@ function buildTitle(panel, chipState) {
 
 // Keep each panel's title row and zoom chip in sync without replacing an
 // existing chip button so keyboard focus stays on it across toggles.
-function syncTitles(host, state, windows, axes, tears, beyond) {
+function syncTitles(host, state, windows, axes, tears, beyond, colors) {
   const panels = state.description.panels || [];
   const wrappers = wrappersOf(host);
   panels.forEach((panel, k) => {
@@ -916,7 +923,7 @@ function syncTitles(host, state, windows, axes, tears, beyond) {
       return;
     }
     if (!titleEl) {
-      titleEl = buildTitle(panel, chipState);
+      titleEl = buildTitle(panel, chipState, colors);
       host.insertBefore(titleEl, wrapper);
       return;
     }
@@ -948,10 +955,13 @@ function nodesOf(state) {
   const drawn = resolve(description, state.range, widthOf(state));
   const tears = tearsOf(state, drawn, windows, axes);
   const beyond = beyondOf(state, drawn, windows);
-  (description.panels || []).forEach((panel, k) => {
+  const panels = description.panels || [];
+  const colors = seriesColors(panels);
+  panels.forEach((panel, k) => {
     const title = buildTitle(
       panel,
       chipStateOf(state, k, windows, axes, tears[k], beyond[k]),
+      colors,
     );
     if (title) nodes.push(title);
     nodes.push(
@@ -961,7 +971,15 @@ function nodesOf(state) {
         el(
           "div",
           { class: "lv-surface" },
-          panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout, tears[k]),
+          panelSvg(
+            panel,
+            drawn[k].x,
+            drawn[k].y,
+            drawn[k].layout,
+            tears[k],
+            colors,
+            k,
+          ),
         ),
       ),
     );
@@ -1021,7 +1039,8 @@ function draw(host, state, whole = true, measure = true) {
     const drawn = resolve(state.description, state.range, widthOf(state));
     const tears = tearsOf(state, drawn, windows, axes);
     const beyond = beyondOf(state, drawn, windows);
-    syncTitles(host, state, windows, axes, tears, beyond);
+    const colors = seriesColors(panels);
+    syncTitles(host, state, windows, axes, tears, beyond, colors);
     panels.forEach((panel, k) => {
       const old = svgOf(wrappers[k]);
       const svg = panelSvg(
@@ -1030,6 +1049,8 @@ function draw(host, state, whole = true, measure = true) {
         drawn[k].y,
         drawn[k].layout,
         tears[k],
+        colors,
+        k,
       );
       // Sized as the plot it replaces, which `layoutZoom` measures the
       // panel by before it sizes it anew.
@@ -1039,6 +1060,7 @@ function draw(host, state, whole = true, measure = true) {
     });
   }
   layoutZoom(host, state);
+  syncHoverAfterRedraw(host);
   readAgain(host, state);
 }
 
@@ -1734,8 +1756,40 @@ function listen(host, state) {
   // hover handler, called no more over it, wouldn't hide.
   host.addEventListener("pointerleave", () => {
     ownOf(state).pointer = null;
-    for (const node of host.querySelectorAll(".plot .ch, .plot .chd"))
-      node.style.display = "none";
+    clearCrosshair(host);
+  });
+
+  // Hovering an inline series key in a panel's title row emphasises that
+  // curve on its panel without dimming the others, sharing one hover state
+  // with the crosshair so moving from plot to key keeps the key highlighted.
+  const keyItemOf = (target) => {
+    const item =
+      target &&
+      typeof target.closest === "function" &&
+      target.closest(".ptitle > .pkeys > span[data-series]");
+    if (!item) return null;
+    const titleEl = item.closest(".ptitle");
+    if (!titleEl || titleEl.parentNode !== host) return null;
+    const wrapper = titleEl.nextElementSibling;
+    const panelIndex =
+      wrapper && wrapper.classList.contains("lv-plot") ? indexOf(wrapper) : -1;
+    return panelIndex >= 0
+      ? { panelIndex, name: item.getAttribute("data-series"), item }
+      : null;
+  };
+  host.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
+    const hit = keyItemOf(event.target);
+    if (hit) setKeyHighlight(host, hit.panelIndex, hit.name);
+  });
+  host.addEventListener("pointerout", (event) => {
+    if (event.pointerType === "touch") return;
+    const hit = keyItemOf(event.target);
+    if (!hit) return;
+    const into = keyItemOf(event.relatedTarget);
+    if (into && into.panelIndex === hit.panelIndex && into.name === hit.name)
+      return;
+    clearKeyHighlight(host);
   });
 
   // Ctrl or ⌘ and the wheel inside a plot area zooms it, a trackpad's
@@ -1888,6 +1942,7 @@ function listen(host, state) {
           clamp(press.y, bounds.top, bounds.bottom),
       );
       host.setAttribute("data-dragging", "");
+      clearCrosshair(host);
       drawIndicators(host, state, press, to);
     };
     const up = (e) => {

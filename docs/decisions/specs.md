@@ -4475,43 +4475,70 @@ drawn, or from the chosen curves alone, of a log axis their positive values);
 curves, points and bars with a role that picks their look (chosen, faint, other,
 plain), a gap being null, as anything but a finite number is, so that a trip
 through JSON changes nothing; markers, lines with their role and forbidden side,
-row labels, a legend and a caption. The renderer owns the layout, the ticks and
-how they are written in the axis's unit (format.mjs, the twin of
-`view_common::display`, held to it by a shared table, display_table.rs and
-format_test.mjs), where labels go, the legend row, the crosshair and its
-readout, and drawing again at another range (`redraw`): curves, bars and bands
-cut to the plot area, markers, points, lines and labels outside it left out,
-ticks taken anew. When an x axis opts in, `thinTicks` skips colliding given tick
-labels (reappearing on zoom) and `readoutTicks` supplies a matching given tick's
-label to the crosshair readout (descriptions without these options draw every
-label and format crosshair x values in the axis's unit unchanged); discrete
-point series accept parallel `data` maps making each point and agreeing columns
-(including wholly non-finite columns on the x axis) clickable; and ring markers
-accept `role: "chosen"` for an accent selection ring distinct from the neutral
-focus ring. A figure's state, its description, its visible range and whether its
-caption is open, is its host's (`ledareFigure`), changed through the renderer
-(`update`, `redraw`) and never by swapping the host's children, as a view that
-morphed them in place kept an earlier condition's description to be drawn again.
-Its rules (figure.css, with the figures' inks) are under the host's class,
-`.lv-figure`, so they reach nothing else, and a view that draws figures adds
-them to its shadow root after the shared chrome (`view_figure::FIGURE_CSS`), as
-the spec view does; they ride in no chrome, so a view without figures carries
-none of them. The renderer builds on the views' shared modules
-(ledare/view/common: the element builder and the writing of numbers), which know
-nothing of it. What is a view's own stays in the code that fills in the
-description: of the spec view, a line's limit and its sibling's, the chosen
-condition highlighted, the others faint, the other stage dashed, which
-conditions keep curves, and whether "how this is read" first opens. The spec
-view's plots became descriptions without a pixel of change, measured on four
-blocks' pages at 728 px, dark and light. _Rejected:_ a plotting library (a
-dependency in every page for what a few hundred lines draw, in a look that isn't
-the chrome's, and zoom on its terms); each view its own plot code (the next view
-would copy the spec view's, and zoom would be written once per copy); a
-description that holds callbacks (a Rust writer could not emit it, and the
-renderer could not draw it again at another range without calling back into the
-view); a shared x axis as a flag over each panel's own (their units and frames
-could differ); a left margin from the tick labels (the spec view's tabs align
-figures whose labels differ, and the page would change).
+row labels, a legend and a caption. Distinct named chosen series on a panel take
+colours from a small ordered, colour-blind-safe light/dark palette (`--lv-hue`
+through `--lv-hue-6`, respecting `--chart-1`..`--chart-6`), assigned by greedy
+graph colouring across the figure's panels so the same curve name keeps one
+colour in every panel and names appearing alone on any panel are coloured first
+to keep slot 0 (today's blue; when two such names also share a panel, the first
+in figure order keeps blue); a curve's before-layout counterpart (`other`,
+dashed or hollow) pairs by name, or unnamed with its panel's one chosen series
+of its kind (one with no after-layout counterpart of its name takes its own
+non-colliding slot where one is free; where a panel has more curves than
+colours, a repeat is chosen to weigh least, counting more the smaller the
+smallest panel that the two curves share) and solid marker dots take their
+curve's colour while faint other-condition curves and plain siblings stay
+neutral; panels with two or more named chosen series show an inline key in their
+title row whose entries and curves emphasise on hover by stroke weight and label
+colour without dimming. The crosshair reads out every chosen series on a panel
+(continuous curves and discrete points alike, with point marks winning exact
+ties) from drawn geometry inside the frame alone by nearest point within 20 CSS
+px on screen, placing the dot on that curve with its colour, thickening the
+hovered curve or point series on single-curve and multi-curve panels alike,
+naming the curve with a colour swatch in the tooltip whenever the panel has two
+or more displayed named series, and keeping only the vertical cursor line when
+away from every curve. The renderer owns the layout, the ticks and how they are
+written in the axis's unit (format.mjs, the twin of `view_common::display`, held
+to it by a shared table, display_table.rs and format_test.mjs), where labels go,
+the legend row, the crosshair and its readout, and drawing again at another
+range (`redraw`): curves, bars and bands cut to the plot area, markers, points,
+lines and labels outside it left out, ticks taken anew. When an x axis opts in,
+`thinTicks` skips colliding given tick labels (reappearing on zoom) and
+`readoutTicks` supplies a matching given tick's label to the crosshair readout
+(descriptions without these options draw every label and format crosshair x
+values in the axis's unit unchanged); discrete point series accept parallel
+`data` maps making each point and agreeing columns (including wholly non-finite
+columns on the x axis) clickable; and ring markers accept `role: "chosen"` for
+an accent selection ring distinct from the neutral focus ring. A figure's state,
+its description, its visible range and whether its caption is open, is its
+host's (`ledareFigure`), changed through the renderer (`update`, `redraw`) and
+never by swapping the host's children, as a view that morphed them in place kept
+an earlier condition's description to be drawn again. Its rules (figure.css,
+with the figures' inks) are under the host's class, `.lv-figure`, so they reach
+nothing else, and a view that draws figures adds them to its shadow root after
+the shared chrome (`view_figure::FIGURE_CSS`), as the spec view does; they ride
+in no chrome, so a view without figures carries none of them. The renderer
+builds on the views' shared modules (ledare/view/common: the element builder and
+the writing of numbers), which know nothing of it. What is a view's own stays in
+the code that fills in the description: of the spec view, a line's limit and its
+sibling's, the chosen condition highlighted, the others faint, the other stage
+dashed, which conditions keep curves, and whether "how this is read" first
+opens. The spec view's plots became descriptions without a pixel of change,
+measured on four blocks' pages at 728 px, dark and light. _Rejected:_ a plotting
+library (a dependency in every page for what a few hundred lines draw, in a look
+that isn't the chrome's, and zoom on its terms); each view its own plot code
+(the next view would copy the spec view's, and zoom would be written once per
+copy); a description that holds callbacks (a Rust writer could not emit it, and
+the renderer could not draw it again at another range without calling back into
+the view); a shared x axis as a flag over each panel's own (their units and
+frames could differ); a left margin from the tick labels (the spec view's tabs
+align figures whose labels differ, and the page would change); one stroke colour
+for all curves on a panel (multi-curve panels such as differential outputs and
+gate drives could not be told apart); whole-viewport hover pinned to the first
+curve (left every other curve on a multi-curve panel inaccessible and showed a
+reading in empty space); placing the dot at the pointer's x and judging
+proximity by vertical distance alone (leaves steep edges unreachable unless the
+pointer sits directly on the edge).
 
 **Every figure zooms and pans in the figure renderer, as the schematic and
 layout views do: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about the

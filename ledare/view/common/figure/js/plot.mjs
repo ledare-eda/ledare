@@ -12,6 +12,167 @@ import { candidates, placed, placedFitting, textBox } from "./labels.mjs";
 // Default panel width in SVG user units (CSS pixels when unscaled), used
 // when no laid-out container width is available.
 export const WIDTH = 470;
+// Ordered, colour-blind-safe curve palette matching figure.css (`--lv-hue`
+// through `--lv-hue-6`): slot 0 keeps today's blue so single-curve panels do
+// not change.
+export const PALETTE_SIZE = 6;
+const PALETTE_CSS = [
+  "var(--chart-1, var(--primary, #2563eb))",
+  "var(--chart-3, light-dark(#c25500, #fb923c))",
+  "var(--chart-2, light-dark(#0f766e, #2dd4bf))",
+  "var(--chart-4, light-dark(#a21caf, #e879f9))",
+  "var(--chart-6, light-dark(#4d7c0f, #a3e635))",
+  "var(--chart-5, light-dark(#be185d, #f472b6))",
+];
+// Screen-distance threshold in CSS pixels from the pointer to the drawn
+// polyline or discrete point for crosshair readout.
+export const HOVER_RADIUS_PX = 20;
+
+const hueClass = (slot) => (slot > 0 ? " s" + (slot % PALETTE_SIZE) : "");
+const isDiscreteSeries = (s) => s.kind === "points" && Array.isArray(s.x);
+
+// Distinct named chosen series on `panel` (continuous curves and discrete
+// points), in panel order, with their colour slots. Used by both the inline
+// panel key and the crosshair readout so tooltip naming/swatches follow the
+// panel's displayed series, not the count of hover-eligible ones.
+export function panelKeyEntries(panel, colors = null) {
+  const seen = new Map();
+  for (const s of (panel && panel.series) || []) {
+    if (
+      (s.kind === "curve" || isDiscreteSeries(s)) &&
+      s.role === "chosen" &&
+      s.name &&
+      !seen.has(s.name)
+    ) {
+      const slot =
+        colors && colors.byName.has(s.name)
+          ? colors.byName.get(s.name)
+          : s.kind === "points"
+            ? (s.mark || 0) % PALETTE_SIZE
+            : seen.size % PALETTE_SIZE;
+      seen.set(s.name, { name: s.name, kind: s.kind, mark: s.mark || 0, slot });
+    }
+  }
+  return Array.from(seen.values());
+}
+
+// Assigns stable colour slots (`0 .. PALETTE_SIZE - 1`) to every chosen and
+// before-layout (`other`) curve and discrete series across `panels`. Names
+// appearing alone on any panel are coloured first so solo-panel series keep
+// slot 0 (today's blue; when two such names also share a panel, the first in
+// figure order keeps blue). Remaining chosen series come next, then
+// before-layout series with no after-layout counterpart of their name so they
+// receive a non-colliding slot where one is free. Each series picks the first
+// palette slot that collides least with its already-coloured neighbours, a
+// collision counting more the smaller the smallest panel that the two share:
+// where a panel has more curves than colours, the repeat stays on that panel
+// and off a small one.
+export function seriesColors(panels) {
+  const order = [];
+  const chosenKeys = new Set();
+  const soloKeys = new Set();
+  const neighbors = new Map();
+  const keyMap = new Map();
+  const addNode = (key) => {
+    if (!neighbors.has(key)) {
+      neighbors.set(key, new Map());
+      order.push(key);
+    }
+  };
+  (panels || []).forEach((panel, pIdx) => {
+    const list = panel.series || [];
+    const chosenCurves = [];
+    const chosenDiscretes = [];
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if (s.role !== "chosen") continue;
+      if (s.kind === "curve") chosenCurves.push(i);
+      else if (isDiscreteSeries(s)) chosenDiscretes.push(i);
+    }
+    const chosenInPanel = new Set();
+    const allInPanel = [];
+    const seenInPanel = new Set();
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      const disc = isDiscreteSeries(s);
+      if (
+        (s.role !== "chosen" && s.role !== "other") ||
+        (s.kind !== "curve" && !disc)
+      )
+        continue;
+      let key;
+      if (s.name) {
+        key = "n:" + s.name;
+      } else if (s.role === "chosen") {
+        key = "u:" + pIdx + ":" + i;
+      } else {
+        const sameKind = disc ? chosenDiscretes : chosenCurves;
+        if (sameKind.length === 1) {
+          const solo = list[sameKind[0]];
+          key = solo.name ? "n:" + solo.name : "u:" + pIdx + ":" + sameKind[0];
+        } else {
+          key = "o:" + pIdx + ":" + i;
+        }
+      }
+      keyMap.set(pIdx + ":" + i, key);
+      addNode(key);
+      if (s.role === "chosen") {
+        chosenKeys.add(key);
+        chosenInPanel.add(key);
+      }
+      if (!seenInPanel.has(key)) {
+        seenInPanel.add(key);
+        allInPanel.push(key);
+      }
+    }
+    if (chosenInPanel.size === 1) {
+      for (const only of chosenInPanel) soloKeys.add(only);
+    }
+    for (let a = 0; a < allInPanel.length; a++) {
+      for (let b = a + 1; b < allInPanel.length; b++) {
+        const [ka, kb] = [allInPanel[a], allInPanel[b]];
+        const size = Math.min(
+          allInPanel.length,
+          neighbors.get(ka).get(kb) ?? Infinity,
+        );
+        neighbors.get(ka).set(kb, size);
+        neighbors.get(kb).set(ka, size);
+      }
+    }
+  });
+  const colourOrder = [
+    ...order.filter((k) => soloKeys.has(k)),
+    ...order.filter((k) => chosenKeys.has(k) && !soloKeys.has(k)),
+    ...order.filter((k) => !chosenKeys.has(k)),
+  ];
+  const slots = new Map();
+  for (const key of colourOrder) {
+    const counts = new Array(PALETTE_SIZE).fill(0);
+    for (const [nb, size] of neighbors.get(key)) {
+      if (slots.has(nb)) counts[slots.get(nb)] += 1 / size;
+    }
+    let best = 0;
+    for (let slot = 1; slot < PALETTE_SIZE; slot++) {
+      // The margin keeps a tie a tie whatever order its weights were added in.
+      if (counts[slot] < counts[best] - 1e-9) best = slot;
+    }
+    slots.set(key, best);
+  }
+  const byName = new Map();
+  for (const [key, slot] of slots.entries()) {
+    if (key.startsWith("n:")) byName.set(key.slice(2), slot);
+  }
+  const forSeries = (panelIndex, s, seriesIndex) => {
+    const mapped = keyMap.get(panelIndex + ":" + seriesIndex);
+    if (mapped && slots.has(mapped)) return slots.get(mapped);
+    if (s.name && byName.has(s.name)) return byName.get(s.name);
+    if (isDiscreteSeries(s) && s.mark > 0) return s.mark % PALETTE_SIZE;
+    return 0;
+  };
+  const forOther = (panelIndex, s, seriesIndex) =>
+    forSeries(panelIndex, s, seriesIndex);
+  return { byName, forSeries, forOther };
+}
 // Width at which panel heights reach their ceiling (`HEIGHT_MAX_SCALE` times
 // their base height, e.g. 210 -> 360 px for a single panel).
 const HEIGHT_CEIL_WIDTH = 1600;
@@ -239,9 +400,9 @@ const LINE_CLASS = {
   bound: "refh",
 };
 
-// The parts of segment p–q within `box` [left, top, right, bottom], as
-// Liang and Barsky clip it: its ends, or null where none is.
-function clipped(box, p, q) {
+// The parameter interval `[t0, t1]` in `[0, 1]` of segment p–q within `box`
+// `[left, top, right, bottom]`, as Liang and Barsky clip it; null if none.
+function clipParams(box, p, q) {
   let t0 = 0;
   let t1 = 1;
   const dx = q[0] - p[0];
@@ -261,51 +422,201 @@ function clipped(box, p, q) {
       if (t0 > t1) return null;
     }
   }
+  return [t0, t1];
+}
+
+// Clips a contiguous run of `{p, at}` samples to `box` `[left, top, right,
+// bottom]`, returning the drawn polyline runs (`runs`, each of length >= 2) and
+// the exact visible hit-test segments (`segments`) that compose those drawn
+// polylines. Runs of one sample or segments that only graze the box emit
+// neither a polyline nor a hit segment.
+function clipCurveRun(samples, box) {
+  if (samples.length < 2) return { runs: [], segments: [] };
+  const inside = (s) =>
+    s.at[0] >= box[0] &&
+    s.at[0] <= box[2] &&
+    s.at[1] >= box[1] &&
+    s.at[1] <= box[3];
+  if (samples.every(inside)) {
+    const segments = [];
+    for (let i = 1; i < samples.length; i++) {
+      const a = samples[i - 1];
+      const b = samples[i];
+      segments.push({
+        a,
+        b,
+        t0: 0,
+        t1: 1,
+        ax: a.at[0],
+        ay: a.at[1],
+        bx: b.at[0],
+        by: b.at[1],
+        xLo: Math.min(a.at[0], b.at[0]),
+        xHi: Math.max(a.at[0], b.at[0]),
+        yLo: Math.min(a.at[1], b.at[1]),
+        yHi: Math.max(a.at[1], b.at[1]),
+      });
+    }
+    return { runs: [samples.map((s) => s.at)], segments };
+  }
+  const runs = [];
+  const segments = [];
+  let run = [];
+  let runSegs = [];
   // An end cut at the box's edge stands on it, though rounding of a point
   // far outside, as at a range of adjacent floats, would put it beside.
   const on = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const at = (t) => [
-    on(p[0] + dx * t, box[0], box[2]),
-    on(p[1] + dy * t, box[1], box[3]),
-  ];
-  return [t0 === 0 ? p : at(t0), t1 === 1 ? q : at(t1)];
+  const commit = () => {
+    if (run.length > 1) {
+      runs.push(run);
+      for (const seg of runSegs) segments.push(seg);
+    }
+    run = [];
+    runSegs = [];
+  };
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1];
+    const b = samples[i];
+    const span = clipParams(box, a.at, b.at);
+    if (!span) {
+      commit();
+      continue;
+    }
+    const [t0, t1] = span;
+    const dx = b.at[0] - a.at[0];
+    const dy = b.at[1] - a.at[1];
+    const p0 =
+      t0 === 0
+        ? a.at
+        : [
+            on(a.at[0] + dx * t0, box[0], box[2]),
+            on(a.at[1] + dy * t0, box[1], box[3]),
+          ];
+    const p1 =
+      t1 === 1
+        ? b.at
+        : [
+            on(a.at[0] + dx * t1, box[0], box[2]),
+            on(a.at[1] + dy * t1, box[1], box[3]),
+          ];
+    const last = run[run.length - 1];
+    if (!last || last[0] !== p0[0] || last[1] !== p0[1]) {
+      commit();
+      run = [p0];
+    }
+    // A segment that only touches the box adds no point or hit segment.
+    const end = run[run.length - 1];
+    if (end[0] !== p1[0] || end[1] !== p1[1]) {
+      run.push(p1);
+      runSegs.push({
+        a,
+        b,
+        t0,
+        t1,
+        ax: p0[0],
+        ay: p0[1],
+        bx: p1[0],
+        by: p1[1],
+        xLo: Math.min(p0[0], p1[0]),
+        xHi: Math.max(p0[0], p1[0]),
+        yLo: Math.min(p0[1], p1[1]),
+        yHi: Math.max(p0[1], p1[1]),
+      });
+    }
+    if (p1 !== b.at) commit();
+  }
+  commit();
+  return { runs, segments };
 }
 
 // The runs of `points`, screen points, within `box`: each segment cut at
 // its edges, a run ended where the curve leaves it.
 export function clipRun(points, box) {
-  const inside = (p) =>
-    p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3];
-  if (points.every(inside)) return points.length > 1 ? [points] : [];
-  const runs = [];
-  let run = [];
-  for (let i = 1; i < points.length; i++) {
-    const part = clipped(box, points[i - 1], points[i]);
-    if (!part) {
-      if (run.length > 1) runs.push(run);
-      run = [];
-      continue;
-    }
-    const last = run[run.length - 1];
-    if (!last || last[0] !== part[0][0] || last[1] !== part[0][1]) {
-      if (run.length > 1) runs.push(run);
-      run = [part[0]];
-    }
-    // A segment that only touches the box adds no point.
-    const end = run[run.length - 1];
-    if (end[0] !== part[1][0] || end[1] !== part[1][1]) run.push(part[1]);
-    if (part[1] !== points[i]) {
-      if (run.length > 1) runs.push(run);
-      run = [];
-    }
-  }
-  if (run.length > 1) runs.push(run);
-  return runs;
+  return clipCurveRun(
+    points.map((at) => ({ at })),
+    box,
+  ).runs;
 }
 
-// The plots that read out their main curve under the pointer, each its
-// scales and points.
+// The plots that read out their chosen series under the pointer, each its
+// scales, cached clipped segments and DOM nodes.
 const readouts = new WeakMap();
+// Chosen SVG elements per plot, keyed by series name, for hover and key
+// emphasis without extra DOM attributes.
+const seriesElements = new WeakMap();
+// Last hovered plot per root node, so moving within one plot avoids a whole-
+// root querySelectorAll on every pointer move.
+const activeByRoot = new WeakMap();
+// Unified hover highlight state per figure host (or bare plot svg in unit
+// tests): `{ source: "crosshair" | "key", svg, panelIndex, name, nodes }`.
+const figureHover = new WeakMap();
+
+// Distance in SVG user units from point `(px, py)` to segment `(ax, ay)–(bx, by)`.
+function distToSegment(px, py, ax, ay, bx, by) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const lenSq = vx * vx + vy * vy;
+  const s =
+    lenSq > 0
+      ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq))
+      : 0;
+  return Math.hypot(px - (ax + vx * s), py - (ay + vy * s));
+}
+
+// Picks the colour slot for a solid marker dot: explicit `marker.series`, else
+// the sole chosen colour on a single-colour panel, else the unique chosen
+// series whose drawn geometry passes through `(mx, my)`.
+function markerSlot(marker, mx, my, palette, chosenSlots, chosenGeoms) {
+  if (marker.series && palette.byName.has(marker.series))
+    return palette.byName.get(marker.series);
+  if (chosenSlots.size <= 1) {
+    for (const slot of chosenSlots) return slot;
+    return 0;
+  }
+  const distBySlot = new Map();
+  for (const geom of chosenGeoms) {
+    let minD = Infinity;
+    if (geom.kind === "curve") {
+      for (const run of geom.runs) {
+        if (run.length === 1) {
+          minD = Math.min(minD, Math.hypot(mx - run[0][0], my - run[0][1]));
+        }
+        for (let i = 1; i < run.length; i++) {
+          minD = Math.min(
+            minD,
+            distToSegment(
+              mx,
+              my,
+              run[i - 1][0],
+              run[i - 1][1],
+              run[i][0],
+              run[i][1],
+            ),
+          );
+        }
+      }
+    } else {
+      for (const pt of geom.points) {
+        minD = Math.min(minD, Math.hypot(mx - pt[0], my - pt[1]));
+      }
+    }
+    const prev = distBySlot.get(geom.slot);
+    if (prev === undefined || minD < prev) distBySlot.set(geom.slot, minD);
+  }
+  let bestSlot = 0;
+  let bestD = Infinity;
+  let secondD = Infinity;
+  for (const [slot, d] of distBySlot.entries()) {
+    if (d < bestD) {
+      secondD = bestD;
+      bestD = d;
+      bestSlot = slot;
+    } else if (d < secondD) {
+      secondD = d;
+    }
+  }
+  return bestD <= 4 && secondD - bestD > 0.5 ? bestSlot : 0;
+}
 
 // Each plot's plot area, in its viewBox's units: `{W, H, left, top, right,
 // bottom}`, which a figure's zoom reads the pointer against.
@@ -347,10 +658,19 @@ function tearPath(x1, y1, x2, y2) {
 
 // One panel: `panel`, its description (figure.mjs), drawn over the
 // domains `x` and `y`, each `{dom, ticks, title, hide, log, unit}`, its
-// layout `{width, height, left}` (`width` defaults to `WIDTH`), and
-// optional `tear` (`{left, right, top, bottom}`, each `{torn, note}` for
-// edges data continues past).
-export function panelSvg(panel, x, y, layout, tear = null) {
+// layout `{width, height, left}` (`width` defaults to `WIDTH`), optional
+// `tear` (`{left, right, top, bottom}`, each `{torn, note}` for edges data
+// continues past), and optional figure-wide `colors` (`seriesColors`) and
+// `panelIndex`.
+export function panelSvg(
+  panel,
+  x,
+  y,
+  layout,
+  tear = null,
+  colors = null,
+  panelIndex = 0,
+) {
   const W = panelWidth(layout.width);
   const H = layout.height;
   // Of a y axis with a title, room above the plot for it (`TITLE_ROOM`).
@@ -597,8 +917,31 @@ export function panelSvg(panel, x, y, layout, tear = null) {
   // Each curve's points that its scales can place, each run of them a
   // polyline cut to the plot area; the chosen ones' kept as points, which
   // the labels keep clear of.
+  const palette = colors || seriesColors([panel]);
+  const pIdx = colors ? panelIndex : 0;
+  const seriesIndexMap = new Map();
+  series.forEach((s, idx) => seriesIndexMap.set(s, idx));
   const curves = series.filter((s) => s.kind === "curve");
   const highlighted = [];
+  const chosenSlots = new Set();
+  const chosenGeoms = [];
+  const nodesBySeries = new Map();
+  const nodesByName = new Map();
+  const curveHitsBySeries = new Map();
+  const discreteHitsBySeries = new Map();
+  const inFrame = (cx, cy) =>
+    cx >= m.l - 1e-9 &&
+    cx <= m.l + pw + 1e-9 &&
+    cy >= m.t - 1e-9 &&
+    cy <= m.t + ph + 1e-9;
+  const recordNode = (s, node) => {
+    if (!nodesBySeries.has(s)) nodesBySeries.set(s, []);
+    nodesBySeries.get(s).push(node);
+    if (s.role === "chosen" && s.name) {
+      if (!nodesByName.has(s.name)) nodesByName.set(s.name, []);
+      nodesByName.get(s.name).push(node);
+    }
+  };
   // The faint family's shade by how many it is (`familyShade`): of many,
   // its curves in a group whose opacity caps what they add up to.
   const shade = familyShade(curves.filter((c) => c.role === "faint").length);
@@ -606,21 +949,44 @@ export function panelSvg(panel, x, y, layout, tear = null) {
     ? add(el("svg:g", { class: "famg", opacity: shade.group }))
     : null;
   for (const curve of curves) {
-    const cls = CURVE_CLASS[curve.role] || "cor";
+    const baseCls = CURVE_CLASS[curve.role] || "cor";
+    const sIdx = seriesIndexMap.get(curve);
+    const slot =
+      curve.role === "chosen" || curve.role === "other"
+        ? palette.forSeries(pIdx, curve, sIdx)
+        : 0;
+    const cls =
+      baseCls +
+      (curve.role === "chosen" || curve.role === "other" ? hueClass(slot) : "");
+    if (curve.role === "chosen") chosenSlots.add(slot);
+    const curveRuns = [];
+    const sampleRuns = [];
+    const hitSegments = [];
     let run = [];
     const flush = () => {
-      for (const part of clipRun(run, frame)) {
-        const drawn = el("svg:polyline", {
-          class: cls,
-          points: part
-            .map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1))
-            .join(" "),
-        });
-        if (family && curve.role === "faint") {
-          drawn.style.opacity = shade.each;
-          family.appendChild(drawn);
-        } else add(drawn);
-        if (curve.role === "chosen") highlighted.push(part);
+      if (run.length) {
+        sampleRuns.push(run);
+        const { runs: clippedRuns, segments } = clipCurveRun(run, frame);
+        for (const part of clippedRuns) {
+          const drawn = el("svg:polyline", {
+            class: cls,
+            points: part
+              .map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1))
+              .join(" "),
+          });
+          if (family && curve.role === "faint") {
+            drawn.style.opacity = shade.each;
+            family.appendChild(drawn);
+          } else add(drawn);
+          if (curve.role === "chosen") {
+            highlighted.push(part);
+            curveRuns.push(part);
+            recordNode(curve, drawn);
+          }
+        }
+        if (curve.readout) {
+          for (const seg of segments) hitSegments.push(seg);
+        }
       }
       run = [];
     };
@@ -630,15 +996,19 @@ export function panelSvg(panel, x, y, layout, tear = null) {
         flush();
         continue;
       }
-      run.push([X(p[0]), Y(p[1])]);
+      run.push({ p, at: [X(p[0]), Y(p[1])] });
     }
     flush();
+    if (curve.readout)
+      curveHitsBySeries.set(curve, { runs: sampleRuns, segments: hitSegments });
+    if (curve.role === "chosen" && curveRuns.length)
+      chosenGeoms.push({ slot, kind: "curve", runs: curveRuns });
   }
   // Each discrete points series (with x and y arrays and a role), drawn
   // without connecting segments: faint family shaded as curves are, other
-  // check hollow, chosen solid in its series mark shape and hue, and kept
-  // in `highlighted` so labels avoid its points.
-  const isDiscrete = (s) => s.kind === "points" && Array.isArray(s.x);
+  // check hollow in its curve's colour, chosen solid in its mark shape and
+  // hue, and kept in `highlighted` so labels avoid its points.
+  const isDiscrete = isDiscreteSeries;
   const discretes = series.filter(isDiscrete);
   const ptShade = familyShade(
     discretes.filter((d) => d.role === "faint").length,
@@ -685,7 +1055,13 @@ export function panelSvg(panel, x, y, layout, tear = null) {
   for (const s of discretes) {
     const roleCls = CURVE_CLASS[s.role] || "cor";
     const mark = s.mark || 0;
-    const hue = s.role === "chosen" && mark % 3 > 0 ? " s" + (mark % 3) : "";
+    const sIdx = seriesIndexMap.get(s);
+    const slot =
+      s.role === "chosen" || s.role === "other"
+        ? palette.forSeries(pIdx, s, sIdx)
+        : 0;
+    if (s.role === "chosen") chosenSlots.add(slot);
+    const hue = s.role === "chosen" || s.role === "other" ? hueClass(slot) : "";
     const dataKeys = s.data ? Object.keys(s.data) : [];
     const clickable = dataKeys.length > 0;
     const cls = "sp " + roleCls + hue + (clickable ? " click" : "");
@@ -698,6 +1074,8 @@ export function panelSvg(panel, x, y, layout, tear = null) {
     const painted = r * 1.25 + 1;
     const xs = s.x || [];
     const ys = s.y || [];
+    const chosenPts = [];
+    const hitPoints = [];
     for (let i = 0; i < xs.length; i++) {
       const p = [xs[i], ys[i]];
       const xOk = isValue(p[0]) && (!x.log || p[0] > 0) && onX(p[0]);
@@ -748,12 +1126,23 @@ export function panelSvg(panel, x, y, layout, tear = null) {
         shape.style.opacity = ptShade.each;
         ptFamily.appendChild(shape);
       } else discreteNodes.push(shape);
-      if (s.role === "chosen")
+      if (s.readout && inFrame(cx, cy)) hitPoints.push({ p, at: [cx, cy] });
+      if (s.role === "chosen") {
+        chosenPts.push([cx, cy]);
+        recordNode(s, shape);
         highlighted.push([
           [cx - 3.5, cy - 3.5],
           [cx + 3.5, cy + 3.5],
         ]);
+      }
     }
+    if (s.readout)
+      discreteHitsBySeries.set(s, {
+        runs: hitPoints.length ? [hitPoints] : [],
+        points: hitPoints,
+      });
+    if (s.role === "chosen" && chosenPts.length)
+      chosenGeoms.push({ slot, kind: "points", points: chosenPts });
   }
   const hitCols = Array.from(columns.values())
     .filter((c) => c.ok && (c.hasDrawn || !c.hasFiniteY))
@@ -829,20 +1218,29 @@ export function panelSvg(panel, x, y, layout, tear = null) {
     );
   for (const k of panel.markers || []) {
     if (!placeable([k.x, k.y]) || !onX(k.x) || !onY(k.y)) continue;
+    const mx = X(k.x);
+    const my = Y(k.y);
     const chosenRing = k.ring && k.role === "chosen";
+    const slot = k.ring
+      ? chosenRing && k.series && palette.byName.has(k.series)
+        ? palette.byName.get(k.series)
+        : 0
+      : markerSlot(k, mx, my, palette, chosenSlots, chosenGeoms);
     add(
       el("svg:circle", {
-        class: chosenRing ? "mk ring pick" : k.ring ? "mk ring" : "mk",
-        cx: X(k.x),
-        cy: Y(k.y),
+        class:
+          (chosenRing ? "mk ring pick" : k.ring ? "mk ring" : "mk") +
+          hueClass(slot),
+        cx: mx,
+        cy: my,
         r: chosenRing ? 6.5 : k.ring ? 6 : 4.5,
       }),
     );
     if (k.label)
       labels.push({
         kind: "m",
-        x: X(k.x),
-        y: Y(k.y),
+        x: mx,
+        y: my,
         text: k.label,
         cls: "lab",
         prefer: k,
@@ -970,28 +1368,34 @@ export function panelSvg(panel, x, y, layout, tear = null) {
     if (l.kind === "e") attrs["data-edge"] = l.edge;
     add(el("svg:text", attrs, text));
   }
+  seriesElements.set(svg, { nodesByName, hotNodes: [], hotKey: null });
   const readable = series.filter(
     (s) => (s.kind === "curve" || isDiscrete(s)) && s.readout,
   );
   if (readable.length) {
-    add(el("svg:line", { class: "ch", y1: m.t, y2: m.t + ph }));
-    add(el("svg:circle", { class: "chd", r: 4 }));
-    // Each readout series's runs of placeable samples, each sample's values
-    // and place; discrete series never interpolate between samples.
+    const line = add(el("svg:line", { class: "ch", y1: m.t, y2: m.t + ph }));
+    const dot = add(el("svg:circle", { class: "chd", r: 4 }));
+    // Each readout series reuses the exact clipped segments or in-frame point
+    // centres recorded during drawing so hover never reads undrawn geometry.
     const entries = readable.map((read) => {
-      const runs = [];
-      let run = [];
-      for (let i = 0; i <= read.x.length; i++) {
-        const p = [read.x[i], read.y[i]];
-        if (i < read.x.length && placeable(p)) {
-          const at = [X(p[0]), Y(p[1])];
-          run.push({ p, at, shown: onX(p[0]) && onY(p[1]) });
-        } else {
-          if (run.length) runs.push(run);
-          run = [];
-        }
-      }
-      return { runs, discrete: isDiscrete(read), name: read.name || "" };
+      const discrete = isDiscrete(read);
+      const sIdx = seriesIndexMap.get(read);
+      const slot =
+        read.role === "chosen" || read.role === "other"
+          ? palette.forSeries(pIdx, read, sIdx)
+          : 0;
+      const hit = discrete
+        ? discreteHitsBySeries.get(read) || { runs: [], points: [] }
+        : curveHitsBySeries.get(read) || { runs: [], segments: [] };
+      return {
+        runs: hit.runs,
+        segments: discrete ? [] : hit.segments,
+        points: discrete ? hit.points : [],
+        discrete,
+        name: read.name || "",
+        slot,
+        nodes: nodesBySeries.get(read) || [],
+      };
     });
     readouts.set(svg, {
       W,
@@ -999,8 +1403,14 @@ export function panelSvg(panel, x, y, layout, tear = null) {
       frame,
       X,
       Y,
+      line,
+      dot,
       runs: entries[0].runs,
       entries,
+      // Tooltip names the curve and shows a swatch under the same condition
+      // that gives the panel an inline key (two or more distinct named chosen
+      // series), regardless of how many series are hover-eligible.
+      multi: panelKeyEntries(panel, palette).length >= 2,
       // A value between two samples, on the axes' own scales.
       between: (p, q, u) => [
         between(x.log, p[0], q[0], u),
@@ -1038,62 +1448,411 @@ function between(log, a, b, u) {
   return Math.pow(10, Math.log10(a) + (Math.log10(b) - Math.log10(a)) * u);
 }
 
-// What a plot's crosshair reads out at `at`, a place across its plot area
-// in its viewBox's units (and optionally `atY` down it to break ties at one
-// x): of a segment of a continuous curve that spans `at` with both its
-// samples out of view, as zoomed in between them, the curve's own value
-// there, where that is in view; else the sample in view nearest across
-// among all readout series; `{p: [x, y], cx, cy, name}`, or null.
-export function readoutAt(read, at, atY = null) {
+// Interpolated data value along a pre-clipped segment at fraction `s` in [0, 1].
+function segmentData(read, seg, s) {
+  const u = seg.t0 + (seg.t1 - seg.t0) * s;
+  if (u <= 1e-9) return seg.a.p;
+  if (u >= 1 - 1e-9) return seg.b.p;
+  return read.between(seg.a.p, seg.b.p, u);
+}
+
+// What a plot's crosshair reads out at `(at, atY)` in viewBox units: nearest
+// point on any drawn chosen polyline segment (or discrete sample) in CSS
+// pixels within `HOVER_RADIUS_PX`, scaling distances by `(opts.sx, opts.sy)`:
+// `{p: [x, y], cx, cy, name, slot, entry}`, or null. On an exact distance tie
+// between a point mark and a continuous line, the point mark wins.
+export function readoutAt(read, at, atY = null, opts = {}) {
   const [left, top, right, bottom] = read.frame;
-  const entries = read.entries || [
-    { runs: read.runs, discrete: false, name: "" },
-  ];
-  // Of a segment out of view up the axis, nothing: another run of the
-  // curve may be in view at the same place. Discrete points never
-  // interpolate between samples.
-  for (const entry of entries) {
-    if (entry.discrete) continue;
-    for (const run of entry.runs)
-      for (let i = 1; i < run.length; i++) {
-        const a = run[i - 1];
-        const b = run[i];
-        if (a.shown || b.shown) continue;
-        const lo = Math.min(a.at[0], b.at[0]);
-        const hi = Math.max(a.at[0], b.at[0]);
-        if (!(at >= lo && at <= hi) || hi === lo) continue;
-        const u = (at - a.at[0]) / (b.at[0] - a.at[0]);
-        const cy = a.at[1] + (b.at[1] - a.at[1]) * u;
-        if (cy < top || cy > bottom) continue;
-        return { p: read.between(a.p, b.p, u), cx: at, cy, name: entry.name };
-      }
-  }
+  if (!(at >= left && at <= right)) return null;
+  if (atY === null || !isValue(atY) || atY < top || atY > bottom) return null;
+  const sx = isValue(opts.sx) && opts.sx > 0 ? opts.sx : 1;
+  const sy = isValue(opts.sy) && opts.sy > 0 ? opts.sy : 1;
+  const limitSq = HOVER_RADIUS_PX * HOVER_RADIUS_PX;
+  const padX = HOVER_RADIUS_PX / sx;
+  const padY = HOVER_RADIUS_PX / sy;
   let best = null;
-  let bestName = "";
+  let bestD2 = Infinity;
   let bestDiscrete = false;
-  let bestDx = Infinity;
-  let bestDy = Infinity;
-  for (const entry of entries)
-    for (const run of entry.runs)
-      for (const s of run) {
-        if (!s.shown) continue;
-        const dx = Math.abs(s.at[0] - at);
-        const dy = atY === null ? 0 : Math.abs(s.at[1] - atY);
-        const tieBreak = entry.discrete && bestDiscrete && atY !== null;
+  for (const entry of read.entries) {
+    if (entry.discrete) {
+      for (const s of entry.points) {
+        const dx = (s.at[0] - at) * sx;
+        const dy = (s.at[1] - atY) * sy;
+        const d2 = dx * dx + dy * dy;
         if (
-          !best ||
-          dx < bestDx - (tieBreak ? 1e-6 : 0) ||
-          (tieBreak && Math.abs(dx - bestDx) <= 1e-6 && dy < bestDy)
+          d2 <= limitSq &&
+          (d2 < bestD2 - 1e-9 || (!bestDiscrete && d2 <= bestD2 + 1e-9))
         ) {
-          best = s;
-          bestName = entry.name;
-          bestDiscrete = entry.discrete;
-          bestDx = dx;
-          bestDy = dy;
+          bestD2 = d2;
+          bestDiscrete = true;
+          best = {
+            p: s.p,
+            cx: s.at[0],
+            cy: s.at[1],
+            name: entry.name,
+            slot: entry.slot,
+            entry,
+          };
         }
       }
-  if (!best || !(at >= left && at <= right)) return null;
-  return { p: best.p, cx: best.at[0], cy: best.at[1], name: bestName };
+      continue;
+    }
+    for (const seg of entry.segments) {
+      if (
+        at < seg.xLo - padX ||
+        at > seg.xHi + padX ||
+        atY < seg.yLo - padY ||
+        atY > seg.yHi + padY
+      )
+        continue;
+      const vx = (seg.bx - seg.ax) * sx;
+      const vy = (seg.by - seg.ay) * sy;
+      const wx = (at - seg.ax) * sx;
+      const wy = (atY - seg.ay) * sy;
+      const lenSq = vx * vx + vy * vy;
+      let s =
+        lenSq > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq)) : 0;
+      if (s <= 1e-9) s = 0;
+      else if (s >= 1 - 1e-9) s = 1;
+      const cx =
+        s === 0 ? seg.ax : s === 1 ? seg.bx : seg.ax + (seg.bx - seg.ax) * s;
+      const cy =
+        s === 0 ? seg.ay : s === 1 ? seg.by : seg.ay + (seg.by - seg.ay) * s;
+      const dx = (cx - at) * sx;
+      const dy = (cy - atY) * sy;
+      const d2 = dx * dx + dy * dy;
+      if (
+        d2 <= limitSq &&
+        (d2 < bestD2 - 1e-9 || (!bestDiscrete && d2 < bestD2))
+      ) {
+        bestD2 = d2;
+        bestDiscrete = false;
+        best = {
+          p: segmentData(read, seg, s),
+          cx,
+          cy,
+          name: entry.name,
+          slot: entry.slot,
+          entry,
+        };
+      }
+    }
+  }
+  return best;
+}
+
+function figureHostOf(node) {
+  return node && typeof node.closest === "function"
+    ? node.closest(".lv-figure")
+    : null;
+}
+
+function panelTitleForSvg(svg) {
+  const wrapper =
+    svg && typeof svg.closest === "function" ? svg.closest(".lv-plot") : null;
+  const prev = wrapper && wrapper.previousElementSibling;
+  return prev && prev.classList && prev.classList.contains("ptitle")
+    ? prev
+    : null;
+}
+
+function keySpanForSvg(svg, name) {
+  if (!name) return null;
+  const titleEl = panelTitleForSvg(svg);
+  if (!titleEl) return null;
+  for (const span of titleEl.querySelectorAll(".pkeys > span[data-series]"))
+    if (span.getAttribute("data-series") === name) return span;
+  return null;
+}
+
+function sameNodeList(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function clearStaleTitleKeys(container, keepSpan = null) {
+  if (!container || typeof container.querySelectorAll !== "function") return;
+  for (const span of container.querySelectorAll(".ptitle > .pkeys > span.hot"))
+    if (span !== keepSpan) span.classList.remove("hot");
+}
+
+function hideSvgCrosshairOnly(svg) {
+  if (!svg) return;
+  const read = readouts.get(svg);
+  if (read) {
+    read.line.style.display = "none";
+    read.dot.style.display = "none";
+  } else if (svg.querySelectorAll) {
+    for (const node of svg.querySelectorAll(".ch, .chd"))
+      node.style.display = "none";
+  }
+}
+
+// Applies `.hot` to `svg`'s target series elements and matching `.ptitle` key
+// span, skipping DOM writes when the highlighted nodes and key are unchanged.
+function applyVisualHighlight(svg, name = null, nodes = null) {
+  const rec = svg && seriesElements.get(svg);
+  if (!rec) return null;
+  const targetNodes =
+    nodes && nodes.length ? nodes : name ? rec.nodesByName.get(name) || [] : [];
+  const targetKey = keySpanForSvg(svg, name);
+  if (sameNodeList(rec.hotNodes, targetNodes) && rec.hotKey === targetKey)
+    return rec.hotKey;
+  for (const node of rec.hotNodes) node.classList.remove("hot");
+  rec.hotNodes = [];
+  for (const node of targetNodes) {
+    node.classList.add("hot");
+    rec.hotNodes.push(node);
+  }
+  if (rec.hotKey !== targetKey) {
+    if (rec.hotKey) rec.hotKey.classList.remove("hot");
+    if (targetKey) targetKey.classList.add("hot");
+    rec.hotKey = targetKey;
+  }
+  return rec.hotKey;
+}
+
+// Emphasises `name`'s drawn elements on `svg` (and its inline key in `.ptitle`)
+// by stroke weight and label colour without dimming other curves; clears when
+// `name` is null or empty.
+export function highlightSeries(svg, name = null, nodes = null) {
+  if (!svg) return;
+  const keySpan = applyVisualHighlight(svg, name, nodes);
+  const host = figureHostOf(svg);
+  if (host) {
+    clearStaleTitleKeys(host, keySpan);
+    if (!name && (!nodes || !nodes.length)) figureHover.delete(host);
+  }
+}
+
+// Writes the figure's unified hover state from an inline series key hover,
+// hiding any active crosshair line/dot without letting the following bubbling
+// `mousemove` on the key cancel the highlight.
+export function setKeyHighlight(host, panelIndex, name) {
+  if (!host || !name) return;
+  const plots = Array.from(host.querySelectorAll("svg.plot"));
+  const svg = plots[panelIndex] || null;
+  const prev = figureHover.get(host);
+  if (prev && prev.svg && prev.svg !== svg) {
+    hideSvgCrosshairOnly(prev.svg);
+    applyVisualHighlight(prev.svg, null, null);
+  }
+  if (svg) hideSvgCrosshairOnly(svg);
+  const root =
+    typeof host.getRootNode === "function" ? host.getRootNode() : null;
+  const rootPrev = root && activeByRoot.get(root);
+  if (rootPrev) {
+    if (host.contains && host.contains(rootPrev)) {
+      hideSvgCrosshairOnly(rootPrev);
+      if (rootPrev !== svg) applyVisualHighlight(rootPrev, null, null);
+    } else {
+      hideSvgReadout(rootPrev);
+    }
+    activeByRoot.delete(root);
+  }
+  figureHover.set(host, {
+    source: "key",
+    svg,
+    panelIndex,
+    name,
+    nodes: null,
+  });
+  const keySpan = svg ? applyVisualHighlight(svg, name, null) : null;
+  clearStaleTitleKeys(host, keySpan);
+}
+
+// Clears the figure's unified hover state when leaving an inline series key
+// (leaving crosshair-driven highlights untouched).
+export function clearKeyHighlight(host) {
+  if (!host) return;
+  const prev = figureHover.get(host);
+  if (!prev || prev.source !== "key") return;
+  if (prev.svg) applyVisualHighlight(prev.svg, null, null);
+  clearStaleTitleKeys(host, null);
+  figureHover.delete(host);
+}
+
+// Reconciles the figure's unified hover state after `draw` replaces plot SVGs:
+// re-applies an active key hover onto the replacement SVG if its series still
+// exists, and strips any stale crosshair highlight from preserved `.ptitle`
+// keys so leaving before or during a redraw never leaves a key stuck `.hot`.
+export function syncHoverAfterRedraw(host) {
+  if (!host) return;
+  const root =
+    typeof host.getRootNode === "function" ? host.getRootNode() : null;
+  const rootPrev = root && activeByRoot.get(root);
+  if (
+    rootPrev &&
+    (!rootPrev.isConnected || (host.contains && host.contains(rootPrev)))
+  )
+    activeByRoot.delete(root);
+  const prev = figureHover.get(host);
+  if (prev && prev.source === "key") {
+    const plots = Array.from(host.querySelectorAll("svg.plot"));
+    const svg = plots[prev.panelIndex] || null;
+    const keySpan = svg ? keySpanForSvg(svg, prev.name) : null;
+    if (svg && keySpan) {
+      figureHover.set(host, {
+        source: "key",
+        svg,
+        panelIndex: prev.panelIndex,
+        name: prev.name,
+        nodes: null,
+      });
+      applyVisualHighlight(svg, prev.name, null);
+      clearStaleTitleKeys(host, keySpan);
+      return;
+    }
+  }
+  figureHover.delete(host);
+  clearStaleTitleKeys(host, null);
+}
+
+function hideSvgReadout(svg) {
+  if (!svg) return;
+  hideSvgCrosshairOnly(svg);
+  applyVisualHighlight(svg, null, null);
+  const host = figureHostOf(svg);
+  if (host) {
+    const cur = figureHover.get(host);
+    if (!cur || cur.svg === svg) {
+      figureHover.delete(host);
+      clearStaleTitleKeys(host, null);
+    }
+  } else {
+    figureHover.delete(svg);
+  }
+}
+
+// Hides any active crosshair, dot and curve emphasis inside `container`.
+export function clearCrosshair(container) {
+  if (!container || !container.querySelectorAll) return;
+  for (const svg of container.querySelectorAll("svg.plot")) {
+    hideSvgCrosshairOnly(svg);
+    applyVisualHighlight(svg, null, null);
+    figureHover.delete(svg);
+  }
+  clearStaleTitleKeys(container, null);
+  figureHover.delete(container);
+  for (const fig of container.querySelectorAll(".lv-figure"))
+    figureHover.delete(fig);
+  const root =
+    typeof container.getRootNode === "function"
+      ? container.getRootNode()
+      : null;
+  const prev = root && activeByRoot.get(root);
+  if (prev && container.contains && container.contains(prev))
+    activeByRoot.delete(root);
+}
+
+// Updates a plot's crosshair and returns `{text, name, slot, swatch}` when the
+// pointer is close to a readout series, or null when off-frame, dragging, over
+// an inline key, or away from every curve (keeping the vertical cursor line
+// inside the plot area when away from curves).
+export function crosshairDetail(event) {
+  const target = event.target;
+  const root = target && target.getRootNode ? target.getRootNode() : null;
+  const keySpan =
+    target &&
+    typeof target.closest === "function" &&
+    target.closest(".ptitle > .pkeys > span[data-series]");
+  const keyHost = keySpan && figureHostOf(keySpan);
+  const prev = root && activeByRoot.get(root);
+  if (keyHost && figureHover.get(keyHost)?.source === "key") {
+    if (prev) {
+      if (keyHost.contains && keyHost.contains(prev)) {
+        hideSvgCrosshairOnly(prev);
+      } else {
+        hideSvgReadout(prev);
+      }
+      activeByRoot.delete(root);
+    }
+    return null;
+  }
+  const svg = target && target.closest && target.closest("svg.plot");
+  if (prev && prev !== svg) {
+    hideSvgReadout(prev);
+    activeByRoot.delete(root);
+  }
+  // No readout while a zoom drag is active over its figure (figure.mjs):
+  // it would stand over the drag indicator.
+  if (svg && svg.closest("[data-dragging]")) {
+    hideSvgReadout(svg);
+    return null;
+  }
+  const read = svg && readouts.get(svg);
+  if (!read) {
+    if (svg) hideSvgReadout(svg);
+    return null;
+  }
+  const box = svg.getBoundingClientRect();
+  if (!box.width || !box.height) {
+    hideSvgReadout(svg);
+    return null;
+  }
+  const at = (event.clientX - box.left) * (read.W / box.width);
+  const atY =
+    typeof event.clientY === "number"
+      ? (event.clientY - box.top) * (read.H / box.height)
+      : null;
+  if (
+    at < read.frame[0] ||
+    at > read.frame[2] ||
+    atY === null ||
+    atY < read.frame[1] ||
+    atY > read.frame[3]
+  ) {
+    hideSvgReadout(svg);
+    return null;
+  }
+  if (root) activeByRoot.set(root, svg);
+  const found = readoutAt(read, at, atY, {
+    sx: box.width / read.W,
+    sy: box.height / read.H,
+  });
+  const host = figureHostOf(svg);
+  const owner = host || svg;
+  if (!found) {
+    read.line.setAttribute("x1", at);
+    read.line.setAttribute("x2", at);
+    read.line.style.display = "block";
+    read.dot.style.display = "none";
+    applyVisualHighlight(svg, null, null);
+    if (host) clearStaleTitleKeys(host, null);
+    figureHover.delete(owner);
+    return null;
+  }
+  read.line.setAttribute("x1", found.cx);
+  read.line.setAttribute("x2", found.cx);
+  read.line.style.display = "block";
+  read.dot.setAttribute("class", "chd" + hueClass(found.slot));
+  read.dot.setAttribute("cx", found.cx);
+  read.dot.setAttribute("cy", found.cy);
+  read.dot.style.display = "block";
+  const panelIndex = host
+    ? Array.from(host.querySelectorAll("svg.plot")).indexOf(svg)
+    : 0;
+  figureHover.set(owner, {
+    source: "crosshair",
+    svg,
+    panelIndex,
+    name: found.name || null,
+    nodes: found.entry.nodes,
+  });
+  const keySpanHot = applyVisualHighlight(
+    svg,
+    found.name || null,
+    found.entry.nodes,
+  );
+  if (host) clearStaleTitleKeys(host, keySpanHot);
+  const label = read.multi && found.name ? found.name + " " : "";
+  return {
+    text: read.fx(found.p[0]) + ": " + label + read.fy(found.p[1]),
+    name: found.name,
+    slot: found.slot,
+    swatch: read.multi ? PALETTE_CSS[found.slot % PALETTE_SIZE] : "",
+  };
 }
 
 // A plot's crosshair at the point of its readout's series nearest the
@@ -1101,37 +1860,8 @@ export function readoutAt(read, at, atY = null) {
 // hidden; and its readout, "x: y" (or "x: name y" where a panel reads out
 // more than one series) in its axes' units; or none.
 export function crosshair(event) {
-  const target = event.target;
-  const root = target && target.getRootNode ? target.getRootNode() : null;
-  if (root && root.querySelectorAll)
-    for (const node of root.querySelectorAll(".plot .ch, .plot .chd"))
-      node.style.display = "none";
-  const svg = target && target.closest && target.closest("svg.plot");
-  // No readout while a zoom drag is active over its figure (figure.mjs):
-  // it would stand over the drag indicator.
-  if (svg && svg.closest("[data-dragging]")) return null;
-  const read = svg && readouts.get(svg);
-  if (!read) return null;
-  const box = svg.getBoundingClientRect();
-  if (!box.width) return null;
-  const at = ((event.clientX - box.left) / box.width) * read.W;
-  if (at < read.frame[0] || at > read.frame[2]) return null;
-  const atY =
-    box.height && typeof event.clientY === "number"
-      ? ((event.clientY - box.top) / box.height) * read.H
-      : null;
-  const found = readoutAt(read, at, atY);
-  if (!found) return null;
-  const line = svg.querySelector(".ch");
-  const dot = svg.querySelector(".chd");
-  line.setAttribute("x1", found.cx);
-  line.setAttribute("x2", found.cx);
-  line.style.display = "block";
-  dot.setAttribute("cx", found.cx);
-  dot.setAttribute("cy", found.cy);
-  dot.style.display = "block";
-  const label = read.entries.length > 1 && found.name ? found.name + " " : "";
-  return read.fx(found.p[0]) + ": " + label + read.fy(found.p[1]);
+  const detail = crosshairDetail(event);
+  return detail ? detail.text : null;
 }
 
 // The readout of a plot, for its tests.

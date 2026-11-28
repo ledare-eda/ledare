@@ -7,10 +7,12 @@ import { JSDOM } from "jsdom";
 
 import { textBox } from "./labels.mjs";
 import {
+  HOVER_RADIUS_PX,
   WIDTH,
   axisTicks,
   clipRun,
   crosshair,
+  crosshairDetail,
   extent,
   familyShade,
   fitted,
@@ -23,6 +25,7 @@ import {
   panelWidth,
   readoutAt,
   readoutOf,
+  seriesColors,
   spanOf,
   ticksOf,
   yAxisTicks,
@@ -695,49 +698,75 @@ function readable(xdom = [0, 1]) {
     { unit: "Hz" },
     { unit: "V" },
   );
-  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
   document.body.appendChild(svg);
   return svg;
 }
 
-test("the crosshair reads out the point of its curve nearest the pointer, in its axes' units", () => {
+test("the crosshair reads out the curve near the pointer, in its axes' units", () => {
   document.body.replaceChildren();
   const svg = readable();
   const line = svg.querySelector(".ch");
   const dot = svg.querySelector(".chd");
   assert.equal(svg.querySelectorAll(".ch, .chd").length, 2);
-  assert.equal(crosshair({ target: svg, clientX: 250 }), "500 mHz: 250 mV");
+  assert.equal(
+    crosshair({ target: svg, clientX: 255, clientY: 137 }),
+    "500 mHz: 250 mV",
+  );
   assert.equal(line.getAttribute("x1"), "255");
   assert.equal(line.style.display, "block");
   assert.deepEqual([num(dot, "cx"), num(dot, "cy")], [255, 137]);
-  assert.equal(crosshair({ target: svg, clientX: 457 }), "1 Hz: 1 V");
+  assert.equal(
+    crosshair({ target: svg, clientX: 458, clientY: 8 }),
+    "1 Hz: 1 V",
+  );
+  // Inside the plot area but far from the curve: no dot and no readout,
+  // while the vertical cursor line follows the pointer's x.
+  assert.equal(crosshair({ target: svg, clientX: 255, clientY: 20 }), null);
+  assert.equal(line.style.display, "block");
+  assert.equal(line.getAttribute("x1"), "255");
+  assert.equal(dot.style.display, "none");
 });
 
 test("the crosshair hides off its plot area, on a plot without a readout, and on every other plot of the root", () => {
   document.body.replaceChildren();
   const first = readable();
   const second = readable();
-  crosshair({ target: first, clientX: 250 });
+  crosshair({ target: first, clientX: 255, clientY: 137 });
   assert.equal(first.querySelector(".ch").style.display, "block");
-  assert.equal(crosshair({ target: second, clientX: 100 }), "0 Hz: 0 V");
+  assert.equal(
+    crosshair({ target: second, clientX: 52, clientY: 180 }),
+    "0 Hz: 0 V",
+  );
   assert.equal(first.querySelector(".ch").style.display, "none");
   assert.equal(first.querySelector(".chd").style.display, "none");
   // At the margin, left of the plot area.
-  assert.equal(crosshair({ target: second, clientX: 20 }), null);
+  assert.equal(crosshair({ target: second, clientX: 20, clientY: 100 }), null);
   assert.equal(second.querySelector(".ch").style.display, "none");
   // A plot whose curves read nothing out has no crosshair.
   const plain = draw({ series: [curve([0, 1], [0, 1])] });
   document.body.appendChild(plain);
   assert.equal(plain.querySelector(".ch"), null);
-  assert.equal(crosshair({ target: plain, clientX: 250 }), null);
-  assert.equal(crosshair({ target: document.body, clientX: 250 }), null);
+  assert.equal(crosshair({ target: plain, clientX: 250, clientY: 100 }), null);
+  assert.equal(
+    crosshair({ target: document.body, clientX: 250, clientY: 100 }),
+    null,
+  );
 });
 
 test("the crosshair reads out only the points within the domain", () => {
   document.body.replaceChildren();
   const svg = readable([0, 0.5]);
   // At the plot's right edge, the curve's point at 0.5, not the one at 1.
-  assert.equal(crosshair({ target: svg, clientX: 458 }), "500 mHz: 250 mV");
+  assert.equal(
+    crosshair({ target: svg, clientX: 458, clientY: 137 }),
+    "500 mHz: 250 mV",
+  );
 });
 
 // What the move from the spec view's own plots must keep, and ranges that
@@ -840,10 +869,20 @@ test("a gap, null, breaks a curve; it is never read out", () => {
     runs.map((r) => r.length),
     [2, 2],
   );
-  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
   document.body.appendChild(svg);
-  // At the gap's x, the nearest point read out, not 0.
-  assert.equal(crosshair({ target: svg, clientX: 255 }), "0.25: 0.2");
+  // In the middle of a wide gap, far from both visible runs: nothing read out.
+  assert.equal(crosshair({ target: svg, clientX: 255, clientY: 145 }), null);
+  // Near the left run's end at x = 0.25 (px 153.5, y = 0.2 -> py 145.6).
+  assert.equal(
+    crosshair({ target: svg, clientX: 153.5, clientY: 145.6 }),
+    "0.25: 0.2",
+  );
 });
 
 // What a zoom left for the renderer to settle.
@@ -947,28 +986,36 @@ test("the crosshair over a segment whose two samples are both out of view reads 
     { unit: "V" },
   );
   const read = readoutOf(svg);
-  const middle = readoutAt(read, 255);
+  const middle = readoutAt(read, 255, 94);
   near(middle.p[0], 0.5);
   near(middle.p[1], 0.5);
   near(middle.cx, 255);
   near(middle.cy, 94);
-  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
   document.body.replaceChildren(svg);
-  assert.equal(crosshair({ target: svg, clientX: 255 }), "500 ms: 500 mV");
+  assert.equal(
+    crosshair({ target: svg, clientX: 255, clientY: 94 }),
+    "500 ms: 500 mV",
+  );
   // Where the curve's value there is out of view up the axis, nothing.
   const steep = draw(
     { series: [curve([0, 1], [0, 1], "chosen", { readout: true })] },
     [0.4, 0.6],
     [0.9, 1],
   );
-  assert.equal(readoutAt(readoutOf(steep), 255), null);
-  // A segment with a sample in view reads out its nearest sample, as before.
+  assert.equal(readoutAt(readoutOf(steep), 255, 94), null);
+  // A segment with a sample in view reads out on the curve at the pointer.
   const seen = draw(
     { series: [curve([0, 0.5, 1], [0, 0.5, 1], "chosen", { readout: true })] },
     [0.4, 0.6],
     [0, 1],
   );
-  nearAll(readoutAt(readoutOf(seen), 100).p, [0.5, 0.5]);
+  nearAll(readoutAt(readoutOf(seen), 255, 94).p, [0.5, 0.5]);
 });
 
 test("a log axis's ticks over less than a decade: 1, 2 and 5, else round numbers", () => {
@@ -1015,7 +1062,7 @@ test("a run of a curve out of view at the pointer hides no other run's readout t
     [0.4, 0.6],
     [0, 1],
   );
-  const found = readoutAt(readoutOf(svg), 255);
+  const found = readoutAt(readoutOf(svg), 255, 94);
   assert.ok(found, "a readout");
   near(found.p[1], 0.5);
   near(found.cy, 94);
@@ -1083,11 +1130,23 @@ test("discrete points series draw by role and mark without segments, shade many 
   assert.equal(svg.querySelectorAll("circle.sp.main").length, 2);
   assert.equal(svg.querySelectorAll("polygon.sp.main.s1").length, 3);
   // Multi-series readout names each series and keeps LSB unprefixed.
-  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
   document.body.appendChild(svg);
   const X = (v) => 52 + ((v - -0.1) / 2.2) * 406;
-  assert.equal(crosshair({ target: svg, clientX: X(0.5) }), "0.5: DNL 0.2 LSB");
-  assert.equal(crosshair({ target: svg, clientX: X(1) }), "1: INL 0.3 LSB");
+  const Y = (v) => 180 - ((v - -0.2) / 1.0) * 172;
+  assert.equal(
+    crosshair({ target: svg, clientX: X(0.5), clientY: Y(0.2) }),
+    "0.5: DNL 0.2 LSB",
+  );
+  assert.equal(
+    crosshair({ target: svg, clientX: X(1), clientY: Y(0.3) }),
+    "1: INL 0.3 LSB",
+  );
   // Zoomed between two discrete samples: no interpolated readout.
   const between = draw(
     {
@@ -1096,21 +1155,13 @@ test("discrete points series draw by role and mark without segments, shade many 
     [0.2, 0.8],
     [0, 1],
   );
-  assert.equal(readoutAt(readoutOf(between), 255), null);
+  assert.equal(readoutAt(readoutOf(between), 255, 94), null);
 });
 
-test("readout y tie-break applies to discrete point series only, not continuous curves", () => {
-  // Continuous curve with samples at x = 0 (y = 0, bottom) and x = 1 (y = 1,
-  // top): at the midpoint x = 255, moving atY up or down keeps the first sample.
-  const cont = draw({
-    series: [curve([0, 1], [0, 1], "chosen", { readout: true })],
-  });
-  const contRead = readoutOf(cont);
-  assert.deepEqual(readoutAt(contRead, 255, 8).p, [0, 0]);
-  assert.deepEqual(readoutAt(contRead, 255, 180).p, [0, 0]);
-
-  // Two discrete point series sharing x = 0.5 at y = 0.2 (lower, higher screen y)
-  // and y = 0.8 (upper, lower screen y): atY chooses the nearer point.
+test("pointer y picks the closer series among discrete points and continuous curves alike", () => {
+  // Two discrete point series sharing x = 0.5 at y = 0.2 (py = 145.6) and
+  // y = 0.8 (py = 42.4): pointer near either reads that series; far from both
+  // reads nothing.
   const disc = draw({
     series: [
       {
@@ -1132,8 +1183,9 @@ test("readout y tie-break applies to discrete point series only, not continuous 
     ],
   });
   const discRead = readoutOf(disc);
-  assert.equal(readoutAt(discRead, 255, 20).name, "high");
-  assert.equal(readoutAt(discRead, 255, 160).name, "low");
+  assert.equal(readoutAt(discRead, 255, 44).name, "high");
+  assert.equal(readoutAt(discRead, 255, 144).name, "low");
+  assert.equal(readoutAt(discRead, 255, 94), null);
 });
 
 test("thinTicks and readoutTicks are opt-in: given ticks keep every label and numeric readout unless opted in", () => {
@@ -1183,7 +1235,8 @@ test("thinTicks and readoutTicks are opt-in: given ticks keep every label and nu
   });
   document.body.appendChild(svg);
   const X = (v) => 52 + ((v - -0.5) / names.length) * 406;
-  const text = crosshair({ target: svg, clientX: X(3), clientY: 10 });
+  // Column 3: 95% bound is at y = 0.25 (py = 137), estimate at y = 0.2 (py = 145.6).
+  const text = crosshair({ target: svg, clientX: X(3), clientY: 135 });
   assert.match(text, /^output_channel_3: 95% bound /);
 
   // Without thinTicks / readoutTicks, crowded supply ticks keep all five labels
@@ -1225,8 +1278,9 @@ test("thinTicks and readoutTicks are opt-in: given ticks keep every label and nu
   });
   document.body.appendChild(unopted);
   const Xs = (v) => 52 + ((v - 0.72) / (1.03 - 0.72)) * 406;
+  const Ys = (v) => 180 - v * 172;
   assert.equal(
-    crosshair({ target: unopted, clientX: Xs(1), clientY: 50 }),
+    crosshair({ target: unopted, clientX: Xs(1), clientY: Ys(0.8) }),
     "1: 800 mV",
   );
 
@@ -1466,9 +1520,24 @@ test("a panel lays out for the width it is given, keeping text, markers and band
     ).length;
   assert.ok(tickCount(wide) > tickCount(narrow));
   document.body.replaceChildren(wide);
-  wide.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1100 });
-  assert.equal(crosshair({ target: wide, clientX: 570 }), "500 mV: 500 mV");
-  assert.equal(crosshair({ target: wide, clientX: 1088 }), "1 V: 1 V");
+  const wideH = Number(wide.getAttribute("viewBox").split(/\s+/)[3]);
+  wide.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 1100,
+    height: wideH,
+  });
+  const wideFrame = frameOf(wide);
+  const wideY = (v) =>
+    wideFrame.bottom - v * (wideFrame.bottom - wideFrame.top);
+  assert.equal(
+    crosshair({ target: wide, clientX: 570, clientY: wideY(0.5) }),
+    "500 mV: 500 mV",
+  );
+  assert.equal(
+    crosshair({ target: wide, clientX: 1088, clientY: wideY(1) }),
+    "1 V: 1 V",
+  );
   // Two close limit lines whose preferred boxes overlap at 1100 px resolve to
   // non-overlapping final label boxes.
   const boxesHit = (a, b) =>
@@ -1698,4 +1767,473 @@ test("panelSvg draws torn edges, omits grid lines behind them, and places edge n
   );
   assert.equal(dropped.querySelectorAll("path.torn").length, 1);
   assert.equal(dropped.querySelectorAll("text.torn-note").length, 0);
+});
+
+test("hover readout picks the closer of two close curves, respects the screen-pixel threshold, and reaches steep edges horizontally", () => {
+  document.body.replaceChildren();
+  // Two horizontal curves 10 px apart on a 172 px plot area (y = 0.5 -> py 94,
+  // y = 0.5 + 10/172 -> py 84).
+  const dy10 = 10 / 172;
+  const svg = draw(
+    {
+      series: [
+        curve([0, 1], [0.5, 0.5], "chosen", { name: "low", readout: true }),
+        curve([0, 1], [0.5 + dy10, 0.5 + dy10], "chosen", {
+          name: "high",
+          readout: true,
+        }),
+      ],
+    },
+    [0, 1],
+    [0, 1],
+    { unit: "s" },
+    { unit: "V" },
+  );
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.appendChild(svg);
+  // Between the two curves: closer to low (py 90) vs closer to high (py 88)
+  // switches cleanly across the 89 px midpoint.
+  const lowHit = crosshairDetail({ target: svg, clientX: 255, clientY: 90 });
+  assert.equal(lowHit.name, "low");
+  assert.equal(lowHit.slot, 0);
+  assert.ok(lowHit.swatch.includes("--chart-1"));
+  assert.match(lowHit.text, /^500 ms: low 500 mV$/);
+  assert.equal(svg.querySelector(".chd").getAttribute("class"), "chd");
+
+  const highHit = crosshairDetail({ target: svg, clientX: 255, clientY: 88 });
+  assert.equal(highHit.name, "high");
+  assert.equal(highHit.slot, 1);
+  assert.ok(highHit.swatch.includes("--chart-3"));
+  assert.match(highHit.text, /^500 ms: high /);
+  assert.equal(svg.querySelector(".chd").getAttribute("class"), "chd s1");
+
+  // Inside vs outside HOVER_RADIUS_PX above the high curve (py 84).
+  assert.ok(
+    crosshair({ target: svg, clientX: 255, clientY: 84 - HOVER_RADIUS_PX + 1 }),
+  );
+  assert.equal(
+    crosshair({ target: svg, clientX: 255, clientY: 84 - HOVER_RADIUS_PX - 1 }),
+    null,
+  );
+  // Dot hidden and vertical cursor kept when away from every curve.
+  assert.equal(svg.querySelector(".chd").style.display, "none");
+  assert.equal(svg.querySelector(".ch").style.display, "block");
+
+  // Scaled-down SVG (half width/height in CSS px): threshold is measured in
+  // CSS pixels, not viewBox units.
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH / 2,
+    height: 105,
+  });
+  // High curve is at 42 CSS px from top; 42 - 19 = 23 is inside, 42 - 21 = 21
+  // is outside (even though 19 CSS px = 38 viewBox units).
+  assert.ok(crosshair({ target: svg, clientX: 127.5, clientY: 23 }));
+  assert.equal(crosshair({ target: svg, clientX: 127.5, clientY: 21 }), null);
+
+  // Steep edge at x = 0.5 (px 255) from y = 0 to y = 1: pointer 12 px to the
+  // left at mid-height (px 243, py 94) reaches the edge horizontally, placing
+  // the dot on the edge at px 255.
+  const steep = draw(
+    {
+      series: [
+        curve([0, 0.499, 0.501, 1], [0, 0, 1, 1], "chosen", {
+          name: "edge",
+          readout: true,
+        }),
+      ],
+    },
+    [0, 1],
+    [0, 1],
+    { unit: "ns" },
+    { unit: "V" },
+  );
+  steep.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.replaceChildren(steep);
+  const edgeRead = crosshair({ target: steep, clientX: 243, clientY: 94 });
+  assert.ok(edgeRead, "steep edge should be reachable by horizontal distance");
+  assert.ok(
+    Math.abs(num(steep.querySelector(".chd"), "cy") - 94) < 0.2,
+    "dot sits at mid-height on the steep edge",
+  );
+  assert.ok(
+    Math.abs(num(steep.querySelector(".chd"), "cx") - 255) < 1,
+    "dot sits on the steep edge",
+  );
+});
+
+test("multi-curve colours pair before-layout counterparts, tint markers by curve, and keep single-curve panels unchanged", () => {
+  // Single-curve panel: no s1..s5 class on main, oth or mk.
+  const single = draw({
+    series: [
+      curve([0, 1], [0, 1], "faint"),
+      curve([0, 1], [0.1, 0.9], "other", { name: "out" }),
+      curve([0, 1], [0, 1], "chosen", { name: "out" }),
+    ],
+    markers: [{ x: 0.5, y: 0.5, label: "mid" }],
+  });
+  assert.equal(
+    single.querySelector("polyline.main").getAttribute("class"),
+    "main",
+  );
+  assert.equal(
+    single.querySelector("polyline.oth").getAttribute("class"),
+    "oth",
+  );
+  assert.equal(
+    single.querySelector("polyline.fam").getAttribute("class"),
+    "fam",
+  );
+  assert.equal(single.querySelector("circle.mk").getAttribute("class"), "mk");
+
+  // Multi-curve panel: distinct chosen slots, before-layout .oth matches by
+  // name, faint stays neutral, and markers on each curve take its colour.
+  const multi = draw({
+    series: [
+      curve([0, 1], [0.15, 0.15], "faint", { name: "outp" }),
+      curve([0, 1], [0.85, 0.85], "faint", { name: "outn" }),
+      curve([0, 1], [0.22, 0.22], "other", { name: "outp" }),
+      curve([0, 1], [0.78, 0.78], "other", { name: "outn" }),
+      curve([0, 1], [0.2, 0.2], "chosen", { name: "outp", readout: true }),
+      curve([0, 1], [0.8, 0.8], "chosen", { name: "outn", readout: true }),
+    ],
+    markers: [
+      { x: 0.5, y: 0.2, label: "low" },
+      { x: 0.5, y: 0.8, label: "high" },
+    ],
+  });
+  assert.deepEqual(
+    [...multi.querySelectorAll("polyline.main")].map((p) =>
+      p.getAttribute("class"),
+    ),
+    ["main", "main s1"],
+  );
+  assert.deepEqual(
+    [...multi.querySelectorAll("polyline.oth")].map((p) =>
+      p.getAttribute("class"),
+    ),
+    ["oth", "oth s1"],
+  );
+  assert.deepEqual(
+    [...multi.querySelectorAll("polyline.fam")].map((p) =>
+      p.getAttribute("class"),
+    ),
+    ["fam", "fam"],
+  );
+  assert.deepEqual(
+    [...multi.querySelectorAll("circle.mk")].map((m) =>
+      m.getAttribute("class"),
+    ),
+    ["mk", "mk s1"],
+  );
+
+  // Greedy figure-wide palette wraps past 6 curves cleanly without collisions.
+  const eight = seriesColors([
+    {
+      series: Array.from({ length: 8 }, (_, i) =>
+        curve([0, 1], [i, i], "chosen", { name: "c" + i }),
+      ),
+    },
+  ]);
+  assert.deepEqual(
+    Array.from({ length: 8 }, (_, i) => eight.byName.get("c" + i)),
+    [0, 1, 2, 3, 4, 5, 0, 1],
+  );
+});
+
+test("colour assignment: solo-panel names take blue first, unmatched before-layout curves avoid collisions, and small panels avoid wrap collisions", () => {
+  // Panels [B, A] and [A]: solo A is coloured first and takes blue (0), so B
+  // takes orange (1).
+  const soloSecond = seriesColors([
+    {
+      series: [
+        curve([0, 1], [0, 1], "chosen", { name: "B" }),
+        curve([0, 1], [1, 0], "chosen", { name: "A" }),
+      ],
+    },
+    { series: [curve([0, 1], [0, 1], "chosen", { name: "A" })] },
+  ]);
+  assert.equal(soloSecond.byName.get("A"), 0);
+  assert.equal(soloSecond.byName.get("B"), 1);
+
+  // When two solo-panel names also share a panel, the first in figure order
+  // keeps blue (0) and the second takes orange (1).
+  const twoSolos = seriesColors([
+    { series: [curve([0, 1], [0, 1], "chosen", { name: "A" })] },
+    { series: [curve([0, 1], [0, 1], "chosen", { name: "B" })] },
+    {
+      series: [
+        curve([0, 1], [0, 1], "chosen", { name: "B" }),
+        curve([0, 1], [1, 0], "chosen", { name: "A" }),
+      ],
+    },
+  ]);
+  assert.equal(twoSolos.byName.get("A"), 0);
+  assert.equal(twoSolos.byName.get("B"), 1);
+
+  // Seven curves on one panel must repeat a colour; the repeat stays there
+  // and off the two-curve panel that shares a and g.
+  const names = ["a", "b", "c", "d", "e", "f", "g"];
+  const overfull = seriesColors([
+    {
+      series: names.map((name) => curve([0, 1], [0, 1], "chosen", { name })),
+    },
+    {
+      series: [
+        curve([0, 1], [0, 1], "chosen", { name: "a" }),
+        curve([0, 1], [1, 0], "chosen", { name: "g" }),
+      ],
+    },
+  ]);
+  assert.notEqual(overfull.byName.get("g"), overfull.byName.get("a"));
+
+  // Before-layout B with after-layout C and A: B has no after-layout
+  // counterpart so it takes its own non-colliding slot (2), not C's slot (0).
+  const unmatchedOther = draw({
+    series: [
+      curve([0, 1], [0.5, 0.5], "other", { name: "B" }),
+      curve([0, 1], [0.2, 0.2], "chosen", { name: "C" }),
+      curve([0, 1], [0.8, 0.8], "chosen", { name: "A" }),
+    ],
+  });
+  assert.deepEqual(
+    [...unmatchedOther.querySelectorAll("polyline.main")].map((p) =>
+      p.getAttribute("class"),
+    ),
+    ["main", "main s1"],
+  );
+  assert.equal(
+    unmatchedOther.querySelector("polyline.oth").getAttribute("class"),
+    "oth s2",
+  );
+
+  // Small panel [g, h] following a 7-curve panel [c0..c5, g]: g wraps to slot
+  // 0, and h sees g's final slot 0 and picks a distinct colour (slot 1)
+  // instead of colliding with g on the 2-curve panel.
+  const noSmallCollision = seriesColors([
+    {
+      series: ["c0", "c1", "c2", "c3", "c4", "c5", "g"].map((name, i) =>
+        curve([0, 1], [i, i], "chosen", { name }),
+      ),
+    },
+    {
+      series: [
+        curve([0, 1], [0, 1], "chosen", { name: "g" }),
+        curve([0, 1], [1, 0], "chosen", { name: "h" }),
+      ],
+    },
+  ]);
+  assert.notEqual(
+    noSmallCollision.byName.get("g"),
+    noSmallCollision.byName.get("h"),
+  );
+});
+
+test("hover readout: point mark wins exact ties over a line, and tooltip naming/swatch follows the panel key", () => {
+  document.body.replaceChildren();
+  const makeMixed = (lineFirst) => {
+    const pts = {
+      kind: "points",
+      role: "chosen",
+      name: "samples",
+      x: [0, 0.5, 1],
+      y: [0, 0.5, 1],
+      readout: true,
+    };
+    const fit = curve([0, 1], [0, 1], "chosen", { name: "fit", readout: true });
+    const svg = draw({ series: lineFirst ? [fit, pts] : [pts, fit] });
+    svg.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: WIDTH,
+      height: 210,
+    });
+    return svg;
+  };
+  for (const lineFirst of [true, false]) {
+    const svg = makeMixed(lineFirst);
+    document.body.replaceChildren(svg);
+    // Exact tie at (0.5, 0.5) -> (px 255, py 94): point mark wins either way.
+    const tie = crosshairDetail({ target: svg, clientX: 255, clientY: 94 });
+    assert.equal(tie.name, "samples", `lineFirst=${lineFirst}`);
+    // Between discrete points at x = 0.25 -> (153.5, 137): line reads out.
+    const onLine = crosshairDetail({
+      target: svg,
+      clientX: 153.5,
+      clientY: 137,
+    });
+    assert.equal(onLine.name, "fit", `lineFirst=${lineFirst}`);
+  }
+
+  // Two displayed named chosen series with only one hover-eligible: tooltip
+  // still names the curve and shows its swatch (same rule as the panel key).
+  const oneEligible = draw({
+    series: [
+      curve([0, 1], [0.2, 0.2], "chosen", { name: "first", readout: true }),
+      curve([0, 1], [0.8, 0.8], "chosen", { name: "second", readout: false }),
+    ],
+  });
+  oneEligible.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.replaceChildren(oneEligible);
+  const detail = crosshairDetail({
+    target: oneEligible,
+    clientX: 255,
+    clientY: 145.6,
+  });
+  assert.equal(detail.name, "first");
+  assert.ok(detail.text.includes("first "), detail.text);
+  assert.ok(detail.swatch.includes("--chart-1"), detail.swatch);
+});
+
+test("hover never reads undrawn isolated curve samples or off-frame point marks", () => {
+  document.body.replaceChildren();
+  // Continuous curve with a lone sample between gaps: draws no polyline, so
+  // hovering directly on (0.5, 0.5) reads nothing.
+  const isolated = draw({
+    series: [
+      curve([0, 0.5, 1], [null, 0.5, NaN], "chosen", {
+        name: "lone",
+        readout: true,
+      }),
+    ],
+  });
+  isolated.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.appendChild(isolated);
+  assert.equal(isolated.querySelectorAll("polyline.main").length, 0);
+  assert.equal(
+    crosshair({ target: isolated, clientX: 255, clientY: 94 }),
+    null,
+  );
+  assert.equal(isolated.querySelector(".chd").style.display, "none");
+
+  // Point mark at x = 1.001 on visible domain [0, 1]: within the 0.5 px
+  // drawing tolerance (`onX`), but its centre lies outside the visible frame,
+  // so hover does not read it.
+  const offEdge = draw(
+    {
+      series: [
+        {
+          kind: "points",
+          role: "chosen",
+          name: "pts",
+          x: [0.5, 1.001],
+          y: [0.5, 0.5],
+          readout: true,
+        },
+      ],
+    },
+    [0, 1],
+    [0, 1],
+  );
+  offEdge.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.replaceChildren(offEdge);
+  // Right edge of frame (x = 458, y = 94): x = 1.001 is NOT read out.
+  assert.equal(crosshair({ target: offEdge, clientX: 458, clientY: 94 }), null);
+  // In-frame point at (0.5, 0.5) IS still read out.
+  assert.equal(
+    crosshair({ target: offEdge, clientX: 255, clientY: 94 }),
+    "0.5: 0.5",
+  );
+});
+
+test("hover emphasises single-curve panels and point marks, and skips DOM churn when moving within one series", () => {
+  document.body.replaceChildren();
+  // Single-curve panel: hovered curve gets .hot while read, cleared away.
+  const single = draw({
+    series: [curve([0, 1], [0.5, 0.5], "chosen", { name: "v", readout: true })],
+  });
+  single.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.appendChild(single);
+  const poly = single.querySelector("polyline.main");
+  assert.ok(crosshair({ target: single, clientX: 200, clientY: 94 }));
+  assert.ok(poly.classList.contains("hot"));
+
+  // Moving along the same curve does not remove and re-add `hot`.
+  let ops = 0;
+  const origAdd = poly.classList.add.bind(poly.classList);
+  const origRemove = poly.classList.remove.bind(poly.classList);
+  poly.classList.add = (...args) => {
+    ops += 1;
+    return origAdd(...args);
+  };
+  poly.classList.remove = (...args) => {
+    ops += 1;
+    return origRemove(...args);
+  };
+  assert.ok(crosshair({ target: single, clientX: 260, clientY: 94 }));
+  assert.equal(ops, 0, "no redundant classList updates on same-series move");
+
+  // Moving away clears .hot.
+  assert.equal(crosshair({ target: single, clientX: 260, clientY: 20 }), null);
+  assert.ok(!poly.classList.contains("hot"));
+
+  // Discrete point series: marks get .hot and repeated moves do zero classList churn.
+  const ptsSvg = draw({
+    series: [
+      {
+        kind: "points",
+        role: "chosen",
+        name: "dnl",
+        x: [0.2, 0.5, 0.8],
+        y: [0.5, 0.5, 0.5],
+        readout: true,
+      },
+    ],
+  });
+  ptsSvg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  document.body.replaceChildren(ptsSvg);
+  const marks = [...ptsSvg.querySelectorAll(".sp.main")];
+  assert.ok(crosshair({ target: ptsSvg, clientX: 255, clientY: 94 }));
+  assert.ok(marks.every((m) => m.classList.contains("hot")));
+  let markOps = 0;
+  for (const m of marks) {
+    const a = m.classList.add.bind(m.classList);
+    const r = m.classList.remove.bind(m.classList);
+    m.classList.add = (...args) => {
+      markOps += 1;
+      return a(...args);
+    };
+    m.classList.remove = (...args) => {
+      markOps += 1;
+      return r(...args);
+    };
+  }
+  assert.ok(crosshair({ target: ptsSvg, clientX: 256, clientY: 94 }));
+  assert.equal(markOps, 0, "no redundant classList updates on point marks");
 });

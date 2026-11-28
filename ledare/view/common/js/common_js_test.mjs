@@ -1175,4 +1175,97 @@ test("placeTip measures via a temporary clone without mutating tipEl.style and c
     placement: "below",
   });
   assert.equal(tip.x, 254);
+
+  // Clones with swatch include the real `.tip-swatch` + `<span>` markup so
+  // both width and extra wrapped height at the 38ch cap are measured accurately.
+  const createdNodes = [];
+  const docStub = {
+    createElement(tag) {
+      const node = {
+        tagName: tag.toUpperCase(),
+        className: "",
+        textContent: "",
+        attrs: new Map(),
+        setAttribute(k, v) {
+          this.attrs.set(k, v);
+        },
+      };
+      createdNodes.push(node);
+      return node;
+    },
+  };
+  const swatchTipEl = {
+    ownerDocument: docStub,
+    style: frozenStyle,
+    parentNode: parent,
+    offsetWidth: 0,
+    offsetHeight: 0,
+    cloneNode() {
+      clonesCreated += 1;
+      const children = [];
+      const attrs = new Map();
+      return {
+        style: { cssText: "" },
+        textContent: "",
+        children,
+        appendChild(child) {
+          children.push(child);
+          return child;
+        },
+        removeAttribute(name) {
+          attrs.delete(name);
+        },
+        setAttribute(name, val) {
+          attrs.set(name, val);
+        },
+        getBoundingClientRect() {
+          const hasSwatchChild = children.some(
+            (c) => c.tagName === "I" && c.className === "tip-swatch",
+          );
+          // Simulate a long curve name at the 38ch cap: adding the swatch wraps
+          // it onto a second line (height 27 -> 43, width 276 -> 292).
+          return hasSwatchChild
+            ? { width: 291.2, height: 43 }
+            : { width: 275.4, height: 27 };
+        },
+        remove() {
+          removed += 1;
+        },
+        _attrs: attrs,
+      };
+    },
+  };
+  const longLabel = "2.762 µs: last-period average 4.89 mA";
+  // Without swatch: single line (h = 27) above pointer at y = 200 -> top = 163.
+  placeTip(tip, longLabel, { clientX: 610, clientY: 200 }, swatchTipEl, win, {
+    placement: "above",
+  });
+  assert.ok(!tip.swatch);
+  assert.equal(tip.x, 713 - 276 - 4);
+  assert.equal(tip.y, 200 - 27 - 10);
+  // With swatch: clone carries `<i class="tip-swatch" aria-hidden="true">` +
+  // `<span>`, so measured height is 43 and tip shifts up above the pointer.
+  placeTip(tip, longLabel, { clientX: 610, clientY: 200 }, swatchTipEl, win, {
+    placement: "above",
+    swatch: "var(--chart-3)",
+  });
+  assert.equal(tip.swatch, "var(--chart-3)");
+  assert.equal(tip.x, 713 - 292 - 4);
+  assert.equal(tip.y, 200 - 43 - 10);
+  assert.ok(
+    createdNodes.some(
+      (n) =>
+        n.tagName === "I" &&
+        n.className === "tip-swatch" &&
+        n.attrs.get("aria-hidden") === "true",
+    ),
+  );
+  assert.ok(
+    createdNodes.some(
+      (n) => n.tagName === "SPAN" && n.textContent === longLabel,
+    ),
+  );
+  // Omitting swatch after a swatched tip clears `tip.swatch`.
+  placeTip(tip, "short", { clientX: 241, clientY: 120 }, swatchTipEl, win);
+  assert.equal(tip.swatch, "");
 });

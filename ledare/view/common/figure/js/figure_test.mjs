@@ -10,6 +10,7 @@ import {
   HOST,
   WIDTH,
   crosshair,
+  crosshairDetail,
   descriptionOf,
   figure,
   isFigure,
@@ -22,7 +23,7 @@ import {
   setCaptionOpen,
   update,
 } from "./figure.mjs";
-import { panelSvg } from "./plot.mjs";
+import { panelSvg, readoutOf } from "./plot.mjs";
 
 globalThis.document = new JSDOM(
   "<!DOCTYPE html><html><body></body></html>",
@@ -664,12 +665,25 @@ test("the crosshair reads out a figure's curve, at a narrower range of its point
   document.body.appendChild(node);
   const svg = () => {
     const found = node.querySelector("svg");
-    found.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+    found.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: WIDTH,
+      height: 210,
+    });
     return found;
   };
-  assert.equal(crosshair({ target: svg(), clientX: 458 }), "10: 10");
+  const s0 = svg();
+  assert.equal(
+    crosshair({ target: s0, clientX: 458, clientY: readoutOf(s0).Y(10) }),
+    "10: 10",
+  );
   redraw(node, { panels: [{ x: [2, 4] }] });
-  assert.equal(crosshair({ target: svg(), clientX: 458 }), "4: 4");
+  const s1 = svg();
+  assert.equal(
+    crosshair({ target: s1, clientX: 458, clientY: readoutOf(s1).Y(4) }),
+    "4: 4",
+  );
 });
 
 // Gaps.
@@ -702,8 +716,19 @@ test("a gap is null: a description with gaps is drawn the same after JSON, each 
   // The y domain spans 1 to 6, not 0.
   nearAll(resolve(copy)[0].y.dom, [0.75, 6.25]);
   document.body.replaceChildren(drawn);
-  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
-  assert.equal(crosshair({ target: svg, clientX: 255 }), "1: 2");
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: 210,
+  });
+  // At the gap x = 2 (px 255), nothing is read out; at x = 1, y = 2 reads out.
+  assert.equal(crosshair({ target: svg, clientX: 255, clientY: 120 }), null);
+  const gapRead = readoutOf(svg);
+  assert.equal(
+    crosshair({ target: svg, clientX: gapRead.X(1), clientY: gapRead.Y(2) }),
+    "1: 2",
+  );
 });
 
 // The figure's state on its host.
@@ -1166,7 +1191,10 @@ test("a dragged rectangle zooms to what it encloses; its click reaches no one", 
   // While it is dragged the host says so, and the crosshair reads
   // nothing out, as its text would stand over the rectangle.
   assert.ok(host.hasAttribute("data-dragging"));
-  assert.equal(crosshair({ target: plotOf(host), clientX: X(4) }), null);
+  assert.equal(
+    crosshair({ target: plotOf(host), clientX: X(4), clientY: Y(4) }),
+    null,
+  );
   // The rectangle drawn while it is dragged.
   const box = plotOf(host).querySelector("rect.zbox");
   near(Number(box.getAttribute("x")), X(2.5));
@@ -1178,9 +1206,13 @@ test("a dragged rectangle zooms to what it encloses; its click reaches no one", 
   nearAll(y, [2.5, 7.5]);
   assert.equal(clicks.length, 0);
   assert.equal(host.querySelector("rect.zbox"), null);
-  // Released: the readout again.
+  // Released: the readout again (on the zoomed curve at x = 3.75, y = 3.75 ->
+  // mid-x, 25% up the zoomed y range [2.5, 7.5] -> py = 137).
   assert.ok(!host.hasAttribute("data-dragging"));
-  assert.notEqual(crosshair({ target: plotOf(host), clientX: X(4) }), null);
+  assert.notEqual(
+    crosshair({ target: plotOf(host), clientX: 255, clientY: 137 }),
+    null,
+  );
   // A drag across alone zooms across alone.
   const across = mounted(ZOOMABLE());
   mouse(plotOf(across), "pointerdown", X(2), Y(5));
@@ -1247,7 +1279,11 @@ test("the crosshair reads out at any zoom, between samples out of view too", () 
   const host = mounted(ZOOMABLE());
   for (let i = 0; i < 3; i++)
     wheel(plotOf(host), X(2.5), Y(2.5), { deltaY: -300, ctrlKey: true });
-  const read = crosshair({ target: plotOf(host), clientX: X(2.5) });
+  const read = crosshair({
+    target: plotOf(host),
+    clientX: X(2.5),
+    clientY: Y(2.5),
+  });
   const [x, y] = read.split(": ").map(Number);
   near(x, 2.5);
   near(y, 2.5);
@@ -1486,7 +1522,7 @@ test("the pointer gone from a figure, its crosshair goes too", () => {
     width: 470,
     height: 210,
   });
-  assert.ok(crosshair({ target: svg, clientX: X(5) }));
+  assert.ok(crosshair({ target: svg, clientX: X(5), clientY: Y(5) }));
   assert.equal(svg.querySelector(".ch").style.display, "block");
   host.dispatchEvent(new win.MouseEvent("pointerleave"));
   assert.equal(svg.querySelector(".ch").style.display, "none");
@@ -1835,7 +1871,10 @@ test("a figure lays out for its container width, relays out on resize without re
     assert.equal(plotOf(host), wideSvg2);
 
     // Crosshair and point clicks work at the wider, taller layout.
-    assert.equal(crosshair({ target: wideSvg2, clientX: widePtX }), "5: 5");
+    assert.equal(
+      crosshair({ target: wideSvg2, clientX: widePtX, clientY: widePtY }),
+      "5: 5",
+    );
     const clicked = [];
     const onClick = (e) => clicked.push(e.target.getAttribute("data-cond"));
     document.body.addEventListener("click", onClick);
@@ -3957,11 +3996,11 @@ test("non-shared-x panels draw no sibling indicators, and shared-x sibling indic
   mouse(win, "pointermove", X(7), 55);
   assert.equal(sh0.querySelector("g.zdrag").getAttribute("data-mode"), "x");
   // While dragging, crosshair on sibling panel is suppressed by data-dragging.
-  assert.equal(crosshair({ target: sh0, clientX: X(5) }), null);
+  assert.equal(crosshair({ target: sh0, clientX: X(5), clientY: 60 }), null);
   mouse(win, "pointerup", X(7), 55);
   // After release, crosshair reads out normally on the sibling panel.
   assert.notEqual(
-    crosshair({ target: plotOf(sharedHost, 0), clientX: X(5) }),
+    crosshair({ target: plotOf(sharedHost, 0), clientX: X(5), clientY: 60 }),
     null,
   );
 
@@ -4305,4 +4344,184 @@ test("a drag of exactly DRAG_SLOP (3 px) zooms, and a two-axis drag with one spa
   assert.ok(rangeOf(slipX).panels[0].x, "4 px x span should zoom");
   assert.strictEqual(rangeOf(slipX).panels[0].y[0], 0.7);
   assert.strictEqual(rangeOf(slipX).panels[0].y[1], 5.7);
+});
+
+test("multi-panel curve colours stay stable per curve name, single-curve panels stay blue, and inline keys emphasise their curve on hover", () => {
+  const host = mounted({
+    x: { domain: [0, 10] },
+    panels: [
+      {
+        title: "solo, V",
+        series: [
+          curve([0, 10], [0, 1], "chosen", { name: "lx", readout: true }),
+        ],
+      },
+      {
+        title: "outputs, V",
+        series: [
+          curve([0, 10], [0.1, 0.9], "other", { name: "outp" }),
+          curve([0, 10], [0.9, 0.1], "other", { name: "outn" }),
+          curve([0, 10], [0, 1], "chosen", { name: "outp", readout: true }),
+          curve([0, 10], [1, 0], "chosen", { name: "outn", readout: true }),
+        ],
+      },
+      {
+        title: "outputs again, V",
+        series: [
+          curve([0, 10], [1, 0], "chosen", { name: "outn", readout: true }),
+          curve([0, 10], [0, 1], "chosen", { name: "outp", readout: true }),
+        ],
+      },
+    ],
+  });
+  const [p0, p1, p2] = [plotOf(host, 0), plotOf(host, 1), plotOf(host, 2)];
+  // Panel 0 (single curve): slot 0 blue, no inline .pkeys.
+  assert.equal(p0.querySelector("polyline.main").getAttribute("class"), "main");
+  const titles = [...host.querySelectorAll(":scope > .ptitle")];
+  assert.equal(titles[0].querySelector(".pkeys"), null);
+  // Panel 1 and Panel 2: outp keeps slot 0 (blue) and outn keeps slot 1
+  // (orange) even when Panel 2 lists outn first.
+  assert.deepEqual(
+    [...p1.querySelectorAll("polyline.main")].map((l) =>
+      l.getAttribute("class"),
+    ),
+    ["main", "main s1"],
+  );
+  assert.deepEqual(
+    [...p1.querySelectorAll("polyline.oth")].map((l) =>
+      l.getAttribute("class"),
+    ),
+    ["oth", "oth s1"],
+  );
+  assert.deepEqual(
+    [...p2.querySelectorAll("polyline.main")].map((l) =>
+      l.getAttribute("class"),
+    ),
+    ["main s1", "main"],
+  );
+  assert.deepEqual(texts(titles[1], ".pkeys > span"), ["outp", "outn"]);
+  assert.deepEqual(
+    [...titles[1].querySelectorAll(".pkeys i")].map((i) =>
+      i.getAttribute("class"),
+    ),
+    ["ln", "ln s1"],
+  );
+  assert.deepEqual(
+    [...titles[2].querySelectorAll(".pkeys i")].map((i) =>
+      i.getAttribute("class"),
+    ),
+    ["ln s1", "ln"],
+  );
+
+  // Hovering an inline key emphasises its matching polyline without dimming.
+  const outnKey = titles[1].querySelector('.pkeys > span[data-series="outn"]');
+  outnKey.dispatchEvent(
+    new win.MouseEvent("pointerover", { bubbles: true, composed: true }),
+  );
+  assert.ok(p1.querySelector("polyline.main.s1").classList.contains("hot"));
+  assert.ok(
+    !p1.querySelector("polyline.main:not(.s1)").classList.contains("hot"),
+  );
+  outnKey.dispatchEvent(
+    new win.MouseEvent("pointerout", { bubbles: true, composed: true }),
+  );
+  assert.ok(!p1.querySelector("polyline.main.s1").classList.contains("hot"));
+});
+
+test("unified figure hover survives plot-to-key bubbling events, survives redraw while key is hovered, and clears stale key highlight on redraw", () => {
+  const host = mounted({
+    x: { domain: [0, 10] },
+    panels: [
+      {
+        title: "outputs, V",
+        y: { domain: [0, 1] },
+        series: [
+          curve([0, 10], [0.2, 0.2], "chosen", { name: "outp", readout: true }),
+          curve([0, 10], [0.8, 0.8], "chosen", { name: "outn", readout: true }),
+        ],
+      },
+    ],
+  });
+  const container = document.body;
+  let lastDetail = "unset";
+  const onMove = (event) => {
+    lastDetail = crosshairDetail(event);
+  };
+  container.addEventListener("mousemove", onMove);
+  try {
+    const svg0 = plotOf(host, 0);
+    const read0 = readoutOf(svg0);
+    const keyOutp = host.querySelector('.pkeys > span[data-series="outp"]');
+    const keyOutn = host.querySelector('.pkeys > span[data-series="outn"]');
+
+    // 1. Hover outp on the plot via bubbling mousemove.
+    svg0.dispatchEvent(
+      new win.MouseEvent("mousemove", {
+        bubbles: true,
+        composed: true,
+        clientX: read0.X(5),
+        clientY: read0.Y(0.2),
+      }),
+    );
+    assert.equal(lastDetail && lastDetail.name, "outp");
+    assert.ok(
+      svg0.querySelector("polyline.main:not(.s1)").classList.contains("hot"),
+    );
+    assert.ok(keyOutp.classList.contains("hot"));
+    assert.equal(svg0.querySelector(".ch").style.display, "block");
+
+    // 2. Move from plot onto outn's inline key: pointerover highlights outn,
+    //    then the following bubbling mousemove on the key calls crosshairDetail
+    //    which hides the crosshair WITHOUT cancelling outn's key highlight.
+    keyOutn.dispatchEvent(
+      new win.MouseEvent("pointerover", { bubbles: true, composed: true }),
+    );
+    keyOutn.dispatchEvent(
+      new win.MouseEvent("mousemove", { bubbles: true, composed: true }),
+    );
+    assert.equal(lastDetail, null);
+    assert.equal(svg0.querySelector(".ch").style.display, "none");
+    assert.equal(svg0.querySelector(".chd").style.display, "none");
+    assert.ok(keyOutn.classList.contains("hot"));
+    assert.ok(!keyOutp.classList.contains("hot"));
+    assert.ok(svg0.querySelector("polyline.main.s1").classList.contains("hot"));
+    assert.ok(
+      !svg0.querySelector("polyline.main:not(.s1)").classList.contains("hot"),
+    );
+
+    // 3. Plot-only redraw while the key is hovered replaces the SVG and keeps
+    //    outn highlighted on the replacement SVG until pointerout clears both.
+    redraw(host, { x: [1, 9] });
+    const svg1 = plotOf(host, 0);
+    assert.notEqual(svg1, svg0, "plot-only redraw replaced the SVG");
+    assert.ok(keyOutn.classList.contains("hot"));
+    assert.ok(svg1.querySelector("polyline.main.s1").classList.contains("hot"));
+    keyOutn.dispatchEvent(
+      new win.MouseEvent("pointerout", { bubbles: true, composed: true }),
+    );
+    assert.ok(!keyOutn.classList.contains("hot"));
+    assert.ok(
+      !svg1.querySelector("polyline.main.s1").classList.contains("hot"),
+    );
+
+    // 4. Plot-only redraw after crosshair hover (with pointer gone) clears any
+    //    stale .hot left on the preserved .ptitle key label.
+    const read1 = readoutOf(svg1);
+    svg1.dispatchEvent(
+      new win.MouseEvent("mousemove", {
+        bubbles: true,
+        composed: true,
+        clientX: read1.X(5),
+        clientY: read1.Y(0.2),
+      }),
+    );
+    assert.ok(keyOutp.classList.contains("hot"));
+    redraw(host, { x: [2, 8] });
+    assert.ok(
+      !keyOutp.classList.contains("hot"),
+      "plot-only redraw must not leave stale .hot on the key label",
+    );
+  } finally {
+    container.removeEventListener("mousemove", onMove);
+  }
 });

@@ -586,3 +586,23 @@ fn shadow_tooltip_style_wraps_within_viewport_width() {
     assert!(tip.contains("max-width: min("), "{tip}");
     assert!(!tip.contains("white-space: nowrap"), "{tip}");
 }
+
+#[test]
+fn hovered_point_marks_have_explicit_style_after_base_point_rule() {
+    let all = rules(&html::shadow_style());
+    let base_idx = all
+        .iter()
+        .position(|(sel, _)| sel == ".lv-figure .plot .sp.main")
+        .expect(".sp.main rule");
+    let hot_idx = all
+        .iter()
+        .position(|(sel, _)| sel == ".lv-figure .plot .sp.main.hot")
+        .expect(".sp.main.hot rule");
+    assert!(
+        hot_idx > base_idx,
+        ".sp.main.hot must follow .sp.main in cascade order"
+    );
+    let hot = &all[hot_idx].1;
+    assert!(hot.contains("stroke: var(--lv-c, var(--lv-hue));"), "{hot}");
+    assert!(hot.contains("stroke-width: 2.2;"), "{hot}");
+}
