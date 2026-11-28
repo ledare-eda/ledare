@@ -41,17 +41,19 @@ ledare_measurement(
     result = ":converter_period_proto",
     deps = [
         "//ledare:analysis",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
+        "//ledare/spec/measurements:roles_py_pb2",
         "@pypi//numpy",
     ],
 )
 
-# ConverterPeriod run as its program, planning and extracting, on an ideal
-# converter simulated with gf180mcuD's models, whose sections each deck
-# includes: one instance, two program runs and a transient of 12 periods,
-# and two plans refused.
+# ConverterPeriod run as its program, planning, extracting and showing, on
+# ideal converters simulated with gf180mcuD's models, whose sections each deck
+# includes: nominal, with undershoot, discontinuous conduction, two periods,
+# single-period show, and two plans refused.
 py_test(
     name = "converter_period_test",
     size = "small",
@@ -59,6 +61,7 @@ py_test(
     data = [":converter_period_program"],
     deps = [
         ":converter_period_py_pb2",
+        "//ledare:analysis",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -66,12 +69,15 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
+        "//ledare/sim:rawfile",
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "@pypi//numpy",
     ],
 )
 
