@@ -1494,15 +1494,20 @@ def _layout_extraction_impl(ctx):
 
 # The netlist extracted from a layout, with parasitic capacitances and wire
 # resistance, and with the schematic's net names, `name_<pdk>_extraction`
-# (ledare/layout/extract.py), as LedareExtractionInfo with the layout
-# that it is of. It runs at the same time as LVS.
+# (the extraction's program, ledare/layout/extraction/extract_main.rs), as
+# LedareExtractionInfo with the layout that it is of. It runs at the same
+# time as LVS.
 layout_extraction = rule(
     implementation = _layout_extraction_impl,
     attrs = {
         "extracted": attr.output(mandatory = True),
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "_extract": attr.label(default = "//ledare/layout:extract", executable = True, cfg = "exec"),
+        "_extract": attr.label(
+            default = "//ledare/layout/extraction:extract_program",
+            executable = True,
+            cfg = "exec",
+        ),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
     },
 )

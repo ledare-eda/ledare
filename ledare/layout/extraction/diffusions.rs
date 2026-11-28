@@ -8,7 +8,10 @@
 //! and contact cuts.
 //!
 //! gdstk's booleans are the regions' (regions.rs), exact on these shapes,
-//! every one rectilinear on whole nm; each figure is Python's floating
+//! every one rectilinear on whole nm, but where gdstk's link of a hole into
+//! its piece's outline split a later boolean's pieces, which the regions
+//! read whole (decisions/verification.md, "The diffusions' figures read the
+//! flat layout's booleans exactly, ..."); each figure is Python's floating
 //! point, its ints exact and their quotients true division, in its order of
 //! operations. Where Python scanned every region, channel or cut for each
 //! transistor, the figures find those near it by a grid of their boxes,
@@ -308,36 +311,6 @@ struct Layout {
     reach: i64,
     /// Of each region, the contact cuts on it and the channels beside it.
     found: Vec<(Vec<Box4>, Vec<usize>)>,
-    /// The pieces of diffusion and of active area that have holes, each
-    /// found by where its rectangles lie, and whether each region has one
-    /// (`Component::has_hole`).
-    holed_diffusion: Holed,
-    holed_active: Holed,
-    region_holed: Vec<bool>,
-}
-
-/// Pieces with holes, found by where they lie.
-struct Holed {
-    pieces: Vec<Component>,
-    grid: Grid,
-}
-
-impl Holed {
-    fn of(pieces: Vec<Component>) -> Holed {
-        let pieces: Vec<Component> = pieces.into_iter().filter(Component::has_hole).collect();
-        let grid = Grid::of(
-            (pieces.iter().enumerate()).flat_map(|(k, p)| p.rects.iter().map(move |&b| (k, b))),
-        );
-        Holed { pieces, grid }
-    }
-
-    /// Whether a piece with a hole holds `point`, a point within no
-    /// piece's edges.
-    fn hold(&self, point: (f64, f64)) -> bool {
-        let at = (point.0.floor() as i64, point.1.floor() as i64);
-        (self.grid.near((at.0, at.1, at.0 + 1, at.1 + 1)).into_iter())
-            .any(|k| self.pieces[k].contains(point))
-    }
 }
 
 impl Layout {
@@ -362,17 +335,13 @@ impl Layout {
             })
             .collect();
         let channel_boxes: Vec<Box4> = channels.iter().map(Component::bounding_box).collect();
-        let active_pieces = active.components();
-        let reach = (active_pieces.iter())
+        let reach = (active.components().iter())
             .map(|c| {
                 let b = c.bounding_box();
                 (b.2 - b.0).max(b.3 - b.1)
             })
             .max()
             .unwrap_or(0);
-        let holed_diffusion = Holed::of(diffusion.components());
-        let holed_active = Holed::of(active_pieces);
-        let region_holed: Vec<bool> = regions.iter().map(Component::has_hole).collect();
         let channel_grid = Grid::of(channel_boxes.iter().copied().enumerate());
         let region_grid = Grid::of(
             (regions.iter().enumerate()).flat_map(|(k, r)| r.rects.iter().map(move |&b| (k, b))),
@@ -416,9 +385,6 @@ impl Layout {
             active,
             reach,
             found,
-            holed_diffusion,
-            holed_active,
-            region_holed,
         })
     }
 
@@ -440,12 +406,8 @@ impl Layout {
 ///
 /// eda.py's ToolError of a transistor in no channel; what Python raised of
 /// a layer that `shapes` hasn't, a piece of no active area, or a depth of
-/// 0 that it divides by; a shape with an edge along neither axis, which the
-/// diffusions don't read; and a transistor whose figures read a polygon
-/// with a hole through a later boolean, which may split its pieces along
-/// the cut that links the hole in (`Component::has_hole`): its piece of
-/// diffusion, its piece of active area, or a region beside it whose depth
-/// they read.
+/// 0 that it divides by; and a shape with an edge along neither axis, which
+/// the diffusions don't read.
 pub fn diffusions(
     shapes: &Shapes,
     points: &[(String, i64, i64)],
@@ -464,33 +426,13 @@ pub fn diffusions(
                 "transistor {name} at ({x}, {y}) is in no channel"
             )));
         };
-        let holed = |what: &str| {
-            Failure::Raised(
-                "refused".to_string(),
-                format!(
-                    "transistor {name} at ({x}, {y}): {what} has a hole, which gdstk links into \
-                     its outline by a cut of no width that may split what the diffusions read"
-                ),
-            )
-        };
-        // Its channel and the regions beside it are of its piece of
-        // diffusion, which a cut may split, however it bends.
-        if layout.holed_diffusion.hold(point) {
-            return Err(holed("its piece of diffusion"));
-        }
-        out.push((name.clone(), one(&layout, index, point, &holed)?));
+        out.push((name.clone(), one(&layout, index)?));
     }
     Ok(out)
 }
 
-/// The diffusion of the transistor of the channel `index`, `point` within
-/// it; `holed` the refusal of what it reads that has a hole.
-fn one(
-    layout: &Layout,
-    index: usize,
-    point: (f64, f64),
-    holed: &dyn Fn(&str) -> Failure,
-) -> Result<Diffusion, Failure> {
+/// The diffusion of the transistor of the channel `index`.
+fn one(layout: &Layout, index: usize) -> Result<Diffusion, Failure> {
     let (x0, y0, x1, y1) = layout.channel_boxes[index];
     let strips_of = [
         ("left", (x0 - 1, y0, x0, y1)),
@@ -538,12 +480,7 @@ fn one(
     let reach = layout.reach;
     // How far the pieces of diffusion on `side` run from the gate's edge,
     // within the channel's width.
-    let depth = |side: &str| -> Result<i64, Failure> {
-        if beside[side].iter().any(|&k| layout.region_holed[k]) {
-            // gdstk's pieces of the region within the window, split along
-            // a cut, may leave some of no area that the filter drops.
-            return Err(holed("a region of diffusion beside it"));
-        }
+    let depth = |side: &str| -> i64 {
         let (near, far) = if side == low {
             (a0 - reach, a0)
         } else {
@@ -558,11 +495,11 @@ fn one(
             .filter(|p| p.area() > 1)
             .map(|p| span(p.bounding_box()))
             .collect();
-        Ok(if side == low {
+        if side == low {
             a0 - ends.iter().map(|e| e.0).min().unwrap_or(a0)
         } else {
             ends.iter().map(|e| e.1).max().unwrap_or(a1) - a1
-        })
+        }
     };
     // The side's squares, and what the wide-contact reading alone gives.
     let squares = |side: &str| -> Result<(f64, f64), Failure> {
@@ -605,7 +542,7 @@ fn one(
         // width would be of its channel; the depth may be 0 (`strips`).
         let deep = match gate {
             Some(gate) => gate as f64 / 2.0,
-            None => depth(side)? as f64,
+            None => depth(side) as f64,
         };
         let cuts: Vec<(f64, i64, i64)> =
             spaced.iter().map(|&(d, c)| (d as f64, c.2, c.3)).collect();
@@ -620,10 +557,6 @@ fn one(
     // How far the active area as wide as the channel runs from its gate's
     // edge on its low side and on its high side.
     let lengths = || -> Result<(i64, i64), Failure> {
-        // Of its piece of active area, which a cut may split.
-        if layout.holed_active.hold(point) {
-            return Err(holed("its piece of active area"));
-        }
         let window = band(a0 - reach, a1 + reach);
         let pieces = Region::of_rects(&layout.active.clipped(window)).components();
         let middle = ((x0 + x1) as f64 / 2.0, (y0 + y1) as f64 / 2.0);

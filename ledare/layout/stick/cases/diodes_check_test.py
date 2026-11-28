@@ -27,7 +27,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import external_spice
-from ledare.layout import dummies, eda, extracted_marks, extraction, gds, names
+from ledare.layout import dummies, eda, extracted_marks, extraction_check, gds, names
 from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
@@ -161,7 +161,7 @@ class DiodesCheckTest(unittest.TestCase):
                 self._diodes(
                     pdk, block, (directory / "lvs" / "extracted.spice").read_text()
                 )
-                rc = extraction.extract_parasitics(
+                rc = extraction_check.extract_parasitics(
                     runfile(MAGIC), pdk, drawing, directory / "rc", block.package
                 ).read_text()
                 self.assertIsNone(extracted_marks.naming_error(rc))

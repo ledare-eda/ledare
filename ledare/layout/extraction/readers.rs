@@ -159,12 +159,18 @@ fn device_problem(given: &[&str], cells: &DeviceCells<'_>) -> Option<String> {
         return Some("a device without its class, its model and its corners in whole units".into());
     }
     let (class, model) = (given[0], given[1]);
+    // The classes that Magic writes of the PDKs' cells: of each cell that a
+    // descriptor names, its `device` lines in its tech file's extract
+    // section, of the first style's default variant `()`, which the
+    // extraction reads, each by the name that Magic writes of its keyword
+    // (extDevTable): a MOSFET `msubckt` on both PDKs; a MIM capacitor
+    // `csubckt`; a resistor `rsubckt`; a diode `msubckt` (sky130A's
+    // pw2nd), `subckt` (sky130A's pd2nw), `ndiode` or `pdiode` (gf180mcuD's).
     let terminals = match class {
         "msubckt" if cells.mosfets.contains(model) => 4,
-        "msubckt" if cells.diodes.contains(model) => 3,
+        "msubckt" | "subckt" | "ndiode" | "pdiode" if cells.diodes.contains(model) => 3,
         "csubckt" if cells.capacitors.contains(model) => 3,
         "rsubckt" if cells.resistors.contains(model) => 4,
-        "ndiode" | "pdiode" if cells.diodes.contains(model) => 3,
         _ => {
             return Some(format!(
                 "a device of class {class} of {model}, which Magic writes of no device of the \

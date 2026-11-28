@@ -846,7 +846,7 @@ layout_action_test(
     name = "unfinished_extraction_test",
     arguments = ["--pdk=gf180mcuD"],
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/layout/extract",
+    executable = "ledare/layout/extraction/extract_program",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/unfinished_gf180mcuD_circuit.binpb",

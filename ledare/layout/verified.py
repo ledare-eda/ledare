@@ -1,8 +1,9 @@
 """The extraction of a layout that passes LVS, for post-layout simulation,
-which a sweep and tests run (`extract_verified`): LVS, its program run as a
-process (signoff/lvs/lvs_check.py), and the extraction with parasitics
-(extraction.py), which the build runs as actions of their own (LVS's
-program, signoff/lvs/lvs_main.rs, and extract.py).
+which a sweep and tests run (`extract_verified`): LVS and the extraction
+with parasitics, each its program run as a process (signoff/lvs/
+lvs_check.py and extraction_check.py), which the build runs as actions of
+their own (LVS's program, signoff/lvs/lvs_main.rs, and the extraction's,
+extraction/extract_main.rs).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from ledare.layout import cell_pb2, extracted, extraction, turned
+from ledare.layout import cell_pb2, extracted, extraction_check, turned
 from ledare.layout import dummies as dummies_lib
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
@@ -44,10 +45,11 @@ def extract_verified(
     within the worker budget, in `workdir` (`schematic.spice`, `lvs/`, `pex/`), with
     the `dummies` that the layout's cells report (by module, as
     `dummies.by_module` gives them), which LVS compares as devices of their
-    modules and the extraction's names check takes as dummies, and the
-    MIM capacitors that the layout's `cells` turn a quarter, which LVS's
-    reference states swapped and the extraction keeps as the schematic has
-    them (`turned.py`). Raises
+    modules, and the MIM capacitors that the layout's `cells` turn a
+    quarter, which LVS's reference states swapped (`turned.py`); the
+    extraction reads the `dummies` too, which its names check takes as
+    dummies, and the capacitors of the `cells`, which it keeps as the
+    schematic has them. Raises
     extracted.UnverifiedError, with the LVS report, if it doesn't pass
     LVS."""
     workdir.mkdir(parents=True, exist_ok=True)
@@ -68,14 +70,10 @@ def extract_verified(
         return report
 
     def run_pex() -> Path:
-        return extraction.extract_parasitics(
-            magic,
-            pdk,
-            gds,
-            workdir / "pex",
-            schematic.package,
-            dummies,
-            turned.standing(cells, pdk.descriptor) if cells is not None else (),
+        # The `dummies` that LVS compares, and the MIM capacitors that the
+        # cells turn a quarter.
+        return extraction_check.extract_parasitics(
+            magic, pdk, gds, workdir / "pex", schematic.package, cells, dummies or {}
         )
 
     tasks: list[Callable[[], lvs_report_pb2.LvsReport | Path]] = [run_lvs, run_pex]

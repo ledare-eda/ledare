@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -51,6 +51,29 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":extraction",
+    # Each PDK's descriptor and Magic's extraction rules of it, which the
+    # device records' classes are held to (readers.rs's `device_problem`).
+    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + [
+        "@%s//:%s_magic_extraction" % (
+            REPOSITORIES[pdk],
+            pdk,
+        )
+        for pdk in PDKS
+    ],
+    env = {
+        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    } | {
+        pdk.upper() + "_MAGIC": "$(rlocationpaths @%s//:%s_magic_extraction)" % (
+            REPOSITORIES[pdk],
+            pdk,
+        )
+        for pdk in PDKS
+    },
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The flat copy of a GDS, as the crate writes it, for the parity with
@@ -67,10 +90,10 @@ rust_binary(
     ],
 )
 
-# The extraction's program, beside extract.py, which the layout's action
-# runs until step 11d; the parity aspect runs this one beside it
-# (//ledare/layout:extract_parity.bzl). It carries every PDK's Magic files
-# and descriptor's file, as LVS's program does, but no Python.
+# The extraction's program, which the layout's extraction action runs, and
+# a sweep and the tests as a process (ledare/layout/extraction_check.py). It
+# carries every PDK's Magic files and descriptor's file, as LVS's program
+# does, but no Python.
 rust_binary(
     name = "extract_program",
     srcs = ["extract_main.rs"],

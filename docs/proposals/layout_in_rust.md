@@ -390,8 +390,8 @@ of each module's docstring.
 | `routing/graph/` | graph, graph_messages, orders, transforms, straight_runs, assistance, from `routing/`; the crate `straight_runs` waits in `routing/` for `graph_rust_proto` to be free to move, with graph.py's port (step 9) |
 | `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, placed_gates; fill_exclusion, from `fill/` |
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
-| `fill/` | its own files; the crate `eda`, from the root, when 11d deletes eda.py (step 9) |
-| `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, names; places, beside extracted, its move settled at its port |
+| `fill/` | its own files; the crate `eda`, from the root, with the next MR that changes the fill (step 9) |
+| `extraction/` | extracted, extracted_marks, extraction_rules (with its proto), parasitics, verified, extraction_check, names; places, beside extracted, its move settled at its port; extraction, extract and floating deleted at 11d-2 |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update |
 | `compat/` | python_hypot, python_text (with python_words), python_hash and mirrored (step 9); core_extension, rust_sources.bzl |
 
@@ -983,9 +983,11 @@ These depend on no other step, start at once, and run beside Part A.
    statements.py's port; and `outlines` and `cell_gds`, a cell as GDS, into
    `model/`. The crate `eda`, the tools' runners, stays at the root beside
    eda.py, its Python's package (pdks_and_tools.md, "Tools get the runfiles
-   environment, ..."), and moves when 11d deletes eda.py: to `fill/`, the first
-   directory that runs a tool and its one reader, rather than `extraction/`,
-   which comes after `fill/` and which `fill/` may not read.
+   environment, ..."). Its readers are three, the fill's, LVS's and the
+   extraction's programs, and it moves to `fill/`, the first directory that runs
+   a tool, rather than `extraction/`, which comes after `fill/` and which
+   `fill/` may not read, with the next MR that changes the fill (Follow-ups,
+   "The fill's copies of gdstk's reading"), as the move reruns the three.
 
    The crate `straight_runs` stays in `routing/`, and with it an open question
    of the order, settled with graph.py's port. graph.proto can't leave
@@ -1160,19 +1162,40 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       way that a diffusion lies. Every mutation of the figures fails the
       fixtures or the parity: the cut as far as the next gate (`d <= gate`)
       needs one on a branch of the drain that the gate doesn't cross, a fixture
-      that Sol's review of !1511 drew. The figures refuse, by name, a transistor
-      whose figures would read a boolean of a polygon with a hole, which gdstk
-      links into its outline by a cut that a later boolean may split pieces
-      along (verification.md, as above), however the hole is drawn, even where
-      gdstk's answer would be the slabs', since where its cut lies can't be
-      known from the geometry alone; a depth of 0 raises Python's
-      ZeroDivisionError; and the probe refuses a GDS of another unit than 1 nm
-      as the flat copy does.
-    - **11d: the switch.** `LedareExtract` and `extract_verified` run the
-      program; extraction.py, extract.py and floating.py are deleted, and eda.py
-      once 10b deletes fill.py. The marks' Python readers stay until
-      ledare/spec's proposal, a test holding that they read back what the Rust
-      writes, field for field, with no binding.
+      that Sol's review of !1511 drew. A depth of 0 raises Python's
+      ZeroDivisionError, and the probe refuses a GDS of another unit than 1 nm
+      as the flat copy does. !1511 refused a transistor whose figures would read
+      a boolean of a polygon with a hole, which gdstk links into its outline by
+      a cut that a later boolean may split pieces along; 11d-1 reads the hole
+      whole instead, the user's decided exception to "Python's answer or a
+      refusal" (verification.md, as above).
+    - **11d: the switch,** in three MRs:
+      - **11d-1, the switch itself:** `LedareExtract` runs the program
+        (layout.bzl's `_extract`), and `extract_verified` and the tests run it
+        as a process (extraction_check.py, through signoff/programs.py). Gate:
+        every block's netlist the same bytes, 217, and the extraction's action
+        alone reran; of the executables of the blocks' actions, extract.py's
+        alone carried extraction.py or eda.py, and none does after. Magic's
+        device records are read by every class that it writes of the PDKs'
+        cells, as their tech files' extract sections give them, sky130A's P+
+        diode a `subckt` that no block draws and !1502's check refused; a test
+        reads both descriptors and both tech files. A piece with a hole is read
+        whole, as the slabs read it, where !1511 refused it: the Rust departs
+        from Python only where gdstk's link of the hole crossed a gate and
+        Python split one channel in two, and the stick case of a dummy switch
+        whose diffusions join round its poly's end, which !1511 refused, is
+        Python's to the last bit on both PDKs.
+      - **11d-2, the Python deleted:** extraction.py, extract.py and
+        floating.py, the parity harnesses and the tests of the Python's
+        internals; eda.py cut to its ToolError, which signoff/programs.py raises
+        again of a program's tool's failure, its runners in a testonly
+        magic_testing.py for the tests that run Magic themselves, and
+        `extracted_cells` inlined; names.py's `check`. The marks' Python readers
+        stay until ledare/spec's proposal, a test holding that they read back
+        what the Rust writes, field for field, with no binding.
+        verification_imports_found_test needs another program that carries gdstk
+        then, as extract.py's carries it after 11d-1.
+      - **11d-3, the fill's tests out of gdstk.**
 12. **The goldens and their update tool,** in `golden/`, each as its readers
     allow:
     - **12a, a block's own golden test,** `<block>_layout_golden`: a Rust
@@ -2589,8 +2612,8 @@ is an MR of its own, at the point that it names.
   extracted_marks.py, every block's extraction; of core_extension.rs,
   instances.rs, diagram.py or fill_exclusion.py, every block's layout; and of
   either proto, every action that reads it. So the next MR that edits each names
-  fill.rs in its place, and step 11, which moves the extraction's runners into
-  the crate `eda`, deletes eda.py's two.
+  fill.rs in its place, and 11d-2, which cuts eda.py to its ToolError, deletes
+  eda.py's two.
 
 - **The fill's copies of gdstk's reading** (11c-1a): layout/fill/fill.rs holds
   its own `gdstk_real`, `gdstk_real_of`, `held_properties`, `held_transform` and
@@ -2601,7 +2624,9 @@ is an MR of its own, at the point that it names.
   a real's edges: it saturates an exponent below 16^-64 to 0, where gdstk
   wrapped it, and wraps one above 16^63 as gdstk did, where the crate refuses
   both. So the switch refuses a magnification or an angle that the fill wrote as
-  a corrupt real, which no layout's GDS holds, and its test says so.
+  a corrupt real, which no layout's GDS holds, and its test says so. That MR
+  moves the crate `eda` into `fill/` too (step 9), which reruns the fill's,
+  LVS's and the extraction's programs.
 
 - **The fixture generators' simulator kernel** (!1406, Sol's review): seven of
   the 22 checks' fixture generators, conformance's and those of diode_bias,

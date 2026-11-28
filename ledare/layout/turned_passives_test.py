@@ -28,8 +28,7 @@ from python.runfiles import runfiles
 
 from ledare import units
 from ledare.circuit.external_spice import Card, number, parse, vocabulary
-from ledare.layout import cell_pb2, dummies, extraction, gds
-from ledare.layout import turned as turned_lib
+from ledare.layout import cell_pb2, dummies, extraction_check, gds
 from ledare.layout.cell import Cell
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
@@ -119,15 +118,13 @@ class TurnedPassivesTest(unittest.TestCase):
         report = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, path, reference, work / "lvs"
         )
-        extracted = extraction.extract_parasitics(
+        extracted = extraction_check.extract_parasitics(
             self.magic,
             self.pdk,
             path,
             work / "pex",
             block.package,
-            turned=turned_lib.standing(
-                cell.library(self.pdk.name), self.pdk.descriptor
-            ),
+            cells=cell.library(self.pdk.name),
         )
         spice = parse(
             block.name, extracted.read_text(), vocabulary(self.pdk.descriptor)
@@ -236,22 +233,17 @@ class TurnedPassivesTest(unittest.TestCase):
             path = Path(work) / "cell.gds"
             gds.write(cell, self.tech, path)
             told, untold = (
-                extraction.extract_parasitics(
+                extraction_check.extract_parasitics(
                     self.magic,
                     self.pdk,
                     path,
                     Path(work) / name,
                     block.package,
-                    turned=turned,
+                    cells=cells,
                 ).read_text()
-                for name, turned in (
-                    (
-                        "told",
-                        turned_lib.standing(
-                            cell.library(self.pdk.name), self.pdk.descriptor
-                        ),
-                    ),
-                    ("untold", []),
+                for name, cells in (
+                    ("told", cell.library(self.pdk.name)),
+                    ("untold", None),
                 )
             )
         vocabulary_ = vocabulary(self.pdk.descriptor)

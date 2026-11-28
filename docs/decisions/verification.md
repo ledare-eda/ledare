@@ -1088,32 +1088,32 @@ in their runfiles; the tests, which run the answers program
 (signoff/answers_tests) and the tests' program (signoff/reading_tests), get
 `@<its path in the runfiles>`. The tools that the actions run (the DRC package's
 `//drc:check`, signoff/drc/adapt.rs's `drc_adapt`, signoff/lvs/lvs_main.rs,
-extract.py, Magic, KLayout, netgen) are the rules' own attributes, alike on
-every process, and carry the files of the PDKs that they read, so no PDK's files
-come with the block or reach what depends on it. What is chosen when BUILD files
-load stays there: whether the block has a layout, which decides whether these
-targets exist; the targets' names and their outputs', which other targets name
-as files (the spec check after layout and the render; the symmetry check names
-the layout and the extraction, below); the tests' sizes and dependencies, the
-DRC test's PDK's descriptor among them ("The DRC test reads `drc` and each
-hazard that a deck answers, ..."); and the processes that the target states in
-`unfinished`, which `name_<pdk>_gds` fails with, naming its exceptions file, and
-which tags it manual. So a block's layout targets can be made in any package
-from the block's target alone, as a variant's are (blocks.md, "A variant is made
-from its block's target, ..."), at the cost of a target of arguments per test.
-*Rejected:* genrules whose commands the macro formats, as they were (a variant's
-would name its block's layout generator, a target private to the block's
-package, and its entry point, which only the block's sources say); the layout's
-files in LedareBlockInfo (the block's `name` would draw its layouts with its own
-provider's generator, and a variant's `name` would have to draw its own); checks
-that take the block and the process and find the layout's files by their names
-(each would repeat what the layout states, and could name another process's
-files); outputs that the rules declare from their own names (the targets that
-name the files as labels, the spec check after layout and the render, would have
-to read them from the providers instead); the DRC and LVS tests' arguments in
-their `args`, from the files' labels (they would name the layout's files by the
-macro's names for them rather than by the layout that they check, and a block's
-checks would get their arguments two ways).
+layout/extraction/extract_main.rs, Magic, KLayout, netgen) are the rules' own
+attributes, alike on every process, and carry the files of the PDKs that they
+read, so no PDK's files come with the block or reach what depends on it. What is
+chosen when BUILD files load stays there: whether the block has a layout, which
+decides whether these targets exist; the targets' names and their outputs',
+which other targets name as files (the spec check after layout and the render;
+the symmetry check names the layout and the extraction, below); the tests' sizes
+and dependencies, the DRC test's PDK's descriptor among them ("The DRC test
+reads `drc` and each hazard that a deck answers, ..."); and the processes that
+the target states in `unfinished`, which `name_<pdk>_gds` fails with, naming its
+exceptions file, and which tags it manual. So a block's layout targets can be
+made in any package from the block's target alone, as a variant's are
+(blocks.md, "A variant is made from its block's target, ..."), at the cost of a
+target of arguments per test. *Rejected:* genrules whose commands the macro
+formats, as they were (a variant's would name its block's layout generator, a
+target private to the block's package, and its entry point, which only the
+block's sources say); the layout's files in LedareBlockInfo (the block's `name`
+would draw its layouts with its own provider's generator, and a variant's `name`
+would have to draw its own); checks that take the block and the process and find
+the layout's files by their names (each would repeat what the layout states, and
+could name another process's files); outputs that the rules declare from their
+own names (the targets that name the files as labels, the spec check after
+layout and the render, would have to read them from the providers instead); the
+DRC and LVS tests' arguments in their `args`, from the files' labels (they would
+name the layout's files by the macro's names for them rather than by the layout
+that they check, and a block's checks would get their arguments two ways).
 
 **The symmetry, matching and electromigration checks' simulations, reports and
 arguments are rules that read the block's LedareBlockInfo and its layout's.**
@@ -1365,49 +1365,46 @@ Extraction is a build action, so its netlist is cached and can be looked at
 
 **An extracted netlist's marks live apart from the EDA tool runners.**
 `layout/extracted_marks.py` owns the comment prefixes and their readers,
-`extracted_from`, `naming_error` and `device_points`.
-`extraction.extract_parasitics` writes them; `extracted.py` and `places.py` read
-them without importing eda.py or extraction.py, so an edit of how DRC, LVS or
-extraction runs doesn't rerun the spec checks' planning and reports when the
-extracted netlist and LVS report stay the same.
-`//ledare/spec:extracted_marks_imports_test` holds that boundary in the runner's
-and the readers' runfiles. The SPICE comment format and its checks are unchanged
-("Post-layout results need a layout that passes LVS", "An extracted netlist says
-where each transistor is" and "Nets are extracted with only the pins labelled,
-then renamed"). *Rejected:* keeping the readers in eda.py, as before (an edit of
-a deck's runner reran every spec check's planning and reports, 336 planning
-actions and 12 reports on three blocks at !277, with no changed output);
-re-exporting the readers through eda.py (callers would still load the tool
-runners).
+`extracted_from`, `naming_error` and `device_points`. The extraction's program
+writes them (layout/extraction/marks.rs); `extracted.py` and `places.py` read
+them without importing eda.py, so an edit of how DRC, LVS or extraction runs
+doesn't rerun the spec checks' planning and reports when the extracted netlist
+and LVS report stay the same. `//ledare/spec:extracted_marks_imports_test` holds
+that boundary in the runner's and the readers' runfiles. The SPICE comment
+format and its checks are unchanged ("Post-layout results need a layout that
+passes LVS", "An extracted netlist says where each transistor is" and "Nets are
+extracted with only the pins labelled, then renamed"). *Rejected:* keeping the
+readers in eda.py, as before (an edit of a deck's runner reran every spec
+check's planning and reports, 336 planning actions and 12 reports on three
+blocks at !277, with no changed output); re-exporting the readers through eda.py
+(callers would still load the tool runners).
 
 **LVS's program runs Magic and netgen alone, and the extraction's what extracts
-with parasitics: LVS's program runs the tools, extraction.py extracts and names
-the nets, and verified.py runs LVS and the extraction together, for a sweep and
-tests.** LVS's program (signoff/lvs/lvs_main.rs, of the crate
+with parasitics: LVS's program runs the tools, the extraction's extracts and
+names the nets, and verified.py runs LVS and the extraction together, for a
+sweep and tests.** LVS's program (signoff/lvs/lvs_main.rs, of the crate
 signoff/lvs/lvs.rs) runs batch Magic, Magic's extraction for LVS and netgen
-(eda.rs) and compares the MIM capacitors' sizes; extraction.py flattens the GDS
-with gdstk, extracts it with parasitics, running Magic by eda.py, and names its
-nets (`extract_parasitics`); signoff/lvs/lvs_check.py runs LVS's program as a
-process (`lvs_report`); and verified.py runs both (`extract_verified`) with the
-schematic, the SPICE writer and the dummies, which neither action uses. The
-extraction's program reads the dummies that the cells report through
-reported_dummies.py (`of_library`), which needs neither the cells' code nor the
-SPICE writer that dummies.py imports (sim/spice_writer.py, which the netlister
-writes its modules with). So LVS's program carries neither gdstk, numpy, the
-schematic and its drawing's parser, the SPICE writer nor the cells' code, and
-the extraction's (extract.py) neither the SPICE writer nor the cells' code: an
-edit of the netlister, the mismatch or the cells' code reruns no LVS or
-extraction action, and one of the schematic's code no LVS, and each starts
-faster (the merge request that made the change measured them).
-`//ledare/layout:lvs_imports_test` and `:extract_imports_test` hold it at
-analysis, and `:drc_imports_test` that DRC's program carries neither gdstk nor
-numpy, which it no longer needs to find the top cell (`runner.top_cells`, drc),
-nor the DRC package's ledger, whose classifications the package's runner reads
-from a table compiled from it. *Rejected:* the imports deferred into the
-functions that use them (the runfiles, every action's inputs, would keep the
-modules, so an edit of them would still rerun every LVS and extraction);
-`extract_verified` beside `lvs_report` in signoff/lvs/lvs_check.py, as it was
-(LVS's program carried the schematic and the extraction).
+(eda.rs) and compares the MIM capacitors' sizes; the extraction's program
+(layout/extraction/extract_main.rs, of the crate layout/extraction) flattens the
+GDS, extracts it with parasitics, running Magic by eda.rs, and names its nets;
+signoff/lvs/lvs_check.py runs LVS's program as a process (`lvs_report`), and
+layout/extraction_check.py the extraction's (`extract_parasitics`); and
+verified.py runs both (`extract_verified`) with the schematic, the SPICE writer
+and the dummies, which neither action uses. The extraction's program reads the
+dummies that the cells report from the cells' library, as reported_dummies.py
+read them (`of_library`). So neither program carries Python: an edit of the
+netlister, the mismatch, the cells' code or the schematic's reruns no LVS or
+extraction action, and each starts faster (the merge requests that made the
+changes measured them). `//ledare/layout:lvs_imports_test` and
+`:extract_imports_test` hold it at analysis, and `:drc_imports_test` that DRC's
+program carries neither gdstk nor numpy, which it no longer needs to find the
+top cell (`runner.top_cells`, drc), nor the DRC package's ledger, whose
+classifications the package's runner reads from a table compiled from it.
+*Rejected:* the imports deferred into the functions that use them (the runfiles,
+every action's inputs, would keep the modules, so an edit of them would still
+rerun every LVS and extraction); `extract_verified` beside `lvs_report` in
+signoff/lvs/lvs_check.py, as it was (LVS's program carried the schematic and the
+extraction).
 
 **Post-layout netlists of hierarchical layouts are extracted flat.** The cells
 are flattened (`extraction._flat`) before extraction with resistance, so that
@@ -2092,44 +2089,45 @@ diffusion that isn't a rectangle (no row draws one, and a run narrower than the
 channel ends it, as a finger's does); metres on every PDK (above).
 
 **The diffusions' figures read the flat layout's booleans exactly, by slabs of
-intervals of Ledare's own, which refuse a shape that isn't rectilinear and a
-transistor whose figures would read a boolean of a polygon with a hole.** The
-figures (`_diffusions`, now ledare/layout/extraction/diffusions.rs) read gdstk's
-booleans of the diffusion, poly, tap and contact shapes: a union, an
-intersection, a difference, and their polygons. Every such shape of the 217
-flattened layouts is rectilinear on whole nm, 316 of gf180mcuD's gates with
-their pads not rectangles (proposals/layout_in_rust.md, step 11c-2), so a region
-is horizontal slabs of x-intervals (extraction/regions.rs): each boolean is
-exact, slab by slab, and gdstk's polygons are the region's connected pieces,
-slabs joined where their intervals share an edge of some length, as Clipper's
-tree joins them; the figures of all 3,675 transistors are the Python's to the
-last bit. A transistor's regions, channels and cuts are found by a grid of their
-boxes, where the Python scanned every one for each.
+intervals of Ledare's own, which refuse a shape that isn't rectilinear and read
+a hole as the shapes have it.** The figures (`_diffusions`, now
+ledare/layout/extraction/diffusions.rs) read gdstk's booleans of the diffusion,
+poly, tap and contact shapes: a union, an intersection, a difference, and their
+polygons. Every such shape of the 217 flattened layouts is rectilinear on whole
+nm, 316 of gf180mcuD's gates with their pads not rectangles (proposals/
+layout_in_rust.md, step 11c-2), so a region is horizontal slabs of x-intervals
+(extraction/regions.rs): each boolean is exact, slab by slab, and gdstk's
+polygons are the region's connected pieces, slabs joined where their intervals
+share an edge of some length, as Clipper's tree joins them; the figures of all
+3,675 transistors are the Python's to the last bit. A transistor's regions,
+channels and cuts are found by a grid of their boxes, where the Python scanned
+every one for each.
 
-But gdstk links a piece's holes into its outline by cuts of no width, and a
-later boolean of that polygon may give its pieces split along a cut, where the
-slabs keep them whole: a 5 by 2 µm diffusion with a hole right of its gate,
-drawn as four rectangles, is linked along the hole's top edge, across the gate,
-so that the intersection gives two channels of 1 µm and Python wrote nrd 1.41991
-where the slabs give 0.79687. Where a cut lies is Clipper's choice, not gdstk's
-alone: `link_holes` would have linked that hole at its bottom edge, and the same
-diffusion drawn as one polygon splits nothing. So the figures refuse, by name,
-each transistor whose figures read a later boolean of a piece with a hole: its
-piece of diffusion (its channel and the regions beside it), its piece of active
-area (sa and sb), or a region beside it whose depth they read
-(`Component::has_hole`, a hole that meets the area around at a corner alone
-counted one, as Clipper may give it as one). A hole is refused however it is
-drawn, even where gdstk's answer would be the slabs', as the one keyhole polygon
-above, since where its cut lies can't be known from the geometry alone. Of
-random layouts, 5 of 307 with a hole in the active area gave other figures, and
-none of 1,076 with one in a region beside a gate; a region is refused all the
-same, as a cut there may leave a piece of no area that the depth's filter drops.
-No block has any of them. *Rejected:* the crate `geometry`'s rectangles alone
-(the gates of 316 polygons); a polygon clipping crate (each would have to give
-Clipper's polygons, its tree and gdstk's precision of 1e-3 nm, for figures that
-no shape of a layout's needs off the whole nm); Clipper's joins emulated to
-place each cut and refuse only a transistor that a cut crosses (Clipper's
-internals, for layouts that no block draws).
+A piece with a hole is read whole, exactly, where Python's was not always: gdstk
+links a hole into its piece's outline by a cut of no width, and a later boolean
+may split that polygon's pieces along the cut. A 5 by 2 µm diffusion with a hole
+right of its gate, drawn as four rectangles, was linked along the hole's top
+edge, across the gate, so that Python read its one channel as two of 1 µm and
+wrote nrd 1.41991 where the slabs give 0.79687. Where a cut lies is Clipper's
+choice, not gdstk's alone (`link_holes` would have linked that hole at its
+bottom edge, and the same diffusion drawn as one polygon splits nothing), so it
+can't be known from the geometry. The Rust departs from Python there alone,
+where Python was wrong: elsewhere a hole's figures are Python's, as the parity's
+fixtures of holes in a diffusion, an active area and a region hold, and as
+Ledare's stick case of a dummy switch whose diffusions join round its poly's end
+gives on both PDKs to the last bit. This is a decided exception to the port's
+rule that the Rust gives Python's answer or refuses, never another (the user's
+decision, at step 11d-1): Ledare's own fixtures draw such holes, which the
+extraction read under Python, and a refusal would have stopped them for a fault
+of Python's. No block has a hole that a cut crossed: the 217 netlists are the
+Python's. *Rejected:* refusing a transistor whose figures read a boolean of a
+piece with a hole, as !1511 did (it refused the stick case, whose figures are
+Python's, and every hole however drawn, as no geometry tells where a cut falls);
+Clipper's joins emulated to place each cut (Clipper's internals, to reproduce
+Python's error); the crate `geometry`'s rectangles alone (the gates of 316
+polygons); a polygon clipping crate (each would have to give Clipper's polygons,
+its tree and gdstk's precision of 1e-3 nm, for figures that no shape of a
+layout's needs off the whole nm).
 
 ## Net names
 

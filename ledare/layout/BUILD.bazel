@@ -1223,7 +1223,7 @@ py_library(
         main = "fill_extraction_test.py",
         deps = [
             ":extracted_marks",
-            ":extraction",
+            ":extraction_check",
             ":gds",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_verification",
@@ -1265,25 +1265,6 @@ py_library(
     ],
 )
 
-# The parity of the extraction's program in Rust
-# (//ledare/layout/extraction:extract_program) with the extraction action's
-# netlist, which the aspect runs on every block's extraction
-# (extract_parity.bzl), by hand, as a gate of an MR that changes either, not
-# by every build: it runs Magic twice a block again.
-py_library(
-    name = "extract_parity",
-    srcs = ["extract_parity.py"],
-    data = ["//ledare/layout/extraction:extract_program"],
-    deps = ["@rules_python//python/runfiles"],
-)
-
-py_binary(
-    name = "extract_parity_program",
-    srcs = ["extract_parity.py"],
-    main = "extract_parity.py",
-    deps = [":extract_parity"],
-)
-
 # The program run by Magic on a layout of a wire, of a relative working
 # directory. Small: one extraction of a wire, Magic's two runs.
 py_test(
@@ -1303,13 +1284,6 @@ py_test(
         "@pypi//gdstk",
         "@rules_python//python/runfiles",
     ],
-)
-
-py_test(
-    name = "extract_parity_test",
-    size = "small",
-    srcs = ["extract_parity_test.py"],
-    deps = [":extract_parity"],
 )
 
 # The parity of the diffusions' figures in Rust
@@ -1672,7 +1646,7 @@ no_dependency_test(
     programs = [
         "//drc:check",
         "//ledare/signoff/drc:drc_adapt",
-        ":extract",
+        "//ledare/layout/extraction:extract_program",
         "//ledare/signoff/lvs:lvs_program",
     ],
     why = "DRC, LVS and the extraction depend on the PDK's files that their tools read, Magic's and netgen's setup and DRC's decks, not on the PDK's whole tree, nor on Ledare's copies of its models (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
@@ -1740,15 +1714,19 @@ no_dependency_test(
         "@pypi//numpy",
     ],
     programs = ["//ledare/signoff/lvs:lvs_program"],
-    why = "LVS's program runs Magic and netgen alone (signoff/lvs/lvs.rs, eda.rs); what extracts with parasitics is extraction.py's, and what runs both, with the schematic and the dummies, verified.py's (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+    why = "LVS's program runs Magic and netgen alone (signoff/lvs/lvs.rs, eda.rs); what extracts with parasitics is the extraction's program, and what runs both, with the schematic and the dummies, verified.py's (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
 no_dependency_test(
     name = "extract_imports_test",
     size = "small",
-    forbidden = _NOT_EXTRACT,
-    programs = [":extract"],
-    why = "The extraction's program reads the cells' dummies through reported_dummies.py, without the cells' code or the SPICE writer (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+    forbidden = _NOT_LVS,
+    forbidden_targets = [
+        "@pypi//gdstk",
+        "@pypi//numpy",
+    ],
+    programs = ["//ledare/layout/extraction:extract_program"],
+    why = "The extraction's program, which the extraction's action runs, reads the cells' dummies from their library, without the cells' code, the SPICE writer, the schematic, the Python extraction or gdstk (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
 no_dependency_test(
@@ -1760,7 +1738,11 @@ no_dependency_test(
         "@pypi//gdstk",
         "@pypi//numpy",
     ],
+    # Since verified.py runs the extraction's program, extract.py's own
+    # program is what carries extraction.py and gdstk, and numpy with it,
+    # until step 11d-2 deletes them.
     programs = [
+        ":extract",
         ":verified",
         "//drc:coverage_lib",
     ],
@@ -1768,6 +1750,24 @@ no_dependency_test(
 
 # LVS and the extraction with parasitics of a layout, for post-layout
 # simulation, which a sweep and tests run, and LVS's program doesn't carry.
+# The extraction as a sweep and the tests run it: its program run as a
+# process, in a working directory that they keep, which carries the
+# program, not the extraction's Python.
+py_library(
+    name = "extraction_check",
+    srcs = ["extraction_check.py"],
+    data = ["//ledare/layout/extraction:extract_program"],
+    deps = [
+        ":cell_py_pb2",
+        # eda.py's ToolError, which the program writes a tool's failure as,
+        # for signoff/programs.py to raise again.
+        ":eda",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/signoff:programs",
+    ],
+)
+
 py_library(
     name = "verified",
     srcs = ["verified.py"],
@@ -1775,7 +1775,7 @@ py_library(
         ":cell_py_pb2",
         ":dummies",
         ":extracted",
-        ":extraction",
+        ":extraction_check",
         ":turned",
         "//ledare:parallel",
         "//ledare/pdk",
@@ -2545,7 +2545,7 @@ py_test(
         main = "turned_passives_test.py",
         deps = [
             ":dummies",
-            ":extraction",
+            ":extraction_check",
             ":gds",
             ":layout",
             ":turned",
@@ -2643,7 +2643,7 @@ py_test(
         main = "extraction_devices_test.py",
         deps = [
             ":cells",
-            ":extraction",
+            ":extraction_check",
             ":gds",
             ":layout",
             ":names",
@@ -2719,7 +2719,7 @@ _EXTRACTION_RULE_SOURCES = {
         deps = [
             ":cells",
             ":eda",
-            ":extraction",
+            ":extraction_check",
             ":extraction_rules_py_pb2",
             ":gds",
             ":layout",
@@ -2807,6 +2807,7 @@ _CHECK_ROWS = [
             ":extracted",
             ":extracted_marks",
             ":extraction",
+            ":extraction_check",
             ":gds",
             ":names",
             ":places",

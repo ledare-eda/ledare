@@ -268,7 +268,7 @@ py_test(
             "//ledare/layout:cells",
             "//ledare/layout:eda",
             "//ledare/layout:extracted_marks",
-            "//ledare/layout:extraction",
+            "//ledare/layout:extraction_check",
             "//ledare/layout:gds",
             "//ledare/layout:names",
             "//ledare/pdk",

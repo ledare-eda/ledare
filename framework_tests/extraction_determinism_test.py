@@ -22,7 +22,7 @@ from python.runfiles import runfiles
 
 from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.strongarm import strongarm
-from ledare.layout import extraction, gds
+from ledare.layout import extraction_check, gds
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -73,7 +73,7 @@ class ExtractionDeterminismTest(unittest.TestCase):
                 workdir = root / f"run{index}"
                 zone = ("UTC0", "JST-9", "EST5")[index % 3]
                 with mock.patch.dict(os.environ, {"TZ": zone}):
-                    extraction.extract_parasitics(magic, pdk, path, workdir)
+                    extraction_check.extract_parasitics(magic, pdk, path, workdir)
                 actual = {
                     str(output.relative_to(workdir)): output.read_bytes()
                     for output in workdir.rglob("*")
