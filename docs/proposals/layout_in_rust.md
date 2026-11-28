@@ -2265,6 +2265,20 @@ Each MR's hand-in bar, for its review's findings:
       `case_drawing`, and `script_rows` (zero transitive path to
       `//ledare/layout:layout`), drawing every finished passive fixture through
       `script_layout` + `draw`.
+    - **Done in `ledare/layout` root (third cut):** added test-only
+      `//ledare/layout/draw:check_placed_rows` (`check_placed_rows.rs`, with
+      `check_placed_rows_test`) running the unfinished-placement checks
+      (off-grid shapes, guard rings, row dummies/butted/sharing marks,
+      connectivity shorts, and unlanded `m1` least area) directly over
+      `ledare.draw.Placed` and `Declarations` in Rust; added pure `picture`
+      generation to `:placed_rows_testing`; and moved `:rows_check_cases`,
+      `rows_check_test_{gf180mcuD,sky130A}`, `fingers_test`, and
+      `extraction_fingers_test` off Python `Layout`, `case_drawing`,
+      `fixture_goldens`, `connectivity`, and `techniques` (zero transitive path
+      to `//ledare/layout:layout` on `check_placed_rows`, `rows_check_cases`,
+      `rows_check_test_{gf180mcuD,sky130A}`, and `extraction_fingers_test`;
+      `fingers_test`'s only remaining transitive path is through
+      `//ledare/tests/chain_fixture:testing`).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

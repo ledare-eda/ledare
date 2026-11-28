@@ -981,3 +981,68 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+# Runs the unfinished-placement checks of `rows_check_test` (grid, guard
+# rings, row dummies/butted/sharing marks, connectivity shorts, unlanded m1
+# least area) over a `ledare.draw.Placed` message and its `Declarations`
+# without Python's `Layout` or finish bindings
+# (check_placed_rows.rs; proposals/layout_in_rust.md, step 17).
+rust_binary(
+    name = "check_placed_rows",
+    testonly = True,
+    srcs = ["check_placed_rows.rs"],
+    deps = [
+        ":draw_placed_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/compat:python_text_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/finish:connectivity_rust",
+        "//ledare/layout/finish:techniques_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# That `check_placed_rows` passes on clean placed fixtures, catches each
+# seeded check failure with its exact problem list (off-grid, missing dummy,
+# broken butted tap, broken guard ring, net short, unlanded m1 below least
+# area, broken sharing mark), joins edge-touching m1 squares while keeping
+# corner-only touching apart, and refuses unknown placed row or frame names.
+rust_test(
+    name = "check_placed_rows_test",
+    size = "small",
+    srcs = ["check_placed_rows_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":check_placed_rows",
+        ":draw",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    env = {
+        "CHECK_PLACED_ROWS": "$(rlocationpath :check_placed_rows)",
+        "DRAW": "$(rlocationpath :draw)",
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "PLACE_ROWS": "$(rlocationpath //ledare/layout/rows:place_rows)",
+        "STICK_DECLARATIONS": "$(rlocationpath //ledare/layout/stick:stick_declarations)",
+    },
+    deps = [
+        ":draw_placed_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)

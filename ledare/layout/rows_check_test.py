@@ -2,7 +2,7 @@
 DRC on a PDK, over the range of devices that blocks use.
 
 Each case of rows (`_Rows`) is a block's picture of rows placed in a
-layout of the block as `Layout.place_rows` places them (`_placed`), with
+layout of the block as native placement places them (`_placed`), with
 the dummies that the case states, and nothing routed, which leaves each
 transistor's terminals apart, so that it can't match its schematic: it is
 checked with the PDK's DRC decks alone, against every rule but the least
@@ -23,6 +23,7 @@ import functools
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -31,16 +32,12 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from ledare.circuit import circuit_pb2
-from ledare.layout import connectivity, gds, techniques
-from ledare.layout.cell import Cell, Shape
+from ledare.layout import gds, placed_rows_testing
+from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
-from ledare.layout.geometry import Rect, union_area
-from ledare.layout.layout import Layout, LayoutError, NativeRows
-from ledare.layout.rows import testing
-from ledare.layout.rows.declarations import CellRow
+from ledare.layout.draw import placed_pb2 as draw_placed_pb2
+from ledare.layout.errors import LayoutError
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
@@ -58,6 +55,12 @@ from ledare.signoff import verification_pb2
 from ledare.signoff.drc import drc_check
 
 PDK = ""
+
+_TESTDATA = Path(__file__).parent / "testdata"
+_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+_CHECK_PLACED_ROWS = "_main/ledare/layout/draw/check_placed_rows"
+_TAPS_BETWEEN = "MP\ntap vdd\ntap vss\nMN"
+_LATCH_IN_A_ROW = "M3 M1 | M2 M4\ntap vss"
 
 # Cases checked at once. Each runs the PDK's DRC decks one after the other.
 _WORKERS = 4
@@ -110,7 +113,7 @@ def _block(
     """A block of `devices`, whose nets are all ports except `internal`
     and `left_open`, each a pin left open (`no_connect`): "vdd" a supply and
     "vss" ground; with symmetric `pairs` and `mirrored` pairs, which
-    `Layout.place_rows` checks against the mirrored rows; and ground ports
+    native placement checks against the mirrored rows; and ground ports
     `tied`, which no device's pin is on, that a substrate tie ties."""
     netlist = Netlist()
     nets: set[str] = set()
@@ -165,8 +168,8 @@ def _stick(rows: _Rows) -> str:
     its sources and drains up, so that neighbouring rows face each other
     both ways, gates to gates and sources and drains to sources and drains;
     with the dummies, the butted rows, the rails' rows of contacts and the
-    guard rings that `rows` states (`case_drawing.picture`)."""
-    return case_drawing.picture(
+    guard rings that `rows` states (`placed_rows_testing.picture`)."""
+    return placed_rows_testing.picture(
         rows.picture,
         alternate=True,
         dummies=dict(rows.dummies),
@@ -176,104 +179,74 @@ def _stick(rows: _Rows) -> str:
     )
 
 
-def _placed(rows: _Rows, pdk: pdk_lib.Pdk) -> tuple[Cell, NativeRows]:
-    """`rows` placed in a layout of its block as the drawing step places a
-    diagram's rows (`_stick`), and nothing routed: the layout's cell,
-    frozen, with the dummies that the rows drew reported in it, named as
-    `finish` names them; and the rows as placed."""
-    layout = Layout(rows.block, pdk)
-    native = case_drawing.rows(layout, f"{rows.block.name}.stk", text=_stick(rows))
-    for k, mosfet in enumerate(layout.dummies, start=1):
-        layout.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
-    layout.cell.freeze()
-    return layout.cell, native
+def _placed(rows: _Rows, pdk: pdk_lib.Pdk) -> tuple[Cell, draw_placed_pb2.Placed]:
+    """`rows` placed through Stick's and the drawing program's Rust binaries
+    (`stick_declarations`, `place_rows`, `draw --placed`), and nothing routed:
+    the cell, frozen, with the dummies that the rows drew reported in it,
+    named as `finish` names them; and the placed message."""
+    name = f"{rows.block.name}.stk"
+    placed = placed_rows_testing.stick_placed(
+        rows.block,
+        pdk,
+        label=f"//ledare/layout:{rows.block.name}",
+        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+        text=_stick(rows),
+        name=name,
+    )
+    return placed_rows_testing.cell_of_placed(rows.block, placed), placed
 
 
-def _unfinished(
-    rows: _Rows, pdk: pdk_lib.Pdk, cell: Cell, native: NativeRows
-) -> list[str]:
-    """What of `finish`'s checks an unrouted placement of `rows` fails,
-    which `finish` itself can't run, the rows' nets being open: its shapes
-    off the grid, the rows' dummies other than they state
-    (`techniques.undummied`), their butted taps other than they state
-    (`techniques.unbutted`), their diffusion between neighbours other than
-    their marks state (`techniques.unmarked_sharing`), and shapes of
-    different nets that touch,
-    through a cut or a well (`connectivity`'s shorts)."""
-    tech = Tech(pdk)
-    grid = tech.grid
-    problems = [
-        f"off the {grid} nm grid: {s.layer} {s.rect} ({s.net})"
-        for s in cell.shapes
-        if any(v % grid for v in (s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1))
-    ]
-    mosfets = {
-        d.name: d.mosfet
-        for d in rows.block.module.netlist.devices
-        if d.WhichOneof("kind") == "mosfet"
-    }
-    rows_only = techniques.without_columns(cell.shapes, native)
-    # Each frame's rows among its own shapes, where frames stand side by
-    # side, as `finish` reads them.
-    stacks = [
-        (
+def _place_and_check(
+    rows: _Rows,
+    pdk: pdk_lib.Pdk,
+    *,
+    path: Path | None = None,
+    name: str | None = None,
+) -> tuple[Cell, draw_placed_pb2.Placed, list[str]]:
+    """Places `rows` (from `path` or `_stick(rows)`) through Rust and runs
+    `check_placed_rows` for the unfinished-placement checks (off-grid shapes,
+    dummies, butted taps, sharing marks, guard rings, connectivity shorts,
+    and unlanded m1 least area)."""
+    diagram_name = name or f"{rows.block.name}.stk"
+    checker = placed_rows_testing.runfile(_CHECK_PLACED_ROWS)
+    descriptors = placed_rows_testing.runfile(_CASES_DESCRIPTORS)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        run = placed_rows_testing.run_stick_placed(
+            work,
+            rows.block,
+            pdk,
+            label=f"//ledare/layout:{diagram_name.removesuffix('.stk')}",
+            descriptors=descriptors,
+            path=path,
+            text=None if path is not None else _stick(rows),
+            name=diagram_name,
+        )
+        out_path = work / "problems.txt"
+        ran = subprocess.run(
             [
-                r.declaration
-                for r in native.rows
-                if isinstance(r.declaration, CellRow) and r.frame == placed.name
+                str(checker),
+                f"--placed={run.placed_path}",
+                f"--declarations={run.prepared.declared}",
+                f"--circuit={run.prepared.circuit}",
+                f"--pdk-descriptor={run.prepared.descriptor}",
+                f"--output={out_path}",
             ],
-            [s for s in rows_only if s in set(placed.shapes)],
-            placed.envelope,
+            capture_output=True,
+            text=True,
+            check=False,
         )
-        for placed in native.frames
-    ] or [
-        (
-            [r.declaration for r in native.rows if isinstance(r.declaration, CellRow)],
-            rows_only,
-            native.bbox,
-        )
-    ]
-    for cells, own, box in stacks:
-        problems += techniques.undummied(own, box, cells, mosfets)
-        problems += techniques.unbutted(own, box, cells, mosfets)
-        problems += techniques.unmarked_sharing(tech, own, box, cells, mosfets)
-    problems += techniques.unringed(cell.shapes, native)
-    problems += [
-        p.message for p in connectivity.check(cell.shapes, tech) if p.kind == "short"
-    ]
-    contacts = [c.region for r in native.rows for c in r.contacts]
-    least = tech.area("m1")
-    for net, piece in _pieces([s for s in cell.shapes if s.layer == "m1"]):
-        if union_area(piece) < least and not any(
-            r.overlaps(c) for r in piece for c in contacts
-        ):
-            box = Rect.bounding(piece)
-            problems.append(
-                f"m1 of {net} at {box} is below m1's least area and is no contact's"
+        if ran.returncode != 0:
+            output = (ran.stderr or ran.stdout).strip()
+            raise LayoutError(
+                f"check_placed_rows on {diagram_name} exited {ran.returncode}: {output}"
             )
-    return problems
-
-
-def _pieces(shapes: list[Shape]) -> list[tuple[str, list[Rect]]]:
-    """The pieces of `shapes`, one layer's: each net's rectangles joined
-    where they touch."""
-    parent = list(range(len(shapes)))
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for i, a in enumerate(shapes):
-        for j in range(i):
-            b = shapes[j]
-            if a.net == b.net and a.rect.touches(b.rect):
-                parent[find(i)] = find(j)
-    pieces: dict[int, list[Shape]] = {}
-    for i, shape in enumerate(shapes):
-        pieces.setdefault(find(i), []).append(shape)
-    return [(p[0].net, [s.rect for s in p]) for p in pieces.values()]
+        problems = out_path.read_text().splitlines()
+    return (
+        placed_rows_testing.cell_of_placed(rows.block, run.placed),
+        run.placed,
+        problems,
+    )
 
 
 @dataclass(frozen=True)
@@ -282,7 +255,7 @@ class _Case:
 
     block: Block
     cell: Cell
-    # What an unrouted case fails of `finish`'s checks (`_unfinished`).
+    # What an unrouted case fails of `finish`'s checks (`check_placed_rows`).
     problems: tuple[str, ...] = ()
 
 
@@ -745,22 +718,12 @@ def _ringed_dummies(t: _Kind) -> _Rows:
 def _framed(n: _Kind, p: _Kind) -> _Rows:
     """Rings in frames side by side, a ring of the substrate's taps around
     an NMOS row in the left frame and one of a well's around a PMOS row in
-    the right, their columns facing across the gap between the frames
-    (`_framed_layout` places them)."""
+    the right, their columns facing across the gap between the frames."""
     devices = {
         "MN": (n(1000, fingers=2), "y", "a", "vss", "vss"),
         "MP": (p(2000, fingers=2), "y", "a", "vdd", "vdd"),
     }
     return _Rows(_block("rings_in_frames", devices), "")
-
-
-def _framed_layout(rows: _Rows, pdk: pdk_lib.Pdk) -> tuple[Cell, NativeRows]:
-    """`_framed`'s rows in two frames side by side, each a ring, aligned at
-    their bottoms, nothing routed."""
-    layout = Layout(rows.block, pdk)
-    native = case_drawing.rows(layout, "rows_check_framed.stk")
-    layout.cell.freeze()
-    return layout.cell, native
 
 
 def _rings_beside(n: _Kind, p: _Kind) -> _Rows:
@@ -811,7 +774,7 @@ def _taps_between(n: _Kind, p: _Kind) -> _Rows:
         "MP": (p(2000, fingers=2), "y", "a", "vdd", "vdd"),
         "MN": (n(1000, fingers=2), "y", "a", "vss", "vss"),
     }
-    return _Rows(_block("taps_between", devices), testing.TAPS_BETWEEN)
+    return _Rows(_block("taps_between", devices), _TAPS_BETWEEN)
 
 
 def _butted_beside(n: _Kind, p: _Kind) -> _Rows:
@@ -929,7 +892,7 @@ def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
     }
     pairs = (("M1", "M2"), ("M3", "M4"))
     block = _block("latch_in_a_row", devices, internal=("q", "qb"), pairs=pairs)
-    return _Rows(block, testing.LATCH_IN_A_ROW)
+    return _Rows(block, _LATCH_IN_A_ROW)
 
 
 def _diodes(n: _Kind, p: _Kind) -> _Rows:
@@ -1053,8 +1016,7 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
     def rows(make: Callable[[], _Rows]) -> Callable[[], _Case]:
         def lay_out() -> _Case:
             case = make()
-            cell, native = _placed(case, pdk)
-            problems = _unfinished(case, pdk, cell, native)
+            cell, _, problems = _place_and_check(case, pdk)
             return _Case(case.block, cell, problems=tuple(problems))
 
         return lay_out
@@ -1068,10 +1030,14 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
 
     def framed() -> _Case:
         case = _framed(n, p)
-        cell, native = _framed_layout(case, pdk)
-        problems = _unfinished(case, pdk, cell, native)
+        cell, placed, problems = _place_and_check(
+            case,
+            pdk,
+            path=_TESTDATA / "rows_check_framed.stk",
+            name="rows_check_framed.stk",
+        )
         # A diagram's ring is named by its top rail.
-        self_rings = [r.name for r in native.rings]
+        self_rings = [r.name for r in placed.rows.rings]
         if self_rings != ["lt", "rt"]:
             problems.append(f"the frames' rings are {self_rings}")
         return _Case(case.block, cell, problems=tuple(problems))
@@ -1108,7 +1074,7 @@ def _drawn_cases(name: str) -> dict[str, tuple[pdk_lib.Pdk, Callable[[], _Case]]
 # (SKY130's met1.6 in Magic's deck, m1.6 in KLayout's; GF180MCU's M1.3),
 # which the "m1" of a contact that nothing is routed to breaks: routing
 # lands on it with a pad of that area at least. The decks report a rule's
-# count, not where, so `_unfinished` checks that every "m1" below the
+# count, not where, so `check_placed_rows` checks that every "m1" below the
 # least area is a contact's, and nothing else of "m1" is exempt (not
 # SKY130's least area of holes, met1.7).
 _UNLANDED = re.compile(r"\b(met1\.6|m1\.6|M1\.3)\b")
@@ -1316,6 +1282,6 @@ class RowsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    PDK = rest[0]
-    unittest.main(argv=[sys.argv[0], *rest[1:]])
+    PDK = sys.argv[1]
+    del sys.argv[1]
+    unittest.main()
