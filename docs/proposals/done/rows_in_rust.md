@@ -89,7 +89,7 @@ layout's geometric core moves to Rust in stages, from the rows' placement,
 - **Stick needs the placed rows in Rust.** A stick diagram's lowering builds the
   graph on the rows as placed ([stick_blocks.md](stick_blocks.md), "On the rows
   as placed"), and the stick view draws each row's plan
-  ([routing_view.md](../routing_view.md), "Where the rows' plan comes from").
+  ([routing_view.md](routing_view.md#full-ir--lowering-coverage-v1-target)).
   With the placement in Rust, the front end goes from a diagram to its
   declarations, its placed rows and its graph in one program, and an editor can
   later run the same code in a browser.

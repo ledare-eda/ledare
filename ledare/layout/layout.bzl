@@ -1672,7 +1672,7 @@ def _layout_view_impl(ctx):
 _GDS_FRAGMENT_HEIGHT = 480
 
 # Interactive layout view (`name_<pdk>_view` and `name_<pdk>_gds_view`,
-# docs/proposals/routing_view.md): one self-contained HTML page drawn on
+# docs/proposals/done/routing_view.md): one self-contained HTML page drawn on
 # Canvas 2D with KLayout layer styles. In full mode (`mask_only = False` on a
 # stick diagram or procedural layout), shows Logical, Proportional, and Mask
 # modes together with statements, devices, nets, and lowering choices (plus an

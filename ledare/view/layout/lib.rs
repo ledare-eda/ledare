@@ -1,4 +1,4 @@
-//! The interactive routing / stick viewer (`docs/proposals/routing_view.md`):
+//! The interactive routing / stick viewer (`docs/proposals/done/routing_view.md`):
 //! reads a block's expansion (`Expanded`), placed rows (`Rows`, initial and
 //! optionally lowered), optional lowering result (`Drawn`), declarations,
 //! statements, schematic circuit, finished cells, source text, PDK descriptor

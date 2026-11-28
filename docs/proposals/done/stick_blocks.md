@@ -2115,8 +2115,8 @@ diagram's file only at its own lines: ..."). The harness's draw locates as the
 build's does, so the draw report's message is the build's, and the report holds
 the places as records, each name with its text range, line, column and what it
 is (`Outcome.places`), for a reader that points at the text, the routing view
-(proposals/routing_view.md) among them. Of the expansion: each object of the
-placed rows that the lowering may name, every band's bound, tap's rail,
+(proposals/done/routing_view.md) among them. Of the expansion: each object of
+the placed rows that the lowering may name, every band's bound, tap's rail,
 contact's support and row's metal, has its provenance, its band's definition,
 whatever names it, each found by its row and its role (`Object.row`,
 `Object.role`), never by its name's spelling; and each frame of its index has

@@ -2714,11 +2714,11 @@ and **Nets** highlighting (including nets routed inside placed child blocks).
 `bazel run //ledare/view/layout:gds_view` invokes the same unified viewer in
 Mask-only mode on any bare GDS file, hiding the tab bar and inspector as well
 when no metadata is supplied. The full layout view
-([routing_view.md](../proposals/routing_view.md)), `<block>_<pdk>_view`, adds
-Logical and Proportional modes over the same Mask renderer. Every standalone
-page holds its style, data, bundled script, and Alpine (once, after the
-fragment) inline and loads nothing, so it opens from `bazel-bin` and shows in a
-T3 Code reply. With `--fragment` it writes the view alone, one element for
+([routing_view.md](../proposals/done/routing_view.md)), `<block>_<pdk>_view`,
+adds Logical and Proportional modes over the same Mask renderer. Every
+standalone page holds its style, data, bundled script, and Alpine (once, after
+the fragment) inline and loads nothing, so it opens from `bazel-bin` and shows
+in a T3 Code reply. With `--fragment` it writes the view alone, one element for
 another page to embed, without Alpine. The fragment names nothing globally: its
 static `.css` (`chrome.css` + `layout_view.css`) and markup live inside an open
 Declarative Shadow DOM (`<template shadowrootmode="open">`, with a `.shell` flex
