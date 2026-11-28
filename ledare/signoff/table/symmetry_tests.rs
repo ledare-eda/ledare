@@ -47,6 +47,10 @@ fn listed(known: &[&str], unchecked: &[&str]) -> Listed {
     }
 }
 
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
 fn rule(rule: &str) -> ParasiticRule {
     ParasiticRule {
         rule: rule.to_string(),
@@ -65,6 +69,7 @@ fn toy() -> SymmetryReport {
         typical_state: "the DC state midway".into(),
         groups: vec![GroupParasitics {
             group: "M1/M2".into(),
+            members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![
                 ParasiticRule {
@@ -151,6 +156,7 @@ fn what_nothing_could_check_in_the_block() {
         typical_state: "the DC state midway".into(),
         groups: vec![GroupParasitics {
             group: "X1/X2".into(),
+            members: vec!["X1".into(), "X2".into()],
             level: "moderate".into(),
             not_checked: "groups of instances aren't compared yet".into(),
             ..GroupParasitics::default()
@@ -191,6 +197,7 @@ fn what_nothing_could_check_in_the_block() {
 fn a_group_that_the_symmetry_check_doesn_t_compare() {
     let parallel = GroupParasitics {
         group: "M3/M4".into(),
+        members: vec!["M3".into(), "M4".into()],
         level: "precise".into(),
         not_checked: "M3 and M4 are in parallel, on the same nets, which the extracted netlist \
                       can't tell apart"
@@ -250,6 +257,7 @@ fn what_a_passive_groups_units_rest_on() {
     report.groups.extend([
         GroupParasitics {
             group: "R1/R2".into(),
+            members: vec!["R1".into(), "R2".into()],
             level: "moderate".into(),
             rules: vec![ParasiticRule {
                 compared: 1,
@@ -270,6 +278,7 @@ fn what_a_passive_groups_units_rest_on() {
         },
         GroupParasitics {
             group: "C1/C2".into(),
+            members: vec!["C1".into(), "C2".into()],
             level: "precise".into(),
             rules: vec![ParasiticRule {
                 compared: 1,
@@ -343,6 +352,8 @@ fn everything() -> SymmetryReport {
         mirror_value: 1.2,
         unit: "fF".into(),
         limit: 0.02,
+        nets: names(&["M1.d", "vss"]),
+        mirror_nets: names(&["M2.d", "vss"]),
         ..MirrorComparison::default()
     };
     let paths = SymmetryMismatch {
@@ -351,6 +362,10 @@ fn everything() -> SymmetryReport {
         value: 5.0,
         mirror_value: 6.0,
         unit: "ohm".into(),
+        nets: names(&["vdd"]),
+        devices: names(&["M3"]),
+        mirror_nets: names(&["vdd"]),
+        mirror_devices: names(&["M4"]),
         ..SymmetryMismatch::default()
     };
     let short = MemberComparison {
@@ -376,6 +391,8 @@ fn everything() -> SymmetryReport {
                 value: over.value,
                 mirror_value: over.mirror_value,
                 unit: over.unit.clone(),
+                nets: over.nets.clone(),
+                mirror_nets: over.mirror_nets.clone(),
                 ..SymmetryMismatch::default()
             },
             paths,
@@ -389,6 +406,10 @@ fn everything() -> SymmetryReport {
                 mirror_value: 10.1,
                 unit: "ohm".into(),
                 limit: 1.2,
+                nets: names(&["vss"]),
+                devices: names(&["M1"]),
+                mirror_nets: names(&["vss"]),
+                mirror_devices: names(&["M2"]),
                 ..MirrorComparison::default()
             },
         ],
@@ -396,6 +417,7 @@ fn everything() -> SymmetryReport {
         groups: vec![
             GroupParasitics {
                 group: "M1/M2".into(),
+                members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![
                     ParasiticRule {
@@ -423,6 +445,7 @@ fn everything() -> SymmetryReport {
             },
             GroupParasitics {
                 group: "X1/X2".into(),
+                members: vec!["X1".into(), "X2".into()],
                 level: "moderate".into(),
                 not_checked: "groups of instances aren't compared yet".into(),
                 ..GroupParasitics::default()
@@ -1007,12 +1030,50 @@ fn every_item_is_the_reports() {
     );
     assert_eq!(place(&drops, 2)[0].devices, ["M1", "M2"]);
     assert_eq!(place(&drops, 2)[0].nets, ["s"]);
+    // A mirror image's item by the parasitic's place and its image's, of
+    // the report's nets and devices; a group's and its rules' by its members.
+    let mirrored = |role: &str, nets: &[&str], devices: &[&str]| Place {
+        role: role.into(),
+        nets: names(nets),
+        devices: names(devices),
+        ..Place::default()
+    };
+    let members = |devices: &[&str]| {
+        vec![Place {
+            devices: names(devices),
+            ..Place::default()
+        }]
+    };
+    assert_eq!(
+        place(&symmetry, 0),
+        [
+            mirrored(PARASITIC, &["M1.d", "vss"], &[]),
+            mirrored(MIRROR_IMAGE, &["M2.d", "vss"], &[])
+        ]
+    );
+    assert_eq!(
+        place(&symmetry, 1),
+        [
+            mirrored(PARASITIC, &["vss"], &["M1"]),
+            mirrored(MIRROR_IMAGE, &["vss"], &["M2"])
+        ]
+    );
+    assert_eq!(
+        place(&symmetry, 2),
+        [
+            mirrored(PARASITIC, &["vdd"], &["M3"]),
+            mirrored(MIRROR_IMAGE, &["vdd"], &["M4"])
+        ]
+    );
+    for at in [3, 4] {
+        assert_eq!(place(&symmetry, at), members(&["M1", "M2"]), "{at}");
+    }
+    assert_eq!(place(&symmetry, 6), members(&["X1", "X2"]));
+    for at in [0, 1] {
+        assert_eq!(place(&drops, at), members(&["M1", "M2"]), "{at}");
+    }
+    assert_eq!(place(&drops, 3), members(&["X1", "X2"]));
     for line in [&symmetry, &drops] {
-        for (at, item) in line.items.iter().enumerate() {
-            if item.role != COMPARISON {
-                assert!(item.places.is_empty(), "{} {at}", line.check);
-            }
-        }
         let groups: Vec<(&str, &str)> = line
             .checked_by
             .groups
@@ -1070,6 +1131,7 @@ fn a_rule_named_as_another_role_is_told_by_its_role() {
         let report = SymmetryReport {
             groups: vec![GroupParasitics {
                 group: "M1/M2".into(),
+                members: vec!["M1".into(), "M2".into()],
                 rules: vec![rule(name)],
                 ..GroupParasitics::default()
             }],
@@ -1225,7 +1287,163 @@ fn a_comparison_without_its_members_is_refused() {
     );
     refuses(
         reviewed_mutated(true, |l| l.items[1].places = l.items[2].places.clone()),
-        "a place or a state of no member's",
+        "isn't placed by its group's members alone",
+    );
+}
+
+/// A mirror image's item is placed by two places, its parasitic's and its
+/// image's, of what the report says that each is of.
+#[test]
+fn a_mirror_image_s_places_are_its_parasitic_s_and_its_image_s() {
+    let (symmetry, _) = lines_of(&everything(), &everything_listed());
+    let [parasitic, image] = &symmetry.items[1].places[..] else {
+        panic!("{:?}", symmetry.items[1].places)
+    };
+    assert_eq!(
+        (parasitic.role.as_str(), &parasitic.nets, &parasitic.devices),
+        (PARASITIC, &names(&["vss"]), &names(&["M1"]))
+    );
+    assert_eq!(
+        (image.role.as_str(), &image.nets, &image.devices),
+        (MIRROR_IMAGE, &names(&["vss"]), &names(&["M2"]))
+    );
+}
+
+/// A report that doesn't say what a comparison or a group is of is refused,
+/// as the check says it of each.
+#[test]
+fn a_report_that_doesn_t_say_what_an_item_is_of_is_refused() {
+    let mut bare = everything();
+    bare.comparisons[1].mirror_nets.clear();
+    assert_eq!(
+        symmetry_lines(&bare, &everything_listed()),
+        Err(
+            "the symmetry report's `resistance on vss between M1.s and the pin` names no nets of \
+             it or of its mirror image"
+                .to_string()
+        )
+    );
+    let mut bare = everything();
+    bare.mismatches[1].nets = vec![String::new()];
+    assert!(symmetry_lines(&bare, &everything_listed()).is_err());
+    let mut bare = everything();
+    bare.groups[1].members.clear();
+    assert_eq!(
+        symmetry_lines(&bare, &everything_listed()),
+        Err("the symmetry report's group `X1/X2` names no members".to_string())
+    );
+}
+
+/// The gate holds a mirror image's places to what its words name, and a
+/// group's to its members, which its name joins.
+#[test]
+fn a_misplaced_item_is_refused() {
+    let wrong = "is placed by what its words don't name";
+    let roles = "has places of other roles, or with more than nets and devices";
+    refuses(
+        mutated(false, |l| l.items[0].places.clear()),
+        "hasn't a place for its parasitic and one for its mirror image",
+    );
+    refuses(
+        mutated(false, |l| {
+            l.items[0].places.pop();
+        }),
+        "hasn't a place for its parasitic and one for its mirror image",
+    );
+    refuses(mutated(false, |l| l.items[0].places.swap(0, 1)), roles);
+    refuses(
+        mutated(false, |l| l.items[1].places[0].layer = "m1".into()),
+        roles,
+    );
+    // Another net, the nets in another order, a net more.
+    refuses(
+        mutated(false, |l| l.items[0].places[0].nets[1] = "vdd".into()),
+        wrong,
+    );
+    refuses(
+        mutated(false, |l| l.items[0].places[1].nets.reverse()),
+        wrong,
+    );
+    refuses(
+        mutated(false, |l| l.items[1].places[0].nets.push("vdd".into())),
+        wrong,
+    );
+    // A capacitance's device, a resistance's device dropped or another.
+    refuses(
+        mutated(false, |l| l.items[0].places[0].devices = names(&["M1"])),
+        wrong,
+    );
+    refuses(
+        mutated(false, |l| l.items[1].places[0].devices.clear()),
+        wrong,
+    );
+    refuses(
+        mutated(false, |l| l.items[1].places[1].devices = names(&["M3"])),
+        wrong,
+    );
+    // A mismatch's paths are its words', its image's devices its detail's.
+    refuses(
+        mutated(false, |l| l.items[2].places[1].devices = names(&["M3"])),
+        wrong,
+    );
+    // A group's place, and a rule's.
+    refuses(
+        mutated(false, |l| {
+            l.items[3].places[0].devices.pop();
+        }),
+        "isn't placed by its group's members alone",
+    );
+    refuses(
+        mutated(true, |l| l.items[1].places[0].nets = names(&["s"])),
+        "isn't placed by its group's members alone",
+    );
+    refuses(
+        mutated(true, |l| l.items[3].places.clear()),
+        "isn't placed by its group's members alone",
+    );
+}
+
+/// A placed block's nets and devices, which the report names by their path,
+/// "X1:mid", where the words give the flat netlist's, "XX1.mid", hold; and
+/// a terminal of devices in parallel names each.
+#[test]
+fn a_placed_block_s_names_hold() {
+    let mut report = everything();
+    report.mismatches.clear();
+    report.comparisons = vec![
+        MirrorComparison {
+            quantity: "capacitance between XX1.mid and vss".into(),
+            mirror: "capacitance between XX2.mid and vss".into(),
+            value: 1.0,
+            mirror_value: 1.0,
+            unit: "fF".into(),
+            limit: 0.02,
+            nets: names(&["X1:mid", "vss"]),
+            mirror_nets: names(&["X2:mid", "vss"]),
+            ..MirrorComparison::default()
+        },
+        MirrorComparison {
+            quantity: "resistance on XX1.XX3.n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin"
+                .into(),
+            mirror: "resistance on XX2.XX3.n between XX2.XX3.M1.d and XX2.M5.s".into(),
+            value: 1.0,
+            mirror_value: 1.0,
+            unit: "ohm".into(),
+            limit: 1.02,
+            nets: names(&["X1/X3:n"]),
+            devices: names(&["X1/X3:M1a", "X1/X3:M1b"]),
+            mirror_nets: names(&["X2/X3:n"]),
+            mirror_devices: names(&["X2/X3:M1", "X2:M5"]),
+            ..MirrorComparison::default()
+        },
+    ];
+    let (symmetry, _) = lines_of(&report, &listed(&["symmetry|M2/M1: same coupling||w"], &[]));
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+    let mut moved = symmetry.clone();
+    moved.items[1].places[1].devices.reverse();
+    refuses(
+        problems_of_line(&moved),
+        "is placed by what its words don't name",
     );
 }
 
@@ -1451,6 +1669,7 @@ fn the_contract_on_edge_inputs() {
         let mut report = toy();
         let group = |name: &str| GroupParasitics {
             group: name.into(),
+            members: name.split('/').map(String::from).collect(),
             rules: vec![asked("same drops"), asked("same coupling")],
             ..report.groups[0].clone()
         };
@@ -1518,6 +1737,7 @@ fn the_contract_on_hostile_names() {
             report.typical_state = format!("the DC state {name}");
             let group = |group: &str| GroupParasitics {
                 group: group.into(),
+                members: group.split('/').map(String::from).collect(),
                 rules: vec![asked("same drops"), asked("same coupling")],
                 ..report.groups[0].clone()
             };

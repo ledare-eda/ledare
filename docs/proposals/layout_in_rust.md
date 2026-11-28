@@ -2948,20 +2948,6 @@ is an MR of its own, at the point that it names.
   and of sar_adc.bzl the analysis of the blocks that load it, so the next MR
   that edits each names the crate in its place.
 
-- **The comments that name mirror.py's deleted `compare` and `compare_groups`**
-  (16j's symmetry MRs): signoff/symmetry/compare.rs's, compare_tests.rs's,
-  symmetry.rs's, report.rs's, groups.rs's, calibration.rs's and
-  calibration_asked.proto's, and ledare/signoff/table.py's; and two that point
-  at what no longer applies (!1370's review): compare_tests.rs's rounding
-  fixture (`a_comparison_at_its_limit_is_decided_by_the_solver_s_rounding`) says
-  that 16h's gate guards the pairs' verdicts on every block, where what applies
-  is each MR's that edits the crate, every block's symmetry reports held to
-  main's bytes; and symmetry_report.proto's `MirrorComparison.limit` names
-  mirror.py for the pairs' limit, which is compare.rs's `check`, of its
-  `CAPACITANCE_TOLERANCE` and `RESISTANCE_TOLERANCE`. An edit of the crate or
-  the protos reruns every block's symmetry report, and table.py is the sign-off
-  table's port's, so the next MR that edits each names the crate in its place.
-
 - **The comments that name check.py's deleted steering, measure.py, figures.py,
   solving.py and poly.py** (16j's first, third, fourth, fifth and seventh
   electromigration MRs): check.rs's `DifferentialInput`, `differential_inputs`,

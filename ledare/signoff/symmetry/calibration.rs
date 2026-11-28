@@ -117,8 +117,8 @@ impl Asked {
 
 /// A calibration asked in process (symmetry_program.py), as a sweep and a
 /// test give it: the answers given so far, one for each request in the order
-/// that the comparison asks them, each occurrence apart, as the callables of
-/// `mirror.compare_groups` were called; and the first request past them,
+/// that the comparison (`groups::compare_groups`) asks them, each
+/// occurrence apart; and the first request past them,
 /// which stops the comparison (`ASKED`), for the program to ask for
 /// (`asked`), so that no request is asked that the answer would have
 /// spared, nor any work done past it.

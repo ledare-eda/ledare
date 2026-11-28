@@ -175,6 +175,12 @@ fn names_and_grades_are_python_s() {
         .map(|m| m.to_string())
         .collect();
     assert_eq!(group_name(&members).unwrap(), "M007/M7/M9/M10/Ma2/Mb");
+    // Its members in that order, as the report gives them
+    // (`GroupParasitics.members`).
+    assert_eq!(
+        in_order(&members).unwrap(),
+        ["M007", "M7", "M9", "M10", "Ma2", "Mb"]
+    );
     // A number past the digits that Python's int converts, leading zeros
     // counted, refused in Python's words, the first member's first.
     let long = |name: &str, digits: usize, digit: char| -> String {

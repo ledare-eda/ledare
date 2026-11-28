@@ -1420,7 +1420,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   // 9 fall short (7 accepted).
   assert.equal(
     sr.querySelector(".fp-count").textContent,
-    "28 items \u00b7 9 fall short (7 accepted)",
+    "32 items \u00b7 9 fall short (7 accepted)",
   );
 
   const shortfallGroupEls = Array.from(
@@ -1465,7 +1465,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     withinDet.querySelector("summary .title").textContent,
     "The rest",
   );
-  assert.equal(withinDet.querySelector("summary .count").textContent, "19");
+  assert.equal(withinDet.querySelector("summary .count").textContent, "23");
   assert.ok(
     (unplacedBox.compareDocumentPosition(withinDet) &
       dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !==

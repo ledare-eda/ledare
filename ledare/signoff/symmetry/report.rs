@@ -1,6 +1,6 @@
 //! The symmetry check's report (symmetry_report.proto's `SymmetryReport`),
 //! of the circuit that the layout action drew and of the check's readings,
-//! as check.py's `report_of` assembled it of mirror.py's comparisons: the
+//! as check.py's `report_of` assembled it, of the crate's comparisons: the
 //! pairs' (`compare`) and the matched groups' (`groups`), at the readings'
 //! calibration, with what the spec declares of its typical DC state.
 
@@ -65,6 +65,10 @@ pub fn report(
                 value: m.value,
                 mirror_value: m.mirror_value,
                 unit: m.unit.to_string(),
+                nets: m.of.nets.clone(),
+                devices: m.of.devices.clone(),
+                mirror_nets: m.mirror_of.nets.clone(),
+                mirror_devices: m.mirror_of.devices.clone(),
                 ..Default::default()
             })
             .collect();
@@ -78,6 +82,10 @@ pub fn report(
                 mirror_value: c.mirror_value,
                 unit: c.unit.to_string(),
                 limit: c.limit,
+                nets: c.of.nets.clone(),
+                devices: c.of.devices.clone(),
+                mirror_nets: c.mirror_of.nets.clone(),
+                mirror_devices: c.mirror_of.devices.clone(),
                 ..Default::default()
             })
             .collect();
@@ -89,9 +97,8 @@ pub fn report(
 /// The matched groups' comparison alone, as the symmetry planner asks it
 /// what the comparison uses (calibration.py's `plan`, symmetry_report.rs's
 /// `--plan`): of `readings` built in process, their calibration asked of
-/// `given`, the report of the groups and of nothing else, as the planner's
-/// Python compared them before it asked the program (mirror.py's
-/// `compare_groups`). So it refuses what the groups' comparison refuses,
+/// `given`, the report of the groups (`groups::compare_groups`) and of
+/// nothing else. So it refuses what the groups' comparison refuses,
 /// and no more: the symmetry intents' refusal and the pairs' comparison's,
 /// which come before it, are the report's (!1377's review), where a drain
 /// cut from its pin is refused after the calibration that the groups ask
@@ -153,6 +160,7 @@ fn compared_groups(
             level: group.level,
             not_checked: group.not_checked,
             rules,
+            members: group.members,
             ..Default::default()
         });
     }

@@ -63,8 +63,15 @@ message MirrorComparison {
   double mirror_value = 4;
   string unit = 5;
   // The most by which the two may differ: an absolute tolerance plus a
-  // relative one of the larger (ledare/signoff/symmetry/mirror.py).
+  // relative one of the larger (compare.rs's `check`, of its
+  // `CAPACITANCE_TOLERANCE` and `RESISTANCE_TOLERANCE`).
   double limit = 6;
+  // As in SymmetryMismatch: what the parasitic and its mirror image's are
+  // of, the nets and a resistance's terminals' devices.
+  repeated string nets = 7;
+  repeated string devices = 8;
+  repeated string mirror_nets = 9;
+  repeated string mirror_devices = 10;
 }
 
 // A matched group's parasitic rules.
@@ -82,6 +89,14 @@ message GroupParasitics {
   string not_checked = 3;
   // The explicitly requested electrical rules.
   repeated ParasiticRule rules = 4;
+  // Its members, in `group`'s order, by their names in the top module, of
+  // which the group is: "M1", "M2", or instances, "X1", "X2". So that the
+  // sign-off table places the group's items on the layout by its members,
+  // which nobody reads out of `group`, as the matching report's
+  // `MatchingGroup.members` places matching's (decisions/verification.md,
+  // "The symmetry test compares the members of matched groups, ..."). Every
+  // group has them, one that isn't compared too.
+  repeated string members = 5;
 }
 
 // An explicitly requested electrical matching rule.
@@ -161,4 +176,24 @@ message SymmetryMismatch {
   // Why the block accepts it, from the target's `known_violations`; empty
   // if it doesn't list it. The test marks it: empty in the report action's.
   string known = 6;
+  // What the parasitic is of, so that the sign-off table places it on the
+  // layout, which nobody reads out of `quantity` (decisions/verification.md,
+  // "The mirror images of nets must have the same parasitics"): the nets,
+  // the two of a capacitance in `quantity`'s order, one where it is of a
+  // net to itself, and the net of a resistance; and a resistance's
+  // terminals' devices, in `quantity`'s order, each once, a pin's none,
+  // those in parallel that its terminal names each ("M1a+M1b"), none of a
+  // capacitance. Each named as the sign-off table's places name a net and
+  // a device: of the top module by its name, "outp", "M1", and of a placed
+  // block by its instances' path and ":", "X1:mid", "X1/X3:M1", as
+  // `VoltageFinding.device` and `VoltageCause.node` name them, where
+  // `quantity` gives the flat netlist's, "XX1.mid"; a net by the outermost
+  // module that has it, a port's by its parent's net; and a node that is no
+  // net of the circuit, as a substrate's "0", by its name in the extracted
+  // netlist. `mirror_nets` and `mirror_devices` are its mirror image's, of
+  // `mirror`, alike.
+  repeated string nets = 7;
+  repeated string devices = 8;
+  repeated string mirror_nets = 9;
+  repeated string mirror_devices = 10;
 }

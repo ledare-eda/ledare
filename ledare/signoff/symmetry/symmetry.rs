@@ -1,9 +1,8 @@
 //! The symmetry check in Rust (proposals/layout_in_rust.md, step 16h), of
 //! the readings that its action gives it (symmetry_readings.proto): the
 //! extracted netlist's cards (`cards`), the schematic's names in them
-//! (the crate `net_names`, ledare/circuit) and the nets' capacitances (`parasitics`), as mirror.py reads
-//! them through ledare/layout's names.py and parasitics.py; the nets'
-//! resistor networks, solved (`networks`), as mirror.py solves them; the
+//! (the crate `net_names`, ledare/circuit) and the nets' capacitances
+//! (`parasitics`); the nets' resistor networks, solved (`networks`); the
 //! pairs' comparison (`compare`), the calibration (`calibration`) and the
 //! matched groups' comparison (`groups`); and the report that the check's
 //! program (symmetry_report.rs) writes of them (`report`).
