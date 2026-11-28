@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
@@ -544,8 +543,11 @@ buffa_rust_library(
 
 # KLayout's answers that the crate `cornered` is held to (cornered.proto):
 # cases chosen by what they tell apart, each with the meetings that
-# connectivity.py's `cornered` finds through KLayout (cornered_answers.py),
-# which cornered_update writes to testdata/cornered.txtpb.
+# KLayout's width and space checks find, which golden/cornered_answers.py
+# asks KLayout for directly and golden/'s cornered_update writes into the
+# workspace, as text, testdata/cornered.txtpb. The crate `cornered`, which
+# connectivity.py's `cornered` calls through `_core`, may part from them
+# where its exact geometry does from KLayout's arithmetic.
 proto_library(
     name = "cornered_proto",
     srcs = ["cornered.proto"],
@@ -553,7 +555,8 @@ proto_library(
 
 py_proto_library(
     name = "cornered_py_pb2",
-    visibility = ["//visibility:private"],
+    # For the answers, in golden/.
+    visibility = ["//ledare/layout/golden:__pkg__"],
     deps = [":cornered_proto"],
 )
 
@@ -564,47 +567,6 @@ buffa_rust_library(
     visibility = ["//ledare/layout/model:__pkg__"],
 )
 
-py_library(
-    name = "cornered_answers",
-    # As corner_cases.py, whose cases it records, is.
-    testonly = True,
-    srcs = ["cornered_answers.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":cells",
-        ":corner_cases",
-        ":cornered_py_pb2",
-        # The decks' engine, whose answers the crate is held to.
-        "@pypi//klayout",
-    ],
-)
-
-py_binary(
-    name = "cornered_update",
-    testonly = True,
-    srcs = ["cornered_update.py"],
-    deps = [":cornered_answers"],
-)
-
-# That KLayout still gives each answer that testdata/cornered.txtpb records,
-# that the file is cornered_answers.py's cases as cornered_update writes
-# them, and that `finish`'s corners, through `_core`, are KLayout's on them
-# but where the exact geometry parts from KLayout's arithmetic
-# (cornered_answers.py's `EXACT`).
-py_test(
-    name = "cornered_answers_test",
-    size = "small",
-    srcs = ["cornered_answers_test.py"],
-    data = ["testdata/cornered.txtpb"],
-    deps = [
-        ":cornered_answers",
-        ":cornered_py_pb2",
-        "//tools/python:protobuf",
-        "@pypi//klayout",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # KLayout's answers in binary, for the crate's test.
 binary_proto(
     name = "cornered_binpb",
@@ -613,6 +575,13 @@ binary_proto(
     out = "cornered.binpb",
     message = "ledare.CorneredCases",
     proto = ":cornered_proto",
+)
+
+# KLayout's answers as text, which golden/'s answers' test reads and its
+# update writes.
+exports_files(
+    ["testdata/cornered.txtpb"],
+    visibility = ["//ledare/layout/golden:__pkg__"],
 )
 
 # ledare.layout._core: the layout's geometric core in Rust, as the rows'

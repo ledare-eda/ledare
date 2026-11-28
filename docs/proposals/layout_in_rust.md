@@ -1333,9 +1333,16 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       goldens, and the Python drawing that the stick cases' goldens and the
       framework tests draw by.
     - **The cornered answers** (cornered_answers, cornered_update and
-      cornered_answers_test) move to `golden/`, after 12d. corner_cases.py stays
-      with its readers, connectivity_test and corner_check_test;
-      cornered_answers reads it from there.
+      cornered_answers_test), done: in `golden/`, after 12d. cornered_answers
+      asks KLayout directly for its cases' meetings, through cornered.proto's
+      Python binding, and cornered_update writes them as text into the
+      workspace, testdata/cornered.txtpb at the package root. Bazel compiles
+      that file to binary (`:cornered_binpb`), which the crate `cornered`'s test
+      in model/ reads through the proto's Rust binding. So the proto, its
+      bindings and both files stay at the package root, as model/ depends on
+      nothing below it, `golden/` among them. corner_cases.py stays with its
+      readers, connectivity_test and corner_check_test; cornered_answers reads
+      it from there.
 13. **The render** moved as it is to `ledare/view/layout/`, beside the GDS view
     that is held to its images: render.py, KLayout's view and
     `<block>_<pdk>_render` stay (Decided 9), with the PNG that agents read and

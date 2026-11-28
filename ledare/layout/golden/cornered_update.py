@@ -3,13 +3,13 @@ meetings that KLayout's width and space checks give, which the crate
 `cornered` is held to. Run it where the cases change, or where a KLayout
 upgrade changes an answer and cornered_answers_test fails:
 
-    bazel run //ledare/layout:cornered_update
+    bazel run //ledare/layout/golden:cornered_update
 """
 
 import os
 from pathlib import Path
 
-from ledare.layout.cornered_answers import PATH, answers, text
+from ledare.layout.golden.cornered_answers import PATH, answers, text
 
 
 def main() -> None:
