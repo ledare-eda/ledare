@@ -671,11 +671,16 @@ py_library(
 
 # The lowering's tests as a library, which the recorder of the lowering's
 # requests (//framework_tests:lowering_requests_record) runs in its
-# process to record their requests; nothing else depends on it.
+# process to record their requests; nothing else depends on it. Not the
+# stand-in's own test (`lower_stand_in_test`), which tests a helper of other
+# packages' tests and hands the lowering no request in its process.
 py_library(
     name = "tests",
     testonly = True,
-    srcs = glob(["*_test.py"]),
+    srcs = glob(
+        ["*_test.py"],
+        exclude = ["lower_stand_in_test.py"],
+    ),
     data = [
         "testdata/drawing.txtpb",
         "testdata/rows.txtpb",
@@ -1075,5 +1080,62 @@ rust_binary(
     deps = [
         ":lowering_cases",
         ":native_access_cases",
+    ],
+)
+
+# Stand-in proxy for the lowering program (`lower`): rewrites
+# `Request.completion` when requested, forwards to the real `lower` binary, and
+# records `(LoweringRequest, flags, Result)` for tests across `framework_tests`,
+# `stick/cases`, and `draw`.
+rust_binary(
+    name = "lower_proxy",
+    testonly = True,
+    srcs = ["lower_proxy.rs"],
+    deps = [
+        ":lowering_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "lower_proxy_test",
+    size = "small",
+    srcs = ["lower_proxy_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [":lower_proxy"],
+    env = {
+        "LOWER_PROXY": "$(rlocationpath :lower_proxy)",
+    },
+    deps = [
+        ":lowering_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Shared runfiles stand-in helpers for intercepting `lower` when running `draw`.
+py_library(
+    name = "lower_stand_in",
+    testonly = True,
+    srcs = ["lower_stand_in.py"],
+    data = [
+        ":lower_proxy",
+        "//ledare/layout/routing/lowering/program:lower",
+    ],
+    deps = [
+        ":lowering_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "lower_stand_in_test",
+    size = "small",
+    srcs = ["lower_stand_in_test.py"],
+    deps = [
+        ":lower_stand_in",
+        ":lowering_py_pb2",
     ],
 )

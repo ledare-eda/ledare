@@ -1784,6 +1784,57 @@ layout_golden_test(
 # of 40 to 49 on 32 cores (2026-11-22) one of its two shards timed out at
 # medium's 300 s, and alone, at a load of 35 to 47, its shards took 189 and
 # 269 s: large.
+_PROOF_SOUNDNESS_DEPS = [
+    "//ledare:arguments",
+    "//ledare:parameters",
+    "//ledare/layout:block_golden",
+    "//ledare/layout:cell_py_pb2",
+    "//ledare/layout:cells",
+    "//ledare/layout:draw_failure_py_pb2",
+    "//ledare/layout:golden",
+    "//ledare/layout:references",
+    "//ledare/layout:statements",
+    "//ledare/layout/procedural:script",
+    "//ledare/layout/routing/lowering:array_conformance_py",
+    "//ledare/layout/routing/lowering:lower_stand_in",
+    "//ledare/layout/routing/lowering:lowering_py_pb2",
+    "//ledare/layout/stick:diagram",
+    "//ledare/pdk",
+    "//tools/python:protobuf",
+    "@rules_python//python/runfiles",
+]
+
+py_library(
+    name = "proof_soundness_lib",
+    testonly = True,
+    srcs = ["proof_soundness_test.py"],
+    deps = _PROOF_SOUNDNESS_DEPS,
+)
+
+# Verifies proof_soundness_test catches injected narrow metal, unspaced metal,
+# array faults, an unrewritten completion, a bypassed stand-in, refusal-path
+# checks, unexpected zero-interception shards, finish vs lowering refusal
+# stages, and a baseline narrow-metal finding failing to hide a REVERSED finish
+# refusal on the real inverter layout on gf180mcuD.
+py_test(
+    name = "proof_soundness_unit_test",
+    size = "small",
+    srcs = ["proof_soundness_unit_test.py"],
+    data = [":inverter_proof_soundness_arguments"],
+    deps = [
+        ":proof_soundness_lib",
+        "//blocks/inverter",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout/routing/lowering:lower_stand_in",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 [
     py_test(
         name = layout + "_proof_soundness_test",
@@ -1793,24 +1844,7 @@ layout_golden_test(
         data = [":" + layout + "_size_variants_golden_arguments"],
         main = "proof_soundness_test.py",
         shard_count = shards,
-        deps = [
-            block,
-            "//ledare:arguments",
-            "//ledare:parameters",
-            "//ledare/layout",
-            "//ledare/layout:block_golden",
-            "//ledare/layout:cells",
-            "//ledare/layout:golden",
-            "//ledare/layout:references",
-            "//ledare/layout:statements",
-            "//ledare/layout/routing",
-            "//ledare/layout/routing:ir",
-            "//ledare/layout/routing/lowering",
-            "//ledare/layout/routing/lowering:array_conformance_py",
-            "//ledare/pdk",
-            "//tools/python:protobuf",
-            "@rules_python//python/runfiles",
-        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
+        deps = [block] + _PROOF_SOUNDNESS_DEPS + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
     )
     for layout, (block, processes, size, shards) in {
         "current_dac": ("//blocks/current_dac", _PDKS, "large", 3),
@@ -1869,23 +1903,8 @@ py_test(
     main = "proof_soundness_test.py",
     deps = [
         "//blocks/folded_cascode:folded_cascode_library",
-        "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare/layout",
-        "//ledare/layout:block_golden",
-        "//ledare/layout:cells",
-        "//ledare/layout:golden",
-        "//ledare/layout:references",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:array_conformance_py",
-        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
+    ] + _PROOF_SOUNDNESS_DEPS,
 )
 
 # And of the power switch, drawn from its stick diagram in the test's
@@ -1912,24 +1931,7 @@ py_test(
     data = [":power_switch_proof_soundness_arguments"],
     main = "proof_soundness_test.py",
     shard_count = len(_PDKS),
-    deps = [
-        "//blocks/power_switch",
-        "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare/layout",
-        "//ledare/layout:block_golden",
-        "//ledare/layout:cells",
-        "//ledare/layout:golden",
-        "//ledare/layout:references",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:array_conformance_py",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+    deps = ["//blocks/power_switch"] + _PROOF_SOUNDNESS_DEPS + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
 )
 
 # And of the current mirror and its variants, drawn from its stick diagram
@@ -1969,24 +1971,7 @@ _MIRRORS = [
         data = [":%s_proof_soundness_arguments" % name],
         main = "proof_soundness_test.py",
         shard_count = len(_PDKS),
-        deps = [
-            "//blocks/current_mirror",
-            "//ledare:arguments",
-            "//ledare:parameters",
-            "//ledare/layout",
-            "//ledare/layout:block_golden",
-            "//ledare/layout:cells",
-            "//ledare/layout:golden",
-            "//ledare/layout:references",
-            "//ledare/layout:statements",
-            "//ledare/layout/routing",
-            "//ledare/layout/routing:ir",
-            "//ledare/layout/routing/lowering",
-            "//ledare/layout/routing/lowering:array_conformance_py",
-            "//ledare/pdk",
-            "//tools/python:protobuf",
-            "@rules_python//python/runfiles",
-        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+        deps = ["//blocks/current_mirror"] + _PROOF_SOUNDNESS_DEPS + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
     )
     for name in _MIRRORS
 ]
@@ -2016,24 +2001,7 @@ py_test(
     data = [":buck_stage_proof_soundness_arguments"],
     main = "proof_soundness_test.py",
     shard_count = len(_PDKS),
-    deps = [
-        "//blocks/buck_stage",
-        "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare/layout",
-        "//ledare/layout:block_golden",
-        "//ledare/layout:cells",
-        "//ledare/layout:golden",
-        "//ledare/layout:references",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:array_conformance_py",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+    deps = ["//blocks/buck_stage"] + _PROOF_SOUNDNESS_DEPS + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
 )
 
 # And of the inverter, drawn from its stick diagram in the test's process,
@@ -2057,24 +2025,7 @@ py_test(
     data = [":inverter_proof_soundness_arguments"],
     main = "proof_soundness_test.py",
     shard_count = len(_PDKS),
-    deps = [
-        "//blocks/inverter",
-        "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare/layout",
-        "//ledare/layout:block_golden",
-        "//ledare/layout:cells",
-        "//ledare/layout:golden",
-        "//ledare/layout:references",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:array_conformance_py",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+    deps = ["//blocks/inverter"] + _PROOF_SOUNDNESS_DEPS + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
 )
 
 # And of the voltage divider and its even chain, drawn from its stick
@@ -2103,24 +2054,7 @@ py_test(
         data = [":%s_proof_soundness_arguments" % name],
         main = "proof_soundness_test.py",
         shard_count = len(_PDKS),
-        deps = [
-            "//blocks/voltage_divider",
-            "//ledare:arguments",
-            "//ledare:parameters",
-            "//ledare/layout",
-            "//ledare/layout:block_golden",
-            "//ledare/layout:cells",
-            "//ledare/layout:golden",
-            "//ledare/layout:references",
-            "//ledare/layout:statements",
-            "//ledare/layout/routing",
-            "//ledare/layout/routing:ir",
-            "//ledare/layout/routing/lowering",
-            "//ledare/layout/routing/lowering:array_conformance_py",
-            "//ledare/pdk",
-            "//tools/python:protobuf",
-            "@rules_python//python/runfiles",
-        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+        deps = ["//blocks/voltage_divider"] + _PROOF_SOUNDNESS_DEPS + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
     )
     for name in ("voltage_divider", "voltage_divider_units2_2")
 ]
