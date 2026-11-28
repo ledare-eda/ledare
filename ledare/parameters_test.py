@@ -857,5 +857,39 @@ class ExtensionTest(unittest.TestCase):
             parameters.replaced(base, f"{self._NAME} {{ value: 2 }}", "s")
 
 
+class ReadBinaryTest(unittest.TestCase):
+    def test_read_binary_and_read_file(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        expected = parameters.parse(
+            'input { w { um: 2 } fingers: 3 } name: "ok"', Parameters
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            binpb = Path(tmp) / "params.binpb"
+            txtpb = Path(tmp) / "params.txtpb"
+            binpb.write_bytes(expected.SerializeToString(deterministic=True))
+            txtpb.write_text('input { w { um: 2 } fingers: 3 } name: "ok"\n')
+            self.assertEqual(parameters.read_binary(binpb, Parameters, "b"), expected)
+            self.assertEqual(parameters.read_file(binpb, Parameters, "b"), expected)
+            self.assertEqual(parameters.read_file(txtpb, Parameters, "t"), expected)
+
+            # Truncated/invalid wire bytes raise ParameterError naming source.
+            corrupt = Path(tmp) / "corrupt.binpb"
+            corrupt.write_bytes(b"\x0a\xff\xff")
+            with self.assertRaisesRegex(parameters.ParameterError, "^bad: "):
+                parameters.read_binary(corrupt, Parameters, "bad")
+
+            # Partial binary missing required field raises ParameterError.
+            partial = Path(tmp) / "partial.binpb"
+            partial.write_bytes(
+                Parameters(name="incomplete").SerializePartialToString()
+            )
+            with self.assertRaisesRegex(
+                parameters.ParameterError, "missing: required fields are not set: input"
+            ):
+                parameters.read_binary(partial, Parameters, "missing")
+
+
 if __name__ == "__main__":
     unittest.main()

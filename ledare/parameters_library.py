@@ -75,10 +75,11 @@ class Files:
         return Path(located)
 
     def read(self, process: str, message_type: type[M]) -> M:
-        """The message on `process`, parsed afresh, so that a caller may
-        change it, with its required fields checked."""
-        return parameters_lib.parse(
-            self.path(process).read_text(),
+        """The message on `process`, decoded afresh from its built `.binpb`
+        file so that a caller may change it, with its required fields, bounds,
+        and quantities checked."""
+        return parameters_lib.read_binary(
+            self.path(process),
             message_type,
             f"{self.source}'s {self.kind} on {process} ({self.rlocations[process]})",
         )

@@ -85,8 +85,8 @@ def _load(
         "layout.gds": _runfile(prefix + ".gds"),
         "extracted.spice": _runfile(prefix + "_extracted.spice"),
         "lvs.binpb": _runfile(prefix + "_lvs_report.binpb"),
-        "parameters.txtpb": library.parameters_file(pdk.name),
-        "requirements.txtpb": library.requirements_file(pdk.name),
+        "parameters.binpb": library.parameters_file(pdk.name),
+        "requirements.binpb": library.requirements_file(pdk.name),
     }
     directory.mkdir()
     for name, source in sources.items():

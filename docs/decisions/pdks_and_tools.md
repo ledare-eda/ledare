@@ -1948,12 +1948,13 @@ the message's descriptor sets and its full proto name.** The rule
 transitive descriptor sets it passes, and the name, as the file's
 `# proto-message` header gives it. A rule that derives the message or its
 descriptors runs the same action through `binary_proto_action`: ledare.bzl
-compiles a block's or variant's merged requirements
-(`name_<pdk>_requirements_binary`), raw `parameters_files` and
-`requirements_files` inputs (`name_<pdk>_parameters_file_binary`,
+compiles raw `parameters_files` and `requirements_files` `.txtpb` inputs as
+Stage 1 (`name_<pdk>_parameters_file_binary`,
 `name_<pdk>_requirements_file_binary`, with `allow_partial = True` and
-`allow_extensions = True`), its parameters view's manifest, and each shard of a
-spec check's report, for the sign-off table and the spec views, by
+`allow_extensions = True`; Stage 2 merged parameters and requirements are
+written directly as deterministic `.binpb` by
+`//ledare/params:merge_parameters`), its parameters view's manifest, and each
+shard of a spec check's report, for the sign-off table and the spec views, by
 `//ledare/spec:spec_report_proto`. The program builds a `DescriptorPool` of the
 sets, refusing a file that two of them define differently, parses the file with
 `TextFormat::Parser` into a `DynamicMessage`, and writes it serialized

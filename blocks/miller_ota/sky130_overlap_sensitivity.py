@@ -200,8 +200,8 @@ def main(argv: Sequence[str]) -> int:
     elif not args.requirements_file.is_absolute():
         parser.error("--requirements-file must be absolute")
     else:
-        requirements = parameters.parse(
-            args.requirements_file.read_text(),
+        requirements = parameters.read_file(
+            args.requirements_file,
             MillerOtaRequirements,
             str(args.requirements_file),
         )

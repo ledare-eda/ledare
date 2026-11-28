@@ -1,7 +1,7 @@
 // Parameters for parameters_test: nested messages, an enum, repeated
 // fields of messages and of numbers, a map, and a scalar of each kind, as
 // blocks' parameters messages have them, and bytes, which they don't, for
-// the values that BUILD states inline; and for merged_parameters_test, two
+// the values that BUILD states inline; and for `merge_parameters`, two
 // fields that a variant in another package may set (ledare.variant), and
 // oneofs whose members are exposed alike or not, each with a quantity, an
 // area, which the loader holds whole and to its dimension; and weights that

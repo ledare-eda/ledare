@@ -1,31 +1,23 @@
 """A block's requirements: what a use requires of it, the conditions under
 which its spec measures (a load) and the limits that the spec holds the
-measurements to (a delay, an energy factor, an area). A textproto per
-process holds them, typed by the message that the spec declares
-(`Spec[MyParameters, MyRequirements]`), and the spec reads them
-as `self.requirements`.
+measurements to (a delay, an energy factor, an area). Built requirements reach
+programs as deterministic binary protos (`.binpb`) produced by
+`//ledare/params:merge_parameters`, typed by the message that the spec declares
+(`Spec[MyParameters, MyRequirements]`), and the spec reads them as
+`self.requirements`.
 
 A use's requirements state where its chip runs for its lifetime in a
 field of type `ledare.Lifetime`, of any name, which `lifetime`
 finds by its type for the checks that read it: the electromigration test
 and the children test's `cooler`.
-
-Usage:
-
-    requirements --spec=module:Class [--file=<requirements.txtpb>]
-                 [--values=<json>] --source=<name> --out=<out.txtpb>
-                 [--variant-of=<block's target> --base=<textproto>]
 """
 
 from __future__ import annotations
 
-import argparse
-import importlib
-import json
-import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 
+from google.protobuf import message as proto_message
 from google.protobuf import text_format
 from google.protobuf.message import Message
 
@@ -65,6 +57,17 @@ def parse(
         text_format.Parse(text, parsed)
     except text_format.ParseError as error:
         raise RequirementError(f"{source}: {error}") from error
+    return _merge(parsed, source, values, values_source, base)
+
+
+def _merge(
+    parsed: Message,
+    source: str,
+    values: Mapping[str, object] | None = None,
+    values_source: str = "values",
+    base: Message | None = None,
+) -> Message:
+    message_type = type(parsed)
     descriptor = message_type.DESCRIPTOR
     assert descriptor is not None
     messages: tuple[Message, ...] = (parsed,) if base is None else (parsed, base)
@@ -125,6 +128,18 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
     return found
 
 
+def read_binary(spec_class: type[Spec], path: Path, source: str) -> Message:
+    """The requirements in the binary proto (`.binpb`) at `path`, of the
+    message that `spec_class` declares, checking required fields, numeric
+    bounds, and quantities."""
+    try:
+        return parameters.read_binary(
+            path, requirements_type(spec_class), f"{source} ({path})"
+        )
+    except parameters.ParameterError as error:
+        raise RequirementError(str(error)) from None
+
+
 def read(
     spec_class: type[Spec],
     path: Path | None,
@@ -132,13 +147,26 @@ def read(
     values: Mapping[str, object] | None = None,
     base: Path | None = None,
 ) -> Message:
-    """The requirements in the file at `path`, with `values` merged over
-    them, as `parse` reads them; with no file, as an empty one, which only
-    a message without required fields, such as NoRequirements, accepts
-    without values. With `base`, the built requirements of a variant's
-    block, the file and the values merge over those."""
+    """The requirements in the file at `path` (`.binpb` binary proto or
+    `.txtpb` textproto), with `values` merged over them; with no file, as an
+    empty one, which only a message without required fields, such as
+    NoRequirements, accepts without values. With `base`, the built
+    requirements of a variant's block, the file and the values merge over
+    those."""
+    if path is not None and path.suffix == ".binpb" and values is None and base is None:
+        return read_binary(spec_class, path, source)
     values_source = f"{source}, requirements"
-    built = None if base is None else parse(base.read_text(), spec_class, str(base))
+    if base is None:
+        built: Message | None = None
+    elif base.suffix == ".binpb":
+        try:
+            built = parameters.read_binary(
+                base, requirements_type(spec_class), str(base)
+            )
+        except parameters.ParameterError as error:
+            raise RequirementError(str(error)) from None
+    else:
+        built = parse(base.read_text(), spec_class, str(base))
     if path is None:
         return parse(
             "",
@@ -148,6 +176,17 @@ def read(
             values_source,
             built,
         )
+    if path.suffix == ".binpb":
+        message_type: type[Message] = (
+            requirements_type(spec_class) if built is None else type(built)
+        )
+        parsed = message_type()
+        file_source = f"{source} ({path})"
+        try:
+            parsed.ParseFromString(path.read_bytes())
+        except proto_message.DecodeError as error:
+            raise RequirementError(f"{file_source}: {error}") from error
+        return _merge(parsed, file_source, values, values_source, built)
     return parse(
         path.read_text(),
         spec_class,
@@ -156,89 +195,3 @@ def read(
         values_source,
         built,
     )
-
-
-def write(
-    requirements: Message,
-    path: str | None,
-    source: str,
-    values: Mapping[str, object] | None = None,
-    variant_of: str | None = None,
-) -> str:
-    """The requirements that the targets of `source` read: `requirements`
-    as textproto, headed by where they came from, the file at `path`, or
-    none, and `values`; for a variant of the block `variant_of`, the
-    block's requirements first."""
-    descriptor = requirements.DESCRIPTOR
-    assert descriptor is not None
-    if variant_of is not None:
-        origin = parameters.variant_origin("requirements", variant_of, path, values)
-        return (
-            f"# proto-file: {descriptor.file.name}\n"
-            f"# proto-message: {descriptor.full_name}\n"
-            "#\n"
-            f"# The requirements of {source}{origin}\n"
-        ) + text_format.MessageToString(requirements)
-    origin = (
-        f"checked from\n# {path}, whose comments say what each value is"
-        if path
-        else "which has no requirement file"
-    )
-    merged = "."
-    if values is not None:
-        how = (
-            "with ledare_block's\n# `requirements` merged over it"
-            if path
-            else "and its values are\n# ledare_block's `requirements`"
-        )
-        merged = f", {how}:\n#   {json.dumps(values)}"
-    header = (
-        f"# proto-file: {descriptor.file.name}\n"
-        f"# proto-message: {descriptor.full_name}\n"
-        "#\n"
-        f"# The requirements of {source}, {origin}\n"
-        f"# (ledare_block's `requirements_files`){merged}\n\n"
-    )
-    return header + text_format.MessageToString(requirements)
-
-
-def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--spec", required=True)
-    # Without one, the block has none (see `read`).
-    parser.add_argument("--file")
-    # ledare_block's `requirements` for the process, json.encode of a dict.
-    parser.add_argument("--values")
-    parser.add_argument("--source", required=True)
-    parser.add_argument("--out", required=True)
-    # For a variant: its block's target and built requirements on the
-    # process, which the file and the values merge over.
-    parser.add_argument("--variant-of")
-    parser.add_argument("--base")
-    args = parser.parse_args(argv)
-    if (args.variant_of is None) != (args.base is None):
-        parser.error("--variant-of and --base go together")
-    module_name, _, attribute = args.spec.partition(":")
-    spec_class = getattr(importlib.import_module(module_name), attribute)
-    if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
-        raise TypeError(f"{args.spec} is not a Spec")
-    values = None if args.values is None else json.loads(args.values)
-    try:
-        requirements = read(
-            spec_class,
-            Path(args.file) if args.file else None,
-            args.source,
-            values,
-            Path(args.base) if args.base else None,
-        )
-    except RequirementError as error:
-        print(error, file=sys.stderr)
-        return 1
-    Path(args.out).write_text(
-        write(requirements, args.file, args.source, values, args.variant_of)
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

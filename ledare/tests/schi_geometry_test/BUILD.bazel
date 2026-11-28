@@ -88,10 +88,10 @@ block_info_test(
         for pdk in _PDKS
     ]},
     generator = "ledare.tests.schi_geometry_test.chain:chain",
-    parameters_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_parameters.txtpb" % pdk for pdk in _PDKS},
+    parameters_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
     processes = _PDKS,
-    requirements_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_requirements.txtpb" % pdk for pdk in _PDKS},
+    requirements_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/schi_geometry_test/chain.schi",
     simulations = json.encode(simulation_schedule()),
     sources = [

@@ -3,15 +3,15 @@
 //! variant/child assembly, lifetime extraction, and deterministic serialization
 //! core.
 //!
-//! Private to `//ledare`: imported only by `ledare/parameters.py`,
-//! `ledare/merged_parameters.py`, and `ledare/requirements.py`.
+//! Private to `//ledare`: imported only by `ledare/parameters.py` and
+//! `ledare/requirements.py`.
 
 #[pyo3::pymodule]
 mod _parameters {
     use std::collections::{HashMap, HashSet, VecDeque};
     use std::sync::{Arc, Mutex, OnceLock};
 
-    use ledare_params::{ChildInput, ParamError, ParamKey, ParamValue, Schema, VariantInput};
+    use ledare_params::{ParamError, ParamKey, ParamValue, Schema};
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyString};
@@ -198,9 +198,6 @@ mod _parameters {
         Ok(ParamValue::Other(obj.repr()?.to_str()?.to_owned()))
     }
 
-    type ChildArg<'py> = (String, String, Option<String>, String, Bound<'py, PyBytes>);
-    type VariantArg<'py> = (String, String, Bound<'py, PyBytes>, Option<String>);
-
     /// Checks required fields, numeric bounds, and `ledare.Quantity` fields on
     /// `msg_bytes` of type `msg_full_name`.
     #[pyfunction]
@@ -298,87 +295,6 @@ mod _parameters {
         let base = raised(schema.decode_message(msg_full_name, base_bytes))?;
         let path_refs: Vec<&str> = paths.iter().map(String::as_str).collect();
         let result = raised(ledare_params::cleared(&schema, &base, &path_refs, source))?;
-        let out = raised(ledare_params::encode_deterministic(&schema, &result))?;
-        Ok(PyBytes::new(py, &out))
-    }
-
-    /// Returns top-level fields marked `[(ledare.variant) = true]` on
-    /// `msg_full_name`, refusing unequally exposed oneofs.
-    #[pyfunction]
-    fn exposed_fields(fds: Vec<Bound<'_, PyBytes>>, msg_full_name: &str) -> PyResult<Vec<String>> {
-        let schema = get_schema(&fds)?;
-        raised(ledare_params::exposed_fields(&schema, msg_full_name))
-    }
-
-    /// Merges block or variant parameters with optional file bytes, inline
-    /// values, child parameters, and base variant, returning deterministic
-    /// serialized bytes.
-    #[allow(clippy::too_many_arguments)]
-    #[pyfunction]
-    fn merge_parameters<'py>(
-        py: Python<'py>,
-        fds: Vec<Bound<'py, PyBytes>>,
-        msg_full_name: &str,
-        file_bytes: Option<&[u8]>,
-        file_path: Option<&str>,
-        values: Option<&Bound<'py, PyAny>>,
-        source: &str,
-        children: Vec<ChildArg<'py>>,
-        variant: Option<VariantArg<'py>>,
-    ) -> PyResult<Bound<'py, PyBytes>> {
-        let schema = get_schema(&fds)?;
-        let file_msg = match file_bytes {
-            Some(bytes) => Some(raised(schema.decode_message(msg_full_name, bytes))?),
-            None => None,
-        };
-        let values_source = format!("{source}, parameters");
-        let param_values = match values {
-            Some(v) => Some(py_to_param_value(py, v, &values_source)?),
-            None => None,
-        };
-        let mut decoded_children = Vec::with_capacity(children.len());
-        for (field, target, reference, message_type, bytes) in children {
-            let msg = raised(schema.decode_message(&message_type, bytes.as_bytes()))?;
-            decoded_children.push((field, target, reference, message_type, msg));
-        }
-        let child_inputs: Vec<ChildInput<'_>> = decoded_children
-            .iter()
-            .map(|(field, target, reference, message_type, msg)| ChildInput {
-                field,
-                target,
-                reference: reference.as_deref(),
-                message_type,
-                message: msg,
-            })
-            .collect();
-
-        let decoded_variant = match variant {
-            Some((block, base_path, base_bytes, exposed_by)) => {
-                let base_msg = raised(schema.decode_message(msg_full_name, base_bytes.as_bytes()))?;
-                Some((block, base_path, base_msg, exposed_by))
-            }
-            None => None,
-        };
-        let variant_input =
-            decoded_variant
-                .as_ref()
-                .map(|(block, base_path, base_msg, exposed_by)| VariantInput {
-                    block,
-                    base_path,
-                    base_msg,
-                    exposed_by: exposed_by.as_deref(),
-                });
-
-        let result = raised(ledare_params::merge_parameters(
-            &schema,
-            msg_full_name,
-            file_msg.as_ref(),
-            file_path,
-            param_values.as_ref(),
-            source,
-            &child_inputs,
-            variant_input.as_ref(),
-        ))?;
         let out = raised(ledare_params::encode_deterministic(&schema, &result))?;
         Ok(PyBytes::new(py, &out))
     }

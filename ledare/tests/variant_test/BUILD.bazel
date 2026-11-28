@@ -80,11 +80,6 @@ ledare_variant(
 # stick diagram, and the variant's own label, files and schedule.
 block_info_test(
     name = "sized_long_block_info_test",
-    binaries = {
-        "parameters_encoder": "ledare/tests/variant_test/sized_parameters_encoder",
-        "parameters_merger": "ledare/tests/variant_test/sized_merged_parameters",
-        "requirements_checker": "ledare/tests/variant_test/sized_requirements_check",
-    },
     block = "//ledare/tests/variant_test:sized_long",
     diagram = "ledare/tests/variant_test/sized.stk",
     electromigration_opt_out = "ledare/tests/variant_test/sized_long_exceptions/electromigration_opt_out.binpb",
@@ -96,10 +91,10 @@ block_info_test(
     generator = "ledare.tests.variant_test.sized:sized",
     guideline_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
-    parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.txtpb"},
+    parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.tests.variant_test.SizedParameters",
     processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_requirements.txtpb"},
+    requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/variant_test/sized.schi.star",
     simulations = json.encode(simulation_schedule(stages = 2)),
     sources = [
@@ -116,21 +111,26 @@ block_info_test(
 )
 
 # Its parameters: the block's built parameters, with its values merged
-# over them by the block's merger, which may set any field here.
+# over them by `merge_parameters`, which may set any field here.
 layout_action_test(
     name = "sized_long_parameters_test",
     absent = ["--exposed-by"],
     arguments = [
-        "--generator=ledare.tests.variant_test.sized:sized",
+        "--kind=parameters",
+        "--message=ledare.tests.variant_test.SizedParameters",
         "--variant-of=//ledare/tests/variant_test:sized",
         "--source=//ledare/tests/variant_test:sized_long on gf180mcuD",
         "--values={\"l\":{\"um\":1}}",
+        "--base-path=ledare/tests/variant_test/sized_gf180mcuD_parameters.binpb",
     ],
     environment = {},
-    executable = "ledare/tests/variant_test/sized_merged_parameters",
-    inputs = {"--base": "ledare/tests/variant_test/sized_gf180mcuD_parameters.txtpb"},
+    executable = "ledare/params/merge_parameters",
+    inputs = {
+        "--base-binpb": "ledare/tests/variant_test/sized_gf180mcuD_parameters.binpb",
+        "--descriptor-set": "ledare/tests/variant_test/sized_parameters_descriptors.binpb",
+    },
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.txtpb"},
+    outputs = {"--out-binpb": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.binpb"},
     target_under_test = ":sized_long_gf180mcuD_parameters",
 )
 
@@ -173,17 +173,12 @@ ledare_variant(
 
 block_info_test(
     name = "required_high_block_info_test",
-    binaries = {
-        "parameters_encoder": "ledare/tests/requirements_files_test/required_parameters_encoder",
-        "parameters_merger": "ledare/tests/requirements_files_test/required_merged_parameters",
-        "requirements_checker": "ledare/tests/requirements_files_test/required_requirements_check",
-    },
     block = "//ledare/tests/variant_test:required_high",
     generator = "ledare.tests.requirements_files_test.required:required",
-    parameters_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.txtpb"},
+    parameters_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.NoParameters",
     processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb"},
+    requirements_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/requirements_files_test/required.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = [],
@@ -215,8 +210,8 @@ spec_runner_simulations_test(
         "--type": "operating_point=|ledare/spec/measurements/operating_point_description.binpb",
     },
     files = {
-        "--parameters-file": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb",
+        "--parameters-file": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb",
+        "--requirements-file": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb",
     },
     measures = True,
     target_under_test = ":required_high_gf180mcuD_simulations",
@@ -249,8 +244,8 @@ check_arguments_test(
         "--block=//ledare/tests/variant_test:required_high",
         "--generator=ledare.tests.requirements_files_test.required:required",
         "--spec=ledare.spec.data_spec:_main/ledare/tests/requirements_files_test/required_data_spec.binpb",
-        "--parameters-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_parameters.txtpb",
-        "--requirements-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb",
+        "--parameters-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb",
+        "--requirements-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb",
     ],
     files = [
         "--parameters-file",
@@ -356,12 +351,20 @@ rules_for_tests.block_parameters(
 layout_action_test(
     name = "unlaid_layoutless_variant_parameters_test",
     absent = ["--exposed-by"],
-    arguments = ["--variant-of=//ledare/tests/variant_test:unlaid"],
+    arguments = [
+        "--kind=parameters",
+        "--message=ledare.NoParameters",
+        "--variant-of=//ledare/tests/variant_test:unlaid",
+        "--base-path=ledare/tests/variant_test/unlaid_gf180mcuD_parameters.binpb",
+    ],
     environment = {},
-    executable = "ledare/tests/variant_test/unlaid_merged_parameters",
-    inputs = {"--base": "ledare/tests/variant_test/unlaid_gf180mcuD_parameters.txtpb"},
+    executable = "ledare/params/merge_parameters",
+    inputs = {
+        "--base-binpb": "ledare/tests/variant_test/unlaid_gf180mcuD_parameters.binpb",
+        "--descriptor-set": "ledare/tests/variant_test/unlaid_parameters_descriptors.binpb",
+    },
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ledare/tests/variant_test/unlaid_layoutless_variant_parameters.txtpb"},
+    outputs = {"--out-binpb": "ledare/tests/variant_test/unlaid_layoutless_variant_parameters.binpb"},
     target_under_test = ":unlaid_layoutless_variant_parameters",
 )
 
@@ -435,12 +438,20 @@ rules_for_tests.block_parameters(
 layout_action_test(
     name = "of_alias_elsewhere_parameters_test",
     absent = ["--exposed-by"],
-    arguments = ["--variant-of=//ledare/tests/variant_test:sized"],
+    arguments = [
+        "--kind=parameters",
+        "--message=ledare.tests.variant_test.SizedParameters",
+        "--variant-of=//ledare/tests/variant_test:sized",
+        "--base-path=ledare/tests/variant_test/sized_gf180mcuD_parameters.binpb",
+    ],
     environment = {},
-    executable = "ledare/tests/variant_test/sized_merged_parameters",
-    inputs = {"--base": "ledare/tests/variant_test/sized_gf180mcuD_parameters.txtpb"},
+    executable = "ledare/params/merge_parameters",
+    inputs = {
+        "--base-binpb": "ledare/tests/variant_test/sized_gf180mcuD_parameters.binpb",
+        "--descriptor-set": "ledare/tests/variant_test/sized_parameters_descriptors.binpb",
+    },
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ledare/tests/variant_test/of_alias_elsewhere_parameters.txtpb"},
+    outputs = {"--out-binpb": "ledare/tests/variant_test/of_alias_elsewhere_parameters.binpb"},
     target_under_test = ":of_alias_elsewhere_parameters",
 )
 

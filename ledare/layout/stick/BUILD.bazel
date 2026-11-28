@@ -141,7 +141,6 @@ py_library(
     name = "edit",
     srcs = ["edit.py"],
     deps = [
-        ":diagram",
         "@rules_python//python/runfiles",
     ],
 )

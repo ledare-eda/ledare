@@ -65,13 +65,20 @@ def _located(rlocation: str) -> Path:
     return Path(found)
 
 
+def _parameters_text(work: Path) -> Path:
+    """The `# proto-message:` header file that `stick_steps`, `place_rows`,
+    and `draw` read as `--parameters-text`."""
+    path = work / "parameters_message.txtpb"
+    if not path.exists():
+        path.write_text(f"# proto-message: {ARGUMENTS.message}\n")
+    return path
+
+
 def _variant() -> diagram.Variant:
     return diagram.Variant(
         name="parent_drawn",
         pdk="gf180mcuD",
-        message=diagram.message_of(
-            _located(ARGUMENTS.parameters_text).read_text(), "parameters"
-        ),
+        message=ARGUMENTS.message,
         parameters=_located(ARGUMENTS.parameters),
         circuit=_located(ARGUMENTS.circuit),
         images=_located(ARGUMENTS.images),
@@ -123,7 +130,7 @@ class PlacedTest(unittest.TestCase):
                 "--pdk=gf180mcuD",
                 f"--diagram={_located(ARGUMENTS.diagram)}",
                 f"--descriptors={_located(ARGUMENTS.descriptors)}",
-                f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+                f"--parameters-text={_parameters_text(work)}",
                 f"--parameters={variant.parameters}",
                 f"--circuit={variant.circuit}",
                 f"--pdk-descriptor={variant.descriptor}",
@@ -176,7 +183,7 @@ class PlacedTest(unittest.TestCase):
                 [
                     str(_located(ARGUMENTS.draw)),
                     "draw",
-                    *_common(_located(ARGUMENTS.diagram)),
+                    *_common(work, _located(ARGUMENTS.diagram)),
                     f"--declarations={self.declared_path}",
                     f"--statements={self.statements_path}",
                     f"--rows={self.rows_path}",
@@ -333,7 +340,7 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(stderr, expected_draw_error)
 
 
-def _common(path: Path, circuit: Path | None = None) -> list[str]:
+def _common(work: Path, path: Path, circuit: Path | None = None) -> list[str]:
     """The flags that each of the build's steps takes of the diagram
     at `path` and the variant, as the parent's actions give them, its
     circuit `circuit` where given."""
@@ -346,7 +353,7 @@ def _common(path: Path, circuit: Path | None = None) -> list[str]:
         f"--descriptors={_located(ARGUMENTS.descriptors)}",
         "--pdks=gf180mcuD,sky130A",
         f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
-        f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+        f"--parameters-text={_parameters_text(work)}",
         f"--parameters={variant.parameters}",
         f"--circuit-in={circuit or variant.circuit}",
         f"--images={variant.images}",
@@ -383,7 +390,7 @@ def _built(
     code, said = _steps(
         [
             "declarations",
-            *_common(path, circuit),
+            *_common(work, path, circuit),
             f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
             f"--output={declared}",
             f"--statements={statements}",
@@ -400,7 +407,7 @@ def _built(
             "--pdk=gf180mcuD",
             f"--diagram={path}",
             f"--descriptors={_located(ARGUMENTS.descriptors)}",
-            f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+            f"--parameters-text={_parameters_text(work)}",
             f"--parameters={variant.parameters}",
             f"--circuit={circuit or variant.circuit}",
             f"--pdk-descriptor={variant.descriptor}",
@@ -419,7 +426,7 @@ def _built(
     code, said = _steps(
         [
             "expand",
-            *_common(path, circuit),
+            *_common(work, path, circuit),
             f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
             f"--rows={rows}",
             f"--output={expanded}",
@@ -432,7 +439,7 @@ def _built(
         [
             str(_located(ARGUMENTS.draw)),
             "draw",
-            *_common(path, circuit),
+            *_common(work, path, circuit),
             f"--declarations={declared}",
             f"--statements={statements}",
             f"--rows={rows}",
@@ -752,7 +759,7 @@ def _main() -> None:
     for flag in (
         "--diagram",
         "--descriptors",
-        "--parameters-text",
+        "--message",
         "--parameters",
         "--circuit",
         "--images",

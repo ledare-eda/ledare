@@ -33,10 +33,13 @@ def _no_txtpb_inputs_impl(ctx):
 def _no_python_binary_proto_impl(ctx):
     env = analysistest.begin(ctx)
     actions = analysistest.target_actions(env)
-    bp_actions = [a for a in actions if a.mnemonic == "BinaryProto"]
-    asserts.equals(env, 1, len(bp_actions), "expected one BinaryProto action")
+    bp_actions = [a for a in actions if a.mnemonic == ctx.attr.mnemonic]
+    asserts.equals(env, 1, len(bp_actions), "expected one %s action" % ctx.attr.mnemonic)
     _assert_no_python_actions(env, actions, "binary proto")
     return analysistest.end(env)
 
 no_txtpb_inputs_test = analysistest.make(_no_txtpb_inputs_impl)
-no_python_binary_proto_test = analysistest.make(_no_python_binary_proto_impl)
+no_python_binary_proto_test = analysistest.make(
+    _no_python_binary_proto_impl,
+    attrs = {"mnemonic": attr.string(default = "BinaryProto")},
+)

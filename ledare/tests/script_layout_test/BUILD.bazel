@@ -139,7 +139,7 @@ ledare_variant(
         layout = "ledare/tests/script_layout_test/drawn.stk.star",
         layout_script = "ledare/tests/script_layout_test/drawn.stk.star",
         parameters_files = {
-            pdk: "ledare/tests/script_layout_test/%s_%s_parameters.txtpb" % (name, pdk)
+            pdk: "ledare/tests/script_layout_test/%s_%s_parameters.binpb" % (name, pdk)
             for pdk in ("gf180mcuD", "sky130A")
         },
         parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
@@ -148,7 +148,7 @@ ledare_variant(
             "sky130A",
         ],
         requirements_files = {
-            pdk: "ledare/tests/script_layout_test/%s_%s_requirements.txtpb" % (name, pdk)
+            pdk: "ledare/tests/script_layout_test/%s_%s_requirements.binpb" % (name, pdk)
             for pdk in ("gf180mcuD", "sky130A")
         },
         script = "ledare/tests/script_layout_test/drawn.schi.star",
@@ -180,7 +180,7 @@ layout_action_test(
         "--circuit": "ledare/tests/script_layout_test/drawn_gf180mcuD_schematic_circuit.binpb",
         "--descriptors": "ledare/tests/script_layout_test/drawn_parameters_descriptors.binpb",
         "--parameters": "ledare/tests/script_layout_test/drawn_gf180mcuD_parameters.binpb",
-        "--parameters-text": "ledare/tests/script_layout_test/drawn_gf180mcuD_parameters.txtpb",
+        "--parameters-text": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_parameters_message.txtpb",
         "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--script": "ledare/tests/script_layout_test/drawn.stk.star",
     },
@@ -258,7 +258,7 @@ rules_for_tests.block(
     diagram = ":script_and_diagram.stk",
     diagram_descriptors = ":drawn_parameters_descriptors",
     layout_script = "drawn.stk.star",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    parameters_files = {"gf180mcuD": ":drawn_gf180mcuD_parameters"},
     processes = ["gf180mcuD"],
     tags = ["manual"],
     deps = [":drawn_code"],
@@ -341,7 +341,7 @@ layout_action_test(
         "--circuit": "ledare/tests/script_layout_test/paired_gf180mcuD_schematic_circuit.binpb",
         "--descriptors": "ledare/tests/script_layout_test/paired_parameters_descriptors.binpb",
         "--parameters": "ledare/tests/script_layout_test/paired_gf180mcuD_parameters.binpb",
-        "--parameters-text": "ledare/tests/script_layout_test/paired_gf180mcuD_parameters.txtpb",
+        "--parameters-text": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_parameters_message.txtpb",
         "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--script": "ledare/tests/script_layout_test/paired.stk.star",
     },
@@ -1029,7 +1029,7 @@ block_info_test(
     layout = "ledare/tests/script_layout_test/drawn_nested.stk.star",
     layout_script = "ledare/tests/script_layout_test/drawn_nested.stk.star",
     parameters_files = {
-        pdk: "ledare/tests/script_layout_test/drawn_nested_%s_parameters.txtpb" % pdk
+        pdk: "ledare/tests/script_layout_test/drawn_nested_%s_parameters.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
@@ -1038,7 +1038,7 @@ block_info_test(
         "sky130A",
     ],
     requirements_files = {
-        pdk: "ledare/tests/script_layout_test/drawn_nested_%s_requirements.txtpb" % pdk
+        pdk: "ledare/tests/script_layout_test/drawn_nested_%s_requirements.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
     script = "ledare/tests/script_layout_test/drawn_nested.schi.star",
@@ -1165,7 +1165,7 @@ py_test(
             "split_group.stk.star",
         )
     ] + [
-        "--parameters=%s=$(rlocationpath :drawn_%s_parameters.txtpb)" % (pdk, pdk)
+        "--parameters=%s=$(rlocationpath :drawn_%s_parameters.binpb)" % (pdk, pdk)
         for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
@@ -1174,9 +1174,9 @@ py_test(
         "drawn_cut.stk.star",
         "drawn_nested.stk.star",
         "split_group.stk.star",
-        ":drawn_gf180mcuD_parameters.txtpb",
+        ":drawn_gf180mcuD_parameters.binpb",
         ":drawn_parameters_descriptors",
-        ":drawn_sky130A_parameters.txtpb",
+        ":drawn_sky130A_parameters.binpb",
         "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],

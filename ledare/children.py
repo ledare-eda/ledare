@@ -596,8 +596,8 @@ def main(argv: Sequence[str]) -> int:
         }
     generator = child_lib.generator(args.generator)
     pdk = pdk_lib.load(args.pdk)
-    params = parameters.parse(
-        _runfile(args.parameters_file).read_text(),
+    params = parameters.read_file(
+        _runfile(args.parameters_file),
         generator.parameters_type,
         args.parameters_file,
     )

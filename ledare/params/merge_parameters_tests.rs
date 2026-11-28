@@ -304,3 +304,212 @@ fn cli_exact_float_roundtrip_and_large_integer_rejection() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cli_child_errors_unexposed_extension_and_partial_quantity_overrides() {
+    let dir = temp_dir("edge_cases");
+    let fds = runfile("TEST_DESCRIPTORS");
+
+    // 1. Parent setting a child's field in its file or --values fails cleanly.
+    let parent_sets_input = compile_txtpb(
+        &dir,
+        "parent_sets_input",
+        "ledare.parameters_test.Parameters",
+        r#"input { w { um: 2 } }"#,
+    );
+    let child_ok = compile_txtpb(
+        &dir,
+        "child_ok",
+        "ledare.parameters_test.Size",
+        r#"w { um: 3 }"#,
+    );
+    let bad_out = dir.join("bad_child.binpb");
+    let fail = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.Parameters".to_owned(),
+        "--source=//a:b on sky130A".to_owned(),
+        format!("--file-binpb={}", parent_sets_input.display()),
+        "--file-path=a/sky130A.txtpb".to_owned(),
+        format!(
+            "--child=input|//c:input|ledare.parameters_test.Size|{}",
+            child_ok.display()
+        ),
+        format!("--out-binpb={}", bad_out.display()),
+    ]);
+    assert_eq!(fail.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&fail.stderr)
+            .contains("//a:b on sky130A, children: input: the field is //c:input's parameters"),
+        "stderr: {}",
+        String::from_utf8_lossy(&fail.stderr)
+    );
+    assert!(!bad_out.exists());
+
+    // 2. Child missing a required field fails cleanly.
+    let child_incomplete = compile_txtpb(
+        &dir,
+        "child_incomplete",
+        "ledare.parameters_test.Size",
+        "fingers: 2",
+    );
+    let fail = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.Parameters".to_owned(),
+        "--source=//a:b on sky130A".to_owned(),
+        format!(
+            "--child=input|//c:input|ledare.parameters_test.Size|{}",
+            child_incomplete.display()
+        ),
+        format!("--out-binpb={}", bad_out.display()),
+    ]);
+    assert_eq!(fail.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&fail.stderr).contains("required fields are not set: w"),
+        "stderr: {}",
+        String::from_utf8_lossy(&fail.stderr)
+    );
+    assert!(!bad_out.exists());
+
+    // 3. Child of wrong message type or targeting non-message field fails.
+    let child_pin = compile_txtpb(
+        &dir,
+        "child_pin",
+        "ledare.parameters_test.Pin",
+        r#"port: "a""#,
+    );
+    let fail = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.Parameters".to_owned(),
+        "--source=//a:b on sky130A".to_owned(),
+        format!(
+            "--child=input|//c:input|ledare.parameters_test.Pin|{}",
+            child_pin.display()
+        ),
+        format!("--out-binpb={}", bad_out.display()),
+    ]);
+    assert_eq!(fail.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&fail.stderr).contains("ledare.parameters_test.Pin"),
+        "stderr: {}",
+        String::from_utf8_lossy(&fail.stderr)
+    );
+    assert!(!bad_out.exists());
+
+    // 4. Variant setting a child's field fails; unexposed extension fails with
+    // --exposed-by and succeeds without it.
+    let base_bin = compile_txtpb(
+        &dir,
+        "base",
+        "ledare.parameters_test.Parameters",
+        r#"input { w { um: 2 } } tail { w { um: 1 } }"#,
+    );
+    let fail = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.Parameters".to_owned(),
+        "--source=//b:v on sky130A".to_owned(),
+        r#"--values={"tail": {"fingers": 2}}"#.to_owned(),
+        format!("--base-binpb={}", base_bin.display()),
+        "--base-path=a/base.binpb".to_owned(),
+        "--variant-of=//a:block".to_owned(),
+        format!(
+            "--child=tail|//c:tail|ledare.parameters_test.Size|{}",
+            child_ok.display()
+        ),
+        format!("--out-binpb={}", bad_out.display()),
+    ]);
+    assert_eq!(fail.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&fail.stderr).contains("so a variant can't set it"),
+        "stderr: {}",
+        String::from_utf8_lossy(&fail.stderr)
+    );
+    assert!(!bad_out.exists());
+
+    let unexposed_ext = compile_txtpb(
+        &dir,
+        "unexposed_ext",
+        "ledare.parameters_test.Parameters",
+        "[ledare.parameters_test.tail]: 3",
+    );
+    let fail = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.Parameters".to_owned(),
+        "--source=//b:v on sky130A".to_owned(),
+        format!("--file-binpb={}", unexposed_ext.display()),
+        "--file-path=b/v.txtpb".to_owned(),
+        format!("--base-binpb={}", base_bin.display()),
+        "--base-path=a/base.binpb".to_owned(),
+        "--variant-of=//a:block".to_owned(),
+        "--exposed-by=//a:owner".to_owned(),
+        format!("--out-binpb={}", bad_out.display()),
+    ]);
+    assert_eq!(fail.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&fail.stderr)
+            .contains("[ledare.parameters_test.tail]: //a:owner doesn't expose it"),
+        "stderr: {}",
+        String::from_utf8_lossy(&fail.stderr)
+    );
+    assert!(!bad_out.exists());
+
+    let ok_ext = dir.join("ok_ext.binpb");
+    let ok = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.Parameters".to_owned(),
+        "--source=//a:v on sky130A".to_owned(),
+        format!("--file-binpb={}", unexposed_ext.display()),
+        "--file-path=a/v.txtpb".to_owned(),
+        format!("--base-binpb={}", base_bin.display()),
+        "--base-path=a/base.binpb".to_owned(),
+        "--variant-of=//a:block".to_owned(),
+        format!("--out-binpb={}", ok_ext.display()),
+    ]);
+    assert!(
+        ok.status.success(),
+        "same-package variant should accept unexposed extension: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+
+    // 5. Partial quantity override in variant file or --values fails.
+    let area_base = compile_txtpb(
+        &dir,
+        "area_base",
+        "ledare.parameters_test.ExposedOneof",
+        r#"area { value: 2 unit: "m^2" }"#,
+    );
+    let area_partial = compile_txtpb(
+        &dir,
+        "area_partial",
+        "ledare.parameters_test.ExposedOneof",
+        "area { value: 3 }",
+    );
+    let fail = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.ExposedOneof".to_owned(),
+        "--source=//a:b on sky130A".to_owned(),
+        format!("--file-binpb={}", area_partial.display()),
+        "--file-path=a/partial.txtpb".to_owned(),
+        format!("--base-binpb={}", area_base.display()),
+        "--base-path=a/base.binpb".to_owned(),
+        "--variant-of=//a:block".to_owned(),
+        "--exposed-by=//a:o".to_owned(),
+        format!("--out-binpb={}", bad_out.display()),
+    ]);
+    assert_eq!(fail.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&fail.stderr)
+            .contains("//a:b on sky130A (a/partial.txtpb): area is overridden without its unit"),
+        "stderr: {}",
+        String::from_utf8_lossy(&fail.stderr)
+    );
+    assert!(!bad_out.exists());
+
+    let _ = fs::remove_dir_all(&dir);
+}

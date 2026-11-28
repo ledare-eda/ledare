@@ -10,27 +10,21 @@ and ledare/layout/layout.bzl, which ledare.bzl loads, can read it too.
 # Ledare's rules read it; blocks use the macros that make it.
 visibility(["//ledare/..."])
 
-# Its binaries are those that run the block's code to build files: the
-# tools that build its parameters and requirements, which import
-# `name_code`, as `name` depends on them, and the one that writes its
-# parameters in binary, which imports `name_schematic_code`, its code with
-# its children's `name_schematic`.
 # The binaries that plan the spec's and the symmetry test's simulations
-# aren't among them: each depends on the block's `name_schematic`, a target
-# rather than its sources, and is testonly, and the check's pool takes it
-# as its runner (`spec_simulations` and `symmetry_simulations` in
-# ledare/spec/simulation.bzl; decisions/blocks.md).
+# aren't fields of LedareBlockInfo: each depends on the block's
+# `name_schematic`, a target rather than its sources, and is testonly, and
+# the check's pool takes it as its runner (`spec_simulations` and
+# `symmetry_simulations` in ledare/spec/simulation.bzl; decisions/blocks.md).
 #
 # The block's code isn't a field: a rule that reads this reads PyInfo and
 # DefaultInfo from the same target, and a variant lists the block in its
 # `deps` and forwards it, as `name` forwards `name_code`. A variant's
-# `name` (ledare_variant) returns its block's entry points, binaries and
-# children, with its own label, processes, files, listings and
-# schedules.
+# `name` (ledare_variant) returns its block's entry points and children,
+# with its own label, processes, files, listings and schedules.
 LedareBlockInfo = provider(
     doc = """What a block's checks are built from: the entry points of its
-code, its built parameters and requirements on each process, what its
-checks are told of it, and the binaries that run its code in build actions.
+code, its built binary parameters and requirements (`.binpb`) on each
+process, and what its checks are told of it.
 
 A rule that reads it builds a check's actions at analysis time, as
 `spec_simulations`, `block_layout` and `symmetry_simulations` do from the
@@ -146,21 +140,12 @@ variant's block's `owner`, also for a variant of a variant. Whether a
 variant is in its owner's package decides which fields it may set, and a
 target of the same owner's code is no other block's to the children
 test.""",
-        "parameters_encoder": """The FilesToRunProvider of the binary that
-writes a parameter file of the block's in binary (`name_parameters_encoder`;
-ledare/binary_parameters.py), in the exec configuration, which
-`name_<pdk>_parameters_binary` runs. It imports the block's code without
-its layout's. Every block has it.""",
-        "parameters_files": """Dict from process to the File of the
-block's parameters there, as every target of the block uses them
-(`name_<pdk>_parameters`): its parameter file, or the file built from it
-and its `parameters`, with a parent's children's filled in. Keyed in the
-order of `processes`.""",
-        "parameters_merger": """The FilesToRunProvider of the binary that
-builds a parameter file from a file and a dict of values, and a parent's
-from its children's files too (`name_merged_parameters`;
-ledare/merged_parameters.py), in the exec configuration. Every block has
-it, also one that states no `parameters`.""",
+        "parameters_files": """Dict from process to the deterministic binary
+proto File (`.binpb`) of the block's parameters there, as every target of the
+block uses them (`name_<pdk>_parameters`): built by
+`//ledare/params:merge_parameters` from its parameter file and inline
+`parameters`, with a parent's children's filled in. Keyed in the order of
+`processes`.""",
         "process": """The module that states the gradients across the die
 that every spec assumes, as blocks/process.py does, e.g.
 "blocks.process", which a spec of data's checks are given (`--process` of
@@ -173,14 +158,11 @@ else None. A variant's is its block's.""",
         "processes": """The block's processes, the PDK names that its
 parameters and requirements are keyed by, in the order of
 `parameters_files`, then `parameters`.""",
-        "requirements_checker": """The FilesToRunProvider of the binary
-that builds and checks a requirement file against the spec's requirements
-message (`name_requirements_check`; ledare/requirements.py), in the exec
-configuration, or None for a block without a spec.""",
-        "requirements_files": """Dict from process to the File of the
-block's requirements there, checked against the spec's requirements
-message (`name_<pdk>_requirements`). Keyed in the order of `processes`;
-empty for a block without a spec, which has no requirements.""",
+        "requirements_files": """Dict from process to the deterministic binary
+proto File (`.binpb`) of the block's requirements there, built and checked
+against the spec's requirements message by `//ledare/params:merge_parameters`
+(`name_<pdk>_requirements`). Keyed in the order of `processes`; empty for a
+block without a spec, which has no requirements.""",
         "script": """The block's schematic file (`ledare_block`'s `schematic`,
 a script, `.schi.star`, or a drawn schematic, `.schi`): a struct of `file`,
 the file; `descriptors`, the descriptor set of the protos of the block's

@@ -52,8 +52,8 @@ class CacheTest(unittest.TestCase):
         )
         parent = references.resolve(reference, _runfile)
         pdk = pdk_lib.load("gf180mcuD")
-        given = parameters.parse(
-            _runfile(rlocation).read_text(), parent.schematic.parameters_type, rlocation
+        given = parameters.read_binary(
+            _runfile(rlocation), parent.schematic.parameters_type, rlocation
         )
         block = parent.schematic(given, pdk)
         cells = child_cells.drawn(block, pdk, declared)

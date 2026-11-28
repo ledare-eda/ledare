@@ -72,7 +72,16 @@ def _built(suffix: str) -> Path:
     return _located(found[0])
 
 
-def _common(path: Path) -> list[str]:
+def _parameters_text(work: Path) -> Path:
+    """The `# proto-message:` header file that `stick_steps`, `place_rows`,
+    and `draw` read as `--parameters-text`."""
+    path = work / "parameters_message.txtpb"
+    if not path.exists():
+        path.write_text(f"# proto-message: {ARGUMENTS.message}\n")
+    return path
+
+
+def _common(work: Path, path: Path) -> list[str]:
     """The flags that each of the build's steps takes of the diagram at
     `path` and the variant, as cut's actions give them."""
     return [
@@ -83,7 +92,7 @@ def _common(path: Path) -> list[str]:
         f"--descriptors={_located(ARGUMENTS.descriptors)}",
         "--pdks=gf180mcuD,sky130A",
         f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
-        f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+        f"--parameters-text={_parameters_text(work)}",
         f"--parameters={_located(ARGUMENTS.parameters)}",
         f"--circuit-in={_located(ARGUMENTS.circuit)}",
         f"--images={_located(ARGUMENTS.images)}",
@@ -118,7 +127,7 @@ class DiagnosticsTest(unittest.TestCase):
             code, _ = _steps(
                 [
                     "declarations",
-                    *_common(edited),
+                    *_common(work, edited),
                     f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
                     f"--output={declarations}",
                     f"--statements={work / 'statements.binpb'}",
@@ -139,7 +148,7 @@ class DiagnosticsTest(unittest.TestCase):
             code, message = _steps(
                 [
                     "expand",
-                    *_common(source),
+                    *_common(work, source),
                     f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
                     f"--rows={_built('_stick_rows.binpb')}",
                     f"--output={work / 'expanded.binpb'}",
@@ -242,7 +251,7 @@ class DiagnosticsTest(unittest.TestCase):
             code, _ = _steps(
                 [
                     "declarations",
-                    *_common(edited),
+                    *_common(work, edited),
                     f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
                     f"--output={declarations}",
                     f"--statements={statements}",
@@ -262,7 +271,7 @@ class DiagnosticsTest(unittest.TestCase):
                     "--pdk=gf180mcuD",
                     f"--diagram={edited}",
                     f"--descriptors={_located(ARGUMENTS.descriptors)}",
-                    f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+                    f"--parameters-text={_parameters_text(work)}",
                     f"--parameters={_located(ARGUMENTS.parameters)}",
                     f"--circuit={_located(ARGUMENTS.circuit)}",
                     f"--pdk-descriptor={_located(ARGUMENTS.pdk_descriptor)}",
@@ -281,7 +290,7 @@ class DiagnosticsTest(unittest.TestCase):
             code, _ = _steps(
                 [
                     "expand",
-                    *_common(source),
+                    *_common(work, source),
                     f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
                     f"--rows={rows}",
                     f"--output={expanded}",
@@ -292,7 +301,7 @@ class DiagnosticsTest(unittest.TestCase):
             self.assertEqual(code, 0)
             drawn = _drawing(
                 [
-                    *_common(source),
+                    *_common(work, source),
                     f"--declarations={declarations}",
                     f"--statements={statements}",
                     f"--rows={rows}",
@@ -488,7 +497,7 @@ def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
     code, _ = _steps(
         [
             "declarations",
-            *_common(edited),
+            *_common(work, edited),
             f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
             f"--output={work / 'declarations.binpb'}",
             f"--statements={work / 'statements.binpb'}",
@@ -509,7 +518,7 @@ def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
             "--pdk=gf180mcuD",
             f"--diagram={edited}",
             f"--descriptors={_located(ARGUMENTS.descriptors)}",
-            f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+            f"--parameters-text={_parameters_text(work)}",
             f"--parameters={_located(ARGUMENTS.parameters)}",
             f"--circuit={_located(ARGUMENTS.circuit)}",
             f"--pdk-descriptor={_located(ARGUMENTS.pdk_descriptor)}",
@@ -526,7 +535,7 @@ def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
         assert placed.returncode == 1, placed.stdout + placed.stderr
         return "rows", placed.stderr
     expanded = work / "expanded.binpb"
-    common = [*_common(source), f"--part={part}"]
+    common = [*_common(work, source), f"--part={part}"]
     code, said = _steps(
         [
             "expand",
@@ -586,8 +595,7 @@ def _in_process(work: Path, edited: Path, depth: int = 1) -> BaseException | Non
     cells those that its own layout action drew, as the build's drawing of
     `held` holds them (`_child_cells`), at the subcells' `depth`; None where
     it draws."""
-    text = _located(ARGUMENTS.parameters_text).read_text()
-    message = diagram.message_of(text, ARGUMENTS.parameters_text)
+    message = ARGUMENTS.message
     descriptors = _located(ARGUMENTS.descriptors)
     variant = diagram.Variant(
         "cut",
@@ -661,7 +669,7 @@ class IsolationTest(unittest.TestCase):
             code, _ = _steps(
                 [
                     "declarations",
-                    *_common(edited),
+                    *_common(work, edited),
                     f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
                     f"--output={work / 'declarations.binpb'}",
                     f"--statements={work / 'statements.binpb'}",
@@ -709,7 +717,7 @@ class IsolationTest(unittest.TestCase):
                     code, _ = _steps(
                         [
                             "expand",
-                            *_common(ours / "source.stk"),
+                            *_common(work, ours / "source.stk"),
                             f"--part={ours / 'part.binpb'}",
                             f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
                             f"--rows={level / name / 'rows.binpb'}",
@@ -790,7 +798,7 @@ def _main() -> None:
     for flag in (
         "--diagram",
         "--descriptors",
-        "--parameters-text",
+        "--message",
         "--parameters",
         "--circuit",
         "--images",

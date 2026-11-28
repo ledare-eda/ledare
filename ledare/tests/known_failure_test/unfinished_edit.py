@@ -20,7 +20,7 @@ drawn GDS gains to what the cells gain, each shape on its layer's GDS layer
 and datatype as the PDK's descriptor names them; and the fixture's DRC and
 tap distance tests read the GDS and the cells' records as every check does.
 
-    unfinished_edit --pdk=<pdk> --parameters-file=<txtpb>
+    unfinished_edit --pdk=<pdk> --parameters-file=<binpb>
         --pdk-descriptor=<binpb> --cells-in=<binpb> --gds-in=<gds>
         --drawing-in=<binpb> --cells=<binpb> --gds=<gds> --drawing=<binpb>
 """
@@ -31,7 +31,6 @@ import argparse
 from pathlib import Path
 
 import gdstk
-from google.protobuf import text_format
 
 from ledare import units
 from ledare.layout import cell_pb2, golden_pb2
@@ -144,8 +143,8 @@ def main() -> None:
         parser.add_argument(flag, required=True)
     args = parser.parse_args()
 
-    parameters = text_format.Parse(
-        Path(args.parameters_file).read_text(), UnfinishedParameters()
+    parameters = UnfinishedParameters.FromString(
+        Path(args.parameters_file).read_bytes()
     )
     pdk = pdk_pb2.Pdk.FromString(Path(args.pdk_descriptor).read_bytes())
     if pdk.name != args.pdk:

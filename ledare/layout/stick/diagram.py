@@ -259,11 +259,9 @@ class Variant:
 
 
 def message_of(text: str, source: str) -> str:
-    """The full name of the message of a block's built parameters, `text`,
-    the file `source`, from its header's `# proto-message:` line, which
-    the build writes at the head of every block's parameters
-    (ledare/merged_parameters.py, `write`): a ValueError where it has
-    none."""
+    """The full name of a parameters message, `text`, the file `source`, from
+    its header's `# proto-message:` line, which the build writes for steps
+    that expect `--parameters-text`: a ValueError where it has none."""
     for line in text.splitlines():
         if not line.startswith("#"):
             break
@@ -2068,10 +2066,9 @@ def _signal_name(number: int) -> str:
 
 
 def parameters_text(variant: Variant, parameters: Message, path: Path) -> Path:
-    """The variant's parameters as text, written to `path`, with the header
-    that names their message, as the build writes every block's parameters
-    (ledare/merged_parameters.py, `write`), for a step that reads the
-    message's name from it (`--parameters-text`)."""
+    """The variant's parameters as text, written to `path`, with the
+    `# proto-message:` header that names their message, for a step that reads
+    the message's name from it (`--parameters-text`)."""
     path.write_text(
         f"# proto-message: {variant.message}\n"
         + text_format.MessageToString(parameters)

@@ -15,15 +15,10 @@ ledare_variant(
     parameters = {"gf180mcuD": {}},
 )
 
-# What its `name` returns: its block's diagram and child, the block's
-# binaries, and its own label and files.
+# What its `name` returns: its block's diagram and child,
+# and its own label and files.
 block_info_test(
     name = "mismatched_parent_elsewhere_block_info_test",
-    binaries = {
-        "parameters_encoder": "ledare/tests/known_failure_test/mismatched_parent_parameters_encoder",
-        "parameters_merger": "ledare/tests/known_failure_test/mismatched_parent_merged_parameters",
-        "requirements_checker": "ledare/tests/known_failure_test/mismatched_parent_requirements_check",
-    },
     block = "//ledare/tests/known_failure_test/elsewhere:mismatched_parent_elsewhere",
     children = {"mismatched": "//ledare/tests/known_failure_test:mismatched"},
     diagram = "ledare/tests/known_failure_test/mismatched_parent.stk",
@@ -36,10 +31,10 @@ block_info_test(
     generator = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
     guideline_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/known_failure_test/mismatched_parent.stk",
-    parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_gf180mcuD_parameters.txtpb"},
+    parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.tests.known_failure_test.MismatchedParentParameters",
     processes = ["gf180mcuD"],
-    requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_gf180mcuD_requirements.txtpb"},
+    requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/known_failure_test/mismatched_parent.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = [

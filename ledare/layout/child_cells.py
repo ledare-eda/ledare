@@ -241,9 +241,7 @@ def read(
         found.append(
             ChildCell(
                 generator,
-                parameters.parse(
-                    locate(path).read_text(), generator.parameters_type, path
-                ),
+                parameters.read_file(locate(path), generator.parameters_type, path),
                 cell_pb2.Library.FromString(locate(paths.pop(field)).read_bytes()),
                 f"{target}'s layout",
             )
