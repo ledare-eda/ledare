@@ -41,6 +41,7 @@ const PORTED: &[&str] = &[
     "ledare.layout.routing.lowering.segments_test.SegmentsTest.test_reversing_endpoint_spelling_preserves_physical_geometry",
     "ledare.layout.routing.lowering.segments_test.SegmentsTest.test_split_each_segment_keeps_bends_branches_and_vias",
     "ledare.layout.routing.lowering.segments_test.SegmentsTest.test_via_area_is_shared_only_on_incident_segment_layers",
+    "ledare.layout.routing.lowering.sides_test.SideStatementTest.test_a_side_whose_via_no_lowering_held_is_refused_at_finish",
     "ledare.layout.routing.lowering.single_cut_vias_test.NamedViasTest.test_a_name_of_no_via_of_the_nets_is_refused",
     "ledare.layout.routing.lowering.single_cut_vias_test.NamedViasTest.test_a_name_that_no_lowering_found_is_refused",
     "ledare.layout.routing.lowering.single_cut_vias_test.NamedViasTest.test_a_named_via_that_would_take_two_keeps_one",

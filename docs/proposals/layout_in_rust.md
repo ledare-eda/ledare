@@ -2261,14 +2261,20 @@ Each MR's hand-in bar, for its review's findings:
     routing/testdata/pins_cases.txtpb (draw/lowering_cases/stated.rs), and its
     `PathsTest`, the program's paths through its messages alone (paths.rs),
     whose requests a recorder of their own recorded
-    (`routing_paths_requests_record`). These Python tests of the package stay,
-    the Python's own, which nothing in Rust holds but where said: lowered.py's
-    encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
-    hooks, its reuse of a first request's encoding, its nesting and its
-    threads), `RecordsTest`, of the records that `request_of` carries,
-    `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes into a
-    request, and `DrawingMessageTest`, of messages.py's reading of a drawing
-    request's message whose alignment and frames' rows name no row;
+    (`routing_paths_requests_record`). 17i, done: sides_test.py's
+    `LoweredSideTest`, requests written by hand, rows included, their drawing
+    requests arranged by hand as the test's `_placed_again` arranged them
+    (routing/lowering/cases/sides.rs), its stated-back reports recorded in
+    pins_cases.txtpb with 17g's; and its `SideStatementTest`'s refusal at
+    `finish` of a side whose via no lowering held
+    (draw/lowering_cases/side_statements.rs). These Python tests of the package
+    stay, the Python's own, which nothing in Rust holds but where said:
+    lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
+    requests_test.py (its hooks, its reuse of a first request's encoding, its
+    nesting and its threads), `RecordsTest`, of the records that `request_of`
+    carries, `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes
+    into a request, and `DrawingMessageTest`, of messages.py's reading of a
+    drawing request's message whose alignment and frames' rows name no row;
     single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,

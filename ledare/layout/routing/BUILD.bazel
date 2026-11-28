@@ -219,10 +219,11 @@ py_test(
 )
 
 # Recorded base choices and `pins.py` outputs for the `StatedBackTest` cases,
-# Stick's four (five fixtures) and routing/lowering's requests_test.py's six
-# (seven), split along the Python/Rust boundary: `pins_cases_test` holds
-# `pins.py` on these choices, and `stick_cases_test` and `rows_cases_test`
-# assert the lowering reports these exact choices and states back these pins.
+# Stick's four (five fixtures), routing/lowering's requests_test.py's six
+# (seven) and its sides_test.py's two, split along the Python/Rust boundary:
+# `pins_cases_test` holds `pins.py` on these choices, and `stick_cases_test`,
+# `rows_cases_test` and routing/lowering's `cases_test` assert the lowering
+# reports these exact choices and states back these pins.
 proto_library(
     name = "pins_cases_proto",
     testonly = True,

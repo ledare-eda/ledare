@@ -122,6 +122,12 @@ _CASES_DATA = REQUEST_TESTING_DATA + [":collector%d_binpb" % n for n in [
     12,
 ]]
 
+_PINS_CASES = ["//ledare/layout/routing:pins_cases_binpb"]
+
+_PINS_CASES_ENV = {
+    "PINS_CASES": "$(rlocationpath //ledare/layout/routing:pins_cases_binpb)",
+}
+
 _CASES_ENV = REQUEST_TESTING_ENV | {
     "COLLECTOR%d" % n: "$(rlocationpath :collector%d_binpb)" % n
     for n in [
@@ -366,24 +372,18 @@ _GRAPHS = {
     ]
 ]
 
-# Apart from the list above, as it builds requests of the lowering's own
-# records and pins a report (pins.py).
+# Its tests of `Layout.state`'s sides, which go with `Layout`; the
+# lowering's of them are in Rust (cases/sides.rs, and
+# draw/lowering_cases/side_statements.rs for `finish`'s).
 py_test(
     name = "sides_test",
     size = "small",
     srcs = ["sides_test.py"],
     deps = [
-        ":lowering",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
-        "//ledare/layout:cells",
         "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing:pins",
         "//ledare/layout/routing:segment_cases",
-        "//ledare/layout/rows:placed",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
     ],
 )
@@ -947,6 +947,7 @@ rust_library(
         "cases/hand_written.rs",
         "cases/no_rows.rs",
         "cases/segments.rs",
+        "cases/sides.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_root = "cases/cases.rs",
@@ -958,6 +959,7 @@ rust_library(
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:pins_cases_rust_proto",
         "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:lowered_rows_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
@@ -972,7 +974,9 @@ rust_library(
 # Each case run through the lowering's program, as lowered.py's `result_of`
 # ran it, and held to what its Python test held of what it gave, its
 # refusal's words whole; and the parity gate's check of its cases' ids
-# (cases/gate_tests.rs).
+# (cases/gate_tests.rs). sides_test.py's stated-back cases read what
+# routing/pins.py's `pinning` made of their reports (routing's
+# pins_cases.binpb, as draw/lowering_cases' rows_cases_test reads it).
 rust_test(
     name = "cases_test",
     size = "small",
@@ -981,20 +985,26 @@ rust_test(
         "cases/gate_tests.rs",
         "cases/hand_written_tests.rs",
         "cases/no_rows_tests.rs",
+        "cases/sides_tests.rs",
     ],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "cases/cases_test.rs",
-    data = _CASES_DATA + ["//ledare/layout/routing/lowering/program:lower"],
+    data = _CASES_DATA + _PINS_CASES + ["//ledare/layout/routing/lowering/program:lower"],
     env = dict(
-        _CASES_ENV,
+        _CASES_ENV | _PINS_CASES_ENV,
         LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
     ),
     deps = [
         ":lowering_cases",
         ":lowering_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
     ],
 )
 
@@ -1008,10 +1018,11 @@ rust_binary(
     testonly = True,
     srcs = ["cases/parity.rs"],
     # And the lowering's program, which a case whose later request is of
-    # what an earlier one drew runs to build it.
-    data = _CASES_DATA + ["//ledare/layout/routing/lowering/program:lower"],
+    # what an earlier one drew runs to build it, and the recorded pins'
+    # cases, of which sides_test.py's stated-back cases state their reports.
+    data = _CASES_DATA + _PINS_CASES + ["//ledare/layout/routing/lowering/program:lower"],
     env = dict(
-        _CASES_ENV,
+        _CASES_ENV | _PINS_CASES_ENV,
         LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
     ),
     tags = ["manual"],

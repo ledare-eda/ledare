@@ -21,6 +21,7 @@ pub mod gate;
 pub mod hand_written;
 pub mod no_rows;
 pub mod segments;
+pub mod sides;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -397,5 +398,6 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(no_rows::cases());
     all.extend(segments::cases());
     all.extend(end_rooms::cases());
+    all.extend(sides::cases());
     all
 }

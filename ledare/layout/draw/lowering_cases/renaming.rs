@@ -289,8 +289,9 @@ fn rename_shape(shape: &mut cell_rust_proto::ledare::Shape, nets: &BTreeMap<Stri
 }
 
 /// The nets and names that a statement names, renamed: a statement of
-/// single cuts', a relaxation's, a width's and a shield's nets, and an
-/// order's two items by the graph's names; a statement of two cuts or of
+/// single cuts', a relaxation's, a width's and a shield's nets, an order's
+/// two items, and a side's via and item, by the graph's names, a name that
+/// the graph doesn't give as it is; a statement of two cuts or of
 /// the cuts' mode names none; another kind fails the test, as the renaming
 /// would miss what it names.
 fn rename_statement_nets(statement: &mut Statement, names: &Names) {
@@ -318,6 +319,13 @@ fn rename_statement_nets(statement: &mut Statement, names: &Names) {
         }
         Some(Stated::Ordered(order)) => {
             for item in [&mut order.first, &mut order.second] {
+                if let Some(name) = names.graph.get(item.as_str()) {
+                    *item = name.clone();
+                }
+            }
+        }
+        Some(Stated::Sided(side)) => {
+            for item in [&mut side.via, &mut side.other] {
                 if let Some(name) = names.graph.get(item.as_str()) {
                     *item = name.clone();
                 }

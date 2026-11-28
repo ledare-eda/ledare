@@ -9,3 +9,5 @@ mod gate;
 mod hand_written;
 #[path = "no_rows_tests.rs"]
 mod no_rows;
+#[path = "sides_tests.rs"]
+mod sides;

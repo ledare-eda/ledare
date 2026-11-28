@@ -31,7 +31,8 @@ _HEADER = """# proto-file: ledare/layout/routing/pins_cases.proto
 #
 # Choices reported by the base lowering and the pins that routing/pins.py's
 # `pinning` makes of them for the StatedBackTest cases: Stick's four (five
-# fixtures) and routing/lowering's requests_test.py's six (seven).
+# fixtures), routing/lowering's requests_test.py's six (seven) and its
+# sides_test.py's two.
 # Regenerate end to end with:
 #   bazel run //ledare/layout/draw/lowering_cases:update_pins_cases
 

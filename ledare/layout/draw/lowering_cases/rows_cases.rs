@@ -35,6 +35,7 @@ pub mod requests;
 pub mod room_of;
 pub mod segment_cases;
 pub mod segments;
+pub mod side_statements;
 pub mod single_cut_vias;
 pub mod site_bounds;
 pub mod stated;
@@ -83,6 +84,7 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(within::cases());
     all.extend(segments::cases());
     all.extend(single_cut_vias::cases());
+    all.extend(side_statements::cases());
     all.extend(end_rooms::cases());
     all.extend(room_of::cases());
     all.extend(requests::cases());

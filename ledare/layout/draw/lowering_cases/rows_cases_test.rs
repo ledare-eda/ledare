@@ -22,6 +22,10 @@ mod requests;
 mod room_of;
 #[path = "segments_tests.rs"]
 mod segments;
+#[path = "side_statements_tests.rs"]
+mod side_statements;
+#[path = "sides_words_tests.rs"]
+mod sides_words;
 #[path = "single_cut_vias_tests.rs"]
 mod single_cut_vias;
 #[path = "site_bounds_tests.rs"]
