@@ -7,38 +7,8 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
-
-# The matching test's verdict on its check's report.
-py_library(
-    name = "matching_reading",
-    srcs = ["matching_reading.py"],
-    tags = ["judges"],
-    deps = [
-        ":matching_reading_extension",
-        ":matching_rules",
-        "//ledare:listing",
-        "//ledare/signoff:verification_py_pb2",
-    ],
-)
-
-# What a target takes of Ledare's estimates that held its groups, as the
-# test's verdict reads it, on reports made up for it, and the crate's
-# rules held to matching_rules.py's.
-py_test(
-    name = "matching_reading_test",
-    size = "small",
-    srcs = ["matching_reading_test.py"],
-    deps = [
-        ":matching_reading",
-        ":matching_reading_extension",
-        ":matching_rules",
-        "//ledare:listing",
-        "//ledare/signoff:verification_py_pb2",
-    ],
-)
 
 # The matching test's verdict in Rust, the crate `matching_reading`
 # (matching_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
@@ -61,9 +31,10 @@ rust_library(
 )
 
 # CPython's `three_digits` outputs across special floats, magnitude boundaries,
-# and `matching_reading_test.py`'s 3,000 seeded random samples, built for
-# `matching_reading_rust_test` alone so `matching_rules::three_digits` is held
-# directly to CPython without stored digests or any binding.
+# and the 3,000 seeded random samples that matching_reading_test.py drew until
+# 16i-15j, built for `matching_reading_rust_test` alone so
+# `matching_rules::three_digits` is held directly to CPython without stored
+# digests or any binding.
 proto_library(
     name = "three_digits_cases_proto",
     testonly = True,
@@ -127,23 +98,6 @@ rust_test(
     ],
 )
 
-# The crate's binding for matching_reading.py, until the tests' program is
-# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "matching_reading_extension",
-    srcs = ["matching_reading_extension.rs"],
-    module = "_matching_reading",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [
-        ":matching_reading_rust",
-        ":matching_report_rust_proto",
-        ":matching_rules_rust",
-        "//ledare:listing_rust",
-        "@crates//:buffa",
-    ],
-)
-
 # The matching check's rules and how it names groups and figures, which
 # its program and its test's verdict share, apart from what measures.
 py_library(
@@ -156,7 +110,7 @@ py_library(
 # share, and which judges nothing, as matching_rules.py doesn't: it is
 # untagged, so that the program may link it (decisions/verification.md,
 # "No action's program contains a test's judging code").
-# matching_reading_test holds the two alike.
+# matching_rules_test holds the two alike.
 rust_library(
     name = "matching_rules_rust",
     srcs = [
@@ -179,6 +133,30 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_rules_rust",
+)
+
+# The crate's rules, the level that a group meets and a group's name, printed
+# for matching_rules_test.py, which holds them to matching_rules.py's: a
+# test's program, which no action runs.
+rust_binary(
+    name = "matching_rules_probe",
+    testonly = True,
+    srcs = ["matching_rules_probe.rs"],
+    visibility = ["//visibility:private"],
+    deps = [":matching_rules_rust"],
+)
+
+# The crate `matching_rules` held to matching_rules.py, of which it is a copy
+# until the check's program is Rust, so that an edit of either fails here.
+py_test(
+    name = "matching_rules_test",
+    size = "small",
+    srcs = ["matching_rules_test.py"],
+    data = [":matching_rules_probe"],
+    deps = [
+        ":matching_rules",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 proto_library(

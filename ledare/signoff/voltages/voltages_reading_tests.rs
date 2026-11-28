@@ -1,6 +1,6 @@
-//! The voltages' holding held to voltages_reading.py's words and marks;
-//! voltages_reading_test.py holds the binding to them, and the parity probe
-//! to base's.
+//! The voltages' holding held to voltages_reading.py's words and marks,
+//! which the parity probe held to base's; voltages_reading_test.py held the
+//! binding to them until 16i-15j deleted both.
 
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use voltages_report_rust_proto::ledare::TimePast;

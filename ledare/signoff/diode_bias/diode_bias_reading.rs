@@ -6,13 +6,13 @@
 //! it gives one (`as_taken`), and each diode over its figure and each listed
 //! entry, which its rule accepts none of (`rule_problems`); and the report
 //! for people (`summary`). A judge's crate (decisions/verification.md, "No
-//! action's program contains a test's judging code"), whose binding,
-//! `ledare.signoff.diode_bias._diode_bias_reading`, diode_bias_reading.py
-//! gives until the tests' program is Rust (16i-15).
+//! action's program contains a test's judging code"), which the tests'
+//! program and the sign-off table link; its binding went with
+//! diode_bias_reading.py, which gave it (16i-15j).
 //!
 //! The verdict marks the report as the target sees it, as the Python marked
 //! its message: the report here, and its marks (`Marks`), which the binding
-//! gives back for the Python's own message. Every str that the Python gives
+//! gave back for the Python's own message. Every str that a caller gives
 //! is its code points, as pool_reading.rs takes it, and so are the words
 //! that hold one.
 

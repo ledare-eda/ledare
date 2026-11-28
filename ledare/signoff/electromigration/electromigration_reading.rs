@@ -9,16 +9,16 @@
 //! wires of a child's cell that the child's own target lists, marked for a
 //! reader (`mark_inner`); and the report for people (`summary`,
 //! `describe`). A judge's crate (decisions/verification.md, "No action's
-//! program contains a test's judging code"), whose binding,
-//! `ledare.signoff.electromigration._electromigration_reading`, report.py
-//! gives until the tests' program is Rust (16i-15).
+//! program contains a test's judging code"), which the tests' program and
+//! the sign-off table link; its binding went with report.py, which gave it
+//! (16i-15j).
 //!
 //! The verdict marks the report here as the target sees it, as the Python
 //! marked its message, so that a caller in Rust, the sign-off table's,
 //! reads the report as marked; and it records each mark, in the Python's
-//! order (`Event`), which the binding gives back for the Python to make on
-//! its own message, so that a str that the message refuses, a lone
-//! surrogate, leaves it as the Python's did. Every str that the Python
+//! order (`Event`), which the binding gave back for the Python to make on
+//! its own message, so that a str that the message refused, a lone
+//! surrogate, left it as the Python's did. Every str that a caller
 //! gives is its code points, as pool_reading.rs takes it; a mark of one
 //! that isn't a str, a lone surrogate's, stops the verdict before it
 //! changes the report here, as the Python's message refused it before it

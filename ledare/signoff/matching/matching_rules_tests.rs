@@ -1,4 +1,4 @@
-//! The copy of matching_rules.py held to its words; matching_reading_test.py
+//! The copy of matching_rules.py held to its words; matching_rules_test.py
 //! holds its rules, levels met and names to the Python's own.
 
 use super::*;

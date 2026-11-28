@@ -5,13 +5,13 @@
 //! from measuring, and each resistor over its figure against what the target
 //! lists (`known_problems`); and the report for people (`summary`). A judge's
 //! crate (decisions/verification.md, "No action's program contains a test's
-//! judging code"), whose binding, `ledare.signoff.resistor_currents.
-//! _resistor_currents_reading`, resistor_currents_reading.py gives until the
-//! tests' program is Rust (16i-15).
+//! judging code"), which the tests' program and the sign-off table link;
+//! its binding went with resistor_currents_reading.py, which gave it
+//! (16i-15j).
 //!
 //! The verdict's marks of the report as the target sees it (`Marks`), which
-//! the binding gives back for the Python to set on its own message, as the
-//! Python's verdict marked it. Every str that the Python gives is its code
+//! the binding gave back for the Python to set on its own message, as the
+//! Python's verdict marked it. Every str that a caller gives is its code
 //! points, as pool_reading.rs takes it, and so are the words that hold one.
 
 use std::collections::{HashMap, HashSet};
@@ -34,7 +34,7 @@ pub const READS: &str = "its resistors' currents";
 pub const SUBJECT: &str = "resistor";
 
 /// Each check, for people (`NAMES`), by the code points of its name: None
-/// of another, whose KeyError the binding raises.
+/// of another, whose KeyError the binding raised.
 pub fn name(check: &[u8]) -> Option<&'static str> {
     if check == CHECK.as_bytes() {
         Some("resistor current")
@@ -45,7 +45,7 @@ pub fn name(check: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// A check that isn't one of the two, whose KeyError the binding raises,
+/// A check that isn't one of the two, whose KeyError the binding raised,
 /// as `NAMES[check]` raised it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NotACheck;

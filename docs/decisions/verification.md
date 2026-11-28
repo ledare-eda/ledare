@@ -140,16 +140,12 @@ checks run the tests' Rust programs: signoff/answers_tests for those whose
 verdicts read the PDK's sign-off answers (next entry), and signoff/reading_tests
 for every other. Their verdicts are their judges' crates'
 (signoff/layout_reading.rs's LVS's and the symmetry check's, the answers'
-crates' DRC's and the sign-off checks'), whose bindings the Python keeps until
-16i-15: signoff/matching/matching_reading.py's, the electromigration package's
-signoff/electromigration/report.py (`judge`, `known_problems`, `summary`) and
-the signoff package's signoff/voltages/voltages_reading.py,
-signoff/resistor_currents/resistor_currents_reading.py,
-signoff/high_voltage_wells/high_voltage_wells_reading.py and
-signoff/pool_reading.py, which the four share, libraries that no action's
-program depends on: DRC's actions run the DRC package's `//drc:check` and the
-adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, the sign-off
-checks' Rust program signoff/program, the symmetry check's
+crates' DRC's and the sign-off checks', each other check's `*_reading` crate's,
+and signoff/pool_reading.rs's, which the tests of the checks that read the
+electromigration check's pool share), crates that no action's program depends
+on: DRC's actions run the DRC package's `//drc:check` and the adapter
+signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, the sign-off checks' Rust
+program signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's
 signoff/electromigration/electromigration_report.rs, the voltage check's
@@ -172,11 +168,9 @@ tests, about ten a block on each PDK, would load and hold in its runfiles to
 read a report: what a check and its test share that the check's measuring holds
 is in a library of its own, which measures nothing, as
 signoff/symmetry/mirror_rules.py holds the symmetry check's rules and the names
-of its groups, signoff/drc/klayout_report.py the rules that a KLayout deck
-checked, which the DRC test reads, signoff/holding.rs, with
-ledare/sim/tolerances.py's, a node's tolerance, which the voltage test reads,
-and the electromigration package's signoff/electromigration/at.py where its
-check takes a block's currents;
+of its groups, signoff/drc/klayout_report.rs the rules that a KLayout deck
+checked, which the DRC test reads, and signoff/holding.rs, with
+ledare/sim/tolerances.py's, a node's tolerance, which the voltage test reads;
 `//ledare/signoff:reading_measuring_imports_test` holds it. And the DRC test
 depends on the sign-off catalogue (`catalogue.claims`), a library of its own,
 `//ledare/signoff:catalogue`, which no action's program contains, so that a
@@ -601,7 +595,7 @@ measure from (signoff/pool.py's `Given`), which runs their Rust program, the
 action's, as a process on the files that the action reads
 (signoff/pool_program.py), with a sweep's variant's, and share
 signoff/pool_measuring.py's steps of measuring and signoff/holding.rs's rule of
-tolerance; the eight tests share signoff/pool_reading.py's verdict on an
+tolerance; the eight tests share signoff/pool_reading.rs's verdict on an
 opt-out, which names the check by its key, as the diode bias test does.
 
 The opt-out is the electromigration check's entry alone (the user's decision of
@@ -619,24 +613,24 @@ entry of a check that follows, saying to remove it and to add an
 `electromigration` entry only for a target that needs one and has none, as a
 stray entry would otherwise mean nothing, and an entry of `known_violation` or
 `guideline_decline` of one beside the opt-out that it follows, as of a check
-both listed and unchecked. signoff/pool_reading.py names the check that they
-follow (`OPT_OUT`), which `//ledare/signoff:pool_reading_test` holds to
-`CHECKS`. The diode bias check follows it too, as it reads each diode's
-terminals from the same pool at the same DC states and activities, so that it
-has nothing to read exactly where the voltage check hasn't; its rule, whose
-shortfall no block lists, is no reason for an opt-out of its own, which would
-say nothing else. The drops' opt-out stays their own ("The symmetry test reads
-`symmetry` and `drops`, ..."): they read the symmetry check's pool at the
-typical DC state alone, so a spec that declares activities and no DC state, as a
-comparator's, needs it where the electromigration check needs none. *Rejected:*
-an entry per check, as it was (rc_lowpass and dac_comparator carried six entries
-each and most of Ledare's fixtures five, the same reason in other words: 129
-entries of the eight checks and one of the diode bias check's, in 26 files, and
-each new check of the pool would have added one to each); a follower's test
-reading the electromigration check's extracted file beside its own (its runfiles
-would hold that check's items, an edit of whose every reason would rerun it, and
-its table's line would read another check's listing); the diode bias check's
-opt-out its own (above).
+both listed and unchecked. signoff/pool_reading.rs names the check that they
+follow (`OPT_OUT`), which
+`//ledare/signoff/reading_tests:reading_program_rust_test` holds to `CHECKS`.
+The diode bias check follows it too, as it reads each diode's terminals from the
+same pool at the same DC states and activities, so that it has nothing to read
+exactly where the voltage check hasn't; its rule, whose shortfall no block
+lists, is no reason for an opt-out of its own, which would say nothing else. The
+drops' opt-out stays their own ("The symmetry test reads `symmetry` and `drops`,
+..."): they read the symmetry check's pool at the typical DC state alone, so a
+spec that declares activities and no DC state, as a comparator's, needs it where
+the electromigration check needs none. *Rejected:* an entry per check, as it was
+(rc_lowpass and dac_comparator carried six entries each and most of Ledare's
+fixtures five, the same reason in other words: 129 entries of the eight checks
+and one of the diode bias check's, in 26 files, and each new check of the pool
+would have added one to each); a follower's test reading the electromigration
+check's extracted file beside its own (its runfiles would hold that check's
+items, an edit of whose every reason would rerun it, and its table's line would
+read another check's listing); the diode bias check's opt-out its own (above).
 
 That verdict asks first whether the block has what the check holds, as the check
 reads it, flat, children included, which the check's action counts whatever else
@@ -802,16 +796,14 @@ item's `target` narrows its entry's).
   their children's via `--listed-child=<target>|<check>|<rlocation>`, and DRC
   and the sign-off table read deck declines via
   `--listed-guidelines=<rlocation>`, from `LedareBlockInfo`'s `exceptions`,
-  `guideline_files`, `electromigration_opt_out` and `children` structs.
-  `ledare/listing.py` parses them into `Entry(why, at_most)` for the checks that
-  the test names, refusing another check's file: the electromigration test reads
-  `electromigration`, the voltage test `voltages`, the symmetry test `symmetry`
-  and `drops`, the matching test `matching`, and the children test the parent's
-  `electromigration_opt_out`. `listing.py` is in tests' and tables' programs
-  alone (`signoff/matching/matching_reading.py`,
-  `signoff/electromigration/report.py`, `signoff/voltages/voltages_reading.py`,
-  `spec/reading.py` and `children.py`; and `//ledare:listing_rust` in
-  `//ledare/signoff/table:signoff_data` under the manual-view exemption, "No
+  `guideline_files`, `electromigration_opt_out` and `children` structs. The
+  judges' crate `listing` (`ledare/listing.rs`) parses them into entries, each
+  its `why` and `at_most`, for the checks that the test names, refusing another
+  check's file: the electromigration test reads `electromigration`, the voltage
+  test `voltages`, the symmetry test `symmetry` and `drops`, the matching test
+  `matching`, and the children test the parent's `electromigration_opt_out`. It
+  is in the tests' and the tables' programs alone
+  (`//ledare/signoff/table:signoff_data`'s under the manual-view exemption, "No
   action's program contains a test's judging code"), so an edit of how a test
   reads a listing reruns no check's action.
 
@@ -3698,8 +3690,9 @@ furthest apart.
 - **A named place's figures are its own,** so the report says what that place
   carries. Where they aren't the judged ones, the report gives those apart
   (`judged_*` of electromigration_report.proto's `WireCurrent` and of
-  poly_currents_report.proto's `PolyRun`), which every judge reads, the test's
-  (report.py, poly_currents_reading.py) and the sign-off table's alike.
+  poly_currents_report.proto's `PolyRun`), which every judge reads, the tests'
+  (electromigration_reading.rs, poly_currents_reading.rs) and the sign-off
+  table's alike.
 
 A solve moves a figure by up to about 5e-8 of its net's largest: faer's Cholesky
 against SciPy's LU on every block's reports, the largest a drop along a gate's
@@ -4365,7 +4358,7 @@ marked ..."). The measurement (ledare/signoff/voltages/voltages.rs) records the
 statements of the block's modules, a placed block's by its instance's path,
 where the descriptor names the marker (`VoltagesReport.forward_biased`,
 `latchup_marked`). The reader holds them after the target's own figures and its
-overrides of estimates (signoff/voltages/voltages_reading.py, `held_statements`,
+overrides of estimates (signoff/voltages/voltages_reading.rs, `held_statements`,
 the last step of `hold`), so that one figure decides both whether a junction
 needs its statement and whether a statement is stale:
 
@@ -4399,7 +4392,7 @@ needs its statement and whether a statement is stale:
   inverter_x3's PMOS overshoots on sky130A stay its known violations.
   `buck_stage_forward_bias_test` (framework_tests) holds the buck stage's report
   with its statement, without it and with a stale one added. voltages_test reads
-  a placed block's statements; voltages_reading_test holds them through an
+  a placed block's statements; voltages_reading_rust_test holds them through an
   override, fails a stale one unless listed, and an unstated one whatever is
   listed, and refuses the estimate's decline. *Rejected:* a hazard of its own in
   the sign-off action (it reads no simulation, and the voltage check already
@@ -4451,7 +4444,7 @@ voltage test, the sign-off table and the block's sweep
 (`--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`, listing.bzl's
 `transient_figure_arguments`), never the check's action, so that an edit of a
 figure reruns them alone. The test holds each finding of the class over its
-figure over a period to it (signoff/voltages/voltages_reading.py's `hold`): it
+figure over a period to it (signoff/voltages/voltages_reading.rs's `hold`): it
 meets it where its value beyond its tolerance is at most `peak` times its DC
 figure and its time past that figure at most `duty` of a period, and then needs
 no `known_violation` entry, so that a node's entry that covered it alone is
@@ -4550,60 +4543,59 @@ by its device's polarity: "A finding keeps every node that may put it where it
 is worst, ...") or "overshoot" (any other quantity) — is an item `fn: overshoot`
 with an `at_most`: the largest over those items of each one's ratio and two of
 its tolerances as fractions of its figure, rounded up to a hundredth
-(signoff/voltages/voltages_reading.py's `margin`, `at_most` and
-`entry_at_most`). Two tolerances, as two solutions of the transient, the one
-that an entry lists and a later one, may each sit a tolerance from the exact
-value, on either side, so that convergence fails no test, and a change of the
-block or of its bench that moves an item further fails it. Each item's own
-tolerance, as quantities differ: a forward bias is the difference of two nodes
-near the supply, whose tolerance is 0.04 of SKY130's 0.1 V figure, and 0.074 of
-the same 0.1 V, Ledare's estimate, at gf180mcuD's 3.63 V, where a node kicked
-past a rail from one at the other is held within about 0.001 of its figure. The
-tolerance is bounded from the value, reltol × (value + 2 × supply) + 2 vntol at
-the use's highest supply: exact where the node nearer ground stands at the
-supply, as a PMOS's well at vdd does under its drain or source kicked above it,
-and above it where the nodes straddle ground, or the one nearer ground is within
-a supply of it, which holds for every item listed. An item measured at a DC
-state and over a period stands each one's margin above its ratio there
-(`entry_at_most`), so that the transient's margin holds where a DC state is the
-worst. The voltage test's failure prints what to list in that form, a small
-cover of the items by their nodes for each cause (`cover`).
-`voltages_reading.entries` selects those entries and the individual items that
-no node covers, including infinite ratios that no listing accepts, for the
-sweep's shortfall count; the pasteable listing (`to_list`) applies the same
-greedy cover (`_cover_findings`) to unaccepted findings not already covered by
-an existing entry so it neither duplicates nor re-covers accepted or updatable
-items. Each cause's reason states the PDK and cause, each worst at the use's
-highest supply (a PMOS's forward bias, the node a PMOS's drain or source kicked
-above its well; an overshoot, the node kicked past a rail through the overlap
-capacitance of the gates that switch it), and the stimulus that it depends on:
-the logic blocks' inputs from gates (specs.md, "A logic block's activity drives
-its input from gates, ..."), the comparators' ideal clock edges, until a use
-states what drives their clocks, which add items when a gate drives them, so
-that the comparators' entries are no bound. A stimulus whose nodes something
-else puts past a rail has reasons of its own for its causes: the buck stage's
-gates, driven apart with dead times, whose `lx` an NMOS's body diode clamps
-below vss as an inductor's current commutates through it, which puts the PMOS on
-it past its figures by the diode's drop. An item that no node puts over its
-figure is listed by its item, a device and a quantity, with a why of the
-author's, in the same exceptions file. *Rejected:* an entry per item, as 7b
-listed them (189 entries for 17 nodes on each PDK, which the user found too much
-data); an entry per event, a node at a time (a node's events at the mirror-image
-activities' times would be entries apart); a shared Starlark helper generating
-entries in `BUILD.bazel`, as `blocks/voltages.bzl`'s `excursions` was (removed
-when exceptions moved to data files, where nothing is computed); `at_most` the
-ratio rounded up alone (it left from 0 to 0.01 above a ratio, 33 of 7b's 189
-entries less than 0.001, at least 47 less than their own tolerances and 93 less
-than this bound, which solver noise would fail); one margin for every quantity,
-0.005 (a forward bias's tolerance is eight times that); the tolerance from the
-two terminals' voltages (only where the bound's assumption fails would the
-margin change, which no listed item does); both PDKs' reasons for an NMOS's
-forward bias written before a block lists one, mirroring the PMOS's (a reason
-that no listed item measured: the first block that lists a cause on a PDK
-measures what its reason says, where the node stands and against which figure);
-listing the comparators' excursions only once their clocks are driven from a
-gate (no use states that driver, and the check would stay unjudged for them
-until one does).
+(signoff/voltages/voltages_words.rs's `margin`, `at_most` and `entry_at_most`).
+Two tolerances, as two solutions of the transient, the one that an entry lists
+and a later one, may each sit a tolerance from the exact value, on either side,
+so that convergence fails no test, and a change of the block or of its bench
+that moves an item further fails it. Each item's own tolerance, as quantities
+differ: a forward bias is the difference of two nodes near the supply, whose
+tolerance is 0.04 of SKY130's 0.1 V figure, and 0.074 of the same 0.1 V,
+Ledare's estimate, at gf180mcuD's 3.63 V, where a node kicked past a rail from
+one at the other is held within about 0.001 of its figure. The tolerance is
+bounded from the value, reltol × (value + 2 × supply) + 2 vntol at the use's
+highest supply: exact where the node nearer ground stands at the supply, as a
+PMOS's well at vdd does under its drain or source kicked above it, and above it
+where the nodes straddle ground, or the one nearer ground is within a supply of
+it, which holds for every item listed. An item measured at a DC state and over a
+period stands each one's margin above its ratio there (`entry_at_most`), so that
+the transient's margin holds where a DC state is the worst. The voltage test's
+failure prints what to list in that form, a small cover of the items by their
+nodes for each cause (`cover`). `voltages_words::entries` selects those entries
+and the individual items that no node covers, including infinite ratios that no
+listing accepts, for the sweep's shortfall count; the pasteable listing
+(`to_list`) applies the same greedy cover (`cover_findings`) to unaccepted
+findings not already covered by an existing entry so it neither duplicates nor
+re-covers accepted or updatable items. Each cause's reason states the PDK and
+cause, each worst at the use's highest supply (a PMOS's forward bias, the node a
+PMOS's drain or source kicked above its well; an overshoot, the node kicked past
+a rail through the overlap capacitance of the gates that switch it), and the
+stimulus that it depends on: the logic blocks' inputs from gates (specs.md, "A
+logic block's activity drives its input from gates, ..."), the comparators'
+ideal clock edges, until a use states what drives their clocks, which add items
+when a gate drives them, so that the comparators' entries are no bound. A
+stimulus whose nodes something else puts past a rail has reasons of its own for
+its causes: the buck stage's gates, driven apart with dead times, whose `lx` an
+NMOS's body diode clamps below vss as an inductor's current commutates through
+it, which puts the PMOS on it past its figures by the diode's drop. An item that
+no node puts over its figure is listed by its item, a device and a quantity,
+with a why of the author's, in the same exceptions file. *Rejected:* an entry
+per item, as 7b listed them (189 entries for 17 nodes on each PDK, which the
+user found too much data); an entry per event, a node at a time (a node's events
+at the mirror-image activities' times would be entries apart); a shared Starlark
+helper generating entries in `BUILD.bazel`, as `blocks/voltages.bzl`'s
+`excursions` was (removed when exceptions moved to data files, where nothing is
+computed); `at_most` the ratio rounded up alone (it left from 0 to 0.01 above a
+ratio, 33 of 7b's 189 entries less than 0.001, at least 47 less than their own
+tolerances and 93 less than this bound, which solver noise would fail); one
+margin for every quantity, 0.005 (a forward bias's tolerance is eight times
+that); the tolerance from the two terminals' voltages (only where the bound's
+assumption fails would the margin change, which no listed item does); both PDKs'
+reasons for an NMOS's forward bias written before a block lists one, mirroring
+the PMOS's (a reason that no listed item measured: the first block that lists a
+cause on a PDK measures what its reason says, where the node stands and against
+which figure); listing the comparators' excursions only once their clocks are
+driven from a gate (no use states that driver, and the check would stay unjudged
+for them until one does).
 
 **A finding keeps every node that may put it where it is worst, and the test
 lets a listed node cover it within their tolerances, by a bound for the cause
@@ -4625,7 +4617,7 @@ in `items.device`'s form: a net of the block's own module, a port's among them,
 by its name, `fn`, and one inside a placed block that no port carries out by the
 path of its instances, `X1:mid`, so that a node has one name whichever devices
 it joins, as a device has in every check's items. The test
-(signoff/voltages/voltages_reading.py, "No action's program contains a test's
+(signoff/voltages/voltages_words.rs, "No action's program contains a test's
 judging code") holds an item over its figure by its worst (`judged`): a node
 covers it where the node is among the causes of the item's findings that are as
 bad as its worst within both's tolerances, at a DC state or over a period, and
@@ -4762,7 +4754,7 @@ signoff/resistor_currents/resistor_currents_report.rs built of its hazard
 the same DC states and conditions, with the peaks over the activities unchecked,
 and writes a `ResistorCurrentsReport` marked a guideline (`guideline`); its
 test, `:<block>_<pdk>_preferred_resistor_currents`, judges it by
-signoff/resistor_currents/resistor_currents_reading.py's verdict under its own
+signoff/resistor_currents/resistor_currents_reading.rs's verdict under its own
 key. A resistor over it fails as over a rule unless the block lists it, `R1`
 with `at_most` of the guideline's figure, a trade-off, as no foundry rejects a
 guideline; the sign-off table's line, "Preferred resistor currents", after the
@@ -4879,7 +4871,7 @@ and the tests run through signoff/poly_currents/narrow_poly_program.py, given
 Ledare's estimates of its figures, and writes a `PolyCurrentsReport` marked a
 guideline, with the estimates (`estimated`); its test,
 `:<block>_<pdk>_narrow_poly`, judges it by
-signoff/poly_currents/poly_currents_reading.py's verdict under its own key, with
+signoff/poly_currents/poly_currents_reading.rs's verdict under its own key, with
 what the block declines or overrides of either estimate, the width a multiple of
 the least width and the drop in mV, as the estimates'. A run narrower whose drop
 is critical fails as over a rule unless the block lists its net, a trade-off.
@@ -4967,7 +4959,7 @@ substrate current that measures hot carriers. Its action,
 `:<block>_<pdk>_hot_carriers_report` (the crate
 ledare/signoff/hot_carriers/hot_carriers.rs; its program
 signoff/hot_carriers/hot_carriers_report.rs), with its test,
-`:<block>_<pdk>_hot_carriers` (signoff/hot_carriers/hot_carriers_reading.py):
+`:<block>_<pdk>_hot_carriers` (signoff/hot_carriers/hot_carriers_reading.rs):
 
 - It reads each MOSFET of every level, flat, as the voltage check holds them, at
   every condition of the electromigration check's pool: at each DC state, its
@@ -5107,7 +5099,7 @@ rule, not a trade-off (the independent review of G15's check, 2026-11-06). Its
 action, `:<block>_<pdk>_diode_bias_report` (the crate
 ledare/signoff/diode_bias/diode_bias.rs; its program
 signoff/diode_bias/diode_bias_report.rs), with its test,
-`:<block>_<pdk>_diode_bias` (signoff/diode_bias/diode_bias_reading.py):
+`:<block>_<pdk>_diode_bias` (signoff/diode_bias/diode_bias_reading.rs):
 
 - It reads each diode's anode and cathode, flat, as the voltage check holds a
   device ("The voltage check reads the electromigration check's simulations,

@@ -6,18 +6,18 @@
 //! its forward-biased junctions (`held_statements`); and the verdict's words
 //! (voltages_words.rs), with Python's sort of keys that may hold a NaN
 //! (signoff/python_sort.rs, a crate of its own). A judge's crate (decisions/verification.md, "No
-//! action's program contains a test's judging code"), whose binding,
-//! `ledare.signoff.voltages._voltages_reading`, voltages_reading.py gives
-//! until the tests' program is Rust (16i-15).
+//! action's program contains a test's judging code"), which the tests'
+//! program and the sign-off table link; its binding went with
+//! voltages_reading.py, which gave it (16i-15j).
 //!
 //! `hold` holds a copy of the report, as the Python held one: here, and
 //! each mark of the copy, in the Python's order (`Event`), which the binding
-//! gives back for the Python to make on its own copy, so that a str that
-//! the message refuses, a lone surrogate, raises as the Python's did, and
+//! gave back for the Python to make on its own copy, so that a str that
+//! the message refused, a lone surrogate, raised as the Python's did, and
 //! which `apply_held` makes on a Rust caller's copy alike. Every str that
-//! the Python gives is its code points, as pool_reading.rs takes it; the
-//! copy here holds such a str's text where it is valid, and the message
-//! refuses it where it isn't.
+//! a caller gives is its code points, as pool_reading.rs takes it; the
+//! copy here holds such a str's text where it is valid, and the Python's
+//! message refused it where it wasn't.
 
 use std::collections::HashSet;
 

@@ -1,5 +1,6 @@
-//! The matching verdict held to matching_reading.py's words; its Python
-//! tests hold the binding to them, and the parity probe to base's.
+//! The matching verdict held to matching_reading.py's words, which the
+//! parity probe held to base's; its Python test held the binding to them
+//! until 16i-15j deleted both.
 
 use super::*;
 use matching_rules::DEFAULT_MAX_DIGITS;

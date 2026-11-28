@@ -1,5 +1,6 @@
-//! The wells' verdict held to high_voltage_wells_reading.py's words; its
-//! Python test holds the binding to them, and the parity probe to base's.
+//! The wells' verdict held to high_voltage_wells_reading.py's words, which
+//! the parity probe held to base's; its Python test held the binding to
+//! them until 16i-15j deleted both.
 
 use high_voltage_wells_report_rust_proto::ledare::WellFinding;
 use pool_reading::Listed;

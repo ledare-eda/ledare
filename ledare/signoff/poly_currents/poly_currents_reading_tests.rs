@@ -1,7 +1,8 @@
 // Tests of the crate `poly_currents_reading`: the marks that it makes on a
-// report, which a caller in Rust reads, as the events that the binding gives
-// the Python replay them; its refusals as Python's. poly_currents_reading_test.py
-// and the parity probe hold its words to the Python's.
+// report, which a caller in Rust reads, as the events that the binding gave
+// the Python replayed them; its refusals as Python's. poly_currents_reading_test.py
+// and the parity probe held its words to the Python's, until 16i-15j deleted
+// the test and the binding.
 
 use super::*;
 

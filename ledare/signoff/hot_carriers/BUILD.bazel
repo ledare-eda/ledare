@@ -10,7 +10,6 @@ load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -360,19 +359,6 @@ rust_test(
     ],
 )
 
-# The hot carrier test's verdict on its check's report, apart from the
-# action's program; the test's command line is ledare/signoff/reading.py's.
-py_library(
-    name = "hot_carriers_reading",
-    srcs = ["hot_carriers_reading.py"],
-    tags = ["judges"],
-    deps = [
-        ":hot_carriers_reading_extension",
-        ":hot_carriers_report_py_pb2",
-        "//ledare:listing",
-    ],
-)
-
 # The hot carrier test's verdict in Rust, the crate `hot_carriers_reading`
 # (hot_carriers_reading.rs), a judge's (proposals/layout_in_rust.md, step
 # 16i).
@@ -402,23 +388,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":hot_carriers_reading_rust",
-)
-
-# The crate's binding for hot_carriers_reading.py, until the tests' program
-# is Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "hot_carriers_reading_extension",
-    srcs = ["hot_carriers_reading_extension.rs"],
-    module = "_hot_carriers_reading",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [
-        ":hot_carriers_reading_rust",
-        ":hot_carriers_report_rust_proto",
-        "//ledare:listing_rust",
-        "//ledare/signoff:pool_reading_rust",
-        "@crates//:buffa",
-    ],
 )
 
 # Ledare's estimates on both PDKs, a block's own statement of an
@@ -464,19 +433,6 @@ py_test(
         "//ledare/spec",
         "//tools/python:protobuf",
         "@pypi//numpy",
-    ],
-)
-
-# The hot carrier test's verdict on reports made up for it.
-py_test(
-    name = "hot_carriers_reading_test",
-    size = "small",
-    srcs = ["hot_carriers_reading_test.py"],
-    deps = [
-        ":hot_carriers_reading",
-        ":hot_carriers_report_py_pb2",
-        "//ledare:listing",
-        "//ledare/pdk:estimated_figure_py_pb2",
     ],
 )
 

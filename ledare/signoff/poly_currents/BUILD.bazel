@@ -7,7 +7,6 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -171,19 +170,6 @@ py_library(
     ],
 )
 
-# The poly checks' tests' verdict on their reports, apart from the actions'
-# programs; the tests' command line is ledare/signoff/reading.py's.
-py_library(
-    name = "poly_currents_reading",
-    srcs = ["poly_currents_reading.py"],
-    tags = ["judges"],
-    deps = [
-        ":poly_currents_reading_extension",
-        ":poly_currents_report_py_pb2",
-        "//ledare:listing",
-    ],
-)
-
 # The poly checks' tests' verdict in Rust, the crate `poly_currents_reading`
 # (poly_currents_reading.rs), a judge's (proposals/layout_in_rust.md, step
 # 16i), which marks a report as the verdict sees it, for a caller in Rust
@@ -253,23 +239,6 @@ rust_test(
     ],
 )
 
-# The crate's binding for poly_currents_reading.py, until the tests'
-# program is Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "poly_currents_reading_extension",
-    srcs = ["poly_currents_reading_extension.rs"],
-    module = "_poly_currents_reading",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [
-        ":poly_currents_reading_rust",
-        ":poly_currents_report_rust_proto",
-        "//ledare:listing_rust",
-        "//ledare/signoff:pool_reading_rust",
-        "@crates//:buffa",
-    ],
-)
-
 # The checks' parts against gf180mcuD's figures, on a resistor with
 # currents made up for it, measured by their program run as a process, and
 # the program as its actions run it on the inverter of Ledare's
@@ -324,20 +293,5 @@ py_test(
         "//ledare/spec",
         "//tools/python:protobuf",
         "@pypi//numpy",
-    ],
-)
-
-# The poly tests' verdict on reports made up for them.
-py_test(
-    name = "poly_currents_reading_test",
-    size = "small",
-    srcs = ["poly_currents_reading_test.py"],
-    deps = [
-        ":poly_currents_reading",
-        ":poly_currents_reading_extension",
-        ":poly_currents_report_py_pb2",
-        "//ledare:listing",
-        "//ledare/pdk:estimated_figure_py_pb2",
-        "//ledare/sim:tolerances",
     ],
 )

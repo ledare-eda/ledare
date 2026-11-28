@@ -6,7 +6,7 @@
 //! `in_words`. It judges nothing, as matching_rules.py doesn't, so that the
 //! check's program may share it with the verdict (decisions/verification.md,
 //! "No action's program contains a test's judging code");
-//! matching_reading_test.py holds the two's rules alike. A name is the code
+//! matching_rules_test.py holds the two's rules alike. A name is the code
 //! points of a str, as `encode("utf-8", "surrogatepass")` writes them, as
 //! the test's Python gives it (python_str.rs).
 

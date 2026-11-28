@@ -9,7 +9,6 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -176,20 +175,6 @@ py_library(
     deps = [":resistor_currents_program"],
 )
 
-# The resistor current test's verdict on its check's report, apart from the
-# action's program; the test's command line is ledare/signoff/reading.py's.
-py_library(
-    name = "resistor_currents_reading",
-    srcs = ["resistor_currents_reading.py"],
-    tags = ["judges"],
-    deps = [
-        ":resistor_currents_reading_extension",
-        ":resistor_currents_report_py_pb2",
-        "//ledare:listing",
-        "//ledare/pdk:pdk_py_pb2",
-    ],
-)
-
 # The resistor current test's verdict, and its guideline's, in Rust, the crate `resistor_currents_reading`
 # (resistor_currents_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
 rust_library(
@@ -217,22 +202,6 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":resistor_currents_reading_rust",
     deps = ["//ledare/pdk:pdk_rust_proto"],
-)
-
-# The crate's binding for resistor_currents_reading.py, until the tests' program is
-# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "resistor_currents_reading_extension",
-    srcs = ["resistor_currents_reading_extension.rs"],
-    module = "_resistor_currents_reading",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [
-        ":resistor_currents_reading_rust",
-        ":resistor_currents_report_rust_proto",
-        "//ledare/signoff:pool_reading_rust",
-        "@crates//:buffa",
-    ],
 )
 
 # The resistor currents' fixtures, the loaded inverter's readings on
@@ -403,19 +372,6 @@ py_test(
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
-    ],
-)
-
-# The test's verdict on reports made up for it.
-py_test(
-    name = "resistor_currents_reading_test",
-    size = "small",
-    srcs = ["resistor_currents_reading_test.py"],
-    deps = [
-        ":resistor_currents_reading",
-        ":resistor_currents_report_py_pb2",
-        "//ledare:listing",
-        "//ledare/pdk:pdk_py_pb2",
     ],
 )
 

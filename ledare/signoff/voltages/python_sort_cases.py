@@ -1,6 +1,6 @@
-"""Writes `voltages_reading_test.py`'s `SortTest` inputs and CPython's
-`sorted` index permutations as a `PythonSortCases` protobuf for
-`voltages_reading_rust_test`. Holds no judging code."""
+"""Writes the inputs of `SortTest`, voltages_reading_test.py's until
+16i-15j, and CPython's `sorted` index permutations as a `PythonSortCases`
+protobuf for `voltages_reading_rust_test`. Holds no judging code."""
 
 from __future__ import annotations
 
@@ -34,8 +34,8 @@ def _make_case(label: str, keys: list[tuple[float, float, str]]) -> SortCase:
 
 
 def cases() -> PythonSortCases:
-    """Every case of `voltages_reading_test.py`'s `SortTest`, paired with
-    CPython's exact index permutation."""
+    """Every case of `SortTest`, paired with CPython's exact index
+    permutation."""
     nan_cases: list[SortCase] = []
     rng = random.Random(5)
     figures = [0.0, -0.0, 1.0, 1.5, 2.0, math.nan, math.inf, -math.inf]
