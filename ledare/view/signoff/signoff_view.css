@@ -846,6 +846,12 @@ table.items .it-note-clamp {
   font-size: 11px;
 }
 
+.item-readout button.f-more {
+  font-size: inherit;
+  line-height: inherit;
+  white-space: nowrap;
+}
+
 table.items tbody tr {
   cursor: pointer;
 }

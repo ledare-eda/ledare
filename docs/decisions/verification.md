@@ -5738,6 +5738,14 @@ The page's own rules:
   it. A pick is cleared as the layout view clears a host's focus, by Escape or
   by selecting in it, by closing the section that holds it, and by showing its
   group's first eight again where it is past them.
+- **An item's places, three and how many more:** an item's box on the Lines tab
+  shows its first three places, as the data orders them, and behind the page's
+  "and N more" control the rest, closed again when another item is picked; an
+  item with three or fewer reads whole. A statement of single cuts has a box for
+  each cut and a failing deck rule up to a hundred (`RULE_PLACES`), which
+  printed whole were the wall of text that the user asked the page not to be
+  (above). The view's program words the places, the count and the control; the
+  highlight on the layout takes every place, shown or not.
 - **Attention first:** within a part, by rating (Not OK, Not followed,
   Unchecked, Unsupported, OK), then by the largest share among the line's items
   held to a figure, an infinite one first, the lines with no such item after,

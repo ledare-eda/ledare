@@ -355,6 +355,8 @@ export function signoffComponent(data, sr, layoutView = null) {
     focus: init.focus,
     all: init.all,
     pick: init.pick,
+    placesAll: init.placesAll,
+    placesClosing: init.placesClosing,
     layoutVisited: init.layoutVisited,
     withinOpen: init.withinOpen,
     expandedGroups: init.expandedGroups,
@@ -382,8 +384,14 @@ export function signoffComponent(data, sr, layoutView = null) {
       this.$el.addEventListener("ledare:focus", (event) =>
         this.onLayoutFocus(event),
       );
-      this.$watch("open", () => this.$nextTick(() => this.syncStripPicks()));
-      this.$watch("pick", () => this.$nextTick(() => this.syncStripPicks()));
+      this.$watch("open", () => {
+        this.resetPlaces();
+        this.$nextTick(() => this.syncStripPicks());
+      });
+      this.$watch("pick", () => {
+        this.resetPlaces();
+        this.$nextTick(() => this.syncStripPicks());
+      });
       this.$watch("order", () => this.$nextTick(() => this.syncStripPicks()));
     },
 
@@ -451,12 +459,14 @@ export function signoffComponent(data, sr, layoutView = null) {
         if (this.open !== null) freezeRow(this.open);
         clearFrozen(rowId);
         pendingReveal = { rowId, idx };
+        this.resetPlaces();
         this.open = rowId;
         this.all = needAll;
         this.pick = idx;
       } else {
         pendingReveal = sliding ? { rowId, idx } : null;
         if (needAll && !this.all) this.all = true;
+        if (this.pick !== idx) this.resetPlaces();
         this.pick = idx;
       }
       this.syncStripPicks();
@@ -626,10 +636,12 @@ export function signoffComponent(data, sr, layoutView = null) {
       this.focus = rowId;
       if (this.open === rowId) {
         freezeRow(rowId);
+        this.resetPlaces();
         this.open = null;
       } else {
         if (this.open !== null) freezeRow(this.open);
         clearFrozen(rowId);
+        this.resetPlaces();
         this.open = rowId;
         this.all = false;
         this.pick = null;
@@ -645,6 +657,7 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (this.open !== rowId) {
         if (this.open !== null) freezeRow(this.open);
         clearFrozen(rowId);
+        this.resetPlaces();
         this.open = rowId;
         this.all = false;
         this.pick = null;
@@ -684,6 +697,7 @@ export function signoffComponent(data, sr, layoutView = null) {
           this.pick !== null &&
           this.pick >= INITIAL_ITEMS_SHOWN
         ) {
+          this.resetPlaces();
           this.pick = null;
         }
         return;
@@ -722,6 +736,7 @@ export function signoffComponent(data, sr, layoutView = null) {
           onFinish: () => {
             this.all = false;
             if (this.pick !== null && this.pick >= INITIAL_ITEMS_SHOWN) {
+              this.resetPlaces();
               this.pick = null;
             }
           },
@@ -748,8 +763,94 @@ export function signoffComponent(data, sr, layoutView = null) {
       return this.pick === index;
     },
 
+    resetPlaces() {
+      this.placesAll = false;
+      this.placesClosing = false;
+      if (!sr) return;
+      for (const wrap of sr.querySelectorAll(".ir-places-wrap")) {
+        if (wrap._stopHeightAnim) wrap._stopHeightAnim();
+        wrap.style.transition = "";
+        wrap.style.height = "";
+        wrap.style.overflow = "";
+      }
+    },
+
+    showRestPlaces(item) {
+      return Boolean(
+        item && item.places_rest && (this.placesAll || this.placesClosing),
+      );
+    },
+
+    placesExpandedAttr() {
+      return String(this.placesAll);
+    },
+
+    placesToggleLabel(item) {
+      if (!item) return "";
+      return this.placesAll ? item.places_less_label : item.places_more_label;
+    },
+
+    onTogglePlaces(item, event) {
+      if (event) event.stopPropagation();
+      if (!item || !item.places_more_count) return;
+      const win = getWin();
+      const wrap =
+        event && event.target && typeof event.target.closest === "function"
+          ? event.target.closest(".ir-places-wrap")
+          : null;
+      if (!wrap || prefersReducedMotion(win)) {
+        this.placesAll = !this.placesAll;
+        this.placesClosing = false;
+        return;
+      }
+      const from = wrap.getBoundingClientRect().height;
+      if (!this.placesAll) {
+        if (wrap._stopHeightAnim) wrap._stopHeightAnim();
+        this.placesClosing = false;
+        wrap.style.overflow = "clip";
+        wrap.style.height = `${from}px`;
+        this.placesAll = true;
+        const measureAndGrow = () => {
+          const inner = wrap.querySelector(".ir-places");
+          const to = inner ? inner.getBoundingClientRect().height : from;
+          animateHeightTo(wrap, from, to, { win });
+        };
+        if (typeof this.$nextTick === "function") {
+          this.$nextTick(measureAndGrow);
+        } else {
+          measureAndGrow();
+        }
+      } else {
+        if (wrap._stopHeightAnim) wrap._stopHeightAnim();
+        const inner = wrap.querySelector(".ir-places");
+        const rest = inner ? inner.querySelector(".ir-places-rest") : null;
+        const btn = inner ? inner.querySelector("button.ir-places-more") : null;
+        let to = from;
+        if (inner) {
+          const prevRestDisplay = rest ? rest.style.display : "";
+          const prevBtnText = btn ? btn.textContent : "";
+          if (rest) rest.style.display = "none";
+          if (btn && item.places_more_label) {
+            btn.textContent = item.places_more_label;
+          }
+          to = inner.getBoundingClientRect().height;
+          if (rest) rest.style.display = prevRestDisplay;
+          if (btn) btn.textContent = prevBtnText;
+        }
+        this.placesClosing = true;
+        this.placesAll = false;
+        animateHeightTo(wrap, from, to, {
+          win,
+          onFinish: () => {
+            this.placesClosing = false;
+          },
+        });
+      }
+    },
+
     onPickItem(event, index) {
       if (event) event.stopPropagation();
+      this.resetPlaces();
       this.pick = this.pick === index ? null : index;
     },
 
@@ -757,6 +858,7 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         event.stopPropagation();
+        this.resetPlaces();
         this.pick = this.pick === index ? null : index;
       }
     },
@@ -1094,13 +1196,16 @@ export function signoffComponent(data, sr, layoutView = null) {
         if (this.open !== null) freezeRow(this.open);
         clearFrozen(rowId);
         pendingReveal = Number.isInteger(idx) ? { rowId, idx } : null;
+        this.resetPlaces();
         this.open = rowId;
         this.all = needAll;
         this.pick = Number.isInteger(idx) ? idx : null;
       } else {
         pendingReveal = null;
         if (needAll && !this.all) this.all = true;
-        this.pick = Number.isInteger(idx) ? idx : null;
+        const nextPick = Number.isInteger(idx) ? idx : null;
+        if (this.pick !== nextPick) this.resetPlaces();
+        this.pick = nextPick;
       }
       this.syncStripPicks();
       const win = getWin();
@@ -1213,6 +1318,7 @@ export function signoffComponent(data, sr, layoutView = null) {
           pendingReveal = null;
           const closedId = this.open;
           freezeRow(closedId);
+          this.resetPlaces();
           this.open = null;
           this.focus = closedId;
           focusRowButton(sr, closedId);

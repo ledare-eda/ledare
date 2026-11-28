@@ -222,6 +222,9 @@ fn fragment_and_page_embed_chrome_full_static_fallback_json_and_alpine_once() {
         "x-on:focusin=\"onFocusIn($event)\"",
         "class=\"legend-box inspector\"",
         "pickedItem(entry.row).bound_words",
+        "pickedItem(entry.row).places_first",
+        "data-toggle=\"places-all\"",
+        "x-bind:aria-expanded=\"placesExpandedAttr()\"",
         "<details class=\"left-out inspector\">",
     ] {
         assert!(

@@ -3780,3 +3780,144 @@ fn accepted_item_beyond_its_bound_gets_no_judgement_or_failing_colour() {
         assert_eq!(istrip.marks[0].at, 1.25);
     }
 }
+
+#[test]
+fn item_places_readout_folds_past_three_with_singular_and_plural_labels() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as BoxNm;
+
+    let make_places = |count: usize| -> Vec<Place> {
+        (0..count)
+            .map(|i| {
+                let x = i64::try_from(i).unwrap() * 500;
+                Place {
+                    box_nm: MessageField::some(BoxNm {
+                        x0: x,
+                        y0: 100,
+                        x1: x + 200,
+                        y1: 300,
+                        ..BoxNm::default()
+                    }),
+                    ..Place::default()
+                }
+            })
+            .collect()
+    };
+    let make_item = |name: &str, count: usize| Item {
+        item: name.to_owned(),
+        role: "statement".to_owned(),
+        quantity: "redundant_cuts".to_owned(),
+        over: true,
+        places: make_places(count),
+        ..Item::default()
+    };
+
+    let line = make_line(
+        "redundant_cuts",
+        "Redundant cuts",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            make_item("none", 0),
+            make_item("one", 1),
+            make_item("three", 3),
+            make_item("four", 4),
+            make_item("thirteen", 13),
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::GUIDELINE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let items = &model.parts[0].rows[0].items;
+    assert_eq!(items.len(), 5);
+
+    // 0 places
+    let zero = &items[0];
+    assert_eq!(zero.item, "none");
+    assert!(zero.places.is_empty());
+    assert_eq!(zero.places_label, "");
+    assert_eq!(zero.places_first, "");
+    assert_eq!(zero.places_rest, "");
+    assert_eq!(zero.places_more_count, 0);
+    assert_eq!(zero.places_more_label, "");
+    assert_eq!(zero.places_less_label, "");
+
+    // 1 place
+    let one = &items[1];
+    assert_eq!(one.item, "one");
+    assert_eq!(one.places, vec!["(0, 100) to (200, 300) nm"]);
+    assert_eq!(one.places_label, "place: ");
+    assert_eq!(one.places_first, "(0, 100) to (200, 300) nm");
+    assert_eq!(one.places_rest, "");
+    assert_eq!(one.places_more_count, 0);
+    assert_eq!(one.places_more_label, "");
+    assert_eq!(one.places_less_label, "");
+
+    // 3 places (exact threshold: no toggle, reads verbatim)
+    let three = &items[2];
+    assert_eq!(three.item, "three");
+    assert_eq!(three.places.len(), 3);
+    assert_eq!(three.places_label, "places: ");
+    assert_eq!(
+        three.places_first,
+        "(0, 100) to (200, 300) nm; (500, 100) to (700, 300) nm; (1000, 100) to (1200, 300) nm"
+    );
+    assert_eq!(three.places_rest, "");
+    assert_eq!(three.places_more_count, 0);
+    assert_eq!(three.places_more_label, "");
+    assert_eq!(three.places_less_label, "");
+
+    // 4 places (singular "and 1 more")
+    let four = &items[3];
+    assert_eq!(four.item, "four");
+    assert_eq!(four.places.len(), 4);
+    assert_eq!(four.places_label, "places: ");
+    assert_eq!(four.places_first, four.places[..3].join("; "));
+    assert_eq!(four.places_rest, "; (1500, 100) to (1700, 300) nm");
+    assert_eq!(
+        format!("{}{}", four.places_first, four.places_rest),
+        four.places.join("; ")
+    );
+    assert_eq!(four.places_more_count, 1);
+    assert_eq!(four.places_more_label, "and 1 more");
+    assert_eq!(four.places_less_label, "the first 3");
+
+    // 13 places ("and 10 more", focus keeps all 13 boxes)
+    let thirteen = &items[4];
+    assert_eq!(thirteen.item, "thirteen");
+    assert_eq!(thirteen.places.len(), 13);
+    assert_eq!(thirteen.places_label, "places: ");
+    assert_eq!(thirteen.places_first, thirteen.places[..3].join("; "));
+    assert_eq!(
+        thirteen.places_rest,
+        format!("; {}", thirteen.places[3..].join("; "))
+    );
+    assert_eq!(
+        format!("{}{}", thirteen.places_first, thirteen.places_rest),
+        thirteen.places.join("; ")
+    );
+    assert_eq!(thirteen.places_more_count, 10);
+    assert_eq!(thirteen.places_more_label, "and 10 more");
+    assert_eq!(thirteen.places_less_label, "the first 3");
+    assert_eq!(
+        thirteen
+            .focus
+            .as_ref()
+            .expect("13-place item keeps focus")
+            .boxes
+            .len(),
+        13
+    );
+}

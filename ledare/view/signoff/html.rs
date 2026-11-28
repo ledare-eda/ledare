@@ -841,10 +841,27 @@ fn live_item_readout() -> Markup {
                     span x-text="pickedItem(entry.row).role_label" {}
                 }
             }
-            template x-if="pickedItem(entry.row).places.length > 0" {
-                div.ir-line.dim {
-                    span x-text="pickedItem(entry.row).places.length === 1 ? 'place: ' : 'places: '" {}
-                    span x-text="pickedItem(entry.row).places.join('; ')" {}
+            template x-if="pickedItem(entry.row).places_first" {
+                div.ir-line.ir-places-wrap {
+                    div.ir-places {
+                        span.dim {
+                            span x-text="pickedItem(entry.row).places_label" {}
+                            span x-text="pickedItem(entry.row).places_first" {}
+                            template x-if="showRestPlaces(pickedItem(entry.row))" {
+                                span.ir-places-rest x-text="pickedItem(entry.row).places_rest" {}
+                            }
+                        }
+                        template x-if="pickedItem(entry.row).places_more_count > 0" {
+                            span.ir-places-toggle {
+                                " "
+                                button.f-more.ir-places-more type="button"
+                                    data-toggle="places-all"
+                                    x-bind:aria-expanded="placesExpandedAttr()"
+                                    x-text="placesToggleLabel(pickedItem(entry.row))"
+                                    x-on:click="onTogglePlaces(pickedItem(entry.row), $event)" {}
+                            }
+                        }
+                    }
                 }
             }
             template x-if="pickedItem(entry.row).unchecked_text.length > 0" {

@@ -421,6 +421,7 @@ test("order toggle switches between Table order and Attention first without erro
     "Resistor currents",
     "DRC",
     "Matching",
+    "Redundant cuts",
     "Route end pads",
     "Contact coverage",
     "The guideline deck's other outputs",
@@ -442,6 +443,7 @@ test("order toggle switches between Table order and Attention first without erro
     "Poly currents",
     "Narrow poly",
     "Contact coverage",
+    "Redundant cuts",
     "The guideline deck's other outputs",
     "Route end pads",
   ]);
@@ -1414,10 +1416,11 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   // Top line counts all placed items across both sections and shortfalls with
   // acceptance wording composed in the model (same function as the Lines tab):
   // 2 accepted in Voltages: gate and channel + 2 accepted in Route end pads +
-  // 2 unaccepted in Gaps held equal = 6 fall short (4 accepted).
+  // 3 accepted in Redundant cuts + 2 unaccepted in Gaps held equal =
+  // 9 fall short (7 accepted).
   assert.equal(
     sr.querySelector(".fp-count").textContent,
-    "25 items \u00b7 6 fall short (4 accepted)",
+    "28 items \u00b7 9 fall short (7 accepted)",
   );
 
   const shortfallGroupEls = Array.from(
@@ -1433,6 +1436,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   assert.deepEqual(shortfallTitles, [
     "Voltages: gate and channel",
     "Gaps held equal",
+    "Redundant cuts",
     "Route end pads",
   ]);
   assert.ok(
@@ -1593,7 +1597,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   const withinBtnsClosed = Array.from(
     withinDet.querySelectorAll("button.f-btn"),
   );
-  assert.equal(shortBtns.length, 6);
+  assert.equal(shortBtns.length, 9);
   assert.equal(
     allBtnsClosed.filter((b) => b.getAttribute("tabindex") === "0").length,
     1,
@@ -2541,4 +2545,223 @@ test("layout.mjs groupMoreLabel names the group's count, or its first eight", as
     groupMoreLabel({ row_id: "r", items: makeItems(36, true) }, true, 8),
     "first 8",
   );
+});
+
+test("item readout folds places past three behind 'and N more' / 'the first 3', tracks aria-expanded, forgets state on pick change, omits button for <= 3, animates with shared fold, and highlights every place on layout", async () => {
+  // 1. Default (reduced motion) interaction on PAGE_HTML: 5, 4, and 3 places.
+  {
+    const { dom, problems } = await loadHtml(PAGE_HTML);
+    const sr = shadowOf(dom);
+    sr.querySelector('tr.row[data-row="guideline:redundant_cuts"]').click();
+    await tick(dom);
+    const detail = openDetail(sr);
+    const rows = detail.querySelectorAll("table.items tbody tr.item-row");
+    assert.equal(rows.length, 3);
+
+    // 5-place item (`vss: via1`): shows first 3 places and `"and 2 more"` button.
+    rows[0].click();
+    await tick(dom);
+    const readout = () => openDetail(sr).querySelector(".item-readout");
+    const placesWrap = () => readout().querySelector(".ir-places-wrap");
+    const toggleBtn = () =>
+      readout().querySelector('button[data-toggle="places-all"]');
+
+    assert.ok(placesWrap(), "places line rendered");
+    assert.ok(
+      placesWrap().textContent.includes(
+        "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm and 2 more",
+      ),
+      placesWrap().textContent,
+    );
+    assert.ok(
+      !placesWrap().textContent.includes("(2500, 2000)"),
+      "4th place hidden while closed",
+    );
+    assert.ok(
+      !placesWrap().textContent.includes("(3000, 2000)"),
+      "5th place hidden while closed",
+    );
+    assert.ok(toggleBtn(), "toggle button rendered for > 3 places");
+    assert.ok(
+      toggleBtn().classList.contains("f-more"),
+      "reuses f-more button style",
+    );
+    assert.equal(toggleBtn().textContent, "and 2 more");
+    assert.equal(toggleBtn().getAttribute("aria-expanded"), "false");
+
+    // Enter and Space on the button are not swallowed by `onKey` and do not
+    // collapse the open table row.
+    for (const key of ["Enter", " "]) {
+      const ev = new dom.window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      toggleBtn().dispatchEvent(ev);
+      await tick(dom);
+      assert.equal(ev.defaultPrevented, false, `${key} not swallowed`);
+      assert.ok(openDetail(sr), `row stays open on ${key}`);
+    }
+
+    // Clicking opens all 5 places in place and flips button + aria-expanded.
+    toggleBtn().click();
+    await tick(dom);
+    assert.equal(toggleBtn().getAttribute("aria-expanded"), "true");
+    assert.equal(toggleBtn().textContent, "the first 3");
+    assert.ok(
+      placesWrap().textContent.includes(
+        "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm; (2500, 2000) to (2700, 2200) nm; (3000, 2000) to (3200, 2200) nm the first 3",
+      ),
+      placesWrap().textContent,
+    );
+
+    // Clicking again closes back to the first 3 places.
+    toggleBtn().click();
+    await tick(dom);
+    assert.equal(toggleBtn().getAttribute("aria-expanded"), "false");
+    assert.equal(toggleBtn().textContent, "and 2 more");
+    assert.ok(!placesWrap().textContent.includes("(2500, 2000)"));
+
+    // Open again, then pick the 4-place item (`nb: via1`): expanded state is
+    // forgotten and singular `"and 1 more"` appears.
+    toggleBtn().click();
+    await tick(dom);
+    assert.equal(toggleBtn().getAttribute("aria-expanded"), "true");
+    rows[1].click();
+    await tick(dom);
+    assert.ok(toggleBtn(), "4-place item has toggle button");
+    assert.equal(toggleBtn().getAttribute("aria-expanded"), "false");
+    assert.equal(toggleBtn().textContent, "and 1 more");
+    assert.ok(!placesWrap().textContent.includes("(2500, 2000)"));
+    toggleBtn().click();
+    await tick(dom);
+    assert.equal(toggleBtn().getAttribute("aria-expanded"), "true");
+    assert.equal(toggleBtn().textContent, "the first 3");
+    assert.ok(placesWrap().textContent.includes("(2500, 2000)"));
+
+    // Unpicking and re-picking the same item also forgets open state.
+    rows[1].click();
+    await tick(dom);
+    assert.equal(readout(), null);
+    rows[1].click();
+    await tick(dom);
+    assert.equal(toggleBtn().getAttribute("aria-expanded"), "false");
+    assert.equal(toggleBtn().textContent, "and 1 more");
+
+    // 3-place item (`clk: via1`): shows all 3 places verbatim, no toggle button.
+    rows[2].click();
+    await tick(dom);
+    assert.equal(toggleBtn(), null, "item with 3 places shows no button");
+    assert.equal(
+      placesWrap().textContent,
+      "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm",
+    );
+
+    assertCleanConsole(problems);
+    dom.window.close();
+  }
+
+  // 2. Shared fold animation (`motion: "no-preference"`) and snap under `"reduce"`.
+  {
+    const { dom, problems } = await loadHtml(PAGE_HTML, {
+      motion: "no-preference",
+    });
+    const sr = shadowOf(dom);
+    const settled = () => new Promise((r) => dom.window.setTimeout(r, 300));
+    sr.querySelector('tr.row[data-row="guideline:redundant_cuts"]').click();
+    await tick(dom);
+    await settled();
+    openDetail(sr).querySelector("table.items tbody tr.item-row").click();
+    await tick(dom);
+
+    const wrap = openDetail(sr).querySelector(".item-readout .ir-places-wrap");
+    const btn = wrap.querySelector('button[data-toggle="places-all"]');
+    btn.click();
+    await tick(dom);
+    assert.equal(btn.getAttribute("aria-expanded"), "true");
+    assert.match(wrap.style.transition, /height 180ms ease-out/);
+    await settled();
+    assert.equal(wrap.style.transition, "");
+    assert.ok(wrap.querySelector(".ir-places-rest"));
+
+    // Closing animates with the shared fold while keeping `.ir-places-rest`
+    // mounted until settled, then unmounts it.
+    btn.click();
+    await tick(dom);
+    assert.equal(btn.getAttribute("aria-expanded"), "false");
+    assert.match(wrap.style.transition, /height 180ms ease-out/);
+    assert.ok(wrap.querySelector(".ir-places-rest"));
+    await settled();
+    assert.equal(wrap.style.transition, "");
+    assert.equal(wrap.querySelector(".ir-places-rest"), null);
+
+    // Mid-close click reverses cleanly back to open.
+    btn.click();
+    await tick(dom);
+    await settled();
+    btn.click();
+    await tick(dom);
+    assert.match(wrap.style.transition, /height 180ms ease-out/);
+    btn.click();
+    await tick(dom);
+    assert.equal(btn.getAttribute("aria-expanded"), "true");
+    await settled();
+    assert.equal(wrap.style.transition, "");
+    assert.ok(wrap.querySelector(".ir-places-rest"));
+
+    assertCleanConsole(problems);
+    dom.window.close();
+  }
+  {
+    const { dom, problems } = await loadHtml(PAGE_HTML, { motion: "reduce" });
+    const sr = shadowOf(dom);
+    sr.querySelector('tr.row[data-row="guideline:redundant_cuts"]').click();
+    await tick(dom);
+    openDetail(sr).querySelector("table.items tbody tr.item-row").click();
+    await tick(dom);
+    const wrap = openDetail(sr).querySelector(".item-readout .ir-places-wrap");
+    const btn = wrap.querySelector('button[data-toggle="places-all"]');
+    btn.click();
+    await tick(dom);
+    assert.equal(wrap.style.transition, "");
+    assert.ok(wrap.querySelector(".ir-places-rest"));
+    btn.click();
+    await tick(dom);
+    assert.equal(wrap.style.transition, "");
+    assert.equal(wrap.querySelector(".ir-places-rest"), null);
+    assertCleanConsole(problems);
+    dom.window.close();
+  }
+
+  // 3. "Show on the layout" from the closed 5-place item highlights every box.
+  {
+    const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
+      motion: "reduce",
+    });
+    const host = dom.window.document.getElementById("fixture-signoff");
+    const layoutHost = host.querySelector(
+      ":scope > .layout-embed .layout-view",
+    );
+    const sr = shadowOf(dom);
+    sr.querySelector('tr.row[data-row="guideline:redundant_cuts"]').click();
+    await tick(dom);
+    openDetail(sr).querySelector("table.items tbody tr.item-row").click();
+    await tick(dom);
+    const btn = openDetail(sr).querySelector(
+      '.item-readout button[data-toggle="places-all"]',
+    );
+    assert.equal(btn.getAttribute("aria-expanded"), "false");
+    openDetail(sr)
+      .querySelector('button[data-action="show-on-layout"]')
+      .click();
+    await tick(dom);
+    assert.equal(layoutHost._layoutView.calls.length, 1);
+    assert.equal(
+      layoutHost._layoutView.calls[0].boxes.length,
+      5,
+      "Show on the layout passes all 5 boxes while the readout places are folded",
+    );
+    assertCleanConsole(problems);
+    dom.window.close();
+  }
 });
