@@ -405,7 +405,11 @@ class ProgramTest(unittest.TestCase):
         """Every conformance fixture's report on both PDKs, and the
         malformed layout's, of the inputs that testdata/ keeps: the same
         bytes as main.py gave of them (scratch's gen_15g6b_testdata.py,
-        which wrote them at 0074b68c0)."""
+        which wrote them at 0074b68c0), but where the program has since
+        added to what main.py gave. gf180mcuD's matched_cuts and
+        speed_critical_fanout reports were rewritten from the program's
+        output when the butted taps' findings got their points (`x_um`,
+        `y_um`), which alone moved in them."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(

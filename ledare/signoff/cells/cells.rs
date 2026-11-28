@@ -1267,6 +1267,7 @@ impl Cells {
                 cuts,
                 why: words(a.why),
                 at: a.at.into_iter().map(words).collect(),
+                singles: a.singles.iter().map(proto_rect).collect(),
                 ..Default::default()
             });
         }

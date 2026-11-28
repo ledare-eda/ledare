@@ -119,6 +119,8 @@ fn an_unbutted_end_in_its_words() {
          possible"
     );
     assert_eq!(found[0].source, "manual");
+    // Unbutted at both ends, at its first's point alone, its left.
+    assert_eq!((found[0].x_um, found[0].y_um), (Some(-0.3), Some(0.5)));
     assert_eq!(
         findings(&fingers, &circuit, &[], &ButtedTaps::default()),
         Ok(vec![])
@@ -131,6 +133,41 @@ fn an_unbutted_end_in_its_words() {
         ends(&fingers, &gone, &[]),
         Err(Error::Missing("gone".to_owned()))
     );
+}
+
+/// A finding's point is the middle of its unbutted run's outer edge, where
+/// a butted tap would stand: of a left end its run's left edge, of a right
+/// end its right, of a bottom or top end, of a row along x, its bottom or
+/// top edge.
+#[test]
+fn a_finding_is_at_its_ends_outer_edge() {
+    let fingers = vec![finger("M1", 0)];
+    let circuit = package(vec![mosfet("M1", "d", "vss", "vss")]);
+    let at = |taps: &[(String, Rect)], fingers: &[Finger]| {
+        let found = findings(fingers, &circuit, taps, &rule()).unwrap();
+        assert_eq!(found.len(), 1);
+        (found[0].x_um, found[0].y_um)
+    };
+    // The run is (-300, 0) to (400, 1000).
+    let left = ("vss".to_owned(), rect(-800, 0, -300, 1000));
+    let right = ("vss".to_owned(), rect(400, 0, 900, 1000));
+    assert_eq!(at(&[left], &fingers), (Some(0.4), Some(0.5)));
+    assert_eq!(at(&[right], &fingers), (Some(-0.3), Some(0.5)));
+    let mut along_x = finger("M1", 0);
+    along_x.direction = "x".to_owned();
+    let below = ("vss".to_owned(), rect(-300, -500, 400, 0));
+    assert_eq!(at(&[], &[along_x.clone()]), (Some(0.05), Some(0.0)));
+    assert_eq!(at(&[below], &[along_x]), (Some(0.05), Some(1.0)));
+    let end = |diffusion: Rect, side: &'static str| End {
+        device: "M1".to_owned(),
+        net: "vss".to_owned(),
+        diffusion,
+        side,
+        butted: false,
+    };
+    // An odd sum of edges halves exactly.
+    assert_eq!(point(&end(rect(1, 3, 6, 8), "left")), (0.001, 0.0055));
+    assert_eq!(point(&end(rect(1, 3, 6, 8), "top")), (0.0035, 0.008));
 }
 
 /// Fingers along x and those of a placed block's, which aren't the

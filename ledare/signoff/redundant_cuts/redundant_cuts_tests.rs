@@ -83,6 +83,7 @@ fn stated_single_cuts() {
             cuts: 1,
             why: text("a bias line"),
             at: vec![],
+            singles: vec![rect(100, 100, 200, 200)],
         }]
     );
     let mut statements = Statements::default();
@@ -98,6 +99,42 @@ fn stated_single_cuts() {
     let (_, stated) = findings(&[layer()], &statements);
     assert_eq!(stated[0].at, [text("V1")]);
     assert_eq!(stated[0].why, text("a kelvin tap"));
+}
+
+/// A statement's single cuts, each in the top cell's frame, by their
+/// bottom edge and then their left, whatever order the layer draws them
+/// in.
+#[test]
+fn a_statement_s_cuts_by_their_bottom_and_left() {
+    let mut three = layer();
+    three
+        .cuts
+        .insert(0, cut("", rect(600, 5100, 700, 5200), "a"));
+    three
+        .cuts
+        .insert(0, cut("", rect(100, 5100, 200, 5200), "a"));
+    three.lows[0].1.push((rect(0, 5000, 300, 5300), text("a")));
+    three.lows[0]
+        .1
+        .push((rect(500, 5000, 800, 5300), text("a")));
+    three.highs.push((rect(0, 5000, 300, 5300), text("a")));
+    three.highs.push((rect(500, 5000, 800, 5300), text("a")));
+    let mut statements = Statements::default();
+    statements.stated.insert(
+        (Text::new(), Text::new()),
+        HashMap::from([(text("a"), text("a bias line"))]),
+    );
+    let (_, stated) = findings(&[three], &statements);
+    assert_eq!(stated.len(), 1);
+    assert_eq!(stated[0].cuts, 3);
+    assert_eq!(
+        stated[0].singles,
+        [
+            rect(100, 100, 200, 200),
+            rect(100, 5100, 200, 5200),
+            rect(600, 5100, 700, 5200),
+        ]
+    );
 }
 
 /// Two single cuts of one item, the first from the bottom left, and a

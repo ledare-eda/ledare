@@ -228,6 +228,11 @@ message StatedSingleCuts {
   // keep one cut (`SingleCuts.at`), by their routing objects' names,
   // sorted; empty where it states its nets whole.
   repeated string at = 4;
+  // Each of those single cuts, as many as `cuts`, in nm in the top cell's
+  // frame, as the check reads the cell flat, sorted by their bottom edge
+  // and then their left (`y0`, `x0`), so that a view can show where the
+  // statement's cuts are.
+  repeated Rect singles = 5;
 }
 
 // Why a check couldn't measure the cell.

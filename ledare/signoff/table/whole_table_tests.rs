@@ -829,6 +829,15 @@ fn guidelines_rate_not_followed_while_rules_stay_not_ok() {
         item: "vdd: via1".into(),
         cuts: 2,
         why: "room".into(),
+        singles: [0, 1000]
+            .map(|x0| cell_rust_proto::ledare::Rect {
+                x0,
+                y0: 0,
+                x1: x0 + 260,
+                y1: 260,
+                ..Default::default()
+            })
+            .to_vec(),
         ..Default::default()
     });
     signoff.findings.push(SignoffFinding {

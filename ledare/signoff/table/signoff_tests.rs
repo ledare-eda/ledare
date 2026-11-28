@@ -418,13 +418,27 @@ fn single_cuts(stated: Vec<StatedSingleCuts>) -> SignoffReport {
     }
 }
 
+/// A statement of `cuts` single cuts of `item`, each a via's cut of its
+/// own, side by side along x.
 fn cut(item: &str, cuts: i32, why: &str, at: &[&str]) -> StatedSingleCuts {
     StatedSingleCuts {
         item: item.into(),
         cuts,
         why: why.into(),
         at: at.iter().map(|s| s.to_string()).collect(),
+        singles: (0..i64::from(cuts)).map(|i| square(1000 * i, 0)).collect(),
         ..StatedSingleCuts::default()
+    }
+}
+
+/// A cut 260 nm square at (`x0`, `y0`).
+fn square(x0: i64, y0: i64) -> cell_rust_proto::ledare::Rect {
+    cell_rust_proto::ledare::Rect {
+        x0,
+        y0,
+        x1: x0 + 260,
+        y1: y0 + 260,
+        ..Default::default()
     }
 }
 
@@ -1618,6 +1632,131 @@ fn the_items_contract() {
         &cuts,
         "a statement's item isn't the shortfall that it accepts",
         |l| l.items[0].accepted_by.clear(),
+    );
+    // Its places are its cuts, as many as it has, each a box alone.
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places.pop();
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places.clear();
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            let extra = l.items[0].places[0].clone();
+            l.items[0].places.push(extra);
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places[1].devices.push("M1".into());
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places[0].nets.push("vdd".into());
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places[0].layer = "via2".into();
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places[0].frame = "cell".into();
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places[0].x_um = Some(0.1);
+        },
+    );
+    caught(
+        &cuts,
+        "a single cuts' statement's places aren't its cuts' boxes",
+        |l| {
+            l.items[0].places[0].box_nm = Default::default();
+            l.items[0].places[0].cell = "X1".into();
+        },
+    );
+}
+
+/// A single cuts' statement's places are its cuts' boxes, in the report's
+/// order, its bottom and then its left first, each in the top cell's frame
+/// and nothing else of it; one whose report gives no boxes, as a report
+/// before them did, has no places, which the gate refuses.
+#[test]
+fn a_statement_s_places_are_its_cuts_boxes_in_order() {
+    let mut stated = cut("vdd: via2", 3, "room", &[]);
+    stated.singles = vec![square(500, 100), square(100, 900), square(700, 900)];
+    let found = single_cuts(vec![stated]);
+    let line = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(&[], false, Taken::default()),
+    );
+    let boxes: Vec<(i64, i64, i64, i64)> = line.items[0]
+        .places
+        .iter()
+        .map(|p| {
+            assert_eq!(
+                *p,
+                Place {
+                    box_nm: p.box_nm.clone(),
+                    ..Place::default()
+                }
+            );
+            let b = p.box_nm.as_option().expect("a box");
+            (b.x0, b.y0, b.x1, b.y1)
+        })
+        .collect();
+    assert_eq!(
+        boxes,
+        [
+            (500, 100, 760, 360),
+            (100, 900, 360, 1160),
+            (700, 900, 960, 1160)
+        ]
+    );
+    assert_eq!(problems(&line), Vec::<String>::new());
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+    let mut bare = cut("vdd: via2", 3, "room", &[]);
+    bare.singles.clear();
+    let bare = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &single_cuts(vec![bare]),
+        &listed(&[], false, Taken::default()),
+    );
+    assert!(bare.items[0].places.is_empty());
+    assert_eq!(bare.result, line.result);
+    assert!(
+        problems(&bare)
+            .iter()
+            .any(|p| p == "a single cuts' statement's places aren't its cuts' boxes"),
+        "{:?}",
+        problems(&bare)
     );
 }
 
