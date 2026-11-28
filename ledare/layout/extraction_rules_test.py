@@ -15,7 +15,9 @@ Usage: extraction_rules_test.py <pdk> <magic rlocation> <rules rlocation>
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,24 +28,24 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare import parameters_pb2
 from ledare.circuit import devices, external_spice
 from ledare.layout import (
+    cell_pb2,
     extraction_check,
     extraction_rules_pb2,
     gds,
     magic_testing,
     names,
 )
-from ledare.layout.cell import Cell
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
-from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import rules_pb2
 from ledare.quantity.quantity import value_in
-from ledare.schematic.schematic import Netlist, ground, inout
+from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 PDK = ""
 MAGIC = ""
@@ -95,6 +97,94 @@ def _runfile(path: str) -> Path:
     located = files.Rlocation(path) if files is not None else None
     assert located is not None, path
     return Path(located)
+
+
+def _draw_resistor(block: Block, pdk: pdk_lib.Pdk) -> Cell:
+    """A script's resistor row for `block` on `pdk`, exporting `a`, `b` and
+    `vss` directly on the row's terminals and rail, drawn and finished
+    through `script_layout` and `draw`."""
+    script = (
+        "def layout():\n"
+        '    place_rows([resistors("r", "R1")])\n'
+        '    export("a", contacts("r", "a")[0])\n'
+        '    export("b", contacts("r", "b")[0])\n'
+        '    export("vss", terminal("r_rail", source = "r.rail"))\n'
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        script_path = work / "resistor.stk.star"
+        script_path.write_text(script)
+        params_text = work / "parameters.txtpb"
+        params_text.write_text("# proto-message: ledare.NoParameters\n")
+        params_bin = work / "parameters.binpb"
+        params_bin.write_bytes(
+            parameters_pb2.NoParameters().SerializeToString(deterministic=True)
+        )
+        circuit_path = work / "circuit.binpb"
+        circuit_path.write_bytes(block.package.SerializeToString(deterministic=True))
+        pdk_path = work / "pdk.binpb"
+        pdk_path.write_bytes(pdk.descriptor.SerializeToString(deterministic=True))
+        descriptors = _runfile(os.environ["DESCRIPTORS"])
+        declarations_path = work / "declarations.binpb"
+        statements_path = work / "rows_statements.binpb"
+        rows_path = work / "rows.binpb"
+        expanded_path = work / "expanded.binpb"
+        cells_path = work / "cells.binpb"
+        for step, command in (
+            (
+                "script_layout",
+                [
+                    str(_runfile(os.environ["SCRIPT_LAYOUT"])),
+                    f"--script={script_path}",
+                    "--name=resistor.stk.star",
+                    f"--descriptors={descriptors}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={params_bin}",
+                    f"--circuit={circuit_path}",
+                    f"--pdk-descriptor={pdk_path}",
+                    f"--declarations={declarations_path}",
+                    f"--rows-statements={statements_path}",
+                    f"--rows={rows_path}",
+                    f"--expanded={expanded_path}",
+                    f"--text={work / 'text.txt'}",
+                ],
+            ),
+            (
+                "draw",
+                [
+                    str(_runfile(os.environ["DRAW"])),
+                    "draw",
+                    "--block=//ledare/layout:resistor",
+                    "--variant=resistor",
+                    f"--pdk={pdk.name}",
+                    f"--script={script_path}",
+                    f"--descriptors={descriptors}",
+                    f"--pdks={pdk.name}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={params_bin}",
+                    f"--circuit-in={circuit_path}",
+                    f"--pdk-descriptor={pdk_path}",
+                    f"--declarations={declarations_path}",
+                    f"--statements={statements_path}",
+                    f"--rows={rows_path}",
+                    f"--expanded={expanded_path}",
+                    f"--gds={work / 'drawn.gds'}",
+                    f"--cells={cells_path}",
+                    f"--drawing={work / 'drawing.binpb'}",
+                    f"--drawn-circuit={work / 'drawn_circuit.binpb'}",
+                    f"--circuit={work / 'circuit_drawn.binpb'}",
+                ],
+            ),
+        ):
+            result = subprocess.run(
+                command, capture_output=True, text=True, check=False
+            )
+            if result.returncode != 0:
+                raise RuntimeError(
+                    f"{step} failed ({result.returncode}): "
+                    f"{result.stdout}{result.stderr}"
+                )
+        return from_library(cell_pb2.Library.FromString(cells_path.read_bytes()))
 
 
 def _net(node: str) -> str:
@@ -620,25 +710,17 @@ class _Fixtures:
         name: str = "",
     ) -> str:
         """The netlist of a resistor of `resistor_class` `length` nm long from
-        a to b, a script's resistor row, placed from a procedural layout of
-        the row alone, as the drawing step's script mode places it, pinned
-        on its terminals and its tap's rail, and finished, which `change`
-        changes, given its body's and its a end's head's poly."""
+        a to b, a script's resistor row, exporting its terminals and its tap's
+        rail directly, drawn and finished through `script_layout` and `draw`,
+        which `change` changes, given its body's and its a end's head's
+        poly."""
         netlist = Netlist()
         resistor = self.pdk.resistor_class(resistor_class).resistor(l=length)
         netlist.add("R1", resistor, a="a", b="b", body="vss")
         block = netlist.build("resistor", [inout("a"), inout("b"), ground("vss")])
 
         def draw() -> Cell:
-            layout = Layout(block, self.pdk)
-            script = 'def layout():\n    place_rows([resistors("r", "R1")])\n'
-            native = script_rows.rows(layout, "resistor.stk.star", text=script)
-            (row,) = native.rows
-            for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
-                shape = contact.shape
-                if shape.net not in {pin.net for pin in layout.cell.pins}:
-                    layout.cell.pin(shape.net, shape.layer, shape.rect)
-            drawn = layout.finish()
+            drawn = _draw_resistor(block, self.pdk)
             if change is None:
                 return drawn
             cell = Cell(drawn.name)

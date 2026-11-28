@@ -18,13 +18,27 @@ package(default_visibility = ["//ledare:users"])
 
 exports_files(["layout.bzl"])
 
+# The cells of the blocks that a layout places, as data (child_cells.py),
+# apart from layout.py so that drawers, tools and tests that place or draw
+# children don't carry Python's Layout.
+py_library(
+    name = "child_cells",
+    srcs = ["child_cells.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":errors",
+        ":golden_py_pb2",
+        "//ledare:parameters",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
 py_library(
     name = "layout",
-    # With the cells of the blocks that a layout places, which layout.py
-    # takes and child_cells.py draws in a tool's or a test's process with
-    # layout.py's generators.
     srcs = [
-        "child_cells.py",
         "layout.py",
         "placed_gates.py",
         "subcells.py",
@@ -33,6 +47,7 @@ py_library(
         ":abutment",
         ":cell_py_pb2",
         ":cells",
+        ":child_cells",
         ":choices",
         ":errors",
         ":fingers",
@@ -254,8 +269,7 @@ py_library(
 
 # Blocks and rows of the tests' own, which the layout's tests read and the
 # routing pictures' cases route: a switch and its dummy switch
-# (switch_case.py), a transistor in guard rings (ring_case.py), and a MIM
-# capacitor over a resistor (capacitor_case.py).
+# (switch_case.py), and a MIM capacitor over a resistor (capacitor_case.py).
 py_library(
     name = "switch_case",
     testonly = True,
@@ -264,17 +278,6 @@ py_library(
         ":layout",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:dummy_switches",
-    ],
-)
-
-py_library(
-    name = "ring_case",
-    testonly = True,
-    srcs = ["ring_case.py"],
-    deps = [
-        ":layout",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:rings",
     ],
 )
 
@@ -412,8 +415,6 @@ py_test(
     srcs = ["statements_test.py"],
     deps = [
         ":cells",
-        ":errors",
-        ":layout",
         ":statements",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -432,11 +433,9 @@ py_test(
     data = ["testdata/statements.txtpb"],
     deps = [
         ":cell_py_pb2",
-        ":layout",
         ":statements",
         ":statements_py_pb2",
         "//ledare:parameters_py_pb2",
-        "//ledare/layout/routing",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
@@ -886,7 +885,7 @@ py_library(
     name = "references",
     srcs = ["references.py"],
     deps = [
-        ":layout",
+        ":child_cells",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
     ],
@@ -898,10 +897,10 @@ py_library(
     deps = [
         ":cell_py_pb2",
         ":cells",
+        ":child_cells",
         ":fingers",
         ":golden",
         ":golden_py_pb2",
-        ":layout",
         ":references",
         "//ledare:arguments",
         "//ledare:parameters",
@@ -1055,8 +1054,9 @@ py_test(
     data = stick_data(_CHILD_CELLS, ":child_cells_descriptors"),
     deps = [
         ":cell_py_pb2",
+        ":child_cells",
         ":child_cells_test_py_pb2",
-        ":layout",
+        ":errors",
         ":references",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -1132,10 +1132,11 @@ py_test(
         ":block_golden",
         ":cell_py_pb2",
         ":cells",
+        ":child_cells",
         ":dummies",
+        ":errors",
         ":golden",
         ":golden_py_pb2",
-        ":layout",
         ":turned",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
@@ -1676,20 +1677,21 @@ py_test(
     size = "small",
     srcs = ["latchup_test.py"],
     args = stick_args(_LATCHUP),
-    data = ["testdata/latchup_unringed.txtpb"] + stick_data(_LATCHUP),
+    data = stick_data(_LATCHUP),
     deps = [
+        ":child_cells",
+        ":errors",
         ":latchup",
-        ":layout",
-        ":ring_case",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:cases_py_pb2",
         "//ledare/layout/stick/cases:fixture_goldens",
+        "//ledare/layout/stick/cases:rings",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
@@ -2551,22 +2553,30 @@ _EXTRACTION_RULE_SOURCES = {
         ] + ["$(rlocationpath %s)" % source for source in sources],
         data = [
             "extraction_rules/%s.txtpb" % pdk,
+            "//ledare/layout/draw",
+            "//ledare/layout/procedural:script_layout",
+            "//ledare/layout/stick/cases:cases_descriptors",
             "//ledare/pdk:%s_rules.txtpb" % pdk,
             "//tools/magic",
         ] + sources,
+        env = {
+            "DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/cases:cases_descriptors)",
+            "DRAW": "$(rlocationpath //ledare/layout/draw)",
+            "SCRIPT_LAYOUT": "$(rlocationpath //ledare/layout/procedural:script_layout)",
+        },
         main = "extraction_rules_test.py",
         deps = [
+            ":cell_py_pb2",
             ":cells",
             ":extraction_check",
             ":extraction_rules_py_pb2",
             ":gds",
-            ":layout",
             ":magic_testing",
             ":names",
+            "//ledare:parameters_py_pb2",
             "//ledare/circuit",
             "//ledare/circuit:external_spice",
             "//ledare/layout/devices",
-            "//ledare/layout/stick/cases:script_rows",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_model_sources",
             "//ledare/pdk:" + pdk + "_verification",
@@ -2713,7 +2723,7 @@ py_library(
     srcs = ["drawer_lines.py"],
     visibility = ["//ledare/tests:__subpackages__"],
     deps = [
-        ":layout",
+        ":child_cells",
         ":references",
         "//ledare/layout/draw:drawing_lines",
         "//ledare/layout/procedural:script",

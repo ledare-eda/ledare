@@ -23,7 +23,7 @@ from ledare import units
 from ledare.layout import cell_pb2, child_cells, references
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
 from ledare.layout.child_cells_test_pb2 import Styled, Styles
-from ledare.layout.layout import LayoutError
+from ledare.layout.errors import LayoutError
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib

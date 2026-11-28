@@ -3,12 +3,20 @@ layout(
         frame(
             columns = [
                 left_end(ringtop, row, bottom),
+                bulk_pin := column("vss", to = "top", pin = True),
+                g_pin := column("g", to = "top", pin = True),
                 right_end(ringtop, row, bottom),
+                a_pin := column("a", to = "top", pin = True),
             ],
             rows = [
-                ringtop := rail("vss"),
-                row := row("M1", sd = "down"),
-                bottom := rail("vss"),
+                ringtop := rail("vss", bulk_pin),
+                row := row(
+                    "M1",
+                    above = [t_g := track(wire("g", gate(row, "g"), g_pin))],
+                    sd = "down",
+                ),
+                t_a := track(wire("a", contacts(row, "a"), a_pin)),
+                bottom := rail("vss", contacts(row, "vss"), bulk_pin),
             ],
         ),
     ],

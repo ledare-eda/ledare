@@ -1,5 +1,4 @@
-"""The rings' schematics: `nmos` and `pmos`, which ledare/layout/ring_case.py
-places too, a
+"""The rings' schematics: `nmos` and `pmos`, a
 transistor of two fingers in guard rings, its sources at the row's ends,
 between the ring's two tap rows, as generators of the cases' parameters,
 which the pictures' ring_cases.py drew too (rings_*.stk):
