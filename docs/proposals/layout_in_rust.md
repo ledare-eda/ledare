@@ -966,7 +966,13 @@ These depend on no other step, start at once, and run beside Part A.
    the drawers' move to draw/, as their users in stick/, which may not depend on
    draw/, must move first: stick/cases' case_drawing and fixture_goldens, with
    the root package's stick-case tests through them, diagram_test's and
-   script_test's cache cases, and room_test's `main`.
+   script_test's cache cases, and room_test's `main`. While diagram.py and
+   script_layout.py keep their Python drawing, both import layout.py and
+   routing/lowered.py at import time, and `ScriptLayout.draw()` also builds a
+   Python `Layout` (`_core.DrawRows()` and `_core.DrawState()`) and places the
+   rows again at draw time before reading the program's cell, so every test that
+   draws through `DiagramLayout` or `ScriptLayout` still loads and exercises
+   layout.py until that follow-up deletes their Python drawing.
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
@@ -2097,22 +2103,31 @@ Each MR's hand-in bar, for its review's findings:
     each Python test gave, the rows' declarations among them, each run through
     the lowering's program as lowered.py ran it (routing/lowering/cases/, the
     lowering's package's `cases_test`), or tests through the drawing program
-    where they read the drawn cell's checks. Each MR holds its built requests
-    byte for byte to those that its Python tests made at its base, as the
-    recorder records them, by a parity gate that a reviewer reruns
-    (`:cases_parity`, its commands in cases/parity.rs). Recorded requests are
-    not checked in in their place: a recording of the package's tests, its rules
-    cleared, is about 1.5 million lines of text, a MIM row's request alone
-    15,000, its placed shapes and the rows' copies of them, which no reader
-    could review nor regenerate once the Python is gone. 16i-17a, done: the
-    requests written by hand (assembled_test.py, reading_test.py,
-    past_64_bits_test.py and matched_gates_test.py's waiver), and the layouts of
-    no rows (arrays_before_test.py and own_net_test.py). These Python tests of
-    the package stay, the Python's own, which nothing in Rust holds:
-    lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
-    requests_test.py (its hooks, its reuse of a first request's encoding, its
-    nesting and its threads), and `RecordsTest`, of the records that
-    `request_of` carries; single_cut_vias_test.py's `StaleSnapshotTest` and
+    where they read the drawn cell's checks, along with the five tests in
+    `ledare/layout/rows/capacitor_units_check_test.py`
+    (`test_a_channel_below_the_row_passes_drc`,
+    `test_the_shortest_leg_with_its_pad_at_the_bounds_space_passes_drc`,
+    `test_what_the_lowering_makes_of_a_track_that_no_order_holds`,
+    `test_a_track_ordered_above_a_legs_down_rows_bound_is_refused`, and
+    `test_what_the_lowering_makes_of_an_order_of_the_tracks_metal_alone`), whose
+    graphs either place fixed `BLOCK` columns with a single channel order that
+    the script host refuses or omit/reverse orders that the script host refuses
+    before lowering. Each MR holds its built requests byte for byte to those
+    that its Python tests made at its base, as the recorder records them, by a
+    parity gate that a reviewer reruns (`:cases_parity`, its commands in
+    cases/parity.rs). Recorded requests are not checked in in their place: a
+    recording of the package's tests, its rules cleared, is about 1.5 million
+    lines of text, a MIM row's request alone 15,000, its placed shapes and the
+    rows' copies of them, which no reader could review nor regenerate once the
+    Python is gone. 16i-17a, done: the requests written by hand
+    (assembled_test.py, reading_test.py, past_64_bits_test.py and
+    matched_gates_test.py's waiver), and the layouts of no rows
+    (arrays_before_test.py and own_net_test.py). These Python tests of the
+    package stay, the Python's own, which nothing in Rust holds: lowered.py's
+    encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
+    hooks, its reuse of a first request's encoding, its nesting and its
+    threads), and `RecordsTest`, of the records that `request_of` carries;
+    single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and

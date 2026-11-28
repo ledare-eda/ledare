@@ -862,6 +862,39 @@ py_test(
     ],
 )
 
+# Direct exports on a diode row's native cathode and tap rail finishing through
+# `script_layout` + `draw_for_tests` on both PDKs (the finish half of
+# ledare/layout/rows/diode_rows_test.py; diode_row above routes the cathode).
+py_test(
+    name = "diode_direct_export_test",
+    size = "small",
+    srcs = ["diode_direct_export_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--descriptors=$(rlocationpath :drawn_descriptors)",
+        "--script=$(rlocationpath diode_direct_export.stk.star)",
+    ],
+    data = [
+        "diode_direct_export.stk.star",
+        ":drawn_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:cells",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # Ledare's fixture of a script's subcells that are calls of functions with
 # arguments (sliced.stk.star; procedural_layouts.md, "Subcells"): three
 # transistors, each drawn by `unit(i)`, Mi over its tap, placed by

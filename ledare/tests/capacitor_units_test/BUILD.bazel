@@ -177,3 +177,49 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Checks that cells drawn from rows of capacitor units record their
+# quarter-turned capacitors and their turned top plates, and leave unturned
+# capacitors unrecorded (turned_units_record_test.py).
+py_test(
+    name = "turned_units_record_test",
+    size = "small",
+    srcs = ["turned_units_record_test.py"],
+    args = [
+        "--turned=%s=$(rlocationpath :turned_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "--two-bit=%s=$(rlocationpath :two_bit_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--descriptors=$(rlocationpath :turned_parameters_descriptors)",
+        "--script=$(rlocationpath units.stk.star)",
+    ],
+    data = [
+        ":turned_%s_cells.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        ":two_bit_%s_cells.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "units.stk.star",
+        ":turned_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    deps = [
+        ":turned",
+        ":units_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)

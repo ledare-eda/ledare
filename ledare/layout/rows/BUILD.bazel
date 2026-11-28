@@ -333,8 +333,8 @@ py_test(
 # that a cell records.
 # A row of a diode in Python's in-process path: read from its message,
 # refused as the rows' crate refuses it, and placed through
-# `Layout.place_rows` on each PDK, its diode drawn once. Small: two
-# placements of one row and a finish.
+# `native.request` and `native.placed` on each PDK, its diode drawn once.
+# Small: two placements of one row.
 py_test(
     name = "diode_rows_test",
     size = "small",
@@ -344,7 +344,7 @@ py_test(
         ":placement_py_pb2",
         ":testing",
         "//ledare:units",
-        "//ledare/layout",
+        "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -360,9 +360,7 @@ py_test(
         ":testing",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cells",
-        "//ledare/layout/stick/cases:script_rows",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -862,9 +860,10 @@ rust_test(
 )
 
 # The rows step's reading of a declarations message against the drawing
-# step's, `Layout.place_declarations` through from_message.py, on an
-# inverter's rows and on messages of values that the front end never
-# writes: each refused in the same words, or placed into the same rows.
+# The rows step (place_rows.rs) on an inverter's rows and on messages of
+# values that Stick's front end never writes: each refused in the exact
+# words captured from `Layout.place_declarations`, or placed into the exact
+# rows and request of native placement.
 # Small: some thirty runs of the step, each a few milliseconds.
 py_test(
     name = "from_message_test",
@@ -883,9 +882,7 @@ py_test(
         ":placement_py_pb2",
         ":testing",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:statements_py_pb2",
-        "//ledare/schematic",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1038,11 +1035,7 @@ rows_dependencies(allow = {
     "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/routing:routing": "a test that routes and lowers the units' array, to check it whole",
     "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
     "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
-    "//ledare/layout/rows:capacitor_units_test -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
-    "//ledare/layout/rows:capacitor_units_test -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
-    "//ledare/layout/rows:diode_rows_test -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
     "//ledare/layout/rows:from_message_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the rows step reads",
-    "//ledare/layout/rows:from_message_test -> //ledare/layout:layout": "a test that compares the rows step's reader with `Layout.place_declarations`, the Python reader that it replaces, until step 8 deletes it",
     "//ledare/layout/rows:placed -> //ledare/layout:core_extension": "the Python calls the extension (`_core`), which compat/ holds, until the rows' Python is ported",
     "//ledare/layout/rows:placement_extension_test -> //ledare/layout:core_extension": "a test of the placement extension's values against the core extension's, which it compares",
     "//ledare/layout/rows:rows_placing_rust_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the test reads",
