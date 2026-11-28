@@ -139,8 +139,9 @@ fn lowered(argv: &[OsString], edit: impl FnOnce(&mut Expanded)) -> (Drawing, Inp
         path: &path,
         script,
     };
-    let lowering = draw_lowering::lowered(&mut drawing, &inputs, &expanded, &said_of)
-        .unwrap_or_else(|f| panic!("{}", said(&f)));
+    // At a build's limits, as the block's layout action lowers it.
+    let lowering = draw_lowering::lowered(&mut drawing, &inputs, &expanded, &said_of, &[])
+        .unwrap_or_else(|refusal| panic!("{}", said(&refusal.failure)));
     draw_lowering::applied::applied(
         &mut drawing,
         &inputs,

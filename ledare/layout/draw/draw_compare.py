@@ -627,8 +627,16 @@ root = {root!r}
 launcher = {launcher!r}
 request = sys.stdin.buffer.read()
 asked = os.path.join(root, "requests")
-with open(os.path.join(asked, str(len(os.listdir(asked)))), "wb") as kept:
+number = str(len(os.listdir(asked)))
+with open(os.path.join(asked, number), "wb") as kept:
     kept.write(request)
+# A file that a test renames as this request is handled, as a diagram renamed
+# while its room is found.
+renamed = os.path.join(root, "renames", number)
+if os.path.exists(renamed):
+    with open(renamed, "rb") as given:
+        old, new = given.read().split(b"\\0")
+    os.rename(old, new)
 ran = os.path.join(root, "runs", hashlib.sha256(request).hexdigest())
 if not os.path.exists(ran + ".status"):
     sys.stderr.write("draw_compare: a request that the Python didn't make\\n")
@@ -654,16 +662,27 @@ exec {python} {script} "$@"
 _LOWER = "_main/ledare/layout/routing/lowering/program/lower"
 
 
-def stand_in(files: Path, runs: Mapping[bytes, Ran]) -> Path:
+def stand_in(
+    files: Path,
+    runs: Mapping[bytes, Ran],
+    renames: Mapping[int, tuple[Path, Path]] | None = None,
+) -> Path:
     """The runfiles `files` of a program whose lowering's program is a
     stand-in that replays `runs` (`_STAND_IN`), made anew: the stand-in's
     place in them, `_LOWER`. Each request that it is handed is kept in
-    `files`' `requests`, in its order. Its launcher is written as the
-    bytes of its paths, which may hold a byte of no UTF-8."""
+    `files`' `requests`, in its order; as it handles the request of each
+    number of `renames`, counted from 0, it renames that entry's first path
+    to its second. Its launcher is written as the bytes of its paths, which
+    may hold a byte of no UTF-8."""
     shutil.rmtree(files, ignore_errors=True)
     lower = files / _LOWER
     lower.parent.mkdir(parents=True)
     (files / "requests").mkdir()
+    (files / "renames").mkdir()
+    for number, (old, new) in (renames or {}).items():
+        (files / "renames" / str(number)).write_bytes(
+            os.fsencode(old) + b"\0" + os.fsencode(new)
+        )
     (files / "runs").mkdir()
     for request, (status, out, said) in runs.items():
         ran = files / "runs" / hashlib.sha256(request).hexdigest()
@@ -698,6 +717,7 @@ def rust_lowered(
     runs: Mapping[bytes, Ran] | None,
     *,
     flag: bytes | None = b"--lowered",
+    renames: Mapping[int, tuple[Path, Path]] | None = None,
 ) -> Outcome:
     """The program run on `argv`, with `--lowered` into `work`, given
     first: of `runs`, its lowering's program a stand-in that the runfiles
@@ -706,14 +726,15 @@ def rust_lowered(
     that it is handed (`_STAND_IN`); of None, the program's own runfiles',
     the lowering's program itself. A request that the Python didn't make
     ends the stand-in, so the program, its bytes kept in `work`'s
-    `runfiles/requests`."""
+    `runfiles/requests`; the stand-in renaming `renames`' files as it
+    handles their requests (`stand_in`)."""
     written = work / "lowered.binpb"
     written.unlink(missing_ok=True)
     env = dict(os.environ)
     files = work / "runfiles"
     asked = files / "requests"
     if runs is not None:
-        stand_in(files, runs)
+        stand_in(files, runs, renames)
         for name in ("RUNFILES_MANIFEST_FILE", "RUNFILES_MANIFEST_ONLY", "TEST_SRCDIR"):
             env.pop(name, None)
         env["RUNFILES_DIR"] = str(files)

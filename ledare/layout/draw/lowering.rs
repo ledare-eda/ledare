@@ -24,6 +24,17 @@
 //! (`Layout._replaced`), as `apply` places rows again
 //! (`applied::placed_again`); the lowering is given the pins and objects of
 //! the rows as first placed, as diagram.py's `draw` gives them.
+//!
+//! A refusal that is the lowering's own carries, besides its words, what
+//! they were made from (`Refusal`, `LoweringRefusal`), which the program
+//! writes into its failure's record for a caller in a tool's process
+//! (draw_failure.proto): the lowering's failure, the limits that the request
+//! was solved at, and the room that the words asked for. Each request is
+//! run at the limits that the program's own flags give (draw_arguments.rs's
+//! `LIMITS`), which a
+//! tool or a test gives, a build's where they're left out, as no build
+//! gives them (decisions/routing.md, "Budget the metric solve's work in
+//! CP-SAT's deterministic time and its conflicts, ...").
 
 #[path = "lowering_request.rs"]
 pub mod request;
@@ -31,8 +42,9 @@ pub mod request;
 #[path = "applied.rs"]
 pub mod applied;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
@@ -49,7 +61,8 @@ use failure_words::{Asked, RoomFound};
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing::SpatialOrder;
 use lowering_rust_proto::ledare::lowering::{
-    Drawing as DrawingRequest, LoweringRequest, Request as RequestMessage, Result as Outcome,
+    Drawing as DrawingRequest, Failure as FailureMessage, Limits as LimitsMessage, LoweringRequest,
+    Request as RequestMessage, Result as Outcome, Room as RoomMessage,
     RoomRequest as RoomRequestMessage, lowering_request, result,
 };
 use placed_rust_proto::ledare::rows::{Gap, gap};
@@ -68,6 +81,57 @@ const PROGRAM: &str = "_main/ledare/layout/routing/lowering/program/lower";
 /// What a malformed request's refusal starts with, the request read from
 /// stdin (lower.rs).
 const REFUSES: &str = "lower: - is malformed: ";
+
+/// A failure of the lowering's step, as the Python's step said it
+/// (`failure`), and, where it is the lowering's own refusal, what its words
+/// were made from (`lowering`), which the program's failure's record holds
+/// (draw_failure.proto).
+pub struct Refusal {
+    pub failure: Failure,
+    pub lowering: Option<Box<LoweringRefusal>>,
+}
+
+impl From<Failure> for Refusal {
+    /// A failure that isn't the lowering's own refusal.
+    fn from(failure: Failure) -> Refusal {
+        Refusal {
+            failure,
+            lowering: None,
+        }
+    }
+}
+
+impl From<Stopped> for Refusal {
+    /// What a request's run raised, the step's failure (`Failure::from`).
+    fn from(stopped: Stopped) -> Refusal {
+        Failure::from(stopped).into()
+    }
+}
+
+/// What the words of the lowering's own refusal were made from, as its
+/// failure's record holds it (draw_failure.proto): the lowering's failure,
+/// as a result gives one, re-encoded (`messages::failure_message`), None
+/// where it can't be, as no failure read of a result is; the limits that
+/// the request that failed was solved at (`Result.limits`); and of a
+/// conflict between native rows, the room that the words asked for, as its
+/// request found it, None where they asked for none or finding it met a
+/// work limit, which is then the failure.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoweringRefusal {
+    pub failure: Option<FailureMessage>,
+    pub limits: Option<LimitsMessage>,
+    pub room: Option<RoomRecord>,
+}
+
+/// The room of a conflict between native rows that its words asked for: the
+/// room, re-encoded (`messages::room_message`); none; or why it couldn't be
+/// found, as failures.py's `Unfound` says it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoomRecord {
+    Found(Box<RoomMessage>),
+    None,
+    Unfound(String),
+}
 
 /// What the lowering drew, as its program's last result gave it: the
 /// result's bytes; and the rows that it drew on, the placement's result,
@@ -110,14 +174,19 @@ impl Said<'_> {
 }
 
 /// The graph of `expanded` lowered on `drawing`, as diagram.py's `draw`
-/// lowers it, its cell's edges, pins and statements stated first: what the
-/// lowering drew, or the failure that the Python's step said.
+/// lowers it, its cell's edges, pins and statements stated first, each
+/// request run with `flags`, the program's own flags of the lowering's
+/// limits (draw_arguments.rs's `LIMITS`), each as `--name=value`, none of a
+/// build's: what the
+/// lowering drew, or the failure that the Python's step said, with what the
+/// words of the lowering's own refusal were made from (`Refusal`).
 pub fn lowered(
     drawing: &mut Drawing,
     inputs: &Inputs,
     expanded: &Expanded,
     said: &Said<'_>,
-) -> Result<Lowered, Failure> {
+    flags: &[OsString],
+) -> Result<Lowered, Refusal> {
     let module = top(inputs)?;
     stated_pins(inputs, expanded, said)?;
     // The graph as graph_messages.py's `graph_of_message` reads it, before
@@ -141,10 +210,13 @@ pub fn lowered(
     // as stick_layout.py gives them `draw`; a script's drawing gives none
     // (script_layout.py).
     let declared = (!said.script).then_some(&inputs.declarations);
-    let (bytes, outcome) = run(LoweringRequest {
-        request: Some(lowering_request::Request::First(Box::new(first.clone()))),
-        ..Default::default()
-    })?;
+    let (bytes, outcome) = run(
+        LoweringRequest {
+            request: Some(lowering_request::Request::First(Box::new(first.clone()))),
+            ..Default::default()
+        },
+        flags,
+    )?;
     match read(&outcome)? {
         Read::Drawn(drawn) => Ok(Lowered {
             result: bytes,
@@ -174,12 +246,15 @@ pub fn lowered(
                 extent: extent.map_or_else(MessageField::none, MessageField::some),
                 ..Default::default()
             };
-            let (bytes, outcome) = run(LoweringRequest {
-                request: Some(lowering_request::Request::Drawing(Box::new(
-                    drawing_request,
-                ))),
-                ..Default::default()
-            })?;
+            let (bytes, outcome) = run(
+                LoweringRequest {
+                    request: Some(lowering_request::Request::Drawing(Box::new(
+                        drawing_request,
+                    ))),
+                    ..Default::default()
+                },
+                flags,
+            )?;
             match read(&outcome)? {
                 Read::Drawn(drawn) => Ok(Lowered {
                     result: bytes,
@@ -187,13 +262,29 @@ pub fn lowered(
                     choices: drawn.choices,
                     drawn: drawn.message,
                 }),
-                Read::Failure(found) => Err(failed(*found, &first, declared, expanded, said)),
+                Read::Failure(found) => {
+                    let asked = Failing {
+                        first: &first,
+                        limits: outcome.limits.as_option(),
+                        declared,
+                        flags,
+                    };
+                    Err(failed(*found, &asked, expanded, said))
+                }
                 other => {
                     Err(program_error(format!("the drawing request gave {}", other.kind())).into())
                 }
             }
         }
-        Read::Failure(found) => Err(failed(*found, &first, declared, expanded, said)),
+        Read::Failure(found) => {
+            let asked = Failing {
+                first: &first,
+                limits: outcome.limits.as_option(),
+                declared,
+                flags,
+            };
+            Err(failed(*found, &asked, expanded, said))
+        }
         other => Err(program_error(format!("the first request gave {}", other.kind())).into()),
     }
 }
@@ -1215,16 +1306,19 @@ fn os_error(at: String, words: String) -> Stopped {
 }
 
 /// The program's result of `request`, run as a process of its own, the
-/// request on its stdin and the result on its stdout, given no flag, so at
-/// a build's limits (lowered.py's `result_of` and `result_of_ran`): the
+/// request on its stdin and the result on its stdout, given `flags`, the
+/// lowering's limits that the program was given, none at a build's
+/// (lowered.py's `result_of` and `result_of_ran`, tool_limits.py's
+/// `result_at`): the
 /// result's bytes and the result; where it wrote none, a request that it
 /// refused as malformed a refusal in its words, its own I/O that failed an
 /// OSError, and anything else a ProgramError with what it said, as bytes
 /// that don't decode as a result and a result of no kind are.
-fn run(request: LoweringRequest) -> Result<(Vec<u8>, Outcome), Stopped> {
+fn run(request: LoweringRequest, flags: &[OsString]) -> Result<(Vec<u8>, Outcome), Stopped> {
     let program = program()?;
     let bytes = request.encode_to_vec();
     let mut child = Command::new(&program)
+        .args(flags)
         .args(["-", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1327,61 +1421,90 @@ fn signal_name(number: i32) -> String {
     }
 }
 
-/// The lowering's failure `found`, of a request of the lowering of the
-/// first request `first`, as the Python's step said it: located in the
-/// diagram's names (`failure_words::located`), or as the Python raised
-/// what locating it raised; of a conflict between native rows, with the
-/// room between them that its constraints need, a request of its own
-/// (`room`), as lowered.py's `_failed` raises it, said by the gap
-/// statements of `declared`, the rows' declarations, where given.
+/// What a failed request of the lowering was asked with: the first request
+/// `first`, of whose lowering it is; the limits that it was solved at, as
+/// its result names them; the rows' declarations, whose gap statements say a
+/// conflict's room, where given; and the flags of the limits that the
+/// program was given, which a room's request is run with too.
+struct Failing<'a> {
+    first: &'a RequestMessage,
+    limits: Option<&'a LimitsMessage>,
+    declared: Option<&'a Declarations>,
+    flags: &'a [OsString],
+}
+
+/// The lowering's failure `found`, of a request `asked`, as the Python's
+/// step said it: located in the diagram's names (`failure_words::located`),
+/// or as the Python raised what locating it raised; of a conflict between
+/// native rows, with the room between them that its constraints need, a
+/// request of its own (`room`), as lowered.py's `_failed` raises it, said by
+/// the gap statements of the rows' declarations, where given. A refusal in
+/// the words of the lowering's failure carries what they were made from
+/// (`LoweringRefusal`): the failure that they say, the request's limits
+/// and the room that they asked for, as its request found it.
 fn failed(
     found: failures::Failure,
-    first: &RequestMessage,
-    declared: Option<&Declarations>,
+    asked: &Failing<'_>,
     expanded: &Expanded,
     said: &Said<'_>,
-) -> Failure {
+) -> Refusal {
     // The diagram's text, read as `located` reads it, after a room found
-    // at once.
-    let words = |failure: &failures::Failure, asked: Option<Asked<'_>>| {
-        let text = match std::fs::read(python_text::path(said.path)) {
-            Ok(text) => text,
-            Err(error) => return os_unread(said.path, said.path, &error),
-        };
-        match failure_words::located_with(failure, expanded, &text, said.name, said.writer(), asked)
-        {
-            Ok(words) => Failure::Refused(words),
-            Err(error) => raised(said.path.as_bytes(), error.class, error.words),
+    // at once, once, and kept, so that the room's report reads the words'
+    // own text (`reported`); and the refusal in the words of `failure`, with
+    // what they were made from, where they are its.
+    let source: RefCell<Option<Vec<u8>>> = RefCell::new(None);
+    let words = |failure: &failures::Failure,
+                 room: Option<Asked<'_>>,
+                 kept: &RefCell<Option<RoomFound>>| {
+        match std::fs::read(python_text::path(said.path)) {
+            Ok(read) => *source.borrow_mut() = Some(read),
+            Err(error) => return Refusal::from(os_unread(said.path, said.path, &error)),
+        }
+        let held = source.borrow();
+        let text = held.as_deref().expect("the text, just read");
+        match failure_words::located_with(failure, expanded, text, said.name, said.writer(), room) {
+            Ok(words) => refused(words, failure, kept.take(), asked.limits),
+            Err(error) => raised(said.path.as_bytes(), error.class, error.words).into(),
         }
     };
-    let (asking, request) = match room(&found, first) {
-        None => return words(&found, None),
-        // Refused where it is made, raised as it is to the step.
-        Some(Err(unwritable)) => return Failure::Refused(unwritable),
-        Some(Ok(asked)) => asked,
+    let none = RefCell::new(None);
+    let (asking, request) = match room(&found, asked.first) {
+        None => return words(&found, None, &none),
+        // Refused where it is made, raised as it is to the step: the
+        // refusal of the error that the conflict makes, not the lowering's.
+        Some(Err(unwritable)) => return Failure::Refused(unwritable).into(),
+        Some(Ok(asking)) => asking,
     };
-    if !(first.widen && any_free(first)) {
+    // The room, as the words report it (`reported`), kept for the record,
+    // so that the record says what the words do.
+    let kept = RefCell::new(None);
+    let keep = |found: RoomFound| {
+        let found = reported(found, expanded, said, source.borrow().as_deref());
+        *kept.borrow_mut() = Some(found.clone());
+        found
+    };
+    if !(asked.first.widen && any_free(asked.first)) {
         // Found when the error's message first asks for it.
-        let find = Box::new(|| found_room(&request));
-        return words(&asking, Some(Asked { find, declared }));
+        let find = Box::new(|| keep(found_room(&request, asked.flags)));
+        let declared = asked.declared;
+        return words(&asking, Some(Asked { find, declared }), &kept);
     }
     // Where the gaps may widen, found at once, and the conflict led by
     // what can't hold whatever the gaps, where the room says that no gaps
     // would do (`ConstraintError.whatever_the_gaps`); a work limit met
     // finding it raised in the conflict's place.
-    match found_room(&request) {
-        RoomFound::Limit(limit) => words(&limit, None),
+    match found_room(&request, asked.flags) {
+        RoomFound::Limit(limit) => words(&limit, None, &none),
         RoomFound::Found(room) if room.gaps.is_none() && room.conflict.is_some() => {
             // A conflict that can be written, as a room's decoding refuses
             // another (`room_of_message`), which the Python's error would
             // refuse where it is made (`Unwritable`).
             let framed = room.framed;
-            let conflict = room.conflict.expect("a conflict, as matched");
             let failures::Failure::Constraint(error) = &asking else {
                 unreachable!("a room is asked of a conflict alone");
             };
             let led = failures::ConstraintFailure {
-                conflict: Some(conflict),
+                conflict: room.conflict.clone(),
                 lead: if framed {
                     failures::Lead::Frames
                 } else {
@@ -1389,12 +1512,81 @@ fn failed(
                 },
                 ..error.clone()
             };
-            words(&failures::Failure::Constraint(led), None)
+            // Its words ask for no room, as the error that the Python
+            // raised in the conflict's place holds none.
+            words(&failures::Failure::Constraint(led), None, &none)
         }
         found => {
-            let find = Box::new(move || found);
-            words(&asking, Some(Asked { find, declared }))
+            let find = Box::new(|| keep(found));
+            let declared = asked.declared;
+            words(&asking, Some(Asked { find, declared }), &kept)
         }
+    }
+}
+
+/// `found`, a conflict's room as its request found it, as the conflict's
+/// words report it (failure_words.rs's `with_room`): where finding it met a
+/// work limit whose words can't be said, as `located` raises of them (an
+/// IndexError of an open pair of no items), why the room couldn't be found,
+/// that error's class and its words, which `with_room` says then after the
+/// conflict's words, as `ConstraintError.room` catches what its finding
+/// raised; else as found. Of the diagram's `text` that the words read, which
+/// they ask for the room after reading, so never read again: a diagram
+/// renamed or changed while the room is found changes neither (Sol's
+/// re-check of !1507); as found where no text is held. So the failure's
+/// record says what its words say: the room that couldn't be found, of the
+/// conflict, not the limit.
+fn reported(
+    found: RoomFound,
+    expanded: &Expanded,
+    said: &Said<'_>,
+    text: Option<&[u8]>,
+) -> RoomFound {
+    let RoomFound::Limit(met) = found else {
+        return found;
+    };
+    let Some(text) = text else {
+        return RoomFound::Limit(met);
+    };
+    match failure_words::located(&met, expanded, text, said.name, said.writer()) {
+        Ok(_) => RoomFound::Limit(met),
+        Err(raised) => RoomFound::Unfound(format!("{}: {}", raised.class, raised.words)),
+    }
+}
+
+/// The lowering's own refusal in `words`, made from `failure`, with what
+/// they were made from: the failure, re-encoded, the request's `limits`,
+/// and the room that the words asked for, `room`, as its request found it,
+/// where finding it met a work limit that limit as the failure, which the
+/// words then say.
+fn refused(
+    words: String,
+    failure: &failures::Failure,
+    room: Option<RoomFound>,
+    limits: Option<&LimitsMessage>,
+) -> Refusal {
+    let (failure, room) = match room {
+        Some(RoomFound::Limit(limit)) => (messages::failure_message(&limit), None),
+        Some(RoomFound::Found(room)) => (
+            messages::failure_message(failure),
+            messages::room_message(&room)
+                .ok()
+                .map(|room| RoomRecord::Found(Box::new(room))),
+        ),
+        Some(RoomFound::None) => (messages::failure_message(failure), Some(RoomRecord::None)),
+        Some(RoomFound::Unfound(why)) => (
+            messages::failure_message(failure),
+            Some(RoomRecord::Unfound(why)),
+        ),
+        None => (messages::failure_message(failure), None),
+    };
+    Refusal {
+        failure: Failure::Refused(words),
+        lowering: Some(Box::new(LoweringRefusal {
+            failure: failure.ok(),
+            limits: limits.cloned(),
+            room,
+        })),
     }
 }
 
@@ -1501,18 +1693,19 @@ fn any_free(first: &RequestMessage) -> bool {
         .any(|g| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
 }
 
-/// The room that the program finds of `request`, as the Python's error
+/// The room that the program finds of `request`, run with `flags`, the
+/// lowering's limits that the program was given, as the Python's error
 /// found it (lowered.py's `room_of`, `ConstraintError.room`): the room, or
 /// none; the work limit that it met, a failure of its own; why it couldn't
 /// be found, any other failure of its by its class and its text, or what
 /// its run raised (`Stopped`), or a result of another kind than a room's,
 /// a ProgramError (`_room`).
-fn found_room(request: &RoomRequestMessage) -> RoomFound {
+fn found_room(request: &RoomRequestMessage, flags: &[OsString]) -> RoomFound {
     let message = LoweringRequest {
         request: Some(lowering_request::Request::Room(Box::new(request.clone()))),
         ..Default::default()
     };
-    let read = run(message).and_then(|(_, outcome)| read(&outcome));
+    let read = run(message, flags).and_then(|(_, outcome)| read(&outcome));
     match read {
         Err(stopped) => RoomFound::Unfound(stopped.unfound()),
         Ok(Read::Room(room)) => RoomFound::Found(room),

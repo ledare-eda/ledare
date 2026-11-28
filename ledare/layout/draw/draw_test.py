@@ -2332,7 +2332,13 @@ class LoweringTest(unittest.TestCase):
         # work limit, named or not, other failures, a drawing's kind, a
         # room whatever the gaps or undetermined, one that the messages
         # refuse, and the program's own ends; each said alike, byte for
-        # byte, after the same requests.
+        # byte, after the same requests. And the program's record of each,
+        # which a drawer in a tool's process reads (draw_failure.proto): the
+        # lowering's failure that its words say, the limits that the first
+        # request was solved at, and the room as found, none, or why it
+        # couldn't be found; of a work limit met finding it that limit, and
+        # of the conflict led by what no gaps fix that conflict, each with no
+        # room, as the error that the Python raised in its place holds none.
         free = (
             _fixture("conflict")
             .read_text()
@@ -2362,14 +2368,19 @@ class LoweringTest(unittest.TestCase):
             found.limits.CopyFrom(conflict.limits)
             return found
 
-        whatever = result(
-            room=lowering_pb2.Room(conflict=conflict.failure.conflict.conflict)
-        )
-        framed = result(
-            room=lowering_pb2.Room(
-                conflict=conflict.failure.conflict.conflict, framed=True
-            )
-        )
+        # The room's own conflict, whatever the gaps: the first request's
+        # rows in the other order, each with its factor, so that a record of
+        # the first request's rows, where the words lead with the room's,
+        # shows.
+        own = type(conflict.failure.conflict.conflict)()
+        own.CopyFrom(conflict.failure.conflict.conflict)
+        rows = list(own.rows)
+        del own.rows[:]
+        own.rows.extend(reversed(rows))
+        own.factors.factors[:] = list(reversed(own.factors.factors))
+        self.assertNotEqual(own, conflict.failure.conflict.conflict)
+        whatever = result(room=lowering_pb2.Room(conflict=own))
+        framed = result(room=lowering_pb2.Room(conflict=own, framed=True))
         unproven = Unproven(
             Corner("native.ground.rail", "m1.d", "m1", "s", 100, "width", 140),
             [Lack("native.ground.rail", "m1", "m1.d", "m2", "", "")],
@@ -2394,6 +2405,17 @@ class LoweringTest(unittest.TestCase):
                 pairs=(OpenPair(("native.ground.rail", "t_d.d/m1.d.sd.1.via"), 1),)
             ),
         )
+        # A limit whose words can't be said, an open pair of no items, which
+        # locating it raises an IndexError of (Sol's review of !1507): of a
+        # room found when its words ask, the room couldn't be found, by that
+        # error, after the conflict's words; at once, that error.
+        unsayable = WorkLimit.of(
+            "room",
+            "level 1",
+            Limit("work", 10.0),
+            [],
+            OpenChoices(pairs=(OpenPair((), 1),)),
+        )
         given: dict[str, draw_compare.Ran | None] = {
             "found": None,
             "no room": (0, result(no_room=True).SerializeToString(), b""),
@@ -2401,6 +2423,11 @@ class LoweringTest(unittest.TestCase):
             "a work limit that names its pairs": (
                 0,
                 failure(named).SerializeToString(),
+                b"",
+            ),
+            "a work limit that can't be said": (
+                0,
+                failure(unsayable).SerializeToString(),
                 b"",
             ),
             "a refusal": (
@@ -2439,6 +2466,8 @@ class LoweringTest(unittest.TestCase):
             "undecodable": (0, b"\xff", b""),
         }
         words: dict[str, bytes] = {}
+        records: dict[str, DrawFailure] = {}
+        written = self.work / "failure.binpb"
 
         def each(
             argv: Argv, base: dict[bytes, draw_compare.Ran], asked: bytes, at: str
@@ -2449,8 +2478,12 @@ class LoweringTest(unittest.TestCase):
                     if ran is not None:
                         changed[asked] = ran
                     expected = draw_compare.python_lowered(argv, changed)
+                    written.unlink(missing_ok=True)
                     found = draw_compare.rust_lowered(
-                        _runfile("DRAW"), argv, self.work, changed
+                        _runfile("DRAW"),
+                        [*argv, b"--failure=" + os.fsencode(written)],
+                        self.work,
+                        changed,
                     )
                     self.assertEqual(
                         draw_compare.differences(expected, found), [], expected
@@ -2458,6 +2491,7 @@ class LoweringTest(unittest.TestCase):
                     self.assertEqual(len(expected.requests), 2, expected)
                     self.assertEqual(expected.status, 1, expected)
                     words[name + at] = expected.stderr
+                    records[name + at] = DrawFailure.FromString(written.read_bytes())
 
         each(pinned, runs, room, "")
         widened = self.line("widened", free)
@@ -2496,6 +2530,9 @@ class LoweringTest(unittest.TestCase):
         # as stick/cases may not depend on draw/; and that limit, which
         # names its pairs, located at the diagram's places.
         for name, said in words.items():
+            if name == "a work limit that can't be said at once":
+                # Raised, as the Python raised it, of no banner.
+                continue
             diagram_ = "widened.stk" if name.endswith(" at once") else "conflict.stk"
             banner = (
                 b"The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD "
@@ -2509,7 +2546,7 @@ class LoweringTest(unittest.TestCase):
         for at, diagram_ in (("", "conflict.stk"), (" at once", "widened.stk")):
             said = words["a work limit that names its pairs" + at]
             self.assertIn(diagram_.encode() + b":", said)
-        for name, said in [
+        unfound_words = [
             ("a refusal", b"LayoutError: a refusal"),
             ("unanchored", b"Unanchored: no lower anchor"),
             ("box dependent", b"BoxDependent: the values"),
@@ -2525,7 +2562,8 @@ class LoweringTest(unittest.TestCase):
             ("malformed", b"LayoutError: a request's words"),
             ("its I/O", b"OSError: lower: its I/O"),
             ("undecodable", b"ProgramError: the lowering wrote a result that doesn't"),
-        ]:
+        ]
+        for name, said in unfound_words:
             for at_once_ in ("", " at once"):
                 self.assertIn(
                     b"couldn't be found: " + said,
@@ -2533,6 +2571,123 @@ class LoweringTest(unittest.TestCase):
                     name + at_once_,
                 )
         self.assertNotIn(b"couldn't be found", words["no room"])
+        unsaid = b"couldn't be found: IndexError: list index out of range\n"
+        self.assertTrue(words["a work limit that can't be said"].endswith(unsaid))
+        unfound = [name for name, _ in unfound_words]
+        for name, record in records.items():
+            with self.subTest(record=name):
+                case = name.removesuffix(" at once")
+                at_once = name.endswith(" at once")
+                if name == "a work limit that can't be said at once":
+                    # Raised, as the Python raised it: no refusal's parts.
+                    self.assertEqual(
+                        (record.kind, record.error_class),
+                        (DrawFailure.RAISED, "IndexError"),
+                    )
+                    self.assertFalse(record.HasField("lowering"))
+                    continue
+                self.assertEqual(record.kind, DrawFailure.REFUSED)
+                self.assertTrue(record.words, name)
+                self.assertIn(record.words.encode(), words[name])
+                self.assertEqual(record.limits, conflict.limits)
+                kind = record.lowering.WhichOneof("failure")
+                room = record.WhichOneof("room_found")
+                if case == "a work limit that can't be said":
+                    # The words say the conflict and why its room couldn't
+                    # be found, which the record says: not the limit.
+                    self.assertEqual((kind, room), ("conflict", "room_unfound"))
+                    self.assertEqual(
+                        record.room_unfound, "IndexError: list index out of range"
+                    )
+                    continue
+                if case.startswith("a work limit"):
+                    self.assertEqual((kind, room), ("work_limit", None))
+                    continue
+                self.assertEqual(kind, "conflict")
+                lead = record.lowering.conflict.lead
+                if case.startswith("whatever the gaps") and at_once:
+                    # Led by what no gaps fix, of the room's conflict, its
+                    # frames' where it stands frames side by side.
+                    framed = case.endswith("between frames")
+                    self.assertEqual(
+                        lead,
+                        lowering_pb2.ConstraintFailure.FRAMES
+                        if framed
+                        else lowering_pb2.ConstraintFailure.ROWS,
+                    )
+                    # The room's conflict, its rows its own.
+                    self.assertEqual(record.lowering.conflict.conflict, own)
+                    self.assertIsNone(room)
+                    continue
+                # The conflict alone, as `ConstraintError.of` asks its room.
+                self.assertEqual(lead, lowering_pb2.ConstraintFailure.CONFLICT)
+                self.assertEqual(
+                    record.lowering.conflict.conflict,
+                    conflict.failure.conflict.conflict,
+                )
+                if case == "no room":
+                    self.assertEqual(room, "no_room")
+                    self.assertTrue(record.no_room)
+                elif case in unfound:
+                    self.assertEqual(room, "room_unfound")
+                    (said,) = [s for n, s in unfound_words if n == case]
+                    self.assertTrue(record.room_unfound.encode().startswith(said), name)
+                else:
+                    self.assertEqual(room, "room", name)
+                    self.assertIn(
+                        case,
+                        (
+                            "found",
+                            "whatever the gaps",
+                            "whatever the gaps between frames",
+                            "undetermined",
+                        ),
+                    )
+        # Each case's record, of both diagrams, as many as said.
+        self.assertEqual(len(records), 2 * len(given))
+
+    def test_a_diagram_renamed_as_its_room_is_found_keeps_its_words(self) -> None:
+        # conflict.stk, its room's request meeting a work limit whose words
+        # can't be said, the diagram renamed while the room is found (Sol's
+        # re-check of !1507): the words, of the text read before the room is
+        # asked for, say that the room couldn't be found, and the record
+        # says so too, of that text, which nothing reads again.
+        argv = self.line("conflict", _fixture("conflict").read_text())
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first, room = draw_compare.python_lowered(argv, runs).requests
+        conflict = lowering_pb2.Result.FromString(runs[first][1])
+        unsayable = WorkLimit.of(
+            "room",
+            "level 1",
+            Limit("work", 10.0),
+            [],
+            OpenChoices(pairs=(OpenPair((), 1),)),
+        )
+        limit = lowering_pb2.Result(failure=messages.failure_of(unsayable))
+        limit.limits.CopyFrom(conflict.limits)
+        runs[room] = (0, limit.SerializeToString(), b"")
+        given = self.work / "conflict.stk"
+        written = self.work / "failure.binpb"
+        found = draw_compare.rust_lowered(
+            _runfile("DRAW"),
+            [*argv, b"--failure=" + os.fsencode(written)],
+            self.work,
+            runs,
+            renames={1: (given, given.with_name("renamed.stk"))},
+        )
+        self.assertFalse(given.exists())
+        self.assertTrue(
+            found.stderr.endswith(
+                b"couldn't be found: IndexError: list index out of range\n"
+            ),
+            found.stderr,
+        )
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual(
+            (record.lowering.WhichOneof("failure"), record.WhichOneof("room_found")),
+            ("conflict", "room_unfound"),
+        )
+        self.assertEqual(record.room_unfound, "IndexError: list index out of range")
 
     def test_a_held_conflict_that_cant_be_written_asks_for_no_room(self) -> None:
         # conflict.stk, its first request's conflict of a kind held, the
@@ -2555,10 +2710,25 @@ class LoweringTest(unittest.TestCase):
         conflict.factors.factors[:] = ["9" * 400] + ["0"] * (len(conflict.rows) - 1)
         runs[first] = (status, result.SerializeToString(), said)
         expected = draw_compare.python_lowered(argv, runs)
-        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        written = self.work / "failure.binpb"
+        found = draw_compare.rust_lowered(
+            _runfile("DRAW"),
+            [*argv, b"--failure=" + os.fsencode(written)],
+            self.work,
+            runs,
+        )
         self.assertEqual(draw_compare.differences(expected, found), [], expected)
         self.assertEqual(len(expected.requests), 1, expected)
         self.assertIn(b"add up to an excess past a float", expected.stderr)
+        # A refusal of the error that the conflict makes, not the lowering's
+        # own: its record holds its words alone, none of what the lowering's
+        # refusal's are made from (draw_failure.proto).
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual(record.kind, DrawFailure.REFUSED)
+        self.assertIn(b"add up to an excess past a float", record.words.encode())
+        self.assertFalse(record.HasField("lowering"))
+        self.assertFalse(record.HasField("limits"))
+        self.assertIsNone(record.WhichOneof("room_found"))
 
     def test_a_diagram_that_cant_be_read_again_ends_as_the_pythons(self) -> None:
         # conflict.stk, gone after the build's steps before `draw` read it:

@@ -2046,10 +2046,11 @@ is an MR of its own, at the point that it names.
     check tests' cells and the families' goldens do; shapes_before_test, which
     patches the snapshot that the lowering reads and its first request, stays on
     the Python's (`Fixture.drawn_by_python`) until it becomes a test of the
-    lowering's crate, on its requests, and room_test until the conflicts' rooms
-    below; the stick tests of current_dac, mirror_bank, miller_ota, ota,
-    ota_low_offset and resistor_preamp patched `Layout.finish`, added metal of
-    another net to the drawn cell and finished it again, done: framework_tests'
+    lowering's crate, on its requests, and room_test's cases that lower through
+    lowered.py, as the conflicts' rooms below say; the stick tests of
+    current_dac, mirror_bank, miller_ota, ota, ota_low_offset and
+    resistor_preamp patched `Layout.finish`, added metal of another net to the
+    drawn cell and finished it again, done: framework_tests'
     stated_techniques_test runs the drawing program's own steps on each block's
     drawing line in its process, the metal drawn between the lowering and
     `finish`, which refuses each in its check's words, `clear` or `shield`, as
@@ -2060,7 +2061,9 @@ is an MR of its own, at the point that it names.
     its lowering's records in what it drew (`--drawn`), its copy with the
     choices written back drawn by the program too, and the second recognises the
     gates in the program's cell by the schematic's MOSFETs (statements.py's
-    `mosfets`), all that `Layout._mosfets` read;
+    `mosfets`), all that `Layout._mosfets` read; framework_tests'
+    StrongArmRulesTest holds the drawing's rules (`DrawnLayout.tech`) to the
+    Python `Layout`'s, and goes to its own assertion when that `Layout` does;
   - **the inspection** (routing/inspection.py's `inspect`, the double tail's
     inspection and its procedural test), done: it reads the lowering's `Drawn`
     and the rows' message that the program writes (`DrawnLayout.lowered`,
@@ -2068,10 +2071,33 @@ is an MR of its own, at the point that it names.
     the two draw by the program; the native-row specimen (assistance_case.py),
     which lowers a `Layout` built in Python, gives its `DrawnGraph` and its
     rows' message until step 17;
-  - **the conflicts' rooms**: the stick tests of the preamp (two cases) and the
-    StrongARM (one) read a ConstraintError's `room`, which the program's refusal
-    says in words alone. Each becomes a fixture of the program's data that reads
-    the room as draw_test does, or a test of the lowering's room in its crate.
+  - **the conflicts' rooms**, done: the program's record of its failure
+    (draw_failure.proto) holds, of a refusal that is the lowering's own, what
+    its words were made from: the lowering's failure as its result gives one
+    (the conflict as the room's request asks of it, led by what no gaps fix, or
+    the work limit met finding its room), the limits that the request that
+    failed was solved at, and the room that the words asked for, as its request
+    found it, none, or why it couldn't be found; none of another refusal. A
+    drawer's `DrawingRefused` carries them decoded (`lowering`, `limits`,
+    `room`), and the program takes the lowering's limits as flags of its own,
+    passed on to each request (`--work-limit`, `--conflict-limit`, `--budget`,
+    `--workers`), which a tool or a test gives a drawer (`limits=`) and no
+    layout action does, as the drawer-lines tests hold (decisions/routing.md,
+    "Budget the metric solve's work ..."). The stick tests of the preamp (two
+    cases) and the StrongARM (one) read the room and the conflict from it;
+    draw_test holds the record of each result of the room's request; and
+    room_test's 12 cases that draw a case read the program's drawing and its
+    refusal (`Fixture.edited`, its PDK and limits given). Its 14 others stay on
+    the Python until step 17: they lower the case through lowered.py (`lower`,
+    `apply_lowering`, the room found once asked, a conflict across x, no gaps
+    that would do, the lead on free gaps, the rows placed again for authored
+    routing, a failed lowering leaving the layout, its rows and what its room
+    reads as given), stage the Python's drawing step (nothing drawn before or
+    after the rows left behind), or patch lowered.py (`room_of`, a work limit
+    met finding the room, located where nothing is placed, a room that fails
+    otherwise; `drawing`, TwoTapRowsTest's first request failing with no drawing
+    asked for), which draw_test holds the program's own room alike to, of every
+    result of the room's request.
   - **The stick_layouts harness**, before step 17, which deletes the Python
     drawing that step 8 keeps for it: framework_tests' stick_layouts.py
     (`draw`), with stick_draw_report, stick_search, stick_layouts_check_test,
@@ -2080,10 +2106,12 @@ is an MR of its own, at the point that it names.
     levels, its discovery's passes and CP-SAT work, which the program's
     `--drawn` holds, and the limits that a solve met and, of a failure, the
     lowering's structured `Failure` (`failure_kind`, `limit_met` and its
-    places), which it doesn't. The move needs the program's record of a failure
-    (draw_failure.proto) to carry that `Failure` and the limits that a solve
-    met; `stick_layouts.draw` then builds its `Outcome` from `--drawn`, the
-    cells and that record.
+    places), which it doesn't. The program's record of a failure carries that
+    `Failure` and the limits that the request was solved at, and the program
+    takes the search's limits as its own flags, since the conflicts' rooms
+    above; `stick_layouts.draw` then builds its `Outcome` from `--drawn`, the
+    cells and that record, drawing by the program at its limits, and the
+    harness's move changes no program.
   - **The lowering's and the cases' tests on the Python `Layout`**, which 7c-2b
     left as they are:
     - **The files:** stick/expansion's cells_drawn, strap_span_drawn,
@@ -2103,9 +2131,9 @@ is an MR of its own, at the point that it names.
     - **Where each goes:** a Rust test in the crate that holds its check, the
       lowering's application, the rows' placement or `finish`, or a fixture of
       the program's data.
-    - **What it needs first:** the record fields that the stick_layouts
-      harness's entry names, the lowering's `Failure` and the limits that a
-      solve met, where a test reads a failure's structure.
+    - **What it needs first:** nothing more of the program: the record's fields
+      that a test reads of a failure's structure, the lowering's `Failure`, its
+      room and its limits, are there since the conflicts' rooms above.
   - **draw_test, as recorded expectations**, once the Python drawing goes:
     draw_test holds the program to draw/draw_reference.py, stick_layout.py's
     draw step, which 8b moved there for it, case by case through the whole

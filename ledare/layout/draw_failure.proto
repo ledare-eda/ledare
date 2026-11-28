@@ -12,6 +12,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/layout/routing/lowering/lowering.proto";
+
 message DrawFailure {
   enum Kind {
     KIND_UNSPECIFIED = 0;
@@ -41,4 +43,32 @@ message DrawFailure {
   optional int32 errno = 5;
   optional string strerror = 6;
   optional bytes filename = 7;
+
+  // Of a refusal that is the lowering's own, its words located in the
+  // diagram's names (draw/failure_words.rs), what they were made from, so
+  // that a caller reads the lowering's failure as the Python's drawing raised
+  // it (lowered.py's `_failed`), each part apart; unset of any other failure
+  // (proposals/layout_in_rust.md, step 8's follow-ups, "The tests of the
+  // Python drawing's own state"). The lowering's failure, as a result gives
+  // one: a conflict as the room's request asks of it, of no kind and no
+  // notes (`ConstraintError.of`), or on gaps that may widen led by what no
+  // gaps fix where its room says that none would do; the work limit met
+  // finding its room, which the words say in the conflict's place; or any
+  // other failure of the lowering's as its result gave it.
+  ledare.lowering.Failure lowering = 8;
+  // The limits that the request that failed was solved at, as its result
+  // names them (`Result.limits`): a build's, or those of the program's own
+  // flags, which a tool gives (decisions/routing.md, "Budget the metric
+  // solve's work in CP-SAT's deterministic time and its conflicts, ...").
+  ledare.lowering.Limits limits = 9;
+  // Of a conflict between native rows, the room between them that its
+  // constraints need, which its words say, as the room's request found it:
+  // the room, none, or why it couldn't be found, as failures.py's `Unfound`
+  // says it; unset where no room was asked for, or where finding it met a
+  // work limit, which `lowering` then is.
+  oneof room_found {
+    ledare.lowering.Room room = 10;
+    bool no_room = 11;
+    string room_unfound = 12;
+  }
 }

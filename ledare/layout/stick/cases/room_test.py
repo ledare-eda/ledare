@@ -7,8 +7,19 @@ the pictures (stick_blocks.md, 7e5): the landings' `track` case
 (landings_track.stk), whose tracks need room between its rows, with its
 gaps as a test states them; that case between two tap rows of vss, its
 upper row's transistor's fingers 4 um wide (landings_track_between_taps.stk,
-`tall_between_taps`); and the crossings' `quad`, its gaps free, on a PDK whose latch-up
-distance steps.
+`tall_between_taps`); and the crossings' `quad`, its gaps free, on a PDK
+whose latch-up distance steps.
+
+The cases that draw a case and read what it drew, or its refusal, draw it by
+the drawing program, the case's rows' declarations and its `Expanded`
+edited between the steps (`Fixture.edited`, `TestEdits`), and read the
+refusal's record, the lowering's failure, the limits and the room apart
+(`diagram.DrawingRefused`, draw_failure.proto). Those that lower the case
+through routing/lowered.py on a Python `Layout`, or patch lowered.py, test
+lowered.py and the Python's `Layout`, and stay on them until step 17 deletes
+them (proposals/layout_in_rust.md, step 8's follow-ups, "The tests of the
+Python drawing's own state"), as draw_test holds the drawing program's own
+room against lowered.py's, of every result of the room's request.
 
 Usage: room_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
@@ -66,6 +77,7 @@ from ledare.layout.stick.cases.case_drawing import (
     variant,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, generator, ground, inout
@@ -129,15 +141,63 @@ def _stating(*statements: Stated) -> Change:
     return change
 
 
+def _edits(change: Change | None = None, placing: Placing | None = None) -> TestEdits:
+    """A case's expansion changed by ``change`` and its rows' declarations
+    by ``placing``, as the drawing program's data edited between the steps
+    (`TestEdits`)."""
+
+    def declarations(declared: Declarations) -> Declarations:
+        assert placing is not None
+        placing(declared)
+        return declared
+
+    def expanded(found: expansion_pb2.Expanded) -> expansion_pb2.Expanded:
+        assert change is not None
+        change(found)
+        return found
+
+    return TestEdits(
+        declarations=declarations if placing is not None else None,
+        expanded=expanded if change is not None else None,
+    )
+
+
+def _program(
+    family: str,
+    name: str,
+    pdk: str,
+    change: Change | None = None,
+    placing: Placing | None = None,
+    on: pdks.Pdk | None = None,
+    fixture: fixture_goldens.Fixture | None = None,
+    limits: Limits | None = None,
+) -> diagram.DrawnLayout:
+    """The case ``name`` of ``family``, or ``fixture``, drawn on ``pdk`` by
+    the drawing program, as case_drawing's `drawn` draws it by the Python's
+    step, with what ``change`` changes of its expansion and ``placing`` of
+    its rows' declarations (`_edits`), on ``on`` where given, its lowering
+    at ``limits`` where given: a DrawingRefused where it is refused."""
+    found = fixture or case(family, name)
+    return found.edited(pdk, _edits(change, placing), on=on, limits=limits)
+
+
 def _track(
     pdk: str,
     gaps: Sequence[int | None],
     on: pdks.Pdk | None = None,
-) -> Drawing:
-    """The track case drawn on ``pdk`` at ``gaps``, its end pads' rooms
-    released (`_QUIET`), on ``on`` where given."""
-    return drawn(
-        "landings", "track", pdk, change=_stating(_QUIET), placing=_at(*gaps), on=on
+    limits: Limits | None = None,
+) -> diagram.DrawnLayout:
+    """The track case drawn on ``pdk`` at ``gaps`` by the drawing program,
+    its end pads' rooms released (`_QUIET`), on ``on`` and at ``limits``
+    where given."""
+    return _program(
+        "landings",
+        "track",
+        pdk,
+        change=_stating(_QUIET),
+        placing=_at(*gaps),
+        on=on,
+        limits=limits,
     )
 
 
@@ -156,9 +216,12 @@ def _refused(
     pdk: str,
     gaps: Sequence[int | None],
     on: pdks.Pdk | None = None,
-) -> ConstraintError:
-    with test.assertRaises(ConstraintError) as caught:
+) -> diagram.DrawingRefused:
+    """The drawing program's refusal of the track case at ``gaps``, a
+    conflict of the lowering's, whose record holds it (`_track`)."""
+    with test.assertRaises(diagram.DrawingRefused) as caught:
         _track(pdk, gaps, on)
+    test.assertIsInstance(caught.exception.lowering, ConstraintError)
     return caught.exception
 
 
@@ -250,14 +313,21 @@ def _stepped(pdk: pdks.Pdk, low: int, high: int, space: int) -> pdks.Pdk:
 class RoomTest(unittest.TestCase):
     def test_a_cases_failure_names_the_limits_of_its_lowering(self) -> None:
         # The rows placed as near as the rules let them, where the tracks
-        # have no room: the drawing step raises the lowering's conflict
-        # located in the diagram's places (`diagram.located`), an error
-        # made of the lowering's, which names the limits that its request
-        # was solved at, a build's, 10 units and 100,000 conflicts a solve
-        # and 110 a metric, as the lowering's did. A copy that dropped them
-        # would name none.
+        # have no room: the drawing program refuses the lowering's conflict,
+        # located in the diagram's places, and its record names the limits
+        # that the request was solved at (draw_failure.proto): a build's, 10
+        # units and 100,000 conflicts a solve and 110 a metric, where the
+        # program is given none of its flags of the lowering's limits, and
+        # those that a tool gives, where given, at which the lowering's
+        # program then solves. A record that dropped them would name none,
+        # and a program that didn't pass them on a build's.
         error = _refused(self, "gf180mcuD", (0, 0))
-        self.assertEqual(lowered.limits_of(error), Limits(10.0, 100_000, 110.0))
+        self.assertEqual(error.limits, Limits(10.0, 100_000, 110.0))
+        given = Limits(20.0, 200_000, 220.0)
+        with self.assertRaises(diagram.DrawingRefused) as caught:
+            _track("gf180mcuD", (0, 0), limits=given)
+        self.assertIsInstance(caught.exception.lowering, ConstraintError)
+        self.assertEqual(caught.exception.limits, given)
 
     def test_rows_too_near_report_the_least_gaps_that_fit(self) -> None:
         # Placed as near as the rules let them, the rows leave the tracks
@@ -693,6 +763,24 @@ def _between_taps(
     )
 
 
+def _drawn_between_taps(
+    pdk: str,
+    gaps: Sequence[int | None],
+    fixture: fixture_goldens.Fixture,
+) -> diagram.DrawnLayout:
+    """`_BETWEEN` drawn of ``fixture``'s block at ``gaps`` by the drawing
+    program, the tail kept at single cuts, as `_between_taps` draws it."""
+    single = single_cuts("tail", why="the test's subject is the reach, not the cuts")
+    return _program(
+        "landings",
+        "track",
+        pdk,
+        change=_stating(single),
+        placing=_at(*gaps),
+        fixture=fixture,
+    )
+
+
 def _placed_between(
     pdk: str,
     gaps: Sequence[int | None],
@@ -837,12 +925,12 @@ class PinnedTest(unittest.TestCase):
             placed = _placed_between(name, given, _BETWEEN)
             alone = _alone(placed, "upper")
             self.assertLessEqual(alone["taps"], alone["top"])
-            with derived_gaps.discovered() as found:
-                drawing = _between_taps(name, given, _BETWEEN)
-            # What it compares is not empty, so that a recording that lists
+            drawing = _drawn_between_taps(name, given, _BETWEEN)
+            found = derived_gaps.discovery_of([drawing.lowered])
+            # What it compares is not empty, so that a discovery that lists
             # nothing fails.
             self.assertGreater(derived_gaps.candidates_found(found), 0)
-            solved = _gaps(drawing.rows)
+            solved = _gaps(drawing.native_rows)
             for i in (1, 2):
                 with self.subTest(pdk=name, gap=i):
                     pinned = [*given[:i], solved[i], *given[i + 1 :]]
@@ -853,11 +941,16 @@ class PinnedTest(unittest.TestCase):
                         (again.reaches, again.stepped),
                         (placed.reaches, placed.stepped),
                     )
-                    with derived_gaps.discovered() as also:
-                        layout = _between_taps(name, pinned, _BETWEEN).layout
-                    self.assertEqual(also, found)
+                    again_drawn = _drawn_between_taps(name, pinned, _BETWEEN)
+                    self.assertEqual(
+                        derived_gaps.discovery_of([again_drawn.lowered]), found
+                    )
                     self.assertTrue(
-                        derived_gaps.compared(drawing.layout, layout, name).same_cells
+                        derived_gaps.compared(
+                            derived_gaps.Drawing.of_program(drawing),
+                            derived_gaps.Drawing.of_program(again_drawn),
+                            name,
+                        ).same_cells
                     )
 
 
@@ -874,14 +967,14 @@ class StepTest(unittest.TestCase):
         # not their subject (decisions/routing.md, "The lowering keeps the
         # room of the end pad ...").
         quiet = no_end_pads(why="the test's subject isn't the rooms")
-        return drawn(
+        return _program(
             "crossings",
             "quad",
             pdk.name,
             change=_stating(quiet),
             placing=gaps,
             on=pdk,
-        ).rows
+        ).native_rows
 
     def space(self, native: NativeRows) -> float:
         """How far quad1's n-diffusion stands from an n-well."""
@@ -962,8 +1055,12 @@ class StepTest(unittest.TestCase):
                 "at a step of their latch-up distance",
             ),
         ):
-            with self.subTest(why=why), self.assertRaisesRegex(ConstraintError, why):
+            with (
+                self.subTest(why=why),
+                self.assertRaisesRegex(diagram.DrawingRefused, why) as caught,
+            ):
                 self.drawn(pdk, pinned)
+            self.assertIsInstance(caught.exception.lowering, ConstraintError)
 
 
 class WidenedTest(unittest.TestCase):
@@ -973,16 +1070,15 @@ class WidenedTest(unittest.TestCase):
         # cut, and the layout is the one that those gaps, stated, draw.
         for pdk, least in _AUTO.items():
             with self.subTest(pdk=pdk):
-                layout = _track(pdk, (None, None)).layout
+                layout = _track(pdk, (None, None))
                 native = layout.native_rows
-                assert native is not None
                 self.assertEqual(_gaps(native), least)
-                self.assertEqual(layout._cuts_kept, {})
+                self.assertEqual(layout.lowered.cuts_kept, ())
                 self.assertEqual(native.stated, (auto, auto))
                 self.assertIn(
                     f"gaps (nm): {least}, stated as (auto, auto)", layout.describe()
                 )
-                stated = _track(pdk, least).layout
+                stated = _track(pdk, least)
                 self.assertEqual(layout.cell.fingerprint(), stated.cell.fingerprint())
 
     def test_gaps_that_fit_stay_as_stated(self) -> None:
@@ -996,12 +1092,11 @@ class WidenedTest(unittest.TestCase):
 
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                wide = drawn(
+                wide = _program(
                     "landings", "track", pdk, change=_stating(_QUIET), placing=at_least
-                ).layout
+                )
                 self.assertEqual(
-                    wide.cell.fingerprint(),
-                    _track(pdk, (800, 800)).layout.cell.fingerprint(),
+                    wide.cell.fingerprint(), _track(pdk, (800, 800)).cell.fingerprint()
                 )
 
     def test_a_pinned_gap_stays_and_the_error_says_so(self) -> None:

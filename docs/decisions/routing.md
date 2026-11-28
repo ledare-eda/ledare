@@ -3327,70 +3327,71 @@ make them stale); solving again merely to print them.
 conflicts, never in time, as a guard against a solve that runs away, not as a
 target, each limit set from measurement with stated headroom: 10 deterministic
 units and 100,000 conflicts a solve, and 110 units for a metric's solves in all,
-always a build's; only a tool that a designer runs gives others, as the lowering
-program's flags, never a field of its request, and each result names its limits;
-Bazel's timeouts stop a hang.** The units are CP-SAT's own count of its work,
-the same on every machine, at every load and whatever the thread solved before
-(a patch of OR-Tools' keeps the last, third_party/ortools/README.md), so a solve
-that reaches a limit does so everywhere, and its error says to state some of the
-lowering's open choices ("The lowering decides every open choice inside one
-solve, ..."). Of the 11,155 solves that lowering step 3 exported, the most that
-one took was 1.574 units, 6.4 times below its limit; at OR-Tools 0ea2bb6cf, a
-solve of the 59 layouts takes 1,881 conflicts at most, the double tail's on
-gf180mcuD, 53 times below the limit, and a test's 6,240, in 3.1 units, 16 times
-below: metric_test's minimum of a folded cascode tie-break that HiGHS 1.8.0
-called infeasible; and the folded cascode's whole layout, every lowering's
-metrics, took 72.1 units. In step 1's ten layouts, drawn afresh, the most that a
-metric's solves took in all was 3.6 units, the folded cascode's, 5.5 times below
-the budget. The conflict limit is a deterministic backstop, as CP-SAT's
-deterministic time can misaccount: without presolve, its search tried a free
-column's values from the box's bottom one conflict at a time, and counted about
-5e-7 units a conflict (third_party/ortools/README.md); presolve solves that
-model at once, and the conflict limit stopped such a search in about 11 s of
-CPU. A `Constraints` carries its metric's work on to the next one (`settle`),
-with what each kind of its calls spent. A limit is no target for a block's
-lowering to fit: it is set at about twice the most that every block's layout
-measured, and a block whose solve needs more states some of its choices, as the
-error says. When the vias' rooms, the rows' gaps and the orders joined one solve
-(step 3 of proposals/done/lowering.md), the most that a metric's solves took in
-all, on the 59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2
-units, 22.9 on sky130A, and under 7 everywhere else, at the OR-Tools of then;
-the most that one solve took was 1.23 units, a run of 24 binary ties ("The
-metric solve breaks its ties in the graph's order"). With the pads' line ends
-and the connections counted by the rooms, the current DAC's decide pass on
-gf180mcuD took 53.2 units, 22.0 on sky130A, and every other layout's lowering
-under 6 in all: the basis on which the budget was set, 110 units, 2.07 times
-that most; the 20 before fit no decide pass of the current DAC's, which with
-each binary tie a solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf,
-measured per pass (`Work`), the most is the current DAC's decide pass on
-gf180mcuD, drawn from its stick diagram since !782: 13.5 units before the rooms
-of the end pads, and 28.9 with them ("The lowering keeps the room of the end pad
-..."), 3.8 times below the budget (its picture's layout before the port, 17.8
-and 36.4); the folded cascode's 2.6 and 9.3, the mirror bank's 2.0 and 3.5,
-every other layout's under 1.2. With every coordinate's tie in the decide pass's
-one solve and the draw pass drawing its point
-(proposals/done/lowering_objective.md, step 4), the most is the folded cascode's
-decide pass, 50.5 units, 2.2 times below the budget, where it took 35.2 before,
-and the current DAC's on gf180mcuD 32.8, where it took 30.3; the 45 layouts'
-decide passes take 137.7 units in all, where they took 105.2, and their draw
-passes none, as they solve nothing and prove each side by the differences; every
-solve stays under its 10, as each layout draws at a build's limits. With the
-lengths one level, the cell's box K times with the wire length
-(proposals/done/lowering_objective.md, step 7), the most is still the folded
-cascode's decide pass, 51.8 units, 2.1 times below the budget; the 45 layouts'
-decide passes take 163.6 units in all, 19 % more, and some twice what they took:
-the mirror bank's on gf180mcuD 10.5 where it took 5.7, the resistor preamp's 9.0
-where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4. What doubles it is the
-completion: a room at the bound of its via's rooms for its cuts comes near more
-shapes than the via's pads at one cut, and each such pair is a candidate whose
-relations are binaries of the solve, with the option rows of the rooms' edges.
-Every limit's failure propagates (`metric.WorkLimit`): nothing recovers from it
-by drawing other geometry, as the second cuts' recovery did before step 3, and
-the layout states choices where it says so. The 60 CPU-second and 300
-wall-second budgets that these replace counted time, which depended on the
-machine and its load: a parallel run of the repository exhausted a 30-second
-wall limit, and then a 30 CPU-second one, on nominal geometry. A golden test of
-many size variants selects a larger Bazel test size and shards
+always a build's; only a tool that a designer runs, or a test, gives others, as
+the lowering program's flags, through tool_limits.py or the drawing program's
+own flags, never a field of its request nor a build's line, and each result
+names its limits; Bazel's timeouts stop a hang.** The units are CP-SAT's own
+count of its work, the same on every machine, at every load and whatever the
+thread solved before (a patch of OR-Tools' keeps the last,
+third_party/ortools/README.md), so a solve that reaches a limit does so
+everywhere, and its error says to state some of the lowering's open choices
+("The lowering decides every open choice inside one solve, ..."). Of the 11,155
+solves that lowering step 3 exported, the most that one took was 1.574 units,
+6.4 times below its limit; at OR-Tools 0ea2bb6cf, a solve of the 59 layouts
+takes 1,881 conflicts at most, the double tail's on gf180mcuD, 53 times below
+the limit, and a test's 6,240, in 3.1 units, 16 times below: metric_test's
+minimum of a folded cascode tie-break that HiGHS 1.8.0 called infeasible; and
+the folded cascode's whole layout, every lowering's metrics, took 72.1 units. In
+step 1's ten layouts, drawn afresh, the most that a metric's solves took in all
+was 3.6 units, the folded cascode's, 5.5 times below the budget. The conflict
+limit is a deterministic backstop, as CP-SAT's deterministic time can
+misaccount: without presolve, its search tried a free column's values from the
+box's bottom one conflict at a time, and counted about 5e-7 units a conflict
+(third_party/ortools/README.md); presolve solves that model at once, and the
+conflict limit stopped such a search in about 11 s of CPU. A `Constraints`
+carries its metric's work on to the next one (`settle`), with what each kind of
+its calls spent. A limit is no target for a block's lowering to fit: it is set
+at about twice the most that every block's layout measured, and a block whose
+solve needs more states some of its choices, as the error says. When the vias'
+rooms, the rows' gaps and the orders joined one solve (step 3 of
+proposals/done/lowering.md), the most that a metric's solves took in all, on the
+59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2 units, 22.9 on
+sky130A, and under 7 everywhere else, at the OR-Tools of then; the most that one
+solve took was 1.23 units, a run of 24 binary ties ("The metric solve breaks its
+ties in the graph's order"). With the pads' line ends and the connections
+counted by the rooms, the current DAC's decide pass on gf180mcuD took 53.2
+units, 22.0 on sky130A, and every other layout's lowering under 6 in all: the
+basis on which the budget was set, 110 units, 2.07 times that most; the 20
+before fit no decide pass of the current DAC's, which with each binary tie a
+solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf, measured per pass
+(`Work`), the most is the current DAC's decide pass on gf180mcuD, drawn from its
+stick diagram since !782: 13.5 units before the rooms of the end pads, and 28.9
+with them ("The lowering keeps the room of the end pad ..."), 3.8 times below
+the budget (its picture's layout before the port, 17.8 and 36.4); the folded
+cascode's 2.6 and 9.3, the mirror bank's 2.0 and 3.5, every other layout's under
+1.2. With every coordinate's tie in the decide pass's one solve and the draw
+pass drawing its point (proposals/done/lowering_objective.md, step 4), the most
+is the folded cascode's decide pass, 50.5 units, 2.2 times below the budget,
+where it took 35.2 before, and the current DAC's on gf180mcuD 32.8, where it
+took 30.3; the 45 layouts' decide passes take 137.7 units in all, where they
+took 105.2, and their draw passes none, as they solve nothing and prove each
+side by the differences; every solve stays under its 10, as each layout draws at
+a build's limits. With the lengths one level, the cell's box K times with the
+wire length (proposals/done/lowering_objective.md, step 7), the most is still
+the folded cascode's decide pass, 51.8 units, 2.1 times below the budget; the 45
+layouts' decide passes take 163.6 units in all, 19 % more, and some twice what
+they took: the mirror bank's on gf180mcuD 10.5 where it took 5.7, the resistor
+preamp's 9.0 where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4. What
+doubles it is the completion: a room at the bound of its via's rooms for its
+cuts comes near more shapes than the via's pads at one cut, and each such pair
+is a candidate whose relations are binaries of the solve, with the option rows
+of the rooms' edges. Every limit's failure propagates (`metric.WorkLimit`):
+nothing recovers from it by drawing other geometry, as the second cuts' recovery
+did before step 3, and the layout states choices where it says so. The 60
+CPU-second and 300 wall-second budgets that these replace counted time, which
+depended on the machine and its load: a parallel run of the repository exhausted
+a 30-second wall limit, and then a 30 CPU-second one, on nominal geometry. A
+golden test of many size variants selects a larger Bazel test size and shards
 (`layout_golden_test`'s `size` and `shard_count`, as `framework_tests`' do); the
 blocks' goldens, of their parameters only, are small.
 
@@ -3405,13 +3406,29 @@ nothing that block code can import gives the program a flag. routing/lowered.py
 hands each request to the program through `result_of`, which gives none, or
 through a runner that its caller gives (`lower_with`), which block code, held by
 the purity test to running no process, can't make give flags; no function there
-takes limits. The one runner that gives them is tool_limits.py's, whose Bazel
-target (`//ledare/layout/routing:tool_limits`) and whose source file itself
-(`exports_files`, as a source that a package uses is otherwise visible
-everywhere, and another library could take it in its own `srcs`) are visible to
-framework_tests alone, so that the build refuses a dependency of a block's on
-either when it is analysed, and framework_tests' `tool_limits_visibility_test`
-holds that of both by Bazel's own query of visibility. The tool that raises them
+takes limits. Two routes give them. The one runner that gives them is
+tool_limits.py's, whose Bazel target (`//ledare/layout/routing:tool_limits`) and
+whose source file itself (`exports_files`, as a source that a package uses is
+otherwise visible everywhere, and another library could take it in its own
+`srcs`) are visible to framework_tests alone, so that the build refuses a
+dependency of a block's on either when it is analysed, and framework_tests'
+`tool_limits_visibility_test` holds that of both by Bazel's own query of
+visibility. And the drawing program takes the same four as flags of its own
+(draw/draw_arguments.rs's `LIMITS`), which it passes on to each request's run,
+the room's among them, for a drawer in a tool's or a test's process
+(`DiagramLayout.drawn`'s and the test edits' `limits`, stick/diagram.py's
+`limit_words`), so that a tool that draws a block by the program, as the search
+will through the harness, draws it at its limits; it refuses a value that the
+lowering wouldn't take and a flag given twice, in its own words, before it reads
+a file, and its failure's record names the limits that the request that failed
+was solved at (draw_failure.proto's `limits`). No build gives them: no line that
+layout.bzl gives the program, a block's own drawing's or a subcell's of any
+level, of a diagram's or a script's, names one, which the drawer-lines tests
+hold of the layouts whose lines they read (ledare/layout/drawer_lines.py); the
+lines are layout.bzl's alone, which block code doesn't write. Adding the
+program's flags only when the harness moves onto the program was rejected: a
+second change of the drawing program, which every layout action runs, so a
+second rerun of every layout for the same four flags. The tool that raises them
 is the search for a better track order ("The search for a better track order
 proposes, ..."), for its freed draws alone, as a freed lowering may need more
 work and benefits from parallel branching solves (`stick_search --limits` and
@@ -9829,64 +9846,70 @@ where the program fails, the drawer raises from the record that it writes of the
 failure, each part apart (`--failure`, ledare/layout/draw_failure.proto;
 `run_drawing`), never from its words: a refusal as its own LayoutError,
 `DrawingRefused`, in the same words, whatever class the Python raised it of, a
-ConstraintError or an Unproven among them, and an error that the Python's step
-didn't catch as that error's class, an OSError's of its errno and path; its
-subcells' first, level by level from the depth that the reference gives down to
-1, each subcell drawn on its own files and the parts and cells of the subcells
-that it calls, the level below, then the block's own, given level 1's parts and
-cells, from its own layout's derived source; its front end refuses a call deeper
-than that depth at the call, naming the depth that the block needs, as the
-build's does, and a tree that isn't whole, a callee that the level below lacks,
-is refused before anything is drawn, a fault of Ledare's, as the build's
-template refuses it; for a script, `ScriptLayout`
-(ledare/layout/procedural/script_layout.py), which writes them alike and runs
-the two steps, the host and the drawing program as processes ("A block's
-procedural layout is drawn by two build actions, ..."), its subcells' first, the
-host's plan at the depth that the reference gives and then each level's host
-runs and drawings, as the build's do. A child that is a diagram or a script is
-drawn so too (`--child-layout`), and a diagram or a script that places blocks is
-given their cells, drawn first so (`child_cells.drawn`), which the drawing
-program is given (`--child-cells`) and its rows of cells find by their modules,
-as the build's draw step is given those that its children's layout actions drew
-(`--child-cells`), so that the two draw one cell, and a script's host is given
-them too (`--cells`); `DiagramLayout` and `ScriptLayout` refuse a parent without
-them, naming `children`, on every call, their caches keyed by them too. A
-declared child that no instance is drawn from, but whose generator made a placed
-block, is drawn at its field's parameters and given by its module, as the build
-gives every declared child's cells, so that a row of cells refuses a module's
-two different cells in a tool's process as the build's does. The draw step makes
-the schematic's block from the circuit (`Block.of_package`), the tool's process
-has it from the generator; either places the instances' blocks, which a row of
-cells flattens. No check draws one: a parent's matching action reads the cells
-that its children's actions drew (layout_library.md, "A placed block's cell is
-the one that its own layout drew, ..."), so a diagram's or a script's lowering
-solves once per declared variant, in its own drawing action, never once per
-ancestor. The checks' programs, which draw nothing, carry none of it (blocks.md,
-"A block's layout code is apart from its other code, ...").
-`//framework_tests:stick_chain_test` holds the actions' steps to the harness's
-declarations and `golden/stick_expansions/` on the seven example diagrams' 20
-variants, and each fixture's golden tests drawn in a test's process, Stick's and
-the procedural layouts' (`//ledare/tests/script_layout_test`), hold its cells to
-those that its actions drew. A tool or a test that reads what a script's host
-writes at parameters that no target declares, or what its lowering drew, takes
-it from `ScriptLayout`: `written`, the host's run alone, its outputs read as
-their messages, and `drawn`, the drawing program's drawing read back with the
-host's `Expanded` (`DrawnLayout`), as the double tail's procedural layout test
-reads it, and the double tail's inspection too, which reads the lowering's
-`Drawn` and the rows that it drew on (blocks.md, "The double tail's procedural
-layout is a block of its own, ..."). *Rejected:* a file of the diagram's
-arguments found by the layout's generator in the runfiles (!685: a name built
-from a module, and a repository's name written into Ledare's Python); the tools
-refusing a diagram block (a sweep is how a block's sizes are explored); each
-tool writing the variant's files and running the host itself (three copies of
-`ScriptLayout`'s steps, as the parity, renaming and derived gaps tests had
-them); a tool wrapping the drawing step's `apply_lowering` to keep what it drew
-(a private name of diagram.py's that each such tool would patch alike); a tool's
-process drawing a diagram parent on `Block.of_package` of the variant's circuit,
-as the draw step does (the generator's block places the same blocks, and keeps
-their origins); and the children's cells written to files and read back as
-`--child-cells` (a copy of `child_cells.drawn`'s cells through bytes, which hold
-the same Libraries).
+ConstraintError or an Unproven among them, with what the words of the lowering's
+own refusal were made from, which the record holds apart: the lowering's
+failure, of plain values, as its result is raised again, the limits that the
+request that failed was solved at, and of a conflict between native rows the
+room that its words asked for, as its request found it (none of another
+refusal), so that a tool or a test reads the room and the conflict as it read
+the Python's ConstraintError; and an error that the Python's step didn't catch
+as that error's class, an OSError's of its errno and path; its subcells' first,
+level by level from the depth that the reference gives down to 1, each subcell
+drawn on its own files and the parts and cells of the subcells that it calls,
+the level below, then the block's own, given level 1's parts and cells, from its
+own layout's derived source; its front end refuses a call deeper than that depth
+at the call, naming the depth that the block needs, as the build's does, and a
+tree that isn't whole, a callee that the level below lacks, is refused before
+anything is drawn, a fault of Ledare's, as the build's template refuses it; for
+a script, `ScriptLayout` (ledare/layout/procedural/script_layout.py), which
+writes them alike and runs the two steps, the host and the drawing program as
+processes ("A block's procedural layout is drawn by two build actions, ..."),
+its subcells' first, the host's plan at the depth that the reference gives and
+then each level's host runs and drawings, as the build's do. A child that is a
+diagram or a script is drawn so too (`--child-layout`), and a diagram or a
+script that places blocks is given their cells, drawn first so
+(`child_cells.drawn`), which the drawing program is given (`--child-cells`) and
+its rows of cells find by their modules, as the build's draw step is given those
+that its children's layout actions drew (`--child-cells`), so that the two draw
+one cell, and a script's host is given them too (`--cells`); `DiagramLayout` and
+`ScriptLayout` refuse a parent without them, naming `children`, on every call,
+their caches keyed by them too. A declared child that no instance is drawn from,
+but whose generator made a placed block, is drawn at its field's parameters and
+given by its module, as the build gives every declared child's cells, so that a
+row of cells refuses a module's two different cells in a tool's process as the
+build's does. The draw step makes the schematic's block from the circuit
+(`Block.of_package`), the tool's process has it from the generator; either
+places the instances' blocks, which a row of cells flattens. No check draws one:
+a parent's matching action reads the cells that its children's actions drew
+(layout_library.md, "A placed block's cell is the one that its own layout drew,
+..."), so a diagram's or a script's lowering solves once per declared variant,
+in its own drawing action, never once per ancestor. The checks' programs, which
+draw nothing, carry none of it (blocks.md, "A block's layout code is apart from
+its other code, ..."). `//framework_tests:stick_chain_test` holds the actions'
+steps to the harness's declarations and `golden/stick_expansions/` on the seven
+example diagrams' 20 variants, and each fixture's golden tests drawn in a test's
+process, Stick's and the procedural layouts'
+(`//ledare/tests/script_layout_test`), hold its cells to those that its actions
+drew. A tool or a test that reads what a script's host writes at parameters that
+no target declares, or what its lowering drew, takes it from `ScriptLayout`:
+`written`, the host's run alone, its outputs read as their messages, and
+`drawn`, the drawing program's drawing read back with the host's `Expanded`
+(`DrawnLayout`), as the double tail's procedural layout test reads it, and the
+double tail's inspection too, which reads the lowering's `Drawn` and the rows
+that it drew on (blocks.md, "The double tail's procedural layout is a block of
+its own, ..."). *Rejected:* a file of the diagram's arguments found by the
+layout's generator in the runfiles (!685: a name built from a module, and a
+repository's name written into Ledare's Python); the tools refusing a diagram
+block (a sweep is how a block's sizes are explored); each tool writing the
+variant's files and running the host itself (three copies of `ScriptLayout`'s
+steps, as the parity, renaming and derived gaps tests had them); a tool wrapping
+the drawing step's `apply_lowering` to keep what it drew (a private name of
+diagram.py's that each such tool would patch alike); a tool's process drawing a
+diagram parent on `Block.of_package` of the variant's circuit, as the draw step
+does (the generator's block places the same blocks, and keeps their origins);
+and the children's cells written to files and read back as `--child-cells` (a
+copy of `child_cells.drawn`'s cells through bytes, which hold the same
+Libraries).
 
 **A test that changes what one of a drawing's steps hands the next edits the
 drawing program's data between the drawers' steps, by a testonly library, never

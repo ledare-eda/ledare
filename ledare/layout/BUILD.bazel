@@ -471,6 +471,7 @@ py_proto_library(
 proto_library(
     name = "draw_failure_proto",
     srcs = ["draw_failure.proto"],
+    deps = ["//ledare/layout/routing/lowering:lowering_proto"],
 )
 
 py_proto_library(
@@ -481,6 +482,7 @@ py_proto_library(
 buffa_rust_library(
     name = "draw_failure_rust_proto",
     proto = ":draw_failure_proto",
+    deps = ["//ledare/layout/routing/lowering:lowering_rust_proto"],
 )
 
 # The cell in Rust, for the rows' placement (proposals/done/rows_in_rust.md).
@@ -3046,6 +3048,7 @@ py_library(
         ":references",
         "//ledare/layout/draw:drawing_lines",
         "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "@rules_python//python/runfiles",

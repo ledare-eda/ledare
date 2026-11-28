@@ -111,7 +111,13 @@ from ledare.layout.routing.lowered import (
 )
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
-from ledare.layout.routing.lowering.messages import choices_message, drawn_of_message
+from ledare.layout.routing.lowering.messages import (
+    choices_message,
+    drawn_of_message,
+    error_of_message,
+    limits_of_message,
+    room_of_message,
+)
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
     FRAME,
@@ -124,7 +130,7 @@ from ledare.layout.routing.lowering.metric import (
     point_of,
 )
 from ledare.layout.routing.lowering.results import Drawn as LoweringDrawn
-from ledare.layout.routing.lowering.results import Unproven
+from ledare.layout.routing.lowering.results import Limits, Unproven
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow, StatedGap
 from ledare.layout.rows.placed_pb2 import Rows
@@ -1708,7 +1714,79 @@ class DrawingRefused(LayoutError):
     """The drawing program's refusal of a layout drawn in a tool's process
     (`run_drawing`): its words, as the build's drawing action prints them
     after the banner that names the step, which the build's steps print in
-    the same words (stick/stick_failures.rs, `banner`)."""
+    the same words (stick/stick_failures.rs, `banner`). Of a refusal that is
+    the lowering's own, what its words were made from, each part apart, as
+    its record holds them (draw_failure.proto): the lowering's failure, of
+    plain values, as its result is raised again (`lowering`,
+    messages.py's `error_of_message`), the limits that the request that
+    failed was solved at (`limits`) and, of a conflict between native rows,
+    the room that its words asked for, as its request found it (`room`),
+    or that it found none (`no_room`), or why it couldn't be found
+    (`room_unfound`); None, False and "" of another refusal."""
+
+    def __init__(
+        self,
+        words: str,
+        *,
+        lowering: ValueError | None = None,
+        limits: Limits | None = None,
+        room: Room | None = None,
+        no_room: bool = False,
+        room_unfound: str = "",
+    ) -> None:
+        super().__init__(words)
+        self.lowering = lowering
+        self.limits = limits
+        self.room = room
+        self.no_room = no_room
+        self.room_unfound = room_unfound
+
+
+def limit_words(limits: Limits | None) -> list[str]:
+    """The drawing program's own flags of the lowering's `limits`, a tool's
+    or a test's, none where None, a build's: as tool_limits.py's `flags`
+    gives the lowering's program them, each number as Python writes it, and
+    the workers where not one (draw/draw_arguments.rs, `LIMITS`; decisions/
+    routing.md, "Budget the metric solve's work in CP-SAT's deterministic
+    time and its conflicts, ...")."""
+    if limits is None:
+        return []
+    found = [
+        f"--work-limit={limits.work!r}",
+        f"--conflict-limit={limits.conflicts}",
+        f"--budget={limits.budget!r}",
+    ]
+    if limits.workers != 1:
+        found.append(f"--workers={limits.workers}")
+    return found
+
+
+def _refused(failure: DrawFailure) -> DrawingRefused:
+    """The DrawingRefused of the program's record of a refusal, with what
+    the words of the lowering's own were made from, each decoded as the
+    lowering's caller decodes its result's (messages.py): a fault of
+    Ledare's, a RuntimeError, where one doesn't decode."""
+    try:
+        lowering = (
+            error_of_message(failure.lowering) if failure.HasField("lowering") else None
+        )
+        limits = (
+            limits_of_message(failure.limits) if failure.HasField("limits") else None
+        )
+        found = failure.WhichOneof("room_found")
+        room = room_of_message(failure.room) if found == "room" else None
+    except (ValueError, KeyError) as error:
+        raise RuntimeError(
+            f"the drawing program's record of its refusal doesn't decode: {error!r}"
+        ) from error
+    return DrawingRefused(
+        failure.words,
+        lowering=lowering,
+        limits=limits,
+        room=room,
+        no_room=found == "no_room",
+        room_unfound=failure.room_unfound if found == "room_unfound" else "",
+    )
 
 
 def run_drawing(program: Path, line: Sequence[str]) -> None:
@@ -1719,7 +1797,9 @@ def run_drawing(program: Path, line: Sequence[str]) -> None:
     Python's drawing raised of the same failure, from the record that it
     writes of it, each part apart (`--failure`, draw_failure.proto; Sol's
     review of !1379), never from its words: its refusal, a DrawingRefused of
-    its words; an error that the step didn't catch, its class's (`_raised`);
+    its words, and of the lowering's own refusal what they were made from
+    (`_refused`); an error that the step didn't catch, its class's
+    (`_raised`);
     its SystemExit of a line that it refuses, a RuntimeError of its words;
     and a signal that stops it, or a failure of no record, of an empty one,
     of one that doesn't decode or of one of no kind, a RuntimeError of its
@@ -1747,7 +1827,7 @@ def run_drawing(program: Path, line: Sequence[str]) -> None:
     if failure is None:
         raise RuntimeError(f"{program.name} exited {ran.returncode}: {said}")
     if failure.kind == DrawFailure.REFUSED:
-        raise DrawingRefused(failure.words)
+        raise _refused(failure)
     if failure.kind == DrawFailure.RAISED:
         raise _raised(failure)
     raise RuntimeError(failure.words)
@@ -2088,9 +2168,11 @@ def drawn_by_program(
     parameters: Message,
     work: Path,
     subcell_depth: int = 1,
+    limits: Limits | None = None,
 ) -> DrawnLayout:
     """The cells' Library of `block` on `pdk` drawn from `diagram` in
-    `variant`, given `children`, in `work`, by the build's steps: as
+    `variant`, given `children`, in `work`, by the build's steps, each
+    lowering at `limits`, a build's where None (`limit_words`): as
     `drawn_with_subcells` draws it, each subcell's level by level and then
     the block's own, but each drawing the drawing program's
     (`programs.draw`, `run_drawing`) on the command line that the build's
@@ -2186,6 +2268,7 @@ def drawn_by_program(
                         f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
                         for path in parts
                     ),
+                    *limit_words(limits),
                 ],
             )
             chose.append(
@@ -2226,6 +2309,7 @@ def drawn_by_program(
             f"--expanded={expanded}",
             *block_outputs(drawn),
             *child_words,
+            *limit_words(limits),
         ],
     )
     return read_drawn(drawn, block, layout, native, expanded, chose)
@@ -2490,13 +2574,19 @@ class DiagramLayout:
         return self.drawn(parameters, pdk, children)
 
     def drawn(
-        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+        self,
+        parameters: Message,
+        pdk: Pdk,
+        children: ChildCells | None = None,
+        *,
+        limits: Limits | None = None,
     ) -> DrawnLayout:
         """The layout drawn afresh by the build's steps, the drawing
         program's drawings among them, and read back from what it wrote
         (`drawn_by_program`): its subcells first, level by level, then the
         block, with what the lowering drew, for a tool or a test that
-        inspects the routes."""
+        inspects the routes; each lowering at `limits`, a tool's or a
+        test's, a build's where None."""
         self._refuse_edited(pdk)
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
@@ -2515,6 +2605,7 @@ class DiagramLayout:
                 parameters,
                 work,
                 self.subcell_depth,
+                limits,
             )
 
     def drawn_by_python(

@@ -244,14 +244,11 @@ class StrongArmGapsTest(unittest.TestCase):
                 )
                 assert text.count(_STATEMENTS) == 1
                 pinned = text.replace(_STATEMENTS, _STATEMENTS + gaps)
-                # The Python's drawing step, by name, whose ConstraintError
-                # holds its room, which the program's refusal says in words
-                # alone, until "The tests of the Python drawing's own state"
-                # moves it (proposals/layout_in_rust.md).
-                with self.assertRaises(ConstraintError) as caught:
-                    _layout(pinned).drawn_by_python(
-                        params("strongarm", pdk), pdks.load(pdk)
-                    )
+                # The drawing program's refusal, whose record holds the
+                # room that its words say (draw_failure.proto).
+                with self.assertRaises(diagram.DrawingRefused) as caught:
+                    _layout(pinned).drawn(params("strongarm", pdk), pdks.load(pdk))
+                self.assertIsInstance(caught.exception.lowering, ConstraintError)
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
                 found[pdk] = tuple(g.least for g in room.gaps)
