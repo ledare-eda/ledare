@@ -821,6 +821,7 @@ rust_library(
         "expansion_e2.rs",
         "expansion_e3.rs",
         "expansion_e4.rs",
+        "expansion_e5.rs",
     ],
     crate_root = "expansion_cases.rs",
     deps = [
@@ -1024,6 +1025,43 @@ rust_binary(
     tags = ["manual"],
     deps = [
         ":capacitor_units_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
+
+# Final 12 strap-pin, width, lone-terminal and subcell-reserved tests ported
+# from `lowered_test.py` (MR E5).
+rust_test(
+    name = "expansion_e5_test",
+    size = "small",
+    srcs = ["expansion_e5_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "expansion_e5_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = [":expansion_cases"],
+)
+
+# Byte-for-byte parity gate of E5's 12 lowering cases from `lowered_test.py`
+# against `//framework_tests:lowering_requests_record`. Manual: reads a
+# recording that no build makes. To regenerate the baseline at E4's head:
+#   bazel run //framework_tests:lowering_requests_record -- \
+#       --output=scratch/e4_baseline \
+#       --module=ledare.layout.stick.expansion.lowered_test
+# Then run:
+#   bazel run //ledare/layout/draw/lowering_cases:expansion_e5_parity -- \
+#       scratch/e4_baseline
+rust_binary(
+    name = "expansion_e5_parity",
+    testonly = True,
+    srcs = ["expansion_e5_parity.rs"],
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    tags = ["manual"],
+    deps = [
+        ":expansion_cases",
         "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )
