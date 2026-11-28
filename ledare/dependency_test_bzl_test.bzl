@@ -87,26 +87,33 @@ def dependency_test_bzl_test_suite(name):
         visibility = ["//visibility:private"],
     )
 
-    # Synthetic targets exercising the judging aspect on real `//ledare:judges`
-    # entries (`:listing` and its source `listing.py`) and clean code (`:importing`).
+    # Synthetic targets exercising the judging aspect on a real `//ledare:judges`
+    # entry of this package (`:listing_rust`, the crate `listing`, and its
+    # source `listing.rs`) and clean code (`:importing`). The crate stays as
+    # long as the tests' programs link it; listing.py, the entry until 16i-15k,
+    # goes with its binding. Not a fixture-only judge added to the inventory,
+    # which would put a test's scaffolding among the libraries that hold
+    # judging code; nor a judge of another package, such as
+    # //ledare/spec:reading, whose source these targets would name across
+    # packages.
     _dummy_program(name = prefix + "_clean_program", deps = [":importing"], **common)
     _dummy(name = prefix + "_clean_action", deps = [":" + prefix + "_clean_program"], **common)
-    _dummy_program(name = prefix + "_exempt_program", deps = [":listing"], **common)
-    _dummy_program(name = prefix + "_unused_exempt_program", deps = [":listing"], **common)
+    _dummy_program(name = prefix + "_exempt_program", deps = [":listing_rust"], **common)
+    _dummy_program(name = prefix + "_unused_exempt_program", deps = [":listing_rust"], **common)
     _dummy_program(
         name = prefix + "_prog_names_source",
-        deps = [":listing", "listing.py"],
+        deps = [":listing_rust", "listing.rs"],
         **common
     )
     _dummy_program(
         name = prefix + "_tagged_judge_program",
-        deps = [":listing"],
+        deps = [":listing_rust"],
         testonly = True,
         tags = ["manual", "judges"],
         visibility = ["//visibility:private"],
     )
-    _dummy(name = prefix + "_non_exec_library", deps = [":listing"], **common)
-    _dummy_program(name = prefix + "_leaky_tool", deps = [":listing"], **common)
+    _dummy(name = prefix + "_non_exec_library", deps = [":listing_rust"], **common)
+    _dummy_program(name = prefix + "_leaky_tool", deps = [":listing_rust"], **common)
     _dummy(name = prefix + "_exempt_only_action", deps = [":" + prefix + "_exempt_program"], **common)
     _dummy(
         name = prefix + "_dual_exempt_first",
@@ -120,17 +127,17 @@ def dependency_test_bzl_test_suite(name):
     )
     _dummy(
         name = prefix + "_source_leak_action",
-        deps = [":" + prefix + "_exempt_program", "listing.py"],
+        deps = [":" + prefix + "_exempt_program", "listing.rs"],
         **common
     )
     _dummy(
         name = prefix + "_source_shared_exempt_first",
-        deps = [":" + prefix + "_prog_names_source", "listing.py"],
+        deps = [":" + prefix + "_prog_names_source", "listing.rs"],
         **common
     )
     _dummy(
         name = prefix + "_source_shared_source_first",
-        deps = ["listing.py", ":" + prefix + "_prog_names_source"],
+        deps = ["listing.rs", ":" + prefix + "_prog_names_source"],
         **common
     )
 
@@ -145,7 +152,7 @@ def dependency_test_bzl_test_suite(name):
             dict(actions = [":" + prefix + "_exempt_only_action"]),
             dict(
                 exit_code = 1,
-                contains = ["//ledare:listing"],
+                contains = ["//ledare:listing_rust"],
             ),
         ),
         (
@@ -198,8 +205,8 @@ def dependency_test_bzl_test_suite(name):
             dict(
                 exit_code = 1,
                 contains = [
-                    prefix + "_dual_exempt_first -> //ledare:" + prefix + "_leaky_tool -> //ledare:listing",
-                    prefix + "_dual_leaky_first -> //ledare:" + prefix + "_leaky_tool -> //ledare:listing",
+                    prefix + "_dual_exempt_first -> //ledare:" + prefix + "_leaky_tool -> //ledare:listing_rust",
+                    prefix + "_dual_leaky_first -> //ledare:" + prefix + "_leaky_tool -> //ledare:listing_rust",
                 ],
                 not_contains = [prefix + "_exempt_program"],
             ),
@@ -212,7 +219,7 @@ def dependency_test_bzl_test_suite(name):
             ),
             dict(
                 exit_code = 1,
-                contains = ["//ledare:listing'\\''s source //ledare:listing.py"],
+                contains = ["//ledare:listing_rust'\\''s source //ledare:listing.rs"],
                 not_contains = [prefix + "_exempt_program"],
             ),
         ),
@@ -228,8 +235,8 @@ def dependency_test_bzl_test_suite(name):
             dict(
                 exit_code = 1,
                 contains = [
-                    prefix + "_source_shared_exempt_first -> //ledare:listing.py",
-                    prefix + "_source_shared_source_first -> //ledare:listing.py",
+                    prefix + "_source_shared_exempt_first -> //ledare:listing.rs",
+                    prefix + "_source_shared_source_first -> //ledare:listing.rs",
                 ],
                 not_contains = [prefix + "_prog_names_source"],
             ),
@@ -256,9 +263,9 @@ def dependency_test_bzl_test_suite(name):
             "exempt_judge_library_refused",
             dict(
                 actions = [":" + prefix + "_exempt_only_action"],
-                exempt = [":listing"],
+                exempt = [":listing_rust"],
             ),
-            "//ledare:listing is tagged judges and cannot be exempt",
+            "//ledare:listing_rust is tagged judges and cannot be exempt",
         ),
         (
             "exempt_judge_executable_refused",

@@ -1,7 +1,8 @@
 // Tests of the crate `report_files`: a report as text by its own
 // descriptors, its refusals, the runfiles and the undeclared outputs.
-// report_files_test.py and the parity probe hold the text to Python's
-// protobuf on every report of every kind.
+// report_files_test.py held the text to Python's protobuf through the
+// binding, and the parity probe on every report of every kind; what it held
+// of every report is here.
 
 use std::ffi::OsString;
 
@@ -567,4 +568,93 @@ fn a_report_is_read_to_upb_s_depth() {
             "{n} grouped"
         );
     }
+}
+
+// The cases that report_files_test.py held through the binding, each as it
+// held it, moved here before 16i-15k's second MR deletes the binding.
+
+/// The descriptors of the eight reports that the tests read, as data.
+fn report_descriptors() -> Vec<u8> {
+    let path = std::env::var("REPORT_FILES_TEST_DESCRIPTORS").expect("the reports' descriptors");
+    std::fs::read(path).expect("the reports' descriptors read")
+}
+
+fn varint(mut value: u64) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    while value >= 0x80 {
+        bytes.push((value as u8 & 0x7f) | 0x80);
+        value >>= 7;
+    }
+    bytes.push(value as u8);
+    bytes
+}
+
+/// The bytes of the report `name` of the cell "inv" alone, as Python's
+/// protobuf writes `kind(cell="inv")`, by the number that its descriptors
+/// give its field `cell`.
+fn of_cell(descriptors: &[u8], name: &str) -> Vec<u8> {
+    let pool = DescriptorPool::decode(descriptors).expect("the descriptors decode");
+    let index = pool
+        .message_index(name)
+        .expect("a report of the descriptors");
+    let number = pool
+        .message(index)
+        .fields()
+        .iter()
+        .find(|field| field.name() == "cell")
+        .expect("a report names its cell")
+        .number();
+    let mut bytes = varint((u64::from(number) << 3) | 2);
+    bytes.push(3);
+    bytes.extend(b"inv");
+    bytes
+}
+
+/// Every report that a test reads, an edition's messages among them
+/// (units.proto's `Quantity`), written whole as Python's protobuf writes a
+/// report of its cell alone, as report_files_test.py held each.
+#[test]
+fn every_report_is_written_as_python_writes_it() {
+    let descriptors = report_descriptors();
+    for name in [
+        "ledare.LvsReport",
+        "ledare.DrcReport",
+        "ledare.SymmetryReport",
+        "ledare.MatchingReport",
+        "ledare.ElectromigrationReport",
+        "ledare.VoltagesReport",
+        "ledare.HighVoltageWellsReport",
+        "ledare.SignoffReport",
+    ] {
+        assert_eq!(
+            text(&descriptors, name, &of_cell(&descriptors, name)),
+            Ok("cell: \"inv\"\n".to_string()),
+            "{name}"
+        );
+    }
+}
+
+/// A report's field of no number that its message knows, and one of a known
+/// number, `pdk`'s, in another wire type, which Python keeps as unknown,
+/// left out of its text, as report_files_test.py held them.
+#[test]
+fn a_report_s_unknown_fields_are_left_out_of_its_text() {
+    let descriptors = report_descriptors();
+    let name = "ledare.ElectromigrationReport";
+    let pool = DescriptorPool::decode(&descriptors[..]).expect("the descriptors decode");
+    let index = pool.message_index(name).expect("the report");
+    let pdk = pool
+        .message(index)
+        .fields()
+        .iter()
+        .find(|field| field.number() == 2)
+        .expect("a field of number 2");
+    assert_eq!(pdk.name(), "pdk");
+    let mut bytes = of_cell(&descriptors, name);
+    bytes.extend(b"\xf8\xff\x7f\x01");
+    bytes.extend(b"\x15\x00\x00\x00\x00");
+    assert_eq!(
+        text(&descriptors, name, &bytes),
+        Ok("cell: \"inv\"\n".to_string())
+    );
 }
