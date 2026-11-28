@@ -734,3 +734,2187 @@ fn a_kind_of_figures_in_words() {
     assert_eq!(kind(0), "figures");
     assert_eq!(kind(3), "figures");
 }
+
+// The reading test's verdicts, words and counts (voltages_reading_test.py).
+
+const TARGET: &[u8] = b"//t:block";
+const MODEL_VALIDITY: pdk_rust_proto::ledare::voltage_figures::Kind =
+    pdk_rust_proto::ledare::voltage_figures::Kind::MODEL_VALIDITY;
+
+fn split_item(item: &str) -> (&str, &str) {
+    item.split_once(": ").expect("item with ': '")
+}
+
+/// A block on sky130A whose use's supply is within its core class's figures,
+/// with one gate over its figure, and its gate to body unchecked.
+fn sky130_report() -> Report {
+    Report {
+        cell: "block".into(),
+        pdk: "sky130A".into(),
+        device_count: 2,
+        declared: vec!["the DC state typical".into()],
+        no_activity: "biased at DC".into(),
+        kind: MODEL_VALIDITY.into(),
+        source: "SkyWater's device details".into(),
+        conditions: "tt, 90 °C, vdd 1.949 V".into(),
+        supply_v: 1.9494,
+        states: vec!["typical".into()],
+        supplies: vec![Finding {
+            item: "core: supply".into(),
+            device: "core".into(),
+            device_class: "core".into(),
+            quantity: "supply".into(),
+            volts: 1.9494,
+            limit_v: 1.95,
+            ratio: 0.9997,
+            bound: vec!["V_GS".into()],
+            ..Default::default()
+        }],
+        terminals: vec![
+            Finding {
+                item: "M1: V_GS".into(),
+                device: "M1".into(),
+                quantity: "V_GS".into(),
+                volts: 2.1,
+                limit_v: 1.95,
+                ratio: 2.1 / 1.95,
+                over: true,
+                state: "typical".into(),
+                condition: "tt, 90 °C, vdd 1.949 V".into(),
+                ..Default::default()
+            },
+            Finding {
+                item: "M1: V_DS".into(),
+                device: "M1".into(),
+                quantity: "V_DS".into(),
+                volts: 1.0,
+                limit_v: 1.95,
+                ratio: 1.0 / 1.95,
+                ..Default::default()
+            },
+            Finding {
+                item: "M1: V_GB".into(),
+                device: "M1".into(),
+                quantity: "V_GB".into(),
+                volts: 1.9,
+                unchecked: "SkyWater's ranges give none".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+/// `sky130_report`'s block, which also switches.
+fn switching() -> Report {
+    let mut report = sky130_report();
+    report.activities.push("cycling".into());
+    for (item, volts) in [("M1: V_GS", 1.9), ("M1: V_DS", 2.2), ("M2: V_DS", 2.0)] {
+        let (device, quantity) = split_item(item);
+        report.transients.push(Finding {
+            item: item.into(),
+            device: device.into(),
+            quantity: quantity.into(),
+            volts,
+            limit_v: 1.95,
+            ratio: volts / 1.95,
+            over: volts > 1.95,
+            state: "cycling".into(),
+            condition: "ss, 90 °C, vdd 1.949 V".into(),
+            time_s: Some(0.25e-9),
+            ..Default::default()
+        });
+    }
+    report
+}
+
+/// `sky130_report`'s block on a PDK that marks a forward-biased diffusion,
+/// its one finding M1's drain junction's forward bias against 0.3 V.
+fn forward(volts: f64, stated: bool) -> Report {
+    let mut report = sky130_report();
+    report.terminals.clear();
+    report.latchup_marked = true;
+    report.terminals.push(Finding {
+        item: "M1: forward V_DB".into(),
+        device: "M1".into(),
+        device_class: "core".into(),
+        kind: "nmos".into(),
+        quantity: "forward V_DB".into(),
+        volts,
+        state: "typical".into(),
+        condition: "tt".into(),
+        limit_v: 0.3,
+        ratio: volts / 0.3,
+        over: volts > 0.3,
+        beyond_v: volts,
+        estimate: "estimated_forward_bias".into(),
+        ..Default::default()
+    });
+    report.estimated.push(EstimatedFigure {
+        hazard: "voltages".into(),
+        figure: "core: nmos".into(),
+        field: "forward_bias".into(),
+        estimate: "estimated_forward_bias".into(),
+        firmness: "Ledare's estimate".into(),
+        held: 1,
+        ..Default::default()
+    });
+    if stated {
+        report.forward_biased.push(ForwardBiasStatement {
+            item: "M1: forward V_DB".into(),
+            why: "a pad's".into(),
+            ..Default::default()
+        });
+    }
+    report
+}
+
+/// A block on sky130A that switches alone, whose activity's period puts five
+/// items over their figures.
+fn kicked() -> Report {
+    let mut report = Report {
+        cell: "block".into(),
+        pdk: "sky130A".into(),
+        device_count: 2,
+        declared: vec!["the activity cycling".into()],
+        no_operating_point: "clocked".into(),
+        kind: MODEL_VALIDITY.into(),
+        source: "SkyWater's device details".into(),
+        conditions: "ss and ff, 90 °C, vdd 1.949 V".into(),
+        supply_v: 1.9494,
+        activities: vec!["cycling".into()],
+        ..Default::default()
+    };
+    let rows = [
+        (
+            "M1: V_GS",
+            2.2,
+            1.95,
+            "ss",
+            0.25e-9,
+            vec![cause_of("y", 0.25, 2.199)],
+        ),
+        (
+            "M1: V_GD",
+            2.1,
+            1.95,
+            "ff",
+            1e-9,
+            vec![cause_of("x", 0.15, 2.099), cause_of("y", 0.151, 2.099)],
+        ),
+        (
+            "M2: V_DS",
+            2.0,
+            1.95,
+            "ss",
+            0.25e-9,
+            vec![cause_of("x", 0.05, 1.999), cause_of("z", 0.3, -0.3)],
+        ),
+        (
+            "M3: forward V_DB",
+            0.15,
+            0.1,
+            "ss",
+            0.5e-9,
+            vec![cause_of("y", 0.2, 2.149)],
+        ),
+        ("M4: V_GS", 1.0, 1.95, "ss", 0.25e-9, vec![]),
+        ("M5: V_DS", 2.05, 1.95, "ss", 0.25e-9, vec![]),
+    ];
+    for (item, volts, limit, condition, time_s, causes) in rows {
+        let (device, quantity) = split_item(item);
+        report.transients.push(Finding {
+            item: item.into(),
+            device: device.into(),
+            kind: if device == "M3" { "pmos" } else { "nmos" }.into(),
+            quantity: quantity.into(),
+            volts,
+            limit_v: limit,
+            ratio: volts / limit,
+            over: volts > limit,
+            state: "cycling".into(),
+            condition: format!("{condition}, 90 °C, vdd 1.949 V"),
+            time_s: Some(time_s),
+            causes,
+            ..Default::default()
+        });
+    }
+    report
+}
+
+/// What `kicked`'s block lists.
+fn nodes_known() -> Vec<(Bytes, pool_reading::Listed)> {
+    entries_of(&[
+        ("x: overshoot", "an output", Some(1.08)),
+        ("y: PMOS forward bias", "a forward bias", Some(1.6)),
+        ("y: overshoot", "a kick", Some(1.14)),
+        ("z: overshoot", "a tail", Some(1.03)),
+        ("M5: V_DS", "why", Some(1.06)),
+    ])
+}
+
+/// `sky130_report` with its gate to body held by Ledare's estimate of 1.95 V.
+fn estimated() -> Report {
+    let mut report = sky130_report();
+    let gate_body = report
+        .terminals
+        .iter_mut()
+        .find(|f| f.quantity == "V_GB")
+        .expect("V_GB");
+    gate_body.unchecked.clear();
+    gate_body.device_class = "core".into();
+    gate_body.kind = "nmos".into();
+    gate_body.limit_v = 1.95;
+    gate_body.ratio = 1.9 / 1.95;
+    gate_body.beyond_v = 1.898;
+    gate_body.estimate = "estimated_gate_body_voltage".into();
+    report.estimated.push(EstimatedFigure {
+        hazard: "voltages".into(),
+        figure: "core: nmos".into(),
+        field: "gate_body".into(),
+        estimate: "estimated_gate_body_voltage".into(),
+        firmness: "Ledare's rough estimate".into(),
+        held: 1,
+        ..Default::default()
+    });
+    report.estimated.push(EstimatedFigure {
+        hazard: "voltages".into(),
+        figure: "core: pmos".into(),
+        field: "gate_body".into(),
+        estimate: "estimated_gate_body_voltage".into(),
+        firmness: "Ledare's rough estimate".into(),
+        held: 0,
+        ..Default::default()
+    });
+    report
+}
+
+/// A block on sky130A that switches alone, whose activity's period puts five
+/// items of its core devices over their figures, each with `beyond_v` and
+/// `past`.
+fn owned() -> Report {
+    let mut report = Report {
+        cell: "block".into(),
+        pdk: "sky130A".into(),
+        device_count: 2,
+        declared: vec!["the activity cycling".into()],
+        no_operating_point: "clocked".into(),
+        kind: MODEL_VALIDITY.into(),
+        source: "SkyWater's device details".into(),
+        conditions: "ss, 90 °C, vdd 1.949 V".into(),
+        supply_v: 1.9494,
+        activities: vec!["cycling".into()],
+        ..Default::default()
+    };
+    for (item, volts, limit, fraction, node) in [
+        ("M1: V_GS", 2.1, 1.95, 0.03, "y"),
+        ("M1: V_GD", 2.2, 1.95, 0.02, "x"),
+        ("M2: V_DS", 2.0, 1.95, 0.08, "z"),
+        ("M3: forward V_DB", 0.15, 0.1, 0.04, "y"),
+        ("M4: forward V_SB", 0.35, 0.3, 0.04, "w"),
+    ] {
+        let (device, quantity) = split_item(item);
+        let mut finding = Finding {
+            item: item.into(),
+            device: device.into(),
+            device_class: "core".into(),
+            kind: if device == "M3" { "pmos" } else { "nmos" }.into(),
+            quantity: quantity.into(),
+            volts,
+            beyond_v: volts - 0.004,
+            limit_v: limit,
+            ratio: volts / limit,
+            over: true,
+            state: "cycling".into(),
+            condition: "ss, 90 °C, vdd 1.949 V".into(),
+            time_s: Some(0.25e-9),
+            causes: vec![cause_of(node, volts - 1.9494, volts)],
+            ..Default::default()
+        };
+        *finding.past.get_or_insert_default() = TimePast {
+            fraction,
+            seconds: fraction * 2e-9,
+            state: "cycling".into(),
+            condition: "ss, 90 °C, vdd 1.949 V".into(),
+            ..Default::default()
+        };
+        report.transients.push(finding);
+    }
+    report
+}
+
+fn core_figure(peak: f64, duty: f64) -> Dict<TransientFigure> {
+    figure(peak, duty, b"the models a little past them")
+}
+
+/// `owned`'s report with a gate to body held by an overridden estimate.
+fn overridden() -> (Report, Taken) {
+    let mut report = owned();
+    let mut gate_body = report.transients[0].clone();
+    gate_body.item = "M1: V_GB".into();
+    gate_body.quantity = "V_GB".into();
+    gate_body.estimate = "estimated_gate_body_voltage".into();
+    gate_body.volts = 2.4;
+    gate_body.beyond_v = 2.396;
+    gate_body.ratio = 2.4 / 1.95;
+    gate_body.past.get_or_insert_default().fraction = 0.5;
+    report.transients.push(gate_body);
+    report.estimated.push(EstimatedFigure {
+        hazard: "voltages".into(),
+        figure: "core: nmos".into(),
+        field: "gate_body".into(),
+        estimate: "estimated_gate_body_voltage".into(),
+        firmness: "Ledare's rough estimate".into(),
+        held: 1,
+        ..Default::default()
+    });
+    let mut taken = Taken::default();
+    taken
+        .overridden
+        .set(b"estimated_gate_body_voltage", b"a test's".to_vec());
+    let mut given = Dict::new();
+    given.set(b"core: nmos", 2.0);
+    taken.figures.set(b"estimated_gate_body_voltage", given);
+    (report, taken)
+}
+
+fn held_report(report: &Report, taken: &Taken, figures: &Dict<TransientFigure>) -> (Report, Held) {
+    let held = hold(report, taken, figures);
+    assert_eq!(held.refused, None, "unexpected refusal: {:?}", held.refused);
+    let mut copy = report.clone();
+    apply_held(&mut copy, &held.events);
+    (copy, held)
+}
+
+fn held_problems(held: &Held) -> Vec<String> {
+    assert_eq!(held.refused, None, "unexpected refusal: {:?}", held.refused);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for issue in &held.issues {
+        if seen.insert(issue.message.clone()) {
+            out.push(String::from_utf8(issue.message.clone()).unwrap());
+        }
+    }
+    out.extend(words(&held.figure_problems));
+    out
+}
+
+fn judged_words(
+    report: &mut Report,
+    no_check: &[u8],
+    known: &[(Bytes, pool_reading::Listed)],
+) -> Vec<String> {
+    let mut marks = Vec::new();
+    let problems = judge(report, TARGET, no_check, known, &mut marks).unwrap();
+    words(&problems)
+}
+
+fn to_list_text(
+    report: &Report,
+    known: &[(Bytes, pool_reading::Listed)],
+    taken: &Taken,
+    target: &[u8],
+) -> String {
+    String::from_utf8(to_list(report, known, taken, target).unwrap()).unwrap()
+}
+
+fn override_taken(estimate: &[u8], why: &[u8], fig: &[u8], value: f64) -> Taken {
+    let mut taken = Taken::default();
+    taken.overridden.set(estimate, why.to_vec());
+    let mut given = Dict::new();
+    given.set(fig, value);
+    taken.figures.set(estimate, given);
+    taken
+}
+
+// JudgeTest
+
+#[test]
+fn an_item_over_its_figure_that_isnt_listed() {
+    let mut report = sky130_report();
+    assert_eq!(
+        judged_words(&mut report, b"", &[]),
+        [
+            "M1: V_GS is over its figure, which no node puts there and known_violations doesn't \
+             list on sky130A: M1: V_GS, 2.1 V, 1.08 of 1.95 V; typical at tt, 90 °C, vdd 1.949 V"
+        ]
+    );
+}
+
+#[test]
+fn listed_and_accepted() {
+    let mut report = sky130_report();
+    let known = entries_of(&[("M1: V_GS", "a switch", Some(1.1))]);
+    assert_eq!(judged_words(&mut report, b"", &known), Vec::<String>::new());
+    assert_eq!(report.terminals[0].known, "a switch");
+    assert!(report.terminals[0].at_most.is_finite());
+    assert_eq!(report.terminals[0].at_most, 1.1);
+    assert_eq!(report.terminals[0].known_by, "M1: V_GS");
+}
+
+#[test]
+fn listed_beyond_what_it_accepts() {
+    let mut report = sky130_report();
+    let known = entries_of(&[("M1: V_GS", "why", Some(1.05))]);
+    assert_eq!(
+        judged_words(&mut report, b"", &known),
+        [
+            "M1: V_GS is 1.077 of its figure, more than the 1.05 that known_violations accepts: \
+             M1: V_GS, 2.1 V, 1.08 of 1.95 V; typical at tt, 90 °C, vdd 1.949 V"
+        ]
+    );
+}
+
+#[test]
+fn stale_entries() {
+    let mut report = sky130_report();
+    let known = entries_of(&[
+        ("M1: V_GS", "why", Some(1.1)),
+        ("M1: V_DS", "why", Some(1.1)),
+        ("M1: V_GB", "why", Some(1.1)),
+        ("M9: V_GS", "why", Some(1.1)),
+    ]);
+    assert_eq!(
+        judged_words(&mut report, b"", &known),
+        [
+            "known_violations lists M1: V_DS, which is 0.5128 of its figure: remove it from the \
+             list",
+            "known_violations lists M1: V_GB, which no figure holds: SkyWater's ranges give none",
+            "known_violations lists M9: V_GS, which the voltage check doesn't measure in block on \
+             sky130A",
+        ]
+    );
+}
+
+#[test]
+fn the_opt_out() {
+    let mut report = sky130_report();
+    assert_eq!(
+        judged_words(&mut report, b"logic", &[]),
+        [
+            "//t:block's unchecked names electromigration ('logic'), which the voltages check \
+             follows, but its spec declares the DC state typical, at which the voltages check \
+             reads its devices' terminals' voltages: remove it from its exceptions file, or, \
+             where the file's other targets keep it, narrow its entry's `target` to them"
+        ]
+    );
+}
+
+#[test]
+fn an_error_fails_it() {
+    let mut report = sky130_report();
+    report.error = "//t:block on sky130A: its requirements don't set lifetime".into();
+    let expected = report.error.clone();
+    assert_eq!(judged_words(&mut report, b"", &[]), [expected]);
+}
+
+// ForwardBiasTest
+
+#[test]
+fn a_stated_junction_past_its_figure_is_the_block_s() {
+    let (mut report, held) = held_report(&forward(0.4, true), &Taken::default(), &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    assert_eq!(report.terminals.len(), 1);
+    assert_eq!(
+        (
+            report.terminals[0].over,
+            report.terminals[0].stated.as_str()
+        ),
+        (false, "a pad's")
+    );
+    assert_eq!(judged_words(&mut report, b"", &[]), Vec::<String>::new());
+    let text = summary(&report);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[lines.len() - 2..],
+        [
+            "  Stated forward-biased, marked and ringed (ForwardBiased):",
+            "    M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical at tt: a pad's",
+        ]
+    );
+}
+
+#[test]
+fn an_override_keeps_the_statement_held() {
+    for (volts, fig) in [(0.4, 0.35), (0.25, 0.2)] {
+        let taken = override_taken(b"estimated_forward_bias", b"a test's", b"core: nmos", fig);
+        let (mut report, held) = held_report(&forward(volts, true), &taken, &Dict::new());
+        assert_eq!(held_problems(&held), Vec::<String>::new(), "{volts} {fig}");
+        assert_eq!(report.terminals.len(), 1);
+        assert_eq!(
+            (
+                report.terminals[0].over,
+                report.terminals[0].stated.as_str()
+            ),
+            (false, "a pad's"),
+            "{volts} {fig}"
+        );
+        assert!(report.stale_forward_bias.is_empty(), "{volts} {fig}");
+        assert_eq!(judged_words(&mut report, b"", &[]), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_stale_statement_fails_unless_listed() {
+    let (mut report, held) = held_report(&forward(0.2, true), &Taken::default(), &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    let stale: Vec<&str> = report
+        .stale_forward_bias
+        .iter()
+        .map(|s| s.item.as_str())
+        .collect();
+    assert_eq!(stale, ["M1: forward V_DB"]);
+    assert_eq!(
+        judged_words(&mut report, b"", &[]),
+        [
+            "M1: forward V_DB is stated forward-biased (a pad's), but no condition of the bench \
+             forward-biases it past its figure in block on sky130A: list the item in the \
+             exceptions file with the evidence that the bench lacks, or remove the statement \
+             (ForwardBiased)"
+        ]
+    );
+    let keys: Vec<String> = entries(&report)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.key)
+        .collect();
+    assert_eq!(keys, ["M1: forward V_DB"]);
+    let known = entries_of(&[(
+        "M1: forward V_DB",
+        "the pad's use, which no bench drives",
+        None,
+    )]);
+    assert_eq!(judged_words(&mut report, b"", &known), Vec::<String>::new());
+    assert_eq!(
+        report.stale_forward_bias[0].known,
+        "the pad's use, which no bench drives"
+    );
+    let text = summary(&report);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[lines.len() - 2..],
+        [
+            "  Stated forward-biased, for which the bench gives no evidence:",
+            "    M1: forward V_DB: a pad's; known: the pad's use, which no bench drives",
+        ]
+    );
+}
+
+#[test]
+fn an_unstated_junction_past_its_figure_needs_the_statement() {
+    let (report, held) = held_report(&forward(0.4, false), &Taken::default(), &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    let expected = [
+        "M1: forward V_DB is forward-biased past its figure, which GF180MCU's 14.3 asks a block \
+         to state (ForwardBiased), marking its diffusion and ringing it, and which no entry of \
+         the exceptions file waives on sky130A: M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical \
+         at tt",
+    ];
+    for known in [
+        vec![],
+        entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]),
+    ] {
+        let mut judged = report.clone();
+        assert_eq!(judged_words(&mut judged, b"", &known), expected);
+    }
+}
+
+#[test]
+fn what_to_list_names_the_statement() {
+    let mut report = forward(0.4, false);
+    report.terminals[0].causes.push(cause_of("a", 0.4, -0.4));
+    report.terminals.push(Finding {
+        item: "M2: V_GD".into(),
+        device: "M2".into(),
+        device_class: "core".into(),
+        kind: "pmos".into(),
+        quantity: "V_GD".into(),
+        volts: 2.35,
+        limit_v: 1.95,
+        ratio: 2.35 / 1.95,
+        over: true,
+        state: "typical".into(),
+        condition: "tt".into(),
+        causes: vec![cause_of("a", 0.4, -0.4)],
+        ..Default::default()
+    });
+    assert_eq!(cover(&report).unwrap(), [("a".into(), vec!["overshoot"])]);
+    let keys: Vec<String> = entries(&report)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.key)
+        .collect();
+    assert_eq!(keys, ["a: overshoot", "M1: forward V_DB"]);
+    let expected = "\
+For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
+known_violation {
+  check: \"voltages\"
+  pdk: \"sky130A\"
+  why: \"<why>\"
+  item { name: \"a: overshoot\" at_most: 1.21 }
+}
+For voltages on sky130A, which marks a forward-biased diffusion and no exceptions-file entry \
+waives, the block's schematic would state each junction forward-biased, in its intents, with \
+why, which marks its diffusion and rings its row:
+    ForwardBiased(\"M1\", \"d\", \"<why>\"),  # M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical at tt";
+    for known in [
+        vec![],
+        entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]),
+    ] {
+        let text = to_list_text(&report, &known, &Taken::default(), b"");
+        assert_eq!(text, expected);
+    }
+}
+
+#[test]
+fn a_placed_block_s_statement_is_in_its_module() {
+    let mut report = forward(0.4, false);
+    report.terminals[0].item = "X1:M1: forward V_SB".into();
+    report.terminals[0].quantity = "forward V_SB".into();
+    let text = to_list_text(&report, &[], &Taken::default(), b"");
+    let statements: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("ForwardBiased("))
+        .collect();
+    assert_eq!(
+        statements,
+        [
+            "    ForwardBiased(\"M1\", \"s\", \"<why>\"),  # X1:M1: forward V_SB, 0.4 V, 1.33 of \
+             0.3 V; typical at tt in X1's module"
+        ]
+    );
+}
+
+#[test]
+fn a_stale_statement_beside_an_item_to_list() {
+    let mut report = forward(0.2, true);
+    report.terminals.push(Finding {
+        item: "M2: V_GS".into(),
+        device: "M2".into(),
+        quantity: "V_GS".into(),
+        volts: 2.1,
+        limit_v: 1.95,
+        ratio: 2.1 / 1.95,
+        over: true,
+        state: "typical".into(),
+        condition: "tt".into(),
+        ..Default::default()
+    });
+    let (report, held) = held_report(&report, &Taken::default(), &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    let keys: Vec<String> = entries(&report)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.key)
+        .collect();
+    assert_eq!(keys, ["M2: V_GS", "M1: forward V_DB"]);
+    assert_eq!(
+        to_list_text(&report, &[], &Taken::default(), b""),
+        "\
+For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
+known_violation {
+  check: \"voltages\"
+  pdk: \"sky130A\"
+  why: \"<why>\"
+  item { name: \"M2: V_GS\" at_most: 1.08 }  # no node puts it over its figure
+}"
+    );
+}
+
+#[test]
+fn the_forward_bias_estimate_cant_be_declined() {
+    let mut taken = Taken::default();
+    taken
+        .declined
+        .set(b"estimated_forward_bias", b"a test's".to_vec());
+    let held = hold(&forward(0.4, false), &taken, &Dict::new());
+    assert_eq!(held.refused, None);
+    assert_eq!(
+        held.issues,
+        [Issue {
+            estimate: b"estimated_forward_bias".to_vec(),
+            message: b"the target declines estimated_forward_bias on sky130A, whose figure tells \
+                       which junctions are forward-biased, which GF180MCU's 14.3 asks a block to \
+                       state: give the figure of the block's own, with why, in its place"
+                .to_vec(),
+            figure: b"core: nmos".to_vec(),
+            quantity: "forward V_DB".into(),
+        }]
+    );
+}
+
+#[test]
+fn elsewhere_the_figure_s_concessions_hold() {
+    let mut raw = forward(0.4, false);
+    raw.latchup_marked = false;
+    let (mut report, held) = held_report(&raw, &Taken::default(), &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    let known = entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]);
+    assert_eq!(judged_words(&mut report, b"", &known), Vec::<String>::new());
+}
+
+// TransientsTest
+
+#[test]
+fn transients_judged() {
+    let mut report = switching();
+    let known = entries_of(&[("M1: V_GS", "why", Some(1.1))]);
+    assert_eq!(
+        judged_words(&mut report, b"", &known),
+        [
+            "M1: V_DS is over its figure, which no node puts there and known_violations doesn't \
+             list on sky130A: M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, \
+             0.25 ns into its period",
+            "M2: V_DS is over its figure, which no node puts there and known_violations doesn't \
+             list on sky130A: M2: V_DS, 2 V, 1.03 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, \
+             0.25 ns into its period",
+        ]
+    );
+}
+
+#[test]
+fn transients_listed_by_their_worst() {
+    let mut report = switching();
+    let listed = entries_of(&[
+        ("M1: V_GS", "why", Some(1.1)),
+        ("M1: V_DS", "why", Some(1.2)),
+        ("M2: V_DS", "why", Some(1.1)),
+    ]);
+    assert_eq!(
+        judged_words(&mut report, b"", &listed),
+        Vec::<String>::new()
+    );
+    let transient_known: Vec<&str> = report
+        .transients
+        .iter()
+        .filter(|f| f.item == "M1: V_DS")
+        .map(|f| f.known.as_str())
+        .collect();
+    let terminal_known: Vec<&str> = report
+        .terminals
+        .iter()
+        .filter(|f| f.item == "M1: V_DS")
+        .map(|f| f.known.as_str())
+        .collect();
+    assert_eq!(transient_known, ["why"]);
+    assert_eq!(terminal_known, ["why"]);
+    let mut stricter = switching();
+    let tighter = entries_of(&[
+        ("M1: V_GS", "why", Some(1.1)),
+        ("M1: V_DS", "why", Some(1.1)),
+        ("M2: V_DS", "why", Some(1.1)),
+    ]);
+    assert_eq!(
+        judged_words(&mut stricter, b"", &tighter),
+        [
+            "M1: V_DS is 1.128 of its figure, more than the 1.1 that known_violations accepts: \
+             M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into \
+             its period"
+        ]
+    );
+}
+
+#[test]
+fn the_margin_is_two_tolerances() {
+    assert_eq!(TOLERANCES, 2.0);
+    let gate = Finding {
+        volts: 2.2,
+        limit_v: 1.95,
+        ..Default::default()
+    };
+    let gate_tr = margin(&gate, 1.949, TRANSIENT_RELTOL).unwrap();
+    let gate_tr_expected = 2.0 * (1e-3 * (2.2 + 3.898) + 2e-6) / 1.95;
+    assert!(gate_tr.is_finite());
+    assert!((gate_tr - gate_tr_expected).abs() < 1e-12, "{gate_tr}");
+    let fwd = Finding {
+        volts: 0.12,
+        limit_v: 0.1,
+        ..Default::default()
+    };
+    let found = margin(&fwd, 1.949, TRANSIENT_RELTOL).unwrap();
+    let fwd_expected = 2.0 * (1e-3 * (0.12 + 3.898) + 2e-6) / 0.1;
+    assert!(found.is_finite());
+    assert!((found - fwd_expected).abs() < 1e-12, "{found}");
+    assert!(found > 0.08, "{found}");
+    assert_eq!(at_most(1.2, found), Ok(1.29));
+    let gate_dc = margin(&gate, 1.949, STATIC_RELTOL).unwrap();
+    let gate_dc_expected = 2.0 * (1e-6 * (2.2 + 3.898) + 2e-6) / 1.95;
+    assert!(gate_dc.is_finite());
+    assert!((gate_dc - gate_dc_expected).abs() < 1e-12, "{gate_dc}");
+    for (ratio, m, expected) in [
+        (1.0, 0.006, 1.01),
+        (1.035, 0.005, 1.04),
+        (1.0499999778, 0.006, 1.06),
+        (3.6317, 0.08, 3.72),
+    ] {
+        let got = at_most(ratio, m).unwrap();
+        assert!(got.is_finite());
+        assert_eq!(got, expected, "{ratio}");
+    }
+}
+
+#[test]
+fn what_to_list_where_no_node_puts_it() {
+    assert_eq!(
+        to_list_text(
+            &switching(),
+            &entries_of(&[("M1: V_GS", "a switch", Some(1.1))]),
+            &Taken::default(),
+            b"",
+        ),
+        "\
+For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
+known_violation {
+  check: \"voltages\"
+  pdk: \"sky130A\"
+  why: \"<why>\"
+  item { name: \"M1: V_DS\" at_most: 1.14 }  # no node puts it over its figure
+  item { name: \"M2: V_DS\" at_most: 1.04 }  # no node puts it over its figure
+}"
+    );
+    let listed = entries_of(&[
+        ("M1: V_GS", "why", Some(1.1)),
+        ("M1: V_DS", "why", Some(1.13)),
+        ("M2: V_DS", "why", Some(1.03)),
+    ]);
+    assert_eq!(
+        to_list_text(&switching(), &listed, &Taken::default(), b""),
+        ""
+    );
+}
+
+#[test]
+fn a_forward_bias_to_list() {
+    let mut report = switching();
+    report.transients.push(Finding {
+        item: "M3: forward V_DB".into(),
+        device: "M3".into(),
+        kind: "pmos".into(),
+        quantity: "forward V_DB".into(),
+        volts: 0.112,
+        limit_v: 0.1,
+        ratio: 1.12,
+        over: true,
+        state: "cycling".into(),
+        condition: "ss, 90 °C, vdd 1.949 V".into(),
+        time_s: Some(0.5e-9),
+        causes: vec![cause_of("y", 0.112, 2.061)],
+        ..Default::default()
+    });
+    assert_eq!(
+        to_list_text(&report, &[], &Taken::default(), b""),
+        "\
+For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
+known_violation {
+  check: \"voltages\"
+  pdk: \"sky130A\"
+  why: \"<why>\"
+  item { name: \"y: PMOS forward bias\" at_most: 1.21 }
+  item { name: \"M1: V_DS\" at_most: 1.14 }  # no node puts it over its figure
+  item { name: \"M1: V_GS\" at_most: 1.08 }  # no node puts it over its figure
+  item { name: \"M2: V_DS\" at_most: 1.04 }  # no node puts it over its figure
+}"
+    );
+}
+
+#[test]
+fn an_item_worst_at_a_dc_state() {
+    let mut report = switching();
+    for (is_transient, ratio, state) in [(false, 1.0999, "typical"), (true, 1.0995, "cycling")] {
+        let f = Finding {
+            item: "M4: V_GS".into(),
+            device: "M4".into(),
+            quantity: "V_GS".into(),
+            volts: ratio * 1.95,
+            limit_v: 1.95,
+            ratio,
+            over: true,
+            state: state.into(),
+            condition: "tt, 90 °C, vdd 1.949 V".into(),
+            ..Default::default()
+        };
+        if is_transient {
+            report.transients.push(f);
+        } else {
+            report.terminals.push(f);
+        }
+    }
+    let held_m = margin(report.terminals.last().unwrap(), 1.9494, STATIC_RELTOL).unwrap();
+    assert_eq!(at_most(1.0999, held_m), Ok(1.1));
+    assert_eq!(entry_at_most(&report, b"M4: V_GS"), Ok(1.11));
+    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let lines: Vec<&str> = listed.lines().collect();
+    assert!(
+        lines.contains(
+            &"  item { name: \"M4: V_GS\" at_most: 1.11 }  # no node puts it over its figure"
+        ),
+        "{listed}"
+    );
+}
+
+#[test]
+fn what_no_entry_accepts() {
+    let mut report = switching();
+    report.transients[2].ratio = f64::INFINITY;
+    let found = to_list_text(&report, &[], &Taken::default(), b"");
+    let lines: Vec<&str> = found.lines().collect();
+    assert!(
+        lines.contains(&"# M2: V_DS is infinitely over its figure, which no entry accepts"),
+        "{found}"
+    );
+    let known = entries_of(&[
+        ("M1: V_GS", "why", Some(1.1)),
+        ("M1: V_DS", "why", Some(1.14)),
+    ]);
+    assert_eq!(
+        to_list_text(&report, &known, &Taken::default(), b""),
+        "# M2: V_DS is infinitely over its figure, which no entry accepts"
+    );
+}
+
+// SummaryTest
+
+#[test]
+fn no_published_source_is_not_presented_as_a_pdk_limit() {
+    let mut report = estimated();
+    report.source.clear();
+    assert_eq!(
+        summary(&report).lines().next(),
+        Some("Voltages of block on sky130A, no published PDK voltage figure")
+    );
+}
+
+#[test]
+fn summary_what_it_says() {
+    let report = switching();
+    let text = summary(&report);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "Voltages of block on sky130A, held to SkyWater's device details (model validity, not \
+             limits for a device's life)",
+            "  At the use's highest supply, 1.949 V, each class:",
+            "    core: supply, 1.949 V, 1 of 1.95 V (its V_GS)",
+            "  At the DC states, typical, at tt, 90 °C, vdd 1.949 V, the worst of each quantity:",
+            "    M1: V_GS, 2.1 V, 1.08 of 1.95 V; typical at tt, 90 °C, vdd 1.949 V",
+            "    M1: V_DS, 1 V, 0.513 of 1.95 V",
+            "    M1: V_GB, 1.9 V, unchecked: SkyWater's ranges give none",
+            "  1 item over their figures",
+            "    no node beyond the supplies, 1 item:",
+            "      typical at tt, 90 °C, vdd 1.949 V:",
+            "        M1: V_GS, 2.1 V, 1.08 of 1.95 V",
+            "  Over the periods of the activities cycling, at tt, 90 °C, vdd 1.949 V, the worst \
+             of each quantity:",
+            "    M1: V_GS, 1.9 V, 0.974 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns \
+             into its period",
+            "    M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns \
+             into its period",
+            "  2 items over their figures",
+            "    no node beyond the supplies, 2 items:",
+            "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+            "        M1: V_DS, 2.2 V, 1.13 of 1.95 V",
+            "        M2: V_DS, 2 V, 1.03 of 1.95 V",
+        ]
+    );
+    let unchecked = Report {
+        cell: "block".into(),
+        pdk: "sky130A".into(),
+        unchecked: "no spec".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        summary(&unchecked),
+        "Voltages of block on sky130A: unchecked: no spec"
+    );
+}
+
+#[test]
+fn summary_by_node() {
+    let mut report = kicked();
+    assert_eq!(
+        judged_words(&mut report, b"", &nodes_known()),
+        Vec::<String>::new()
+    );
+    let text = summary(&report);
+    let lines: Vec<&str> = text.lines().collect();
+    let over = lines
+        .iter()
+        .position(|&l| l == "  5 items over their figures, from 3 nodes")
+        .expect("over header");
+    assert_eq!(
+        lines[over + 1..],
+        [
+            "    y, 2 items:",
+            "      cycling at ss, 90 °C, vdd 1.949 V, 0.5 ns into its period:",
+            "        M3: forward V_DB, 0.15 V, 1.5 of 0.1 V, y at 2.149 V; known, at most 1.6: a \
+             forward bias",
+            "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+            "        M1: V_GS, 2.2 V, 1.13 of 1.95 V, y at 2.199 V; known, at most 1.14: a kick",
+            "    x or y, 1 item:",
+            "      cycling at ff, 90 °C, vdd 1.949 V, 1 ns into its period:",
+            "        M1: V_GD, 2.1 V, 1.08 of 1.95 V, x at 2.099 V, y at 2.099 V; known, at most \
+             1.08 by x: overshoot: an output",
+            "    z, 1 item:",
+            "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+            "        M2: V_DS, 2 V, 1.03 of 1.95 V, z at -0.3 V; known, at most 1.03: a tail",
+            "    no node beyond the supplies, 1 item:",
+            "      cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its period:",
+            "        M5: V_DS, 2.05 V, 1.05 of 1.95 V; known, at most 1.06: why",
+        ]
+    );
+}
+
+#[test]
+fn summary_a_rows_own_voltage() {
+    let mut report = kicked();
+    report.states.push("typical".into());
+    for (item, volts, node, node_v, period) in [
+        ("M6: V_GS", 2.0, "q", 2.0, false),
+        ("M6: V_GS", 2.0 - 1e-6, "q", 2.05, true),
+        ("M7: V_GS", 2.1, "", 0.0, false),
+        ("M7: V_GS", 2.1 - 1e-6, "r", 2.12, true),
+    ] {
+        let (device, quantity) = split_item(item);
+        let mut finding = Finding {
+            item: item.into(),
+            device: device.into(),
+            quantity: quantity.into(),
+            volts,
+            limit_v: 1.95,
+            ratio: volts / 1.95,
+            over: true,
+            state: if period { "cycling" } else { "typical" }.into(),
+            condition: "ss, 90 °C, vdd 1.949 V".into(),
+            causes: if node.is_empty() {
+                vec![]
+            } else {
+                vec![cause_of(node, node_v - 1.9494, node_v)]
+            },
+            ..Default::default()
+        };
+        if period {
+            finding.time_s = Some(0.5e-9);
+            report.transients.push(finding);
+        } else {
+            report.terminals.push(finding);
+        }
+    }
+    let text = summary(&report);
+    let lines: Vec<&str> = text.lines().collect();
+    for expected in [
+        "        M6: V_GS, 2 V, 1.03 of 1.95 V, q at 2 V",
+        "        M6: V_GS, 2 V, 1.03 of 1.95 V, q at 2.05 V",
+        "        M7: V_GS, 2.1 V, 1.08 of 1.95 V, r at 2.12 V",
+    ] {
+        assert!(
+            lines.contains(&expected),
+            "missing {expected:?} in:\n{text}"
+        );
+    }
+}
+
+// NodesTest
+
+#[test]
+fn the_nodes_that_cover_every_item_of_kicked() {
+    let report = kicked();
+    let covers: Vec<(String, Vec<String>)> = coverage(&report)
+        .into_iter()
+        .map(|(item, found)| {
+            (
+                item,
+                found
+                    .into_iter()
+                    .map(|(l, i, c)| list(&report, l)[i].causes[c].node.clone())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        covers,
+        [
+            ("M1: V_GS".into(), vec!["y".into()]),
+            ("M1: V_GD".into(), vec!["x".into(), "y".into()]),
+            ("M2: V_DS".into(), vec!["z".into()]),
+            ("M3: forward V_DB".into(), vec!["y".into()]),
+            ("M4: V_GS".into(), vec![]),
+            ("M5: V_DS".into(), vec![]),
+        ]
+    );
+    let causes: Vec<&str> = report
+        .transients
+        .iter()
+        .map(|f| cause(f).unwrap())
+        .collect();
+    assert_eq!(
+        causes,
+        [
+            "overshoot",
+            "overshoot",
+            "overshoot",
+            "PMOS forward bias",
+            "overshoot",
+            "overshoot",
+        ]
+    );
+    assert_eq!(
+        node_entry(b"X1:mid: PMOS forward bias"),
+        Some((&b"X1:mid"[..], &b"PMOS forward bias"[..]))
+    );
+    assert_eq!(
+        node_entry(b"X1:mid: NMOS forward bias"),
+        Some((&b"X1:mid"[..], &b"NMOS forward bias"[..]))
+    );
+    assert_eq!(node_entry(b"X1:M3: V_GS"), None);
+    assert_eq!(node_entry(b"X1:mid: forward bias"), None);
+}
+
+#[test]
+fn a_finding_as_bad_as_the_worst_covers_it_too() {
+    let dc = |volts: f64| Finding {
+        item: "M6: V_GS".into(),
+        device: "M6".into(),
+        quantity: "V_GS".into(),
+        volts,
+        limit_v: 1.95,
+        ratio: volts / 1.95,
+        over: true,
+        state: "typical".into(),
+        condition: "ss, 90 °C, vdd 1.949 V".into(),
+        ..Default::default()
+    };
+    let tr = |volts: f64| Finding {
+        item: "M6: V_GS".into(),
+        device: "M6".into(),
+        quantity: "V_GS".into(),
+        volts,
+        limit_v: 1.95,
+        ratio: volts / 1.95,
+        over: true,
+        state: "cycling".into(),
+        condition: "ss, 90 °C, vdd 1.949 V".into(),
+        time_s: Some(0.5e-9),
+        causes: vec![cause_of("q", volts - 1.949, volts)],
+        ..Default::default()
+    };
+    let mut report = kicked();
+    report.states.push("typical".into());
+    report.terminals.push(dc(2.0));
+    report.transients.push(tr(2.0 - 1e-6));
+    let m6_nodes = |r: &Report| -> Vec<String> {
+        coverage(r)
+            .into_iter()
+            .find(|(item, _)| item == "M6: V_GS")
+            .unwrap()
+            .1
+            .into_iter()
+            .map(|(l, i, c)| list(r, l)[i].causes[c].node.clone())
+            .collect()
+    };
+    assert_eq!(m6_nodes(&report), ["q"]);
+    let mut listed = nodes_known();
+    listed.extend(entries_of(&[("q: overshoot", "a kick", Some(1.03))]));
+    assert_eq!(
+        judged_words(&mut report, b"", &listed),
+        Vec::<String>::new()
+    );
+    let mut far = kicked();
+    far.states.push("typical".into());
+    far.terminals.push(dc(2.0));
+    far.transients.push(tr(1.96));
+    assert_eq!(m6_nodes(&far), Vec::<String>::new());
+}
+
+#[test]
+fn any_node_that_covers_it_accepts_it() {
+    let mut report = kicked();
+    assert_eq!(
+        judged_words(&mut report, b"", &nodes_known()),
+        Vec::<String>::new()
+    );
+    let by: Vec<(&str, &str)> = report
+        .transients
+        .iter()
+        .map(|f| (f.item.as_str(), f.known_by.as_str()))
+        .collect();
+    assert_eq!(
+        by,
+        [
+            ("M1: V_GS", "y: overshoot"),
+            ("M1: V_GD", "x: overshoot"),
+            ("M2: V_DS", "z: overshoot"),
+            ("M3: forward V_DB", "y: PMOS forward bias"),
+            ("M4: V_GS", ""),
+            ("M5: V_DS", "M5: V_DS"),
+        ]
+    );
+    let without_x: Vec<_> = nodes_known()
+        .into_iter()
+        .filter(|(k, _)| k.as_slice() != b"x: overshoot")
+        .collect();
+    let mut fresh = kicked();
+    assert_eq!(
+        judged_words(&mut fresh, b"", &without_x),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn strict_both_ways() {
+    let mut report = kicked();
+    let listed = entries_of(&[
+        ("y: overshoot", "why", Some(1.13)),
+        ("y: PMOS forward bias", "why", Some(1.2)),
+        ("z: PMOS forward bias", "why", Some(1.1)),
+        ("M1: V_GS", "why", Some(1.2)),
+        ("M5: V_DS", "why", Some(1.06)),
+    ]);
+    assert_eq!(
+        judged_words(&mut report, b"", &listed),
+        [
+            "known_violations lists M1: V_GS, which y puts over its figure: list the node and its \
+             cause, y: overshoot, not the item",
+            "known_violations lists z: PMOS forward bias, but z puts no item over its figure by \
+             PMOS forward bias in block on sky130A: remove it from the list",
+            "M2: V_DS is over its figure, which z puts there by overshoot, which known_violations \
+             doesn't list on sky130A: M2: V_DS, 2 V, 1.03 of 1.95 V; cycling at ss, 90 °C, vdd \
+             1.949 V, 0.25 ns into its period",
+            "M3: forward V_DB is 1.5 of its figure, more than the 1.2 that known_violations \
+             accepts of y: PMOS forward bias: M3: forward V_DB, 0.15 V, 1.5 of 0.1 V; cycling at \
+             ss, 90 °C, vdd 1.949 V, 0.5 ns into its period",
+        ]
+    );
+}
+
+#[test]
+fn a_forward_bias_by_its_polarity() {
+    let mut report = kicked();
+    report.transients.push(Finding {
+        item: "M6: forward V_SB".into(),
+        device: "M6".into(),
+        kind: "nmos".into(),
+        quantity: "forward V_SB".into(),
+        volts: 0.35,
+        limit_v: 0.3,
+        ratio: 0.35 / 0.3,
+        over: true,
+        state: "cycling".into(),
+        condition: "ff, 90 °C, vdd 1.949 V".into(),
+        time_s: Some(1.5e-9),
+        causes: vec![cause_of("y", 0.35, -0.35)],
+        ..Default::default()
+    });
+    let tail_causes: Vec<&str> = report.transients[report.transients.len() - 4..]
+        .iter()
+        .map(|f| cause(f).unwrap())
+        .collect();
+    assert_eq!(
+        tail_causes,
+        [
+            "PMOS forward bias",
+            "overshoot",
+            "overshoot",
+            "NMOS forward bias"
+        ]
+    );
+    assert_eq!(
+        judged_words(&mut report, b"", &nodes_known()),
+        [
+            "M6: forward V_SB is over its figure, which y puts there by NMOS forward bias, which \
+             known_violations doesn't list on sky130A: M6: forward V_SB, 0.35 V, 1.17 of 0.3 V; \
+             cycling at ff, 90 °C, vdd 1.949 V, 1.5 ns into its period"
+        ]
+    );
+    let known_by = |r: &Report, item: &str| -> String {
+        r.transients
+            .iter()
+            .find(|f| f.item == item)
+            .unwrap()
+            .known_by
+            .clone()
+    };
+    assert_eq!(
+        known_by(&report, "M3: forward V_DB"),
+        "y: PMOS forward bias"
+    );
+    assert_eq!(known_by(&report, "M6: forward V_SB"), "");
+    assert_eq!(
+        cover(&report).unwrap(),
+        [
+            (
+                "y".into(),
+                vec!["NMOS forward bias", "PMOS forward bias", "overshoot"]
+            ),
+            ("z".into(), vec!["overshoot"]),
+        ]
+    );
+    let y_entries: Vec<(String, Vec<String>)> = entries(&report)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.node == "y")
+        .map(|e| {
+            (
+                e.key,
+                e.findings
+                    .into_iter()
+                    .map(|k| at(&report, k).item.clone())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        y_entries,
+        [
+            (
+                "y: NMOS forward bias".into(),
+                vec!["M6: forward V_SB".into()]
+            ),
+            (
+                "y: PMOS forward bias".into(),
+                vec!["M3: forward V_DB".into()]
+            ),
+            (
+                "y: overshoot".into(),
+                vec!["M1: V_GS".into(), "M1: V_GD".into()]
+            ),
+        ]
+    );
+    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let lines: Vec<&str> = listed.lines().collect();
+    for line in [
+        "  item { name: \"y: NMOS forward bias\" at_most: 1.2 }",
+        "  item { name: \"y: PMOS forward bias\" at_most: 1.59 }",
+        "  item { name: \"y: overshoot\" at_most: 1.14 }",
+    ] {
+        assert!(lines.contains(&line), "missing {line:?} in:\n{listed}");
+    }
+    let mut own = nodes_known();
+    own.extend(entries_of(&[(
+        "y: NMOS forward bias",
+        "an NMOS's",
+        Some(1.25),
+    )]));
+    assert_eq!(judged_words(&mut report, b"", &own), Vec::<String>::new());
+    assert_eq!(
+        known_by(&report, "M3: forward V_DB"),
+        "y: PMOS forward bias"
+    );
+    assert_eq!(
+        known_by(&report, "M6: forward V_SB"),
+        "y: NMOS forward bias"
+    );
+    let nmos_only: Vec<_> = own
+        .iter()
+        .filter(|(k, _)| k.as_slice() != b"y: PMOS forward bias")
+        .cloned()
+        .collect();
+    assert_eq!(
+        judged_words(&mut report, b"", &nmos_only),
+        [
+            "M3: forward V_DB is over its figure, which y puts there by PMOS forward bias, which \
+             known_violations doesn't list on sky130A: M3: forward V_DB, 0.15 V, 1.5 of 0.1 V; \
+             cycling at ss, 90 °C, vdd 1.949 V, 0.5 ns into its period"
+        ]
+    );
+    let mut base = kicked();
+    assert_eq!(
+        judged_words(&mut base, b"", &own),
+        [
+            "known_violations lists y: NMOS forward bias, but y puts no item over its figure by \
+             NMOS forward bias in block on sky130A: remove it from the list"
+        ]
+    );
+}
+
+#[test]
+fn entries_share_the_node_cover_and_individual_items() {
+    let report = kicked();
+    let found = entries(&report).unwrap();
+    let keys: Vec<&str> = found.iter().map(|e| e.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "y: PMOS forward bias",
+            "y: overshoot",
+            "z: overshoot",
+            "M5: V_DS"
+        ]
+    );
+    let items: Vec<Vec<&str>> = found
+        .iter()
+        .map(|e| {
+            e.findings
+                .iter()
+                .map(|&k| at(&report, k).item.as_str())
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        items,
+        vec![
+            vec!["M3: forward V_DB"],
+            vec!["M1: V_GS", "M1: V_GD"],
+            vec!["M2: V_DS"],
+            vec!["M5: V_DS"],
+        ]
+    );
+    assert_eq!(
+        (found[0].node.as_str(), found[0].cause.as_str()),
+        ("y", "PMOS forward bias")
+    );
+    let last = found.last().unwrap();
+    assert_eq!((last.node.as_str(), last.cause.as_str()), ("", ""));
+}
+
+#[test]
+fn an_infinite_ratio_is_counted_individually_but_not_listed() {
+    let mut report = kicked();
+    let f = report
+        .transients
+        .iter_mut()
+        .find(|f| f.item == "M3: forward V_DB")
+        .unwrap();
+    f.ratio = f64::INFINITY;
+    let found = entries(&report).unwrap();
+    let keys: Vec<&str> = found.iter().map(|e| e.key.as_str()).collect();
+    assert!(!keys.contains(&"y: PMOS forward bias"), "{keys:?}");
+    let individual = found
+        .iter()
+        .find(|e| e.key == "M3: forward V_DB")
+        .expect("individual entry");
+    assert_eq!(
+        (individual.node.as_str(), individual.cause.as_str()),
+        ("", "")
+    );
+    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    assert!(
+        listed.lines().any(
+            |l| l == "# M3: forward V_DB is infinitely over its figure, which no entry accepts"
+        ),
+        "{listed}"
+    );
+}
+
+#[test]
+fn nodes_what_to_list() {
+    let report = kicked();
+    assert_eq!(
+        cover(&report).unwrap(),
+        [
+            ("y".into(), vec!["PMOS forward bias", "overshoot"]),
+            ("z".into(), vec!["overshoot"]),
+        ]
+    );
+    let m1_gs = entry_at_most(&report, b"M1: V_GS").unwrap();
+    let m1_gd = entry_at_most(&report, b"M1: V_GD").unwrap();
+    let m3 = entry_at_most(&report, b"M3: forward V_DB").unwrap();
+    let m2 = entry_at_most(&report, b"M2: V_DS").unwrap();
+    let m5 = entry_at_most(&report, b"M5: V_DS").unwrap();
+    let past = m1_gs.max(m1_gd);
+    assert_eq!(
+        to_list_text(
+            &report,
+            &entries_of(&[("z: overshoot", "a tail", Some(1.02))]),
+            &Taken::default(),
+            b"stage_fast",
+        ),
+        format!(
+            "For voltages on sky130A, the new known_violation items for the target's exceptions \
+             file would be:\n\
+             known_violation {{\n  \
+               check: \"voltages\"\n  \
+               pdk: \"sky130A\"\n  \
+               target: \"stage_fast\"\n  \
+               why: \"<why>\"\n  \
+               item {{ name: \"y: PMOS forward bias\" at_most: {} }}\n  \
+               item {{ name: \"y: overshoot\" at_most: {} }}\n  \
+               item {{ name: \"M5: V_DS\" at_most: {} }}  # no node puts it over its figure\n\
+             }}\n\
+             To update existing items for voltages on sky130A:\n  \
+               item {{ name: \"z: overshoot\" at_most: {} }}  # listed: \"a tail\"",
+            python_format::format_g(m3),
+            python_format::format_g(past),
+            python_format::format_g(m5),
+            python_format::format_g(m2),
+        )
+    );
+    assert_eq!(
+        to_list_text(&kicked(), &nodes_known(), &Taken::default(), b""),
+        ""
+    );
+}
+
+#[test]
+fn to_list_skips_findings_already_accepted_by_another_node() {
+    let mut report = switching();
+    for f in report.terminals.iter_mut().chain(&mut report.transients) {
+        if f.item == "M1: V_GS" {
+            f.causes
+                .extend([cause_of("a", 0.1, 2.05), cause_of("b", 0.1, 2.05)]);
+        }
+    }
+    let listed_ok = to_list_text(
+        &report,
+        &entries_of(&[("b: overshoot", "already covers M1", Some(1.5))]),
+        &Taken::default(),
+        b"",
+    );
+    assert_eq!(
+        listed_ok,
+        "\
+For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
+known_violation {
+  check: \"voltages\"
+  pdk: \"sky130A\"
+  why: \"<why>\"
+  item { name: \"M1: V_DS\" at_most: 1.14 }  # no node puts it over its figure
+  item { name: \"M2: V_DS\" at_most: 1.04 }  # no node puts it over its figure
+}"
+    );
+    let listed_low = to_list_text(
+        &report,
+        &entries_of(&[
+            ("b: overshoot", "too low", Some(1.01)),
+            ("M1: V_DS", "why", Some(1.5)),
+            ("M2: V_DS", "why", Some(1.5)),
+        ]),
+        &Taken::default(),
+        b"",
+    );
+    assert_eq!(
+        listed_low,
+        "\
+To update existing items for voltages on sky130A:
+  item { name: \"b: overshoot\" at_most: 1.08 }  # listed: \"too low\""
+    );
+    let listed_stale_individual = to_list_text(
+        &report,
+        &entries_of(&[
+            ("M1: V_GS", "old individual", Some(1.01)),
+            ("M1: V_DS", "why", Some(1.5)),
+            ("M2: V_DS", "why", Some(1.5)),
+        ]),
+        &Taken::default(),
+        b"",
+    );
+    assert_eq!(
+        listed_stale_individual,
+        "\
+For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
+known_violation {
+  check: \"voltages\"
+  pdk: \"sky130A\"
+  why: \"<why>\"
+  item { name: \"a: overshoot\" at_most: 1.08 }
+}"
+    );
+    let accepted = entries_of(&[
+        ("a: overshoot", "node cover", Some(1.08)),
+        ("M1: V_DS", "why", Some(1.5)),
+        ("M2: V_DS", "why", Some(1.5)),
+    ]);
+    assert_eq!(
+        judged_words(&mut report, b"", &accepted),
+        Vec::<String>::new()
+    );
+}
+
+// AsTakenTest
+
+#[test]
+fn an_invalid_override_retains_its_estimate_figure_and_quantity() {
+    let taken = override_taken(
+        b"estimated_gate_body_voltage",
+        b"the same figure",
+        b"core: nmos",
+        1.95,
+    );
+    let held = hold(&estimated(), &taken, &Dict::new());
+    assert_eq!(held.refused, None);
+    assert_eq!(
+        held.issues,
+        [Issue {
+            estimate: b"estimated_gate_body_voltage".to_vec(),
+            message: b"the target gives estimated_gate_body_voltage's own figure of 'core: \
+                       nmos', 1.95 V, on sky130A: a block overrides an estimate with a figure of \
+                       its own, or takes it"
+                .to_vec(),
+            figure: b"core: nmos".to_vec(),
+            quantity: "V_GB".into(),
+        }]
+    );
+}
+
+#[test]
+fn a_decline_leaves_its_items_unchecked_in_its_words() {
+    let mut taken = Taken::default();
+    taken
+        .declined
+        .set(b"estimated_gate_body_voltage", b"a test's".to_vec());
+    let (report, held) = held_report(&estimated(), &taken, &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    let found = report
+        .terminals
+        .iter()
+        .find(|f| f.quantity == "V_GB")
+        .expect("V_GB");
+    assert_eq!(
+        found.unchecked,
+        "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's"
+    );
+    assert!(found.limit_v.is_finite() && found.ratio.is_finite());
+    assert_eq!((found.limit_v, found.ratio, found.over), (0.0, 0.0, false));
+}
+
+#[test]
+fn an_override_holds_an_item_to_the_blocks_figure() {
+    let gate_body = |r: &Report| {
+        r.terminals
+            .iter()
+            .find(|f| f.quantity == "V_GB")
+            .expect("V_GB")
+            .clone()
+    };
+    let taken_low = override_taken(
+        b"estimated_gate_body_voltage",
+        b"a test's",
+        b"core: nmos",
+        1.8,
+    );
+    let (report, held) = held_report(&estimated(), &taken_low, &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    let found = gate_body(&report);
+    assert!(found.limit_v.is_finite());
+    assert_eq!(found.limit_v, 1.8);
+    assert!(found.over);
+    // By `beyond_v` (1.898 < 1.899), not `volts` (1.9 > 1.899).
+    let taken_within = override_taken(
+        b"estimated_gate_body_voltage",
+        b"a test's",
+        b"core: nmos",
+        1.899,
+    );
+    let (report, held) = held_report(&estimated(), &taken_within, &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    assert!(!gate_body(&report).over);
+}
+
+#[test]
+fn what_nothing_rests_on_is_refused() {
+    let unheld = override_taken(
+        b"estimated_gate_body_voltage",
+        b"a test's",
+        b"core: pmos",
+        2.0,
+    );
+    assert_eq!(
+        held_problems(&hold(&estimated(), &unheld, &Dict::new())),
+        [
+            "the target gives its own figure of estimated_gate_body_voltage's 'core: pmos' on \
+             sky130A, which held no item: remove it"
+        ]
+    );
+    let same = override_taken(
+        b"estimated_gate_body_voltage",
+        b"a test's",
+        b"core: nmos",
+        1.95,
+    );
+    assert_eq!(
+        held_problems(&hold(&estimated(), &same, &Dict::new())),
+        [
+            "the target gives estimated_gate_body_voltage's own figure of 'core: nmos', 1.95 V, \
+             on sky130A: a block overrides an estimate with a figure of its own, or takes it"
+        ]
+    );
+    let mut declined_est = Taken::default();
+    declined_est
+        .declined
+        .set(b"estimated_gate_body_voltage", b"a test's".to_vec());
+    assert_eq!(
+        held_problems(&hold(&sky130_report(), &declined_est, &Dict::new())),
+        [
+            "the target declines estimated_gate_body_voltage on sky130A, which the voltages \
+             check didn't hold: remove it"
+        ]
+    );
+}
+
+// OwnFiguresTest
+
+#[test]
+fn an_item_within_own_figure_needs_no_entry() {
+    let (mut report, held) = held_report(&owned(), &Taken::default(), &core_figure(1.1, 0.05));
+    assert!(held.figure_problems.is_empty());
+    let by_item = |item: &str| {
+        report
+            .transients
+            .iter()
+            .find(|f| f.item == item)
+            .expect(item)
+            .clone()
+    };
+    let gs = by_item("M1: V_GS");
+    assert!(!gs.over);
+    assert!(gs.transient_figure.met);
+    assert!(gs.transient_figure.peak.is_finite());
+    assert_eq!(gs.transient_figure.peak, 1.1);
+    for beyond in ["M1: V_GD", "M2: V_DS"] {
+        let f = by_item(beyond);
+        assert!(f.over, "{beyond}");
+        assert!(f.transient_figure.is_set(), "{beyond}");
+        assert!(!f.transient_figure.met, "{beyond}");
+    }
+    for fwd in ["M3: forward V_DB", "M4: forward V_SB"] {
+        let f = by_item(fwd);
+        assert!(f.over, "{fwd}");
+        assert!(!f.transient_figure.is_set(), "{fwd}");
+    }
+    let listed = entries_of(&[
+        ("x: overshoot", "an output", Some(1.14)),
+        ("z: overshoot", "a tail", Some(1.03)),
+        ("y: PMOS forward bias", "a forward bias", Some(1.6)),
+        ("w: NMOS forward bias", "an NMOS's forward bias", Some(1.25)),
+    ]);
+    assert_eq!(
+        judged_words(&mut report, b"", &listed),
+        Vec::<String>::new()
+    );
+    let mut with_stale = listed;
+    with_stale.extend(entries_of(&[("y: overshoot", "a kick", Some(1.08))]));
+    assert_eq!(
+        judged_words(&mut report, b"", &with_stale),
+        [
+            "known_violations lists y: overshoot, but y puts no item over its figure by \
+             overshoot in block on sky130A: remove it from the list"
+        ]
+    );
+}
+
+#[test]
+fn own_figure_peak_is_held_within_the_tolerance() {
+    for (peak, met) in [(2.0965 / 1.95, true), (2.0955 / 1.95, false)] {
+        let (report, _) = held_report(&owned(), &Taken::default(), &core_figure(peak, 0.05));
+        assert_eq!(report.transients[0].transient_figure.met, met, "{peak}");
+    }
+}
+
+#[test]
+fn a_figure_that_holds_nothing_is_refused() {
+    let mut both = core_figure(1.1, 0.05);
+    both.set(
+        b"thick_oxide",
+        TransientFigure {
+            peak: 1.1,
+            duty: 0.05,
+            why: b"the models a little past them".to_vec(),
+        },
+    );
+    assert_eq!(
+        held_problems(&hold(&owned(), &Taken::default(), &both)),
+        [
+            "the target gives its own figure for thick_oxide's transients on sky130A, but no \
+             item of the class is over its DC figure over the activities' periods: remove it"
+        ]
+    );
+    assert_eq!(
+        held_problems(&hold(&owned(), &Taken::default(), &core_figure(1.01, 0.01))),
+        [
+            "the target gives its own figure for core's transients on sky130A, which none of the \
+             3 items that it holds meets: raise it, with why, or remove it and list them"
+        ]
+    );
+    let mut errored = owned();
+    errored.error = "no lifetime".into();
+    let mut thick = Dict::new();
+    thick.set(
+        b"thick_oxide",
+        TransientFigure {
+            peak: 1.1,
+            duty: 0.05,
+            why: b"the models a little past them".to_vec(),
+        },
+    );
+    assert_eq!(
+        held_problems(&hold(&errored, &Taken::default(), &thick)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn own_figures_what_it_says() {
+    let (mut report, _) = held_report(&owned(), &Taken::default(), &core_figure(1.1, 0.05));
+    assert_eq!(
+        describe(&report.transients[0]),
+        "M1: V_GS, 2.1 V, 1.08 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its \
+         period; past it for 3 % of a period, 60 ps, cycling at ss, 90 °C, vdd 1.949 V; within \
+         the block's own figure for core's transients, at most 1.1 of 1.95 V for at most 5 % of \
+         a period"
+    );
+    assert_eq!(
+        describe(&report.transients[1]),
+        "M1: V_GD, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its \
+         period; past it for 2 % of a period, 40 ps, cycling at ss, 90 °C, vdd 1.949 V; beyond \
+         the block's own figure for core's transients, at most 1.1 of 1.95 V for at most 5 % of \
+         a period"
+    );
+    report.transients[2].past.get_or_insert_default().seconds = 1.35e-8;
+    assert_eq!(
+        describe(&report.transients[2]),
+        "M2: V_DS, 2 V, 1.03 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into its \
+         period; past it for 8 % of a period, 13.5 ns, cycling at ss, 90 °C, vdd 1.949 V; beyond \
+         the block's own figure for core's transients, at most 1.1 of 1.95 V for at most 5 % of \
+         a period"
+    );
+    let text = summary(&report);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(
+        lines.contains(
+            &"  core's transients by the block's own figure, at most 1.1 of the figure that holds \
+              each at DC for at most 5 % of a period, in place of it: 1 of 3 items within it; the \
+              models a little past them"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_least_figure_to_suggest() {
+    let report = owned();
+    let peak = report.transients[..3]
+        .iter()
+        .map(|f| {
+            at_most(
+                f.ratio,
+                margin(f, report.supply_v, TRANSIENT_RELTOL).unwrap(),
+            )
+            .unwrap()
+        })
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(peak.is_finite());
+    assert_eq!(
+        least_figures(&report, &Taken::default()).unwrap(),
+        [("core".into(), (peak, 0.09, 3))]
+    );
+    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let expected_tail = format!(
+        "Or, for the transients of a class on sky130A, the block's own figure in place of the DC \
+         figures (transient_figures), with why, which would hold the items over them over the \
+         activities' periods here, at the least:\n    \"core\": {{\"peak\": {}, \"duty\": \
+         0.09}},  # 3 items",
+        python_format::format_g(peak)
+    );
+    assert!(
+        listed.ends_with(&expected_tail),
+        "expected tail:\n{expected_tail}\ngot:\n{listed}"
+    );
+    let (all_within, _) = held_report(&owned(), &Taken::default(), &core_figure(1.2, 0.1));
+    assert_eq!(
+        least_figures(&all_within, &Taken::default()).unwrap(),
+        Vec::new()
+    );
+}
+
+#[test]
+fn the_least_figure_holds_the_items_that_meet_the_blocks_too() {
+    let (report, _) = held_report(&owned(), &Taken::default(), &core_figure(1.1, 0.05));
+    let least = least_figures(&report, &Taken::default()).unwrap();
+    assert_eq!(least, least_figures(&owned(), &Taken::default()).unwrap());
+    assert_eq!(least.len(), 1);
+    let (peak, duty, count) = least[0].1;
+    assert_eq!(count, 3);
+    let (again_report, again_held) =
+        held_report(&owned(), &Taken::default(), &core_figure(peak, duty));
+    assert!(again_held.figure_problems.is_empty());
+    let still_over: Vec<&str> = again_report
+        .transients
+        .iter()
+        .filter(|f| f.over)
+        .map(|f| f.item.as_str())
+        .collect();
+    assert_eq!(still_over, ["M3: forward V_DB", "M4: forward V_SB"]);
+}
+
+#[test]
+fn no_figure_holds_an_item_past_it_for_every_period() {
+    let mut report = owned();
+    report.transients[2].past.get_or_insert_default().fraction = 0.995;
+    let least = least_figures(&report, &Taken::default()).unwrap();
+    assert_eq!(least.len(), 1);
+    let (_, duty, count) = least[0].1;
+    assert!(duty.is_finite());
+    assert!(duty >= 1.0, "{duty}");
+    assert_eq!(count, 3);
+    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let lines: Vec<&str> = listed.lines().collect();
+    assert!(
+        lines.contains(
+            &"    # core: 3 items past their figures for nearly every period or all of it, which \
+              no figure holds, as a duty is below 1"
+        ),
+        "{listed}"
+    );
+    assert!(!listed.contains("\"core\": {\"peak\""), "{listed}");
+}
+
+#[test]
+fn own_figure_duty_is_held_at_its_figure() {
+    for (duty, met) in [(0.03, true), (0.0299, false)] {
+        let (report, _) = held_report(&owned(), &Taken::default(), &core_figure(1.1, duty));
+        assert_eq!(report.transients[0].transient_figure.met, met, "{duty}");
+    }
+}
+
+#[test]
+fn an_item_that_the_blocks_override_of_an_estimate_holds() {
+    let (raw, taken) = overridden();
+    let (alone_report, _) = held_report(&raw, &taken, &Dict::new());
+    assert!(alone_report.transients.last().unwrap().over);
+    let (report, held) = held_report(&raw, &taken, &core_figure(1.1, 0.05));
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    let gate_body = report.transients.last().unwrap();
+    assert!(gate_body.over);
+    assert!(!gate_body.transient_figure.is_set());
+    assert!(report.transients[0].transient_figure.met);
+    let (without, _) = held_report(&owned(), &Taken::default(), &core_figure(1.1, 0.05));
+    let least = least_figures(&report, &taken).unwrap();
+    assert_eq!(least, least_figures(&without, &Taken::default()).unwrap());
+    assert_eq!(least.len(), 1);
+    assert_eq!((least[0].1.1, least[0].1.2), (0.09, 3));
+    let listed = to_list_text(&report, &[], &taken, b"");
+    assert!(listed.contains("\"core\": {\"peak\""), "{listed}");
+    assert!(listed.contains("# 3 items"), "{listed}");
+}
+
+// SortTest
+
+fn sort_lt(a: &(f64, f64, &str), b: &(f64, f64, &str)) -> bool {
+    if a.0 != b.0 {
+        return a.0 < b.0;
+    }
+    if a.1 != b.1 {
+        return a.1 < b.1;
+    }
+    a.2 < b.2
+}
+
+fn sort_indices(keys: &[(f64, f64, &str)]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..keys.len()).collect();
+    python_sort::sort(&mut order, |&a, &b| sort_lt(&keys[a], &keys[b]));
+    order
+}
+
+fn check_sort_cases(cases: &[python_sort_cases_rust_proto::ledare::SortCase]) {
+    for case in cases {
+        let keys: Vec<(f64, f64, &str)> = case
+            .keys
+            .iter()
+            .map(|k| {
+                (
+                    f64::from_bits(k.first_bits),
+                    f64::from_bits(k.second_bits),
+                    k.item.as_str(),
+                )
+            })
+            .collect();
+        let expected: Vec<usize> = case.expected_order.iter().map(|&i| i as usize).collect();
+        assert_eq!(sort_indices(&keys), expected, "{}", case.label);
+    }
+}
+
+fn python_sort_oracle() -> python_sort_cases_rust_proto::ledare::PythonSortCases {
+    use buffa::Message;
+    python_sort_cases_rust_proto::ledare::PythonSortCases::decode_from_slice(
+        &signoff_fixtures::bytes("ledare/signoff/voltages", "python_sort_cases.binpb"),
+    )
+    .expect("CPython's sort cases decode")
+}
+
+/// CPython 3.12's `sorted` on keys `(-ratio, -volts, item)` holding NaNs,
+/// infinities and signed zeros across all 78 sizes `[0..70, 100, 127, 128, 129,
+/// 200, 257, 500, 1000] x 3` trials from `voltages_reading_test.py`.
+#[test]
+fn python_s_sort_of_keys_that_may_hold_a_nan() {
+    let oracle = python_sort_oracle();
+    assert_eq!(oracle.nan_cases.len(), 78 * 3);
+    assert_eq!(oracle.nan_cases.last().unwrap().keys.len(), 1000);
+    check_sort_cases(&oracle.nan_cases);
+}
+
+/// CPython 3.12's `sorted` on long ascending and descending runs whose merges
+/// gallop in both `merge_lo` and `merge_hi`, with 2% NaNs across `(100, 300,
+/// 1000, 3000) x 4` trials from `voltages_reading_test.py`.
+#[test]
+fn python_s_sort_of_runs_that_gallop() {
+    let oracle = python_sort_oracle();
+    assert_eq!(oracle.gallop_cases.len(), 4 * 4);
+    assert_eq!(oracle.gallop_cases.last().unwrap().keys.len(), 3000);
+    check_sort_cases(&oracle.gallop_cases);
+}
+
+// UnknownFieldsTest
+
+#[test]
+fn unknown_fields_of_the_report_and_of_a_finding() {
+    use buffa::Message;
+    // Unknown varint fields on a finding (field 98) and on the report (field 99);
+    // wrong-wire-type stripping on raw bytes lives in `report_files::known_fields`.
+    let add_unknown = |report: &mut Report| {
+        let mut finding_bytes = report.transients[0].encode_to_vec();
+        finding_bytes.extend_from_slice(b"\x90\x06\x01");
+        report.transients[0] = Finding::decode_from_slice(&finding_bytes).unwrap();
+        let mut report_bytes = report.encode_to_vec();
+        report_bytes.extend_from_slice(b"\x98\x06\x01");
+        *report = Report::decode_from_slice(&report_bytes).unwrap();
+    };
+    let mut dirty = owned();
+    add_unknown(&mut dirty);
+    assert!(!dirty.__buffa_unknown_fields.is_empty());
+    assert!(!dirty.transients[0].__buffa_unknown_fields.is_empty());
+
+    let figures = core_figure(1.1, 0.05);
+    let (dirty_report, dirty_held) = held_report(&dirty, &Taken::default(), &figures);
+    let (mut expected_report, clean_held) = held_report(&owned(), &Taken::default(), &figures);
+    assert_eq!(dirty_held, clean_held);
+    assert_eq!(
+        dirty_report.__buffa_unknown_fields,
+        dirty.__buffa_unknown_fields
+    );
+    assert_eq!(
+        dirty_report.transients[0].__buffa_unknown_fields,
+        dirty.transients[0].__buffa_unknown_fields
+    );
+    add_unknown(&mut expected_report);
+    assert_eq!(dirty_report, expected_report);
+
+    let mut dirty_judged = dirty_report.clone();
+    let mut clean_judged = held_report(&owned(), &Taken::default(), &figures).0;
+    assert_eq!(
+        judged_words(&mut dirty_judged, b"", &[]),
+        judged_words(&mut clean_judged, b"", &[])
+    );
+    assert_eq!(summary(&dirty_judged), summary(&clean_judged));
+    assert_eq!(
+        to_list_text(&dirty_judged, &[], &Taken::default(), TARGET),
+        to_list_text(&clean_judged, &[], &Taken::default(), TARGET)
+    );
+}
+
+// CopyTest
+
+#[test]
+fn the_constants_match_python_tolerances_and_words() {
+    use buffa::Message;
+    use python_constants_rust_proto::ledare::PythonConstants;
+    let python = PythonConstants::decode_from_slice(&signoff_fixtures::bytes(
+        "ledare/signoff/voltages",
+        "python_constants.binpb",
+    ))
+    .expect("Python's constants decode");
+    assert_eq!(
+        CAUSES,
+        ["NMOS forward bias", "PMOS forward bias", "overshoot"]
+    );
+    assert_eq!(TOLERANCES, 2.0);
+    assert_eq!(DUTY_MARGIN, 0.01);
+    assert_eq!(STATIC_RELTOL.to_bits(), python.static_reltol.to_bits());
+    assert_eq!(
+        TRANSIENT_RELTOL.to_bits(),
+        python.transient_reltol.to_bits()
+    );
+    assert_eq!(VNTOL.to_bits(), python.vntol.to_bits());
+    assert_eq!(READS, "its devices' terminals' voltages");
+    assert_eq!(SUBJECT, "device");
+}
+
+// AgainTest
+
+#[test]
+fn holding_twice() {
+    let (report, taken) = overridden();
+    let measured = report.clone();
+    let figures = core_figure(1.1, 0.05);
+    let (first_report, first) = held_report(&report, &taken, &figures);
+    assert_eq!(held_problems(&first), Vec::<String>::new());
+    assert_ne!(first_report, measured);
+    assert_eq!(report, measured);
+    let _ = held_report(&report, &Taken::default(), &Dict::new());
+    let (second_report, second) = held_report(&report, &taken, &figures);
+    assert_eq!(second, first);
+    assert_eq!(second_report, first_report);
+    assert_eq!(report, measured);
+}
+
+#[test]
+fn judging_twice() {
+    let mut raw = switching();
+    raw.forward_biased.push(ForwardBiasStatement {
+        item: "M9: forward V_DB".into(),
+        why: "a pad's".into(),
+        ..Default::default()
+    });
+    let (held, _) = held_report(&raw, &Taken::default(), &Dict::new());
+    let stale: Vec<&str> = held
+        .stale_forward_bias
+        .iter()
+        .map(|s| s.item.as_str())
+        .collect();
+    assert_eq!(stale, ["M9: forward V_DB"]);
+    let listed = entries_of(&[
+        ("M1: V_GS", "why", Some(1.1)),
+        ("M1: V_DS", "why", Some(1.2)),
+        ("M2: V_DS", "a tail", Some(1.1)),
+        (
+            "M9: forward V_DB",
+            "the pad's use, which no bench drives",
+            None,
+        ),
+    ]);
+    let other = entries_of(&[("M1: V_GS", "another why", Some(1.15))]);
+    let judge_all = |listings: &[&[(Bytes, pool_reading::Listed)]]| -> (Report, Vec<String>) {
+        let mut judging = held.clone();
+        let mut problems = Vec::new();
+        for known in listings {
+            problems = judged_words(&mut judging, b"", known);
+        }
+        (judging, problems)
+    };
+    let (first, first_problems) = judge_all(&[&listed]);
+    assert_eq!(first_problems, Vec::<String>::new());
+    assert_eq!(
+        first.stale_forward_bias[0].known,
+        "the pad's use, which no bench drives"
+    );
+    assert_eq!(
+        judge_all(&[&listed, &listed]),
+        (first.clone(), first_problems.clone())
+    );
+    let (alone, alone_problems) = judge_all(&[&other]);
+    assert_eq!(alone_problems.len(), 3);
+    assert_eq!(alone.stale_forward_bias[0].known, "");
+    assert_eq!(
+        judge_all(&[&listed, &other]),
+        (alone.clone(), alone_problems)
+    );
+    assert_eq!(
+        judge_all(&[&listed, &other, &listed]),
+        (first.clone(), first_problems)
+    );
+    assert_ne!(alone, first);
+}
+
+// DurationTest
+
+#[test]
+fn in_the_smallest_unit_below_1000() {
+    for (seconds, text) in [
+        (1.33e-16, "0.000133 ps"),
+        (3.82e-10, "382 ps"),
+        (0.9996e-9, "1 ns"),
+        (1.35e-8, "13.5 ns"),
+        (2.5e-6, "2.5 µs"),
+    ] {
+        assert_eq!(duration(seconds), text, "{seconds}");
+    }
+}

@@ -1,0 +1,27 @@
+// CPython 3.12's `sorted` index permutations on NaN-holding keys and
+// galloping runs, written at build time (python_sort_cases.py) so
+// `voltages_reading_rust_test` holds `python_sort::sort` directly to
+// CPython without stored digests or any binding.
+
+syntax = "proto3";
+
+package ledare;
+
+message SortKey {
+  // IEEE 754 binary64 bits so -0.0, NaN, and infinities survive proto3 wire
+  // encoding without default-value omission or canonicalization.
+  fixed64 first_bits = 1;
+  fixed64 second_bits = 2;
+  string item = 3;
+}
+
+message SortCase {
+  string label = 1;
+  repeated SortKey keys = 2;
+  repeated uint32 expected_order = 3;
+}
+
+message PythonSortCases {
+  repeated SortCase nan_cases = 1;
+  repeated SortCase gallop_cases = 2;
+}
