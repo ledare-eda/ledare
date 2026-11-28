@@ -1,12 +1,11 @@
-"""Tests `Layout`, which the drawing steps draw with, without DRC or LVS:
-the schematic's pairs checked against rows placed as the drawing step
-places a diagram's, what `finish` checks, shapes, passive devices, blocks
-of blocks, and the native rows themselves. A finished cell of
-transistors is an inverter drawn as `inverter_case.draw_inverter` draws it:
+"""Tests the Python `Layout` API (call-site attribution, read-once finish
+collections, child lookup, transactions, snapshots, and stated-value fields)
+plus the remaining domain checks not yet moved to Rust (G13 finish outcomes,
+least-space and equal-gap records, single-cuts and no-matched-enclosures
+statements, and native-row dummy checks after geometry edits). A finished cell
+of transistors is an inverter drawn as `inverter_case.draw_inverter` draws it:
 its rows a stick diagram of rows alone (testdata/inverter_rows.stk), routed
-from its graph kept as text. The shapes and pins that `finish`'s checks are
-held to, which stand exactly where a test puts them, are written into the
-cells directly, a wire's and a via's as routing's."""
+from its graph kept as text."""
 
 from __future__ import annotations
 
@@ -19,7 +18,6 @@ import random
 import re
 import sys
 import unittest
-from pathlib import Path
 from typing import Any, Protocol, cast
 
 from ledare import units, units_pb2
@@ -72,7 +70,6 @@ from ledare.layout.layout import (
     parameters_no_matched_enclosures,
     parameters_pins_field,
     parameters_single_cuts,
-    resistors,
     row,
     same_metal,
     single_cuts,
@@ -87,8 +84,7 @@ from ledare.layout.layout_test_pb2 import (
     Unstated,
 )
 from ledare.layout.routing import graph_texts
-from ledare.layout.rows import inputs, testing
-from ledare.layout.rows.declarations import RowsError
+from ledare.layout.rows import testing
 from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps import taps as distance
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
@@ -112,10 +108,7 @@ from ledare.schematic.schematic import (
     inout,
     inp,
     out,
-    supply,
 )
-
-_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
 def _line(offset: int = 0) -> int:
@@ -141,12 +134,6 @@ def _inverter_script(
 def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter with an NMOS `p` wide and a PMOS twice as wide."""
     return _inverter_script(p, pdk)
-
-
-# The inverter's graph (`inverter_case.ROUTING`), with the gate of the
-# NMOS's dummy at its drain's end, which is on vss, the NMOS's bulk, routed
-# on m2 to vss's strap (testdata/inverter_dummy_gate.txtpb).
-_DUMMY_GATE = Path(__file__).parent / "testdata" / "inverter_dummy_gate.txtpb"
 
 
 # Why the inverter leaves m3 and m4 open, as `inverter_case` says it.
@@ -211,19 +198,6 @@ def _wire(
     layout.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
 
 
-def _routed(
-    layout: Layout, diagram: str, graph: Path = inverter_case.ROUTING
-) -> NativeRows:
-    """The inverter's rows, from the top vdd's tap, the PMOS, the NMOS and
-    vss's tap, a stick diagram of rows alone, `diagram`, one of the test's
-    arguments, placed as the drawing step places them (`case_drawing.rows`),
-    and routed from `graph`, a graph kept as text, which names the rows and
-    not their devices; unfinished."""
-    native = case_drawing.rows(layout, diagram)
-    graph_texts.drawn(layout, graph)
-    return native
-
-
 def _drawn_inverter(layout: Layout) -> NativeRows:
     """The inverter drawn as `inverter_case.draw_inverter` draws it,
     unfinished: on gf180mcuD with vdd's single cuts, its rows
@@ -241,16 +215,6 @@ def inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
     """The inverter at `p` on `pdk` (`_drawn_inverter`), finished."""
     layout = Layout(inverter(p, pdk), pdk)
     _drawn_inverter(layout)
-    return layout.finish()
-
-
-def other_inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
-    """Another layout of `inverter`, with the PMOS a micron below its tap
-    (testdata/inverter_spaced.stk), leaving m3 and m4 open to its parent's
-    connect, as `inverter_layout` does; finished."""
-    layout = Layout(inverter(p, pdk), pdk)
-    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
-    _routed(layout, "inverter_spaced.stk")
     return layout.finish()
 
 
@@ -308,19 +272,6 @@ def _place_two(layout: Layout) -> None:
         _pin(layout, net, "m4", Rect(box.x0, y - half, box.x1, y + half))
 
 
-# An n-well beside the inverter, far to the right of its rows, which no tap
-# of the inverter's ties.
-_UNTIED_WELL = Rect(50_000, 0, 52_000, 2_000)
-
-
-def untied_well_inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
-    """The inverter's picture and `_UNTIED_WELL`, on no net; finished."""
-    layout = Layout(inverter(p, pdk), pdk)
-    _drawn_inverter(layout)
-    _add(layout, "nwell", _UNTIED_WELL)
-    return layout.finish()
-
-
 class _Drawing(Protocol):
     """What draws the inverter's cell at its parameters on a PDK, finished:
     one of the inverter's layouts above, which a parent's child cells name
@@ -361,48 +312,6 @@ def _two(
     return Layout(two(p, pdk), pdk, _two_children(p, pdk, second))
 
 
-def _two_cell(
-    p: units_pb2.Length,
-    pdk: pdk_lib.Pdk,
-    second: _Drawing = inverter_layout,
-) -> Cell:
-    """`two`'s cell at `p`, its inverters' cells given, X2's drawn by
-    `second`, placed and joined (`_place_two`); finished."""
-    drawing = Layout(two(p, pdk), pdk, _two_children(p, pdk, second))
-    _place_two(drawing)
-    return drawing.finish()
-
-
-@schematic_script
-def stubbed(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
-    """The inverter, 1 um wide, with a port p that reaches none of its
-    devices."""
-    del p
-    return _inverter_script(units.um(1), pdk, ', inout("p", no_connect = True)')
-
-
-def stubbed_layout(p: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
-    """The inverter, and p's pin on a stub of m2 of its own, right of it;
-    finished."""
-    layout = Layout(stubbed(p, pdk), pdk)
-    _drawn_inverter(layout)
-    stub = Rect(layout.cell.bbox.x1 + 2000, 0, layout.cell.bbox.x1 + 3000, 1000)
-    _add(layout, "m2", stub, "p")
-    _pin(layout, "p", "m2", stub)
-    return layout.finish()
-
-
-# The stubbed inverter, its p on n, which nothing else is on.
-stub_holder = schematic_script(
-    "stub_holder",
-    """
-    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    instance("X1", child("stubbed"), a = "a", y = "y", vdd = "vdd", vss = "vss", p = no_connect("n"))
-    """,
-    children={"stubbed": stubbed},
-    module=__name__,
-)
-
 # Two inverters 1 um wide in a chain, X1 driving X2 through mid.
 chain = schematic_script(
     "chain",
@@ -424,73 +333,6 @@ def nfet(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
         ports([inout("d"), inp("g"), ground("s")])
         nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = {length})
     """
-
-
-def _resistors(pdk: pdk_lib.Pdk, *bodies: str) -> Block:
-    """A resistor R<k> from a<k> to b<k> for each of `bodies`, its body net."""
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-    netlist = Netlist()
-    ports = [ground("vss")]
-    for k, body in enumerate(bodies):
-        netlist.add(f"R{k}", resistor, a=f"a{k}", b=f"b{k}", body=body)
-        ports += [inout(f"a{k}"), inout(f"b{k}")]
-    ports += [inout(body) for body in sorted(set(bodies) - {"vss"})]
-    return netlist.build("resistors", ports)
-
-
-def _handmade_inverter(pdk: pdk_lib.Pdk) -> Block:
-    """An inverter that no generator made."""
-    core = pdk.device_class("core")
-    w, length = units.length_nm(units.um(1)), core.min_length_nm
-    netlist = Netlist()
-    netlist.add("MP", core.pmos(w=2 * w, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=w, l=length), d="y", g="a", s="vss", b="vss")
-    return netlist.build("inverter", _PORTS)
-
-
-def _resistor_loaded(pdk: pdk_lib.Pdk, mirrored_bias: bool) -> Block:
-    """A differential pair M1, M2 with resistor loads R1, R2, which the
-    rows don't draw, and no symmetric pairs declared; its tail is M0,
-    or, if `mirrored_bias`, M6 of a current mirror with its diode M5, a
-    mirrored pair."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=1000, l=core.min_length_nm, fingers=2)
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-    netlist = Netlist()
-    if mirrored_bias:
-        netlist.add("M5", nmos, d="bias", g="bias", s="vss", b="vss")
-        netlist.add("M6", nmos, d="t", g="bias", s="vss", b="vss")
-    else:
-        netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
-    netlist.add("M1", nmos, d="x", g="inp", s="t", b="vss")
-    netlist.add("M2", nmos, d="y", g="inn", s="t", b="vss")
-    netlist.add("R1", resistor, a="vdd", b="x", body="vss")
-    netlist.add("R2", resistor, a="vdd", b="y", body="vss")
-    if mirrored_bias:
-        netlist.add_intents(Mirrored(("M5", "M6")), ParasiticSymmetry())
-    ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
-    return netlist.build("loaded", [*ports, supply("vdd"), ground("vss")])
-
-
-def _cascoded(pdk: pdk_lib.Pdk, mirrored: bool) -> Block:
-    """A differential pair M1, M2 on tail M0, with cascodes M3, M4 and
-    resistor loads R1, R2, and no symmetric pairs declared; M1 and M2 a
-    mirrored pair if `mirrored`."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=1000, l=core.min_length_nm, fingers=2)
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-    netlist = Netlist()
-    netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
-    netlist.add("M1", nmos, d="a", g="inp", s="t", b="vss")
-    netlist.add("M2", nmos, d="b", g="inn", s="t", b="vss")
-    netlist.add("M3", nmos, d="x", g="bias", s="a", b="vss")
-    netlist.add("M4", nmos, d="y", g="bias", s="b", b="vss")
-    netlist.add("R1", resistor, a="vdd", b="x", body="vss")
-    netlist.add("R2", resistor, a="vdd", b="y", body="vss")
-    if mirrored:
-        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
-    ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
-    return netlist.build("cascoded", [*ports, supply("vdd"), ground("vss")])
 
 
 def _differential(
@@ -540,76 +382,13 @@ def _differential(
     return netlist.build("differential", ports + ([] if load else [out("x")]))
 
 
-def _placed(block: Block, pdk: pdk_lib.Pdk, picture: str) -> None:
-    """`block`'s rows of `picture`, each turned up, named after its line
-    ("line1"), placed as the drawing step places a diagram's rows: the
-    picture written as a stick diagram of rows alone (`case_drawing.picture`,
-    `case_drawing.rows`), whose refusals name its lines."""
-    case_drawing.rows(
-        Layout(block, pdk), "pairs.stk", text=case_drawing.picture(picture, sd="up")
-    )
-
-
 class PairsTest(unittest.TestCase):
-    """Rows with an axis mirror the schematic's symmetric and mirrored
-    pairs, and the schematic declares the pairs that they mirror; a
-    problem of a row names its source and its declaration."""
+    """Python `row(...)` call-site source-line capture on `Layout.place_rows`
+    (kept until Python `Layout` is deleted). All domain schematic-pair tests
+    live in `//ledare/layout:pairs_test`."""
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("sky130A")
-
-    def _place(
-        self,
-        picture: str,
-        load: bool = False,
-        pairs: bool = True,
-        mirrored: bool = False,
-    ) -> None:
-        """Places the rows of `picture`, each turned up, named after its
-        line ("line1"), as a stick diagram of rows alone placed as the
-        drawing step places it (`_placed`)."""
-        _placed(_differential(self.pdk, load, pairs, mirrored), self.pdk, picture)
-
-    def _fails(self, message: str, picture: str, **kwargs: bool) -> None:
-        """A refusal of `message`, "line N: <row>: <problem>", the row as
-        declared and the problem, at the diagram's line of the row, the
-        picture's line N: `case_drawing.picture` writes the rows one a line
-        from the diagram's line 9, so a picture of no blank or comment
-        line holds its line N's row at the diagram's line 8 + N."""
-        number, _, declared = message.partition(": ")
-        line = 8 + int(number.removeprefix("line "))
-        with self.assertRaisesRegex(
-            LayoutError, rf"pairs\.stk:{line}: " + re.escape(declared)
-        ):
-            self._place(picture, **kwargs)
-
-    def test_pairs_mirrored(self) -> None:
-        self._place("M1 | M2\nM0 | M0\ntap vss")
-
-    def test_rows_without_an_axis_are_not_checked(self) -> None:
-        """Such as a common centroid row."""
-        self._place("M1 M2 M2 M1\nM0\ntap vss")
-
-    def test_a_pair_must_be_mirrored(self) -> None:
-        self._fails(
-            'line 1: row("M1 M2", sd="up", name="line1"): the schematic pairs M1 '
-            "with M2, but M1 is in no row with an axis",
-            "M1 M2\nM0 | M0\ntap vss",
-        )
-
-    def test_a_paired_device_is_not_on_the_axis(self) -> None:
-        self._fails(
-            'line 1: row("M1 M2 | M2 M1", sd="up", name="line1"): M1 is on the '
-            "axis, but the schematic pairs it with M2",
-            "M1 M2 | M2 M1\nM0 | M0\ntap vss",
-        )
-
-    def test_a_paired_device_is_mirrored_to_its_pair(self) -> None:
-        self._fails(
-            'line 1: row("M1 | M0", sd="up", name="line1"): M1 is mirrored to M0, '
-            "but the schematic pairs it with M2",
-            "M1 | M0\nM2\ntap vss",
-        )
 
     def test_a_problem_names_the_source_and_declaration_of_its_row(self) -> None:
         """The line of code that declared the row, then the row as it was
@@ -635,324 +414,6 @@ class PairsTest(unittest.TestCase):
         self.assertEqual(list(layout.cell.flat()), [])
         self.assertEqual(layout.drawn, {})
 
-    def test_a_problem_names_the_line_of_its_row(self) -> None:
-        """Of the row that the device is first in, at the diagram's line of
-        that row, which isn't the first row's; each row named after its
-        picture's line, which a blank line or a comment above puts on a line
-        other than its index among the rows plus one. The diagram that
-        `case_drawing.picture` writes holds its rows from its line 9, one a
-        line."""
-        cases = {
-            "tap vss\n\nM1 M2\nM0 | M0": (
-                'pairs.stk:10: row("M1 M2", sd="up", name="line3"): the schematic '
-                "pairs M1 with M2, but M1 is in no row with an axis; pairs.stk:10: "
-                'row("M1 M2", sd="up", name="line3"): the schematic pairs M2 with '
-                "M1, but M2 is in no row with an axis"
-            ),
-            "# the tail\nM0 | M0\n\nM1 M2 | M2 M1\ntap vss": (
-                'pairs.stk:10: row("M1 M2 | M2 M1", sd="up", name="line4"): M1 is '
-                "on the axis, but the schematic pairs it with M2; pairs.stk:10: "
-                'row("M1 M2 | M2 M1", sd="up", name="line4"): M2 is on the axis, '
-                "but the schematic pairs it with M1"
-            ),
-            "tap vss\n# M1 mirrored to the tail\nM1 | M0\nM2": (
-                'pairs.stk:10: row("M1 | M0", sd="up", name="line3"): M1 is mirrored '
-                "to M0, but the schematic pairs it with M2; pairs.stk:11: "
-                'row("M2", sd="up", name="line4"): the schematic pairs M2 with M1, '
-                "but M2 is in no row with an axis"
-            ),
-        }
-        for picture, message in cases.items():
-            with self.subTest(picture=picture):
-                with self.assertRaisesRegex(LayoutError, f": {re.escape(message)}$"):
-                    self._place(picture)
-
-    def test_a_symmetry_must_be_declared(self) -> None:
-        with self.assertRaisesRegex(
-            LayoutError,
-            r": the rows mirror \(M1, M2\), which is a symmetry of the circuit: "
-            "declare them as symmetric pairs in the schematic; add "
-            r"ParasiticSymmetry\(\) to require equal parasitics$",
-        ):
-            self._place("M1 | M2\nM0 | M0\ntap vss", pairs=False)
-
-    def test_a_symmetry_with_parts_drawn_elsewhere(self) -> None:
-        """The loads aren't in the rows, but the pair's mirror image needs
-        them paired too."""
-        block = _resistor_loaded(self.pdk, mirrored_bias=False)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a "
-            "symmetry of the circuit: declare them",
-        ):
-            _placed(block, self.pdk, "M1 | M2\nM0 | M0\ntap vss")
-
-    def test_a_symmetry_beside_a_pair_mirrored_for_matching(self) -> None:
-        """The bias's current mirror is mirrored only to match it, which
-        doesn't make the differential pair any less a symmetry."""
-        block = _resistor_loaded(self.pdk, mirrored_bias=True)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a "
-            r"symmetry of the circuit: declare them as symmetric pairs in the "
-            r"schematic; add ParasiticSymmetry\(\) to require equal parasitics$",
-        ):
-            _placed(block, self.pdk, "M1 | M2\nM5 | M6\ntap vss")
-
-    def test_a_mirrored_pair_that_is_a_symmetry(self) -> None:
-        """A pair declared mirrored, but which is a symmetry with the
-        cascodes that the rows mirror and the loads drawn elsewhere,
-        must be declared symmetric, so that validation checks it. (With the
-        cascodes their own mirror images, validation finds no symmetry.)"""
-        block = _cascoded(self.pdk, mirrored=True)
-        with self.assertRaisesRegex(
-            RowsError,
-            r"^the rows mirror \(M1, M2\), \(M3, M4\), which with \(R1, R2\) "
-            "is a symmetry of the circuit: declare them as symmetric pairs in "
-            "the schematic, not as mirrored ones",
-        ):
-            inputs.check_pairs(
-                block.package,
-                block.module,
-                testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"),
-            )
-
-    def test_rows_without_an_axis_are_their_own_mirror_images(self) -> None:
-        """The cascodes' common centroid row isn't mirrored, so they are no
-        pairs, and neither, then, are M1 and M2 a symmetric pair: the
-        rows mirror them only to match them."""
-        rows = testing.rows_of("M3 M4 M4 M3\nM1 | M2\nM0 | M0\ntap vss")
-        mirrored = _cascoded(self.pdk, mirrored=True)
-        inputs.check_pairs(mirrored.package, mirrored.module, rows)
-        block = _cascoded(self.pdk, mirrored=False)
-        with self.assertRaisesRegex(
-            RowsError,
-            r"^the rows mirror \(M1, M2\), which the schematic neither "
-            "pairs nor mirrors",
-        ):
-            inputs.check_pairs(block.package, block.module, rows)
-
-    def test_mirrored_for_matching_only(self) -> None:
-        """A current mirror load makes the circuit asymmetric, so it can't
-        declare symmetric pairs, but its layout still mirrors the load and
-        the pair, to match them: they are mirrored pairs."""
-        picture = "M3 | M4\nM1 | M2\nM0 | M0\ntap vss"
-        self._place(picture, load=True, pairs=False, mirrored=True)
-
-    def test_mirrored_pairs_are_declared(self) -> None:
-        """Pairs that rows mirror but that are no symmetry must be declared
-        mirrored, so that what can be checked of them is."""
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"the rows mirror \(M1, M2\), \(M3, M4\), which the schematic "
-            "neither pairs nor mirrors, and which are no symmetry of the "
-            "circuit: declare them as mirrored pairs",
-        ):
-            self._place("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", load=True, pairs=False)
-
-    def test_match_groups_are_no_mirrored_pairs(self) -> None:
-        """A match group of two says only that its parts must be matched,
-        however the layout arranges them, so rows that mirror them must
-        still have them declared as mirrored pairs."""
-        block = _differential(self.pdk, load=True, pairs=False, grouped=True)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"the rows mirror \(M1, M2\), \(M3, M4\), which the schematic "
-            "neither pairs nor mirrors, and which are no symmetry of the "
-            "circuit: declare them as mirrored pairs",
-        ):
-            _placed(block, self.pdk, "M3 | M4\nM1 | M2\nM0 | M0\ntap vss")
-
-    def test_a_mirrored_pair_must_be_mirrored(self) -> None:
-        cases = {
-            "M3 M4\nM1 | M2\nM0 | M0\ntap vss": (
-                'line 1: row("M3 M4", sd="up", name="line1"): the schematic '
-                "mirrors M3 with M4, but M3 is in no row with an axis"
-            ),
-            "M3 M4 | M4 M3\nM1 | M2\nM0 | M0\ntap vss": (
-                'line 1: row("M3 M4 | M4 M3", sd="up", name="line1"): M3 is on the '
-                "axis, but the schematic mirrors it with M4"
-            ),
-            "M3 | M1\nM4 | M2\nM0 | M0\ntap vss": (
-                'line 1: row("M3 | M1", sd="up", name="line1"): M1 is mirrored to '
-                "M3, but the schematic mirrors it with M2"
-            ),
-        }
-        for picture, message in cases.items():
-            with self.subTest(picture=picture):
-                self._fails(message, picture, load=True, pairs=False, mirrored=True)
-
-
-_WIDE_PORTS = [inout("p", no_connect=True), inout("q", no_connect=True)]
-
-# A block of no devices whose layout draws its ports' metal: a side of
-# `_WideCase`'s, the plate and its stub on p, or the island on q.
-wide_child = schematic_script(
-    "wide_child",
-    """
-    ports([inout("p", no_connect = True), inout("q", no_connect = True)])
-    """,
-    module=__name__,
-)
-
-# `wide_child` placed, its p and q the parent's.
-wide_parent = schematic_script(
-    "wide_parent",
-    """
-    ports([inout("p"), inout("q")])
-    instance("X1", child("child"), p = "p", q = "q")
-    """,
-    children={"child": wide_child},
-    module=__name__,
-)
-
-
-@dataclasses.dataclass(frozen=True)
-class _WideCase:
-    """A wide plate of p on `layer` with a 1 um stub of it, and q's island
-    `gap` past the stub's end, as drc/sky130A/fixtures.py's `huge` draws
-    them; and an extension of each, on its far side from the gap, where a
-    parent pins a net whose metal a child draws."""
-
-    layer: str
-    plate: Rect
-    stub: Rect
-    island: Rect
-    p_extension: Rect
-    q_extension: Rect
-
-    @staticmethod
-    def on(pdk: str, gap: int) -> _WideCase:
-        """gf180mcuD's m5, MT.2b: a 12 um plate, its stub 1 um past it.
-        sky130A's m3, m3.3c: a 4 um plate, its stub 0.4 um past it, within
-        HugeM's halo."""
-        if pdk == "gf180mcuD":
-            x = 13000 + gap
-            return _WideCase(
-                "m5",
-                Rect(0, 0, 12000, 12000),
-                Rect(12000, 5500, 13000, 6500),
-                Rect(x, 5250, x + 600, 6750),
-                Rect(-1000, 5500, 0, 6500),
-                Rect(x + 600, 5250, x + 1600, 6750),
-            )
-        x = 400 + gap
-        return _WideCase(
-            "m3",
-            Rect(-4000, -2000, 0, 2000),
-            Rect(-500, -500, 400, 500),
-            Rect(x, -500, x + 1000, 500),
-            Rect(-5000, -500, -4000, 500),
-            Rect(x + 1000, -500, x + 2000, 500),
-        )
-
-    def finish(self, pdk: pdk_lib.Pdk, owner: str) -> None:
-        """`finish` the case, the plate and stub and the island all the
-        cell's (`owner` "cell"); the island a child's, X1's (`"child
-        island"`); or the plate and stub X1's (`"child plate"`), the other
-        side the parent's, each level pinning each net on its own metal,
-        the other net's far extension where it draws one side alone."""
-        plated = [(self.plate, "p"), (self.stub, "p")]
-        island = [(self.island, "q")]
-        if owner == "cell":
-            flat = Layout(Netlist().build("wide_stub", list(_WIDE_PORTS)), pdk)
-            for rect, net in plated + island:
-                _add(flat, self.layer, rect, net)
-            _pin(flat, "p", self.layer, self.stub)
-            _pin(flat, "q", self.layer, self.island)
-            flat.finish()
-            return
-        # Each level draws one side of the gap and the other net's far
-        # extension, which joins the other level's side, where it pins it.
-        p_extension, q_extension = (self.p_extension, "p"), (self.q_extension, "q")
-        if owner == "child island":
-            inner, outer = [*island, p_extension], [*plated, q_extension]
-        else:
-            inner, outer = [*plated, q_extension], [*island, p_extension]
-
-        def draw() -> Cell:
-            """The child's side of the gap, finished."""
-            child = Layout(wide_child(NoParameters(), pdk), pdk)
-            child.leave_open(self.layer, why="the parent draws the other side")
-            for rect, net in inner:
-                _add(child, self.layer, rect, net)
-            for net in ("p", "q"):
-                rect = next(r for r, n in inner if n == net)
-                _pin(child, net, self.layer, rect)
-            return child.finish()
-
-        cells = draw().library(pdk.name)
-        given = ChildCell(
-            wide_child, NoParameters(), cells, f"{draw.__name__}, drawn in this process"
-        )
-        block = wide_parent(NoParameters(), pdk)
-        parent = Layout(block, pdk, ChildCells([given]))
-        x1 = parent.cell.place(
-            "X1", parent.children.cell("X1", parent.schematic.instance("X1"), pdk)
-        )
-        drawn = Rect.bounding([rect for rect, _ in inner])
-        x1.move(drawn.x0 - x1.bbox.x0, drawn.y0 - x1.bbox.y0)
-        for rect, net in outer:
-            _add(parent, self.layer, rect, net)
-        for net in ("p", "q"):
-            rect = next(r for r, n in outer if n == net)
-            _pin(parent, net, self.layer, rect)
-        parent.finish()
-
-
-class WideStubsTest(unittest.TestCase):
-    """`finish` names a stub of a wide plate whose metal, as the decks hold
-    it, stands nearer other metal than the wide space (`Layer.wide_stubs`):
-    on gf180mcuD's m5 the whole stub (MT.2b), on sky130A's m3 its metal
-    within 0.4 um of the plate (m3.3c); the plate and stub, or the island,
-    drawn by a child that the cell places, which `finish` reads flattened
-    with its own (a check of the cell's own shapes alone would pass the
-    children's cases)."""
-
-    def test_a_stub_nearer_than_the_wide_space_is_named_at_every_level(self) -> None:
-        for pdk_name, refused, kept, stub, island in (
-            (
-                "gf180mcuD",
-                520,
-                600,
-                "m5 (12, 5.5)-(13, 6.5) um (p)",
-                "stands 0.520 um from m5 (13.52, 5.25)-(14.12, 6.75) um (q), under "
-                "the wide metal's space, 0.6 um",
-            ),
-            (
-                "sky130A",
-                395,
-                400,
-                "m3 (-0.5, -0.5)-(0.4, 0.5) um (p)",
-                "stands 0.395 um from m3 (0.795, -0.5)-(1.795, 0.5) um (q), under "
-                "the wide metal's space, 0.4 um",
-            ),
-        ):
-            pdk = pdk_lib.load(pdk_name)
-            for owner in ("cell", "child island", "child plate"):
-                with self.subTest(pdk=pdk_name, owner=owner):
-                    _WideCase.on(pdk_name, kept).finish(pdk, owner)
-                    with self.assertRaises(LayoutError) as raised:
-                        _WideCase.on(pdk_name, refused).finish(pdk, owner)
-                    self.assertIn(
-                        f"{stub} is of a wide piece of p's merged metal",
-                        str(raised.exception),
-                    )
-                    self.assertIn(island, str(raised.exception))
-
-    def test_a_stub_past_the_halo_keeps_the_layers_space(self) -> None:
-        """On sky130A, a stub 1 um long, whose end stands past HugeM's 0.4
-        um halo, 0.395 um from q's island: the deck finds nothing (its
-        fixture's `stub=1`), nor does `finish`."""
-        case = _WideCase.on("sky130A", 395)
-        far = dataclasses.replace(
-            case,
-            stub=Rect(-500, -500, 1000, 500),
-            island=Rect(1395, -500, 2395, 500),
-            q_extension=Rect(2395, -500, 3395, 500),
-        )
-        far.finish(pdk_lib.load("sky130A"), "cell")
-
 
 class _Counting:
     """The layout's own state (`_core.DrawState`), the calls of each of its
@@ -968,7 +429,10 @@ class _Counting:
 
 
 class FinishTest(unittest.TestCase):
-    """What `finish` checks, each on a layout that is wrong in one way."""
+    """Python `_core.DrawState` read-count caching in `Layout.finish` (kept
+    until Python `Layout` is deleted). All domain finish, wide-stub, passive
+    substrate, and hierarchy tests live in
+    `//ledare/layout/draw:draw_layout_finish_test`."""
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
@@ -982,20 +446,6 @@ class FinishTest(unittest.TestCase):
             self.assertRegex(text, message)
         self.assertFalse(self.layout.cell.frozen)
         return text
-
-    def test_a_finished_cell(self) -> None:
-        """Named after the schematic's module, frozen, with pins of its
-        ports, on each PDK."""
-        for name in testing.PDKS:
-            with self.subTest(name):
-                pdk = pdk_lib.load(name)
-                cell = inverter_layout(units.um(1), pdk)
-                self.assertEqual(cell.name, inverter(units.um(1), pdk).name)
-                self.assertTrue(cell.frozen)
-                self.assertEqual(
-                    sorted({pin.net for pin in cell.pins}), ["a", "vdd", "vss", "y"]
-                )
-                self.assertEqual(cell.instances, [])
 
     def test_its_checks_read_each_collection_once(self) -> None:
         """The checks of the routing's names and of the devices drawn read
@@ -1020,313 +470,6 @@ class FinishTest(unittest.TestCase):
         counting.calls.clear()
         self._fails("port")
         self.assertEqual(counting.calls["drawn"], 1)
-
-    def test_every_device_and_port(self) -> None:
-        case_drawing.rows(
-            self.layout, "nmos.stk", text=case_drawing.picture("MN\ntap vss", sd="down")
-        )
-        text = self._fails(
-            "port a, y, vdd, vss has no pin",
-            "MP has 1 fingers in the schematic but 0 in the layout",
-        )
-        # The block's name first, and the rows' description last.
-        self.assertTrue(text.startswith(f"{self.layout.schematic.name}:\n  "), text)
-        self.assertTrue(text.endswith(f"\n\nRows:\n{self.layout.describe()}"), text)
-
-    def test_dummies_are_reported_in_the_cell(self) -> None:
-        """The rows' dummies, as `dummies` gives them, each named in the
-        cell by a number that the module's devices and instances don't
-        have as a name, here dummy1 and dummy3, an inverter's PMOS and
-        NMOS; a block without them reports none. The NMOS's row ends on
-        its bulk (its source, vss) and on y."""
-        netlist = Netlist()
-        core = self.pdk.device_class("core")
-        l = core.min_length_nm
-        netlist.add("dummy1", core.pmos(w=2000, l=l), d="y", g="a", s="vdd", b="vdd")
-        netlist.add("dummy3", core.nmos(w=1000, l=l), d="y", g="a", s="vss", b="vss")
-        layout = Layout(netlist.build("named", _PORTS), self.pdk)
-        _routed(layout, "finish_dummies.stk", _DUMMY_GATE)
-        self.assertEqual(
-            sorted((m.d, m.g, m.s, m.fingers) for m in layout.dummies),
-            [("vss", "vss", "vss", 1), ("y", "vss", "y", 1)],
-        )
-        cell = layout.finish()
-        self.assertEqual([d.name for d in cell.dummies], ["dummy2", "dummy4"])
-        self.assertEqual([d.mosfet for d in cell.dummies], layout.dummies)
-        _drawn_inverter(self.layout)
-        self.assertFalse(self.layout.finish().dummies)
-
-    def test_each_n_well_carries_the_net_of_its_taps(self) -> None:
-        """`finish` gives each n-well the net of the taps in it, as its check
-        of shorts through a well ties them (`connectivity.well_nets`): the
-        inverter's PMOS's well, which vdd's tap ties, in the cell and its
-        library alike."""
-        _drawn_inverter(self.layout)
-        cell = self.layout.finish()
-        wells = [s for s in cell.shapes if s.layer == "nwell"]
-        self.assertTrue(wells)
-        self.assertEqual({s.net for s in wells}, {"vdd"})
-        (top,) = cell.library("gf180mcuD").cells
-        self.assertEqual(
-            {s.net for s in top.geometry.shapes if s.layer == "nwell"}, {"vdd"}
-        )
-
-    def test_a_well_that_no_tap_ties_carries_no_net(self) -> None:
-        """An n-well that no tap ties carries no net after `finish`, though
-        its drawing named vdd's, so that no net stands in for its missing
-        tap; the inverter's own well keeps vdd's, which its tap ties."""
-        _drawn_inverter(self.layout)
-        _add(self.layout, "nwell", _UNTIED_WELL, "vdd")
-        cell = self.layout.finish()
-        self.assertEqual(
-            {
-                (s.rect == _UNTIED_WELL, s.net)
-                for s in cell.shapes
-                if s.layer == "nwell"
-            },
-            {(False, "vdd"), (True, "")},
-        )
-
-    def test_a_placed_blocks_well_that_only_the_cell_ties_is_refused(self) -> None:
-        """A placed block's n-well carries the net of the taps that its own
-        layout draws, as its cell is data that no parent changes: `finish`
-        refuses a cell whose own n-tap alone ties one, here X2's well that
-        no tap of the inverter's ties, which would reach the checks on no
-        net."""
-        # X2 2 um wide, so that its cell is the only one of the inverter at
-        # its parameters.
-        layout = _two(units.um(2), self.pdk, second=untied_well_inverter_layout)
-        _place_two(layout)
-        (x2,) = [i for i in layout.cell.instances if i.name == "X2"]
-        well = x2.transform.rect(_UNTIED_WELL)
-        tap = Rect(well.x0 + 500, well.y0 + 500, well.x0 + 1000, well.y0 + 1000)
-        _add(layout, "tap", tap, "vdd")
-        _add(layout, "nplus", tap.grown(200))
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"X2's n-well at .* is tied to vdd by taps outside its block alone: a "
-            r"placed block ties its n-wells with taps of its own",
-        ):
-            layout.finish()
-
-    def test_the_abutting_edges_are_recorded_in_the_cell(self) -> None:
-        """The edges where the block states that its cell abuts
-        (`abut`) are the cell's, in its library too, where a parent reads
-        them; a block that states none records none."""
-        _drawn_inverter(self.layout)
-        self.assertFalse(self.layout.finish().abutting)
-        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-        layout.abut("bottom", "top")
-        _drawn_inverter(layout)
-        cell = layout.finish()
-        self.assertEqual(cell.abutting, {"top", "bottom"})
-        top = cell.library("gf180mcuD").cells[0]
-        self.assertEqual(
-            list(top.geometry.abutting),
-            [circuit_pb2.Port.TOP, circuit_pb2.Port.BOTTOM],
-        )
-
-    def test_short(self) -> None:
-        _drawn_inverter(self.layout)
-        _add(self.layout, "m2", Rect(100_000, 0, 101_000, 1000), "a")
-        _add(self.layout, "m2", Rect(101_000, 0, 102_000, 1000), "y")
-        self._fails(
-            re.escape(
-                "a and y are shorted: m2 (100, 0)-(101, 1) um (a) touches "
-                "m2 (101, 0)-(102, 1) um (y)"
-            ),
-        )
-
-    def test_open(self) -> None:
-        _drawn_inverter(self.layout)
-        _add(self.layout, "m1", Rect(100_000, 0, 101_000, 1000), "a")
-        self._fails(
-            re.escape("a is in 2 unconnected pieces, e.g. at "),
-            re.escape("m1 (100, 0)-(101, 1) um"),
-        )
-
-    def test_floating(self) -> None:
-        """A piece of a net that reaches no device's terminal and no pin
-        floats, as open's stray m1 does; the rest of a reaches the gates."""
-        _drawn_inverter(self.layout)
-        _add(self.layout, "m1", Rect(100_000, 0, 101_000, 1000), "a")
-        _add(self.layout, "via1", Rect(100_100, 100, 100_360, 360), "a")
-        _add(self.layout, "m2", Rect(100_000, 0, 101_000, 3000), "a")
-        text = self._fails(
-            re.escape(
-                "a piece of net a floats: 3 shapes on m1, m2 and via1 within "
-                "(100, 0)-(101, 3) um, e.g. m1 (100, 0)-(101, 1) um, reach no "
-                "gate, diffusion, tap, resistor head, capacitor plate or pin"
-            )
-        )
-        self.assertEqual(text.count("floats"), 1, text)
-
-    def test_a_childs_pin_ends_no_piece_in_its_parent(self) -> None:
-        """X1's p is a stub with its pin, which its own finish passes, as
-        the pin ends its piece; its parent ties p to n, which nothing else
-        is on, so the stub floats there, and the problem names the pin."""
-        block = stub_holder(NoParameters(), self.pdk)
-        cells = stubbed_layout(NoParameters(), self.pdk).library(self.pdk.name)
-        given = ChildCell(
-            stubbed, NoParameters(), cells, "stubbed_layout, drawn in this process"
-        )
-        layout = Layout(block, self.pdk, ChildCells([given]))
-        x1 = layout.cell.place(
-            "X1",
-            layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
-        )
-        for pin in x1.pins():
-            if pin.net != "p":
-                _add(layout, pin.layer, pin.rect, pin.net)
-                _pin(layout, pin.net, pin.layer, pin.rect)
-        (stub,) = x1.pins("p")
-        with self.assertRaises(LayoutError) as caught:
-            layout.finish()
-        self.assertIn(
-            f"a piece of net n floats: m2 {stub.rect} reaches no gate, "
-            "diffusion, tap, resistor head, capacitor plate or pin; it holds "
-            "X1's pin of p, which reaches nothing in X1 and so ends no piece "
-            "here: connect n to a terminal, or delete the pin",
-            str(caught.exception),
-        )
-
-    def test_cells_drawn_elsewhere_stand_for_what_they_hold(self) -> None:
-        """A wire that reaches only pins of cells drawn elsewhere doesn't
-        float: X1 and X2 are an inverter's cell from a GDS, whose pins are
-        all that a parent knows of it, and mid joins X1's y to X2's a."""
-        pins = [
-            Pin(net, "m4", Rect(1000 * i, 0, 1000 * i + 500, 500))
-            for i, net in enumerate(("a", "y", "vdd", "vss"))
-        ]
-        drawn = Cell.from_gds(inverter(units.um(1), self.pdk).name, b"GDS", pins)
-        layout = Layout(chain(NoParameters(), self.pdk), self.pdk)
-        layout.cell.place("X1", drawn)
-        layout.cell.place("X2", drawn).move(0, 2000)
-        for rect in (
-            Rect(1000, 0, 1500, 1500),
-            Rect(0, 1000, 1500, 1500),
-            Rect(0, 1000, 500, 2500),
-        ):
-            _add(layout, "m4", rect, "mid")
-        for net, rect in (
-            ("a", Rect(0, 0, 500, 500)),
-            ("y", Rect(1000, 2000, 1500, 2500)),
-            ("vdd", Rect(2000, 0, 2500, 2500)),
-            ("vss", Rect(3000, 0, 3500, 2500)),
-        ):
-            _add(layout, "m4", rect, net)
-            _pin(layout, net, "m4", rect)
-        layout.finish()
-
-    def test_a_pin_may_span_several_shapes_of_its_net(self) -> None:
-        """A pin is on its net's metal, however its shapes are fractured:
-        vss's pin over two shapes end to end, as a tap row's rail exported
-        to both edges is one pin over its pieces and the rail."""
-        pins = [
-            Pin(net, "m4", Rect(1000 * i, 0, 1000 * i + 500, 500))
-            for i, net in enumerate(("a", "y", "vdd", "vss"))
-        ]
-        drawn = Cell.from_gds(inverter(units.um(1), self.pdk).name, b"GDS", pins)
-        layout = Layout(chain(NoParameters(), self.pdk), self.pdk)
-        layout.cell.place("X1", drawn)
-        layout.cell.place("X2", drawn).move(0, 2000)
-        for rect in (
-            Rect(1000, 0, 1500, 1500),
-            Rect(0, 1000, 1500, 1500),
-            Rect(0, 1000, 500, 2500),
-        ):
-            _add(layout, "m4", rect, "mid")
-        for net, rect in (
-            ("a", Rect(0, 0, 500, 500)),
-            ("y", Rect(1000, 2000, 1500, 2500)),
-            ("vdd", Rect(2000, 0, 2500, 2500)),
-        ):
-            _add(layout, "m4", rect, net)
-            _pin(layout, net, "m4", rect)
-        _add(layout, "m4", Rect(3000, 0, 3500, 1200), "vss")
-        _add(layout, "m4", Rect(3000, 1200, 3500, 2500), "vss")
-        _pin(layout, "vss", "m4", Rect(3000, 0, 3500, 2500))
-        layout.finish()
-
-    def test_a_pin_over_a_gap_in_its_nets_metal_is_refused(self) -> None:
-        """A pin must be covered by its net's metal, not only overlap it:
-        vss's pin spans a 0.5 um gap between two bars of vss, which a
-        bridge above joins, so that its metal is one piece, connected
-        around the gap, and only the pin's cover finds the gap."""
-        pins = [
-            Pin(net, "m4", Rect(1000 * i, 0, 1000 * i + 500, 500))
-            for i, net in enumerate(("a", "y", "vdd", "vss"))
-        ]
-        drawn = Cell.from_gds(inverter(units.um(1), self.pdk).name, b"GDS", pins)
-        layout = Layout(chain(NoParameters(), self.pdk), self.pdk)
-        layout.cell.place("X1", drawn)
-        layout.cell.place("X2", drawn).move(0, 2000)
-        for rect in (
-            Rect(1000, 0, 1500, 1500),
-            Rect(0, 1000, 1500, 1500),
-            Rect(0, 1000, 500, 2500),
-        ):
-            _add(layout, "m4", rect, "mid")
-        for net, rect in (
-            ("a", Rect(0, 0, 500, 500)),
-            ("y", Rect(1000, 2000, 1500, 2500)),
-            ("vdd", Rect(2000, 0, 2500, 2500)),
-        ):
-            _add(layout, "m4", rect, net)
-            _pin(layout, net, "m4", rect)
-        for rect in (
-            Rect(3000, 0, 3500, 2500),
-            Rect(4000, 0, 4500, 2500),
-            Rect(3000, 2000, 4500, 2500),
-        ):
-            _add(layout, "m4", rect, "vss")
-        over = Rect(3000, 0, 4500, 500)
-        _pin(layout, "vss", "m4", over)
-        with self.assertRaises(LayoutError) as caught:
-            layout.finish()
-        problems = str(caught.exception)
-        self.assertIn(f"pin vss at m4 {over} is not on a shape of its net", problems)
-        # The gap and the pin's are all that's wrong: the metal is one
-        # piece, at its layer's widths and spaces.
-        self.assertNotIn("floats", problems)
-        self.assertNotIn("space", problems)
-
-    def test_pins_are_on_shapes_of_their_net(self) -> None:
-        _drawn_inverter(self.layout)
-        (y,) = [pin for pin in self.layout.cell.pins if pin.net == "y"]
-        _pin(self.layout, "a", y.layer, y.rect)
-        self._fails(
-            re.escape(f"pin a at {y.layer} {y.rect} is not on a shape of its net")
-        )
-
-    def test_shapes_are_on_the_grid(self) -> None:
-        _drawn_inverter(self.layout)
-        _add(self.layout, "m2", Rect(100_000, 0, 101_002, 1000), "a")
-        self._fails(re.escape("off the 5 nm grid: m2 (100, 0)-(101.002, 1) um (a)"))
-
-    def test_blocks_are_placed_on_the_grid(self) -> None:
-        layout = _two(units.um(2), self.pdk)
-        x1 = layout.cell.place(
-            "X1",
-            layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
-        )
-        x2 = layout.cell.place(
-            "X2",
-            layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk),
-        )
-        x2.place(left=x1.bbox.x1 + 2003, bottom=x1.bbox.y0)
-        with self.assertRaisesRegex(
-            LayoutError, rf"off the 5 nm grid: X2 at \({x2.transform.x / 1000:g}, "
-        ):
-            layout.finish()
-
-    def test_nets_of_blocks_are_named_as_in_the_parent(self) -> None:
-        layout = _two(units.um(2), self.pdk)
-        _place_two(layout)
-        x1 = layout.cell.instances[0]
-        _add(layout, "m3", x1.pin("a").rect, "vdd")
-        with self.assertRaisesRegex(LayoutError, "a and vdd are shorted: m3"):
-            layout.finish()
 
 
 class ShapesTest(unittest.TestCase):
@@ -2286,139 +1429,13 @@ class NoMatchedEnclosuresTest(unittest.TestCase):
                 self.assertEqual(layout.no_matched_enclosures(), (stated,))
 
 
-class PassivesTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
-
-    def test_the_substrate_is_one_net(self) -> None:
-        """Each row of resistors has a substrate tap for their body, so
-        two rows of resistors with different body nets short them."""
-        layout = Layout(_resistors(self.pdk, "vdd", "vss"), self.pdk)
-        native = layout.place_rows(
-            resistors("R0", name="r0"), resistors("R1", name="r1")
-        )
-        for k in (0, 1):
-            for pin in (f"r{k}.R{k}.a", f"r{k}.R{k}.b", f"r{k}.rail"):
-                shape = native.pins[pin]
-                layout.cell.pin(shape.net, shape.layer, shape.rect)
-        with self.assertRaisesRegex(
-            LayoutError, "vdd and vss are shorted through the substrate"
-        ):
-            layout.finish()
-
-
 class HierarchyTest(unittest.TestCase):
+    """Python `Layout.children.cell` lookup refusals (kept until Python
+    `Layout` is deleted). All domain hierarchy tests live in
+    `//ledare/layout/draw:draw_layout_finish_test`."""
+
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
-
-    def test_blocks_are_placed_cells(self) -> None:
-        cell = _two_cell(units.um(2), self.pdk)
-        self.assertEqual(cell.name, two(units.um(2), self.pdk).name)
-        self.assertEqual(
-            sorted(instance.cell.name for instance in cell.instances),
-            sorted(inverter(units.um(w), self.pdk).name for w in (1, 2)),
-        )
-        for instance in cell.instances:
-            self.assertEqual(instance.cell.instances, [])
-            self.assertEqual(
-                sorted({pin.net for pin in instance.cell.pins}),
-                ["a", "vdd", "vss", "y"],
-            )
-        self.assertEqual(
-            sorted({pin.net for pin in cell.pins}), ["a", "vdd", "vss", "y1", "y2"]
-        )
-        self.assertEqual(len(cell.library(self.pdk.name).cells), 3)
-
-    def test_a_module_has_one_cell(self) -> None:
-        # Parameters that differ only in how they are written make the same
-        # module, so both instances place one cell.
-        cell = _two_cell(units_pb2.Length(nm=1000), self.pdk)
-        first, second = cell.instances
-        self.assertIs(first.cell, second.cell)
-
-    def test_a_module_has_one_layout(self) -> None:
-        """X1, 1 um wide, and X2, 1000 nm, one module, whose cells two
-        layouts drew."""
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(name):
-                pdk = pdk_lib.load(name)
-                parent = _two(units_pb2.Length(nm=1000), pdk, other_inverter_layout)
-                _place_two(parent)
-                with self.assertRaisesRegex(
-                    LayoutError, "two different cells are named inverter_"
-                ):
-                    parent.finish()
-
-    def test_independent_hierarchies_may_choose_different_layouts(self) -> None:
-        """Two layouts of `two` at one size, given X2's cells drawn by two
-        layouts of the inverter, draw two cells of one name, neither
-        restricted by the other, as each is given its children's cells;
-        child_cells_test holds a parent's diagram drawn so, whose cache keys
-        a cell by its children's cells too."""
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(name):
-                pdk = pdk_lib.load(name)
-                params = units.um(2)
-                first = _two_cell(params, pdk)
-                first_library = first.library(name)
-                second = _two_cell(params, pdk, other_inverter_layout)
-                self.assertEqual(first.name, second.name)
-                self.assertNotEqual(first.fingerprint(), second.fingerprint())
-                self.assertEqual(
-                    first.instances[1].cell.fingerprint(),
-                    inverter_layout(params, pdk).fingerprint(),
-                )
-                self.assertEqual(
-                    second.instances[1].cell.fingerprint(),
-                    other_inverter_layout(params, pdk).fingerprint(),
-                )
-                self.assertEqual(first.library(name), first_library)
-                self.assertEqual(len(second.library(name).cells), 3)
-
-    def test_layout_conflicts_across_hierarchy_levels_fail_at_finish(self) -> None:
-        nested = schematic_script(
-            "nested",
-            """
-            ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-            instance("X1", child("two"), a = "a", y1 = "y", y2 = "y", vdd = "vdd", vss = "vss")
-            instance("X2", child("inv"), a = "a", y = "y", vdd = "vdd", vss = "vss")
-            """,
-            parameters=units_pb2.Length,
-            children={"two": two, "inv": inverter},
-            module=__name__,
-        )
-
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(name):
-                pdk = pdk_lib.load(name)
-                p = units.um(2)
-                # X1's X2 drawn by the other layout, X2 by the inverter's.
-                inner = _two_cell(p, pdk, other_inverter_layout)
-                given = ChildCells(
-                    [
-                        ChildCell(two, p, inner.library(name), "two_layout"),
-                        _child(inverter_layout, p, pdk),
-                    ]
-                )
-                parent = Layout(nested(p, pdk), pdk, given)
-                for name in ("X1", "X2"):
-                    block = parent.schematic.instance(name)
-                    parent.cell.place(name, parent.children.cell(name, block, pdk))
-                with self.assertRaisesRegex(
-                    LayoutError, "two different cells are named inverter_"
-                ):
-                    parent.finish()
-
-    def test_a_failed_hierarchy_does_not_restrict_later_layouts(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(name):
-                pdk = pdk_lib.load(name)
-                with self.assertRaisesRegex(
-                    LayoutError, "two different cells are named inverter_"
-                ):
-                    _two_cell(units_pb2.Length(nm=1000), pdk, other_inverter_layout)
-                cell = _two_cell(units.um(2), pdk, other_inverter_layout)
-                self.assertEqual(len(cell.library(name).cells), 3)
 
     def test_blocks_need_their_cells(self) -> None:
         """A block is placed as the cell that its own layout drew, given
@@ -2446,18 +1463,6 @@ class HierarchyTest(unittest.TestCase):
             LayoutError, "its cells are given at other parameters, from inverter_layout"
         ):
             placing(other)
-
-    def test_every_instance_is_placed(self) -> None:
-        partial = _two(units.um(4), self.pdk)
-        partial.cell.place(
-            "X1",
-            partial.children.cell("X1", partial.schematic.instance("X1"), partial.pdk),
-        )
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"instance X2 is not placed \(in a row of cells, or Cell.place\)",
-        ):
-            partial.finish()
 
 
 class TransactionTest(unittest.TestCase):
@@ -3198,20 +2203,6 @@ class NativeRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "only named row"):
             self.layout.place_rows(cast(Any, "M1"), self.rows[1])
         self.assertFalse(self.layout.cell.shapes)
-
-    def test_native_rows_keep_schematic_pair_checks(self) -> None:
-        picture = (
-            row("M1 | M2", name="pair", sd="up"),
-            row("M0 | M0", name="tail", sd="down"),
-            tap("vss", name="ground"),
-        )
-        undeclared = Layout(_differential(self.pdk, load=False, pairs=False), self.pdk)
-        with self.assertRaisesRegex(LayoutError, "schematic"):
-            undeclared.place_rows(*picture)
-        self.assertFalse(undeclared.cell.shapes)
-        declared = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
-        declared.place_rows(*picture)
-        self.assertEqual(declared.drawn, {"M0": 2, "M1": 2, "M2": 2})
 
     def test_native_dummy_check_survives_authored_routing(self) -> None:
         native = self.layout.place_rows(
