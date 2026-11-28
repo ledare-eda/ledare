@@ -9844,89 +9844,88 @@ that each is given placed in the process (`drawn_by_program`; `drawer_lines`
 holds a fixture's lines and cells to the build's), so that what it draws is the
 program's, as the build's is: the cell that it gives (`DiagramLayout.__call__`)
 and the drawing read back from what the program wrote (`draw`, `drawn`, a
-`DrawnLayout`); the Python's drawing (`drawn_by_python`) stays for the tests
-that read its own state until they move (proposals/layout_in_rust.md, step 7c);
-where the program fails, the drawer raises from the record that it writes of the
-failure, each part apart (`--failure`, ledare/layout/draw_failure.proto;
-`run_drawing`), never from its words: a refusal as its own LayoutError,
-`DrawingRefused`, in the same words, whatever class the Python raised it of, a
-ConstraintError or an Unproven among them, with what the words of the lowering's
-own refusal were made from, which the record holds apart: the lowering's
-failure, of plain values, as its result is raised again, the limits that the
-request that failed was solved at, and of a conflict between native rows the
-room that its words asked for, as its request found it, or the work limit that
-finding it met as they asked, which they say in the conflict's place, the
-failure still the conflict, as the Python's ConstraintError was (none of another
-refusal), so that a tool or a test reads the room and the conflict as it read
-the Python's ConstraintError; with every failure the program's step that failed,
-and of a refusal before the files, `finish`'s among them, that the Python raised
-as another class than LayoutError itself, a ValueError or a subclass, that
-class, so that the stick harness gives each refusal the stage and the kind that
-it gave the Python's (framework_tests' stick_layouts.py, stick_draw_report.py's
-`failure_kind`) without running the program again, the class's name before the
-words, as the harness wrote the Python's error; where `finish` refuses, what the
-lowering drew and chose, and where the choices can't be said, what it drew,
-written for a caller that asks for the record before the refusal, as no build
-line does; and an error that the Python's step didn't catch as that error's
-class, an OSError's of its errno and path; its subcells' first, level by level
-from the depth that the reference gives down to 1, each subcell drawn on its own
-files and the parts and cells of the subcells that it calls, the level below,
-then the block's own, given level 1's parts and cells, from its own layout's
-derived source; its front end refuses a call deeper than that depth at the call,
-naming the depth that the block needs, as the build's does, and a tree that
-isn't whole, a callee that the level below lacks, is refused before anything is
-drawn, a fault of Ledare's, as the build's template refuses it; for a script,
-`ScriptLayout` (ledare/layout/procedural/script_layout.py), which writes them
-alike and runs the two steps, the host and the drawing program as processes ("A
-block's procedural layout is drawn by two build actions, ..."), its subcells'
-first, the host's plan at the depth that the reference gives and then each
-level's host runs and drawings, as the build's do. A child that is a diagram or
-a script is drawn so too (`--child-layout`), and a diagram or a script that
-places blocks is given their cells, drawn first so (`child_cells.drawn`), which
-the drawing program is given (`--child-cells`) and its rows of cells find by
-their modules, as the build's draw step is given those that its children's
-layout actions drew (`--child-cells`), so that the two draw one cell, and a
-script's host is given them too (`--cells`); `DiagramLayout` and `ScriptLayout`
-refuse a parent without them, naming `children`, on every call, their caches
-keyed by them too. A declared child that no instance is drawn from, but whose
-generator made a placed block, is drawn at its field's parameters and given by
-its module, as the build gives every declared child's cells, so that a row of
-cells refuses a module's two different cells in a tool's process as the build's
-does. The draw step makes the schematic's block from the circuit
-(`Block.of_package`), the tool's process has it from the generator; either
-places the instances' blocks, which a row of cells flattens. No check draws one:
-a parent's matching action reads the cells that its children's actions drew
-(layout_library.md, "A placed block's cell is the one that its own layout drew,
-..."), so a diagram's or a script's lowering solves once per declared variant,
-in its own drawing action, never once per ancestor. The checks' programs, which
-draw nothing, carry none of it (blocks.md, "A block's layout code is apart from
-its other code, ..."). `//framework_tests:stick_chain_test` holds the actions'
-steps to the harness's declarations and `golden/stick_expansions/` on the seven
-example diagrams' 20 variants, and each fixture's golden tests drawn in a test's
-process, Stick's and the procedural layouts'
-(`//ledare/tests/script_layout_test`), hold its cells to those that its actions
-drew. A tool or a test that reads what a script's host writes at parameters that
-no target declares, or what its lowering drew, takes it from `ScriptLayout`:
-`written`, the host's run alone, its outputs read as their messages, and
-`drawn`, the drawing program's drawing read back with the host's `Expanded`
-(`DrawnLayout`), as the double tail's procedural layout test reads it, and the
-double tail's inspection too, which reads the lowering's `Drawn` and the rows
-that it drew on (blocks.md, "The double tail's procedural layout is a block of
-its own, ..."). *Rejected:* a file of the diagram's arguments found by the
-layout's generator in the runfiles (!685: a name built from a module, and a
-repository's name written into Ledare's Python); a refusal's stage told by
-running the program again to stop before `finish` (`--lowered`; Sol's review of
-!1517: it lowered twice, and placed a refusal of the choices, which `finish`
-comes before, at `finish`); the tools refusing a diagram block (a sweep is how a
-block's sizes are explored); each tool writing the variant's files and running
-the host itself (three copies of `ScriptLayout`'s steps, as the parity, renaming
-and derived gaps tests had them); a tool wrapping the drawing step's
-`apply_lowering` to keep what it drew (a private name of diagram.py's that each
-such tool would patch alike); a tool's process drawing a diagram parent on
-`Block.of_package` of the variant's circuit, as the draw step does (the
-generator's block places the same blocks, and keeps their origins); and the
-children's cells written to files and read back as `--child-cells` (a copy of
-`child_cells.drawn`'s cells through bytes, which hold the same Libraries).
+`DrawnLayout`); where the program fails, the drawer raises from the record that
+it writes of the failure, each part apart (`--failure`,
+ledare/layout/draw_failure.proto; `run_drawing`), never from its words: a
+refusal as its own LayoutError, `DrawingRefused`, in the same words, whatever
+class the Python raised it of, a ConstraintError or an Unproven among them, with
+what the words of the lowering's own refusal were made from, which the record
+holds apart: the lowering's failure, of plain values, as its result is raised
+again, the limits that the request that failed was solved at, and of a conflict
+between native rows the room that its words asked for, as its request found it,
+or the work limit that finding it met as they asked, which they say in the
+conflict's place, the failure still the conflict, as the Python's
+ConstraintError was (none of another refusal), so that a tool or a test reads
+the room and the conflict as it read the Python's ConstraintError; with every
+failure the program's step that failed, and of a refusal before the files,
+`finish`'s among them, that the Python raised as another class than LayoutError
+itself, a ValueError or a subclass, that class, so that the stick harness gives
+each refusal the stage and the kind that it gave the Python's (framework_tests'
+stick_layouts.py, stick_draw_report.py's `failure_kind`) without running the
+program again, the class's name before the words, as the harness wrote the
+Python's error; where `finish` refuses, what the lowering drew and chose, and
+where the choices can't be said, what it drew, written for a caller that asks
+for the record before the refusal, as no build line does; and an error that the
+Python's step didn't catch as that error's class, an OSError's of its errno and
+path; its subcells' first, level by level from the depth that the reference
+gives down to 1, each subcell drawn on its own files and the parts and cells of
+the subcells that it calls, the level below, then the block's own, given level
+1's parts and cells, from its own layout's derived source; its front end refuses
+a call deeper than that depth at the call, naming the depth that the block
+needs, as the build's does, and a tree that isn't whole, a callee that the level
+below lacks, is refused before anything is drawn, a fault of Ledare's, as the
+build's template refuses it; for a script, `ScriptLayout`
+(ledare/layout/procedural/script_layout.py), which writes them alike and runs
+the two steps, the host and the drawing program as processes ("A block's
+procedural layout is drawn by two build actions, ..."), its subcells' first, the
+host's plan at the depth that the reference gives and then each level's host
+runs and drawings, as the build's do. A child that is a diagram or a script is
+drawn so too (`--child-layout`), and a diagram or a script that places blocks is
+given their cells, drawn first so (`child_cells.drawn`), which the drawing
+program is given (`--child-cells`) and its rows of cells find by their modules,
+as the build's draw step is given those that its children's layout actions drew
+(`--child-cells`), so that the two draw one cell, and a script's host is given
+them too (`--cells`); `DiagramLayout` and `ScriptLayout` refuse a parent without
+them, naming `children`, on every call, their caches keyed by them too. A
+declared child that no instance is drawn from, but whose generator made a placed
+block, is drawn at its field's parameters and given by its module, as the build
+gives every declared child's cells, so that a row of cells refuses a module's
+two different cells in a tool's process as the build's does. The draw step makes
+the schematic's block from the circuit (`Block.of_package`), the tool's process
+has it from the generator; either places the instances' blocks, which a row of
+cells flattens. No check draws one: a parent's matching action reads the cells
+that its children's actions drew (layout_library.md, "A placed block's cell is
+the one that its own layout drew, ..."), so a diagram's or a script's lowering
+solves once per declared variant, in its own drawing action, never once per
+ancestor. The checks' programs, which draw nothing, carry none of it (blocks.md,
+"A block's layout code is apart from its other code, ...").
+`//framework_tests:stick_chain_test` holds the actions' steps to the harness's
+declarations and `golden/stick_expansions/` on the seven example diagrams' 20
+variants, and each fixture's golden tests drawn in a test's process, Stick's and
+the procedural layouts' (`//ledare/tests/script_layout_test`), hold its cells to
+those that its actions drew. A tool or a test that reads what a script's host
+writes at parameters that no target declares, or what its lowering drew, takes
+it from `ScriptLayout`: `written`, the host's run alone, its outputs read as
+their messages, and `drawn`, the drawing program's drawing read back with the
+host's `Expanded` (`DrawnLayout`), as the double tail's procedural layout test
+reads it, and the double tail's inspection too, which reads the lowering's
+`Drawn` and the rows that it drew on (blocks.md, "The double tail's procedural
+layout is a block of its own, ..."). *Rejected:* a file of the diagram's
+arguments found by the layout's generator in the runfiles (!685: a name built
+from a module, and a repository's name written into Ledare's Python); a
+refusal's stage told by running the program again to stop before `finish`
+(`--lowered`; Sol's review of !1517: it lowered twice, and placed a refusal of
+the choices, which `finish` comes before, at `finish`); the tools refusing a
+diagram block (a sweep is how a block's sizes are explored); each tool writing
+the variant's files and running the host itself (three copies of
+`ScriptLayout`'s steps, as the parity, renaming and derived gaps tests had
+them); a tool wrapping the drawing step's `apply_lowering` to keep what it drew
+(a private name of diagram.py's that each such tool would patch alike); a tool's
+process drawing a diagram parent on `Block.of_package` of the variant's circuit,
+as the draw step does (the generator's block places the same blocks, and keeps
+their origins); and the children's cells written to files and read back as
+`--child-cells` (a copy of `child_cells.drawn`'s cells through bytes, which hold
+the same Libraries).
 
 **A test that changes what one of a drawing's steps hands the next edits the
 drawing program's data between the drawers' steps, by a testonly library, never
@@ -10698,7 +10697,7 @@ of 2026-11-23); the guide is
   diagram's subcells are drawn by chains of their own, ..."); a tool draws them
   in its process alike, `ScriptLayout(..., subcell_depth = ...)`, the depth that
   the `script:` reference gives, as `DiagramLayout` draws a diagram's
-  (script_layout.py, `drawn_with_subcells`).
+  (script_layout.py, `drawn_by_program`).
 
 *Rejected:* the cut read from the metal, as Stick reads a diagram's (above); the
 ports from the devices' and instances' nets alone (as for a diagram: a subcell's

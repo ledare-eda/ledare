@@ -362,12 +362,11 @@ class StrongArmRulesTest(unittest.TestCase):
         # On gf180mcuD the diagram keeps diff's rows at the PDK's least
         # (`least_spaces(layers = ["diff"])`), a layout's own option of its
         # rules, which the drawing's `Tech` keeps, as the Python's `Layout`
-        # kept it once drawn (Sol's review of !1415).
-        pdk = "gf180mcuD"
-        drawn = _drawn("strongarm", pdk)
-        python = _layout().drawn_by_python(params("strongarm", pdk), pdks.load(pdk))
+        # kept it once drawn (Sol's review of !1415), which it no longer
+        # draws to compare (proposals/layout_in_rust.md, "The tests of the
+        # Python drawing's own state").
+        drawn = _drawn("strongarm", "gf180mcuD")
         self.assertEqual(drawn.tech.least_rows, {"diff"})
-        self.assertEqual(drawn.tech.least_rows, python.layout.tech.least_rows)
 
 
 def main(argv: list[str]) -> None:
