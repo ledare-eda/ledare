@@ -1,5 +1,5 @@
 """Tests the extraction of a block's own fill as floating metal
-(extraction.py, floating.py), as Magic extracts it on a PDK: two wires
+(extraction/extract.rs, floating.rs), as Magic extracts it on a PDK: two wires
 with a row of the PDK's fill squares between them.
 
 What the field asks of floating fill between two wires: their coupling is
@@ -22,7 +22,7 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.layout import extracted_marks, extraction
+from ledare.layout import extracted_marks, extraction_check
 from ledare.layout import gds as gds_lib
 from ledare.pdk import pdk as pdk_lib
 
@@ -118,7 +118,7 @@ class FillExtractionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             gds = Path(directory) / "pair.gds"
             squares = _write(gds, case)
-            netlist = extraction.extract_parasitics(
+            netlist = extraction_check.extract_parasitics(
                 MAGIC, PDK, gds, Path(directory) / "pex"
             )
             return netlist.read_text(), squares

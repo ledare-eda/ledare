@@ -1101,12 +1101,12 @@ devices at 1.98 V); refusing a stated scale beyond the figure (each spec would
 state another PDK's tolerance, or its own cap); a cap of the framework's, a
 constant in conditions.py or 1.083 in `pvt` (a figure that the PDK publishes,
 decided quietly, and wrong on the next PDK); the figure read by pdk.py's
-`DeviceClass` (DRC's, LVS's and extraction's programs load pdk.py and no spec,
-so every layout's checks would rerun for code that they don't run); the use's
-supplies capped too (the voltage check would never see a supply beyond the
-figure, which a use could then neither fail on nor list); a use's supplies kept
-uncapped by a keyword of `resolve` at the call that resolves them (a caller that
-left it out would cap them without a word); the cap in each measurement's
+`DeviceClass` (DRC's, LVS's and the extraction's programs read the descriptor
+and no spec, so every layout's checks would rerun for code that they don't run);
+the use's supplies capped too (the voltage check would never see a supply beyond
+the figure, which a use could then neither fail on nor list); a use's supplies
+kept uncapped by a keyword of `resolve` at the call that resolves them (a caller
+that left it out would cap them without a word); the cap in each measurement's
 condition (repeated in every one, where the report's cap and its tests say which
 conditions it moved: those at its supply).
 

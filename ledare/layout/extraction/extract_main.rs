@@ -1,14 +1,21 @@
-//! The extraction's program in Rust, beside extract.py, which the layout's
-//! extraction action runs until step 11d switches it
-//! (proposals/layout_in_rust.md, step 11c): a layout extracted with its
-//! parasitics, flat, with the net names of its schematic (a binary
-//! Package), whose devices are the schematic's and the dummies that the
-//! layout's cells report (a binary Library), as extraction.py extracts it
-//! (extract.rs), but each transistor's diffusion, which step 11c-2 adds:
+//! The extraction's program, which the layout's extraction action runs
+//! (`LedareExtract`), and a sweep and the tests as a process
+//! (ledare/layout/extraction_check.py; proposals/layout_in_rust.md, step
+//! 11): a layout extracted with its parasitics, flat, with the net names of
+//! its schematic (a binary Package), whose devices are the schematic's and
+//! the dummies that the layout's cells report (a binary Library), each
+//! transistor with its diffusion (extract.rs):
 //!
-//!     extract_program --gds=<path> --cells=<path> --circuit=<path>
-//!         (--pdk=<pdk> | --descriptor=<path>) --magic=<path>
-//!         --out=<extracted.spice> [--workdir=<path>]
+//!     extract_program --gds=<path> [--cells=<path>] [--dummies=<path>]
+//!         [--circuit=<path>] (--pdk=<pdk> | --descriptor=<path>)
+//!         --magic=<path> --out=<extracted.spice> [--workdir=<path>]
+//!
+//! Without `--circuit`, the nets' names are checked against no schematic;
+//! without `--cells`, the layout's cells turn no MIM capacitor. The dummies
+//! are those that the cells of `--dummies` report, where it is given, a
+//! Library as `--cells` is, else those of `--cells`', else none: a caller
+//! that states the dummies apart from the cells, as verified.py's
+//! `extract_verified` does, gives them so.
 //!
 //! The PDK's descriptor is the file `--descriptor`, or `--pdk`'s in the
 //! runfiles, `ledare/pdk/<pdk>.binpb`; the PDK's files are in the
@@ -40,12 +47,14 @@ const OWN: &str = "_main/ledare/layout/extraction/extract_program";
 /// eda.py's ToolError, as a traceback names it.
 const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
 
-const USAGE: &str = "usage: extract_program --gds GDS --cells CELLS --circuit CIRCUIT (--pdk PDK \
-                     | --descriptor DESCRIPTOR) --magic MAGIC --out OUT [--workdir WORKDIR]";
+const USAGE: &str = "usage: extract_program --gds GDS [--cells CELLS] [--dummies DUMMIES] \
+                     [--circuit CIRCUIT] (--pdk PDK | --descriptor DESCRIPTOR) --magic MAGIC --out \
+                     OUT [--workdir WORKDIR]";
 
-const KNOWN: [&str; 8] = [
+const KNOWN: [&str; 9] = [
     "gds",
     "cells",
+    "dummies",
     "circuit",
     "pdk",
     "descriptor",
@@ -53,7 +62,7 @@ const KNOWN: [&str; 8] = [
     "out",
     "workdir",
 ];
-const REQUIRED: [&str; 5] = ["gds", "cells", "circuit", "magic", "out"];
+const REQUIRED: [&str; 3] = ["gds", "magic", "out"];
 
 /// The options of `argv`, each `--name=value` or `--name value`, a value
 /// any bytes, each given once, by name; why not, in argparse's words.
@@ -158,10 +167,14 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         (None, None) => unreachable!("the arguments require one"),
     };
     let pdk: Pdk = decoded(&read(&descriptor)?, &descriptor)?;
-    let circuit = path("circuit").expect("required");
-    let package: Package = decoded(&read(circuit)?, circuit)?;
-    let cells_path = path("cells").expect("required");
-    let cells: Cells = decoded(&read(cells_path)?, cells_path)?;
+    let package: Option<Package> = match path("circuit") {
+        Some(circuit) => Some(decoded(&read(circuit)?, circuit)?),
+        None => None,
+    };
+    let cells: Cells = match path("cells") {
+        Some(cells) => decoded(&read(cells)?, cells)?,
+        None => Cells::default(),
+    };
     // As pdk.py's `root` gives it, the directory of a file of the runfiles.
     let pdk_root = runfile(&files, &format!("{}/PDK_ROOT", pdk.family))?
         .parent()
@@ -189,9 +202,13 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
             format!("cell {name} places itself"),
         ),
     })?;
+    let dummies = match path("dummies") {
+        Some(file) => extract::reported_dummies(&decoded::<Cells>(&read(file)?, file)?),
+        None => extract::reported_dummies(&cells),
+    };
     let schematic = Schematic {
-        package: Some(&package),
-        dummies: extract::reported_dummies(&cells),
+        package: package.as_ref(),
+        dummies,
         turned,
     };
     let place = match given.get("workdir") {
@@ -282,15 +299,28 @@ mod tests {
         );
         assert_eq!(
             given(&[b"--gds=g"]),
-            Err(
-                "the following arguments are required: --cells, --circuit, --magic, --out"
-                    .to_string()
-            )
+            Err("the following arguments are required: --magic, --out".to_string())
         );
         assert_eq!(
             given(&[b"--spice=s"]),
             Err("unrecognized arguments: --spice=s".to_string())
         );
+        // The cells, the dummies and the circuit, each optional.
+        let found = given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--pdk=p"]).expect("read");
+        assert!(
+            ["cells", "dummies", "circuit"]
+                .iter()
+                .all(|name| !found.contains_key(name))
+        );
+        let found = given(&[
+            b"--gds=g",
+            b"--magic=m",
+            b"--out=o",
+            b"--pdk=p",
+            b"--dummies=d",
+        ])
+        .expect("read");
+        assert_eq!(found["dummies"], "d");
         let mut both = with_pdk.clone();
         both.push(b"--descriptor=d");
         assert_eq!(

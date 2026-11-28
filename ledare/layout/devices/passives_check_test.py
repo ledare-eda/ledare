@@ -18,7 +18,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import cell_pb2, eda, extracted_marks, extraction, gds, names
+from ledare.layout import cell_pb2, eda, extracted_marks, extraction_check, gds, names
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import passives as drawings
 from ledare.layout.devices import primitives
@@ -434,7 +434,7 @@ class PassivesCheckTest(unittest.TestCase):
                     block = self._diode(c.name, w, l)
                     path = self._check_diode(f"{c.name}_{name}", block, turned)
                     lvs = path.parent / "lvs" / "extracted.spice"
-                    rc = extraction.extract_parasitics(
+                    rc = extraction_check.extract_parasitics(
                         self.magic, self.pdk, path, path.parent / "rc", block.package
                     )
                     for netlist in (lvs, rc):
@@ -476,7 +476,7 @@ class PassivesCheckTest(unittest.TestCase):
 
         row = 'resistors("r", "R0 R1 R2", turned = ["R1"])'
         gds_path = self._check("chain", block, [row], draw=draw)
-        netlist_path = extraction.extract_parasitics(
+        netlist_path = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds_path, self.outputs / "chain" / "pex"
         )
         ends = [
@@ -508,7 +508,7 @@ class PassivesCheckTest(unittest.TestCase):
         turn = ', turned = {"R0": 90}' if turned else ""
         block = self._resistors(5, resistor_class=resistor_class)
         gds_path = self._check(name, block, [f'resistors("r", "R0"{turn})'])
-        return extraction.extract_parasitics(
+        return extraction_check.extract_parasitics(
             self.magic, pdk, gds_path, self.outputs / name / "pex"
         ).read_text()
 

@@ -58,34 +58,6 @@ fn a_boolean_is_its_slabs() {
     assert!(pieces[0].contains((0.5, 1.5)));
 }
 
-/// Whether the one piece of `rects` has a hole.
-fn holed(rects: &[Box4]) -> bool {
-    let pieces = Region::of_rects(rects).components();
-    assert_eq!(pieces.len(), 1);
-    pieces[0].has_hole()
-}
-
-#[test]
-fn a_hole_is_area_apart_from_that_around_even_at_a_corner() {
-    assert!(!holed(&[(0, 0, 3, 3)]));
-    // A ring, and a C, whose gap opens on the area around.
-    assert!(holed(&[
-        (0, 0, 30, 10),
-        (0, 10, 10, 30),
-        (0, 30, 30, 40),
-        (20, 10, 30, 30)
-    ]));
-    assert!(!holed(&[(0, 0, 40, 10), (0, 10, 10, 30), (0, 30, 40, 40)]));
-    // A ring that closes at a corner alone: gdstk gives it as a polygon
-    // that touches itself, but Clipper may give the hole as one.
-    assert!(holed(&[
-        (0, 0, 30, 10),
-        (0, 10, 10, 30),
-        (10, 30, 40, 40),
-        (30, 0, 40, 30)
-    ]));
-}
-
 /// The diffusions' shapes of `layers`, each a rectangle in nm.
 fn drawn(layers: &[(&'static str, &[Box4])]) -> Shapes {
     (layers.iter())
@@ -98,55 +70,38 @@ fn drawn(layers: &[(&'static str, &[Box4])]) -> Shapes {
         .collect()
 }
 
-/// The words of the refusal of `layers`' transistor at `at`.
-fn refused(layers: &[(&'static str, &[Box4])], at: (i64, i64)) -> String {
-    match diffusions(&drawn(layers), &[("X0".to_string(), at.0, at.1)]) {
-        Err(Failure::Raised(class, words)) if class == "refused" => words,
-        other => panic!("not refused: {other:?}"),
-    }
-}
-
-const GATE: &[Box4] = &[(1400, -300, 1600, 2300)];
-const CUTS: &[Box4] = &[(400, 900, 620, 1120), (2300, 900, 2520, 1120)];
-
-#[test]
-fn a_transistor_whose_diffusion_has_a_hole_is_refused() {
-    // The review's case: gdstk's union of these four links the hole in
-    // along y = 1000, across the gate, whose channel the intersection then
-    // gives as two of 1 µm; Python's nrd 1.41991 and nrs 0.72836 against
-    // the slabs' 0.79687 and 0.575257.
-    let diff = [
-        (0, 0, 5000, 700),
-        (0, 1000, 5000, 2000),
-        (0, 700, 2200, 1000),
-        (3200, 700, 5000, 1000),
-    ];
-    let words = refused(
-        &[
-            ("diff", &diff),
-            ("poly", &[(1400, -300, 1600, 2100)]),
-            ("contact", &[(500, 200, 720, 420), (3000, 200, 3220, 420)]),
-        ],
-        (1400, 0),
-    );
-    assert_eq!(
-        words,
-        "transistor X0 at (1400, 0): its piece of diffusion has a hole, which gdstk links into \
-         its outline by a cut of no width that may split what the diffusions read"
-    );
+/// The figures of the transistor at `at` of `shapes`.
+fn figured(shapes: &Shapes, at: (i64, i64)) -> crate::diffusions::Diffusion {
+    let found = diffusions(shapes, &[("X0".to_string(), at.0, at.1)]).expect("figured");
+    found[0].1
 }
 
 #[test]
-fn a_hole_drawn_as_a_keyhole_is_refused_too() {
-    // The same diffusion drawn as one keyhole polygon, its cut along
-    // y = 1000 left of the hole: gdstk splits no channel, and Python's
-    // figures would be the slabs', but where a cut lies can't be told from
-    // the geometry, so it is refused all the same.
-    let mut shapes = drawn(&[
-        ("poly", &[(1400, -300, 1600, 2100)]),
-        ("contact", &[(500, 200, 720, 420), (3000, 200, 3220, 420)]),
+fn a_hole_is_read_whole_however_its_diffusion_is_drawn() {
+    // The review's case: a 5 by 2 µm diffusion with a hole right of its
+    // gate, drawn as four rectangles, which gdstk's union linked into its
+    // outline along y = 1000, across the gate, so that Python read its
+    // channel as two of 1 µm (nrd 1.41991 and nrs 0.72836, against the
+    // slabs' 0.79687 and 0.575257). The slabs read it as one polygon drawn
+    // round the hole reads, the keyhole of the parity's fixtures, whose
+    // figures are Python's (diffusion_parity_test).
+    let poly: &[Box4] = &[(1400, -300, 1600, 2100)];
+    let cuts: &[Box4] = &[(500, 200, 720, 420), (3000, 200, 3220, 420)];
+    let rectangles = drawn(&[
+        (
+            "diff",
+            &[
+                (0, 0, 5000, 700),
+                (0, 1000, 5000, 2000),
+                (0, 700, 2200, 1000),
+                (3200, 700, 5000, 1000),
+            ],
+        ),
+        ("poly", poly),
+        ("contact", cuts),
     ]);
-    shapes.insert(
+    let mut keyhole = drawn(&[("poly", poly), ("contact", cuts)]);
+    keyhole.insert(
         "diff",
         vec![vec![
             (0, 0),
@@ -161,64 +116,13 @@ fn a_hole_drawn_as_a_keyhole_is_refused_too() {
             (0, 1000),
         ]],
     );
-    assert!(matches!(
-        diffusions(&shapes, &[("X0".to_string(), 1400, 0)]),
-        Err(Failure::Raised(class, words))
-            if class == "refused" && words.contains("its piece of diffusion has a hole")
-    ));
-}
-
-#[test]
-fn a_transistor_whose_active_area_has_a_hole_is_refused() {
-    // Taps that butt the diffusion close a ring: the active area has a
-    // hole, its diffusion none.
-    let taps = [
-        (700, 0, 1500, 200),
-        (700, 700, 1500, 900),
-        (1300, 200, 1500, 700),
-    ];
-    let words = refused(
-        &[
-            ("diff", &[(0, 0, 700, 900)]),
-            ("tap", &taps),
-            ("poly", &[(300, -300, 400, 1300)]),
-            ("contact", &[(100, 400, 150, 450), (500, 400, 550, 450)]),
-        ],
-        (300, 0),
-    );
+    let whole = figured(&keyhole, (1400, 0));
+    assert_eq!(figured(&rectangles, (1400, 0)), whole);
+    assert_eq!((whole.sa_nm, whole.sb_nm), (1400, 600));
     assert!(
-        words.contains("its piece of active area has a hole"),
-        "{words}"
+        (whole.nrd - 0.79687).abs() < 1e-5 && (whole.nrs - 0.575257).abs() < 1e-6,
+        "{whole:?}"
     );
-}
-
-#[test]
-fn a_transistor_whose_depth_reads_a_region_with_a_hole_is_refused() {
-    // The diffusion runs up past the gate's width on its right, where a
-    // poly island leaves its region a hole; the island is past the width,
-    // so no gate bounds the right side, whose depth the figures read.
-    let diff = [(0, 0, 3000, 2000), (1600, 2000, 3000, 4000)];
-    let layers: [(&'static str, &[Box4]); 3] = [
-        ("diff", &diff),
-        ("poly", &[GATE[0], (2000, 2800, 2200, 3000)]),
-        ("contact", CUTS),
-    ];
-    let words = refused(&layers, (1400, 0));
-    assert!(
-        words.contains("a region of diffusion beside it has a hole"),
-        "{words}"
-    );
-    // With a gate past the island bounding the side instead, the depth
-    // isn't read, and the figures are.
-    let bounded: [(&'static str, &[Box4]); 3] = [
-        ("diff", &diff),
-        (
-            "poly",
-            &[GATE[0], (2000, 2800, 2200, 3000), (2600, -300, 2700, 2100)],
-        ),
-        ("contact", CUTS),
-    ];
-    assert!(diffusions(&drawn(&bounded), &[("X0".to_string(), 1400, 0)]).is_ok());
 }
 
 #[test]

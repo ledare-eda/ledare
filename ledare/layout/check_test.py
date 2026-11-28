@@ -35,6 +35,7 @@ from ledare.layout import (
     extracted,
     extracted_marks,
     extraction,
+    extraction_check,
     gds,
     names,
     places,
@@ -771,7 +772,7 @@ class CheckTest(unittest.TestCase):
         transistor's drain terminals, with `length` nm of minimum-width wire
         between them."""
         gds = self._drain_wire(length)
-        spice = extraction.extract_parasitics(
+        spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / f"pex_{length}"
         )
         text = spice.read_text()
@@ -842,7 +843,7 @@ ext2spice -o {netlist}
         block = self._strap()
         gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
         workdir = self.directory / "pex"
-        spice = extraction.extract_parasitics(self.magic, self.pdk, gds, workdir)
+        spice = extraction_check.extract_parasitics(self.magic, self.pdk, gds, workdir)
         # x's resistor network replaced it.
         networks = (workdir / f"{block.name}.res.ext").read_text()
         self.assertIn("killnode", networks)
@@ -923,7 +924,7 @@ extract all
         in upstream ResPrintExtNode (extresist_capacitance.patch)."""
         block = self._strap()
         gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
-        normal = extraction.extract_parasitics(
+        normal = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "normal"
         )
         (filename,) = eda.run_magic(
@@ -948,27 +949,23 @@ extract all
             (scaled_directory / source.name).write_text(tech)
         self.assertGreater(count, 0)
         scaled_tech = scaled_directory / Path(filename).name
-        run_magic = eda.run_magic
-
-        def scaled(
-            magic: Path,
-            pdk: pdk_lib.Pdk,
-            script: str,
-            directory: Path,
-            parasitics: bool = False,
-        ) -> list[str]:
-            return run_magic(
-                magic,
-                pdk,
-                f"tech load {eda.tcl_string(str(scaled_tech))} -noprompt\n" + script,
-                directory,
-                parasitics,
-            )
-
-        with mock.patch.object(eda, "run_magic", side_effect=scaled):
-            netlist = extraction.extract_parasitics(
-                self.magic, self.pdk, gds, self.directory / "scaled"
-            )
+        # The program loads the rc file that the descriptor names, joined to
+        # the PDK's root, which an absolute path replaces: a copy of the
+        # PDK's that loads the scaled technology.
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        rc = Path(descriptor.verification.extraction_magicrc).name
+        script, loads = re.subn(
+            r"(?m)^tech load .*$",
+            lambda _: f"tech load {eda.tcl_string(str(scaled_tech))}",
+            (Path(filename).parent / rc).read_text(),
+        )
+        self.assertEqual(loads, 1)
+        (scaled_directory / rc).write_text(script)
+        descriptor.verification.extraction_magicrc = str(scaled_directory / rc)
+        netlist = extraction_check.extract_parasitics(
+            self.magic, pdk_lib.Pdk(descriptor), gds, self.directory / "scaled"
+        )
         for suffix in (".ext", ".res.ext"):
             raw = (self.directory / "scaled" / f"{block.name}{suffix}").read_text()
             (scale,) = _records(raw, "scale")
@@ -1026,7 +1023,7 @@ ext2spice -o small.spice small
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
         block = netlist.build("mirror", [out("y"), ground("s")])
         gds = self._write(_cell(block, self.pdk, _mirror_layout), "mirror.gds")
-        spice = extraction.extract_parasitics(
+        spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "mirror"
         ).read_text()
         # M2's gate, at its drain y.
@@ -1176,7 +1173,7 @@ ext2spice -o small.spice small
         for k, zone in enumerate(["UTC0", "JST-9", "EST5"]):
             workdir = self.directory / f"pex{k}"
             with mock.patch.dict(os.environ, {"TZ": zone}):
-                extraction.extract_parasitics(self.magic, self.pdk, gds, workdir)
+                extraction_check.extract_parasitics(self.magic, self.pdk, gds, workdir)
             runs.append(
                 {
                     str(path.relative_to(workdir)): path.read_bytes()
@@ -1248,7 +1245,7 @@ ext2spice -o small.spice small
         self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
         # names.check: each transistor is on the nets the schematic names.
-        spice = extraction.extract_parasitics(
+        spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         nets = {_net(word) for line in spice.splitlines() for word in line.split()[1:3]}
@@ -1275,7 +1272,7 @@ ext2spice -o small.spice small
         self.assertTrue(result.netlists_match, result.result)
         self.assertTrue(result.properties_match)
 
-        spice = extraction.extract_parasitics(
+        spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         comparison = _compared(self.pdk, spice, block.package)
@@ -1316,7 +1313,7 @@ ext2spice -o small.spice small
         """`block`, a `grouped_mirror`, drawn as `M2 M1 M2` and extracted
         with its parasitics."""
         gds = self._write(_cell(block, self.pdk, _grouped_layout), "mirror.gds")
-        return extraction.extract_parasitics(
+        return extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         )
 
@@ -1514,7 +1511,7 @@ ext2spice -o small.spice small
         library.write_gds(str(stripped))
 
         def values(path: Path, workdir: str) -> list[tuple[str, float]]:
-            spice = extraction.extract_parasitics(
+            spice = extraction_check.extract_parasitics(
                 self.magic, self.pdk, path, self.directory / workdir
             ).read_text()
             return sorted(
@@ -1535,7 +1532,7 @@ ext2spice -o small.spice small
         gds = self._write(
             _pair_layout(block, self.pdk, stub_nm=5000), "asymmetric_pair.gds"
         )
-        spice = extraction.extract_parasitics(
+        spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         quantities = {
@@ -1550,7 +1547,7 @@ ext2spice -o small.spice small
         gds = self._write(
             _cell(block, self.pdk, _transistors_layout), "transistors.gds"
         )
-        spice = extraction.extract_parasitics(
+        spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )
         layout = _junctions(spice.read_text())

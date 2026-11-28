@@ -27,7 +27,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import dummies, extracted_marks, extraction, gds
+from ledare.layout import dummies, extracted_marks, extraction_check, gds
 from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
@@ -80,13 +80,13 @@ class CrossingsCheckTest(unittest.TestCase):
             directory / "lvs",
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
-        extracted = extraction.extract_parasitics(
+        extracted = extraction_check.extract_parasitics(
             runfile(MAGIC),
             pdk,
             drawing,
             directory / "pex",
             block.package,
-            drawn,
+            cell.library(pdk.name),
         ).read_text()
         self.assertEqual(extracted_marks.naming_error(extracted) or "", "")
         report = symmetry_program.symmetry_report(

@@ -36,7 +36,7 @@ import gdstk
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import dummies, extraction, gds
+from ledare.layout import dummies, extraction_check, gds
 from ledare.layout.cell import Cell
 from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick.cases import fixture_goldens
@@ -235,7 +235,7 @@ def extracted(
     network's nodes (`rnode` lines of the `.res.ext` file) and devices
     (the netlist's marks), in Magic's units."""
     pdk = pdks.load(PDK)
-    spice = extraction.extract_parasitics(
+    spice = extraction_check.extract_parasitics(
         runfile(MAGIC),
         pdk,
         path,

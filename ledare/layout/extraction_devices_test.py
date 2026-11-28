@@ -22,7 +22,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import devices
-from ledare.layout import extraction, gds, names
+from ledare.layout import extraction_check, gds, names
 from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
 from ledare.layout.layout import Layout
@@ -203,7 +203,7 @@ class ExtractionDevicesTest(unittest.TestCase):
                 lvs = lvs_check.extract(
                     self.magic, self.pdk, path, self.directory / name
                 )
-                pex = extraction.extract_parasitics(
+                pex = extraction_check.extract_parasitics(
                     self.magic, self.pdk, path, self.directory / f"{name}_pex"
                 )
                 expected = _devices(lvs.read_text(), unit, mosfets)

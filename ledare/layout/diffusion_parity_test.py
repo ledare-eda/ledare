@@ -2,7 +2,8 @@
 fixtures that gdstk draws, each a way that a transistor's diffusion lies:
 a gate along each axis, cuts on both sides and on one, cuts past the
 channel's width, a series stack, a gate that bends, a gate with no cut, a
-cut as far as the next gate, and a tap butted to the diffusion."""
+cut as far as the next gate, holes in the diffusion, the active area and a
+region, and a tap butted to the diffusion."""
 
 from __future__ import annotations
 
@@ -234,6 +235,73 @@ class FiguresTest(unittest.TestCase):
                 ],
             },
             [("X0", 1400, 0), ("X1", 2800, 0)],
+        )
+
+    def test_a_diffusion_with_a_hole_drawn_as_one_polygon(self) -> None:
+        # Its hole right of the gate, linked into its outline along y = 1000
+        # left of it, which the intersection splits no channel along: the
+        # figures that the slabs give the same hole drawn in rectangles too
+        # (diffusions_tests.rs), where gdstk's bridge crossed the gate.
+        def keyhole(cell: gdstk.Cell) -> None:
+            layer, datatype = _layers("gf180mcuD")["diff"]
+            outline = [
+                (0, 0),
+                (5000, 0),
+                (5000, 2000),
+                (0, 2000),
+                (0, 1000),
+                (3200, 1000),
+                (3200, 700),
+                (2200, 700),
+                (2200, 1000),
+                (0, 1000),
+            ]
+            cell.add(
+                gdstk.Polygon(
+                    [(x / 1000, y / 1000) for x, y in outline],
+                    layer=layer,
+                    datatype=datatype,
+                )
+            )
+
+        self._compare(
+            "gf180mcuD",
+            {
+                "poly": [(1400, -300, 1600, 2100)],
+                "contact": [(500, 200, 720, 420), (3000, 200, 3220, 420)],
+            },
+            [("X0", 1400, 0)],
+            keyhole,
+        )
+
+    def test_an_active_area_with_a_hole(self) -> None:
+        # Taps butted to the diffusion close a ring right of it.
+        self._compare(
+            "sky130A",
+            {
+                "diff": [(0, 0, 3000, 2000)],
+                "tap": [
+                    (3000, 0, 5000, 600),
+                    (3000, 1400, 5000, 2000),
+                    (4400, 600, 5000, 1400),
+                ],
+                "poly": [(1400, -300, 1600, 2300)],
+                "contact": _cuts(400, 620, [900]) + _cuts(2300, 2520, [900]),
+            },
+            [("X0", 1400, 0)],
+        )
+
+    def test_a_region_with_a_hole_whose_depth_is_read(self) -> None:
+        # The diffusion runs up past the gate's width on its right, where an
+        # island of poly leaves its region a hole; no gate bounds the side.
+        self._compare(
+            "gf180mcuD",
+            {
+                "diff": [(0, 0, 3000, 2000), (1600, 2000, 3000, 4000)],
+                "poly": [(1400, -300, 1600, 2300), (2000, 2800, 2200, 3000)],
+                "contact": _cuts(400, 620, [900]) + _cuts(2300, 2520, [900]),
+            },
+            [("X0", 1400, 0)],
         )
 
     def test_a_tap_butted_to_the_diffusion(self) -> None:

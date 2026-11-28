@@ -1,7 +1,7 @@
 """Tests Ledare's extraction against a PDK's rules for its parasitic
 extraction (extraction_rules/<pdk>.txtpb), each a measure of a fixture of
 Ledare's own: a small layout drawn here from the PDK's layout rules,
-extracted as the blocks are (`extraction.extract_parasitics`), and what it
+extracted as the blocks are (`extraction_check.extract_parasitics`), and what it
 gives compared with the figure that the rule predicts, from the PDK's
 sources, within the file's tolerance. Each measure says whether the
 extraction holds it, and the test fails if that changes either way; the
@@ -27,7 +27,13 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import devices, external_spice
-from ledare.layout import eda, extraction, extraction_rules_pb2, gds, names
+from ledare.layout import (
+    eda,
+    extraction_check,
+    extraction_rules_pb2,
+    gds,
+    names,
+)
 from ledare.layout.cell import Cell
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
@@ -240,7 +246,7 @@ class _Fixtures:
         if name not in self._extracted:
             path = self.directory / f"{name}.gds"
             gds.write(draw(), self.tech, path)
-            netlist = extraction.extract_parasitics(
+            netlist = extraction_check.extract_parasitics(
                 self.magic, self.pdk, path, self.directory / name
             )
             self._extracted[name] = netlist.read_text()
@@ -895,7 +901,7 @@ class ExtractionRulesTest(unittest.TestCase):
         column's distance from the gate over the width, and the spreading
         along the stretches that its cuts don't reach, the enclosure at each
         end and the space between each two, in its region's depth
-        (`extraction._diffusions`); and its sa and sb, in the netlists'
+        (extraction/diffusions.rs); and its sa and sb, in the netlists'
         unit, run to its diffusion's ends."""
         cut = self.fixtures.tech.cut("contact")
         enclosure = self.fixtures.tech.enclosure("diff", "contact")

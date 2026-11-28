@@ -10,10 +10,10 @@
 //! Clipper's tree gives them: slabs joined where their intervals share an
 //! edge of some length, as one polygon's area is joined, not where they
 //! meet at a corner alone. A piece with a hole is one polygon to gdstk too,
-//! its hole linked into its outline by a cut of no width; but a later
-//! boolean of that polygon may split its pieces along the cut, which the
-//! slabs don't, so the diffusions refuse a transistor whose figures would
-//! read such a boolean (`Component::has_hole`).
+//! its hole linked into its outline by a cut of no width, along which a
+//! later boolean of that polygon may split its pieces; the slabs read them
+//! whole, as the shapes are (decisions/verification.md, "The diffusions'
+//! figures read the flat layout's booleans exactly, ...").
 
 use std::collections::BTreeSet;
 
@@ -282,22 +282,6 @@ impl Component {
     pub fn contains(&self, (x, y): (f64, f64)) -> bool {
         (self.rects.iter())
             .any(|r| r.0 as f64 <= x && x <= r.2 as f64 && r.1 as f64 <= y && y <= r.3 as f64)
-    }
-
-    /// Whether it has a hole: area within its bounding box that it doesn't
-    /// hold, apart from the area around it, where areas that meet at a
-    /// corner alone are apart. gdstk links a polygon's holes into its
-    /// outline by cuts of no width, whose places Clipper's joins choose, so
-    /// that a later boolean of it may give its pieces split along them
-    /// (decisions/verification.md, "The diffusions' figures read ..."). A
-    /// hole that meets the area around at a corner alone is counted one, as
-    /// Clipper may give it as one.
-    #[must_use]
-    pub fn has_hole(&self) -> bool {
-        let (x0, y0, x1, y1) = self.bounding_box();
-        let around = Region::of_rects(&[(x0 - 1, y0 - 1, x1 + 1, y1 + 1)])
-            .difference(&Region::of_rects(&self.rects));
-        around.components().len() > 1
     }
 
     /// Whether it and `rect` overlap by some area (`_meets`).

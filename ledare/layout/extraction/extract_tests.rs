@@ -625,3 +625,227 @@ fn a_diode_factor_below_1_is_refused() {
         "the diode class of dio has an extracted area factor of 0, where it is 1 at least"
     );
 }
+
+/// A runfile's bytes, by the environment's name of its rlocation path.
+fn runfile(name: &str) -> Vec<u8> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(name).expect("the file's rlocation path");
+    let file =
+        (runfiles.rlocation(&path)).unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    std::fs::read(file).expect("the file's bytes")
+}
+
+/// The extract section of a PDK's Magic tech file that the extraction
+/// reads, by the PDK's name, among its files that the environment names.
+fn extract_tech(pdk: &str) -> Vec<u8> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let paths = std::env::var(format!("{}_MAGIC", pdk.to_uppercase())).expect("the files' paths");
+    let path = (paths.split(' '))
+        .find(|p| p.ends_with(&format!("magic_extraction/{pdk}-extract.tech")))
+        .expect("the extract section among the files");
+    let file =
+        (runfiles.rlocation(path)).unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    std::fs::read(file).expect("the file's bytes")
+}
+
+/// A PDK's descriptor, which the build compiled, by its name.
+fn descriptor(name: &str) -> Pdk {
+    use buffa::Message;
+    Pdk::decode_from_slice(&runfile(&name.to_uppercase())).expect("the descriptor decodes")
+}
+
+/// The devices of Magic's extraction rules `tech`, of the first style's
+/// default variant `()`, which the extraction reads: each its class as
+/// Magic writes it in a `.ext` file (ExtBasic.c's extDevTable, of
+/// ExtTech.c's keywords) and its model.
+fn magic_devices(tech: &str) -> Vec<(&'static str, String)> {
+    let written = |keyword: &str| match keyword {
+        "mosfet" => "mosfet",
+        "capacitor" => "devcap",
+        "resistor" => "devres",
+        "pdiode" => "pdiode",
+        "ndiode" => "ndiode",
+        "subcircuit" => "subckt",
+        "rsubcircuit" => "rsubckt",
+        "msubcircuit" => "msubckt",
+        "csubcircuit" => "csubckt",
+        "bjt" => "bjt",
+        other => panic!("a device keyword {other} that the test doesn't know"),
+    };
+    let (mut styles, mut applies) = (0, true);
+    let mut found = Vec::new();
+    for line in tech.lines() {
+        let words: Vec<&str> = line
+            .split('#')
+            .next()
+            .unwrap_or("")
+            .split_whitespace()
+            .collect();
+        match words.first() {
+            Some(&"style") => (styles, applies) = (styles + 1, true),
+            Some(&"variants") => {
+                let variants = words[1..].concat();
+                applies = variants.split(',').any(|v| v == "()" || v == "*");
+            }
+            Some(&"device") if words.len() >= 3 && styles == 1 && applies => {
+                found.push((written(words[1]), words[2].to_string()));
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+#[test]
+fn every_class_that_magic_writes_of_a_pdks_cells_is_read() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let descriptor = descriptor(pdk);
+        let cells = readers::device_cells(&descriptor);
+        let tech = String::from_utf8(extract_tech(pdk)).expect("the rules' text");
+        let devices = magic_devices(&tech);
+        // Every cell of the descriptor's that Magic extracts: its MOSFETs',
+        // its resistors', its diodes' and its capacitors' as Magic names them,
+        // where that isn't the schematic's name.
+        let extracted: Vec<&str> = (cells
+            .mosfets
+            .iter()
+            .chain(&cells.resistors)
+            .chain(&cells.diodes))
+        .copied()
+        .chain(descriptor.capacitor_classes.iter().map(|c| {
+            if c.extracted_cell.is_empty() {
+                c.cell.as_str()
+            } else {
+                c.extracted_cell.as_str()
+            }
+        }))
+        .collect();
+        for cell in &extracted {
+            let classes: Vec<&str> = (devices.iter())
+                .filter(|(_, model)| model == cell)
+                .map(|&(class, _)| class)
+                .collect();
+            assert!(!classes.is_empty(), "{pdk}: Magic extracts no {cell}");
+            for class in classes {
+                // Read with its kind's terminals, three or four.
+                let read = (3..=4).any(|terminals| {
+                    let quoted: Vec<String> = (0..terminals).map(|t| format!("\"t{t}\"")).collect();
+                    let text = format!(
+                        "scale 1000 1 0.5\ndevice {class} {cell} 0 0 1 1 {}\n",
+                        quoted.join(" 0 0 ")
+                    );
+                    readers::check_records(&text, "cell.ext", &readers::EXT_KINDS, &cells).is_ok()
+                });
+                assert!(read, "{pdk}: Magic's class {class} of {cell} isn't read");
+            }
+        }
+    }
+}
+
+/// Whether `record`, as Magic wrote it of `pdk`'s layout, is read.
+fn read(pdk: &str, record: &str) -> Result<Vec<String>, String> {
+    let descriptor = descriptor(pdk);
+    let text = format!("scale 1000 1 0.5\n{record}\n");
+    readers::check_records(
+        &text,
+        "cell.ext",
+        &readers::EXT_KINDS,
+        &readers::device_cells(&descriptor),
+    )
+    .map_err(|raised| raised.words)
+}
+
+#[test]
+fn a_mosfet_is_read_as_msubckt() {
+    for (pdk, record) in [
+        (
+            "sky130A",
+            "device msubckt sky130_fd_pr__nfet_01v8 73 342 74 343 l=30 w=200 \"vss\" \"clk\" 60 0 \
+             \"a\" 200 5600,256 \"y\" 200 10600,506",
+        ),
+        (
+            "gf180mcuD",
+            "device msubckt pfet_06v0 -28 788 -27 789 l=56 w=400 \"vdd\" \"a\" 112 0 \"vdd\" 400 \
+             35200,976 \"y\" 400 35200,976",
+        ),
+    ] {
+        assert!(read(pdk, record).is_ok(), "{pdk}: {record}");
+    }
+}
+
+#[test]
+fn a_diode_is_read_as_msubckt_on_sky130a() {
+    let record = "device msubckt sky130_fd_pr__diode_pw2nd_05v5 -45 0 -44 1 a=8100 p=360 \"None\" \
+                  \"c\" 68 0 \"a\" 0 0";
+    assert!(read("sky130A", record).is_ok());
+}
+
+#[test]
+fn a_diode_is_read_as_subckt_on_sky130a() {
+    // sky130A's P+ diode in an n-well, a `subcircuit` of its tech file,
+    // which the check refused before 11d-1.
+    let record = "device subckt sky130_fd_pr__diode_pd2nw_05v5 -45 0 -44 1 a=8100 p=360 \"None\" \
+                  \"a\" 68 0 \"c\" 0 42000,836";
+    assert!(read("sky130A", record).is_ok());
+    // A MOSFET isn't, nor a diode of other terminals.
+    let mosfet =
+        "device subckt sky130_fd_pr__nfet_01v8 0 0 1 1 \"vss\" \"g\" 0 0 \"d\" 0 0 \"s\" 0 0";
+    assert!(
+        read("sky130A", mosfet)
+            .unwrap_err()
+            .contains("device of class subckt of")
+    );
+    let short = "device subckt sky130_fd_pr__diode_pd2nw_05v5 0 0 1 1 \"None\" \"a\" 0 0";
+    assert!(
+        read("sky130A", short)
+            .unwrap_err()
+            .contains("of 2 quoted terminals, not 3")
+    );
+}
+
+#[test]
+fn a_diode_is_read_as_ndiode_or_pdiode_on_gf180mcud() {
+    for record in [
+        "device ndiode diode_nd2ps_03v3 -45 0 -44 1 a=8100 p=360 \"a\" \"c\" 184 0 \"a\" 0 0",
+        "device pdiode diode_pd2nw_03v3 -45 0 -44 1 a=8100 p=360 \"c\" \"a\" 184 0 \"c\" 0 \
+         96416,1260",
+    ] {
+        assert!(read("gf180mcuD", record).is_ok(), "{record}");
+    }
+}
+
+#[test]
+fn a_mim_capacitor_is_read_as_csubckt() {
+    for (pdk, record) in [
+        (
+            "sky130A",
+            "device csubckt sky130_fd_pr__cap_mim_m3_1 -2000 -58 -1999 -57 w=4000 l=4000 \"None\" \
+             \"out\" 15616 0 \"vss\" 0 16897296,16444",
+        ),
+        (
+            "gf180mcuD",
+            "device csubckt cap_mim_2f0_m4m5_noshield 7516 1108 7517 1109 l=3600 w=3600 \"None\" \
+             \"n\" 13600 0 \"out\" 14400 2138880,29944",
+        ),
+    ] {
+        assert!(read(pdk, record).is_ok(), "{pdk}: {record}");
+    }
+}
+
+#[test]
+fn a_resistor_is_read_as_rsubckt() {
+    for (pdk, record) in [
+        (
+            "sky130A",
+            "device rsubckt sky130_fd_pr__res_high_po_0p35 -35 16 -34 17 l=968 \"vss\" \
+             \"a_n35_16#\" 0 0 \"a0\" 70 30240,1004 \"b0\" 70 30240,1004",
+        ),
+        (
+            "gf180mcuD",
+            "device rsubckt ppolyf_u_1k -500 -122 -499 -121 l=1000 w=200 \"vss\" \"a_n500_n122#\" \
+             0 0 \"a0\" 200 24400,644 \"b0\" 200 24400,644",
+        ),
+    ] {
+        assert!(read(pdk, record).is_ok(), "{pdk}: {record}");
+    }
+}
