@@ -209,23 +209,11 @@ pub fn lowered(
     flags: &[OsString],
 ) -> Result<Lowered, Refusal> {
     let module = top(inputs)?;
-    stated_pins(inputs, expanded, said)?;
-    // The graph as graph_messages.py's `graph_of_message` reads it, before
-    // the cell's edges, as diagram.py's `draw` reads it, and as its
-    // `message_of` writes it again: of the fields that graph.proto knows.
-    // Its refusal a ValueError, as `graph_of_message` raises each.
-    let graph = expanded.graph.as_option().cloned().unwrap_or_default();
-    messages::graph_messages::check_graph(&graph)
-        .map_err(|words| Refusal::raised_as("ValueError", words))?;
-    let graph = request::known(graph);
-    // The rows as the placement placed them, whose pins and objects
-    // diagram.py's `draw` gives the lowering, as they were before its
-    // statements of single cuts place them again.
-    let given = placed(drawing)?;
-    abut(drawing, expanded)?;
-    pins_at(drawing, inputs, module, expanded, said)?;
-    state(drawing, inputs, module, expanded)?;
-    let placed = placed(drawing)?;
+    let Prepared {
+        graph,
+        given,
+        placed,
+    } = prepare(drawing, inputs, module, expanded, said)?;
     let snapshot = snapshot(drawing, inputs, module, &placed, &given)?;
     withins(&graph)?;
     let first = request::first(&snapshot, &graph);
@@ -256,19 +244,8 @@ pub fn lowered(
                 &decision.gaps,
                 &decision.apart,
             )?;
-            let (shapes, extent, cells) = moved_drawing(drawing, &module.name, &moved)?;
-            let drawing_request = DrawingRequest {
-                // Kept, as the room of the drawing's conflict is the first
-                // request's (lowered.py's `_failed`).
-                first: MessageField::some(first.clone()),
-                // Written again of its values, as `_decision_message` writes
-                // the decision that it read.
-                decision: MessageField::some(decision.message),
-                native_rows: MessageField::some(request::request_rows(&moved, &cells)),
-                shapes: shapes.iter().map(request::shape_message).collect(),
-                extent: extent.map_or_else(MessageField::none, MessageField::some),
-                ..Default::default()
-            };
+            let drawing_request =
+                drawing_request(drawing, module, &first, decision.message, &moved)?;
             let (bytes, outcome) = run(
                 LoweringRequest {
                     request: Some(lowering_request::Request::Drawing(Box::new(
@@ -310,6 +287,65 @@ pub fn lowered(
         }
         other => Err(program_error(format!("the first request gave {}", other.kind())).into()),
     }
+}
+
+/// The setup `lowered` does on `drawing` before building its snapshot:
+/// `stated_pins`, graph check and `request::known`, `abut`, `pins_at`, and
+/// `state`, returning the checked graph and the rows `given` and `placed`
+/// that `snapshot` takes.
+fn prepare(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    expanded: &Expanded,
+    said: &Said<'_>,
+) -> Result<Prepared, Refusal> {
+    stated_pins(inputs, expanded, said)?;
+    // The graph as graph_messages.py's `graph_of_message` reads it, before
+    // the cell's edges, as diagram.py's `draw` reads it, and as its
+    // `message_of` writes it again: of the fields that graph.proto knows.
+    // Its refusal a ValueError, as `graph_of_message` raises each.
+    let graph = expanded.graph.as_option().cloned().unwrap_or_default();
+    messages::graph_messages::check_graph(&graph)
+        .map_err(|words| Refusal::raised_as("ValueError", words))?;
+    let graph = request::known(graph);
+    // The rows as the placement placed them, whose pins and objects
+    // diagram.py's `draw` gives the lowering, as they were before its
+    // statements of single cuts place them again.
+    let given = placed(drawing)?;
+    abut(drawing, expanded)?;
+    pins_at(drawing, inputs, module, expanded, said)?;
+    state(drawing, inputs, module, expanded)?;
+    let placed = placed(drawing)?;
+    Ok(Prepared {
+        graph,
+        given,
+        placed,
+    })
+}
+
+/// The drawing request built from `first`, `decision` (already written of its
+/// decoded values) and `moved`, as `lowered` sends it after a `Decision`.
+fn drawing_request(
+    drawing: &Drawing,
+    module: &Module,
+    first: &RequestMessage,
+    decision: lowering_rust_proto::ledare::lowering::Decision,
+    moved: &Placed,
+) -> Result<DrawingRequest, Failure> {
+    let (shapes, extent, cells) = moved_drawing(drawing, &module.name, moved)?;
+    Ok(DrawingRequest {
+        // Kept, as the room of the drawing's conflict is the first
+        // request's (lowered.py's `_failed`).
+        first: MessageField::some(first.clone()),
+        // Written again of its values, as `_decision_message` writes
+        // the decision that it read.
+        decision: MessageField::some(decision),
+        native_rows: MessageField::some(request::request_rows(moved, &cells)),
+        shapes: shapes.iter().map(request::shape_message).collect(),
+        extent: extent.map_or_else(MessageField::none, MessageField::some),
+        ..Default::default()
+    })
 }
 
 /// The graph's withins as graph_messages.py's `_within_message` writes
@@ -1806,6 +1842,140 @@ pub fn snapshot_of<'a>(
     given: &'a Placed,
 ) -> Result<Snapshot<'a>, Failure> {
     snapshot(drawing, inputs, top(inputs)?, placed, given)
+}
+
+/// What the lowering's setup before its first request produces (`prepared_of`):
+/// the checked graph, the rows as they stood before `state` (`given`), and the
+/// rows as they stand after (`placed`), ready for `snapshot_of` and
+/// `request::first`.
+pub struct Prepared {
+    pub graph: graph_rust_proto::ledare::routing::Graph,
+    pub given: Placed,
+    pub placed: Placed,
+}
+
+/// The setup `lowered` does on `drawing` before building its first request
+/// (`prepare`), followed by `snapshot` (validated and discarded) and `withins`
+/// in `lowered`'s exact order so error precedence matches `lowered`: for a
+/// test that prepares a drawing as the drawing step does.
+pub fn prepared_of(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    expanded: &Expanded,
+    said: &Said<'_>,
+) -> Result<Prepared, Refusal> {
+    let module = top(inputs)?;
+    let prepared = prepare(drawing, inputs, module, expanded, said)?;
+    let _ = snapshot(drawing, inputs, module, &prepared.placed, &prepared.given)?;
+    withins(&prepared.graph)?;
+    Ok(prepared)
+}
+
+/// The statements of `expanded` stated on `drawing` (`state`), checking them
+/// against `inputs` and placing the rows again where single cuts change: for a
+/// test that states on a drawing as the drawing step does.
+pub fn state_of(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    expanded: &Expanded,
+) -> Result<(), Refusal> {
+    state(drawing, inputs, top(inputs)?, expanded)
+}
+
+/// The placement's result held on `drawing` (`placed`).
+pub fn placed_of(drawing: &Drawing) -> Result<Placed, Failure> {
+    placed(drawing)
+}
+
+/// The rows of `drawing` placed again at `gaps` and `apart` (`again`): for a
+/// test that widens a drawing's rows after a first request's decision as
+/// `lowered` does.
+pub fn place_again_of(
+    drawing: &Drawing,
+    inputs: &Inputs,
+    placed: &Placed,
+    gaps: &[i64],
+    apart: &[i64],
+) -> Result<Placed, Failure> {
+    again(drawing, inputs, top(inputs)?, placed, gaps, apart)
+}
+
+/// The drawing request built from `first`, `decision` and `moved`
+/// (`drawing_request`, with `decision` decoded and written again through
+/// `messages` as `read` does): for a test that replays a decision as `lowered`
+/// does.
+pub fn drawing_request_of(
+    drawing: &Drawing,
+    inputs: &Inputs,
+    first: &RequestMessage,
+    decision: &lowering_rust_proto::ledare::lowering::Decision,
+    moved: &Placed,
+) -> Result<DrawingRequest, Refusal> {
+    let module = top(inputs)?;
+    let decoded = messages::decision_of_message(decision).map_err(|words| {
+        program_error(format!(
+            "the lowering wrote a result that its messages refuse: {words}"
+        ))
+    })?;
+    Ok(drawing_request(
+        drawing,
+        module,
+        first,
+        messages::decision_message(&decoded),
+        moved,
+    )?)
+}
+
+/// The room request that `lowered` builds for a failed first request's
+/// `outcome` (`read` and `room`): `Ok(None)` only for a `Failure` that asks
+/// for no room; `Err` with `Unwritable` where `room` refuses the conflict as
+/// unwritable; and `Err` with `ProgramError` for any non-`Failure` outcome
+/// (`"the first request gave ..."` for `Room`/`NoRoom` as `lowered` refuses
+/// them, and `"room_request_of requires a Failure result"` for
+/// `Drawn`/`Decision`, matching `failed_of`).
+pub fn room_request_of(
+    first: &RequestMessage,
+    outcome: &Outcome,
+) -> Result<Option<RoomRequestMessage>, Refusal> {
+    let found = match read(outcome)? {
+        Read::Failure(found) => found,
+        Read::Drawn(_) | Read::Decision(_) => {
+            return Err(
+                program_error("room_request_of requires a Failure result".to_string()).into(),
+            );
+        }
+        other => {
+            return Err(program_error(format!("the first request gave {}", other.kind())).into());
+        }
+    };
+    match room(&found, first) {
+        None => Ok(None),
+        Some(Err(unwritable)) => Err(Refusal::raised_as("Unwritable", unwritable)),
+        Some(Ok((_, request))) => Ok(Some(request)),
+    }
+}
+
+/// The refusal that `lowered` produces for a failed `outcome` of `first`
+/// (`read` and `failed`, including pinned vs. free-gaps room handling and lead
+/// selection): for a test that checks what the drawer says on a first request.
+pub fn failed_of(
+    first: &RequestMessage,
+    outcome: &Outcome,
+    declared: Option<&Declarations>,
+    expanded: &Expanded,
+    said: &Said<'_>,
+    flags: &[OsString],
+) -> Result<Refusal, Refusal> {
+    let Read::Failure(found) = read(outcome)? else {
+        return Err(program_error("failed_of requires a Failure result".to_string()).into());
+    };
+    let asked = Failing {
+        first,
+        limits: outcome.limits.as_option(),
+        declared,
+        flags,
+    };
+    Ok(failed(*found, &asked, expanded, said))
 }
 
 #[cfg(test)]
