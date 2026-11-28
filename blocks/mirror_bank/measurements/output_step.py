@@ -13,7 +13,10 @@ ends (decisions/specs.md, "A source's waveform in a transient that its
 bench fixes is its fixture's, ..."). It names each output by its ammeter's
 `n`, the output's net. One user, the mirror bank's half of what
 CurrentSettling would have been (proposals/done/measurements.md, "Custom
-types"; decisions/specs.md, "CurrentSettling is no library type: ...").
+types"; decisions/specs.md, "CurrentSettling is no library type: ..."). It
+shows the stepped output's voltage, the other outputs' fractional current
+error magnitudes, the stepped output's own current error, and the reference
+input's departure from its initial voltage (`OutputStep.show`).
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ import math
 from collections.abc import Mapping, Sequence
 
 import numpy as np
+import numpy.typing as npt
 
 from blocks.mirror_bank.measurements import output_step_pb2
 from blocks.mirror_bank.measurements.output_step_pb2 import (
@@ -32,6 +36,7 @@ from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Tran
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
     Fixture,
@@ -163,6 +168,88 @@ def _stepped(parameters: OutputStepParameters, fixture: Fixture) -> dict[str, st
     return found
 
 
+def _waveforms(
+    parameters: OutputStepParameters,
+    fixture: Fixture,
+    results: Results,
+) -> tuple[
+    dict[str, str],
+    str,
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    dict[str, npt.NDArray[np.float64]],
+    tuple[float, ...],
+    tuple[float, ...],
+]:
+    """The step's ammeters, stepped net, waveforms shifted to the ramp's
+    end, sample times and settling fractions, shared by `extract` and
+    `show`."""
+    ammeters = _stepped(parameters, fixture)
+    output = fixture.source(parameters.stepped).voltage_source.n
+    result = results.sessions[0][0]
+    return (
+        ammeters,
+        output,
+        result.x - ramp_end(value_in(parameters.rise, "s")),
+        np.real(result.v(output)),
+        np.real(result.v(fixture.net(parameters.input))),
+        {net: np.real(result.i(name)) for net, name in ammeters.items()},
+        tuple(value_in(sample, "s") for sample in parameters.samples),
+        tuple(value_in(fraction, "1") for fraction in parameters.fractions),
+    )
+
+
+def _has_initial(current: npt.NDArray[np.float64]) -> bool:
+    """Whether `current` starts at a finite nonzero current, so its
+    fractional error is defined."""
+    initial = float(current[0])
+    return math.isfinite(initial) and initial != 0
+
+
+def _slice(
+    t: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    lo: float,
+    hi: float,
+    extra_x: Sequence[float] = (),
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """The samples of `(t, y)` on `[lo, hi]`, with `lo`, `hi` and any
+    `extra_x` inside interpolated linearly as `analysis.value_at` reads
+    them."""
+    if lo >= hi:
+        return np.array([lo], dtype=np.float64), np.array(
+            [analysis.value_at(t, y, lo)], dtype=np.float64
+        )
+    inside = (t > lo) & (t < hi)
+    extras = [x for x in extra_x if math.isfinite(x) and lo < x < hi]
+    if extras:
+        xs = np.unique(np.concatenate(([lo], t[inside], extras, [hi])))
+    else:
+        xs = np.concatenate(([lo], t[inside], [hi]))
+    return xs, np.interp(xs, t, y)
+
+
+def _magnitude(
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """`(x, |y|)` with a vertex `(x_0, 0.0)` between each two neighbouring
+    samples of opposite signs, at their line's zero, so that the drawn
+    magnitude passes through 0 where the signed curve does."""
+    at = np.flatnonzero(y[:-1] * y[1:] < 0)
+    if len(at) == 0:
+        return x, np.abs(y)
+    zeros = x[at] - y[at] * (x[at + 1] - x[at]) / (y[at + 1] - y[at])
+    # A zero that rounds onto one of its two samples adds no vertex.
+    inside = (x[at] < zeros) & (zeros < x[at + 1])
+    at, zeros = at[inside], zeros[inside]
+    return (
+        np.insert(x, at + 1, zeros),
+        np.insert(np.abs(y), at + 1, 0.0),
+    )
+
+
 class OutputStep:
     """One output's voltage ramped, its ammeter driven, the others held,
     read as each output's response against its current before the ramp."""
@@ -216,18 +303,270 @@ class OutputStep:
         fixture: Fixture,
         results: Results,
     ) -> output_step_pb2.OutputStep:
-        ammeters = _stepped(parameters, fixture)
-        output = fixture.source(parameters.stepped).voltage_source.n
-        result = results.sessions[0][0]
+        _, output, time, voltage, bias_voltage, currents, sample_s, fractions = (
+            _waveforms(parameters, fixture, results)
+        )
         return step_response(
             output,
-            result.x - ramp_end(value_in(parameters.rise, "s")),
-            np.real(result.v(output)),
-            np.real(result.v(fixture.net(parameters.input))),
-            {net: np.real(result.i(name)) for net, name in ammeters.items()},
-            tuple(value_in(sample, "s") for sample in parameters.samples),
-            tuple(value_in(fraction, "1") for fraction in parameters.fractions),
+            time,
+            voltage,
+            bias_voltage,
+            currents,
+            sample_s,
+            fractions,
         )
+
+    def show(
+        self,
+        parameters: OutputStepParameters,
+        fixture: Fixture,
+        results: Results,
+        result: output_step_pb2.OutputStep,
+    ) -> shown.Figure:
+        """The stepped output's voltage, the other outputs' fractional
+        current error magnitudes (placing `outputs.absolute_error[i]` on y
+        and `outputs.settling[j]` on x), the stepped output's own current
+        error, and the reference input's departure from its initial voltage
+        with `bias_kick` placed on y, sharing time from the ramp's end
+        across the full transient."""
+        ammeters, output, time, voltage, bias_voltage, currents, sample_s, fractions = (
+            _waveforms(parameters, fixture, results)
+        )
+        input_net = fixture.net(parameters.input)
+        t_start, t_end = float(time[0]), float(time[-1])
+        t_hi = max([t_end, *sample_s])
+        vx, vy = (
+            (time, voltage) if t_hi == t_end else _slice(time, voltage, t_start, t_hi)
+        )
+
+        departure = np.abs(bias_voltage - bias_voltage[0])
+        bias_kick = value_in(result.bias_kick, "V")
+        finite_kick = math.isfinite(bias_kick)
+        if finite_kick and bias_kick > 0.0:
+            t_kick = float(time[int(np.argmax(departure))])
+        else:
+            t_kick = float(np.clip(0.0, t_start, t_hi))
+
+        other_defined = [
+            net for net in ammeters if net != output and _has_initial(currents[net])
+        ]
+        stepped_defined = _has_initial(currents[output])
+        undefined_nets = [net for net in ammeters if not _has_initial(currents[net])]
+
+        x_axis = shown.axis("time from ramp end", "s")
+        v_refs = [shown.reference("x", 0.0, "ramp end")] if t_start < 0.0 < t_hi else []
+        panels: list[shown.Panel] = [
+            shown.panel(
+                x_axis,
+                shown.axis(f"stepped voltage ({output})", "V"),
+                [shown.curve(output, vx, vy)],
+                references=v_refs,
+            )
+        ]
+        fields: list[shown.FieldPlace] = []
+        unsettled_bands: list[str] = []
+        distinct_samples = tuple(dict.fromkeys(sample_s))
+
+        def _error_markers_refs_and_places(
+            nets: Sequence[str], panel_index: int
+        ) -> tuple[list[shown.Marker], list[shown.Reference]]:
+            markers: list[shown.Marker] = []
+            for i, after_s in enumerate(sample_s):
+                fields.append(
+                    shown.place(f"outputs.absolute_error[{i}]", panel_index, "y")
+                )
+                for net in nets:
+                    abs_pct = value_in(result.outputs[net].absolute_error[i], "%")
+                    if math.isfinite(abs_pct):
+                        label = net if len(sample_s) == 1 else f"{net} #{i + 1}"
+                        markers.append(
+                            shown.marker(
+                                after_s,
+                                abs_pct,
+                                label,
+                                f"outputs.absolute_error[{i}]",
+                                key=net,
+                            )
+                        )
+            for j, frac in enumerate(fractions):
+                fields.append(shown.place(f"outputs.settling[{j}]", panel_index, "x"))
+                pct = f"{frac * 100:g}%"
+                any_finite = False
+                for net in nets:
+                    st = value_in(result.outputs[net].settling[j], "s")
+                    if math.isfinite(st):
+                        any_finite = True
+                        initial = float(currents[net][0])
+                        abs_err_pct = (
+                            abs(
+                                analysis.value_at(time, currents[net], st) / initial
+                                - 1.0
+                            )
+                            * 100.0
+                        )
+                        markers.append(
+                            shown.marker(
+                                st,
+                                abs_err_pct,
+                                f"{net} {pct}",
+                                f"outputs.settling[{j}]",
+                                key=net,
+                            )
+                        )
+                if not any_finite:
+                    unsettled_bands.append(pct)
+            refs: list[shown.Reference] = []
+            # Emit settling-band references in ascending order so the lowest
+            # band claims the right-side space above its line first.
+            for frac in sorted(fractions):
+                pct = f"{frac * 100:g}%"
+                refs.append(shown.reference("y", frac * 100.0, pct))
+            # Emit one unlabelled dashed vertical for every distinct sample
+            # time, including at the window's end.
+            for after_s in distinct_samples:
+                refs.append(shown.reference("x", after_s, ""))
+            return markers, refs
+
+        if other_defined:
+            other_panel = len(panels)
+            other_curves: list[shown.Curve] = []
+            for net in other_defined:
+                initial = float(currents[net][0])
+                err_pct = (currents[net] / initial - 1.0) * 100.0
+                extra = [
+                    *sample_s,
+                    *(
+                        value_in(q, "s")
+                        for q in result.outputs[net].settling
+                        if math.isfinite(value_in(q, "s"))
+                    ),
+                ]
+                cx, cy = _slice(time, err_pct, t_start, t_hi, extra)
+                cx, mag = _magnitude(cx, cy)
+                other_curves.append(
+                    shown.curve(net, cx, mag, collection="outputs", key=net)
+                )
+            other_markers, other_refs = _error_markers_refs_and_places(
+                other_defined, other_panel
+            )
+            panels.append(
+                shown.panel(
+                    x_axis,
+                    shown.axis("other outputs, |current error|", "%"),
+                    other_curves,
+                    markers=other_markers,
+                    references=other_refs,
+                )
+            )
+
+        if stepped_defined:
+            step_panel = len(panels)
+            initial = float(currents[output][0])
+            step_err_pct = (currents[output] / initial - 1.0) * 100.0
+            step_extra = (
+                [
+                    *sample_s,
+                    *(
+                        value_in(q, "s")
+                        for q in result.outputs[output].settling
+                        if math.isfinite(value_in(q, "s"))
+                    ),
+                ]
+                if not other_defined
+                else []
+            )
+            sx, sy = _slice(time, step_err_pct, t_start, t_hi, step_extra)
+            if other_defined:
+                step_markers: list[shown.Marker] = []
+                step_refs = [shown.reference("y", 0.0, "0%")]
+                step_curve = shown.curve(output, sx, sy)
+                step_y_label = f"stepped output ({output}), current error"
+            else:
+                sx, smag = _magnitude(sx, sy)
+                step_markers, step_refs = _error_markers_refs_and_places(
+                    [output], step_panel
+                )
+                step_curve = shown.curve(
+                    output, sx, smag, collection="outputs", key=output
+                )
+                step_y_label = f"stepped output ({output}), |current error|"
+            panels.append(
+                shown.panel(
+                    x_axis,
+                    shown.axis(step_y_label, "%"),
+                    [step_curve],
+                    markers=step_markers,
+                    references=step_refs,
+                )
+            )
+
+        bias_panel = len(panels)
+        bx, b_signed = _slice(
+            time, bias_voltage - bias_voltage[0], t_start, t_hi, (t_kick,)
+        )
+        bx, b_mag = _magnitude(bx, b_signed)
+        bias_markers = (
+            [shown.marker(t_kick, bias_kick, "bias kick", "bias_kick")]
+            if finite_kick
+            else []
+        )
+        if finite_kick:
+            fields.append(shown.place("bias_kick", bias_panel, "y"))
+        panels.append(
+            shown.panel(
+                x_axis,
+                shown.axis("reference input departure", "V"),
+                [shown.curve(input_net, bx, b_mag)],
+                markers=bias_markers,
+            )
+        )
+
+        parts = [
+            f"Time runs from the end of the ramp on {output} (0 s).",
+            f"Top to bottom: {output} voltage;",
+        ]
+        if other_defined:
+            parts.append(
+                "the other outputs' fractional current error magnitude from "
+                "before the ramp;"
+            )
+        if stepped_defined:
+            step_kind = (
+                "fractional current error on its own scale"
+                if other_defined
+                else "fractional current error magnitude"
+            )
+            parts.append(f"{output}'s own {step_kind};")
+        kick_note = ", peaking at bias_kick" if finite_kick else ""
+        parts.append(
+            f"and the reference input's departure |Δv({input_net})| from its "
+            f"initial voltage{kick_note}."
+        )
+        if (other_defined or stepped_defined) and distinct_samples:
+            parts.append(
+                "A dashed vertical line marks the sample time."
+                if len(distinct_samples) == 1
+                else "Dashed vertical lines mark the sample times."
+            )
+        if unsettled_bands:
+            joined = ", ".join(unsettled_bands)
+            parts.append(
+                f"No focused output stayed within {joined} by the end of the "
+                "observation window."
+            )
+        if undefined_nets:
+            names = ", ".join(undefined_nets)
+            reason = (
+                "its initial current is"
+                if len(undefined_nets) == 1
+                else "their initial currents are"
+            )
+            parts.append(
+                f"Fractional error is omitted for {names} because {reason} "
+                "zero or not finite."
+            )
+        caption = " ".join(parts)
+        return shown.figure(panels, caption, fields, shared_x=True)
 
 
 if __name__ == "__main__":

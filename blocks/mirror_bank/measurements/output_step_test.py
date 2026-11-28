@@ -1,6 +1,7 @@
 """OutputStep (output_step.py): its reductions of a step's waveforms, its
-plan, the stepped ammeter driven from the held level less each voltage, and
-its refusals, on a fixture of its own, without simulating."""
+plan, the stepped ammeter driven from the held level less each voltage, its
+refusals, and its figure run through `output_step_program` on passive
+fixtures of its own."""
 
 from __future__ import annotations
 
@@ -16,18 +17,31 @@ from blocks.mirror_bank.measurements.output_step import (
     step_response,
 )
 from blocks.mirror_bank.measurements.output_step_pb2 import OutputStepParameters
+from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim.simulator import Tran
+from ledare.sim import kernel
+from ledare.sim.simulator import Tran, _ngspice
 from ledare.spec.conditions import nominal
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
+from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, RoleError, drive
+from ledare.spec.measurements.protocol import (
+    condition_proto,
+    fixture_proto,
+    pack,
+    simulation_result,
+    unpack,
+)
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
 _PDK = pdk_lib.load("gf180mcuD")
 _HELD = 1.65
+_PROGRAM = "_main/blocks/mirror_bank/output_step_program"
 
 
 def _times(count: int) -> np.ndarray:
@@ -217,6 +231,642 @@ class OutputStepTest(unittest.TestCase):
                     OutputStep().plan(
                         _parameters(**changed), Fixture(_held()), condition
                     )
+
+
+def _coupled(
+    *,
+    dc_leak_ohm: float | None = None,
+    zero_outa: bool = False,
+    held_v: float = _HELD,
+) -> Block:
+    """Three outputs held at `held_v` through ammeters AA, AB and AD, with RC
+    coupling from the stepped output `outd` into `outa`, `outb` and `ibias`."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("IBIAS", parts.isource(5e-6), p="gnd", n="ibias")
+    netlist.add("RBIAS", parts.resistor(1e5), a="ibias", b="gnd")
+    netlist.add("CBI", parts.capacitor(200e-15), a="ibias", b="gnd")
+    netlist.add("CDI", parts.capacitor(20e-15), a="outd", b="ibias")
+    netlist.add("VOUT", parts.vsource(held_v), p="vo", n="gnd")
+    for name, net in (("AA", "outa"), ("AB", "outb"), ("AD", "outd")):
+        netlist.add(name, parts.vsource(0.0), p="vo", n=net)
+        netlist.add(f"R{net.upper()}", parts.resistor(1e5), a=net, b="gnd")
+        if zero_outa and net != "outa":
+            # With `held_v = 0.0`, `outa` sits at 0 V with 0 A DC current while
+            # `outb` and `outd` sink a steady bias current.
+            netlist.add(f"I{net.upper()}", parts.isource(16.5e-6), p=net, n="gnd")
+    # Fast capacitive feedthrough during the 1 ns ramp plus distinct RC
+    # recovery tails into outa and outb.
+    netlist.add("CSPIKE", parts.capacitor(50e-15), a="outd", b="outa")
+    netlist.add("RCA", parts.resistor(1e6), a="outd", b="ma")
+    netlist.add("CCA", parts.capacitor(30e-15), a="ma", b="outa")
+    netlist.add("RCB", parts.resistor(1e6), a="outd", b="mb")
+    netlist.add("CCB", parts.capacitor(50e-15), a="mb", b="outb")
+    if dc_leak_ohm is not None:
+        netlist.add("RLEAK", parts.resistor(dc_leak_ohm), a="outd", b="outa")
+    return netlist.build("coupled", [ground("gnd")])
+
+
+def _coupled_parameters(
+    *,
+    held_v: float = _HELD,
+    before_v: float | None = None,
+    after_v: float | None = None,
+    samples: tuple[float, ...] = (20e-9,),
+    fractions: tuple[float, ...] = (0.01, 0.002),
+    observe_s: float = 4e-7,
+) -> OutputStepParameters:
+    return OutputStepParameters(
+        ammeters=[Source(name="AA"), Source(name="AB"), Source(name="AD")],
+        stepped=Source(name="AD"),
+        held=Source(name="VOUT"),
+        input=Net(name="ibias"),
+        before=Quantity(value=held_v - 0.5 if before_v is None else before_v, unit="V"),
+        after=Quantity(value=held_v + 0.5 if after_v is None else after_v, unit="V"),
+        rise=Quantity(value=1e-9, unit="s"),
+        observe=Quantity(value=observe_s, unit="s"),
+        samples=[Quantity(value=s, unit="s") for s in samples],
+        fractions=[Quantity(value=f, unit="1") for f in fractions],
+    )
+
+
+def _curve_y_at(curve: Curve, target_x: float) -> float:
+    """Linearly interpolated y on `curve` at `target_x`; raises AssertionError
+    if any sample is non-finite or `target_x` lies outside the curve's x
+    span."""
+    xs = np.asarray(curve.x, dtype=np.float64)
+    ys = np.asarray(curve.y, dtype=np.float64)
+    if len(xs) == 0 or not (np.all(np.isfinite(xs)) and np.all(np.isfinite(ys))):
+        raise AssertionError(f"curve {curve.name!r} has non-finite or empty samples")
+    if xs[0] - 1e-18 <= target_x <= xs[-1] + 1e-18:
+        return float(np.interp(target_x, xs, ys))
+    raise AssertionError(f"curve {curve.name!r} does not cover {target_x}")
+
+
+def _assert_magnitude_curve_matches(
+    test: unittest.TestCase,
+    curve: Curve,
+    ext_t: np.ndarray,
+    ext_signed: np.ndarray,
+    *,
+    atol: float,
+    require_crossing: bool = False,
+) -> None:
+    """Checks a magnitude curve against `|interp(ext_t, ext_signed)|` at every
+    vertex, at every segment midpoint, and at every zero crossing of the signed
+    waveform so opposite-sign segments cannot bridge across zero."""
+    cx = np.asarray(curve.x, dtype=np.float64)
+    cy = np.asarray(curve.y, dtype=np.float64)
+    test.assertTrue(np.all(np.isfinite(cx)))
+    test.assertTrue(np.all(np.isfinite(cy)))
+    test.assertTrue(np.all(np.diff(cx) > 0))
+    crossings = [
+        z for z in analysis.crossings(ext_t, ext_signed, 0.0) if cx[0] < z < cx[-1]
+    ]
+    if require_crossing:
+        # Require at least one strict sign change between simulator samples so
+        # the test fails without interpolated zero-crossing vertices.
+        strict = [
+            i
+            for i in range(len(ext_signed) - 1)
+            if ext_signed[i] * ext_signed[i + 1] < 0
+            and cx[0] < ext_t[i]
+            and ext_t[i + 1] < cx[-1]
+        ]
+        test.assertTrue(strict, f"fixture for {curve.name!r} never changed sign")
+        test.assertTrue(crossings)
+    midpoints = 0.5 * (cx[:-1] + cx[1:])
+    probes = np.concatenate((cx, midpoints, np.asarray(crossings, dtype=np.float64)))
+    np.testing.assert_allclose(
+        np.interp(probes, cx, cy),
+        np.abs(np.interp(probes, ext_t, ext_signed)),
+        atol=atol,
+    )
+    for z in crossings:
+        test.assertAlmostEqual(_curve_y_at(curve, z), 0.0, delta=atol)
+
+
+def _run_program(
+    parameters: OutputStepParameters, testbench: Block
+) -> tuple[output_step_pb2.OutputStep, Figure]:
+    """Plans, simulates, extracts and shows `parameters` on `testbench`
+    through `output_step_program`."""
+    (condition,) = nominal.resolve(_PDK)
+    fixture = fixture_proto(testbench)
+    path = program(_PROGRAM)
+
+    def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
+        (response,) = run(
+            path,
+            protocol_pb2.Requests(
+                pdk=_PDK.descriptor,
+                fixtures={"held": fixture},
+                requests=[request],
+            ),
+        ).responses
+        return response
+
+    planned = call(
+        protocol_pb2.Request(
+            id="plan",
+            parameters=pack(parameters),
+            fixture="held",
+            plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+        )
+    )
+    assert planned.WhichOneof("outcome") == "planned", planned
+    ngspice, environment = _ngspice()
+    results = [
+        simulation_result(
+            sim.session,
+            kernel.execute(
+                sim.request,
+                pdk_lib.models_root(_PDK),
+                ngspice,
+                environment,
+                timeout=60,
+            ),
+        )
+        for sim in planned.planned.simulations
+    ]
+    extracted = call(
+        protocol_pb2.Request(
+            id="extract",
+            parameters=pack(parameters),
+            fixture="held",
+            extract=protocol_pb2.Extract(results=results),
+        )
+    )
+    assert extracted.WhichOneof("outcome") == "result", extracted
+    shown = call(
+        protocol_pb2.Request(
+            id="show",
+            parameters=pack(parameters),
+            fixture="held",
+            show=protocol_pb2.Show(results=results, result=extracted.result),
+        )
+    )
+    assert shown.WhichOneof("outcome") == "figure", shown
+    return unpack(extracted.result, output_step_pb2.OutputStep), shown.figure
+
+
+class OutputStepShowTest(unittest.TestCase):
+    def test_show_through_program_matches_extract_and_lists_gaps(self) -> None:
+        found, shown = _run_program(_coupled_parameters(), _coupled())
+        self.assertTrue(shown.shared_x)
+        self.assertEqual(len(shown.panels), 4)
+        p_v, p_other, p_step, p_bias = shown.panels
+        self.assertEqual(
+            [(p.x.label, p.x.unit, p.y.label, p.y.unit) for p in shown.panels],
+            [
+                ("time from ramp end", "s", "stepped voltage (outd)", "V"),
+                ("time from ramp end", "s", "other outputs, |current error|", "%"),
+                (
+                    "time from ramp end",
+                    "s",
+                    "stepped output (outd), current error",
+                    "%",
+                ),
+                ("time from ramp end", "s", "reference input departure", "V"),
+            ],
+        )
+        # Full transient is kept on the shared time axis.
+        self.assertAlmostEqual(p_v.curves[0].x[0], found.time[0], places=15)
+        self.assertAlmostEqual(p_v.curves[0].x[-1], found.time[-1], places=15)
+        # Other outputs panel is keyed by output net.
+        self.assertEqual(
+            [(c.name, c.collection, c.key) for c in p_other.curves],
+            [("outa", "outputs", "outa"), ("outb", "outputs", "outb")],
+        )
+        # Stepped output panel is unkeyed and matches outd's signed current error.
+        self.assertEqual(
+            [(c.name, c.collection, c.HasField("key")) for c in p_step.curves],
+            [("outd", "", False)],
+        )
+        # Every curve is uncropped and agrees with what `extract` read, at
+        # vertices, segment midpoints and zero crossings.
+        ext_t = np.asarray(found.time, dtype=np.float64)
+        ext_v = np.asarray(found.voltage, dtype=np.float64)
+        ext_b_signed = (
+            np.asarray(found.bias_voltage, dtype=np.float64) - found.bias_voltage[0]
+        )
+        raw_d = np.asarray(found.outputs["outd"].current, dtype=np.float64)
+        ext_step_pct = (raw_d / raw_d[0] - 1.0) * 100.0
+        np.testing.assert_allclose(
+            p_v.curves[0].y, np.interp(p_v.curves[0].x, ext_t, ext_v), atol=1e-12
+        )
+        np.testing.assert_allclose(
+            p_step.curves[0].y,
+            np.interp(p_step.curves[0].x, ext_t, ext_step_pct),
+            atol=1e-9,
+        )
+        self.assertGreater(float(np.max(np.abs(p_step.curves[0].y))), 1.0)
+        _assert_magnitude_curve_matches(
+            self, p_bias.curves[0], ext_t, ext_b_signed, atol=1e-12
+        )
+        for net, curve in zip(("outa", "outb"), p_other.curves, strict=True):
+            raw = np.asarray(found.outputs[net].current, dtype=np.float64)
+            err_pct = (raw / raw[0] - 1.0) * 100.0
+            _assert_magnitude_curve_matches(self, curve, ext_t, err_pct, atol=1e-9)
+        self.assertNotIn("crop", shown.caption.lower())
+
+        # Indexed places cover every sample's absolute_error, every fraction's
+        # settling, and bias_kick.
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [
+                ("outputs.absolute_error[0]", 1, Side.Y),
+                ("outputs.settling[0]", 1, Side.X),
+                ("outputs.settling[1]", 1, Side.X),
+                ("bias_kick", 3, Side.Y),
+            ],
+        )
+
+        # Keyed markers on panel 1: one per other output for the sample and
+        # each finite settling band; each agrees with `extract` and lies on
+        # its own curve.
+        curves_by_net = {c.name: c for c in p_other.curves}
+        by_field_key = {(m.field, m.key): m for m in p_other.markers}
+        self.assertEqual(len(by_field_key), 6)
+        for net in ("outa", "outb"):
+            sample_m = by_field_key[("outputs.absolute_error[0]", net)]
+            self.assertEqual(sample_m.label, net)
+            self.assertAlmostEqual(sample_m.x, 20e-9, places=15)
+            self.assertAlmostEqual(
+                sample_m.y,
+                value_in(found.outputs[net].absolute_error[0], "%"),
+                places=9,
+            )
+            self.assertAlmostEqual(
+                sample_m.y, _curve_y_at(curves_by_net[net], sample_m.x), places=9
+            )
+            for idx, pct in enumerate(("1%", "0.2%")):
+                settle_m = by_field_key[(f"outputs.settling[{idx}]", net)]
+                self.assertEqual(settle_m.label, f"{net} {pct}")
+                expected_t = value_in(found.outputs[net].settling[idx], "s")
+                self.assertTrue(math.isfinite(expected_t) and expected_t > 0.0)
+                self.assertAlmostEqual(settle_m.x, expected_t, places=15)
+                self.assertAlmostEqual(
+                    settle_m.y, _curve_y_at(curves_by_net[net], settle_m.x), places=9
+                )
+
+        # Reference lines: settling bands ascending (so the lowest band claims
+        # the right-side space first), plus unlabelled vertical sample marker.
+        self.assertEqual(
+            [(r.axis, r.value, r.label) for r in p_other.references],
+            [
+                (Side.Y, 0.2, "0.2%"),
+                (Side.Y, 1.0, "1%"),
+                (Side.X, 20e-9, ""),
+            ],
+        )
+
+        # Bias kick marker lies on the bias departure curve.
+        (kick_m,) = p_bias.markers
+        self.assertEqual(kick_m.field, "bias_kick")
+        self.assertAlmostEqual(kick_m.y, value_in(found.bias_kick, "V"), places=12)
+        self.assertGreater(kick_m.y, 0.0)
+        self.assertAlmostEqual(
+            kick_m.y, _curve_y_at(p_bias.curves[0], kick_m.x), places=12
+        )
+
+        # Every Quantity field of OutputStep (including inside OutputResponse)
+        # is placed (possibly with constant indices) or listed here with why.
+        unplaced = {
+            "outputs.error": (
+                "signed fractional current error; panel 1 draws magnitude "
+                "|current error| so outputs.absolute_error[i] lies on a "
+                "non-negative y axis and its upper limit holds for both step "
+                "directions"
+            ),
+        }
+        quantities: set[str] = set()
+        descriptor = found.DESCRIPTOR
+        assert descriptor is not None
+        for f in descriptor.fields:
+            if f.message_type is None:
+                continue
+            if f.message_type.GetOptions().map_entry:
+                val = f.message_type.fields_by_name["value"]
+                assert val.message_type is not None
+                for sub in val.message_type.fields:
+                    if (
+                        sub.message_type is not None
+                        and sub.message_type.full_name == "ledare.Quantity"
+                    ):
+                        quantities.add(f"{f.name}.{sub.name}")
+            elif f.message_type.full_name == "ledare.Quantity":
+                quantities.add(f.name)
+        placed_bases = {f.field.split("[", 1)[0] for f in shown.fields}
+        self.assertEqual(quantities - placed_bases, set(unplaced))
+
+    def test_show_handles_no_samples_and_no_fractions(self) -> None:
+        _, shown = _run_program(
+            _coupled_parameters(samples=(), fractions=()), _coupled()
+        )
+        p_other = shown.panels[1]
+        self.assertEqual(list(p_other.markers), [])
+        self.assertEqual(list(p_other.references), [])
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [("bias_kick", 3, Side.Y)],
+        )
+        self.assertTrue(all(np.all(np.isfinite(c.y)) for c in p_other.curves))
+
+    def test_show_handles_zero_settling_and_zero_kick(self) -> None:
+        # Pure resistive `_held()` has no coupling to outa or ibias: outa stays
+        # inside the band from t = 0 (settling = 0) and bias_kick = 0.
+        found, shown = _run_program(_parameters(), _held())
+        self.assertEqual(value_in(found.outputs["outa"].settling[0], "s"), 0.0)
+        self.assertEqual(value_in(found.bias_kick, "V"), 0.0)
+        p_other, p_bias = shown.panels[1], shown.panels[3]
+        settling_m = next(
+            m
+            for m in p_other.markers
+            if m.field == "outputs.settling[0]" and m.key == "outa"
+        )
+        self.assertEqual(settling_m.x, 0.0)
+        self.assertAlmostEqual(
+            settling_m.y, _curve_y_at(p_other.curves[0], 0.0), places=12
+        )
+        (kick_m,) = p_bias.markers
+        self.assertEqual((kick_m.x, kick_m.y), (0.0, 0.0))
+        self.assertAlmostEqual(
+            kick_m.y, _curve_y_at(p_bias.curves[0], kick_m.x), places=12
+        )
+
+        # Even when a large ramp spike occurs before t = 0 and the error is
+        # already inside the band by t = 0 (settling = 0), the uncropped curve
+        # still contains the settling marker at t = 0.
+        found_c, shown_c = _run_program(
+            _coupled_parameters(fractions=(5.0,)), _coupled()
+        )
+        self.assertEqual(value_in(found_c.outputs["outa"].settling[0], "s"), 0.0)
+        settle_a = next(
+            m
+            for m in shown_c.panels[1].markers
+            if m.field == "outputs.settling[0]" and m.key == "outa"
+        )
+        self.assertEqual(settle_a.x, 0.0)
+        self.assertAlmostEqual(
+            settle_a.y, _curve_y_at(shown_c.panels[1].curves[0], 0.0), places=9
+        )
+
+    def test_show_handles_infinite_settling(self) -> None:
+        # Persistent DC leak from outd to outa keeps outa outside 1% past the
+        # observation window. `figure.check` requires a placed indexed path to
+        # be held by at least one member and every present element to be a set
+        # quantity (infinity is a valid set quantity); omitting the marker lets
+        # a failing unsettled condition still draw its settling limit.
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("IBIAS", parts.isource(5e-6), p="gnd", n="ibias")
+        netlist.add("RBIAS", parts.resistor(1e5), a="ibias", b="gnd")
+        netlist.add("VOUT", parts.vsource(_HELD), p="vo", n="gnd")
+        for name, net in (("AA", "outa"), ("AD", "outd")):
+            netlist.add(name, parts.vsource(0.0), p="vo", n=net)
+            netlist.add(f"R{net.upper()}", parts.resistor(1e5), a=net, b="gnd")
+        netlist.add("RLEAK", parts.resistor(5e5), a="outd", b="outa")
+        leaky = netlist.build("leaky", [ground("gnd")])
+        found, shown = _run_program(_parameters(), leaky)
+        self.assertEqual(value_in(found.outputs["outa"].settling[0], "s"), math.inf)
+        p_v, p_other = shown.panels[0], shown.panels[1]
+        self.assertIn(
+            ("outputs.settling[0]", 1, Side.X),
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+        )
+        # Only the sample marker is drawn; no settling marker for the unsettled
+        # band, and time extends to the end of the observation window.
+        self.assertEqual(
+            [(m.field, m.key) for m in p_other.markers],
+            [("outputs.absolute_error[0]", "outa")],
+        )
+        self.assertAlmostEqual(p_v.curves[0].x[-1], found.time[-1], places=12)
+        self.assertIn("stayed within 1%", shown.caption)
+
+    def test_show_omits_outputs_with_zero_initial_current(self) -> None:
+        # Case 1: outa starts at exact 0 A while outb and outd carry DC current.
+        # `figure.check` skips outa's absent indexed elements while holding
+        # outb's and outd's present elements to their values.
+        found_one, shown_one = _run_program(
+            _coupled_parameters(held_v=0.0, before_v=0.0, after_v=1.0),
+            _coupled(zero_outa=True, held_v=0.0),
+        )
+        self.assertEqual(found_one.outputs["outa"].current[0], 0.0)
+        self.assertEqual(len(found_one.outputs["outa"].error), 0)
+        self.assertEqual(len(found_one.outputs["outa"].settling), 0)
+        self.assertEqual([c.name for c in shown_one.panels[1].curves], ["outb"])
+        self.assertEqual(
+            {(m.field, m.key) for m in shown_one.panels[1].markers},
+            {
+                ("outputs.absolute_error[0]", "outb"),
+                ("outputs.settling[0]", "outb"),
+                ("outputs.settling[1]", "outb"),
+            },
+        )
+        self.assertIn(
+            ("outputs.absolute_error[0]", 1, Side.Y),
+            [(f.field, f.panel, f.axis) for f in shown_one.fields],
+        )
+        self.assertIn("omitted for outa", shown_one.caption)
+
+        # Case 2: held at 0 V and stepped from 0 V to 1 V -> every output starts
+        # at 0 A, so only stepped voltage and bias departure panels are drawn
+        # and no indexed `outputs.*` path is placed (none exists in any member).
+        found_all, shown_all = _run_program(
+            _coupled_parameters(held_v=0.0, before_v=0.0, after_v=1.0),
+            _coupled(held_v=0.0),
+        )
+        for net in ("outa", "outb", "outd"):
+            self.assertEqual(found_all.outputs[net].current[0], 0.0)
+            self.assertEqual(len(found_all.outputs[net].error), 0)
+        self.assertEqual(len(shown_all.panels), 2)
+        self.assertEqual(
+            [p.y.label for p in shown_all.panels],
+            ["stepped voltage (outd)", "reference input departure"],
+        )
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown_all.fields],
+            [("bias_kick", 1, Side.Y)],
+        )
+        self.assertIn("omitted for outa, outb, outd", shown_all.caption)
+
+        # Case 3: only the stepped output has nonzero initial current -> its
+        # panel takes the |current error| role with keyed curve, places and
+        # markers for outd.
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("IBIAS", parts.isource(5e-6), p="gnd", n="ibias")
+        netlist.add("RBIAS", parts.resistor(1e5), a="ibias", b="gnd")
+        netlist.add("VOUT", parts.vsource(0.0), p="vo", n="gnd")
+        netlist.add("AA", parts.vsource(0.0), p="vo", n="outa")
+        netlist.add("ROUTA", parts.resistor(1e5), a="outa", b="gnd")
+        netlist.add("AD", parts.vsource(0.0), p="vo", n="outd")
+        netlist.add("ROUTD", parts.resistor(1e5), a="outd", b="gnd")
+        netlist.add("IOUTD", parts.isource(16.5e-6), p="outd", n="gnd")
+        only_stepped = netlist.build("only_stepped", [ground("gnd")])
+        params_only = OutputStepParameters(
+            ammeters=[Source(name="AA"), Source(name="AD")],
+            stepped=Source(name="AD"),
+            held=Source(name="VOUT"),
+            input=Net(name="ibias"),
+            before=Quantity(value=0.0, unit="V"),
+            after=Quantity(value=1.0, unit="V"),
+            rise=Quantity(value=1e-9, unit="s"),
+            observe=Quantity(value=4e-7, unit="s"),
+            samples=[Quantity(value=2e-8, unit="s")],
+            fractions=[Quantity(value=0.01, unit="1")],
+        )
+        found_step, shown_step = _run_program(params_only, only_stepped)
+        self.assertEqual(found_step.outputs["outa"].current[0], 0.0)
+        self.assertEqual(len(shown_step.panels), 3)
+        p_step = shown_step.panels[1]
+        self.assertEqual(p_step.y.label, "stepped output (outd), |current error|")
+        self.assertEqual(
+            [(c.name, c.collection, c.key) for c in p_step.curves],
+            [("outd", "outputs", "outd")],
+        )
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown_step.fields],
+            [
+                ("outputs.absolute_error[0]", 1, Side.Y),
+                ("outputs.settling[0]", 1, Side.X),
+                ("bias_kick", 2, Side.Y),
+            ],
+        )
+        sample_d = next(
+            m for m in p_step.markers if m.field == "outputs.absolute_error[0]"
+        )
+        self.assertEqual(sample_d.key, "outd")
+        self.assertAlmostEqual(
+            sample_d.y,
+            value_in(found_step.outputs["outd"].absolute_error[0], "%"),
+            places=9,
+        )
+        self.assertAlmostEqual(
+            sample_d.y, _curve_y_at(p_step.curves[0], sample_d.x), places=9
+        )
+
+    def test_show_inserts_zero_crossings_on_all_magnitude_curves(self) -> None:
+        # Build a bipolar fixture where outa's error and ibias's departure
+        # reverse sign after the ramp via fast direct coupling and a slower
+        # inverted path.
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("IBIAS", parts.isource(5e-6), p="gnd", n="ibias")
+        netlist.add("RBIAS", parts.resistor(1e5), a="ibias", b="gnd")
+        netlist.add("CBI", parts.capacitor(200e-15), a="ibias", b="gnd")
+        netlist.add("VOUT", parts.vsource(_HELD), p="vo", n="gnd")
+        for name, net in (("AA", "outa"), ("AD", "outd")):
+            netlist.add(name, parts.vsource(0.0), p="vo", n=net)
+            netlist.add(f"R{net.upper()}", parts.resistor(1e5), a=net, b="gnd")
+        netlist.add("EINV", parts.vcvs(-2.0), p="inv", n="gnd", cp="outd", cn="gnd")
+        # Fast capacitive pulse (negative current error) + slower DC leak
+        # (positive current error) forces outa across 0% error.
+        netlist.add("CFAST", parts.capacitor(80e-15), a="outd", b="outa")
+        netlist.add("RSLOW", parts.resistor(2e5), a="outd", b="outa")
+        # Fast positive kick + delayed inverted kick forces ibias across 0 V.
+        netlist.add("CDI", parts.capacitor(20e-15), a="outd", b="ibias")
+        netlist.add("RDLY", parts.resistor(1e5), a="inv", b="dly")
+        netlist.add("CDLY", parts.capacitor(80e-15), a="dly", b="ibias")
+        bipolar = netlist.build("bipolar", [ground("gnd")])
+        found, shown = _run_program(
+            _parameters(observe=Quantity(value=1e-7, unit="s")), bipolar
+        )
+        ext_t = np.asarray(found.time, dtype=np.float64)
+        raw_a = np.asarray(found.outputs["outa"].current, dtype=np.float64)
+        err_a = (raw_a / raw_a[0] - 1.0) * 100.0
+        bias_signed = (
+            np.asarray(found.bias_voltage, dtype=np.float64) - found.bias_voltage[0]
+        )
+        _assert_magnitude_curve_matches(
+            self,
+            shown.panels[1].curves[0],
+            ext_t,
+            err_a,
+            atol=1e-9,
+            require_crossing=True,
+        )
+        _assert_magnitude_curve_matches(
+            self,
+            shown.panels[3].curves[0],
+            ext_t,
+            bias_signed,
+            atol=1e-12,
+            require_crossing=True,
+        )
+
+        # Stepped-only fixture (outa starts at 0 A) whose stepped output
+        # reverses sign between capacitive ramp feedthrough and final DC shift.
+        netlist2 = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist2.add("IBIAS", parts.isource(5e-6), p="gnd", n="ibias")
+        netlist2.add("RBIAS", parts.resistor(1e5), a="ibias", b="gnd")
+        netlist2.add("VOUT", parts.vsource(0.0), p="vo", n="gnd")
+        netlist2.add("AA", parts.vsource(0.0), p="vo", n="outa")
+        netlist2.add("ROUTA", parts.resistor(1e5), a="outa", b="gnd")
+        netlist2.add("AD", parts.vsource(0.0), p="vo", n="outd")
+        netlist2.add("ROUTD", parts.resistor(1e5), a="outd", b="gnd")
+        netlist2.add("IOUTD", parts.isource(16.5e-6), p="outd", n="gnd")
+        netlist2.add("EBOOST", parts.vcvs(4.0), p="boost", n="gnd", cp="outd", cn="gnd")
+        netlist2.add("CDBOOST", parts.capacitor(50e-15), a="boost", b="outd")
+        stepped_only = netlist2.build("stepped_bipolar", [ground("gnd")])
+        params_only = OutputStepParameters(
+            ammeters=[Source(name="AA"), Source(name="AD")],
+            stepped=Source(name="AD"),
+            held=Source(name="VOUT"),
+            input=Net(name="ibias"),
+            before=Quantity(value=0.0, unit="V"),
+            after=Quantity(value=1.0, unit="V"),
+            rise=Quantity(value=1e-9, unit="s"),
+            observe=Quantity(value=1e-7, unit="s"),
+            samples=[Quantity(value=2e-8, unit="s")],
+            fractions=[Quantity(value=0.01, unit="1")],
+        )
+        found_s, shown_s = _run_program(params_only, stepped_only)
+        ext_ts = np.asarray(found_s.time, dtype=np.float64)
+        raw_d = np.asarray(found_s.outputs["outd"].current, dtype=np.float64)
+        err_d = (raw_d / raw_d[0] - 1.0) * 100.0
+        _assert_magnitude_curve_matches(
+            self,
+            shown_s.panels[1].curves[0],
+            ext_ts,
+            err_d,
+            atol=1e-9,
+            require_crossing=True,
+        )
+
+    def test_show_emits_sample_reference_at_window_end_and_matches_caption(
+        self,
+    ) -> None:
+        # Sample right at the observation window's end (400 ns) still emits its
+        # dashed vertical reference so the caption stays true.
+        found, shown = _run_program(
+            _coupled_parameters(samples=(4e-7,), observe_s=4e-7), _coupled()
+        )
+        p_other = shown.panels[1]
+        x_refs = [r.value for r in p_other.references if r.axis == Side.X]
+        self.assertEqual(len(x_refs), 1)
+        self.assertAlmostEqual(x_refs[0], 4e-7, places=15)
+        self.assertIn(
+            "dashed vertical line marks the sample time", shown.caption.lower()
+        )
+        for net in ("outa", "outb"):
+            sample_m = next(
+                m
+                for m in p_other.markers
+                if m.field == "outputs.absolute_error[0]" and m.key == net
+            )
+            self.assertAlmostEqual(
+                sample_m.y,
+                value_in(found.outputs[net].absolute_error[0], "%"),
+                places=9,
+            )
+            curve = next(c for c in p_other.curves if c.name == net)
+            self.assertAlmostEqual(sample_m.y, _curve_y_at(curve, sample_m.x), places=9)
+
+        # With no samples, neither a vertical reference nor a sample-line note
+        # appears.
+        _, no_samples = _run_program(_coupled_parameters(samples=()), _coupled())
+        self.assertEqual(
+            [r for r in no_samples.panels[1].references if r.axis == Side.X], []
+        )
+        self.assertNotIn("dashed", no_samples.caption.lower())
 
 
 if __name__ == "__main__":

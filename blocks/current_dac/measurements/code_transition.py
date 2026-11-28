@@ -12,7 +12,10 @@ operating point at its levels, so that the drive and the reading can't
 disagree on when the edges end (decisions/specs.md, "A source's waveform in
 a transient that its bench fixes is its fixture's, ..."). One user
 (proposals/done/measurements.md, "Custom types"; decisions/specs.md,
-"CurrentSettling is no library type, ...").
+"CurrentSettling is no library type, ..."). It shows the signed settling
+near the edge, the error magnitude across the observation window, the
+reference input's departure, the drivers' running energy, and the running
+residual charge (`CodeTransition.show`).
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import math
 from collections.abc import Sequence
 
 import numpy as np
+import numpy.typing as npt
 
 from blocks.current_dac.measurements import code_transition_pb2
 from blocks.current_dac.measurements.code_transfer import (
@@ -35,6 +39,7 @@ from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Op, Tran
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
     Fixture,
@@ -157,6 +162,113 @@ def _seconds(field: Quantity, parameters: CodeTransitionParameters, name: str) -
     return value_in(field, "s") if parameters.HasField(name) else 0.0
 
 
+def _read(
+    parameters: CodeTransitionParameters,
+    fixture: Fixture,
+    results: Results,
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    float,
+    float,
+    float,
+    list[npt.NDArray[np.float64]],
+    tuple[float, ...],
+    float | None,
+]:
+    """The raw and edge-aligned times, output currents, bias voltage, final
+    differential current, reference current, supply level, nonnegative
+    driver currents, sample times and settling band, shared by `extract`
+    and `show`."""
+    rise_s = value_in(parameters.rise, "s")
+    skew_s = _seconds(parameters.skew, parameters, "skew")
+    _, end = edges(rise_s, skew_s)
+    (result,) = results.sessions[0]
+    (final,) = results.sessions[1]
+    target = final.scalar_i(parameters.outp.name) - final.scalar_i(parameters.outn.name)
+    # A rail driver takes charge from its supply on a rising edge, and
+    # dumps discharge to ground rather than recovering it. Net signed
+    # charge, or an ideal source's PWL voltage times current, would
+    # credit that discharge against the driver's actual supply cost.
+    drivers = [parameters.supply.name, *(c.name for c in parameters.controls)]
+    drawn = [np.maximum(-np.real(result.i(source)), 0.0) for source in drivers]
+    return (
+        result.x,
+        result.x - end,
+        np.real(result.i(parameters.outp.name)).astype(np.float64),
+        np.real(result.i(parameters.outn.name)).astype(np.float64),
+        np.real(result.v(fixture.net(parameters.input))).astype(np.float64),
+        target,
+        value_in(parameters.reference, "A"),
+        high(fixture, parameters.supply),
+        drawn,
+        tuple(value_in(sample, "s") for sample in parameters.samples),
+        value_in(parameters.band, "LSB") if parameters.HasField("band") else None,
+    )
+
+
+def _slice(
+    t: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    lo: float,
+    hi: float,
+    extra_x: Sequence[float] = (),
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """The samples of `(t, y)` on `[lo, hi]`, with `lo`, `hi` and any
+    `extra_x` inside interpolated linearly as `analysis.value_at` reads
+    them."""
+    if lo >= hi:
+        return np.array([lo], dtype=np.float64), np.array(
+            [analysis.value_at(t, y, lo)], dtype=np.float64
+        )
+    inside = (t > lo) & (t < hi)
+    extras = [x for x in extra_x if math.isfinite(x) and lo < x < hi]
+    if extras:
+        xs = np.unique(np.concatenate(([lo], t[inside], extras, [hi])))
+    else:
+        xs = np.concatenate(([lo], t[inside], [hi]))
+    return xs, np.interp(xs, t, y)
+
+
+def _magnitude(
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """`(x, |y|)` with a vertex `(x_0, 0.0)` between each two neighbouring
+    samples of opposite signs, at their line's zero, so that the drawn
+    magnitude passes through 0 where the signed curve does."""
+    at = np.flatnonzero(y[:-1] * y[1:] < 0)
+    if len(at) == 0:
+        return x, np.abs(y)
+    zeros = x[at] - y[at] * (x[at + 1] - x[at]) / (y[at + 1] - y[at])
+    # A zero that rounds onto one of its two samples adds no vertex.
+    inside = (x[at] < zeros) & (zeros < x[at + 1])
+    at, zeros = at[inside], zeros[inside]
+    return (
+        np.insert(x, at + 1, zeros),
+        np.insert(np.abs(y), at + 1, 0.0),
+    )
+
+
+def _running_integral(
+    t: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    start: float,
+    stop: float,
+    extra_x: Sequence[float] = (),
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """The abscissae on `[start, stop]` (including any `extra_x` inside)
+    and the running trapezoidal integral of `y` from `start` up to each, by
+    the same trapezoids and interpolated endpoints as `analysis.integral`."""
+    xs, ys = _slice(t, y, start, stop, extra_x)
+    trapezoids = np.diff(xs) * (ys[1:] + ys[:-1]) / 2
+    cumulative = np.concatenate(([0.0], np.cumsum(trapezoids)))
+    return xs, cumulative
+
+
 class CodeTransition:
     """An update's transient, its controls driven from code to code, and
     the final code's operating point, read as one transition."""
@@ -243,41 +355,327 @@ class CodeTransition:
         fixture: Fixture,
         results: Results,
     ) -> code_transition_pb2.CodeTransition:
-        rise_s = value_in(parameters.rise, "s")
-        skew_s = _seconds(parameters.skew, parameters, "skew")
-        _, end = edges(rise_s, skew_s)
-        (result,) = results.sessions[0]
-        (final,) = results.sessions[1]
-        target = final.scalar_i(parameters.outp.name) - final.scalar_i(
-            parameters.outn.name
-        )
-        # A rail driver takes charge from its supply on a rising edge, and
-        # dumps discharge to ground rather than recovering it. Net signed
-        # charge, or an ideal source's PWL voltage times current, would
-        # credit that discharge against the driver's actual supply cost.
-        drivers = [parameters.supply.name, *(c.name for c in parameters.controls)]
+        (
+            raw_time,
+            time,
+            outp_a,
+            outn_a,
+            bias_voltage_v,
+            target,
+            reference_a,
+            supply_v,
+            drawn,
+            sample_s,
+            band_lsb,
+        ) = _read(parameters, fixture, results)
         charge = sum(
             analysis.integral(
-                result.x,
-                np.maximum(-np.real(result.i(source)), 0.0),
-                float(result.x[0]),
-                float(result.x[-1]),
+                raw_time,
+                current,
+                float(raw_time[0]),
+                float(raw_time[-1]),
             )
-            for source in drivers
+            for current in drawn
         )
         return code_transition(
             parameters.before,
             parameters.after,
-            result.x - end,
-            np.real(result.i(parameters.outp.name)).astype(np.float64),
-            np.real(result.i(parameters.outn.name)).astype(np.float64),
-            np.real(result.v(fixture.net(parameters.input))).astype(np.float64),
+            time,
+            outp_a,
+            outn_a,
+            bias_voltage_v,
             target,
-            value_in(parameters.reference, "A"),
-            high(fixture, parameters.supply) * charge,
-            tuple(value_in(sample, "s") for sample in parameters.samples),
-            value_in(parameters.band, "LSB") if parameters.HasField("band") else None,
+            reference_a,
+            supply_v * charge,
+            sample_s,
+            band_lsb,
         )
+
+    def show(
+        self,
+        parameters: CodeTransitionParameters,
+        fixture: Fixture,
+        results: Results,
+        result: code_transition_pb2.CodeTransition,
+    ) -> shown.Figure:
+        """Five panels over time from the end of the last digital edge: the
+        signed differential error zoomed around the edge, the error
+        magnitude across the observation window with `settling` on x and
+        `absolute_error` on y, the reference input's departure zoomed to its
+        decay with `bias_kick` on y, the drivers' running energy ending at
+        `drive_energy`, and the running residual charge from 0 s with
+        `residual_charge` on y."""
+        (
+            raw_time,
+            time,
+            outp_a,
+            outn_a,
+            bias_voltage_v,
+            target,
+            reference_a,
+            supply_v,
+            drawn,
+            sample_s,
+            band_lsb,
+        ) = _read(parameters, fixture, results)
+        rise_s = value_in(parameters.rise, "s")
+        skew_s = _seconds(parameters.skew, parameters, "skew")
+        edge_span = rise_s + abs(skew_s)
+        input_net = fixture.net(parameters.input)
+        t_start, t_end = float(time[0]), float(time[-1])
+        obs_end = max([t_end, *sample_s])
+        distinct_samples = tuple(dict.fromkeys(sample_s))
+
+        differential = outp_a - outn_a
+        signed_err = (differential - target) / (2.0 * reference_a)
+        has_settling = result.HasField("settling")
+        settling_s = value_in(result.settling, "s") if has_settling else math.nan
+        finite_settling = has_settling and math.isfinite(settling_s)
+
+        x_axis = shown.axis("time from last edge", "s")
+        fields: list[shown.FieldPlace] = []
+
+        # Panel 0: plain time slice of signed differential error around the
+        # edge, always containing the `settled` marker when settling is finite.
+        if finite_settling:
+            t_zoom_hi = min(t_end, max(5.0 * edge_span, 2.5 * settling_s))
+        else:
+            t_zoom_hi = min(t_end, 10.0 * edge_span)
+        if t_zoom_hi >= 0.85 * t_end:
+            t_zoom_hi = t_end
+        t_zoom_lo = max(
+            t_start, -edge_span - max(edge_span, 0.1 * max(t_zoom_hi, edge_span))
+        )
+        if not t_zoom_lo < t_zoom_hi:
+            t_zoom_lo, t_zoom_hi = t_start, t_end
+        if finite_settling:
+            t_zoom_lo = min(t_zoom_lo, settling_s)
+            t_zoom_hi = max(t_zoom_hi, settling_s)
+        zoom_extra = [settling_s] if finite_settling else []
+        z_x, z_y = _slice(time, signed_err, t_zoom_lo, t_zoom_hi, zoom_extra)
+        p0_refs: list[shown.Reference] = []
+        if band_lsb is not None:
+            p0_refs.append(shown.reference("y", band_lsb, f"±{band_lsb:g} LSB"))
+            p0_refs.append(shown.reference("y", -band_lsb, ""))
+        else:
+            p0_refs.append(shown.reference("y", 0.0, "0 LSB"))
+        if t_zoom_lo < 0.0 < t_zoom_hi:
+            p0_refs.append(shown.reference("x", 0.0, "last edge"))
+        p0_markers: list[shown.Marker] = []
+        if finite_settling:
+            signed_at_settling = (
+                analysis.value_at(time, differential, settling_s) - target
+            ) / (2.0 * reference_a)
+            p0_markers.append(shown.marker(settling_s, signed_at_settling, "settled"))
+
+        # Panel 1: error magnitude across the observation window, with zero
+        # crossings inserted before taking the magnitude and unlabelled
+        # references for the settling band and every distinct sample time.
+        mag_extra = [
+            *sample_s,
+            *([settling_s] if finite_settling else []),
+        ]
+        m_x, m_signed = _slice(time, signed_err, t_start, obs_end, mag_extra)
+        m_x, m_y = _magnitude(m_x, m_signed)
+        p1_refs: list[shown.Reference] = []
+        if band_lsb is not None:
+            p1_refs.append(shown.reference("y", band_lsb, ""))
+        for after_s in distinct_samples:
+            p1_refs.append(shown.reference("x", after_s, ""))
+        p1_markers: list[shown.Marker] = []
+        if has_settling:
+            fields.append(shown.place("settling", 1, "x"))
+            if finite_settling:
+                abs_at_settling = abs(
+                    (analysis.value_at(time, differential, settling_s) - target)
+                    / (2.0 * reference_a)
+                )
+                p1_markers.append(
+                    shown.marker(settling_s, abs_at_settling, "settling", "settling")
+                )
+        if result.absolute_error:
+            fields.append(shown.place("absolute_error", 1, "y"))
+            for i, (after_s, err_q) in enumerate(
+                zip(sample_s, result.absolute_error, strict=True)
+            ):
+                val = value_in(err_q, "LSB")
+                if math.isfinite(val):
+                    label = "sample" if len(sample_s) == 1 else f"sample {i}"
+                    p1_markers.append(
+                        shown.marker(after_s, val, label, "absolute_error", key=str(i))
+                    )
+
+        # Panel 2: reference input departure zoomed to its decay.
+        departure = np.abs(bias_voltage_v - bias_voltage_v[0])
+        bias_kick = value_in(result.bias_kick, "V")
+        finite_kick = math.isfinite(bias_kick)
+        if finite_kick and bias_kick > 0.0:
+            t_kick = float(time[int(np.argmax(departure))])
+            above = np.nonzero(departure >= 0.05 * bias_kick)[0]
+            tail_t = float(time[int(above[-1])]) if len(above) > 0 else t_kick
+            t_kick_hi = min(
+                t_end, max(1.5 * tail_t, t_kick + 5.0 * edge_span, 5.0 * edge_span)
+            )
+            if t_kick_hi >= 0.85 * t_end:
+                t_kick_hi = t_end
+            t_kick_lo = max(
+                t_start,
+                min(
+                    -edge_span
+                    - max(
+                        edge_span, 0.05 * max(t_kick_hi - min(0.0, t_kick), edge_span)
+                    ),
+                    t_kick - edge_span,
+                ),
+            )
+        else:
+            t_kick = float(np.clip(0.0, t_start, t_end))
+            t_kick_lo = max(t_start, -2.0 * edge_span)
+            t_kick_hi = min(t_end, 10.0 * edge_span)
+        if not t_kick_lo < t_kick_hi:
+            t_kick_lo, t_kick_hi = t_start, t_end
+        if finite_kick:
+            t_kick_lo = min(t_kick_lo, t_kick)
+            t_kick_hi = max(t_kick_hi, t_kick)
+        kx, k_signed = _slice(
+            time, bias_voltage_v - bias_voltage_v[0], t_kick_lo, t_kick_hi, (t_kick,)
+        )
+        kx, k_mag = _magnitude(kx, k_signed)
+        p2_markers = (
+            [shown.marker(t_kick, bias_kick, "bias kick", "bias_kick")]
+            if finite_kick
+            else []
+        )
+        if finite_kick:
+            fields.append(shown.place("bias_kick", 2, "y"))
+
+        # Panel 3: running driver energy over the whole transient, ending at
+        # extract's own `drive_energy`.
+        total_drawn = np.zeros_like(raw_time, dtype=np.float64)
+        for current in drawn:
+            total_drawn = total_drawn + current
+        trapezoids = np.diff(raw_time) * (total_drawn[1:] + total_drawn[:-1]) / 2
+        running_energy = supply_v * np.concatenate(([0.0], np.cumsum(trapezoids)))
+        energy = value_in(result.drive_energy, "J")
+        finite_energy = math.isfinite(energy)
+        running_energy[-1] = energy
+        p3_markers = (
+            [shown.marker(t_end, energy, "drive energy", "drive_energy")]
+            if finite_energy
+            else []
+        )
+        if finite_energy:
+            fields.append(shown.place("drive_energy", 3, "y"))
+
+        # Panel 4: running residual charge integrated from 0 s through
+        # `obs_end` with each sample at its own unclamped abscissa, matching
+        # `analysis.integral`'s endpoint clamp so distinct samples keep
+        # distinct knots.
+        qx, qy = _running_integral(time, differential - target, 0.0, obs_end, sample_s)
+        p4_refs = [shown.reference("y", 0.0, "0 C")]
+        for after_s in distinct_samples:
+            label = (
+                "sample"
+                if len(distinct_samples) == 1
+                else f"sample {sample_s.index(after_s)}"
+            )
+            p4_refs.append(shown.reference("x", after_s, label))
+        p4_markers: list[shown.Marker] = []
+        if result.residual_charge:
+            fields.append(shown.place("residual_charge", 4, "y"))
+            for i, (after_s, q_qty) in enumerate(
+                zip(sample_s, result.residual_charge, strict=True)
+            ):
+                val = value_in(q_qty, "C")
+                idx = min(int(np.searchsorted(qx, after_s)), len(qx) - 1)
+                if float(qx[idx]) == after_s:
+                    qy[idx] = val
+                if math.isfinite(val):
+                    label = "sample" if len(sample_s) == 1 else f"sample {i}"
+                    p4_markers.append(
+                        shown.marker(after_s, val, label, "residual_charge", key=str(i))
+                    )
+
+        panels = [
+            shown.panel(
+                x_axis,
+                shown.axis("settling near edge", "LSB"),
+                [shown.curve("signed error", z_x, z_y)],
+                markers=p0_markers,
+                references=p0_refs,
+            ),
+            shown.panel(
+                x_axis,
+                shown.axis("differential error magnitude", "LSB"),
+                [shown.curve("|error|", m_x, m_y)],
+                markers=p1_markers,
+                references=p1_refs,
+            ),
+            shown.panel(
+                x_axis,
+                shown.axis("reference input departure", "V"),
+                [shown.curve(input_net, kx, k_mag)],
+                markers=p2_markers,
+            ),
+            shown.panel(
+                x_axis,
+                shown.axis("driver energy", "J"),
+                [shown.curve("drive energy", time, running_energy)],
+                markers=p3_markers,
+            ),
+            shown.panel(
+                x_axis,
+                shown.axis("residual charge", "C"),
+                [shown.curve("residual charge", qx, qy)],
+                markers=p4_markers,
+                references=p4_refs,
+            ),
+        ]
+
+        mag_fields = [
+            *(["settling"] if has_settling else []),
+            *(["absolute_error"] if result.absolute_error else []),
+        ]
+        mag_with = f" with {' and '.join(mag_fields)}" if mag_fields else ""
+        kick_note = ", peaking at bias_kick" if finite_kick else ""
+        energy_note = " ending at drive_energy" if finite_energy else ""
+        unsettled_clause = (
+            " The output did not stay within the band by the end of the "
+            "observation window."
+            if has_settling and not finite_settling
+            else ""
+        )
+        ref_items = []
+        if band_lsb is not None:
+            ref_items.append("the settling band")
+        if distinct_samples:
+            ref_items.append(
+                "the sample time" if len(distinct_samples) == 1 else "the sample times"
+            )
+        if ref_items:
+            singular = len(ref_items) == 1 and (
+                band_lsb is not None or len(distinct_samples) == 1
+            )
+            ref_clause = (
+                f" A dashed line on the error magnitude panel marks {ref_items[0]}."
+                if singular
+                else " Dashed lines on the error magnitude panel mark "
+                f"{' and '.join(ref_items)}."
+            )
+        else:
+            ref_clause = ""
+        caption = (
+            f"Code {result.before_code} to {result.after_code} against the "
+            "final code's DC operating point, with time from the end of the "
+            "last digital edge (0 s). Top to bottom: signed differential "
+            "error zoomed around the edge; error magnitude across the "
+            f"observation window{mag_with}; reference "
+            f"input departure |Δv({input_net})| zoomed to its decay{kick_note}; "
+            "cumulative driver supply energy over the whole transient"
+            f"{energy_note}; and cumulative residual charge integrated from 0 s."
+            f"{ref_clause}{unsettled_clause}"
+        )
+        return shown.figure(panels, caption, fields, shared_x=False)
 
 
 if __name__ == "__main__":
