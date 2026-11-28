@@ -1472,19 +1472,14 @@ py_library(
 
 # The parity of the extraction's program in Rust
 # (//ledare/layout/extraction:extract_program) with the extraction action's
-# netlist, but each transistor's diffusion, which the aspect runs on every
-# block's extraction (extract_parity.bzl), by hand, as a gate of an MR that
-# changes either, not by every build: it runs Magic twice a block again.
+# netlist, which the aspect runs on every block's extraction
+# (extract_parity.bzl), by hand, as a gate of an MR that changes either, not
+# by every build: it runs Magic twice a block again.
 py_library(
     name = "extract_parity",
     srcs = ["extract_parity.py"],
     data = ["//ledare/layout/extraction:extract_program"],
-    deps = [
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "@rules_python//python/runfiles",
-    ],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 py_binary(
@@ -1520,6 +1515,48 @@ py_test(
     size = "small",
     srcs = ["extract_parity_test.py"],
     deps = [":extract_parity"],
+)
+
+# The parity of the diffusions' figures in Rust
+# (//ledare/layout/extraction:diffusion_probe) with extraction.py's
+# `_diffusions`, transistor by transistor, each to its last bit, which the
+# aspect runs on every block's extraction (diffusion_parity.bzl), by hand, as
+# a gate of an MR that changes either, not by every build.
+py_library(
+    name = "diffusion_parity",
+    srcs = ["diffusion_parity.py"],
+    data = [
+        "//ledare/layout/extraction:diffusion_probe",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+    deps = [
+        ":eda",
+        ":extracted_marks",
+        ":extraction",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "diffusion_parity_program",
+    srcs = ["diffusion_parity.py"],
+    main = "diffusion_parity.py",
+    deps = [":diffusion_parity"],
+)
+
+# Small: each fixture of a few shapes figured by both.
+py_test(
+    name = "diffusion_parity_test",
+    size = "small",
+    srcs = ["diffusion_parity_test.py"],
+    deps = [
+        ":diffusion_parity",
+        ":extraction",
+        "//ledare/pdk",
+        "@pypi//gdstk",
+    ],
 )
 
 # The parity of the extraction's flattening in Rust

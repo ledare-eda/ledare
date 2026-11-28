@@ -2090,6 +2090,46 @@ whose stress the model reads, is past the tap); BSIM4's width-weighted SA of a
 diffusion that isn't a rectangle (no row draws one, and a run narrower than the
 channel ends it, as a finger's does); metres on every PDK (above).
 
+**The diffusions' figures read the flat layout's booleans exactly, by slabs of
+intervals of Ledare's own, which refuse a shape that isn't rectilinear and a
+transistor whose figures would read a boolean of a polygon with a hole.** The
+figures (`_diffusions`, now ledare/layout/extraction/diffusions.rs) read gdstk's
+booleans of the diffusion, poly, tap and contact shapes: a union, an
+intersection, a difference, and their polygons. Every such shape of the 217
+flattened layouts is rectilinear on whole nm, 316 of gf180mcuD's gates with
+their pads not rectangles (proposals/layout_in_rust.md, step 11c-2), so a region
+is horizontal slabs of x-intervals (extraction/regions.rs): each boolean is
+exact, slab by slab, and gdstk's polygons are the region's connected pieces,
+slabs joined where their intervals share an edge of some length, as Clipper's
+tree joins them; the figures of all 3,675 transistors are the Python's to the
+last bit. A transistor's regions, channels and cuts are found by a grid of their
+boxes, where the Python scanned every one for each.
+
+But gdstk links a piece's holes into its outline by cuts of no width, and a
+later boolean of that polygon may give its pieces split along a cut, where the
+slabs keep them whole: a 5 by 2 µm diffusion with a hole right of its gate,
+drawn as four rectangles, is linked along the hole's top edge, across the gate,
+so that the intersection gives two channels of 1 µm and Python wrote nrd 1.41991
+where the slabs give 0.79687. Where a cut lies is Clipper's choice, not gdstk's
+alone: `link_holes` would have linked that hole at its bottom edge, and the same
+diffusion drawn as one polygon splits nothing. So the figures refuse, by name,
+each transistor whose figures read a later boolean of a piece with a hole: its
+piece of diffusion (its channel and the regions beside it), its piece of active
+area (sa and sb), or a region beside it whose depth they read
+(`Component::has_hole`, a hole that meets the area around at a corner alone
+counted one, as Clipper may give it as one). A hole is refused however it is
+drawn, even where gdstk's answer would be the slabs', as the one keyhole polygon
+above, since where its cut lies can't be known from the geometry alone. Of
+random layouts, 5 of 307 with a hole in the active area gave other figures, and
+none of 1,076 with one in a region beside a gate; a region is refused all the
+same, as a cut there may leave a piece of no area that the depth's filter drops.
+No block has any of them. *Rejected:* the crate `geometry`'s rectangles alone
+(the gates of 316 polygons); a polygon clipping crate (each would have to give
+Clipper's polygons, its tree and gdstk's precision of 1e-3 nm, for figures that
+no shape of a layout's needs off the whole nm); Clipper's joins emulated to
+place each cut and refuse only a transistor that a cut crosses (Clipper's
+internals, for layouts that no block draws).
+
 ## Net names
 
 **Layouts label every net with its schematic name.** Magic names a net without a

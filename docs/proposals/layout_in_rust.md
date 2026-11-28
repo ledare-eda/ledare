@@ -1131,12 +1131,27 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         class and corners, a MOSFET's four quoted terminals, a MIM capacitor's
         size, one scale record in each file, the same in all. No block's action
         runs the program yet.
-    - **11c-2: the diffusions,** `_diffusions`, `_strips` and `_stretch` with
-      their booleans, after a probe of the 217 flattened layouts says whether
-      every diffusion, poly and tap shape that they read is a rectangle, for
-      `geometry`'s rectangles, or not, for a crate chosen by trial and recorded
-      in layout_library.md. The aspect then holds whole netlists, 217 the same
-      text.
+    - **11c-2: the diffusions,** the crate's `diffusions`: `_diffusions`,
+      `_strips` and `_stretch`, each figure Python's floating point, its sums
+      CPython 3.12's compensated `sum`, of the flat layout's booleans, exact by
+      slabs of intervals (`regions`; verification.md, "The diffusions' figures
+      read the flat layout's booleans exactly, ..."), as the probe found every
+      shape rectilinear on whole nm, 316 gates of gf180mcuD's not rectangles.
+      The program writes each transistor's nrd, nrs, sa and sb and the
+      estimate's mark. Gate: extract_parity.bzl holds every block's netlist
+      whole, 217 the same text; diffusion_parity.bzl each transistor's figures
+      to `_diffusions`' to the last bit, 3,675 of them, and its fixtures each
+      way that a diffusion lies. Every mutation of the figures fails the
+      fixtures or the parity: the cut as far as the next gate (`d <= gate`)
+      needs one on a branch of the drain that the gate doesn't cross, a fixture
+      that Sol's review of !1511 drew. The figures refuse, by name, a transistor
+      whose figures would read a boolean of a polygon with a hole, which gdstk
+      links into its outline by a cut that a later boolean may split pieces
+      along (verification.md, as above), however the hole is drawn, even where
+      gdstk's answer would be the slabs', since where its cut lies can't be
+      known from the geometry alone; a depth of 0 raises Python's
+      ZeroDivisionError; and the probe refuses a GDS of another unit than 1 nm
+      as the flat copy does.
     - **11d: the switch.** `LedareExtract` and `extract_verified` run the
       program; extraction.py, extract.py and floating.py are deleted, and eda.py
       once 10b deletes fill.py. The marks' Python readers stay until

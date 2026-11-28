@@ -8,11 +8,8 @@
 //! in the netlists' units (`in_netlist_units`), the floating fill taken out
 //! (`floating`), the nets named (`named`) and checked against the
 //! schematic (`net_names::check`), the turned MIM capacitors swapped back
-//! (`turned::intended`) and the marks written (`marks`).
-//!
-//! What it doesn't write yet is each transistor's diffusion, its nrd, nrs,
-//! sa and sb, and the mark of how many of them rest on Ledare's estimate,
-//! which extraction.py writes (proposals/layout_in_rust.md, step 11c-2).
+//! (`turned::intended`), each transistor's diffusion figured of the flat
+//! layout (`diffusions`) and the marks written (`marks`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,7 +21,7 @@ use net_names::{Card, NAMES_ERROR, Raised};
 use pdk_rust_proto::ledare::Pdk;
 use sha2::{Digest, Sha256};
 
-use crate::{flat, floating, marks, named, readers};
+use crate::{diffusions, flat, floating, marks, named, readers};
 
 /// Why the extraction failed: a tool, eda.py's ToolError, or what Python
 /// raised, the class by its traceback's name.
@@ -612,11 +609,28 @@ pub fn extract_parasitics(
         Err(raised) => return Err(Stop::from(raised)),
     }
     let spice = intended(&spice, pdk, &plates, &schematic.turned)?;
+    // Each transistor's diffusion, of the flat layout that Magic extracted.
+    let flat_path = workdir.join("flat.gds");
+    let flat_bytes =
+        std::fs::read(&flat_path).map_err(|error| eda::os_raised(&error, &flat_path))?;
+    let flat_library = gds::read(&flat_bytes)
+        .map_err(|error| Stop::Raised("refused".to_string(), error.to_string()))?;
+    let figured = (|| {
+        let layers = diffusions::diffusion_layers(pdk)?;
+        let shapes = diffusions::shapes(&flat_library, &layers, &flat_path.to_string_lossy())?;
+        diffusions::diffusions(&shapes, &found)
+    })()
+    .map_err(|failure| match failure {
+        diffusions::Failure::Tool(words) => Stop::Tool(words),
+        diffusions::Failure::Raised(class, words) => Stop::Raised(class, words),
+    })?;
+    let spice = with_diffusions(&spice, &figured, pdk)?;
+    let estimated = estimated_line(&figured, pdk)?;
     let bytes = std::fs::read(gds).map_err(|error| eda::os_raised(&error, gds))?;
     let (stated, opened) = stated_exclusions(&bytes, pdk)?;
     let own = marks::own_fill_line(taken.nodes, stated, &opened);
     let written = format!(
-        "{}{gds_hash}\n{problem}{points}{own}{}",
+        "{}{gds_hash}\n{problem}{points}{estimated}{own}{}",
         marks::EXTRACTED_FROM,
         spice.text()
     );
@@ -631,6 +645,77 @@ pub fn extract_parasitics(
         )));
     }
     Ok(netlist)
+}
+
+/// `spice`, parsed, with each transistor of `figured` given its nrd, nrs,
+/// sa and sb, the last two in the netlists' unit of length
+/// (`Simulation.length_unit_m`), as its w and l, each to six digits
+/// (extraction.py's `_with_diffusions`, which says why).
+fn with_diffusions(
+    spice: &Spice,
+    figured: &[(String, diffusions::Diffusion)],
+    pdk: &Pdk,
+) -> Result<Spice, Stop> {
+    let by_name: HashMap<&str, &diffusions::Diffusion> =
+        figured.iter().map(|(name, d)| (name.as_str(), d)).collect();
+    let metres = 1e-9 / pdk.simulation.length_unit_m;
+    let g = |value: f64| python_format::format_general(value, 6);
+    let mut body = Vec::with_capacity(spice.body.len());
+    for item in &spice.body {
+        let Item::Card(card) = item else {
+            body.push(item.clone());
+            continue;
+        };
+        let Some(d) = by_name.get(Card::name(card)?) else {
+            body.push(item.clone());
+            continue;
+        };
+        let mut card = card.clone();
+        card.words.extend([
+            format!("nrd={}", g(d.nrd)),
+            format!("nrs={}", g(d.nrs)),
+            format!("sa={}", g(d.sa_nm as f64 * metres)),
+            format!("sb={}", g(d.sb_nm as f64 * metres)),
+        ]);
+        body.push(Item::Card(card));
+    }
+    Ok(Spice {
+        body,
+        ..spice.clone()
+    })
+}
+
+/// The mark of how many of `figured` rest on Ledare's estimate, of how
+/// many, and the most that it adds to a terminal at the PDK's diffusion
+/// sheet resistance; none of no transistor.
+fn estimated_line(figured: &[(String, diffusions::Diffusion)], pdk: &Pdk) -> Result<String, Stop> {
+    // The sheet resistance read first, of no transistor too, as Python
+    // read it.
+    let unset = quantity_rust_proto::ledare::Quantity::default();
+    let given = pdk
+        .simulation
+        .diffusion_sheet_resistance
+        .as_option()
+        .unwrap_or(&unset);
+    let rsh = quantity::value_in(given, "ohm/sq").map_err(|error| {
+        Stop::Raised(
+            "ledare.quantity.quantity.QuantityError".to_string(),
+            error.to_string(),
+        )
+    })?;
+    let Some(first) = figured.first() else {
+        return Ok(String::new());
+    };
+    // Python's `max`: the first where none after is greater.
+    let most = (figured[1..].iter()).fold(first.1.beyond, |most, (_, d)| {
+        if d.beyond > most { d.beyond } else { most }
+    });
+    let estimated = figured.iter().filter(|(_, d)| d.estimated).count();
+    Ok(marks::estimated_squares_line(
+        estimated,
+        figured.len(),
+        rsh * most,
+    ))
 }
 
 /// `spice` with the width and the length of each MIM capacitor whose unit

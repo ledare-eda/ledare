@@ -737,6 +737,26 @@ fn point((x, y): Vec2, scaling: f64) -> Result<Point, Failure> {
     })
 }
 
+/// Whether `library`, the GDS `gds`, is of 1 nm in µm, as Ledare writes
+/// one, the one unit that the extraction reads.
+///
+/// # Errors
+///
+/// The refusal's words of another unit.
+pub fn nanometre_units(library: &Library, gds: &str) -> Result<(), String> {
+    let (user, metres) = (
+        real(library.units.user_units_per_database_unit),
+        real(library.units.metres_per_database_unit),
+    );
+    if metres != 1e-9 || user != 1e-3 {
+        return Err(format!(
+            "{gds} is of {metres} m and {user} user units a unit, where the extraction reads a \
+             GDS of 1 nm in µm, as Ledare writes one"
+        ));
+    }
+    Ok(())
+}
+
 /// The flat copy of `bytes`, the GDS `gds`, as extraction.py's `_flat`
 /// wrote it (see the module's documentation): with `nets`, the labels of
 /// every net, the shapes of the blocks' pins on `pin_layers` left out;
@@ -756,16 +776,11 @@ pub fn flat(
     fill: &FillLayers,
 ) -> Result<Library, Failure> {
     let library = gds::read(bytes).map_err(|error| refused(format!("{gds}: {error}")))?;
+    nanometre_units(&library, gds).map_err(refused)?;
     let (user, metres) = (
         real(library.units.user_units_per_database_unit),
         real(library.units.metres_per_database_unit),
     );
-    if metres != 1e-9 || user != 1e-3 {
-        return Err(refused(format!(
-            "{gds} is of {metres} m and {user} user units a unit, where the extraction reads a \
-             GDS of 1 nm in µm, as Ledare writes one"
-        )));
-    }
     padded_properties(bytes)?;
     // gdstk's units of the library that it read: the database unit in user
     // units, the factor that it read each integer by; its unit,
