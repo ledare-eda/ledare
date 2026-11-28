@@ -2326,16 +2326,24 @@ Each MR's hand-in bar, for its review's findings:
     resistor row placed from their declarations, the lowering's requests built
     by the drawing's code of the tests' own pins, and the cells finished by
     draw_finishing's `checked`, a child's cell given the drawing as it is given
-    a child's (draw/lowering_cases/capacitor_edges.rs and notch.rs);
-    notch_case.py stays for notch_check_test.py. 17j3, done:
+    a child's (draw/lowering_cases/capacitor_edges.rs and notch.rs). 17j3, done:
     plate_reach_check_test.py, 17j's case laid and requested again and applied
     to a layout of no rows of the drawing's (`bare`), its units' cell placed as
     a child's and the cell finished by `checked`, each cell written as a GDS by
     the layout's writer or the drawing's and checked by `//drc:check`
     (draw/lowering_cases/plate_reach_check.rs and drc_cases.rs), its requests
     recorded by a recorder of their own (`plate_reach_check_requests_record`);
-    plate_reach_case.py is deleted. 17k, done: matched_gates_test.py's
-    `LoweringTest`, `MatchingTest`, `BranchTest`, `EqualTest`, `KeepOffTest` and
+    plate_reach_case.py is deleted. 17j4, done: notch_check_test.py, 17j2's
+    specimen finished by the drawing's finish, whose GDS and circuit as drawn
+    are the files that it writes (`Placed::checked`), checked by `//drc:check`,
+    by the reference netlist's program, `//ledare/sim:reference_netlist`, which
+    the test depends on and runs with the flags and descriptor of the layouts'
+    `_reference_netlist` action, so that one writer writes every SPICE netlist,
+    and by LVS's `lvs_program report` with the flags of the layouts'
+    `layout_lvs` action (draw/lowering_cases/notch_check_tests.rs), its requests
+    recorded by a recorder of their own (`notch_check_requests_record`);
+    notch_case.py is deleted. 17k, done: matched_gates_test.py's `LoweringTest`,
+    `MatchingTest`, `BranchTest`, `EqualTest`, `KeepOffTest` and
     `PlacedGatesTest`, and ledare/layout's `matched_pair_case.py`, deleted: the
     matched pair and its `fixture_pdk`/`drawn_cuts_pdk` variants built on
     `rows_cases::declared` and `rows_cases::place_on`

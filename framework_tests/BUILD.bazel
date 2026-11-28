@@ -1126,6 +1126,46 @@ py_binary(
     ],
 )
 
+# The lowering requests of routing/lowering/notch_check_test.py's test on
+# each PDK, run as the base's module wrote it, given by its path, with the
+# base's notch_case.py that it imports, its DRC and LVS left out, as they
+# hand the lowering nothing, composing with a base recording for
+# `//ledare/layout/draw/lowering_cases:notch_check_parity`. It runs at a head
+# that holds it, of the base's two modules extracted to files, as its source
+# says. Its deps are what the base's two modules import. Manual; step 17
+# deletes it with `lowering_requests_record`.
+py_binary(
+    name = "notch_check_requests_record",
+    testonly = True,
+    srcs = ["notch_check_requests_record.py"],
+    data = ["//ledare/layout/routing/lowering/program:lower"],
+    tags = ["manual"],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:gds",
+        "//ledare/layout/devices",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/layout/routing:segment_cases",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/routing/lowering:recording",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/signoff/drc:drc_check",
+        "//ledare/signoff/lvs:lvs_check",
+        "//ledare/sim:spice_writer",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The lowering requests of rows/capacitor_units_check_test.py's tests on each
 # PDK, each test run as the base's module wrote it, given by its path, its
 # DRC left out, as it hands the lowering nothing, composing with a base
