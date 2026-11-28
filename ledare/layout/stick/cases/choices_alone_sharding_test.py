@@ -21,8 +21,8 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from unittest import mock
 
-from ledare.layout.layout import Stated, order, single_cuts, two_cuts
 from ledare.layout.routing.pins import Pins
+from ledare.layout.statements import Ordered, SingleCuts, Stated, TwoCuts
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import choices_alone_test as cases
 from ledare.layout.stick.cases import fixture_goldens
@@ -48,13 +48,13 @@ def _classes() -> list[type[unittest.TestCase]]:
 def _pins(groups: int, orders: int, several: bool) -> Pins:
     return Pins(
         rooms=tuple(
-            single_cuts("net", at=("one.a", "one.b"), why="a whole group")
+            SingleCuts(("net",), "a whole group", ("one.a", "one.b"))
             if i == 0 and several
-            else two_cuts(at=f"room.{i}", along="x")
+            else TwoCuts((f"room.{i}",), "x")
             for i in range(groups)
         ),
         orders=tuple(
-            order(f"first.{i}", f"second.{i}", "below") for i in range(orders)
+            Ordered(f"first.{i}", f"second.{i}", "below") for i in range(orders)
         ),
     )
 
