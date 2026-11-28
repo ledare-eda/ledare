@@ -12,8 +12,11 @@ import { INITIAL_ITEMS_SHOWN } from "./state.mjs";
 // `PageModel.parts` into view groups referencing each `RowModel` and
 // `ItemModel` directly. Each group carries a section-scoped `key` so a line
 // appearing in both sections expands and collapses independently. Folded
-// entries in "The rest" carry `folded: true`, their union `focus`, and
-// resolved `members` pointing into the same `RowModel.items`.
+// entries in "The rest" carry `folded: true`: openable multi-place folds carry
+// `openable: true`, their union `focus`, and resolved `members` (one per
+// distinct place, with `member_ids` where several items share a place);
+// one-place folds carry `openable: false`, their representative's `focus`, and
+// flat `member_ids` for "Show on the layout" lookup.
 export function resolveLayoutGroups(parts, rawGroups, section = "") {
   const out = [];
   for (const grp of rawGroups || []) {
@@ -22,8 +25,14 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
     if (!row) continue;
     const rowItems = Array.isArray(row.items) ? row.items : [];
     const items = [];
-    let resolvedItemCount = 0;
-    const resolveLeaf = (it, itemIndex, layerTag, placeTag, foldId = null) => {
+    const resolveLeaf = (
+      it,
+      itemIndex,
+      layerTag,
+      placeTag,
+      foldId = null,
+      { count = 1, countText = "", countTip = "", memberIds = null } = {},
+    ) => {
       const whereText = it.where_text || "";
       const contextText =
         whereText && placeTag
@@ -32,6 +41,7 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
       return {
         id: `${row.id}:${itemIndex}`,
         folded: false,
+        openable: false,
         fold_id: foldId,
         row_id: row.id,
         item_index: itemIndex,
@@ -48,8 +58,20 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
         accepted_tip: it.accepted_tip || "",
         places_cap_short: it.places_cap_short || "",
         places_cap_text: it.places_cap_text || "",
+        count,
+        count_text: countText,
+        count_tip: countTip,
+        member_ids: memberIds,
         focus: it.focus,
       };
+    };
+    const validMemberIds = (indices) => {
+      const ids = [];
+      for (const idx of indices) {
+        const mit = rowItems[idx];
+        if (mit && mit.focus) ids.push(`${row.id}:${idx}`);
+      }
+      return ids;
     };
     for (const ref of grp.items || []) {
       const rep = rowItems[ref.item_index];
@@ -58,9 +80,17 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
       if (Array.isArray(ref.items) && ref.items.length > 0) {
         const foldId = `fold:${row.id}:${ref.item_index}`;
         const members = [];
+        let foldItemCount = 0;
         for (const mref of ref.items) {
           const mit = rowItems[mref.item_index];
           if (!mit || !mit.focus) continue;
+          const subMemberIds =
+            Array.isArray(mref.members) && mref.members.length > 0
+              ? validMemberIds(mref.members)
+              : null;
+          const subCount =
+            subMemberIds && subMemberIds.length > 0 ? subMemberIds.length : 1;
+          foldItemCount += subCount;
           members.push(
             resolveLeaf(
               mit,
@@ -68,14 +98,21 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
               layerTag,
               mref.place_tag || "",
               foldId,
+              {
+                count: subCount,
+                countText: mref.count_text || "",
+                countTip: mref.count_tip || "",
+                memberIds:
+                  subMemberIds && subMemberIds.length > 0 ? subMemberIds : null,
+              },
             ),
           );
         }
         if (members.length === 0) continue;
-        resolvedItemCount += members.length;
         items.push({
           id: foldId,
           folded: true,
+          openable: true,
           fold_id: null,
           row_id: row.id,
           item_index: ref.item_index,
@@ -92,16 +129,49 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
           accepted_tip: rep.accepted_tip || "",
           places_cap_short: rep.places_cap_short || "",
           places_cap_text: rep.places_cap_text || "",
-          count: members.length,
+          count: foldItemCount,
           count_text: ref.count_text || "",
           count_tip: ref.count_tip || "",
           open_label: ref.open_label || "",
           close_label: ref.close_label || "",
           focus: ref.union_focus || rep.focus,
           members,
+          member_ids: null,
+        });
+      } else if (Array.isArray(ref.members) && ref.members.length > 0) {
+        const foldId = `fold:${row.id}:${ref.item_index}`;
+        const memberIds = validMemberIds(ref.members);
+        if (memberIds.length === 0) continue;
+        items.push({
+          id: foldId,
+          folded: true,
+          openable: false,
+          fold_id: null,
+          row_id: row.id,
+          item_index: ref.item_index,
+          item: rep.item,
+          quantity_label: rep.quantity_label || "",
+          layer_tag: layerTag,
+          place_tag: "",
+          context_text: rep.where_text || "",
+          held: Boolean(rep.held),
+          share_text: rep.held ? rep.share_text : "",
+          over: Boolean(rep.over),
+          accepted_flag: Boolean(rep.accepted_flag),
+          accepted_label: rep.accepted_label || "",
+          accepted_tip: rep.accepted_tip || "",
+          places_cap_short: rep.places_cap_short || "",
+          places_cap_text: rep.places_cap_text || "",
+          count: memberIds.length,
+          count_text: ref.count_text || "",
+          count_tip: ref.count_tip || "",
+          open_label: "",
+          close_label: "",
+          focus: rep.focus,
+          members: [],
+          member_ids: memberIds,
         });
       } else {
-        resolvedItemCount += 1;
         items.push(
           resolveLeaf(rep, ref.item_index, layerTag, ref.place_tag || ""),
         );
@@ -115,10 +185,7 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
       check: row.check,
       rating: row.rating,
       rate_class: row.rate_class,
-      item_count:
-        Number.isInteger(grp.item_count) && grp.item_count > 0
-          ? grp.item_count
-          : resolvedItemCount,
+      item_count: grp.item_count,
       shortfall_text: grp.shortfall_text || "",
       shortfall_class: grp.shortfall_class || "",
       summary_text: grp.summary_text || "",
@@ -183,20 +250,11 @@ export function resolveLayoutUnplaced(parts, rawUnplaced) {
   };
 }
 
-// Counts total placed items across all layout groups (counting every item
-// inside folded entries, not just folded rows).
+// Counts the placed items of all layout groups: every item, not every row, as
+// a group's `item_count` (the model's) counts the items inside its folds.
 export function countLayoutItems(groups) {
   let total = 0;
-  for (const grp of groups || []) {
-    if (Number.isInteger(grp.item_count)) {
-      total += grp.item_count;
-    } else if (Array.isArray(grp.items)) {
-      for (const it of grp.items) {
-        total +=
-          it && it.folded && Array.isArray(it.members) ? it.members.length : 1;
-      }
-    }
-  }
+  for (const grp of groups || []) total += grp.item_count;
   return total;
 }
 
@@ -218,8 +276,8 @@ export function visibleItemsOf(
 }
 
 // Ordered list of entry ids currently visible in the layout tab's list
-// (including members of open folded entries in place), for roving-tabindex
-// keyboard motion.
+// (including place rows of open multi-place folded entries in place), for
+// roving-tabindex keyboard motion.
 export function orderedVisibleIds(
   groups,
   expandedGroups,
@@ -232,6 +290,7 @@ export function orderedVisibleIds(
       ids.push(it.id);
       if (
         it.folded &&
+        it.openable &&
         expandedFolds &&
         expandedFolds[it.id] &&
         Array.isArray(it.members)
@@ -246,10 +305,11 @@ export function orderedVisibleIds(
 }
 
 // Looks up an entry by its stable id (`"<row_id>:<item_index>"` or
-// `"fold:<row_id>:<item_index>"`), searching top-level entries and folded
-// members. Returns `{ group, item, pos, fold }` where `pos` is the top-level
-// row index inside `group.items` and `fold` is the enclosing folded entry (or
-// `null` for top-level entries).
+// `"fold:<row_id>:<item_index>"`), searching top-level entries, flat member ids
+// of one-place folds, and opened place rows (and their merged member ids) of
+// multi-place folds. Returns `{ group, item, pos, fold }` where `pos` is the
+// top-level row index inside `group.items` and `fold` is the enclosing openable
+// folded entry (or `null` for top-level entries, including one-place folds).
 export function findLayoutItem(groups, id) {
   if (!id) return null;
   for (const group of groups || []) {
@@ -260,9 +320,21 @@ export function findLayoutItem(groups, id) {
       if (entry.id === id) {
         return { group, item: entry, pos, fold: null };
       }
-      if (entry.folded && Array.isArray(entry.members)) {
+      if (
+        entry.folded &&
+        !entry.openable &&
+        Array.isArray(entry.member_ids) &&
+        entry.member_ids.includes(id)
+      ) {
+        return { group, item: entry, pos, fold: null };
+      }
+      if (entry.folded && entry.openable && Array.isArray(entry.members)) {
         for (const m of entry.members) {
-          if (m && m.id === id) {
+          if (
+            m &&
+            (m.id === id ||
+              (Array.isArray(m.member_ids) && m.member_ids.includes(id)))
+          ) {
             return { group, item: m, pos, fold: entry };
           }
         }
@@ -301,7 +373,7 @@ export function activeFindingTabId(
         )) &&
       (!found.fold || Boolean(expandedFolds && expandedFolds[found.fold.id]))
     ) {
-      return findingFocus;
+      return found.item.id;
     }
   }
   for (const grp of groups || []) {
@@ -344,7 +416,7 @@ export function describeMissing(result, item) {
   const shownLayer =
     typeof shown.layer === "string" && shown.layer ? shown.layer : null;
 
-  const plural = Boolean(item.folded);
+  const plural = Boolean(item.folded || item.count > 1);
   const poss = plural ? "their" : "its";
   const notes = [];
 

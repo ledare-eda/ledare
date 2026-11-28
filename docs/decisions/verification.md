@@ -217,16 +217,18 @@ the views read: the data, sign-off, and info views of two fixtures
 (`signoff_data_test`, `signoff_view_test`, `tab_view_test`), the sign-off and
 info views of one block (`signoff_view_blocks_test` and `tab_view_blocks_test`
 on `inverter`, whose reports `framework_tests` already builds via
-`inverter_signoff_table`), and the bench- and spec-view actions of five blocks
-and one variant (`framework_tests`). None of those view actions adds a
-simulation or drawing action beyond the reports that those suites already build.
-`no_judging_test` takes `exempt`, refusing any target that is tagged `judges` or
-isn't executable, dropping any judge reachable only through an exempt program,
-and failing if an exempt program contains no judge or is reached by no target of
-`actions`, so that an exemption cannot go stale.
-`//ledare/signoff:judging_imports_found_test` holds that every listed library
-carries the tag. The aspect doesn't follow a rule's resolved toolchains (the
-Python interpreter, the compilers, protobuf's), which hold none of Ledare's
+`inverter_signoff_table`), the sign-off view of the framework's
+`folded_cascode_cut` (`signoff_view_blocks_test`, for its layout list's folds;
+its reports are built via `folded_cascode_cut_signoff_table`), and the bench-
+and spec-view actions of five blocks and one variant (`framework_tests`). None
+of those view actions adds a simulation or drawing action beyond the reports
+that those suites already build. `no_judging_test` takes `exempt`, refusing any
+target that is tagged `judges` or isn't executable, dropping any judge reachable
+only through an exempt program, and failing if an exempt program contains no
+judge or is reached by no target of `actions`, so that an exemption cannot go
+stale. `//ledare/signoff:judging_imports_found_test` holds that every listed
+library carries the tag. The aspect doesn't follow a rule's resolved toolchains
+(the Python interpreter, the compilers, protobuf's), which hold none of Ledare's
 code, nor find a copy of a judging source made under another name; a judge in
 either would pass unseen. A tag enters no action, so tagging a library reruns
 nothing. *Rejected:* a test program per check (five programs for one way of
@@ -5761,11 +5763,27 @@ The page's own rules:
   entry shows but its share and the tag that tells such entries apart by place;
   not the item's detail, which the list doesn't show) are one row with their
   number and the largest share among them; picking it lights them all, as one
-  focus, and it opens in place to its entries, each with its own share and,
-  where their places differ, the tag that tells them apart. A group's first
-  eight are rows, and its header says both where they differ ("3,971 items in 77
-  rows"). The first section doesn't fold: its entries are few, and each one
-  matters. The fold is of what the page shows, by the entries' own words; it
+  focus. It opens in place to its places, and not at all where it has one: the
+  user asked on 2026-11-28 that a fold not open to rows that read the same, and
+  the tab is of places, where entries at one place light the same thing whatever
+  their shares, as the 576 readings of one resistance against its mirror
+  image's, which differ in their numbers alone and opened were hundreds of rows
+  that each picked the same; the Lines tab lists them, and the row opens its
+  line at the entry whose share it shows. Where a fold has several places it
+  opens to a row for each, with the tag that tells it apart, and where several
+  entries are at one, their number and the largest share among them; such a row
+  opens no further. Two entries are at one place where they focus the layout
+  view on the same things, in any order. Its control counts what it opens to
+  ("show 14 entries" where each entry has a place of its own, "show 5 places"
+  where entries share them). Where a row's entries are at one place, the count's
+  tip says so, and that the share is the largest where theirs differ; a fold of
+  several places says only that its entries read alike. An item on the Lines tab
+  shows itself at its fold's row, or at its place's, opening the fold.
+  *Rejected:* a row for each distinct share of a fold at one place (74 rows for
+  those 576, all of one pick: a wall of numbers on a tab of places). A group's
+  first eight are rows, and its header says both where they differ ("3,971 items
+  in 77 rows"). The first section doesn't fold: its entries are few, and each
+  one matters. The fold is of what the page shows, by the entries' own words; it
   knows no check. Where items are placed and none falls short, the list says so
   in one sentence with the findings that have no place. A line with both kinds
   is in both sections. Which section an item is in is its own (`over`), not its

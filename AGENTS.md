@@ -164,8 +164,8 @@ attention-first orders, per-line details and items, and what passing checks left
 out) and **On the layout** (the block's Mask layout view beside the placed
 sign-off items: shortfalls open first, any findings that have no place directly
 underneath, and the rest in a closed "The rest" disclosure below (folding like
-entries within a group into one that opens in place), picking an item to
-highlight its places). See
+entries within a group into one, which opens in place to its places where it has
+several), picking an item to highlight its places). See
 [Sign-off tables](docs/writing_a_block.md#sign-off-tables).
 
 ## Where a test goes

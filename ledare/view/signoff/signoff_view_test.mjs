@@ -1421,11 +1421,11 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   // acceptance wording composed in the model (same function as the Lines tab):
   // 2 accepted in Voltages: gate and channel + 1 unaccepted in Antenna +
   // 2 unaccepted in Gaps held equal + 3 accepted in Redundant cuts +
-  // 2 accepted in Route end pads = 10 fall short (7 accepted), plus 35 items
-  // in "The rest" = 45 items.
+  // 2 accepted in Route end pads = 10 fall short (7 accepted), plus 39 items
+  // in "The rest" = 49 items.
   assert.equal(
     sr.querySelector(".fp-count").textContent,
-    "45 items \u00b7 10 fall short (7 accepted)",
+    "49 items \u00b7 10 fall short (7 accepted)",
   );
 
   const shortfallGroupEls = Array.from(
@@ -1471,7 +1471,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     withinDet.querySelector("summary .title").textContent,
     "The rest",
   );
-  assert.equal(withinDet.querySelector("summary .count").textContent, "35");
+  assert.equal(withinDet.querySelector("summary .count").textContent, "39");
   assert.ok(
     (unplacedBox.compareDocumentPosition(withinDet) &
       dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !==
@@ -2789,7 +2789,7 @@ test("item readout folds places only when >= 2 would be hidden (5+), puts toggle
   }
 });
 
-test("layout tab The rest folds like entries with count, largest share, union focus, in-place fold toggle, deep Show on the layout, keyboard order, and collapse cleanup", async () => {
+test("layout tab The rest folds like entries by place: openable multi-place and mixed folds, non-openable one-place folds, deep Show on the layout, Open its line, keyboard order, and collapse cleanup", async () => {
   const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
     motion: "reduce",
   });
@@ -2808,7 +2808,7 @@ test("layout tab The rest folds like entries with count, largest share, union fo
   assert.equal(padsGroup.querySelectorAll(".f-entry.f-folded").length, 0);
   assert.equal(padsGroup.querySelectorAll("button.f-btn").length, 2);
 
-  // Open "The rest" -> Symmetry shows "12 items in 9 rows", first 8 rows, and "all 9 rows".
+  // Open "The rest" -> Symmetry shows "16 items in 10 rows", first 8 rows, and "all 10 rows".
   const withinDet = sr.querySelector("details.f-within.inspector");
   withinDet.querySelector("summary").click();
   await tick(dom);
@@ -2819,15 +2819,15 @@ test("layout tab The rest folds like entries with count, largest share, union fo
   assert.ok(symGrp, "Symmetry group rendered in The rest");
   assert.equal(
     symGrp.querySelector(".f-gshort.dim").textContent,
-    "12 items in 9 rows",
+    "16 items in 10 rows",
   );
   const symTopEntries = () =>
     Array.from(symGrp.querySelectorAll(".f-list > .f-entry"));
   assert.equal(symTopEntries().length, 8, "first 8 counts folded rows");
   const symMoreBtn = symGrp.querySelector('button[data-toggle="group-all"]');
-  assert.equal(symMoreBtn.textContent, "all 9 rows");
+  assert.equal(symMoreBtn.textContent, "all 10 rows");
 
-  // Row 0 is the folded × 3 entry with largest share 0.80 and tip.
+  // Row 0 is the mixed multi-place fold (3 entries across 2 places -> "show 2 places").
   const fold0 = symTopEntries()[0];
   assert.ok(fold0.classList.contains("f-folded"));
   const countSpan = fold0.querySelector(".f-fold-count");
@@ -2836,44 +2836,117 @@ test("layout tab The rest folds like entries with count, largest share, union fo
   assert.equal(fold0.querySelector(".f-share").textContent, "0.80");
   const foldBtn = fold0.querySelector(":scope > button.f-btn");
   const toggleBtn = fold0.querySelector('button[data-toggle="fold-items"]');
-  assert.equal(toggleBtn.textContent, "show 3 entries");
+  assert.equal(toggleBtn.textContent, "show 2 places");
   assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
   assert.equal(fold0.querySelectorAll(".f-fold-child").length, 0);
 
-  // Picking the folded entry highlights the union of all 3 members' places.
+  // Row 1 is a one-place fold with differing shares (0.70, 0.42, 0.18): NO toggle
+  // control, NO `.f-fold-wrap`, count "× 3", largest share "0.70", truthful tip.
+  const onePlaceFold = symTopEntries()[1];
+  assert.ok(onePlaceFold.classList.contains("f-folded"));
+  assert.equal(
+    onePlaceFold.querySelector('button[data-toggle="fold-items"]'),
+    null,
+    "one-place fold renders no open control",
+  );
+  assert.equal(
+    onePlaceFold.querySelector(".f-fold-wrap"),
+    null,
+    "one-place fold renders no fold wrap",
+  );
+  const oneCount = onePlaceFold.querySelector(".f-fold-count");
+  assert.equal(oneCount.textContent, "\u00d7 3");
+  assert.equal(
+    oneCount.getAttribute("data-tip"),
+    "3 entries at one place, largest share shown",
+  );
+  assert.equal(onePlaceFold.querySelector(".f-share").textContent, "0.70");
+
+  // Picking the non-openable one-place fold highlights its single place.
+  const onePlaceBtn = onePlaceFold.querySelector(":scope > button.f-btn");
+  onePlaceBtn.click();
+  await tick(dom);
+  assert.equal(onePlaceBtn.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).devices), [
+    "M5",
+    "M6",
+  ]);
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).nets), [
+    "n_same",
+    "p_same",
+  ]);
+
+  // "Open its line" from the non-openable fold opens the representative (0.70, index 1).
+  onePlaceFold.querySelector('button[data-action="open-line"]').click();
+  await tick(dom);
+  const repRow = sr.querySelector('tr.item-row[data-item-index="1"]');
+  assert.ok(
+    repRow && repRow.classList.contains("pick"),
+    "Open its line picks the representative (largest share) of the one-place fold",
+  );
+
+  // "Show on the layout" from a lower-share member of the one-place fold
+  // (0.18, item index 11, past the Lines tab's first 8) opens "The rest" and
+  // picks the fold's row (without trying to expand it) and lights that place.
+  sr.querySelector('button[data-toggle="all"]').click();
+  await tick(dom);
+  sr.querySelector('tr.item-row[data-item-index="11"]').click();
+  await tick(dom);
+  sr.querySelector('button[data-action="show-on-layout"]').click();
+  await tick(dom);
+  assert.equal(withinDet.open, true);
+  assert.equal(onePlaceBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(sr.activeElement, onePlaceBtn);
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).nets), [
+    "n_same",
+    "p_same",
+  ]);
+
+  // Picking the mixed multi-place fold (Row 0) highlights the union of both places.
   foldBtn.click();
   await tick(dom);
   assert.equal(foldBtn.getAttribute("aria-pressed"), "true");
-  assert.equal(layoutHost._layoutView.calls.length, 1);
-  assert.deepEqual(plain(layoutHost._layoutView.calls[0].devices), [
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).devices), [
     "M1",
     "M3",
     "M2",
     "M4",
     "M6",
   ]);
-  assert.deepEqual(plain(layoutHost._layoutView.calls[0].nets), [
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).nets), [
     "f1",
     "f2",
     "f3",
   ]);
 
-  // Opening the folded entry in place mounts its 3 children with place tags.
+  // Opening the mixed fold in place mounts its 2 place rows: place 0 merges 2
+  // entries ("× 2", largest share 0.80), place 1 is a single entry (0.50, no count).
   toggleBtn.click();
   await tick(dom);
   assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
   assert.equal(toggleBtn.textContent, "hide");
   const children = Array.from(fold0.querySelectorAll(".f-fold-child"));
-  assert.equal(children.length, 3);
+  assert.equal(children.length, 2, "mixed fold opens to 2 distinct places");
   assert.equal(children[0].querySelector(".f-share").textContent, "0.80");
+  const c0Count = children[0].querySelector(".f-fold-count");
+  assert.ok(c0Count, "merged place row carries its count badge");
+  assert.equal(c0Count.textContent, "\u00d7 2");
+  assert.equal(
+    c0Count.getAttribute("data-tip"),
+    "2 entries at one place, largest share shown",
+  );
   assert.equal(children[1].querySelector(".f-share").textContent, "0.50");
-  assert.equal(children[2].querySelector(".f-share").textContent, "0.20");
+  assert.equal(
+    children[1].querySelector(".f-fold-count"),
+    null,
+    "single-member place row carries no count badge",
+  );
   assert.ok(
     children[1].querySelector(".f-where").textContent.includes("M6"),
     "member with distinct place carries place_tag",
   );
 
-  // Keyboard ArrowDown steps from folded entry -> child 0 -> child 1 -> child 2 -> row 1.
+  // Keyboard ArrowDown steps from folded entry -> place 0 -> place 1 -> Row 1 (one-place fold) -> Row 2.
   foldBtn.focus();
   await tick(dom);
   const press = (el, key) => {
@@ -2893,8 +2966,24 @@ test("layout tab The rest folds like entries with count, largest share, union fo
   await tick(dom);
   const c1Btn = children[1].querySelector("button.f-btn");
   assert.equal(sr.activeElement, c1Btn);
+  press(c1Btn, "ArrowDown");
+  await tick(dom);
+  assert.equal(
+    sr.activeElement,
+    onePlaceBtn,
+    "ArrowDown moves from last place child directly to the next top-level row (one-place fold)",
+  );
+  press(onePlaceBtn, "ArrowDown");
+  await tick(dom);
+  assert.equal(
+    sr.activeElement,
+    symTopEntries()[2].querySelector(":scope > button.f-btn"),
+    "ArrowDown skips straight past non-openable one-place fold to Row 2",
+  );
 
-  // Pick child 1, check individual focus, and clear with Escape.
+  // Pick place 1, check individual focus, and clear with Escape.
+  c1Btn.focus();
+  await tick(dom);
   press(c1Btn, "Enter");
   await tick(dom);
   assert.equal(c1Btn.getAttribute("aria-pressed"), "true");
@@ -2913,12 +3002,24 @@ test("layout tab The rest folds like entries with count, largest share, union fo
   assert.equal(c1Btn.getAttribute("aria-pressed"), "false");
   assert.equal(sr.activeElement, c1Btn);
 
-  // Expand group to "all 9 rows", then collapse back to "first 8 rows": open
-  // folded entry closes automatically.
+  // Expand group to "all 10 rows", verify Row 8 ("show 2 entries") and Row 9
+  // (one-place identical-share fold with no control), then collapse back to
+  // "first 8 rows": open folded entry closes automatically.
   symMoreBtn.click();
   await tick(dom);
-  assert.equal(symTopEntries().length, 9);
+  assert.equal(symTopEntries().length, 10);
   assert.equal(symMoreBtn.textContent, "first 8 rows");
+  const row8 = symTopEntries()[8];
+  assert.equal(
+    row8.querySelector('button[data-toggle="fold-items"]').textContent,
+    "show 2 entries",
+  );
+  const row9 = symTopEntries()[9];
+  assert.equal(row9.querySelector('button[data-toggle="fold-items"]'), null);
+  assert.equal(
+    row9.querySelector(".f-fold-count").getAttribute("data-tip"),
+    "2 entries that read alike, at one place",
+  );
   symMoreBtn.click();
   await tick(dom);
   assert.equal(symTopEntries().length, 8);
@@ -2928,7 +3029,7 @@ test("layout tab The rest folds like entries with count, largest share, union fo
   // Closing "The rest" also closes any open folded entry inside it.
   toggleBtn.click();
   await tick(dom);
-  assert.equal(fold0.querySelectorAll(".f-fold-child").length, 3);
+  assert.equal(fold0.querySelectorAll(".f-fold-child").length, 2);
   withinDet.querySelector("summary").click();
   await tick(dom);
   assert.equal(withinDet.open, false);
@@ -2937,26 +3038,51 @@ test("layout tab The rest folds like entries with count, largest share, union fo
   assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
   assert.equal(fold0.querySelectorAll(".f-fold-child").length, 0);
 
-  // Close "The rest", jump to Lines tab, pick item index 11 (2nd child of
-  // row 8's folded entry past the first 8 in Symmetry), and click "Show on the
-  // layout": opens "The rest", expands Symmetry to all 9 rows, opens row 8's
-  // folded entry, picks child 11, and focuses it.
+  // Deep "Show on the layout" #1: from a lower-share member of a merged place
+  // inside Row 0 (item index 10, share 0.20 at f1/f2), opens Row 0 and picks
+  // place 0 (rule:symmetry:0, representative 0.80).
   withinDet.querySelector("summary").click();
   await tick(dom);
   sr.querySelector('button[data-tab="lines"]').click();
   await tick(dom);
-  sr.querySelector('tr.row[data-row="rule:symmetry"]').click();
-  await tick(dom);
-  sr.querySelector('button[data-toggle="all"]').click();
-  await tick(dom);
-  sr.querySelector('tr.item-row[data-item-index="11"]').click();
+  sr.querySelector('tr.item-row[data-item-index="10"]').click();
   await tick(dom);
   sr.querySelector('button[data-action="show-on-layout"]').click();
   await tick(dom);
   assert.equal(withinDet.open, true);
-  assert.equal(symTopEntries().length, 9);
+  const mergedPlaceBtn = symGrp.querySelector(
+    'button.f-btn[data-finding-id="rule:symmetry:0"]',
+  );
+  assert.ok(mergedPlaceBtn, "merged place row mounted and picked");
+  assert.equal(mergedPlaceBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(sr.activeElement, mergedPlaceBtn);
+  // "Open its line" from that merged place row opens item 0 (largest share 0.80).
+  symGrp.querySelector('button[data-action="open-line"]').click();
+  await tick(dom);
+  assert.ok(
+    sr
+      .querySelector('tr.item-row[data-item-index="0"]')
+      .classList.contains("pick"),
+    "Open its line from a merged place row opens its largest-share representative",
+  );
+
+  // Deep "Show on the layout" #2: item index 13 (2nd place of Row 8 past the
+  // first 8 in Symmetry): opens "The rest", expands Symmetry to all 10 rows,
+  // opens Row 8's folded entry, picks child 13, and focuses it.
+  sr.querySelector('button[data-tab="layout"]').click();
+  await tick(dom);
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+  sr.querySelector('button[data-tab="lines"]').click();
+  await tick(dom);
+  sr.querySelector('tr.item-row[data-item-index="13"]').click();
+  await tick(dom);
+  sr.querySelector('button[data-action="show-on-layout"]').click();
+  await tick(dom);
+  assert.equal(withinDet.open, true);
+  assert.equal(symTopEntries().length, 10);
   const deepBtn = symGrp.querySelector(
-    'button.f-btn[data-finding-id="rule:symmetry:11"]',
+    'button.f-btn[data-finding-id="rule:symmetry:13"]',
   );
   assert.ok(deepBtn, "child inside folded entry past 8 mounted and picked");
   assert.equal(deepBtn.getAttribute("aria-pressed"), "true");
@@ -2966,36 +3092,81 @@ test("layout tab The rest folds like entries with count, largest share, union fo
     "tail_b",
   ]);
 
-  // "Open its line" from inside the opened folded entry jumps back to item 11.
+  // "Open its line" from inside the opened folded entry jumps back to item 13.
   symGrp.querySelector('button[data-action="open-line"]').click();
   await tick(dom);
   assert.ok(
     sr
-      .querySelector('tr.item-row[data-item-index="11"]')
+      .querySelector('tr.item-row[data-item-index="13"]')
       .classList.contains("pick"),
   );
 
-  // Folded entry `describeMissing` words missing targets for the whole ("their").
+  // Deep "Show on the layout" #3: item index 15 (2nd member of Row 9, a
+  // non-openable one-place fold past the first 8): opens "The rest", expands
+  // Symmetry to 10 rows, picks Row 9's fold row (fold:rule:symmetry:14), and
+  // "Open its line" opens its representative (item 14).
+  sr.querySelector('button[data-tab="layout"]').click();
+  await tick(dom);
+  symMoreBtn.click();
+  await tick(dom);
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+  sr.querySelector('button[data-tab="lines"]').click();
+  await tick(dom);
+  sr.querySelector('tr.item-row[data-item-index="15"]').click();
+  await tick(dom);
+  sr.querySelector('button[data-action="show-on-layout"]').click();
+  await tick(dom);
+  assert.equal(withinDet.open, true);
+  assert.equal(symTopEntries().length, 10);
+  const deepOneBtn = symGrp.querySelector(
+    'button.f-btn[data-finding-id="fold:rule:symmetry:14"]',
+  );
+  assert.ok(deepOneBtn, "one-place fold past 8 mounted and picked");
+  assert.equal(deepOneBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(sr.activeElement, deepOneBtn);
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).nets), [
+    "n_eq",
+    "p_eq",
+  ]);
+  symGrp.querySelector('button[data-action="open-line"]').click();
+  await tick(dom);
+  assert.ok(
+    sr
+      .querySelector('tr.item-row[data-item-index="14"]')
+      .classList.contains("pick"),
+  );
+
+  // Folded entry (and merged place row with count > 1) `describeMissing` words
+  // missing targets for the whole ("their").
   const { describeMissing } = await import("./js/layout.mjs");
+  const missingPayload = {
+    shown: { devices: ["X1"], nets: ["f1"], points: 1, boxes: 0 },
+    missing: {
+      devices: ["X1:M3"],
+      nets: ["f2"],
+      layer: "m1",
+      cells: [],
+      boxes: [],
+      points: [[50000, 50000]],
+    },
+  };
+  const expectedMissing =
+    "their device (X1:M3) is inside X1: X1 is shown; net f2 can't be highlighted on layer m1; 1 point lies outside the layout";
   assert.equal(
-    describeMissing(
-      {
-        shown: { devices: ["X1"], nets: ["f1"], points: 1, boxes: 0 },
-        missing: {
-          devices: ["X1:M3"],
-          nets: ["f2"],
-          layer: "m1",
-          cells: [],
-          boxes: [],
-          points: [[50000, 50000]],
-        },
-      },
-      {
-        folded: true,
-        focus: { devices: ["X1:M3"], nets: ["f1", "f2"], layer: "m1" },
-      },
-    ),
-    "their device (X1:M3) is inside X1: X1 is shown; net f2 can't be highlighted on layer m1; 1 point lies outside the layout",
+    describeMissing(missingPayload, {
+      folded: true,
+      focus: { devices: ["X1:M3"], nets: ["f1", "f2"], layer: "m1" },
+    }),
+    expectedMissing,
+  );
+  assert.equal(
+    describeMissing(missingPayload, {
+      folded: false,
+      count: 2,
+      focus: { devices: ["X1:M3"], nets: ["f1", "f2"], layer: "m1" },
+    }),
+    expectedMissing,
   );
 
   assertCleanConsole(problems);

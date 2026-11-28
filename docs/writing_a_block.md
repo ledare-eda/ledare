@@ -2756,12 +2756,13 @@ any findings that have no place in the data (joined into one sentence with "No
 placed item falls short" when nothing placed falls short), and the rest of the
 placed items closed behind a "The rest" disclosure below, where entries within a
 group that read alike fold into one entry with their count (showing the largest
-share, lighting the union of their places when picked, and opening in place to
-each entry). Picking an item highlights its places in the layout view and
-reports anything the layout view could not show, and one-click controls jump
-between an item (or an unplaced line in the summary) and its line on the Lines
-tab (opening the closed section, expanding its group, and opening a folded entry
-when needed).
+share and lighting the union of their places when picked; one whose entries are
+at several places opens in place to a row for each place, and one whose entries
+are all at one place doesn't open). Picking an item highlights its places in the
+layout view and reports anything the layout view could not show, and one-click
+controls jump between an item (or an unplaced line in the summary) and its line
+on the Lines tab (opening the closed section, expanding its group, and opening a
+folded entry where the item's place is a row inside it).
 
 ## Rendering the tables
 

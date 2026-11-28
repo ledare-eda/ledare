@@ -308,17 +308,30 @@ pub struct FocusSpec {
     pub reveal: bool,
 }
 
-/// Pointer to one member inside a folded layout entry in "The rest", carrying
-/// only its item index and per-fold disambiguating place tag without copying
-/// `ItemModel`'s fields.
+/// One distinct place row inside an openable folded layout entry in "The rest",
+/// carrying its representative item index (largest share at this place),
+/// disambiguating place tag, and — when two or more members share this place —
+/// their flat item indices, count badge, and tip without copying `ItemModel`'s
+/// fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LayoutFoldMemberRef {
-    /// Index of this item inside `RowModel.items`.
+    /// Index of this place's representative item inside `RowModel.items`.
     pub item_index: usize,
-    /// Compact place location distinguishing members of this fold whose places
-    /// differ.
+    /// Compact place location distinguishing this place from the fold's other
+    /// places.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place_tag: String,
+    /// Flat indices inside `RowModel.items` (in share-descending order,
+    /// starting with `item_index`) when two or more members share this place.
+    /// Empty when this place holds a single member.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<usize>,
+    /// Count badge (`"× 2"`) when two or more members share this place.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub count_text: String,
+    /// Count hover tip when two or more members share this place.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub count_tip: String,
 }
 
 /// Pointer to one placed entry inside `PageModel.parts[part_index].rows[row_index].items`,
@@ -336,24 +349,33 @@ pub struct LayoutEntryRef {
     pub layer_tag: String,
     /// Compact place location shown when entries of one group still read alike
     /// after name, quantity, layer, share, acceptance, and context while their
-    /// places differ. Always empty on a folded entry (whose members carry their
-    /// own `place_tag`).
+    /// places differ. Always empty on a folded entry (whose opened place rows
+    /// carry their own `place_tag`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place_tag: String,
-    /// Folded members when two or more entries in "The rest" read alike, in
-    /// share-descending order. Empty for single entries and always empty in
-    /// `shortfalls`.
+    /// Distinct place rows when two or more entries in "The rest" read alike
+    /// and occupy two or more distinct places, in first-appearance order
+    /// (largest share per place descending). Empty for single entries,
+    /// one-place folds, and always empty in `shortfalls`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<LayoutFoldMemberRef>,
-    /// Fold count badge (`"× 12"`), present only when `items` is non-empty.
+    /// Flat indices inside `RowModel.items` (in share-descending order,
+    /// starting with `item_index`) when two or more entries in "The rest" read
+    /// alike and all share one place (non-openable fold: no per-member rows, no
+    /// open/close labels, and no redundant `union_focus`). Empty for single
+    /// entries and openable multi-place folds.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<usize>,
+    /// Fold count badge (`"× 12"`), present on any folded entry (openable or
+    /// one-place).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub count_text: String,
-    /// Fold count hover tip (`"12 entries that read alike"`), present only when
-    /// `items` is non-empty.
+    /// Fold count hover tip, present on any folded entry.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub count_tip: String,
-    /// Fold open-control label (`"show 12 entries"`), present only when `items`
-    /// is non-empty.
+    /// Fold open-control label (`"show 14 entries"` when each member has its
+    /// own place, `"show 5 places"` when members share places), present only
+    /// when `items` is non-empty.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub open_label: String,
     /// Fold close-control label (`"hide"`), present only when `items` is
@@ -361,7 +383,8 @@ pub struct LayoutEntryRef {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub close_label: String,
     /// Union `FocusSpec` across all folded members' `Place`s, built by
-    /// [`focus_from_places`]. Present only when `items` is non-empty.
+    /// [`focus_from_places`]. Present only on openable multi-place folds (a
+    /// one-place fold shares its representative's `focus` verbatim).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub union_focus: Option<FocusSpec>,
 }
@@ -1315,6 +1338,82 @@ fn layout_item_bucket(it: &ItemModel) -> u8 {
     }
 }
 
+/// Canonical order- and duplicate-independent key for a [`FocusSpec`], used to
+/// group members of a fold in "The rest" by the layout place they highlight.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct FocusKey {
+    devices: Vec<String>,
+    nets: Vec<String>,
+    layer: Option<String>,
+    points: Vec<[u64; 2]>,
+    boxes: Vec<[i64; 4]>,
+    cell_boxes: Vec<(String, Vec<[i64; 4]>)>,
+}
+
+fn focus_key(spec: &FocusSpec) -> FocusKey {
+    let mut devices = spec.devices.clone();
+    devices.sort();
+    devices.dedup();
+    let mut nets = spec.nets.clone();
+    nets.sort();
+    nets.dedup();
+    let mut points: Vec<[u64; 2]> = spec
+        .points
+        .iter()
+        .map(|&[x, y]| [normalize_zero(x).to_bits(), normalize_zero(y).to_bits()])
+        .collect();
+    points.sort_unstable();
+    points.dedup();
+    let mut boxes = spec.boxes.clone();
+    boxes.sort_unstable();
+    boxes.dedup();
+    let mut cell_boxes: Vec<(String, Vec<[i64; 4]>)> = spec
+        .cell_boxes
+        .iter()
+        .map(|cb| {
+            let mut bs = cb.boxes.clone();
+            bs.sort_unstable();
+            bs.dedup();
+            (cb.cell.clone(), bs)
+        })
+        .collect();
+    cell_boxes.sort_by(|a, b| a.0.cmp(&b.0));
+    FocusKey {
+        devices,
+        nets,
+        layer: spec.layer.clone(),
+        points,
+        boxes,
+        cell_boxes,
+    }
+}
+
+/// Returns true when the given held items show more than one distinct
+/// `share_text`. Unheld items show no share and always return `false`.
+fn shares_differ(placed: &[(usize, &ItemModel)], indices: &[usize]) -> bool {
+    let Some(&first) = indices.first() else {
+        return false;
+    };
+    let first_it = placed[first].1;
+    if !first_it.held {
+        return false;
+    }
+    let first_share = first_it.share_text.as_str();
+    indices[1..]
+        .iter()
+        .any(|&j| placed[j].1.share_text.as_str() != first_share)
+}
+
+/// Hover tip for a count badge whose members all light one layout place.
+fn one_place_count_tip(count: usize, shares_differ: bool) -> String {
+    let count_s = format_count(count as u64);
+    if shares_differ {
+        format!("{count_s} entries at one place, largest share shown")
+    } else {
+        format!("{count_s} entries that read alike, at one place")
+    }
+}
+
 /// Computes per-index disambiguating place tags for a bucket of colliding
 /// entries: empty when all share identical formatted `places`; otherwise compact
 /// coordinates when distinct and non-empty for every pair with distinct places,
@@ -1386,9 +1485,12 @@ fn build_layout_group(
 
     let items: Vec<LayoutEntryRef> = if fold_alike {
         // Within "The rest", entries that read alike fold into one entry
-        // showing their count and largest share, opening in place to its
-        // members, each with its share and, where their places differ, the
-        // tag that tells them apart. "Alike" is by the key below.
+        // showing their count and largest share. A fold opens only to its
+        // distinct places (never to entries that light the same thing): one
+        // place stays a single row with no open control; two or more places
+        // open to one row per place with its place tag (and count + largest
+        // share where several entries share that place). "Alike" is by the key
+        // below.
         // What an entry shows but its share and its place tag: its name, its
         // quantity, its context line, whether it is held to a figure (an
         // entry held to one shows a share, another none), its acceptance
@@ -1450,6 +1552,7 @@ fn build_layout_group(
                     layer_tag: layer_tags[i].clone(),
                     place_tag: String::new(),
                     items: Vec::new(),
+                    members: Vec::new(),
                     count_text: String::new(),
                     count_tip: String::new(),
                     open_label: String::new(),
@@ -1457,33 +1560,100 @@ fn build_layout_group(
                     union_focus: None,
                 });
             } else {
-                let place_tags = disambiguate_bucket_places(&placed, indices);
-                let members: Vec<LayoutFoldMemberRef> = indices
-                    .iter()
-                    .zip(place_tags)
-                    .map(|(&j, place_tag)| LayoutFoldMemberRef {
-                        item_index: placed[j].0,
-                        place_tag,
-                    })
-                    .collect();
-                let all_places: Vec<Place> = indices
-                    .iter()
-                    .flat_map(|&j| placed[j].1.raw_places.iter().cloned())
-                    .collect();
-                let union_focus = focus_from_places(&all_places);
+                // Group members of this fold by the layout place they light
+                // (`FocusKey`), in first-appearance (largest-share) order. A
+                // fold opens only to distinct places, never to entries that
+                // light the same thing.
+                let mut place_order: Vec<FocusKey> = Vec::new();
+                let mut place_buckets: HashMap<FocusKey, Vec<usize>> = HashMap::new();
+                for &j in indices {
+                    let spec = placed[j]
+                        .1
+                        .focus
+                        .as_ref()
+                        .expect("placed item carries a focus spec");
+                    let fk = focus_key(spec);
+                    let group = place_buckets.entry(fk.clone()).or_insert_with(|| {
+                        place_order.push(fk);
+                        Vec::new()
+                    });
+                    group.push(j);
+                }
                 let rep_i = indices[0];
                 let count_s = format_count(indices.len() as u64);
-                out.push(LayoutEntryRef {
-                    item_index: placed[rep_i].0,
-                    layer_tag: layer_tags[rep_i].clone(),
-                    place_tag: String::new(),
-                    items: members,
-                    count_text: format!("\u{d7} {count_s}"),
-                    count_tip: format!("{count_s} entries that read alike"),
-                    open_label: format!("show {count_s} entries"),
-                    close_label: "hide".to_owned(),
-                    union_focus,
-                });
+                if place_order.len() == 1 {
+                    let member_indices: Vec<usize> = indices.iter().map(|&j| placed[j].0).collect();
+                    out.push(LayoutEntryRef {
+                        item_index: placed[rep_i].0,
+                        layer_tag: layer_tags[rep_i].clone(),
+                        place_tag: String::new(),
+                        items: Vec::new(),
+                        members: member_indices,
+                        count_text: format!("\u{d7} {count_s}"),
+                        count_tip: one_place_count_tip(
+                            indices.len(),
+                            shares_differ(&placed, indices),
+                        ),
+                        open_label: String::new(),
+                        close_label: String::new(),
+                        union_focus: None,
+                    });
+                } else {
+                    let place_reps: Vec<usize> =
+                        place_order.iter().map(|fk| place_buckets[fk][0]).collect();
+                    let place_tags = disambiguate_bucket_places(&placed, &place_reps);
+                    let place_rows: Vec<LayoutFoldMemberRef> = place_order
+                        .iter()
+                        .zip(place_tags)
+                        .map(|(fk, place_tag)| {
+                            let group = &place_buckets[fk];
+                            let group_rep = group[0];
+                            if group.len() == 1 {
+                                LayoutFoldMemberRef {
+                                    item_index: placed[group_rep].0,
+                                    place_tag,
+                                    members: Vec::new(),
+                                    count_text: String::new(),
+                                    count_tip: String::new(),
+                                }
+                            } else {
+                                let g_count_s = format_count(group.len() as u64);
+                                LayoutFoldMemberRef {
+                                    item_index: placed[group_rep].0,
+                                    place_tag,
+                                    members: group.iter().map(|&j| placed[j].0).collect(),
+                                    count_text: format!("\u{d7} {g_count_s}"),
+                                    count_tip: one_place_count_tip(
+                                        group.len(),
+                                        shares_differ(&placed, group),
+                                    ),
+                                }
+                            }
+                        })
+                        .collect();
+                    let all_places: Vec<Place> = indices
+                        .iter()
+                        .flat_map(|&j| placed[j].1.raw_places.iter().cloned())
+                        .collect();
+                    let union_focus = focus_from_places(&all_places);
+                    let open_label = if place_rows.len() == indices.len() {
+                        format!("show {count_s} entries")
+                    } else {
+                        format!("show {} places", format_count(place_rows.len() as u64))
+                    };
+                    out.push(LayoutEntryRef {
+                        item_index: placed[rep_i].0,
+                        layer_tag: layer_tags[rep_i].clone(),
+                        place_tag: String::new(),
+                        items: place_rows,
+                        members: Vec::new(),
+                        count_text: format!("\u{d7} {count_s}"),
+                        count_tip: format!("{count_s} entries that read alike"),
+                        open_label,
+                        close_label: "hide".to_owned(),
+                        union_focus,
+                    });
+                }
             }
         }
         out
@@ -1546,6 +1716,7 @@ fn build_layout_group(
                 layer_tag: std::mem::take(&mut layer_tags[i]),
                 place_tag: std::mem::take(&mut place_tags[i]),
                 items: Vec::new(),
+                members: Vec::new(),
                 count_text: String::new(),
                 count_tip: String::new(),
                 open_label: String::new(),
