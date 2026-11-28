@@ -12,9 +12,9 @@ visibility(["//ledare/..."])
 
 # Its binaries are those that run the block's code to build files: the
 # tools that build its parameters and requirements, which import
-# `name_code`, as `name` depends on them, and those that write its
-# parameters in binary and its circuit from its schematic, which import
-# `name_schematic_code`, its code with its children's `name_schematic`.
+# `name_code`, as `name` depends on them, and the one that writes its
+# parameters in binary, which imports `name_schematic_code`, its code with
+# its children's `name_schematic`.
 # The binaries that plan the spec's and the symmetry test's simulations
 # aren't among them: each depends on the block's `name_schematic`, a target
 # rather than its sources, and is testonly, and the check's pool takes it
@@ -59,23 +59,13 @@ action, the children alone, which say whose cells hold its wires; its own
 `cells`, a dict from each of the child's processes to the File of the
 cells that the child's layout action drew there, which the parent's layout
 action places (from the child's `name_<pdk>_gds`), for a parent with a
-layout, else empty; `circuits`, a dict from each of the child's processes
-to the File of its circuit from its schematic there, which the front end's
-action of the parent's schematic file reads (from the child's
-`name_<pdk>_schematic_circuit`), for a parent whose schematic is a file, a
-script or a drawn schematic (`.schi.star` or `.schi`), else empty; and
-`symbols`, a dict from each of the child's processes to the File of its
-schematic symbol (`name_<pdk>_symbol.binpb`) where both the parent's and
-the child's schematics are files, else empty (never its `scene`). Empty
-for a block that names no children; a variant's are its block's.""",
-        "circuit_writer": """The FilesToRunProvider of the binary that
-writes the block's circuit from its schematic alone, and the images of its
-nets under its schematic's pairs, from a parameter file on a process
-(`name_circuit_writer`; ledare/schematic_circuit.py), in
-the exec configuration, which `name_<pdk>_schematic_circuit` runs. It
-imports the block's code without its layout's. Every block has it but
-one whose schematic is a script, whose circuit its host's and finish's
-actions write (`script`), for which it is None.""",
+layout, else empty; `circuits`, a dict from each of the child's processes to the File of its
+circuit from its schematic there, which the front end's action of the
+parent's schematic file reads (from the child's
+`name_<pdk>_schematic_circuit`); and `symbols`, a dict from each of the
+child's processes to the File of its schematic symbol
+(`name_<pdk>_symbol.binpb`) (never its `scene`). Empty for a block that
+names no children; a variant's are its block's.""",
         "declined_estimates": """Dict from an estimate of Ledare's of what
 a PDK doesn't publish that the block declines (`ESTIMATES` in
 ledare/listing.bzl) to why, as `ledare_block`'s and `ledare_variant`'s
@@ -117,10 +107,9 @@ extracted binary `CheckExceptions` File (`name_exceptions`), for a target
 with an `exceptions` file; empty otherwise. None of its files reach the
 runfiles of what depends on the block.""",
         "generator": """The schematic generator, "module:function", with
-the module's dotted path from the workspace's root; for a block whose
-schematic is a file, a script or a drawn schematic's, the generator of the
-module that the build writes from it, "blocks.cdac.cdac:cdac" or
-"blocks.inverter.inverter:inverter" (`script`).""",
+the module's dotted path from the workspace's root: the generator of the
+module that the build writes from the block's schematic file,
+"blocks.cdac.cdac:cdac" or "blocks.inverter.inverter:inverter" (`script`).""",
         "guideline_files": """Dict from process to the extracted binary
 `GuidelineDeclines` File (`name_exceptions`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
@@ -192,15 +181,15 @@ configuration, or None for a block without a spec.""",
 block's requirements there, checked against the spec's requirements
 message (`name_<pdk>_requirements`). Keyed in the order of `processes`;
 empty for a block without a spec, which has no requirements.""",
-        "script": """For a block whose schematic is a file
-(`ledare_block`'s `schematic`, a script, `.schi.star`, or a drawn schematic,
-`.schi`), a struct of `file`, the file; `descriptors`, the descriptor set
-of the protos of the block's `deps` and children, by which its parameters
-are read (`name_parameters_descriptors`); and `parameters_type`, the full
-name of its parameters message; from which `name_<pdk>_schematic_circuit`
-makes the actions of its front end, its extension's, and of the finish
-(ledare/schematic/procedural/script.bzl). None for a block whose schematic
-is Python's; a variant's is its block's.""",
+        "script": """The block's schematic file (`ledare_block`'s `schematic`,
+a script, `.schi.star`, or a drawn schematic, `.schi`): a struct of `file`,
+the file; `descriptors`, the descriptor set of the protos of the block's
+`deps` and children, by which its parameters are read
+(`name_parameters_descriptors`); and `parameters_type`, the full name of its
+parameters message; from which `name_<pdk>_schematic_circuit` makes the
+actions of its front end, its extension's, and of the finish
+(ledare/schematic/procedural/script.bzl). Always set; a variant's is its
+block's.""",
         "simulations": """The spec checks' schedule, a
 `simulation_schedule(...)` struct of `stages`, by
 which each spec check's pool (`spec_simulations`) plans and simulates.""",

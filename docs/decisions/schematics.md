@@ -1409,22 +1409,24 @@ the path from its parameters to its circuit, pure by a lint's word. The guides
 teach the two files alone. Ledare has no `@schematic` either (the user's
 decision of 2026-11-20): its tests build a netlist with `Netlist`, as a Python
 testbench does. Only `@generator`, with the `Generator` that it builds, stays,
-for Ledare's tests and fixtures: Ledare's fixture blocks, its tests of the
-finish, which compare a script with a `@generator`, and a test of a block that
-makes a parent of its own to place the block in, as the voltage divider's and
-the resistor preamplifier's layout tests do. Nothing refuses it in a block's
-code: Python that a block's author may write is being narrowed as a whole, so a
-check of one spelling of it isn't worth keeping. *Rejected:* a scanner of block
-code's sources, an aspect that refused the decorator and the class by their
-imports and as the module's attributes (!776's review evaded it with a helper
-module whose generator the block imported, an alias bound again in a function's
-scope, and the class re-exported by `ledare.layout.layout`; closing those is
-writing a resolver of Python's names); `@generator` moved into a `testonly`
-library, which Bazel would refuse a block's code to depend on (the imports of 55
-files changed, to enforce a rule that the guides already teach); `@schematic`
-kept for Ledare's tests (a third way to state a drawing's module, beside a
-`.schi` file and `draw`, Python's route from a drawing, since deleted, which
-only its own tests and three fixtures used).
+for in-process Python unit tests and fixtures: Ledare's tests of the finish,
+which compare a script with a `@generator`, layout/sign-off unit tests that
+synthesize small circuits in memory, and a test of a block that makes a parent
+of its own to place the block in, as the voltage divider's and the resistor
+preamplifier's layout tests do (`ledare_block` itself accepts only schematic
+files). Nothing refuses it in a block's code: Python that a block's author may
+write is being narrowed as a whole, so a check of one spelling of it isn't worth
+keeping. *Rejected:* a scanner of block code's sources, an aspect that refused
+the decorator and the class by their imports and as the module's attributes
+(!776's review evaded it with a helper module whose generator the block
+imported, an alias bound again in a function's scope, and the class re-exported
+by `ledare.layout.layout`; closing those is writing a resolver of Python's
+names); `@generator` moved into a `testonly` library, which Bazel would refuse a
+block's code to depend on (the imports of 55 files changed, to enforce a rule
+that the guides already teach); `@schematic` kept for Ledare's tests (a third
+way to state a drawing's module, beside a `.schi` file and `draw`, Python's
+route from a drawing, since deleted, which only its own tests and three fixtures
+used).
 
 ## Drawn schematics' files
 

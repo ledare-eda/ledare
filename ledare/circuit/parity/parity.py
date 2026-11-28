@@ -57,12 +57,12 @@ from google.protobuf import descriptor as descriptor_lib
 from google.protobuf import message, text_format
 from python.runfiles import runfiles
 
-from ledare import schematic_circuit
 from ledare.circuit import (
     canonical,
     circuit_pb2,
     devices,
     electrical,
+    net_images,
     net_images_pb2,
     symmetry,
     validate,
@@ -630,7 +630,7 @@ def _module_symmetry(
         images=_encoded(
             _ended(
                 f"images of {name}",
-                functools.partial(schematic_circuit.images, package, name),
+                functools.partial(net_images.images, package, name),
             )
         ),
         covers=[

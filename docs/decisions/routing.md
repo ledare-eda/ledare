@@ -10073,18 +10073,18 @@ among it, into a layout script's program).
 **The front end reads each variant as the build writes it: its merged parameters
 in binary, decoded by the descriptors of the block's protos as the build
 compiled them, its circuit from its schematic, and its nets' images under the
-schematic's pairs, which Python computes.** A diagram's block's descriptors are
-`name_parameters_descriptors` and its message's full name the head of its built
-parameters; a tool that draws it in its process writes the variant's files as
-the block's targets write them (diagram.py, `variant_files`). blocks.md, "A
-block's parameters are written in binary too, and its circuit from its schematic
-alone, ...", gives the files and why each is written so. `stick_check` reads the
-PDK's descriptor whole (`//ledare/pdk:<pdk>_descriptor_binpb`) for its layers,
-as the layout's readers do; an extraction of the layers can come with the
-framework's action that runs the front end (pdks_and_tools.md, "A program reads
-the part of a PDK's file that it needs, ..."). *Rejected:* parsing the
-parameters' textprotos in the front end (decoding is the caller's, and the build
-merges the files already).
+schematic's pairs, which the schematic's finish computes.** A diagram's block's
+descriptors are `name_parameters_descriptors` and its message's full name the
+head of its built parameters; a tool that draws it in its process writes the
+variant's files as the block's targets write them (diagram.py, `variant_files`).
+blocks.md, "A block's parameters are written in binary too, and its circuit from
+its schematic alone, ...", gives the files and why each is written so.
+`stick_check` reads the PDK's descriptor whole
+(`//ledare/pdk:<pdk>_descriptor_binpb`) for its layers, as the layout's readers
+do; an extraction of the layers can come with the framework's action that runs
+the front end (pdks_and_tools.md, "A program reads the part of a PDK's file that
+it needs, ..."). *Rejected:* parsing the parameters' textprotos in the front end
+(decoding is the caller's, and the build merges the files already).
 
 **There is one canonical text, which `print` writes; the formatter of
 `//:format` reads a file's shape alone, without its block's schema, and prints a

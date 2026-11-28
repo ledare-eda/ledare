@@ -120,8 +120,8 @@ what a drawing and data make other: a part takes no name and no pins' nets
 
 ### The BUILD
 
-The block's BUILD names the file in place of a `generator`, with the full name
-of the block's parameters message, as a script's does
+The block's BUILD names the file, with the full name of the block's parameters
+message, as a script's does
 ([schematic_scripts.md, The file and its BUILD](schematic_scripts.md#the-file-and-its-build)):
 
 ```starlark
@@ -141,12 +141,12 @@ with none leaves `srcs` out, as the current mirror does, whose schematic, bench
 and spec are files. The parameters message is in a proto of the block's own,
 whose `py_proto_library` stays in `deps`, declared above the block in the BUILD
 file, where the module that the build writes looks for it, beside the `deps` of
-other packages. Its BUILD file fails to load, saying why, where it names both a
-`schematic` and a `generator`, or neither, a file whose name without `.schi`
-isn't a module's name (a letter, then letters, digits and `_`, and no keyword of
+other packages. Its BUILD file fails to load, saying why, where it omits
+`schematic` or `parameters_type`, names a file whose name without `.schi` isn't
+a module's name (a letter, then letters, digits and `_`, and no keyword of
 Python's, nor `ScriptGenerator` or the parameters' class, which the module
-imports), `parameters_type` without a file or a file without it, or a file of
-`srcs` named as the module that the build writes, `inverter.py`
+imports), or names a file of `srcs` as the module that the build writes,
+`inverter.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 Two blocks of one package may name one file, as the OTA's `ota` and
@@ -854,7 +854,8 @@ A script, `.schi.star`, states no drawing, so its block has no view: its
 ## The Python that imports its generator
 
 The layout, the bench and the tests are Python, which imports a block's
-generator. The build writes a Python module of the file's name in its package,
+generator. The build writes a Python module of the file's basename in the
+consuming block's package (for a local file, the file's own package),
 `blocks/inverter/inverter.py`, which holds a `ScriptGenerator` named as the
 file, `inverter`, of the file's text, its parameters' class and its children's
 generators, as of a script

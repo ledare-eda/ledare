@@ -60,14 +60,14 @@ own package declared above it in the BUILD file, as the proto's usually are.
 A block's schematic is a Bazel file label for a script or a drawn schematic's
 `.schi` ([schematic_format.md](schematic_format.md)) — in the block's package or
 another package's exported schematic (as `framework_tests` takes a block's file
-as a specimen) — or Python's `generator`, never both, and its BUILD file fails
-to load, saying why, where it names both or neither, a `schematic` whose target
-name is neither `.schi.star` nor `.schi` (a bare `.star`, or a procedural
-layout's `.stk.star`, among them), a script whose basename without `.schi.star`
-isn't a module's name (a letter, then letters, digits and `_`, and no keyword of
-Python's, nor `ScriptGenerator` or the parameters' class, which the module
-imports), `parameters_type` without a script or a script without it, or a file
-of `srcs` of the name that the build gives the script's Python module, `cdac.py`
+as a specimen) — and its BUILD file fails to load, saying why, where it names no
+`schematic`, a `schematic` whose target name is neither `.schi.star` nor `.schi`
+(a bare `.star`, or a procedural layout's `.stk.star`, among them), a file whose
+basename without its extension isn't a module's name (a letter, then letters,
+digits and `_`, and no keyword of Python's, nor `ScriptGenerator` or the
+parameters' class, which the module imports), a missing `parameters_type`, or a
+file of `srcs` of the name that the build gives the file's Python module,
+`cdac.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 A parent names its children in `children`, as any parent does: the field of its

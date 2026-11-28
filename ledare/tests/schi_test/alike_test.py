@@ -27,8 +27,8 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare import parameters_pb2, schematic_circuit, units
-from ledare.circuit import circuit_pb2, net_images_pb2
+from ledare import parameters_pb2, units
+from ledare.circuit import circuit_pb2, net_images, net_images_pb2
 from ledare.descriptor_set import descriptor_set
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -206,7 +206,7 @@ class AlikeTest(unittest.TestCase):
                 package = built.package.SerializeToString(deterministic=True)
                 circuit, images = _finished(parameters, pdk)
                 self.assertEqual(circuit, package)
-                written = schematic_circuit.images(built.package, built.module.name)
+                written = net_images.images(built.package, built.module.name)
                 self.assertEqual(images, written.SerializeToString(deterministic=True))
                 # The mirrored pairs map nets to their mirror images, the
                 # inputs' among them, so that a wrong mapping fails rather

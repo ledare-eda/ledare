@@ -1,9 +1,9 @@
 // The images of a block's nets under its schematic's symmetric and mirrored
 // pairs, as `symmetry.partial` (ledare/circuit/symmetry.py) gives them,
 // which `Layout.state` reads for the single cuts and the opt-outs of a net's
-// mirror image. The action that writes a block's circuit from its schematic
-// writes them beside it (ledare/schematic_circuit.py), so that one
-// function defines them for the layout and for Stick's checks
+// The action that writes a block's circuit from its schematic writes them
+// beside it (`ledare/circuit/images.rs`, matching `ledare/circuit/net_images.py`),
+// so that one definition serves the layout and Stick's checks
 // (docs/proposals/done/stick.md, "The functions", `Facts`), which read them in
 // Rust.
 //

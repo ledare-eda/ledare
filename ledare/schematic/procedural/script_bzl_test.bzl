@@ -10,8 +10,8 @@ load(":script.bzl", "schematic_problems", "shared_module_problems")
 
 visibility(USERS)
 
-def _problems(generator = None, schematic = None, parameters_type = None, srcs = []):
-    return schematic_problems("cdac", generator, schematic, parameters_type, srcs)
+def _problems(schematic = None, parameters_type = None, srcs = []):
+    return schematic_problems("cdac", schematic, parameters_type, srcs)
 
 def _one(env, problems, *parts):
     """Asserts that `problems` is one, holding each of `parts`."""
@@ -22,10 +22,7 @@ def _one(env, problems, *parts):
 def _well_formed_impl(ctx):
     env = unittest.begin(ctx)
 
-    # Python's, which names its class in its decorator, ...
-    asserts.equals(env, [], _problems(generator = "cdac:cdac", srcs = ["cdac.py"]))
-
-    # ... or any Bazel file label for a script or drawn schematic, with its
+    # Any Bazel file label for a script or drawn schematic, with its
     # parameters' message, beside other sources.
     for extension in (".schi.star", ".schi"):
         asserts.equals(env, [], _problems(
@@ -49,18 +46,16 @@ def _well_formed_impl(ctx):
 
 _well_formed_test = unittest.make(_well_formed_impl)
 
-def _one_schematic_impl(ctx):
+def _missing_schematic_impl(ctx):
     env = unittest.begin(ctx)
     _one(
         env,
-        _problems(generator = "cdac:cdac", schematic = "cdac.schi.star", parameters_type = "x.P"),
-        "generator and schematic: cdac names both; its schematic is a file, a drawn schematic, `schematic = \"cdac.schi\"`, or a script, `schematic = \"cdac.schi.star\"`; or Python's, `generator = \"cdac:cdac\"`",
+        _problems(),
+        "schematic: cdac names no schematic; state a drawn schematic, `schematic = \"cdac.schi\"`, or a script, `schematic = \"cdac.schi.star\"`",
     )
-    _one(env, _problems(generator = "cdac:cdac", schematic = "cdac.schi", parameters_type = "x.P"), "generator and schematic: cdac names both;")
-    _one(env, _problems(), "generator and schematic: cdac names neither;")
     return unittest.end(env)
 
-_one_schematic_test = unittest.make(_one_schematic_impl)
+_missing_schematic_test = unittest.make(_missing_schematic_impl)
 
 def _script_impl(ctx):
     env = unittest.begin(ctx)
@@ -176,12 +171,6 @@ def _parameters_type_impl(ctx):
     env = unittest.begin(ctx)
     _one(
         env,
-        _problems(generator = "cdac:cdac", parameters_type = "x.P"),
-        "parameters_type: cdac's schematic is Python's, `generator = \"cdac:cdac\"`",
-        "parameters_type is a schematic file's alone",
-    )
-    _one(
-        env,
         _problems(schematic = "cdac.schi.star"),
         "parameters_type: cdac's schematic is a script, \"cdac.schi.star\", which names no class of its parameters",
     )
@@ -295,7 +284,7 @@ def script_bzl_test_suite(name):
     """
     tests = {
         "generated_module": _generated_module_test,
-        "one_schematic": _one_schematic_test,
+        "missing_schematic": _missing_schematic_test,
         "parameters_type": _parameters_type_test,
         "python_name": _python_name_test,
         "script": _script_test,

@@ -114,7 +114,7 @@ message Sourced {
 }
 
 // A netlist module's symmetry (circuit/symmetry.py, circuit/electrical.py and
-// schematic_circuit.py's `images`). `pairs` and `mirrored` are of the module
+// net_images.py's `images`). `pairs` and `mirrored` are of the module
 // itself, and the others of the package's module of its name, the last of
 // that name.
 message ModuleSymmetry {

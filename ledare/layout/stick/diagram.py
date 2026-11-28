@@ -88,6 +88,7 @@ from google.protobuf import descriptor_pb2, message_factory, text_format
 from google.protobuf.message import DecodeError, Message
 
 from ledare import units
+from ledare.circuit.net_images import images
 from ledare.layout import abutment, cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, Edge, from_library
 from ledare.layout.child_cells import ChildCells
@@ -141,7 +142,6 @@ from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
-from ledare.schematic_circuit import images
 
 # The stages at which a diagram fails with a DiagramError, in order: the
 # lowering after them fails with its own errors, each that names the

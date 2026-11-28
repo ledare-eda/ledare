@@ -601,44 +601,6 @@ py_test(
     ],
 )
 
-# Writes a block's circuit on a process from its schematic alone
-# (`:<name>_<pdk>_schematic_circuit`), the Package that its layout's action
-# writes too, and the images of its nets under its schematic's pairs.
-py_library(
-    name = "schematic_circuit",
-    srcs = ["schematic_circuit.py"],
-    deps = [
-        ":child",
-        ":parameters",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:net_images_py_pb2",
-        "//ledare/pdk",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "schematic_circuit_test",
-    size = "small",
-    srcs = ["schematic_circuit_test.py"],
-    deps = [
-        ":schematic_circuit",
-        ":units",
-        ":units_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:net_images_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/tests/chain_fixture:chain",
-        "//ledare/tests/chain_fixture:testing",
-        "//tools/python:protobuf",
-    ],
-)
-
 # The children test of a parent, which names the targets of the blocks
 # that it places (`:<name>_<pdk>_children`; `children` in ledare.bzl).
 py_library(

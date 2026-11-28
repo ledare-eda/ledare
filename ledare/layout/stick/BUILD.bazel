@@ -48,7 +48,7 @@ py_library(
         ":choices_py_pb2",
         ":diagram_choices",
         "//ledare:parameters_py_pb2",
-        "//ledare:schematic_circuit",
+        "//ledare/circuit:net_images",
         "//ledare/layout",
         "//ledare/layout:abutment",
         "//ledare/layout:cells",
