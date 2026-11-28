@@ -28,10 +28,9 @@ from dataclasses import dataclass
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout.cell import Cell, OpenLayersStatement, Shape
+from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos, passives, primitives
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
@@ -51,7 +50,8 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams
+from ledare.signoff import diagrams, finish_placed
+from ledare.signoff.finish_placed import PlacedDrawing
 
 # The antenna's wire: long enough that a least gate on it is far over every
 # PDK's limit for m1, by its sidewall: on sky130A, 8.6 of Magic's 400; on
@@ -95,54 +95,56 @@ def _least(pdk: Pdk, pmos: bool = False, widths: int = 1) -> Mosfet:
     return make(w=widths * width, l=least.min_length_nm)
 
 
-def strapped(layout: Layout, native: NativeRows, net: str, rows: str, tap: str) -> Rect:
+def strapped(drawing: PlacedDrawing, net: str, rows: str, tap: str) -> Rect:
     """Straps each of the row `rows`' contacts of `net` on m1 to the rail of
     the tap row `tap`, from the contact's end that faces the rail, written
-    into the layout's cell. Returns the rail."""
-    width = layout.tech.width("m1")
-    rail = native.pins[f"{tap}.rail"].rect
-    for key, region in native.pins.items():
+    into the drawing's cell. Returns the rail."""
+    width = drawing.tech.width("m1")
+    rail = drawing.pins[f"{tap}.rail"].rect
+    for key, region in drawing.pins.items():
         if key.startswith(f"{rows}.{net}.sd."):
             x, end = region.rect.cx, region.rect
             y = end.y0 + width // 2 if rail.cy > end.cy else end.y1 - width // 2
-            diagrams.add(
-                layout, diagrams.wire(layout.tech, net, "m1", (x, y), (x, rail.cy))
+            drawing.add_shapes(
+                finish_placed.wire(drawing.tech, net, "m1", (x, y), (x, rail.cy))
             )
     return rail
 
 
-def _pinned(layout: Layout, native: NativeRows, net: str, prefix: str) -> None:
+def _pinned(drawing: PlacedDrawing, net: str, prefix: str) -> None:
     """Pins port `net` on m1 at each of the rows' terminals whose names
     start with `prefix` ("nmos.g."), a gate strap's or a contact's metal,
-    written into the layout's cell."""
-    for key, shape in native.pins.items():
+    written into the drawing's cell."""
+    for key, shape in drawing.pins.items():
         if key.startswith(prefix):
-            layout.cell.pin(net, "m1", shape.rect)
+            drawing.pin(net, "m1", shape.rect)
 
 
 def _over_tap_rows(
     block: Block, pdk: Pdk, diagram: str = "over_tap.stk"
-) -> tuple[Layout, NativeRows]:
+) -> PlacedDrawing:
     """`block`'s NMOS, M1, a row over its substrate tap's, placed from the
     diagram `diagram` of the two rows alone, its source and drain, on b,
     strapped down to the tap's rail."""
-    layout, native = diagrams.rows(block, diagram, pdk)
-    strapped(layout, native, "b", "nmos", "ground")
-    return layout, native
+    drawing = finish_placed.rows(block, diagram, pdk)
+    strapped(drawing, "b", "nmos", "ground")
+    return drawing
 
 
-def _gate_strap(layout: Layout, native: NativeRows) -> tuple[int, int]:
-    """Draws the gate's strap of `layout`'s NMOS (`_over_tap_rows`) on m1,
+def _gate_strap(drawing: PlacedDrawing) -> tuple[int, int]:
+    """Draws the gate's strap of `drawing`'s NMOS (`_over_tap_rows`) on m1,
     continued up beyond everything that the rows draw. Returns the point
     where that wire ends."""
-    tech = layout.tech
+    tech = drawing.tech
     width = tech.width("m1")
-    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("nmos.g.")]
+    (gate,) = [
+        shape for key, shape in drawing.pins.items() if key.startswith("nmos.g.")
+    ]
     x = gate.rect.cx
     # Beyond the rows' wells and implants, and so their metal too.
-    y = tech.snap_up(native.bbox.y1 + tech.space("m1") + width)
-    diagrams.add(
-        layout, diagrams.wire(tech, "g", "m1", (x, gate.rect.y1 - width // 2), (x, y))
+    y = tech.snap_up(drawing.bbox.y1 + tech.space("m1") + width)
+    drawing.add_shapes(
+        finish_placed.wire(tech, "g", "m1", (x, gate.rect.y1 - width // 2), (x, y))
     )
     return x, y
 
@@ -159,18 +161,18 @@ def _second_gate(pdk: Pdk) -> tuple[Block, Cell, tuple[int, int], Rect]:
     nmos = _least(pdk, widths=SECOND_GATE_WIDTHS)
     netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
     block = netlist.build("antenna_gate", [inp("g"), ground("b")])
-    layout, native = _over_tap_rows(block, pdk)
-    layout.leave_open(
+    drawing = _over_tap_rows(block, pdk)
+    drawing.leave_open(
         "m1", "m3", why="the fixture's long wire and its join run over it"
     )
-    rail = native.pins["ground.rail"].rect
-    x, y = _gate_strap(layout, native)
-    tech = layout.tech
-    diagrams.add(layout, diagrams.via(tech, "g", x, y, "m1", "m3", landed=("m1",)))
+    rail = drawing.pins["ground.rail"].rect
+    x, y = _gate_strap(drawing)
+    tech = drawing.tech
+    drawing.add_shapes(finish_placed.via(tech, "g", x, y, "m1", "m3", landed=("m1",)))
     half = tech.snap_up(tech.width("m3") // 2)
-    layout.cell.pin("g", "m3", Rect(x - half, y - half, x + half, y + half))
-    layout.cell.pin("b", "m1", rail)
-    return block, layout.finish(), (x, y), rail
+    drawing.pin("g", "m3", Rect(x - half, y - half, x + half, y + half))
+    drawing.pin("b", "m1", rail)
+    return block, drawing.finish(), (x, y), rail
 
 
 def antenna(pdk: Pdk) -> Cell:
@@ -229,31 +231,24 @@ def _repair_diode_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:
     wires and vias over it."""
     block = repair_diode(p, pdk)
     (device,) = [d for d in block.module.netlist.devices if d.name == "D1"]
-    cell = diagrams.devices(
-        block.module.name,
-        passives.diode(Tech(pdk), "D1", device.pdk_diode),
-        pins={("D1", "a"): "b", ("D1", "c"): "g"},
-        open_layers=OpenLayersStatement(
-            _opened(pdk, {"m1", "m2", "m3"}),
-            "the fixture's long wire, its join and its vias run over it",
-        ),
+    built = passives.diode(Tech(pdk), "D1", device.pdk_diode)
+    drawing = finish_placed.empty(block, pdk)
+    drawing.leave_open(
+        "m1",
+        "m2",
+        "m3",
+        why="the fixture's long wire, its join and its vias run over it",
     )
-    return diagrams.connected(cell, block, pdk)
-
-
-def _opened(pdk: Pdk, layers: set[str]) -> tuple[str, ...]:
-    """`layers` and every layer that a fill mark keeps out with one of them,
-    in the PDK's order, as a cell that leaves them open records them
-    (`Layout.leave_open`): SKY130's waffle drop of m1 keeps li1's too."""
-    opened = set(layers)
-    marks = pdk.descriptor.verification.fill.marks
-    while True:
-        more = {k for m in marks if opened & set(m.keeps) for k in m.keeps}
-        if more <= opened:
-            break
-        opened |= more
-    ordered = [layer.name for layer in pdk.descriptor.layout.layers]
-    return tuple(sorted(opened, key=ordered.index))
+    drawing.drawn("D1", 1)
+    drawing.add_shapes(
+        Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED) for s in built.shapes
+    )
+    for (dev, terminal), net in {("D1", "a"): "b", ("D1", "c"): "g"}.items():
+        (found,) = {
+            t.shape for t in built.terminals if (t.device, t.name) == (dev, terminal)
+        }
+        drawing.pin(net, found.layer, found.rect)
+    return drawing.finish()
 
 
 def _antenna(pdk: Pdk, repair: str = "") -> Fixture:
@@ -268,37 +263,29 @@ def _antenna(pdk: Pdk, repair: str = "") -> Fixture:
     elif repair == "child":
         netlist.add("X2", repair_diode(size, pdk), g="g", b="b")
     block = netlist.build("antenna", [inp("g")])
-    # A diode in the cell is drawn on the cell finished, as `finish` holds
-    # every device of its module to Layout's own drawing of it.
-    drawing = Netlist()
-    drawing.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
-    drawing.add("X1", second, g="g", b="b")
-    if repair == "child":
-        drawing.add("X2", repair_diode(size, pdk), g="g", b="b")
-    layout, native = _over_tap_rows(drawing.build("antenna", [inp("g")]), pdk)
-    rail = native.pins["ground.rail"].rect
-    x, y = _gate_strap(layout, native)
-    tech = layout.tech
+    drawing = _over_tap_rows(block, pdk)
+    rail = drawing.pins["ground.rail"].rect
+    x, y = _gate_strap(drawing)
+    tech = drawing.tech
     diode: list[Shape] = []
     if repair:
-        diode = _repaired(layout, block, y, rail)
+        diode = _repaired(drawing, block, y, rail)
     end = x + ANTENNA_WIRE_NM
-    diagrams.add(layout, diagrams.wire(tech, "g", "m1", (x, y), (end, y)))
+    drawing.add_shapes(finish_placed.wire(tech, "g", "m1", (x, y), (end, y)))
     half = tech.snap_up(tech.width("m1") // 2)
-    layout.cell.pin("g", "m1", Rect(end - half, y - half, end + half, y + half))
-    layout.cell.place("X1", cell).move(-SECOND_GATE_NM, 0)
+    drawing.pin("g", "m1", Rect(end - half, y - half, end + half, y + half))
+    drawing.place("X1", cell).move(-SECOND_GATE_NM, 0)
     xs -= SECOND_GATE_NM
     # The rails, whose rows' taps are level, joined on m1.
     if (second_rail.y0, second_rail.y1) != (rail.y0, rail.y1):
         raise ValueError(f"{pdk.name}: the antenna fixture's taps aren't level")
     joined = Rect(second_rail.x1 - SECOND_GATE_NM, rail.y0, rail.x0, rail.y1)
-    layout.cell.add("m1", joined, "b", cell_pb2.Shape.BLOCK)
-    diagrams.add(
-        layout, diagrams.wire(tech, "g", "m3", (xs, ys), (xs, y), (x + JOIN_NM, y))
+    drawing.add("m1", joined, "b", cell_pb2.Shape.BLOCK)
+    drawing.add_shapes(
+        finish_placed.wire(tech, "g", "m3", (xs, ys), (xs, y), (x + JOIN_NM, y))
     )
-    diagrams.add(
-        layout,
-        diagrams.via(
+    drawing.add_shapes(
+        finish_placed.via(
             tech,
             "g",
             x + JOIN_NM,
@@ -307,19 +294,15 @@ def _antenna(pdk: Pdk, repair: str = "") -> Fixture:
             "m3",
             horizontal={"m1": True, "m3": True},
             landed=("m1", "m3"),
-        ),
-    )
-    finished = layout.finish()
-    if diode:
-        finished = diagrams.with_shapes(
-            finished, pdk.name, diode, name=block.module.name
         )
-        # Checked as `finish` checked the rest, with the diode.
-        diagrams.connected(finished, block, pdk)
-    return Fixture(finished, block.package)
+    )
+    if diode:
+        drawing.drawn("D1", 1)
+        drawing.add_shapes(diode)
+    return Fixture(drawing.finish(), block.package)
 
 
-def _repaired(layout: Layout, block: Block, y: int, rail: Rect) -> list[Shape]:
+def _repaired(drawing: PlacedDrawing, block: Block, y: int, rail: Rect) -> list[Shape]:
     """Draws the repaired antenna fixture's diode, `D1` of the cell or the
     cell of `X2`, to the right of what the cell draws so far, the first
     gate and its strap, whose long wire is to be at `y`, beyond the space
@@ -327,47 +310,46 @@ def _repaired(layout: Layout, block: Block, y: int, rail: Rect) -> list[Shape]:
     tap's `rail`, joined to it on m1, and its cathode's wire up to the long
     wire. The diode's shapes are the PDK's device library's
     (`passives.diode`): the child's cell, placed, or, for `D1` of `block`'s
-    cell, the shapes that it returns, for the finished cell."""
-    tech = layout.tech
-    drawn = Rect.bounding(shape.rect for shape in layout.cell.shapes)
+    cell, the shapes that it returns, added before the drawing finishes."""
+    tech = drawing.tech
+    drawn = Rect.bounding(shape.rect for shape in drawing.cell_shapes())
     margin = max(tech.space(layer) for layer in ("nplus", "pplus", "diff", "tap"))
     module = block.module
     diode: list[Shape] = []
     if any(i.name == "X2" for i in module.netlist.instances):
-        cell = _repair_diode_cell(units.nm(REPAIR_DIODE_NM), layout.pdk)
+        cell = _repair_diode_cell(units.nm(REPAIR_DIODE_NM), drawing.pdk)
         (b,) = [pin.rect for pin in cell.pins if pin.net == "b"]
         (g,) = [pin.rect for pin in cell.pins if pin.net == "g"]
         dy = tech.snap_down(rail.cy - b.cy)
         dx = tech.snap_up(drawn.x1 + margin) - cell.bbox.x0
-        layout.cell.place("X2", cell).move(dx, dy)
+        drawing.place("X2", cell).move(dx, dy)
         anode, cathode = b.moved(dx, dy), g.moved(dx, dy)
     else:
         (device,) = [d for d in module.netlist.devices if d.name == "D1"]
-        drawing = passives.diode(tech, "D1", device.pdk_diode)
-        (a,) = [t.shape.rect for t in drawing.terminals if t.name == "a"]
-        (c,) = [t.shape.rect for t in drawing.terminals if t.name == "c"]
+        built = passives.diode(tech, "D1", device.pdk_diode)
+        (a,) = [t.shape.rect for t in built.terminals if t.name == "a"]
+        (c,) = [t.shape.rect for t in built.terminals if t.name == "c"]
         dy = tech.snap_down(rail.cy - a.cy)
-        left = tech.snap_up(drawn.x1 + max(margin, drawing.clearance))
-        dx = left - drawing.bbox.x0
+        left = tech.snap_up(drawn.x1 + max(margin, built.clearance))
+        dx = left - built.bbox.x0
         moved = Transform(dx, dy)
         diode = [
             Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
-            for s in (shape.transformed(moved) for shape in drawing.shapes)
+            for s in (shape.transformed(moved) for shape in built.shapes)
         ]
         anode, cathode = a.moved(dx, dy), c.moved(dx, dy)
     half = tech.snap_down(min(rail.height, anode.height) // 2)
-    layout.cell.add(
+    drawing.add(
         "m1",
         Rect(rail.x1, rail.cy - half, anode.x0, rail.cy + half),
         "b",
         cell_pb2.Shape.BLOCK,
     )
     column = tech.snap_down(cathode.cx)
-    diagrams.add(
-        layout,
-        diagrams.wire(
+    drawing.add_shapes(
+        finish_placed.wire(
             tech, "g", "m1", (column, tech.snap_down(cathode.cy)), (column, y)
-        ),
+        )
     )
     return diode
 
@@ -400,10 +382,10 @@ def tap_distance(pdk: Pdk) -> Fixture:
     netlist = Netlist()
     netlist.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
     block = netlist.build("tap_distance", [inp("g")])
-    layout, native = _over_tap_rows(block, pdk, "over_tap_apart.stk")
-    _pinned(layout, native, "g", "nmos.g.")
+    drawing = _over_tap_rows(block, pdk, "over_tap_apart.stk")
+    _pinned(drawing, "g", "nmos.g.")
     tech = Tech(pdk)
-    nmos, ground = native.rows
+    nmos, ground = drawing.rows
     bottom = tech.snap_up(ground.active.y1 + TAP_WELL_TO_TAP_NM)
     top = tech.snap_down(nmos.active.y0 - TAP_WELL_SPACE_NM)
     # The path from the middle of the top of the NMOS's diffusion, its
@@ -414,7 +396,7 @@ def tap_distance(pdk: Pdk) -> Fixture:
     target = tech.tap_distance("core", lambda _: 0) * TAP_REACH
     contacts = [
         shape.rect
-        for shape in native.shapes
+        for shape in drawing.shapes
         if shape.layer == "contact" and ground.active.contains(shape.rect)
     ]
     nearest = min(contacts, key=lambda rect: rect.x0)
@@ -429,8 +411,8 @@ def tap_distance(pdk: Pdk) -> Fixture:
         out += tech.grid
     left = end - out
     right = max(nmos.active.x1, ground.active.x1) + out
-    layout.cell.add("nwell", Rect(left, bottom, right, top), "", cell_pb2.Shape.BLOCK)
-    return Fixture(layout.finish(), block.package)
+    drawing.add("nwell", Rect(left, bottom, right, top), "", cell_pb2.Shape.BLOCK)
+    return Fixture(drawing.finish(), block.package)
 
 
 def well_bias(pdk: Pdk) -> Fixture:
@@ -472,21 +454,20 @@ def well_bias(pdk: Pdk) -> Fixture:
             supply("vdd"),
         ],
     )
-    layout, native = diagrams.rows(block, "well_bias.stk", pdk)
-    tech = layout.tech
+    drawing = finish_placed.rows(block, "well_bias.stk", pdk)
+    tech = drawing.tech
     for net, rows, tap_row in (("w", "pmos", "well"), ("vdd", "nmos", "substrate")):
-        layout.cell.pin(net, "m1", strapped(layout, native, net, rows, tap_row))
-    _pinned(layout, native, "gp", "pmos.gp.")
-    _pinned(layout, native, "gn", "nmos.gn.")
+        drawing.pin(net, "m1", strapped(drawing, net, rows, tap_row))
+    _pinned(drawing, "gp", "pmos.gp.")
+    _pinned(drawing, "gn", "nmos.gn.")
     # The N+ diode's tap's rail, its anode, the substrate's, joined on m1 to
     # the substrate's tap's rail, from within the one to within the other.
-    substrate = native.pins["substrate.rail"].rect
-    body = native.pins["n_plus.rail"].rect
+    substrate = drawing.pins["substrate.rail"].rect
+    body = drawing.pins["n_plus.rail"].rect
     width = tech.width("m1")
     middle = tech.snap_up((substrate.x1 + body.x0) // 2)
-    diagrams.add(
-        layout,
-        diagrams.wire(
+    drawing.add_shapes(
+        finish_placed.wire(
             tech,
             "vdd",
             "m1",
@@ -494,16 +475,16 @@ def well_bias(pdk: Pdk) -> Fixture:
             (middle, tech.snap_down(substrate.cy)),
             (middle, tech.snap_down(body.cy)),
             (tech.snap_up(body.x0 + width), tech.snap_down(body.cy)),
-        ),
+        )
     )
     for net, terminal in (
         ("dc", "n_plus.D2.c"),
         ("da", "p_plus.D1.a"),
         ("vb", "p_plus.rail"),
     ):
-        shape = native.pins[terminal]
-        layout.cell.pin(net, shape.layer, shape.rect)
-    return Fixture(layout.finish(), block.package)
+        shape = drawing.pins[terminal]
+        drawing.pin(net, shape.layer, shape.rect)
+    return Fixture(drawing.finish(), block.package)
 
 
 # The tap contacts' NMOS, in least widths and least lengths: so wide and so
@@ -539,19 +520,18 @@ def _over_tap(pdk: Pdk, nmos: Mosfet, name: str) -> Fixture:
     the rows draw it, placed from their diagram (testdata/over_tap.stk),
     its source and drain strapped down to the tap's rail and its gate its
     port, its pin on its strap; a module named `name`."""
-    layout, _ = _over_tap_drawn(pdk, nmos, name)
-    return Fixture(layout.finish(), layout.schematic.package)
+    drawing = _over_tap_drawn(pdk, nmos, name)
+    return Fixture(drawing.finish(), drawing.block.package)
 
 
-def _over_tap_drawn(pdk: Pdk, nmos: Mosfet, name: str) -> tuple[Layout, NativeRows]:
-    """`_over_tap`'s layout, unfinished, and its rows, for a fixture that
-    draws more."""
+def _over_tap_drawn(pdk: Pdk, nmos: Mosfet, name: str) -> PlacedDrawing:
+    """`_over_tap`'s drawing, unfinished, for a fixture that draws more."""
     netlist = Netlist()
     netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
     block = netlist.build(name, [inp("g")])
-    layout, native = _over_tap_rows(block, pdk)
-    _pinned(layout, native, "g", "nmos.g.")
-    return layout, native
+    drawing = _over_tap_rows(block, pdk)
+    _pinned(drawing, "g", "nmos.g.")
+    return drawing
 
 
 def device_sizes(pdk: Pdk) -> Fixture:
@@ -619,20 +599,21 @@ def speed_critical_fanout(pdk: Pdk) -> Fixture:
         netlist.add(name, _least(pdk), d=nets[k + 1], g="g", s=nets[k], b="b")
     netlist.add_intents(SpeedCritical("g"))
     block = netlist.build("speed_critical_fanout", [inp("g")])
-    layout, native = diagrams.rows(block, "fanout.stk", pdk)
-    strapped(layout, native, "b", "nmos", "ground")
+    drawing = finish_placed.rows(block, "fanout.stk", pdk)
+    strapped(drawing, "b", "nmos", "ground")
     gates = sorted(
-        (s.rect for k, s in native.pins.items() if k.startswith("nmos.g.")),
+        (s.rect for k, s in drawing.pins.items() if k.startswith("nmos.g.")),
         key=lambda rect: rect.cx,
     )
     if len(gates) > 1:
         y = gates[0].cy
-        diagrams.add(
-            layout,
-            diagrams.wire(layout.tech, "g", "m1", (gates[0].cx, y), (gates[-1].cx, y)),
+        drawing.add_shapes(
+            finish_placed.wire(
+                drawing.tech, "g", "m1", (gates[0].cx, y), (gates[-1].cx, y)
+            )
         )
-    layout.cell.pin("g", "m1", gates[0])
-    return Fixture(layout.finish(), block.package)
+    drawing.pin("g", "m1", gates[0])
+    return Fixture(drawing.finish(), block.package)
 
 
 # How far the contact coverage's fixture runs a source on beyond its
@@ -652,14 +633,15 @@ def contact_coverage(pdk: Pdk) -> Fixture:
     one that the diffusion's contacts land on, STUB_WIDTHS of its least
     widths long, from its tap's strip on past the tap's end, which no cut
     reaches. Both are of the tap's net, so that nothing floats."""
-    layout, native = _over_tap_drawn(pdk, _least(pdk), "contact_coverage")
+    drawing = _over_tap_drawn(pdk, _least(pdk), "contact_coverage")
     tech = Tech(pdk)
-    rail = native.pins["ground.rail"].rect
+    rail = drawing.pins["ground.rail"].rect
+    shapes = drawing.cell_shapes()
     # The rows draw gates along y: the source's diffusion, the leftmost
     # shape of it, run on above the row at its least width, along its outer
     # edge, clear of the gate's contact above the channel.
     source = min(
-        (s.rect for s in layout.cell.shapes if s.layer == "diff" and s.net == "b"),
+        (s.rect for s in shapes if s.layer == "diff" and s.net == "b"),
         key=lambda r: (r.x0, r.y0),
     )
     run_on = Rect(
@@ -668,23 +650,22 @@ def contact_coverage(pdk: Pdk) -> Fixture:
         source.x0 + tech.width("diff"),
         source.y1 + UNCONTACTED_NM,
     )
-    layout.cell.add("diff", run_on, "b", cell_pb2.Shape.BLOCK)
+    drawing.add("diff", run_on, "b", cell_pb2.Shape.BLOCK)
     lowest = tech.cut("contact").above
     stub = tech.width(lowest)
     strip = [
         s.rect
-        for s in layout.cell.shapes
+        for s in shapes
         if s.layer == lowest and s.net == "b" and s.rect.overlaps(rail)
     ]
     end = max(strip, key=lambda r: r.x1)
     y = end.cy
-    diagrams.add(
-        layout,
-        diagrams.wire(
+    drawing.add_shapes(
+        finish_placed.wire(
             tech, "b", lowest, (end.x1 - stub, y), (end.x1 + STUB_WIDTHS * stub, y)
-        ),
+        )
     )
-    return Fixture(layout.finish(), layout.schematic.package)
+    return Fixture(drawing.finish(), drawing.block.package)
 
 
 # How long the redundant cuts' fixture draws its pad of m1 and m2, beyond
@@ -704,20 +685,20 @@ def redundant_cuts(pdk: Pdk) -> Fixture:
     and as long as the cut, its ends' enclosures and PAD_PITCHES of its
     pitches, room for more. All of the tap's net, so that nothing
     floats."""
-    layout, native = _over_tap_drawn(pdk, _least(pdk), "redundant_cuts")
+    drawing = _over_tap_drawn(pdk, _least(pdk), "redundant_cuts")
     tech = Tech(pdk)
-    rail = native.pins["ground.rail"].rect
+    rail = drawing.pins["ground.rail"].rect
     via = tech.cut_between("m1", "m2")
     ends = max(tech.enclosure(layer, via.name).ends for layer in ("m1", "m2"))
     size, pitch = via.size_nm, via.size_nm + via.space_nm
     end = tech.snap_up(rail.x1 + 2 * ends + size + PAD_PITCHES * pitch)
     pad = Rect(rail.x1, rail.y0, end, rail.y1)
-    layout.cell.add("m1", pad, "b", cell_pb2.Shape.BLOCK)
-    layout.cell.add("m2", pad, "b", cell_pb2.Shape.BLOCK)
+    drawing.add("m1", pad, "b", cell_pb2.Shape.BLOCK)
+    drawing.add("m2", pad, "b", cell_pb2.Shape.BLOCK)
     x = end - ends - size
     y = tech.snap_down(rail.cy - size // 2)
-    layout.cell.add(via.name, Rect(x, y, x + size, y + size), "b", cell_pb2.Shape.BLOCK)
-    return Fixture(layout.finish(), layout.schematic.package)
+    drawing.add(via.name, Rect(x, y, x + size, y + size), "b", cell_pb2.Shape.BLOCK)
+    return Fixture(drawing.finish(), drawing.block.package)
 
 
 def matched_sizes(pdk: Pdk) -> Fixture:
@@ -733,12 +714,12 @@ def matched_sizes(pdk: Pdk) -> Fixture:
         netlist.add(name, _least(pdk), d=f"d{n}", g=f"g{n}", s="b", b="b")
     netlist.add_intents(*moderate_match(("M1", "M2")))
     block = netlist.build("matched_sizes", [inp("g1"), inp("g2"), out("d1"), out("d2")])
-    layout, native = diagrams.rows(block, "matched_sizes.stk", pdk)
+    drawing = finish_placed.rows(block, "matched_sizes.stk", pdk)
     for rows, n in (("first", "1"), ("second", "2")):
-        strapped(layout, native, "b", rows, "ground")
+        strapped(drawing, "b", rows, "ground")
         for net in (f"d{n}", f"g{n}"):
-            _pinned(layout, native, net, f"{rows}.{net}.")
-    return Fixture(layout.finish(), block.package)
+            _pinned(drawing, net, f"{rows}.{net}.")
+    return Fixture(drawing.finish(), block.package)
 
 
 def matched_cuts(pdk: Pdk, matched: bool = True) -> Fixture:
@@ -761,12 +742,12 @@ def matched_cuts(pdk: Pdk, matched: bool = True) -> Fixture:
         "matched_cuts" if matched else "unmatched_cuts",
         [inp("g1"), inp("g2"), out("d1"), out("d2")],
     )
-    layout, native = _over_tap_rows(block, drawn, "matched_pair.stk")
-    for key, shape in native.pins.items():
+    drawing = _over_tap_rows(block, drawn, "matched_pair.stk")
+    for key, shape in drawing.pins.items():
         net = key.split(".")[1]
         if net in ("d1", "d2", "g1", "g2"):
-            layout.cell.pin(net, "m1", shape.rect)
-    return Fixture(layout.finish(), block.package)
+            drawing.pin(net, "m1", shape.rect)
+    return Fixture(drawing.finish(), block.package)
 
 
 # How long the routing over resistors' resistors are, and how far its wire
@@ -889,14 +870,14 @@ def high_voltage_well(
     (`high_voltage_well_layout`); and a voltage of `w` beyond `rule`'s,
     `BEYOND`, so that Ledare's check finds the well uncovered above it at a
     DC state of `w` at it."""
-    layout = high_voltage_well_layout(pdk)
-    cell = layout.finish()
+    drawing = high_voltage_well_layout(pdk)
+    cell = drawing.finish()
     volts = BEYOND * value_in(rule.above, "V") + BEYOND_V
-    return HighVoltageWellFixture(cell, layout.schematic.package, volts)
+    return HighVoltageWellFixture(cell, drawing.block.package, volts)
 
 
-def high_voltage_well_layout(pdk: Pdk) -> Layout:
-    """The high-voltage wells' fixture's layout, unfinished: its PMOS's row
+def high_voltage_well_layout(pdk: Pdk) -> PlacedDrawing:
+    """The high-voltage wells' fixture's drawing, unfinished: its PMOS's row
     over its well's tap, placed from their diagram
     (testdata/well_over_tap.stk), its source and drain strapped to the tap's
     rail on m1, and its gate's pin on its strap, for a test that adds to it
@@ -906,12 +887,14 @@ def high_voltage_well_layout(pdk: Pdk) -> Layout:
     pmos = core.pmos(w=core.min_width_nm, l=core.min_length_nm)
     netlist.add("MP", pmos, d="w", g="g", s="w", b="w")
     block = netlist.build("high_voltage_well", [inp("g")])
-    layout, native = diagrams.rows(block, "well_over_tap.stk", pdk)
-    strapped(layout, native, "w", "pmos", "well")
+    drawing = finish_placed.rows(block, "well_over_tap.stk", pdk)
+    strapped(drawing, "w", "pmos", "well")
     tech = Tech(pdk)
     width = tech.width("m1")
-    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("pmos.g.")]
+    (gate,) = [
+        shape for key, shape in drawing.pins.items() if key.startswith("pmos.g.")
+    ]
     half = tech.snap_up(width // 2)
     x, y = gate.rect.cx, gate.rect.y1 - width // 2
-    layout.cell.pin("g", "m1", Rect(x - half, y - half, x + half, y + half))
-    return layout
+    drawing.pin("g", "m1", Rect(x - half, y - half, x + half, y + half))
+    return drawing

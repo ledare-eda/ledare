@@ -2154,33 +2154,48 @@ Each MR's hand-in bar, for its review's findings:
     and nothing checked in reads a recording (decisions/routing.md, "The
     lowering's recording holds each request whole, ..."); a recording of the
     program's requests, should one be wanted, is a change of its own.
-    - **Done in `ledare/signoff` (rows-only):** `ledare/signoff:placed_rows`
-      (`placed_rows.py`, running `stick_declarations`, `place_rows`,
-      `draw --placed` and the test-only
+    - **Done in `ledare/signoff` (rows-only and finished fixtures):**
+      `ledare/signoff:placed_rows` (`placed_rows.py`, running
+      `stick_declarations`, `place_rows`, `draw --placed` and the test-only
       `//ledare/layout/draw:finish_placed --records` via
       `draw_finishing::row_records`, plus `of_block` running
       `stick_declarations`, `place_rows`, `stick_expand` and `draw`) moved the
       row-placement calls of the six rows-only fixture generators
       (`butted_taps`, `tap_contacts`, `u_shaped_diffusion`, `electromigration`,
       `guard_rings`, `source_taps`) and `matching_test` off Python `Layout`, and
-      dropped `tap_contacts_fixtures`'s `diagrams` import (leaving
-      `butted_taps_fixtures`, `tap_contacts_fixtures` and
-      `u_shaped_diffusion_fixtures` with no path to `//ledare/layout:layout`).
-      What remains in `ledare/signoff` reaching `//ledare/layout:layout` is
-      every importer of `diagrams`, whose module imports the Python `Layout`,
-      and the importers of `subcells`, `guard_rings_fixtures.py`,
-      `source_taps_fixtures.py`, `guidelines/end_pads_fixtures.py` and
-      `passive_units_test.py`, while `child_cells.py` and `subcells.py` remain
-      in `//ledare/layout:layout`'s `srcs`. The importers of `diagrams`: the
+      dropped `tap_contacts_fixtures`'s `diagrams` import. Adding finishing mode
+      (`draw_finishing::checked`, with `open_layers` expanded through
+      `draw_lowering::applied::open_layers`) to
+      `//ledare/layout/draw:finish_placed` (wrapped by
+      `ledare/signoff:finish_placed`) moved the three finished-fixture files
+      (`hazard_fixtures.py`, including `repaired_antenna`'s child diode `X2` and
+      in-cell diode `D1`, `high_voltage_wells/high_voltage_wells_fixtures.py`'s
+      `_finished_untied`, and `matched_cuts/matched_cuts_fixtures.py`) off
+      Python `Layout` by editing `ledare.draw.Placed` before finishing, and
+      dropped `matched_cuts_fixtures`'s `diagrams` import (leaving
+      `butted_taps_fixtures`, `tap_contacts_fixtures`,
+      `u_shaped_diffusion_fixtures` and `matched_cuts_fixtures` with no path to
+      `//ledare/layout:layout`). What remains in `ledare/signoff` reaching
+      `//ledare/layout:layout` is every remaining importer of `diagrams`, whose
+      module imports the Python `Layout`, the importers of `subcells`,
+      `guard_rings_fixtures.py`, `source_taps_fixtures.py`,
+      `guidelines/end_pads_fixtures.py` and `passive_units_test.py`, while
+      `child_cells.py` and `subcells.py` remain in `//ledare/layout:layout`'s
+      `srcs`, and the remaining unused `//ledare/layout` `deps` entries
+      (`conformance_fixtures`, `fixtures`, `channels_test`,
+      `poly_currents_test`, `matching_program`, `electromigration:inverters`,
+      `electromigration:testing`). The remaining importers of `diagrams`: the
       fixture generators of `contact_coverage`, `device_sizes`, `tap_distance`
-      and `well_bias` (`diagrams.of_block`); the four finished-fixture files,
-      `hazard_fixtures.py`,
-      `high_voltage_wells/high_voltage_wells_fixtures.py`'s `_finished_untied`
-      (through `hazard_fixtures`), `matched_cuts/matched_cuts_fixtures.py` and
-      `redundant_cuts/redundant_cuts_fixtures.py`'s `_three_vias`;
+      and `well_bias` (`diagrams.of_block`); `hazard_fixtures.py` (for
+      `routing_over_resistors`'s `diagrams.connected`, `devices`, `with_shapes`
+      and `wire`, carried by `conformance_fixtures` and
+      `high_voltage_wells_fixtures`);
+      `redundant_cuts/redundant_cuts_fixtures.py`'s `_three_vias` (which lowers
+      a Python-built `segment_cases.three_vias` case through `lowered.py`);
       `electromigration/inverters.py` (`diagrams.connected` and
-      `diagrams.layout`, carried by `electromigration`'s fixtures); and the
-      tests `matching_test` (`diagrams.layout`, `wire` and `via`),
+      `diagrams.layout`, carried by `electromigration`'s fixtures and imported
+      by `high_voltage_wells/high_voltage_wells_fixtures.py`); and the tests
+      `matching_test` (`diagrams.layout`, `wire` and `via`),
       `matching_passives_test`, `gaps_alike_test` and `lvs/foundry_lvs_test`.
       (Outside `ledare/signoff`, `ledare/layout/devices/passives_check_test.py`
       imports `diagrams` too, and `passives_test.py` the Python `Layout`; they

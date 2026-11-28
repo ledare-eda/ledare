@@ -877,10 +877,12 @@ py_test(
     ],
 )
 
-# Writes the row finishing records (`guard_rings`, `tap_rows`,
-# `transistor_rows`) of a `ledare.draw.Placed` drawing via
-# `draw_finishing::row_records`: for rows-only sign-off fixtures
-# (finish_placed.rs; proposals/layout_in_rust.md, step 17).
+# Reads a `ledare.draw.Placed` drawing and either writes its row finishing
+# records (`--records`, via `draw_finishing::row_records`) or expands its
+# `open_layers` statements (`draw_lowering::applied::open_layers`) and finishes
+# it through `draw_finishing::checked` without rerunning row placement or
+# routing lowering, for test-only sign-off fixtures (finish_placed.rs;
+# proposals/layout_in_rust.md, step 17).
 rust_binary(
     name = "finish_placed",
     testonly = True,
@@ -888,6 +890,7 @@ rust_binary(
     deps = [
         ":draw_finishing_rust",
         ":draw_inputs_rust",
+        ":draw_lowering_rust",
         ":draw_placed_rust_proto",
         ":draw_rows_rust",
         ":draw_state_rust",
@@ -906,10 +909,11 @@ rust_binary(
     ],
 )
 
-# That `finish_placed --records` writes the same `guard_rings`, `tap_rows` and
-# `transistor_rows` as `draw`'s own `finish`, handles nested rings on
-# gf180mcuD, handles rowless cells without `--declarations`, and refuses rows
-# without `--declarations`.
+# `finish_placed` in `--records` mode (matching `draw`'s finished row records,
+# nested rings on gf180mcuD, rowless cells and missing `--declarations`) and in
+# finishing mode (byte-identical to `draw`'s five output files, broken-shape
+# refusal, `open_layers` expansion and refusal, rowless cell without
+# `--declarations`, refusing mixed mode flags and missing flag values).
 rust_test(
     name = "finish_placed_test",
     size = "small",

@@ -41,15 +41,15 @@ py_binary(
     srcs = ["matched_cuts_fixtures.py"],
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/rows:matched_cuts_testing",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//ledare/signoff:diagrams",
+        "//ledare/signoff:finish_placed",
         "//ledare/signoff:fixture_files",
     ],
 )

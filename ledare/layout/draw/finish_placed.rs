@@ -1,11 +1,17 @@
-//! Writes the row finishing records (`guard_rings`, `tap_rows` and
-//! `transistor_rows`) of a `ledare.draw.Placed` drawing through
-//! `draw_finishing::row_records` without rerunning row placement or running
-//! `finish`'s checks (proposals/layout_in_rust.md, step 17).
+//! Reads a `ledare.draw.Placed` drawing and either writes its row finishing
+//! records (`--records`, via `draw_finishing::row_records`) without running
+//! `finish`'s checks, or expands its `open_layers` statements
+//! (`draw_lowering::applied::open_layers`) and finishes it through
+//! `draw_finishing::checked`
+//! (`--gds`, `--cells`, `--drawing`, `--drawn-circuit`, `--circuit`) without
+//! rerunning row placement or routing lowering
+//! (proposals/layout_in_rust.md, step 17).
 //!
 //! Test-only binary for sign-off fixtures that place rows via
-//! `stick_declarations` -> `place_rows` -> `draw --placed` and read the cell's
-//! row records from the drawing program's own `draw_finishing` crate.
+//! `stick_declarations` -> `place_rows` -> `draw --placed`, and either read
+//! the cell's row records (`--records`) or edit the placed drawing with
+//! hand-drawn wires, pins, statements or child placements before finishing it
+//! through the drawing program's own `draw_finishing` crate.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -33,6 +39,16 @@ use placement_rust_proto::ledare::rows::Declarations;
 use python_text::printed_os;
 use tech::Tech;
 
+/// Output flags written from `Checked.written.files` in finishing mode, in the
+/// order `draw` writes them.
+const OUTPUTS: [&str; 5] = [
+    "--gds",
+    "--cells",
+    "--drawing",
+    "--drawn-circuit",
+    "--circuit",
+];
+
 #[derive(Default)]
 struct Args {
     placed: Option<OsString>,
@@ -40,6 +56,8 @@ struct Args {
     pdk_descriptor: Option<OsString>,
     declarations: Option<OsString>,
     records: Option<OsString>,
+    child_cells: Vec<OsString>,
+    outputs: HashMap<String, OsString>,
 }
 
 fn parse_args(argv: &[OsString]) -> Result<Args, String> {
@@ -53,7 +71,7 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
                 OsString::from(OsStr::from_bytes(&raw[at + 1..])),
             ),
             None => {
-                if index + 1 >= argv.len() {
+                if index + 1 >= argv.len() || argv[index + 1].as_bytes().starts_with(b"--") {
                     return Err(format!("missing value for {}", printed_os(&argv[index])));
                 }
                 index += 1;
@@ -69,6 +87,10 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
             "--pdk-descriptor" => args.pdk_descriptor = Some(value),
             "--declarations" => args.declarations = Some(value),
             "--records" => args.records = Some(value),
+            "--child-cells" => args.child_cells.push(value),
+            other if OUTPUTS.contains(&other) => {
+                args.outputs.insert(other.to_string(), value);
+            }
             other => return Err(format!("unknown flag {other}")),
         }
     }
@@ -81,8 +103,15 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
     if args.pdk_descriptor.is_none() {
         return Err("missing required flag --pdk-descriptor".to_string());
     }
-    if args.records.is_none() {
-        return Err("missing required flag --records".to_string());
+    if args.records.is_some() {
+        if !args.outputs.is_empty() || !args.child_cells.is_empty() {
+            return Err("--records cannot be combined with finishing flags".to_string());
+        }
+    } else if args.outputs.is_empty() {
+        return Err(
+            "missing required output flag (--records or one of --gds, --cells, --drawing, --drawn-circuit, --circuit)"
+                .to_string(),
+        );
     }
     Ok(args)
 }
@@ -196,7 +225,8 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
 
     if let Some(rows_placed) = placed.rows.into_option() {
         let raw = declarations.ok_or_else(|| {
-            "--placed has rows set, so --declarations is required to read its records".to_string()
+            "--placed has rows set, so --declarations is required to read its records or finish it"
+                .to_string()
         })?;
         let normalized = rows::from_message::declared(&raw)
             .map_err(|failure| format!("invalid --declarations: {failure:?}"))?;
@@ -316,6 +346,10 @@ fn main() -> ExitCode {
         },
         None => None,
     };
+    let children = match children_of(&args.child_cells) {
+        Ok(children) => children,
+        Err(failure) => return print_failure(failure),
+    };
     let tech = match Tech::new(pdk) {
         Ok(tech) => tech,
         Err(error) => {
@@ -331,11 +365,7 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let children = match children_of(&[]) {
-        Ok(children) => children,
-        Err(failure) => return print_failure(failure),
-    };
-    let inputs = Inputs {
+    let mut inputs = Inputs {
         source: Source::Diagram(PathBuf::new()),
         part: None,
         message: "ledare.NoParameters".to_string(),
@@ -348,19 +378,55 @@ fn main() -> ExitCode {
         statements: Default::default(),
     };
 
-    if let Err(failure) = draw_finishing::row_records(&mut drawing, &inputs) {
+    if let Some(path) = args.records.as_deref() {
+        if let Err(failure) = draw_finishing::row_records(&mut drawing, &inputs) {
+            return print_failure(failure);
+        }
+        let records = Geometry {
+            guard_rings: drawing.cell.guard_rings,
+            tap_rows: drawing.cell.tap_rows,
+            transistor_rows: drawing.cell.transistor_rows,
+            ..Default::default()
+        };
+        if let Err(error) = std::fs::write(python_text::path(path), records.encode_to_vec()) {
+            eprintln!("finish_placed: {}: {error}", printed_os(path));
+            return ExitCode::from(1);
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    let open_layers = std::mem::take(&mut drawing.cell.open_layers);
+    for statement in &open_layers {
+        if let Err(failure) = draw_lowering::applied::open_layers(
+            &mut drawing,
+            &inputs,
+            &statement.layers,
+            &statement.why,
+        ) {
+            return print_failure(failure);
+        }
+    }
+
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    if let Some(failure) = failure {
         return print_failure(failure);
     }
-    let records = Geometry {
-        guard_rings: drawing.cell.guard_rings,
-        tap_rows: drawing.cell.tap_rows,
-        transistor_rows: drawing.cell.transistor_rows,
-        ..Default::default()
-    };
-    let path = args.records.as_deref().unwrap_or_default();
-    if let Err(error) = std::fs::write(python_text::path(path), records.encode_to_vec()) {
-        eprintln!("finish_placed: {}: {error}", printed_os(path));
+    if let Some(words) = checked.refusal {
+        eprintln!("{words}");
         return ExitCode::from(1);
+    }
+    if let Some(written) = checked.written {
+        for (flag, bytes) in &written.files {
+            if let Some(path) = args.outputs.get(*flag)
+                && let Err(error) = std::fs::write(python_text::path(path), bytes)
+            {
+                eprintln!("finish_placed: {}: {error}", printed_os(path));
+                return ExitCode::from(1);
+            }
+        }
+        if let Some(failure) = written.failure {
+            return print_failure(failure);
+        }
     }
     ExitCode::SUCCESS
 }

@@ -40,10 +40,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from ledare import units_pb2
+from ledare import parameters_pb2, units_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape
-from ledare.layout.layout import Layout, no_matched_enclosures
 from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
@@ -56,7 +55,7 @@ from ledare.schematic.intents import (
     moderate_match,
 )
 from ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import finish_placed, fixture_files
 from ledare.signoff.fixture_files import Fixture
 
 
@@ -137,67 +136,85 @@ def _drawn(
     alone. With "rail", one on the ground's tap rail, which the sources' m1
     joins. With "chain", one at the end of two m1 wires that leave M1's
     head, up and then left."""
-    stated = []
+    stated: list[parameters_pb2.NoMatchedEnclosures] = []
     if declined is not None:
-        stated.append(no_matched_enclosures(declined, why="a test's"))
+        stated.append(
+            parameters_pb2.NoMatchedEnclosures(devices=list(declined), why="a test's")
+        )
     if declined_too:
-        stated.append(no_matched_enclosures(declined_too, why="another test's"))
-    layout, native = diagrams.rows(
+        stated.append(
+            parameters_pb2.NoMatchedEnclosures(
+                devices=list(declined_too), why="another test's"
+            )
+        )
+    drawing = finish_placed.rows(
         block,
         "row_over_tap.stk",
         pdk,
-        diagrams.frame_of(f'nmos := row("{rows}", sd = "down")', 'ground := rail("b")'),
+        finish_placed.frame_of(
+            f'nmos := row("{rows}", sd = "down")', 'ground := rail("b")'
+        ),
         stated,
     )
     tech = Tech(pdk)
     width = tech.width("m1")
-    rail = native.pins["ground.rail"].rect
+    rail = drawing.pins["ground.rail"].rect
     drawn: list[Shape] = []
-    for key, shape in native.pins.items():
+    for key, shape in drawing.pins.items():
         net = key.split(".")[1]
         if key.startswith("nmos.b.sd."):
             x = shape.rect.cx
-            drawn += diagrams.wire(
+            drawn += finish_placed.wire(
                 tech, "b", "m1", (x, shape.rect.y1 - width // 2), (x, rail.cy)
             )
         elif net != "b" and not key.startswith("ground."):
-            layout.cell.pin(net, "m1", shape.rect)
+            drawing.pin(net, "m1", shape.rect)
     if via == "strap":
-        (window,) = [s.rect for k, s in native.pins.items() if k.startswith("nmos.d1.")]
-        drawn += diagrams.via(tech, "d1", window.cx, window.cy, "m1", "m2")
+        (window,) = [
+            s.rect for k, s in drawing.pins.items() if k.startswith("nmos.d1.")
+        ]
+        drawn += finish_placed.via(tech, "d1", window.cx, window.cy, "m1", "m2")
     elif via == "past":
-        (window,) = [s.rect for k, s in native.pins.items() if k.startswith("nmos.g1.")]
+        (window,) = [
+            s.rect for k, s in drawing.pins.items() if k.startswith("nmos.g1.")
+        ]
         end = window.y1 + 1000
-        drawn += diagrams.wire(
+        drawn += finish_placed.wire(
             tech, "g1", "m1", (window.cx, window.y1 - width // 2), (window.cx, end)
         )
-        drawn += diagrams.via(tech, "g1", window.cx, end, "m1", "m2")
+        drawn += finish_placed.via(tech, "g1", window.cx, end, "m1", "m2")
     elif via == "rail":
         # Half a um in from the rail's end, clear of the sources' straps: a
         # um in, its m1 pad, taller than the rail, stood 15 nm from M1's
         # source strap, a notch that finish finds (connectivity.notches).
-        rail_rect = native.pins["ground.rail"].rect
-        drawn += diagrams.via(tech, "b", rail_rect.x0 + 500, rail_rect.cy, "m1", "m2")
+        rail_rect = drawing.pins["ground.rail"].rect
+        drawn += finish_placed.via(
+            tech, "b", rail_rect.x0 + 500, rail_rect.cy, "m1", "m2"
+        )
     elif via == "chain":
-        (window,) = [s.rect for k, s in native.pins.items() if k.startswith("nmos.g1.")]
+        (window,) = [
+            s.rect for k, s in drawing.pins.items() if k.startswith("nmos.g1.")
+        ]
         up = window.y1 + 1000
-        drawn += diagrams.wire(
+        drawn += finish_placed.wire(
             tech, "g1", "m1", (window.cx, window.y1 - width // 2), (window.cx, up)
         )
-        drawn += diagrams.wire(
+        drawn += finish_placed.wire(
             tech, "g1", "m1", (window.cx, up), (window.cx - 1500, up)
         )
-        drawn += diagrams.via(tech, "g1", window.cx - 1500, up, "m1", "m2")
+        drawn += finish_placed.via(tech, "g1", window.cx - 1500, up, "m1", "m2")
     elif via == "apart":
-        (window,) = [s.rect for k, s in native.pins.items() if k.startswith("nmos.g1.")]
+        (window,) = [
+            s.rect for k, s in drawing.pins.items() if k.startswith("nmos.g1.")
+        ]
         end = window.y1 + 1000
-        drawn += diagrams.via(tech, "g1", window.cx, window.cy, "m1", "m2")
-        drawn += diagrams.wire(
+        drawn += finish_placed.via(tech, "g1", window.cx, window.cy, "m1", "m2")
+        drawn += finish_placed.wire(
             tech, "g1", "m2", (window.cx, window.cy), (window.cx, end)
         )
-        drawn += diagrams.via(tech, "g1", window.cx, end, "m1", "m2")
-    diagrams.add(layout, drawn)
-    return layout.finish()
+        drawn += finish_placed.via(tech, "g1", window.cx, end, "m1", "m2")
+    drawing.add_shapes(drawn)
+    return drawing.finish()
 
 
 _PAIR_PORTS = [inp("g1"), inp("g2"), out("d1"), out("d2"), ground("b")]
@@ -219,34 +236,35 @@ def pair_cell(p: units_pb2.Length, pdk: Pdk, declined: bool = False) -> Cell:
     join its rails on m1 and land vias on its pins; with `declined`, its
     pair stated to keep its cuts' least enclosures."""
     block = pair_block(p, pdk)
-    stated = [no_matched_enclosures(why="a child's")] if declined else []
-    layout, native = diagrams.rows(
+    stated = [parameters_pb2.NoMatchedEnclosures(why="a child's")] if declined else []
+    drawing = finish_placed.rows(
         block,
         "pair.stk",
         pdk,
-        diagrams.frame_of('nmos := row("M1 M2", sd = "down")', 'ground := rail("b")'),
+        finish_placed.frame_of(
+            'nmos := row("M1 M2", sd = "down")', 'ground := rail("b")'
+        ),
         stated,
     )
-    layout.leave_open(
+    drawing.leave_open(
         "m1", "m2", why="its parents join its rails and land vias on its pins"
     )
     tech = Tech(pdk)
     width = tech.width("m1")
-    rail = native.pins["ground.rail"].rect
-    for key, shape in native.pins.items():
+    rail = drawing.pins["ground.rail"].rect
+    for key, shape in drawing.pins.items():
         net = key.split(".")[1]
         if key.startswith("nmos.b.sd."):
             x = shape.rect.cx
-            diagrams.add(
-                layout,
-                diagrams.wire(
+            drawing.add_shapes(
+                finish_placed.wire(
                     tech, "b", "m1", (x, shape.rect.y1 - width // 2), (x, rail.cy)
-                ),
+                )
             )
         elif net != "b" and not key.startswith("ground."):
-            layout.cell.pin(net, "m1", shape.rect)
-    layout.cell.pin("b", "m1", rail)
-    return layout.finish()
+            drawing.pin(net, "m1", shape.rect)
+    drawing.pin("b", "m1", rail)
+    return drawing.finish()
 
 
 _TWO_PAIRS_PORTS = [
@@ -274,13 +292,13 @@ def two_pairs_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:
     pair's least enclosures, their pins the parent's, and their rails
     joined on m1: written into the parent's cell, which is finished."""
     child = pair_cell(p, pdk, declined=True)
-    layout = Layout(two_pairs_block(p, pdk), pdk)
+    drawing = finish_placed.empty(two_pairs_block(p, pdk), pdk)
     tech = Tech(pdk)
     rails = []
     drawn: list[Shape] = []
     x = 0
     for name, nets in _TWO_PAIRS.items():
-        placed = layout.cell.place(name, child)
+        placed = drawing.place(name, child)
         placed.move(x - placed.cell.bbox.x0, 0)
         x += placed.cell.bbox.width + 2000
         for pin in placed.cell.pins:
@@ -290,16 +308,16 @@ def two_pairs_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:
                 rails.append(rect)
                 continue
             drawn.append(Shape(pin.layer, rect, net, cell_pb2.Shape.BLOCK))
-            layout.cell.pin(net, pin.layer, rect)
+            drawing.pin(net, pin.layer, rect)
     width = tech.width("m1")
     y = rails[0].y0 + width // 2
-    drawn += diagrams.wire(
+    drawn += finish_placed.wire(
         tech, "b", "m1", (rails[0].x1 - width // 2, y), (rails[1].x0 + width // 2, y)
     )
     drawn.append(Shape("m1", rails[0], "b", cell_pb2.Shape.BLOCK))
-    diagrams.add(layout, drawn)
-    layout.cell.pin("b", "m1", rails[0])
-    return layout.finish()
+    drawing.add_shapes(drawn)
+    drawing.pin("b", "m1", rails[0])
+    return drawing.finish()
 
 
 @generator(parameters=units_pb2.Length, ports=_PAIR_PORTS)
@@ -313,16 +331,18 @@ def parent_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:
     of the parent's over them, and a via1 on X1's d1 drawn in the parent,
     its pads the layers' own: written into the parent's cell, which is
     finished."""
-    layout = Layout(parent_block(p, pdk), pdk)
+    drawing = finish_placed.empty(parent_block(p, pdk), pdk)
     tech = Tech(pdk)
-    x1 = layout.cell.place("X1", pair_cell(p, pdk))
+    x1 = drawing.place("X1", pair_cell(p, pdk))
     for pin in x1.cell.pins:
         rect = x1.transform.rect(pin.rect)
-        layout.cell.add(pin.layer, rect, pin.net, cell_pb2.Shape.BLOCK)
-        layout.cell.pin(pin.net, pin.layer, rect)
+        drawing.add(pin.layer, rect, pin.net, cell_pb2.Shape.BLOCK)
+        drawing.pin(pin.net, pin.layer, rect)
         if pin.net == "d1":
-            diagrams.add(layout, diagrams.via(tech, "d1", rect.cx, rect.cy, "m1", "m2"))
-    return layout.finish()
+            drawing.add_shapes(
+                finish_placed.via(tech, "d1", rect.cx, rect.cy, "m1", "m2")
+            )
+    return drawing.finish()
 
 
 # The chain's resistor row, R2 turned a half, as a diagram of rows alone.
@@ -358,21 +378,21 @@ def _resistors(
         "chain" if matched else "plain_chain",
         [inp("a"), out("m"), out("z"), inp("b")],
     )
-    layout, native = diagrams.rows(block, "chain.stk", pdk, _CHAIN)
-    pins = native.pins
+    drawing = finish_placed.rows(block, "chain.stk", pdk, _CHAIN)
+    pins = drawing.pins
     tech = Tech(pdk)
-    layout.cell.pin("a", "m1", pins["chain.R1.a"].rect)
-    layout.cell.pin("z", "m1", pins["chain.R2.b"].rect)
+    drawing.pin("a", "m1", pins["chain.R1.a"].rect)
+    drawing.pin("z", "m1", pins["chain.R2.b"].rect)
     left, right = pins["chain.R1.b"].rect, pins["chain.R2.a"].rect
     y = (left.y0 + left.y1) // 2
-    drawn = diagrams.wire(tech, "m", "m1", (left.cx, y), (right.cx, y))
-    layout.cell.pin("m", "m1", left)
-    layout.cell.pin("b", "m1", pins["chain.rail"].rect)
+    drawn = finish_placed.wire(tech, "m", "m1", (left.cx, y), (right.cx, y))
+    drawing.pin("m", "m1", left)
+    drawing.pin("b", "m1", pins["chain.rail"].rect)
     if via:
         head = pins["chain.R1.a"].rect
-        drawn += diagrams.via(tech, "a", head.cx, head.cy, "m1", "m2")
-    diagrams.add(layout, drawn)
-    return block, layout.finish()
+        drawn += finish_placed.via(tech, "a", head.cx, head.cy, "m1", "m2")
+    drawing.add_shapes(drawn)
+    return block, drawing.finish()
 
 
 def _unheld(name: str) -> Pdk:
