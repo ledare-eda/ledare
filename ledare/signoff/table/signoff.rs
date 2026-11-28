@@ -20,26 +20,26 @@ use buffa::Message;
 use buffa_descriptor::reflect::Value;
 use catalogue::Answer;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use listing::{Dict, Entry, Taken};
+use listing::{Dict, Entry};
 use pdk_rust_proto::ledare::Unchecked;
 use python_format::format_g;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place,
-    Rating, Resting, Sentence, estimate_note, held_estimate, left_out::Whose, resting,
+    Acceptance, AcceptedItem, CheckedBy, Family, Figure, Item, LeftOut, Line, Place, Rating,
+    Resting, Sentence, estimate_note, held_estimate, left_out::Whose, resting,
     sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, listing};
+use crate::accepts::{KNOWN_VIOLATION, listing, same_bound};
 use crate::arguments::Block;
-use crate::estimates::{declined, estimate, given, held, rests_on, taken};
+use crate::estimates::{declined, estimate, figure_of, given, held, rests_on, taken};
 use crate::inputs::Listed;
 use crate::relaxed::statement_name;
 use crate::words::{
     UNLISTED, and, code, failing, fails, line, natural, natural_set, note, python_min, qualified,
-    ratio, sentence, single, title, unit,
+    ratio, sentence, single, text, title, unit,
 };
-use crate::worst::{Of, Worst, at_worst, worst};
+use crate::worst::{Of, Worst, at_worst, limit_holds, worst};
 
 #[cfg(test)]
 #[path = "signoff_tests.rs"]
@@ -74,10 +74,6 @@ const NO_MATCHED_ENCLOSURES: &str = "no_matched_enclosures";
 /// cuts, which its `quantity` names.
 pub const FINDING: &str = "finding";
 pub const STATEMENT: &str = "statement";
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
 
 /// The reason of an answer that is unchecked, "" of another
 /// (`answer.unchecked.reason`).
@@ -244,7 +240,7 @@ fn items(
             Item {
                 item: f.item.clone(),
                 role: FINDING.to_string(),
-                held: figure_holds(f.limit),
+                held: limit_holds(f.limit),
                 value: f.value,
                 limit: f.limit,
                 ratio: f.ratio,
@@ -692,56 +688,9 @@ pub fn unanswered_line(
     )))
 }
 
-/// Whether two bounds are alike (electromigration.rs has a copy, which MR
-/// 14 is to share): by their bits, as gate.rs compares a DRC
-/// or deck item's bound with its acceptance's, both copies of the one float
-/// that the listing's reading gives its entry, so that a NaN is alike with
-/// itself and a 0 apart from a -0; none alike with none.
-fn same_bound(a: Option<f64>, b: Option<f64>) -> bool {
-    a.map(f64::to_bits) == b.map(f64::to_bits)
-}
-
 /// Whether two figures are alike, a NaN alike with a NaN.
 fn same(a: f64, b: f64) -> bool {
     a.to_bits() == b.to_bits()
-}
-
-/// The estimate that a line's check held, `held`, as the words that name
-/// it read it, and what the block takes of it (electromigration.rs has a
-/// copy, which MR 14 is to share).
-fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
-    let found = EstimatedFigure {
-        estimate: held.estimate.clone(),
-        firmness: held.firmness.clone(),
-        basis: held.basis.clone(),
-        source: held.source.clone(),
-        missing: held.missing.clone(),
-        ..EstimatedFigure::default()
-    };
-    let mut taken = Taken::default();
-    let name = held.estimate.as_bytes();
-    match held.taken.as_known() {
-        Some(held_estimate::Taken::DECLINED) => {
-            taken.declined.set(name, held.why.clone().into_bytes());
-        }
-        Some(held_estimate::Taken::OVERRIDDEN) => {
-            taken.overridden.set(name, held.why.clone().into_bytes());
-            let mut figures = Dict::new();
-            for figure in &held.blocks {
-                figures.set(figure.name.as_bytes(), figure.value);
-            }
-            taken.figures.set(name, figures);
-        }
-        _ => {}
-    }
-    (found, taken)
-}
-
-/// Whether a figure holds a finding: one that its report gives
-/// (`SignoffFinding`'s convention, 0 of none); of the composer and of the
-/// gate.
-fn figure_holds(limit: f64) -> bool {
-    limit != 0.0
 }
 
 /// What is inconsistent in a sign-off hazard's line, beside what every
@@ -796,7 +745,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         }
         match item.quantity.as_str() {
             "" => {
-                if item.held != figure_holds(item.limit) {
+                if item.held != limit_holds(item.limit) {
                     say("an item's held isn't its figure's");
                 }
                 let over = if item.limit == 0.0 {

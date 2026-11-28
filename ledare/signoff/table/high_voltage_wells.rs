@@ -29,9 +29,9 @@ use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::inputs::Listed;
 use crate::pool_shared::{
-    Shape, acceptance_problems, by_is, checked_by, known, rating_of, shape, text, texts,
+    Shape, acceptance_problems, by_is, checked_by, known, rating_of, shape, texts,
 };
-use crate::words::{WELL, and, code, failing, hooks, line, note, single, title};
+use crate::words::{WELL, and, code, failing, hooks, line, note, single, text, title};
 
 #[cfg(test)]
 #[path = "high_voltage_wells_tests.rs"]

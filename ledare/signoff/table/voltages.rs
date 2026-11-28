@@ -44,9 +44,9 @@ use crate::heading::OWN_TRANSIENTS;
 use crate::inputs::Listed;
 use crate::words::{
     UNLISTED, and, code, fails, hooks, line, named, natural_set, natural_sorted, note, python_max,
-    refusals, sentence, single, strip,
+    refusals, sentence, single, strip, text,
 };
-use crate::worst::{Of, Worst, at_worst, worst};
+use crate::worst::{Of, Worst, at_worst, distinct, figure_holds, worst};
 
 #[cfg(test)]
 #[path = "voltages_tests.rs"]
@@ -70,20 +70,6 @@ pub const FORWARD_BIAS: &str = "forward_bias";
 /// transients holds and that meets it, in place of the figure that holds it
 /// at DC (`Item.accepted_by`): its BUILD.bazel's `transient_figures`.
 pub const OWN_FIGURE: &str = "transient_figure";
-
-/// The distinct `values`, in the order first found, as a Python set of
-/// floats keeps them: two alike where they are equal, as a 0 and a -0 are,
-/// the first kept, and a NaN apart from every other, as a report's floats,
-/// each a float of its own, are in Python.
-fn distinct(values: impl IntoIterator<Item = f64>) -> Vec<f64> {
-    let mut found: Vec<f64> = Vec::new();
-    for value in values {
-        if !found.contains(&value) {
-            found.push(value);
-        }
-    }
-    found
-}
 
 /// The distinct `words`, in the order first found (`dict.fromkeys`).
 fn ordered<'a>(words: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
@@ -308,13 +294,6 @@ pub fn rated(item: &Item) -> bool {
 /// the gate.
 pub fn row_over(items: &[Item]) -> bool {
     judged_items(items).into_iter().any(|i| rated(i) && i.over)
-}
-
-/// Whether a figure holds a finding, of why none does, `unchecked`, and its
-/// figure, `limit`: one that the report gives, of no reason against it; of
-/// the composer and of the gate.
-pub fn figure_holds(unchecked: &str, limit: f64) -> bool {
-    unchecked.is_empty() && limit != 0.0
 }
 
 /// Ledare's figures of `estimate` that `estimated` gives, by the figure's
@@ -1787,10 +1766,6 @@ fn left_out_problems(line: &Line) -> Vec<String> {
         }
     }
     found
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// Figures by name, as the proto keeps them.

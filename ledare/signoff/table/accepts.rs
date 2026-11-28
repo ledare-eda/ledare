@@ -17,7 +17,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 use voltages_reading::python_sort;
 
 use crate::inputs::Listed;
-use crate::words::{UNLISTED, and, code, note, ratio, sentence, single};
+use crate::words::{UNLISTED, and, code, note, ratio, sentence, single, text as words_text};
 
 #[cfg(test)]
 #[path = "accepts_tests.rs"]
@@ -155,6 +155,16 @@ fn same(a: Option<f64>, b: Option<f64>) -> bool {
     }
 }
 
+/// Whether an item's bound and its acceptance's are alike: by their bits,
+/// as gate.rs compares a DRC or deck item's bound with its acceptance's,
+/// both copies of the one float that the listing's reading gives an entry,
+/// to its acceptance and its items alike, so that a NaN is alike with
+/// itself and a 0 apart from a -0; none alike with none. Of the sign-off
+/// hazards' lines and of the electromigration check's pool.
+pub(crate) fn same_bound(a: Option<f64>, b: Option<f64>) -> bool {
+    a.map(f64::to_bits) == b.map(f64::to_bits)
+}
+
 /// What the block accepts of a check, `entries` by item, a sentence a
 /// reason, in the order that the reasons first come in the items' order,
 /// its items by the bound that they accept (`bound`), the bounds in their
@@ -185,7 +195,7 @@ pub fn accepts(
     type Bounds = Vec<(Option<f64>, Vec<(String, AcceptedItem)>)>;
     let mut by_why: Vec<(&str, Bounds)> = Vec::new();
     for (item, entry) in sorted {
-        let item = String::from_utf8_lossy(item).into_owned();
+        let item = words_text(item);
         let note = detail.get(&item).map_or("", String::as_str);
         let text = if note.is_empty() {
             code(&item)

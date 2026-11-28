@@ -34,7 +34,7 @@ use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
 use crate::accepts::listing;
 use crate::inputs::Listed;
 use crate::spec_listing::{POSTLAYOUT, expectations_of};
-use crate::words::{and, code, fails, line, note, sentence, single};
+use crate::words::{and, code, fails, line, note, sentence, single, text};
 
 #[cfg(test)]
 #[path = "spec_tests.rs"]
@@ -392,7 +392,7 @@ fn why_of(listed: &Listed, estimate: &str) -> String {
     listed
         .estimates
         .get(estimate.as_bytes())
-        .map(|why| String::from_utf8_lossy(why).into_owned())
+        .map(|why| text(why))
         .unwrap_or_default()
 }
 

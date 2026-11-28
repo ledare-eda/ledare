@@ -48,7 +48,7 @@ use symmetry_report_rust_proto::ledare::{
 
 use crate::accepts::{KNOWN_VIOLATION, listing, opted_out};
 use crate::inputs::Listed;
-use crate::words::{and, code, failing, line, note, sentence, single};
+use crate::words::{and, code, failing, line, note, sentence, single, text};
 
 #[cfg(test)]
 #[path = "symmetry_tests.rs"]
@@ -87,11 +87,6 @@ pub fn state_name(words: &str) -> &str {
 
 /// The words before a group's drops in what checked the drops' line.
 const SAME_DROPS_OF: &str = "The same drops of ";
-
-/// The words of `bytes`, which are a str's code points, UTF-8 here.
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
 
 /// Whether `group`'s intents ask for the drops (`_drops`).
 fn asks_for_drops(group: &GroupParasitics) -> bool {

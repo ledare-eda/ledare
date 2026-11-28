@@ -19,13 +19,13 @@ use catalogue::{Answer, WHOLE, source_of};
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport};
 use signoff_rust_proto::ledare::{Omission, Signoff};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Box as BoxNm, CheckedBy, Deck, Family, Item, LeftOut, Line, Place, Rating, Sentence,
-    left_out::Whose,
+    CheckedBy, Deck, Family, Item, LeftOut, Line, Place, Rating, Sentence, left_out::Whose,
 };
 
 use crate::accepts::{KNOWN_VIOLATION, listing};
 use crate::inputs::Listed;
-use crate::words::{and, code, fails, join, line, note, qualified, sentence, title, words};
+use crate::places::{box_of, unless_top};
+use crate::words::{and, code, fails, join, line, note, qualified, sentence, text, title, words};
 
 #[cfg(test)]
 #[path = "drc_tests.rs"]
@@ -66,12 +66,7 @@ pub fn deck_words(deck: &Deck) -> String {
 
 /// The words of what the crate `answers_reading` raised.
 fn raised(raised: Raised) -> String {
-    String::from_utf8_lossy(&raised.words).into_owned()
-}
-
-/// The words of a str of the Python's, as the crates give them.
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
+    text(&raised.words)
 }
 
 /// What the block lists of `key`, as the DRC test's binding takes it.
@@ -173,16 +168,6 @@ fn plane_rule<'a>(
     found.iter().find(|f| {
         f.rule.description == description && deck.rules.iter().any(|r| std::ptr::eq(r, f.rule))
     })
-}
-
-/// The instance path of what a report of DRC's names by `cell`, which
-/// names the top cell, `top`, or an instance in it: "" of the top cell.
-fn instance_of(cell: &str, top: &str) -> String {
-    if cell == top {
-        String::new()
-    } else {
-        cell.to_string()
-    }
 }
 
 /// What came of a key's rules: its sentences, its rating, and its words,
@@ -316,17 +301,6 @@ pub fn drc_line(
     ))
 }
 
-/// A box of a report's in nanometres, as a place's.
-fn box_of(rect: Option<&cell_rust_proto::ledare::Rect>) -> Option<BoxNm> {
-    rect.map(|r| BoxNm {
-        x0: r.x0,
-        y0: r.y0,
-        x1: r.x1,
-        y1: r.y1,
-        ..BoxNm::default()
-    })
-}
-
 /// A hazard that a deck answers (`answer.deck`), as DRC's action ran it
 /// (`deck_line`): the deck, a deck of the hazard alone with its options,
 /// another by the rules of it that report the hazard, and the rules that
@@ -397,7 +371,7 @@ pub fn deck_line(
             // Accepted as its plane's rule is, by that rule's entry.
             let rule = plane_rule(&found, deck, &violation.plane);
             let entry = rule.and_then(|rule| entries.get(rule.item.as_bytes()));
-            let cell = instance_of(&violation.cell, &report.cell);
+            let cell = unless_top(&violation.cell, &report.cell);
             let place = |rect: Option<&cell_rust_proto::ledare::Rect>, role: &str| Place {
                 cell: cell.clone(),
                 box_nm: box_of(rect).into(),

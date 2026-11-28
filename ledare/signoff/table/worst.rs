@@ -99,6 +99,39 @@ pub fn worst<S: AsRef<str>>(found: &[(S, f64, bool)]) -> Result<Option<Worst>, S
     }))
 }
 
+/// Whether a figure holds an item, so that its ratio counts toward the
+/// worst: one that its report gives, `limit`, 0 of none (`Item.held`,
+/// `SignoffFinding`'s convention): of a sign-off hazard's finding, and of
+/// an electromigration wire's or cut's current, the limit that a source
+/// gives, as table.py's items say it. Of the composer and of the gate.
+pub(crate) fn limit_holds(limit: f64) -> bool {
+    limit != 0.0
+}
+
+/// Whether a figure holds an item, of why none does, `unchecked`, and its
+/// figure, `limit`: one that the report gives (`limit_holds`), of no reason
+/// against it: a voltage finding's, or a resistor's load, as table.py's
+/// `held` reads `limit_ma_per_um`. Of the composer and of the gate.
+pub(crate) fn figure_holds(unchecked: &str, limit: f64) -> bool {
+    unchecked.is_empty() && limit_holds(limit)
+}
+
+/// The distinct `values`, in the order first found, as a Python set of
+/// floats keeps them, as the figures of the items at a worst are: two
+/// alike where they are equal, as a 0 and a -0 are, the first kept, and a
+/// NaN apart from every other, as a report's floats, each a float of its
+/// own, are in Python (a NaN equals nothing, so `contains` never finds
+/// one).
+pub(crate) fn distinct(values: impl IntoIterator<Item = f64>) -> Vec<f64> {
+    let mut found: Vec<f64> = Vec::new();
+    for value in values {
+        if !found.contains(&value) {
+            found.push(value);
+        }
+    }
+    found
+}
+
 /// The figure that a worst ratio is of, as its line names it and as the
 /// proto keeps it: its words, "1.95 V", "its limit", "their figures", "its
 /// figure, 0.5 of its class's most V_DS", without "at least "; whether the

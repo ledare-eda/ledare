@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use electromigration_report_rust_proto::ledare::{NetCurrent, WireCurrent};
-use listing::Dict;
+use listing::{Dict, Taken};
 use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Rating, held_estimate, sentence::Of as Says,

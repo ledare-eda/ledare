@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use listing::Taken;
+use listing::{Dict, Taken};
 use pool_reading::first_upper;
 use python_format::{format_g, repr};
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -19,7 +19,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 
 use crate::arguments::Block;
 use crate::inputs::Listed;
-use crate::words::{and, sentence, strip};
+use crate::words::{and, sentence, strip, text};
 
 #[cfg(test)]
 #[path = "estimates_tests.rs"]
@@ -42,7 +42,6 @@ pub fn estimate(found: &EstimatedFigure) -> String {
 /// whether an item falls short are the family's to fill.
 pub fn held(found: &EstimatedFigure, holds: &str, taken: &Taken) -> HeldEstimate {
     let name = found.estimate.as_bytes();
-    let text = |why: &[u8]| String::from_utf8_lossy(why).into_owned();
     let (kind, why) = if let Some(why) = taken.declined.get(name) {
         (held_estimate::Taken::DECLINED, text(why))
     } else if let Some(why) = taken.overridden.get(name) {
@@ -74,6 +73,45 @@ pub fn held(found: &EstimatedFigure, holds: &str, taken: &Taken) -> HeldEstimate
         blocks,
         ..HeldEstimate::default()
     }
+}
+
+/// The estimate that a line's check held, `held`, as the words that name
+/// it read it, and what the block takes of it (`taken_of_held`): what `held`
+/// made, read back but for `EstimatedFigure.held`, which `held` doesn't
+/// keep, of the gates that say a line's words again of its structure.
+pub(crate) fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
+    let found = EstimatedFigure {
+        estimate: held.estimate.clone(),
+        firmness: held.firmness.clone(),
+        basis: held.basis.clone(),
+        source: held.source.clone(),
+        missing: held.missing.clone(),
+        ..EstimatedFigure::default()
+    };
+    (found, taken_of_held(held))
+}
+
+/// What the block takes of the estimate that a line's check held, `held`,
+/// as `HeldEstimate` keeps it: its decline, with why, or its override, with
+/// why and its own figures by name; nothing of Ledare's taken as it is.
+pub(crate) fn taken_of_held(held: &HeldEstimate) -> Taken {
+    let mut taken = Taken::default();
+    let name = held.estimate.as_bytes();
+    match held.taken.as_known() {
+        Some(held_estimate::Taken::DECLINED) => {
+            taken.declined.set(name, held.why.clone().into_bytes());
+        }
+        Some(held_estimate::Taken::OVERRIDDEN) => {
+            taken.overridden.set(name, held.why.clone().into_bytes());
+            let mut figures = Dict::new();
+            for figure in &held.blocks {
+                figures.set(figure.name.as_bytes(), figure.value);
+            }
+            taken.figures.set(name, figures);
+        }
+        _ => {}
+    }
+    taken
 }
 
 /// What the block takes of the estimates that `reader` reads on `pdk`,

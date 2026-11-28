@@ -22,8 +22,9 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     Sentence,
 };
 
-use crate::relaxed::{counted, declined, framed};
-use crate::words::{and, join, line, note, purpose_name, sentence, single, words};
+use crate::places::unless_top;
+use crate::relaxed::{counted, declined};
+use crate::words::{and, join, line, note, purpose_name, sentence, single, text, words};
 use drc_report_rust_proto::ledare::DrcReport;
 use report_rust_proto::ledare::SignoffReport;
 
@@ -61,11 +62,6 @@ pub fn package_of(answers: &Signoff) -> Package {
         relaxed_widths: package.relaxed_widths.clone(),
         end_pads: package.end_pads.clone(),
     }
-}
-
-/// A str of the Python's, as the crate `guidelines` gives it.
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// What the matched cuts' line adds where the PDK's matched cuts' guideline
@@ -141,7 +137,7 @@ fn finding_item(finding: &Finding<'_>, by: &str, accepted: &str, top: &str) -> I
             .places
             .iter()
             .map(|place| Place {
-                frame: framed(&place.cell, top),
+                frame: unless_top(&place.cell, top),
                 role: place.role.clone(),
                 box_nm: place
                     .bounds_nm

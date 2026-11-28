@@ -14,7 +14,9 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     Worst as WorstData, left_out::Whose, sentence::Of as Says,
 };
 
-use crate::accepts::{ACCEPTED_BY, BOUNDED, KNOWN_VIOLATION, accepting, accepts_item, bound};
+use crate::accepts::{
+    ACCEPTED_BY, BOUNDED, KNOWN_VIOLATION, accepting, accepts_item, bound, same_bound,
+};
 use crate::drc::deck_words;
 use crate::relaxed::counted;
 
@@ -311,8 +313,7 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
             // item's and the acceptance's are both copies of the one
             // float that the listing's reading gives its entry, so a NaN
             // is alike with itself and a 0 apart from a -0, as the
-            // listing reads them.
-            let bits = |at_most: Option<f64>| at_most.map(f64::to_bits);
+            // listing reads them (`same_bound`).
             for accepted_item in &accepted.items {
                 // Every item of the name, a later duplicate's too, and
                 // every antenna violation that its rule's entry accepts.
@@ -325,7 +326,7 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                     named
                         && (i.accepted_by != KNOWN_VIOLATION
                             || i.accepted != *why
-                            || bits(i.at_most) != bits(accepted_item.at_most))
+                            || !same_bound(i.at_most, accepted_item.at_most))
                 });
                 if wrong {
                     found.push(format!(
@@ -698,7 +699,7 @@ fn alias_fits(line: &Line, item: &Item) -> bool {
                         && rule.item == alias
                         && rule.accepted_by == item.accepted_by
                         && rule.accepted == item.accepted
-                        && rule.at_most.map(f64::to_bits) == item.at_most.map(f64::to_bits)
+                        && same_bound(rule.at_most, item.at_most)
                 })
         }
         Some(Family::MATCHING) => match item.role.as_str() {
