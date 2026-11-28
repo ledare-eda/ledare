@@ -234,6 +234,14 @@ pub fn words(sentences: &[Sentence]) -> Vec<&str> {
     sentences.iter().map(|s| s.words.as_str()).collect()
 }
 
+/// The words of a str of the Python's, `bytes`, its code points as a
+/// crate gives them back: a judge's words, a refusal's, a name that the
+/// crate `guidelines` gives. Every str that the table gives a crate is
+/// UTF-8, so its words are.
+pub(crate) fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
 /// A line of `check`, checked by `by`, rated `rating`, whose result is its
 /// `sentences` joined (`Line(check, by, _join(parts), rating)`), in Rules;
 /// its family, key and what follows its rating the caller's.

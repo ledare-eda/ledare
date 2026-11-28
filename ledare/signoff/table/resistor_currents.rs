@@ -26,13 +26,13 @@ use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::inputs::Listed;
 use crate::pool_shared::{
-    Shape, acceptance_problems, alike, by_is, checked_by, device, known, limits_at, rated,
-    rating_of, shape, text, texts, unchecked_groups, unchecked_words,
+    Shape, acceptance_problems, activities_words, alike, by_is, checked_by, device, known,
+    limits_at, rated, rating_of, shape, texts, unchecked_groups, unchecked_words,
 };
 use crate::words::{
-    UNLISTED, failing, hooks, line, note, qualified, refusals, sentence, single, title,
+    UNLISTED, failing, hooks, line, note, qualified, refusals, sentence, single, text, title,
 };
-use crate::worst::{Of, at_worst, worst};
+use crate::worst::{Of, at_worst, figure_holds, worst};
 
 #[cfg(test)]
 #[path = "resistor_currents_tests.rs"]
@@ -64,12 +64,6 @@ const INVENTORY: &str = "Circuit inventory: no resistor";
 /// "") and isn't nought, as table.py's `held` reads `limit_ma_per_um`.
 fn is_held(finding: &Finding) -> bool {
     figure_holds(&finding.unchecked, finding.limit_ma_per_um)
-}
-
-/// Whether a figure holds a resistor's load, of why none does, `unchecked`,
-/// and its figure, `limit`; of the composer and of the gate.
-fn figure_holds(unchecked: &str, limit: f64) -> bool {
-    unchecked.is_empty() && limit != 0.0
 }
 
 /// A resistor's width, as its item's detail says it.
@@ -142,17 +136,6 @@ fn figure_of(limits: &[f64]) -> Of {
         [one] => Of::figure(format!("{} {UNIT}", format_g(*one)), *one, ITEM_UNIT),
         _ => Of::words("their figures"),
     }
-}
-
-/// (A copy of poly.rs's `activities_words`, which MR 14 is to share.)
-/// What a check left out over the activities, for why: "Over the activity
-/// cycling, unchecked: <why>".
-fn over_activities(activities: &[String], why: &str) -> String {
-    let mut ignored = CheckedBy::default();
-    format!(
-        "Over {}, unchecked: {why}",
-        hooks(&[], activities, &mut ignored)
-    )
 }
 
 /// The resistor current check's line, or its guideline's beside it, the
@@ -249,7 +232,7 @@ pub fn resistor_currents_line(
     }
     if !report.activities.is_empty() {
         parts.push(sentence(
-            over_activities(&report.activities, &report.transients_unchecked),
+            activities_words(&report.activities, &report.transients_unchecked),
             LeftOut {
                 what: report.activities.clone(),
                 why: report.transients_unchecked.clone(),
@@ -379,7 +362,7 @@ pub fn problems(line: &Line) -> Vec<String> {
                 .last()
                 .map(|(_, left)| left.why.clone())
                 .unwrap_or_default();
-            let words = over_activities(&by.activities, &why);
+            let words = activities_words(&by.activities, &why);
             expected.push((why, by.activities.clone(), words));
         }
     }

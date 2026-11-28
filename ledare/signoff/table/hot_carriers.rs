@@ -475,7 +475,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             let mut rest = head;
             let mut alike = true;
             for (at, held) in by.estimates.iter().enumerate() {
-                let (figure, _) = crate::pool_shared::figure_of(held);
+                let (figure, _) = crate::estimates::figure_of(held);
                 let words = estimate(&figure);
                 let mut forms = vec![words.clone()];
                 if held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN) {

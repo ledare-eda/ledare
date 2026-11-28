@@ -24,7 +24,7 @@ use electromigration_report_rust_proto::ledare::{
     ElectromigrationReport, LayerCurrent, WireCurrent,
 };
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use listing::{Dict, Entry, Taken};
+use listing::{Dict, Entry};
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
@@ -33,13 +33,14 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 
 use crate::accepts::{KNOWN_VIOLATION, listing, opted_out};
 use crate::arguments::Block;
-use crate::estimates::{estimate, given, held, meeting, rests_on, taken};
+use crate::estimates::{estimate, figure_of, given, held, meeting, rests_on, taken};
 use crate::inputs::Listed;
+use crate::pool_shared::{accepted_problems, unchecked_words, unpurposed};
 use crate::words::{
-    UNLISTED, and, capitalize, code, fails, hooks, line, note, qualified, refusals, sentence,
-    single, strip, title,
+    UNLISTED, and, code, fails, hooks, line, note, qualified, refusals, sentence, single, strip,
+    text, title,
 };
-use crate::worst::{Of, at_worst, worst};
+use crate::worst::{Of, at_worst, limit_holds, worst};
 
 #[cfg(test)]
 #[path = "electromigration_tests.rs"]
@@ -68,10 +69,6 @@ const A_CUT: &str = "mA per cut";
 /// current.
 const NONE_LIMITED: &str = "No current in a wire or a cut that a source limits";
 
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
 /// Why the verdict stopped, in Python's words: the ZeroDivisionError of a
 /// figure of 0 that holds a wire. A mark of a str that isn't one, which
 /// report.py's message refuses, can't come of the table's inputs, which
@@ -81,14 +78,6 @@ fn refused(refusal: Refusal) -> String {
         Refusal::DivisionByZero => DIVISION_BY_ZERO.to_string(),
         Refusal::Unencodable => "a mark of a str that isn't valid UTF-8".to_string(),
     }
-}
-
-/// The words of what the check left out, `what`, its layers, each as code,
-/// and why: "`li` unchecked: no source limits it" (table.py's "<what>
-/// unchecked: <why>").
-pub fn unchecked_words(what: &[String], why: &str) -> String {
-    let coded: Vec<String> = what.iter().map(|layer| code(layer)).collect();
-    format!("{} unchecked: {why}", and(&coded))
 }
 
 /// The sentence of what the check left out, `what`, with why, and whose
@@ -138,7 +127,7 @@ fn wire_item(
         item: name,
         quantity: wire.figure.clone(),
         role: role.to_string(),
-        held: figure_holds(limit),
+        held: limit_holds(limit),
         value,
         limit,
         ratio,
@@ -163,12 +152,6 @@ fn wire_item(
         detail: describe(wire, &layer.layer),
         ..Item::default()
     }
-}
-
-/// Whether a limit holds a wire's current: one that a source gives, as
-/// table.py's items say it; of the composer and of the gate.
-fn figure_holds(limit: f64) -> bool {
-    limit != 0.0
 }
 
 /// Every item of `report`, as its test marked it, in its order, one item a
@@ -470,79 +453,6 @@ pub fn electromigration_line(
     Ok(made(line(&name, &by, parts, rating), rests))
 }
 
-/// Whether two bounds are alike: by their bits (a copy of signoff.rs's
-/// `same_bound`, which MR 14 is to share), both copies of the one
-/// float that the listing's reading gives its entry, so that a NaN is alike
-/// with itself and a 0 apart from a -0; none alike with none.
-pub(crate) fn same_bound(a: Option<f64>, b: Option<f64>) -> bool {
-    a.map(f64::to_bits) == b.map(f64::to_bits)
-}
-
-/// The estimate that a line's check held, `held`, as the words that name
-/// it read it, and what the block takes of it (a copy of signoff.rs's
-/// `figure_of`, which MR 14 is to share).
-pub(crate) fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
-    let found = EstimatedFigure {
-        estimate: held.estimate.clone(),
-        firmness: held.firmness.clone(),
-        basis: held.basis.clone(),
-        source: held.source.clone(),
-        missing: held.missing.clone(),
-        ..EstimatedFigure::default()
-    };
-    let mut taken = Taken::default();
-    let name = held.estimate.as_bytes();
-    match held.taken.as_known() {
-        Some(held_estimate::Taken::DECLINED) => {
-            taken.declined.set(name, held.why.clone().into_bytes());
-        }
-        Some(held_estimate::Taken::OVERRIDDEN) => {
-            taken.overridden.set(name, held.why.clone().into_bytes());
-            let mut figures = Dict::new();
-            for figure in &held.blocks {
-                figures.set(figure.name.as_bytes(), figure.value);
-            }
-            taken.figures.set(name, figures);
-        }
-        _ => {}
-    }
-    (found, taken)
-}
-
-/// What checked a line before the purposes that the hazard loop adds after
-/// it where its answer makes it a guideline (`lines::as_guideline`): its
-/// "What checked it" without "; for <purposes>", or "" where that is all
-/// of it, "For <purposes>"; None where its words don't end so.
-pub(crate) fn unpurposed(line: &Line) -> Option<String> {
-    let by = line.checked_by.as_option().cloned().unwrap_or_default();
-    if by.purposes.is_empty() {
-        return Some(line.by.clone());
-    }
-    let words: Vec<String> = by
-        .purposes
-        .iter()
-        .map(|purpose| {
-            if purpose.package_reading {
-                format!("{} (the DRC package's reading)", purpose.words)
-            } else {
-                purpose.words.clone()
-            }
-        })
-        .collect();
-    let purpose = and(&words);
-    let suffix = if purpose.starts_with("purpose not stated") {
-        purpose
-    } else {
-        format!("for {purpose}")
-    };
-    if capitalize(&suffix).is_ok_and(|alone| alone == line.by) {
-        return Some(String::new());
-    }
-    line.by
-        .strip_suffix(&format!("; {suffix}"))
-        .map(str::to_string)
-}
-
 /// What is inconsistent in what a line's rating rests on and in its notes
 /// of the estimates, of a line of the electromigration check's pool, beside
 /// what every line holds: each clause names an estimate that the line
@@ -630,50 +540,6 @@ pub(crate) fn estimate_problems(line: &Line, items: &str, say: &mut dyn FnMut(&s
     }
 }
 
-/// What is inconsistent in the acceptances of a line of the electromigration
-/// check's pool: each of the exceptions file's alone, each item that it
-/// names an item of the line, every item of the name carrying its reason
-/// and bound; and, where `every` is asked, no item carrying a reason or a
-/// bound that no acceptance names.
-pub(crate) fn acceptance_problems(line: &Line, every: bool, say: &mut dyn FnMut(&str)) {
-    let mut named: Vec<&str> = Vec::new();
-    for sentence in &line.sentences {
-        let Some(Says::Acceptance(acceptance)) = &sentence.of else {
-            continue;
-        };
-        if acceptance.statement != KNOWN_VIOLATION {
-            say("an acceptance's statement is none that the family writes");
-            continue;
-        }
-        for accepted in &acceptance.items {
-            named.push(&accepted.item);
-            let of: Vec<&Item> = line
-                .items
-                .iter()
-                .filter(|i| i.item == accepted.item)
-                .collect();
-            if of.is_empty() {
-                say("an acceptance names no item");
-            }
-            if !of.iter().all(|i| {
-                i.accepted_by == KNOWN_VIOLATION
-                    && i.accepted == acceptance.why
-                    && same_bound(i.at_most, accepted.at_most)
-            }) {
-                say("an accepted item doesn't carry its acceptance's reason and bound");
-            }
-        }
-    }
-    if every
-        && line.items.iter().any(|i| {
-            (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
-                && !named.contains(&i.item.as_str())
-        })
-    {
-        say("an item's reason is named by no acceptance");
-    }
-}
-
 /// What is inconsistent in an electromigration line, beside what every line
 /// holds (gate.rs, `consistent`), of what its words or its other structure
 /// decide:
@@ -742,7 +608,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             }
             _ => say("an item's role is no wire's"),
         }
-        if item.held != figure_holds(item.limit) {
+        if item.held != limit_holds(item.limit) {
             say("an item's held isn't its limit's");
         }
         if item.least || (item.unit != PER_UM && item.unit != A_CUT) || item.time_s.is_some() {
@@ -863,7 +729,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         if said_declined != declined {
             say("what the block declines isn't its items'");
         }
-        acceptance_problems(line, true, &mut say);
+        accepted_problems(line, &line.items.iter().collect::<Vec<_>>(), true, &mut say);
         // Each layer over its limit, as the check judges it, is what the
         // block lists, and only that, on a line that doesn't fail: its test
         // fails a layer over its limit that it doesn't list, and an entry of
@@ -880,7 +746,12 @@ pub fn problems(line: &Line) -> Vec<String> {
             say("a worst's over isn't what the block accepts");
         }
     } else {
-        acceptance_problems(line, false, &mut say);
+        accepted_problems(
+            line,
+            &line.items.iter().collect::<Vec<_>>(),
+            false,
+            &mut say,
+        );
     }
     let by = line.checked_by.as_option().cloned().unwrap_or_default();
     if !opted {

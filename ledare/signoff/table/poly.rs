@@ -30,14 +30,15 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 
 use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
-use crate::electromigration::{acceptance_problems, estimate_problems, figure_of, unpurposed};
-use crate::estimates::{declined, estimate, given, held, rests_on, taken};
+use crate::electromigration::estimate_problems;
+use crate::estimates::{declined, estimate, figure_of, given, held, rests_on, taken};
 use crate::inputs::Listed;
+use crate::pool_shared::{accepted_problems, activities_words, unpurposed};
 use crate::words::{
     fails, hooks, line, natural_sorted, note, python_min, qualified, ratio, refusals, sentence,
-    single, title,
+    single, text, title,
 };
-use crate::worst::{Of, Worst, at_worst, worst};
+use crate::worst::{Of, Worst, at_worst, distinct, worst};
 
 #[cfg(test)]
 #[path = "poly_tests.rs"]
@@ -53,10 +54,6 @@ const NO_POLY: &str = "No poly";
 const MA_PER_UM: &str = "mA per um";
 const UM: &str = "um";
 
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
 /// What the poly checks' test raised, in Python's words: str() of its
 /// exception, a KeyError's its key's repr. A mark of a str that isn't
 /// one, or a pin that isn't a float, can't come of the table's inputs,
@@ -69,16 +66,6 @@ fn raised(found: Raised) -> String {
         Raised::Pin(item) => format!("the pin of {} isn't a float", repr(&text(&item))),
         other => other.python().1.to_string(),
     }
-}
-
-/// The words of what the check left out of the activities, with why:
-/// "Over the activity cycling, unchecked: <why>".
-pub fn activities_words(activities: &[String], why: &str) -> String {
-    let mut scratch = CheckedBy::default();
-    format!(
-        "Over {}, unchecked: {why}",
-        hooks(&[], activities, &mut scratch)
-    )
 }
 
 /// A net's item: as the block lists it; held where a figure holds it, of
@@ -130,20 +117,6 @@ fn net_item(net: &PolyNet, narrow: bool, entries: &Dict<Entry>, figure: &str) ->
         detail: worst.map(describe_run).unwrap_or_default(),
         ..Item::default()
     }
-}
-
-/// The figures, as a set of them keeps them, in the order first found: two
-/// alike where they are equal, a 0 and a -0 too, the first kept, and a NaN
-/// apart from every other, as each of a message's floats is an object of
-/// its own.
-fn distinct(values: impl IntoIterator<Item = f64>) -> Vec<f64> {
-    let mut found: Vec<f64> = Vec::new();
-    for value in values {
-        if value.is_nan() || !found.contains(&value) {
-            found.push(value);
-        }
-    }
-    found
 }
 
 /// The worst sentence of a line's nets, `found`, each its item, ratio,
@@ -544,7 +517,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             Ok(_) => say("its worst isn't its items'"),
             Err(_) => say("its items' worst is refused"),
         }
-        acceptance_problems(line, true, &mut say);
+        accepted_problems(line, &line.items.iter().collect::<Vec<_>>(), true, &mut say);
         // Rated Not OK (Not followed of a guideline's) where a net is over
         // its figure, and only there.
         let not_ok = matches!(
@@ -555,7 +528,12 @@ pub fn problems(line: &Line) -> Vec<String> {
             say("its rating isn't its items' over");
         }
     } else {
-        acceptance_problems(line, false, &mut say);
+        accepted_problems(
+            line,
+            &line.items.iter().collect::<Vec<_>>(),
+            false,
+            &mut say,
+        );
     }
     for sentence in &line.sentences {
         if let Some(Says::LeftOut(left_out)) = &sentence.of

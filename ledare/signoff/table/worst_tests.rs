@@ -167,3 +167,28 @@ fn least_figures_that_differ_are_their_figures() {
     };
     assert!(!data.least);
 }
+
+/// A figure holds an item where its report gives one, 0 of none, and,
+/// where the item says why none does, never.
+#[test]
+fn whether_a_figure_holds_an_item() {
+    assert!(limit_holds(1.5) && limit_holds(-0.5) && limit_holds(f64::NAN));
+    assert!(!limit_holds(0.0) && !limit_holds(-0.0));
+    assert!(figure_holds("", 1.5));
+    assert!(!figure_holds("", 0.0));
+    assert!(!figure_holds("no figure", 1.5));
+}
+
+/// The distinct figures as a Python set of floats keeps them: in the order
+/// first found, a 0 and a -0 alike, the first kept, and each NaN apart.
+#[test]
+fn the_distinct_figures() {
+    let found = distinct([2.0, -0.0, f64::NAN, 2.0, 0.0, f64::NAN, 1.0]);
+    let bits: Vec<u64> = found.iter().map(|f| f.to_bits()).collect();
+    let expected: Vec<u64> = [2.0, -0.0, f64::NAN, f64::NAN, 1.0]
+        .iter()
+        .map(|f: &f64| f.to_bits())
+        .collect();
+    assert_eq!(bits, expected);
+    assert!(distinct([]).is_empty());
+}

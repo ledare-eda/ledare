@@ -12,10 +12,10 @@ use guidelines::Decline;
 use python_format::{format_g, true_divide};
 use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, Box as BoxNm, CheckedBy, Family, Item, Line, Place, Rating,
-    Sentence, Source,
+    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Item, Line, Place, Rating, Sentence, Source,
 };
 
+use crate::places::{box_of, unless_top};
 use crate::words::{UNLISTED, and, line, note, sentence, single};
 
 #[cfg(test)]
@@ -137,17 +137,6 @@ fn relaxed_by(check: &str, percent: i32, least: &str, source: &str) -> (String, 
     (by, checked)
 }
 
-/// A box of a report's in nanometres, as a place's.
-fn box_of(rect: Option<&cell_rust_proto::ledare::Rect>) -> Option<BoxNm> {
-    rect.map(|r| BoxNm {
-        x0: r.x0,
-        y0: r.y0,
-        x1: r.x1,
-        y1: r.y1,
-        ..BoxNm::default()
-    })
-}
-
 /// What explains a finding of G13's, as its line counts it: the block's
 /// statement of its kind's minimum, the pass's recorded outcome, the
 /// block's decline of G13, or nothing; its statement and why.
@@ -210,23 +199,12 @@ fn g13_item(
         places: vec![Place {
             nets: vec![finding.net.clone()],
             layer: finding.layer.clone(),
-            frame: framed(&finding.cell, top),
+            frame: unless_top(&finding.cell, top),
             drawing: finding.scope.clone(),
             box_nm: box_of(finding.line.as_option()).into(),
             ..Place::default()
         }],
         ..Item::default()
-    }
-}
-
-/// The cell whose own frame a report's box is in, `cell`, as a place names
-/// it (`Place.frame`): "" of the top cell, `top`, whose frame is the
-/// table's.
-pub fn framed(cell: &str, top: &str) -> String {
-    if cell == top {
-        String::new()
-    } else {
-        cell.to_string()
     }
 }
 

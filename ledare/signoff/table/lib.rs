@@ -98,6 +98,12 @@
 //! poly checks, each a check of the electromigration check's pool
 //! (`electromigration`, `poly`).
 //!
+//! What the families share beyond the words, since MR 14: the places of
+//! DRC's, G13's and the guideline deck's items (`places`); whether a
+//! figure holds an item and the distinct figures (`worst`); the bounds
+//! alike (`accepts`); and an estimate read back from what checked a line
+//! (`estimates`).
+//!
 //! A judge's crate, tagged `judges`: no check's action may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); its one action is the manual sign-off view data action
@@ -120,6 +126,7 @@ pub mod hot_carriers;
 pub mod inputs;
 pub mod lines;
 pub mod matching;
+mod places;
 pub mod poly;
 pub mod pool_shared;
 pub mod python_round;

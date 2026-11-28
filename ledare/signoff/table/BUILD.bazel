@@ -55,6 +55,8 @@ rust_library(
         "lines_tests.rs",
         "matching.rs",
         "matching_tests.rs",
+        "places.rs",
+        "places_tests.rs",
         "poly.rs",
         "poly_tests.rs",
         "pool_shared.rs",

@@ -212,3 +212,32 @@ fn what_the_block_takes_of_a_reader_s_estimates() {
         Vec::<String>::new()
     );
 }
+
+/// What `held` keeps of an estimate and what the block takes of it, read
+/// back (`figure_of`, `taken_of_held`): its words, and the block's decline
+/// or override of it with why and its own figures, nothing of Ledare's
+/// taken as it is, nor of another estimate's taking.
+#[test]
+fn an_estimate_read_back_from_what_checked_it() {
+    let taken = taken(&["tap"], &[("well", &[("M1", 2.0), ("M2", 3.0)])]);
+    for name in ["tap", "well", "x"] {
+        let (figure, back) = figure_of(&held(&found(name, 1), "V_GB", &taken));
+        assert_eq!(
+            figure,
+            EstimatedFigure {
+                held: 0,
+                ..found(name, 1)
+            }
+        );
+        let mut own = Taken::default();
+        if let Some(why) = taken.declined.get(name.as_bytes()) {
+            own.declined.set(name.as_bytes(), why.clone());
+        }
+        if let Some(why) = taken.overridden.get(name.as_bytes()) {
+            own.overridden.set(name.as_bytes(), why.clone());
+            let figures = taken.figures.get(name.as_bytes()).unwrap().clone();
+            own.figures.set(name.as_bytes(), figures);
+        }
+        assert_eq!(back, own, "{name}");
+    }
+}

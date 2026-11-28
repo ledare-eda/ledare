@@ -38,7 +38,7 @@ use crate::accepts::KNOWN_VIOLATION;
 use crate::inputs::Listed;
 use crate::spec::{faulted, known, merged, resting_clauses, unsimulated};
 use crate::spec_listing::POSTLAYOUT;
-use crate::words::{and, code, line, purposes, sentence, single};
+use crate::words::{and, code, line, purposes, sentence, single, text};
 
 #[cfg(test)]
 #[path = "spec_held_tests.rs"]
@@ -480,7 +480,7 @@ fn incomplete(
 fn listed_bounds(listed: &Listed) -> BTreeMap<Key, (String, Option<f64>)> {
     let mut found = BTreeMap::new();
     for (named, entry) in &listed.entries(POSTLAYOUT).items {
-        let named = String::from_utf8_lossy(named).into_owned();
+        let named = text(named);
         if let Some((test, label)) = named.split_once(": ") {
             let key = (format!("test_{test}"), label.to_string());
             found.insert(key, (named.clone(), entry.at_most));
@@ -770,7 +770,7 @@ fn resistor_size_line(
         let why = listed
             .estimates
             .get(found.estimate.as_bytes())
-            .map(|why| String::from_utf8_lossy(why).into_owned())
+            .map(|why| text(why))
             .unwrap_or_default();
         let declined = EstimateNote {
             estimate: found.estimate.clone(),

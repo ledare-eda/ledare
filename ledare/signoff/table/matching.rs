@@ -23,16 +23,16 @@ use matching_rules::{DEFAULT_MAX_DIGITS, normal_name, three_digits};
 use python_format::format_g;
 use signoff_rust_proto::ledare::{Omission, Signoff, matched_sizes};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Figure, Group, HeldEstimate, Item, LeftOut,
-    Line, Place, Purpose, Rating, Sentence, Source, estimate_note, held_estimate, left_out::Whose,
-    resting, sentence::Of,
+    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Figure, Group, Item, LeftOut, Line, Place,
+    Purpose, Rating, Sentence, Source, estimate_note, held_estimate, left_out::Whose, resting,
+    sentence::Of,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, listing};
+use crate::accepts::{KNOWN_VIOLATION, listing, same_bound};
 use crate::arguments::Block;
-use crate::estimates::{declined, estimate, given, held, meeting, rests_on, taken};
+use crate::estimates::{declined, estimate, given, held, meeting, rests_on, taken, taken_of_held};
 use crate::inputs::Listed;
-use crate::words::{and, code, fails, join, line, note, qualified, sentence, strip, words};
+use crate::words::{and, code, fails, join, line, note, qualified, sentence, strip, text, words};
 
 #[cfg(test)]
 #[path = "matching_tests.rs"]
@@ -203,7 +203,7 @@ fn waived(group: &MatchingGroup) -> Vec<Sentence> {
     let units = format!("over or under {}", code(&group.name));
     let mut found = Vec::new();
     for drawing in drawings {
-        let text = String::from_utf8_lossy(drawing).into_owned();
+        let text = text(drawing);
         let share = shares
             .get(drawing)
             .map(|percent| format!("{} % of a member's area", three_digits(*percent)));
@@ -436,11 +436,6 @@ fn drawing_of(item: &Item) -> &str {
         .map_or("", |place| place.drawing.as_str())
 }
 
-/// The str of a refusal's code points, as the judging crate gives it.
-fn text(words: Vec<u8>) -> String {
-    String::from_utf8_lossy(&words).into_owned()
-}
-
 /// The matching test's line (`matching_line`): each matched group's
 /// geometric intents at its level, as the drawn cell meets them, with what
 /// its rules leave out of the PDK's sources, `omissions`, where they held a
@@ -473,22 +468,22 @@ pub fn matching_line(
     let mut listings: Listings = Dict::new();
     if report.error.is_empty() {
         let (problems, groups) = as_taken(&report, &taken);
-        taking = problems.into_iter().map(text).collect();
+        taking = problems.iter().map(|p| text(p)).collect();
         // A refusal's words alone, as table.py's are its exception's.
-        apply_taking(&mut report, &groups).map_err(|raised| text(raised.words))?;
+        apply_taking(&mut report, &groups).map_err(|raised| text(&raised.words))?;
         let listed_rules: Vec<(Vec<u8>, Vec<u8>)> = entries
             .items
             .iter()
             .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
             .collect();
-        let rules = rules_of(&listed_rules, DEFAULT_MAX_DIGITS).map_err(text)?;
+        let rules = rules_of(&listed_rules, DEFAULT_MAX_DIGITS).map_err(|words| text(&words))?;
         let known = mark_known(&report, &rules, DEFAULT_MAX_DIGITS);
-        apply_known(&mut report, &known).map_err(|raised| text(raised.words))?;
+        apply_known(&mut report, &known).map_err(|raised| text(&raised.words))?;
         // Each entry's name and bound, by its item as the report names it,
         // which `rules_of` has read every one of.
         for (item, entry) in &entries.items {
             if let Some(normal) = normal_item(item) {
-                listings.set(&normal, (text(item.clone()), entry.at_most));
+                listings.set(&normal, (text(item), entry.at_most));
             }
         }
     }
@@ -944,7 +939,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                         item.accepted_by == KNOWN_VIOLATION
                             && *as_listed == accepted.item
                             && item.accepted == acceptance.why
-                            && item.at_most.map(f64::to_bits) == accepted.at_most.map(f64::to_bits)
+                            && same_bound(item.at_most, accepted.at_most)
                     };
                     if of.is_empty() || !of.iter().all(alike) {
                         found.push(format!(
@@ -974,7 +969,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                         firmness: held.firmness.clone(),
                         ..EstimatedFigure::default()
                     };
-                    let taken = taken_of(held);
+                    let taken = taken_of_held(held);
                     match note.kind.as_known() {
                         Some(estimate_note::Kind::GIVEN) => {
                             let ledares: Vec<(&str, f64)> = held
@@ -1098,25 +1093,6 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
     found
 }
 
-/// What the block takes of `held`, as the line keeps it.
-fn taken_of(held: &HeldEstimate) -> Taken {
-    let mut taken = Taken::default();
-    let name = held.estimate.as_bytes();
-    match held.taken.as_known() {
-        Some(held_estimate::Taken::DECLINED) => taken.declined.set(name, held.why.clone().into()),
-        Some(held_estimate::Taken::OVERRIDDEN) => {
-            taken.overridden.set(name, held.why.clone().into());
-            let mut figures = Dict::new();
-            for figure in &held.blocks {
-                figures.set(figure.name.as_bytes(), figure.value);
-            }
-            taken.figures.set(name, figures);
-        }
-        _ => {}
-    }
-    taken
-}
-
 /// What is inconsistent in a sentence of what a matching line leaves out.
 fn left_out_problems(
     words: &str,
@@ -1154,7 +1130,7 @@ fn left_out_problems(
                         firmness: held.firmness.clone(),
                         ..EstimatedFigure::default()
                     };
-                    declined(&figure, &taken_of(held))
+                    declined(&figure, &taken_of_held(held))
                         .ok()
                         .map(|s| format!("isn't checked: {}", s.words))
                 })

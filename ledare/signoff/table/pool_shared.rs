@@ -7,20 +7,25 @@
 //! make alike: what kind of line it is, its acceptances' items, what
 //! follows "What checked it", the estimates' clauses and notes, and the
 //! sentences of what a check left out; and `problems`, which gate.rs's
-//! `consistent` calls of every line of the four families.
+//! `consistent` calls of every line of the four families. The lines of the
+//! pool's other checks, the electromigration check's (electromigration.rs)
+//! and the poly checks' (poly.rs), share some of it too: their acceptances'
+//! items (`accepted_problems`), what follows "What checked it"
+//! (`unpurposed`) and the words of what a check left out
+//! (`unchecked_words`, `activities_words`).
 
 use buffa::Message;
-use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use listing::{Bytes, Dict, Taken};
+use listing::Bytes;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Basis, CheckedBy, Family, HeldEstimate, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
     estimate_note, held_estimate, left_out::Whose, resting, sentence::Of as Says,
 };
 
-use crate::accepts::KNOWN_VIOLATION;
-use crate::estimates::{declined, given};
+use crate::accepts::{KNOWN_VIOLATION, same_bound};
+use crate::estimates::{declined, figure_of, given};
 use crate::inputs::Listed;
-use crate::words::{UNLISTED, and, capitalize, code, strip, unit};
+use crate::words::{UNLISTED, and, capitalize, code, hooks, strip, text, unit};
+use crate::worst::distinct;
 
 /// The block's entries of `check`, as a judge of the pool takes them
 /// (`known` of resistor_currents_reading.py's and the others' `judge`):
@@ -42,13 +47,6 @@ pub fn known(listed: &Listed, check: &str) -> Vec<(Bytes, pool_reading::Listed)>
         .collect()
 }
 
-/// A judge's words, the code points of a str, as its binding gave them
-/// back: every str that the table gives a judge is UTF-8, so its words
-/// are.
-pub fn text(code_points: &[u8]) -> String {
-    String::from_utf8_lossy(code_points).into_owned()
-}
-
 /// Each of a judge's problems' words (`text`).
 pub fn texts(problems: &[Bytes]) -> Vec<String> {
     problems.iter().map(|p| text(p)).collect()
@@ -64,15 +62,13 @@ pub fn device(name: &str) -> Vec<Place> {
 }
 
 /// The limits of `held` at the worst's `items`, each once, the first of
-/// equal ones, as table.py's set of them keeps it.
+/// equal ones, as table.py's set of them keeps it (`distinct`).
 pub fn limits_at<'a>(held: impl IntoIterator<Item = (&'a str, f64)>, items: &[String]) -> Vec<f64> {
-    let mut limits: Vec<f64> = Vec::new();
-    for (item, limit) in held {
-        if items.iter().any(|i| i == item) && !limits.contains(&limit) {
-            limits.push(limit);
-        }
-    }
-    limits
+    distinct(
+        held.into_iter()
+            .filter(|(item, _)| items.iter().any(|i| i == item))
+            .map(|(_, limit)| limit),
+    )
 }
 
 /// Whether two sentences are alike, by their encoded bytes, so that a
@@ -151,24 +147,30 @@ pub fn rating_of(line: &Line, shape: Shape) -> Option<Rating> {
     }
 }
 
-/// Whether two bounds are alike, by their bits (a copy of signoff.rs's and
-/// electromigration.rs's `same_bound`, which MR 14 is to share), as the
-/// listing's reading
-/// gives an entry's one float to its acceptance and its items alike.
-pub fn same_bound(a: Option<f64>, b: Option<f64>) -> bool {
-    a.map(f64::to_bits) == b.map(f64::to_bits)
+/// What is inconsistent in what a line of the four families accepts of the
+/// exceptions file's entries (`accepted_problems`), every item carrying a
+/// reason or a bound named by an acceptance on a line that neither fails
+/// nor is opted out, whose judge's marks may carry an entry's reason that
+/// no acceptance names.
+pub(crate) fn acceptance_problems(line: &Line, accepting: &[&Item], say: &mut dyn FnMut(&str)) {
+    let every = !matches!(shape(line), Shape::Failing | Shape::OptedOut);
+    accepted_problems(line, accepting, every, say);
 }
 
-/// (Electromigration.rs has its own `acceptance_problems`, which MR 14 is
-/// to share.) What is inconsistent in what a line accepts of the exceptions
-/// file's entries: each item that an acceptance names is one of
-/// `accepting`, the items that an entry accepts, and each of them of that
-/// name carries its reason and bound; and, of a line that neither fails nor
-/// is opted out, whose judge's marks may carry an entry's reason that no
-/// acceptance names, each of them that carries a reason or a bound is named
-/// by an acceptance, as electromigration.rs's `acceptance_problems` holds
-/// them. Any other acceptance is none that the family writes.
-pub fn acceptance_problems(line: &Line, accepting: &[&Item], say: &mut dyn FnMut(&str)) {
+/// What is inconsistent in what a line of the pool accepts of the
+/// exceptions file's entries: each acceptance the exceptions file's alone,
+/// each item that it names one of `accepting`, the items that an entry
+/// accepts (of the electromigration and the poly checks' lines, every item
+/// of the line), and each of them of that name carrying its reason and
+/// bound; and, where `every` is asked, each of `accepting` that carries a
+/// reason or a bound named by an acceptance. Any other acceptance is none
+/// that the family writes.
+pub(crate) fn accepted_problems(
+    line: &Line,
+    accepting: &[&Item],
+    every: bool,
+    say: &mut dyn FnMut(&str),
+) {
     let mut named: Vec<&str> = Vec::new();
     for sentence in &line.sentences {
         let Some(Says::Acceptance(acceptance)) = &sentence.of else {
@@ -196,7 +198,7 @@ pub fn acceptance_problems(line: &Line, accepting: &[&Item], say: &mut dyn FnMut
             }
         }
     }
-    if !matches!(shape(line), Shape::Failing | Shape::OptedOut)
+    if every
         && accepting.iter().any(|i| {
             (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
                 && !named.contains(&i.item.as_str())
@@ -206,13 +208,12 @@ pub fn acceptance_problems(line: &Line, accepting: &[&Item], say: &mut dyn FnMut
     }
 }
 
-/// What checked `line` before the purposes that the dispatcher adds after
-/// it where its answer makes it a guideline (`as_guideline`): its "What
-/// checked it" without "; for <purposes>", or "" where that is all of it,
-/// "For <purposes>" capitalized, the purposes those of its structure; None
-/// where its words don't end so. (A copy of electromigration.rs's
-/// `unpurposed`, which MR 14 is to share.)
-pub fn unpurposed(line: &Line) -> Option<String> {
+/// What checked `line` before the purposes that the hazard loop adds after
+/// it where its answer makes it a guideline (`lines::as_guideline`): its
+/// "What checked it" without "; for <purposes>", or "" where that is all of
+/// it, "For <purposes>" capitalized, the purposes those of its structure;
+/// None where its words don't end so. Of every line of the pool's.
+pub(crate) fn unpurposed(line: &Line) -> Option<String> {
     let by = line.checked_by.as_option().cloned().unwrap_or_default();
     if by.purposes.is_empty() {
         return Some(line.by.clone());
@@ -248,41 +249,11 @@ pub fn by_is(line: &Line, base: &str) -> bool {
     unpurposed(line).is_some_and(|head| head == base)
 }
 
-/// The estimate that a line's check held, `held`, as the words that name
-/// it read it, and what the block takes of it, as `HeldEstimate` keeps it
-/// (a copy of signoff.rs's and electromigration.rs's `figure_of`, which MR
-/// 14 is to share).
-pub fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
-    let found = EstimatedFigure {
-        estimate: held.estimate.clone(),
-        firmness: held.firmness.clone(),
-        basis: held.basis.clone(),
-        source: held.source.clone(),
-        missing: held.missing.clone(),
-        ..EstimatedFigure::default()
-    };
-    let mut taken = Taken::default();
-    let name = held.estimate.as_bytes();
-    match held.taken.as_known() {
-        Some(held_estimate::Taken::DECLINED) => {
-            taken.declined.set(name, held.why.clone().into_bytes());
-        }
-        Some(held_estimate::Taken::OVERRIDDEN) => {
-            taken.overridden.set(name, held.why.clone().into_bytes());
-            let mut figures = Dict::new();
-            for figure in &held.blocks {
-                figures.set(figure.name.as_bytes(), figure.value);
-            }
-            taken.figures.set(name, figures);
-        }
-        _ => {}
-    }
-    (found, taken)
-}
-
-/// (Electromigration.rs has its own `estimate_problems`, and signoff.rs its
-/// part of `problems`, which MR 14 is to share.) What is inconsistent in what
-/// a line's rating rests on of the estimates
+/// (Electromigration.rs has its own `estimate_problems`, of its line and the
+/// poly checks', which holds no estimate's unit or taking, names Ledare's
+/// first figure alone in a given note, and holds a note of an estimate that
+/// every item meets; signoff.rs holds its own in its `problems`.) What is
+/// inconsistent in what a line's rating rests on of the estimates
 /// that its check held, and in its notes of them: each clause names an
 /// estimate that it held, not declined, in its words, "<holds> against
 /// <firmness>" or "<holds> against the block's own figure, in place of
@@ -416,13 +387,22 @@ pub fn unchecked_groups<'a>(
     groups
 }
 
-/// (A copy of electromigration.rs's `unchecked_words`, which MR 14 is to
-/// share.) The words of what a check left out of its items `what`, each as
-/// code,
-/// for `why`: "`R1` and `R2` unchecked: <why>".
-pub fn unchecked_words(what: &[String], why: &str) -> String {
+/// The words of what a check left out, `what`, its items or its layers,
+/// each as code, and why: "`R1` and `R2` unchecked: <why>", "`li`
+/// unchecked: no source limits it" (table.py's "<what> unchecked: <why>").
+pub(crate) fn unchecked_words(what: &[String], why: &str) -> String {
     let named: Vec<String> = what.iter().map(|item| code(item)).collect();
     format!("{} unchecked: {why}", and(&named))
+}
+
+/// The words of what a check left out over the activities, with why:
+/// "Over the activity cycling, unchecked: <why>".
+pub(crate) fn activities_words(activities: &[String], why: &str) -> String {
+    let mut ignored = CheckedBy::default();
+    format!(
+        "Over {}, unchecked: {why}",
+        hooks(&[], activities, &mut ignored)
+    )
 }
 
 /// The sentences of `line` that say what its check left out, as its report

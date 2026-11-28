@@ -328,3 +328,19 @@ fn what_each_check_bounds_is_the_listings() {
         assert_eq!(counts.is_empty(), expected != Bound::COUNT, "{check}");
     }
 }
+
+/// An item's bound and its acceptance's alike by their bits: a NaN with
+/// itself, a 0 apart from a -0, none with none and with no bound.
+#[test]
+fn bounds_alike_by_their_bits() {
+    assert!(same_bound(None, None));
+    assert!(same_bound(Some(1.5), Some(1.5)));
+    assert!(same_bound(Some(f64::NAN), Some(f64::NAN)));
+    assert!(!same_bound(
+        Some(f64::from_bits(0x7ff8_0000_0000_0001)),
+        Some(f64::from_bits(0x7ff8_0000_0000_0002))
+    ));
+    assert!(!same_bound(Some(0.0), Some(-0.0)));
+    assert!(!same_bound(Some(1.5), None));
+    assert!(!same_bound(None, Some(f64::NAN)));
+}

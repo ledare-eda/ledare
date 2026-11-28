@@ -28,9 +28,9 @@ use crate::estimates::{estimate, given, held, rests_on, taken};
 use crate::inputs::Listed;
 use crate::pool_shared::{
     Shape, acceptance_problems, alike, by_is, checked_by, device, estimate_problems, known,
-    limits_at, rated, rating_of, report_left_out, shape, text, texts, unchecked_groups,
+    limits_at, rated, rating_of, report_left_out, shape, texts, unchecked_groups,
 };
-use crate::words::{code, fails, hooks, line, qualified, sentence, single, title};
+use crate::words::{code, fails, hooks, line, qualified, sentence, single, text, title};
 use crate::worst::{Of, at_worst, worst};
 
 #[cfg(test)]
@@ -452,7 +452,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         (_, []) => Some(String::new()),
         (_, [source, figures]) => {
             let last = by.estimates.last().map(|held| {
-                let (figure, _) = crate::pool_shared::figure_of(held);
+                let (figure, _) = crate::estimates::figure_of(held);
                 let overridden = held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN);
                 (figure, overridden)
             });
