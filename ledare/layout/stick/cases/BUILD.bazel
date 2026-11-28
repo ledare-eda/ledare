@@ -94,6 +94,7 @@ py_library(
         "//ledare:units",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 
@@ -115,9 +116,8 @@ py_library(
     srcs = ["diodes.py"],
     deps = [
         ":cases_py_pb2",
-        "//ledare:units",
         "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 

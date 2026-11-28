@@ -21,71 +21,57 @@ from __future__ import annotations
 
 from ledare import units
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import (
-    Block,
-    Generator,
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-    out,
-    supply,
-)
-
-
-def over(pdk: pdk_lib.Pdk) -> Block:
-    """A MIM capacitor 6 by 5 um from z to out, its bottom plate out's, in
-    series with a unit resistor 4 um long from x to z, its body vss."""
-    cap = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(4))
-    netlist = Netlist()
-    netlist.add("CC", cap, a="z", b="out")
-    netlist.add("RZ", unit, a="x", b="z", body="vss")
-    return netlist.build("capacitor_over", [inout("out"), inout("x"), ground("vss")])
-
+from ledare.schematic.procedural.testing import build_script, schematic_script
+from ledare.schematic.schematic import Block
 
 # The guarded case's capacitor's side, which breaks SKY130's capm.12.
 GUARDED_SIDE = units.um(85)
 
-
-def _over(p: CaseParameters, pdk: Pdk) -> Block:
-    return over(pdk)
-
+_OVER = """
+ports([inout("out"), inout("x"), ground("vss")])
+capacitor("CC", "mim", a = "z", b = "out", w = 6000, l = 5000)
+resistor("RZ", "poly_high", a = "x", b = "z", body = "vss", l = 4000)
+"""
 
 # Named as `over` names its block.
-capacitor_over: Generator[CaseParameters] = Generator(
-    "capacitor_over", CaseParameters, _over, __name__
-)
-
-
-@generator(
+capacitor_over = schematic_script(
+    "capacitor_over",
+    _OVER,
     parameters=CaseParameters,
-    ports=[supply("vdd"), inp("bias"), inp("inp"), out("out"), ground("vss")],
+    module=__name__,
 )
-def capacitor_among(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
+
+
+def over(pdk: Pdk) -> Block:
+    """A MIM capacitor 6 by 5 um from z to out, its bottom plate out's, in
+    series with a unit resistor 4 um long from x to z, its body vss."""
+    return build_script("capacitor_over", _OVER, pdk)
+
+
+@schematic_script(parameters=CaseParameters)
+def capacitor_among(p: CaseParameters, pdk: Pdk) -> str:
     """A common-source stage: an NMOS input of two fingers, 2 um wide, from
     out to vss, its PMOS current source of two fingers from vdd, biased by
     bias, and a MIM capacitor 6 by 5 um from out to the input's gate,
     inp."""
-    core = pdk.device_class("core")
-    least = core.min_length_nm
-    source = core.pmos(w=units.um(2), l=least, fingers=2)
-    device = core.nmos(w=units.um(2), l=least, fingers=2)
-    cap = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
-    netlist.add("MP", source, d="out", g="bias", s="vdd", b="vdd")
-    netlist.add("MN", device, d="out", g="inp", s="vss", b="vss")
-    netlist.add("CC", cap, a="out", b="inp")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([supply("vdd"), inp("bias"), inp("inp"), out("out"), ground("vss")])
+    pmos("MP", "core", d = "out", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
+    nmos("MN", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    capacitor("CC", "mim", a = "out", b = "inp", w = 6000, l = 5000)
+    """
 
 
-@generator(parameters=CaseParameters, ports=[inp("inp"), out("out"), ground("vss")])
-def guarded_input(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=CaseParameters)
+def guarded_input(p: CaseParameters, pdk: Pdk) -> str:
     """An NMOS input of two fingers, 2 um wide, from out to vss, and a MIM
     capacitor `GUARDED_SIDE` square from out to its gate, inp."""
-    core = pdk.device_class("core")
-    device = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
-    cap = pdk.capacitor_class("mim").capacitor(w=GUARDED_SIDE, l=GUARDED_SIDE)
-    netlist.add("MN", device, d="out", g="inp", s="vss", b="vss")
-    netlist.add("CC", cap, a="out", b="inp")
+    least = pdk.device_class("core").min_length_nm
+    side = units.length_nm(GUARDED_SIDE)
+    return f"""
+    ports([inp("inp"), out("out"), ground("vss")])
+    nmos("MN", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    capacitor("CC", "mim", a = "out", b = "inp", w = {side}, l = {side})
+    """
