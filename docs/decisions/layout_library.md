@@ -3185,10 +3185,28 @@ side lists (or a header/via in Logical/Proportional; canvas clicks do nothing in
 Mask) replaces it, and Escape / Unpin clears it; `focus` never emits
 `ledare:select`, and when user interaction ends a host set focus, `root`
 dispatches `ledare:focus` (`detail: null`) without broadcasting a null
-`ledare:select` that would clear sibling views in the probe group. To support
-layer filtering and `cellBoxes` without bloating the page or flattening nested
-fan-out, the scene JSON adds `topCell`, `layerIndices` (Ledare layer names to
-palette indices) and top-level `instances` tuples
+`ledare:select` that would clear sibling views in the probe group. The one other
+thing that the view offers a host is its embedded form,
+`root._layoutView.configure({hideTitle, slimInspector})`, each a boolean that an
+omitted key leaves as it is, both off unless a host asks, so that the standalone
+page, the tab view's and the spec view's embeddings are as they were:
+`hideTitle` hides the title badge, for a page that names the block and the
+process itself; `slimInspector` gives the inspector its content's height, two
+lines at least (a device's or a net's name and description, so that hovering or
+pinning one shows both and leaves the canvas as it is), up to the cap that it
+had, so that the canvas has the rest; holds that height while a hover or a
+layer's keyboard focus changes what it says, so that a hover alone doesn't
+change the canvas's size (the hold lets go when the pointer leaves, also after
+an Escape or a resize made meanwhile); and frames a `reveal` again where pinning
+changed the height. It refuses, before changing anything, what isn't a plain
+object (an array, a Map), a key that it doesn't know and a value that isn't a
+boolean (a `TypeError`), and answers the two settings. *Rejected for the slim
+form:* a single line's height (hovering a device cut its description off, and
+every pin of one resized the canvas). The sign-off view asks for both (the
+user's decision of 2026-11-28: more of the tab's height for the canvas). To
+support layer filtering and `cellBoxes` without bloating the page or flattening
+nested fan-out, the scene JSON adds `topCell`, `layerIndices` (Ledare layer
+names to palette indices) and top-level `instances` tuples
 (`[path, cell, x, y, rotation, mirror]`), while nested cells and bare GDS arrays
 fall back to a reachability-pruned, bounded walk of `mask.structures` that sets
 `shown.truncated = true` if capped. *Rejected:* a sign-off findings panel built
@@ -3210,7 +3228,10 @@ flattening nested placements into JSON `instances` (fan-out grows
 multiplicatively and requires an arbitrary depth cap, whereas the GDS hierarchy
 already stores them); addressing child cells' internal devices and nets now
 (instance-footprint fallback plus `cellBoxes` covers child-cell findings without
-expanding the mask scene schema).
+expanding the mask scene schema); a host page's stylesheet hiding the badge and
+shrinking the inspector (it would reach into the view's shadow root, and the
+view couldn't hold its canvas still under a hover, nor frame a reveal again when
+the inspector's height changes).
 
 **Multiple block view fragments are composed into one tabbed page by
 `//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`

@@ -33,6 +33,10 @@ const NO_SHORTFALLS_HTML = fs.readFileSync(
   path.join(import.meta.dirname, "fixture_no_shortfalls.html"),
   "utf8",
 );
+const NO_SHORTFALLS_UNPLACED_HTML = fs.readFileSync(
+  path.join(import.meta.dirname, "fixture_no_shortfalls_unplaced.html"),
+  "utf8",
+);
 
 async function tick(dom) {
   for (let i = 0; i < 3; i++) {
@@ -1380,12 +1384,17 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     "layout view moved into .layout-slot on first visit to On the layout",
   );
   assert.equal(layoutHost.style.height, "100%");
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(layoutHost._layoutView.configureCalls)),
+    [{ hideTitle: true, slimInspector: true }],
+    "sign-off view opts embedded layout view into hideTitle and slimInspector via its host API",
+  );
 
   // 3. Layout list splits into two sections:
   //    - Section 1 (shortfalls, open first): Rules before Guidelines in attention
   //      order (`Voltages: gate and channel`, then `Route end pads`).
   //    - Unplaced findings summary directly underneath section 1.
-  //    - Section 3 (within their figures, closed by default behind a shared
+  //    - Section 3 ("The rest", closed by default behind a shared
   //      `details.f-within.inspector` disclosure with its item count).
   //    JSON stores pointer refs into `parts` rather than copying item fields.
   const dataEl = host.querySelector(':scope > script[type="application/json"]');
@@ -1402,10 +1411,13 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     "layout_groups.within stores pointer refs into parts, not copied item objects",
   );
 
-  // Top line counts all placed items across both sections and shortfalls.
+  // Top line counts all placed items across both sections and shortfalls with
+  // acceptance wording composed in the model (same function as the Lines tab):
+  // 2 accepted in Voltages: gate and channel + 2 accepted in Route end pads +
+  // 2 unaccepted in Gaps held equal = 6 fall short (4 accepted).
   assert.equal(
     sr.querySelector(".fp-count").textContent,
-    "25 items \u00b7 6 fall short",
+    "25 items \u00b7 6 fall short (4 accepted)",
   );
 
   const shortfallGroupEls = Array.from(
@@ -1443,18 +1455,18 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   const unplacedBox = sr.querySelector(".f-unplaced");
   const withinDet = sr.querySelector("details.f-within.inspector");
   assert.ok(unplacedBox, "unplaced findings summary block rendered");
-  assert.ok(withinDet, "Within their figures disclosure rendered");
-  assert.equal(withinDet.open, false, "Within their figures starts closed");
+  assert.ok(withinDet, "The rest disclosure rendered");
+  assert.equal(withinDet.open, false, "The rest starts closed");
   assert.equal(
     withinDet.querySelector("summary .title").textContent,
-    "Within their figures",
+    "The rest",
   );
   assert.equal(withinDet.querySelector("summary .count").textContent, "19");
   assert.ok(
     (unplacedBox.compareDocumentPosition(withinDet) &
       dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !==
       0,
-    "unplaced summary comes directly under shortfalls, before Within their figures",
+    "unplaced summary comes directly under shortfalls, before The rest",
   );
   const withinGroupEls = Array.from(
     withinDet.querySelectorAll('.f-group[data-section="within"]'),
@@ -1479,6 +1491,18 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     '.f-group[data-section="shortfalls"][data-row="guideline:DMF.5"]',
   );
   assert.ok(padsGroup, "Route end pads shortfall group rendered");
+  assert.equal(
+    padsGroup.querySelector(".f-gshort").textContent,
+    "2 of 2 fall short (all accepted)",
+  );
+  const gapsGroup = shortfallGroupEls.find(
+    (g) => g.querySelector(".f-gcheck").textContent === "Gaps held equal",
+  );
+  assert.ok(gapsGroup, "Gaps held equal shortfall group rendered");
+  assert.equal(
+    gapsGroup.querySelector(".f-gshort").textContent,
+    "2 of 2 fall short",
+  );
   const padsTexts = Array.from(padsGroup.querySelectorAll("button.f-btn")).map(
     (b) => b.textContent.trim(),
   );
@@ -1493,8 +1517,10 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
 
   // `Voltages: gate and channel` has 11 placed items (2 accepted shortfalls in
   // section 1 + 9 passing items in section 3): section 1 header reports
-  // "2 of 11 fall short" with `.warn` ink and shows only its 2 shortfalls;
-  // section 3 group has no shortfall text and truncates at 8 with "all 9".
+  // "2 of 11 fall short (all accepted)" with `.warn` ink, keeps its failing
+  // `.rate.notok` rating colour, and shows only its 2 shortfalls; section 3
+  // group has no shortfall text, shows its rating in quiet ink (`.rate.quiet`,
+  // not `.notok`/`.notf`), and truncates at 8 with "all 9".
   const gcRowId = "rule:voltages:gate and channel";
   const gcShortGroup = sr.querySelector(
     `.f-group[data-section="shortfalls"][data-row="${gcRowId}"]`,
@@ -1505,9 +1531,12 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   );
   assert.equal(
     gcShortGroup.querySelector(".f-gshort").textContent,
-    "2 of 11 fall short",
+    "2 of 11 fall short (all accepted)",
   );
   assert.ok(gcShortGroup.querySelector(".f-gshort").classList.contains("warn"));
+  const gcShortRate = gcShortGroup.querySelector(".f-gtop > .rate");
+  assert.ok(gcShortRate && gcShortRate.classList.contains("notok"));
+  assert.equal(gcShortRate.textContent, "Not OK");
   const gcShortEntries = Array.from(gcShortGroup.querySelectorAll(".f-entry"));
   assert.equal(gcShortEntries.length, 2);
   assert.ok(gcShortEntries[0].classList.contains("over-warn"));
@@ -1528,6 +1557,15 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     `.f-group[data-section="within"][data-row="${gcRowId}"]`,
   );
   assert.ok(gcWithinGroup, "Voltages: gate and channel within group rendered");
+  const gcWithinRate = gcWithinGroup.querySelector(".f-gtop > .rate");
+  assert.ok(
+    gcWithinRate &&
+      gcWithinRate.classList.contains("quiet") &&
+      !gcWithinRate.classList.contains("notok") &&
+      !gcWithinRate.classList.contains("notf"),
+    "The rest group header renders the line's rating in quiet ink",
+  );
+  assert.equal(gcWithinRate.textContent, "Not OK");
   assert.equal(
     gcWithinGroup.querySelector(".f-gshort"),
     null,
@@ -1586,7 +1624,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     assert.equal(
       ev.defaultPrevented,
       false,
-      `${k} on Within their figures summary must not be swallowed`,
+      `${k} on The rest summary must not be swallowed`,
     );
   }
 
@@ -1691,8 +1729,22 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   });
   layoutHost._layoutView.onFocus = (spec) => applyFocus(partialView, spec);
   const plain = (v) => JSON.parse(JSON.stringify(v));
+  // "Clear" is in the list's head before a pick, hidden and disabled, so
+  // that a pick doesn't wrap the count and move the list under the pointer.
+  const clearBtn = sr.querySelector(".fp-head button.fp-clear");
+  assert.ok(clearBtn, "Clear is in the head before any pick");
+  assert.equal(clearBtn.classList.contains("idle"), true);
+  assert.equal(clearBtn.disabled, true);
+  assert.match(
+    PAGE_HTML,
+    /button\.fp-clear\.idle\s*\{\s*visibility:\s*hidden;?\s*\}/,
+    "an idle Clear keeps its place, hidden",
+  );
   m1Btn.click();
   await tick(dom);
+  assert.equal(clearBtn.isConnected, true, "the same button, not a new one");
+  assert.equal(clearBtn.classList.contains("idle"), false);
+  assert.equal(clearBtn.disabled, false);
   assert.equal(layoutHost._layoutView.calls.length, 1);
   assert.deepEqual(plain(layoutHost._layoutView.calls[0]), m1Item.focus);
   assert.equal(m1Btn.getAttribute("aria-pressed"), "true");
@@ -1712,6 +1764,8 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   m2Btn.click();
   await tick(dom);
   assert.equal(m2Btn.getAttribute("aria-pressed"), "false");
+  assert.equal(clearBtn.classList.contains("idle"), true);
+  assert.equal(clearBtn.disabled, true);
   assert.equal(layoutHost._layoutView.calls.length, callsBeforeUnpick + 1);
   assert.equal(layoutHost._layoutView.calls[callsBeforeUnpick], null);
 
@@ -1969,7 +2023,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   assert.equal(
     withinDet.open,
     true,
-    "Show on the layout opens closed Within their figures disclosure",
+    "Show on the layout opens closed The rest disclosure",
   );
   assert.equal(
     gcWithinGroup.querySelectorAll("button.f-btn").length,
@@ -2005,7 +2059,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   dom.window.close();
 });
 
-test("layout tab Within their figures disclosure and per-group 'all N' fold animate with shared timing and stop under reduced motion", async () => {
+test("layout tab The rest disclosure and per-group 'all N' fold animate with shared timing and stop under reduced motion", async () => {
   const gcRowId = "rule:voltages:gate and channel";
   {
     const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
@@ -2088,7 +2142,7 @@ test("layout tab Within their figures disclosure and per-group 'all N' fold anim
   }
 });
 
-test("Show on the layout from Lines tab on first visit mounts layout, opens closed Within section, expands truncated group past 8, focuses, and scrolls item into view", async () => {
+test("Show on the layout from Lines tab on first visit mounts layout, opens closed The rest section, expands truncated group past 8, focuses, and scrolls item into view", async () => {
   const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
     motion: "no-preference",
   });
@@ -2164,7 +2218,7 @@ test("Show on the layout from Lines tab on first visit mounts layout, opens clos
   dom.window.close();
 });
 
-test("layout tab with zero placed shortfalls shows quiet line, keeps Within closed, and manages roving tabindex and pick clearing", async () => {
+test("layout tab with zero placed shortfalls shows quiet line, keeps The rest closed, and manages roving tabindex and pick clearing", async () => {
   const { dom, problems } = await loadHtml(NO_SHORTFALLS_HTML, {
     motion: "reduce",
   });
@@ -2235,6 +2289,58 @@ test("layout tab with zero placed shortfalls shows quiet line, keeps Within clos
   assert.equal(withinBtns[2].getAttribute("aria-pressed"), "false");
   assert.equal(layoutHost._layoutView.calls[callsBeforeClose], null);
   assert.ok(withinBtns.every((b) => b.getAttribute("tabindex") === "-1"));
+
+  assertCleanConsole(problems);
+  dom.window.close();
+});
+
+test("layout tab with zero placed shortfalls and unplaced findings joins both into one sentence with working links", async () => {
+  const { dom, problems } = await loadHtml(NO_SHORTFALLS_UNPLACED_HTML, {
+    motion: "reduce",
+  });
+  const sr = shadowOf(dom);
+  const tabBtns = Array.from(sr.querySelectorAll('button[role="tab"]'));
+
+  sr.querySelector('button[data-tab="layout"]').click();
+  await tick(dom);
+
+  assert.equal(sr.querySelector(".fp-count").textContent, "3 items");
+  assert.equal(
+    sr.querySelector(".fp-none-short"),
+    null,
+    "separate quiet no-shortfalls line omitted when unplaced findings exist",
+  );
+  const unplacedBox = sr.querySelector(".f-unplaced");
+  assert.ok(unplacedBox, "joined unplaced summary rendered");
+  assert.equal(
+    unplacedBox.querySelector(".f-unplaced-head").textContent,
+    "No placed item falls short; 1 finding has no place in the data: ",
+  );
+  const link = unplacedBox.querySelector(
+    'button[data-action="open-unplaced-line"]',
+  );
+  assert.ok(link);
+  assert.equal(link.textContent, "Voltages: supply");
+
+  const withinDet = sr.querySelector("details.f-within.inspector");
+  assert.ok(withinDet);
+  assert.equal(withinDet.open, false);
+  assert.equal(
+    withinDet.querySelector("summary .title").textContent,
+    "The rest",
+  );
+  assert.equal(withinDet.querySelector("summary .count").textContent, "3");
+
+  // Clicking the line link inside the joined sentence jumps to that line on
+  // the Lines tab.
+  link.click();
+  await tick(dom);
+  assert.equal(tabBtns[0].getAttribute("aria-selected"), "true");
+  assert.ok(
+    sr
+      .querySelector('tr.row[data-row="rule:voltages:supply"]')
+      .classList.contains("open"),
+  );
 
   assertCleanConsole(problems);
   dom.window.close();

@@ -61,9 +61,17 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
     assert_eq!(json["tabs"].as_array().map(Vec::len), Some(2));
     assert_eq!(json["tabs"][1]["id"].as_str(), Some("layout"));
     assert_eq!(json["tabs"][1]["label"].as_str(), Some("On the layout"));
+    assert!(html.contains("<span class=\"title\">The rest</span>"));
+    assert!(!html.contains("Within their figures"));
     let layout_groups = json["layout_groups"]
         .as_object()
         .expect("layout_groups object present");
+    assert!(
+        layout_groups["count_text"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()),
+        "{pdk}: layout_groups.count_text present"
+    );
     let shortfalls = layout_groups["shortfalls"]
         .as_array()
         .expect("layout_groups.shortfalls array present");

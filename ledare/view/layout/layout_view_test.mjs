@@ -4347,3 +4347,187 @@ test("host focus with reveal handles a layout embedded in a hidden tab before an
   assert.ok(px2 > 20 && px2 < 400 && py2 > 20 && py2 < 340);
   window.close();
 });
+
+test("root._layoutView.configure controls title badge and slim inspector without changing defaults or resizing on hover", async () => {
+  const scene = sampleSceneData();
+  scene.devices.push({ ...scene.devices[0], name: "M2" });
+  const { window, root } = await mountFixture(700, 560, scene);
+  const api = root._layoutView;
+  const sr = root.shadowRoot || root;
+  const inspector = sr.querySelector(".inspector");
+  assert.ok(inspector, "inspector mounted");
+
+  // 1. Default state (no configure call): neither host class present, hovering
+  //    never touches inspector.style.height or `.hover-locked`.
+  assert.equal(root.classList.contains("hide-title"), false);
+  assert.equal(root.classList.contains("slim-inspector"), false);
+  sr.querySelector('.tabs button[data-tab="devices"]').click();
+  await tick(window);
+  const devBtns = Array.from(sr.querySelectorAll(".panel .row-btn"));
+  assert.ok(devBtns.length >= 2, "at least two devices in fixture");
+  devBtns[0].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(inspector.classList.contains("hover-locked"), false);
+  assert.equal(inspector.style.height, "");
+  devBtns[0].dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+
+  // 2. Partial calls merge options, omitted keys keep their current value, and
+  //    malformed calls throw TypeError without mutating state.
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  assert.deepEqual(plain(api.configure({})), {
+    hideTitle: false,
+    slimInspector: false,
+  });
+  assert.deepEqual(plain(api.configure({ hideTitle: true })), {
+    hideTitle: true,
+    slimInspector: false,
+  });
+  assert.equal(root.classList.contains("hide-title"), true);
+  assert.equal(root.classList.contains("slim-inspector"), false);
+
+  for (const [bad, pattern] of [
+    [null, /plain object/],
+    [undefined, /plain object/],
+    ["compact", /plain object/],
+    [[], /plain object/],
+    [new Map([["hideTitle", true]]), /plain object/],
+    [new Date(0), /plain object/],
+    [new (class Options {})(), /plain object/],
+    [Object.create({ hideTitle: true }), /plain object/],
+    [{ compact: true }, /unknown key "compact"/],
+    [{ hideTitle: 1 }, /hideTitle must be a boolean/],
+    [{ slimInspector: "yes" }, /slimInspector must be a boolean/],
+  ]) {
+    assert.throws(() => api.configure(bad), {
+      name: "TypeError",
+      message: pattern,
+    });
+  }
+  assert.equal(root.classList.contains("hide-title"), true);
+  assert.equal(root.classList.contains("slim-inspector"), false);
+  // An option inherited, or not enumerable, isn't one given: it changes
+  // nothing and isn't answered.
+  const inherited = Object.create(
+    Object.assign(Object.create(null), { slimInspector: "yes" }),
+  );
+  const hidden = Object.defineProperty({}, "slimInspector", {
+    value: "yes",
+    enumerable: false,
+  });
+  for (const odd of [inherited, hidden]) {
+    assert.deepEqual(plain(api.configure(odd)), {
+      hideTitle: true,
+      slimInspector: false,
+    });
+  }
+  // The slim inspector is two lines tall at least, so that a hovered
+  // device's description shows and pinning one leaves the canvas as it is
+  // (jsdom lays nothing out: the rule's text is what a test here can hold).
+  assert.match(
+    squarePageHtml,
+    /:host\(\.slim-inspector\) \.inspector\s*\{[^}]*min-height:\s*52px/,
+  );
+
+  // 3. Enabling slimInspector locks inspector height during hover previews and
+  //    keeps it locked across rapid adjacent-item transitions, then unlocks
+  //    after Alpine restores idle/pinned content.
+  assert.deepEqual(plain(api.configure({ slimInspector: true })), {
+    hideTitle: true,
+    slimInspector: true,
+  });
+  assert.equal(root.classList.contains("hide-title"), true);
+  assert.equal(root.classList.contains("slim-inspector"), true);
+
+  let measuredHeight = 30;
+  inspector.getBoundingClientRect = () => ({
+    top: 0,
+    left: 0,
+    right: 440,
+    bottom: measuredHeight,
+    width: 440,
+    height: measuredHeight,
+  });
+
+  // Hover device 0 from idle: locks immediately at 30px before Alpine flushes.
+  devBtns[0].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(inspector.classList.contains("hover-locked"), true);
+  assert.equal(inspector.style.height, "30px");
+
+  // Rapid move from device 0 -> device 1 before nextTick: stays locked at 30px
+  // without ever unlocking or re-measuring hover height.
+  measuredHeight = 72;
+  devBtns[0].dispatchEvent(new window.MouseEvent("mouseleave"));
+  devBtns[1].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(inspector.classList.contains("hover-locked"), true);
+  assert.equal(inspector.style.height, "30px");
+  await tick(window);
+  assert.equal(inspector.classList.contains("hover-locked"), true);
+  assert.equal(inspector.style.height, "30px");
+
+  // Leaving device 1 unlocks on nextTick once idle content is restored.
+  measuredHeight = 30;
+  devBtns[1].dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+  assert.equal(inspector.classList.contains("hover-locked"), false);
+  assert.equal(inspector.style.height, "");
+
+  // Clicking device 0 while hovering pins it and unlocks so the pinned content
+  // and "Unpin (Esc)" can grow up to the cap.
+  devBtns[0].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(inspector.classList.contains("hover-locked"), true);
+  devBtns[0].click();
+  await tick(window);
+  assert.equal(inspector.classList.contains("hover-locked"), false);
+  assert.equal(inspector.style.height, "");
+  assert.ok(inspector.querySelector(".unpin"), "Unpin button reachable");
+
+  // Hovering device 1 while device 0 is pinned (56px tall) locks at 56px.
+  measuredHeight = 56;
+  devBtns[1].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(inspector.classList.contains("hover-locked"), true);
+  assert.equal(inspector.style.height, "56px");
+  devBtns[1].dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+  assert.equal(inspector.classList.contains("hover-locked"), false);
+  assert.equal(inspector.style.height, "");
+
+  // 4. Host focus({ reveal: true }) re-frames cleanly if slimInspector changes
+  //    canvas height when Alpine flushes the new pinned inspector.
+  const canvas = sr.querySelector("canvas");
+  let cw = 446;
+  let ch = 374;
+  Object.defineProperty(canvas, "clientWidth", {
+    get: () => cw,
+    configurable: true,
+  });
+  Object.defineProperty(canvas, "clientHeight", {
+    get: () => ch,
+    configurable: true,
+  });
+  window.dispatchEvent(new window.Event("resize"));
+  assert.equal(canvas.height, 374);
+  api.focus({ points: [[2000, 1000]], reveal: true });
+  // Simulate inspector growing by 24px as Alpine flushes the pinned set focus.
+  ch = 350;
+  await tick(window);
+  assert.equal(canvas.height, 350, "re-measured post-flush canvas height");
+  const px = 2000 * api.view.scale + api.view.x;
+  const py = api.view.y - 1000 * api.view.scale;
+  assert.ok(px > 20 && px < 426 && py > 20 && py < 330);
+
+  // 5. Turning options back off restores default classes and clears any lock.
+  devBtns[1].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(inspector.classList.contains("hover-locked"), true);
+  assert.deepEqual(
+    plain(api.configure({ hideTitle: false, slimInspector: false })),
+    {
+      hideTitle: false,
+      slimInspector: false,
+    },
+  );
+  assert.equal(root.classList.contains("hide-title"), false);
+  assert.equal(root.classList.contains("slim-inspector"), false);
+  assert.equal(inspector.classList.contains("hover-locked"), false);
+  assert.equal(inspector.style.height, "");
+  window.close();
+});

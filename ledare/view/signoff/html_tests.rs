@@ -317,9 +317,14 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
     // Static fallback stays Lines-only (never embeds the layout fragment).
     let static_end = frag.find("<template class=\"live\">").unwrap();
     assert!(!frag[..static_end].contains("layout-embed"));
+    assert!(frag.contains("<span class=\"title\">The rest</span>"));
+    assert!(!frag.contains("Within their figures"));
+    assert!(frag.contains("x-text=\"layoutCountText\""));
+    assert!(frag.contains("<span class=\"rate quiet\" x-text=\"grp.rating\"></span>"));
 
     // Inline JSON carries two tabs, has_layout = true, pointer-based `layout_groups`
-    // (`shortfalls` and `within`), and pointer-based `layout_unplaced` (no copied item fields).
+    // (`count_text`, `shortfalls` and `within`), and pointer-based `layout_unplaced`
+    // (no copied item fields).
     let json_start = json_pos + "<script type=\"application/json\">".len();
     let json_end = frag[json_start..].find("</script>").unwrap() + json_start;
     let parsed: serde_json::Value = serde_json::from_str(&frag[json_start..json_end]).unwrap();
@@ -327,6 +332,7 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
     assert_eq!(parsed["tabs"].as_array().unwrap().len(), 2);
     assert_eq!(parsed["tabs"][1]["id"], "layout");
     assert_eq!(parsed["tabs"][1]["label"], "On the layout");
+    assert_eq!(parsed["layout_groups"]["count_text"], "1 item");
     assert_eq!(
         parsed["layout_groups"]["shortfalls"]
             .as_array()
@@ -353,6 +359,10 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
         "vss: m1"
     );
     assert_eq!(parsed["layout_unplaced"]["total"], 1);
+    assert_eq!(
+        parsed["layout_unplaced"]["heading"],
+        "No placed item falls short; 1 finding has no place in the data"
+    );
     let u_p = usize::try_from(
         parsed["layout_unplaced"]["lines"][0]["part_index"]
             .as_u64()

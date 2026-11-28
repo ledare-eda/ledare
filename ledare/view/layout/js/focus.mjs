@@ -841,6 +841,7 @@ export function applyFocus(view, spec) {
   //    markers (`boxes`, `cellBoxes`, or `points`) matched in bounds, frame
   //    those alone so nets/devices stay lit as context without zooming back
   //    out to the whole block; otherwise frame the matched set shapes.
+  let revealBox = null;
   if (spec.reveal) {
     let markerBox = null;
     for (const b of focus.boxes) {
@@ -849,7 +850,7 @@ export function applyFocus(view, spec) {
     for (const pt of focus.points) {
       markerBox = expandBox(markerBox, [pt[0], pt[1], pt[0], pt[1]]);
     }
-    let revealBox = markerBox;
+    revealBox = markerBox;
     if (!revealBox) {
       let polyMatched = false;
       for (const item of sourcePolys) {
@@ -893,5 +894,31 @@ export function applyFocus(view, spec) {
 
   syncChrome(view);
   draw(view);
+
+  // When a host opted into `slimInspector`, flushing the new pinned inspector
+  // DOM on the microtask may grow or shrink `.inspector` and therefore resize
+  // the canvas; re-frame `revealBox` against the post-flush canvas dimensions
+  // before the next paint so zoom/padding/corner insets match the final canvas.
+  if (
+    revealBox &&
+    view.hostOptions &&
+    view.hostOptions.slimInspector &&
+    view.chrome &&
+    typeof view.chrome.$nextTick === "function"
+  ) {
+    view.chrome.$nextTick(() => {
+      if (view.destroyed || view.pinned !== focus) return;
+      if (view.canvas.clientWidth <= 0 || view.canvas.clientHeight <= 0) return;
+      const ratio = view.window.devicePixelRatio || 1;
+      const w = Math.max(1, Math.round(view.canvas.clientWidth * ratio));
+      const h = Math.max(1, Math.round(view.canvas.clientHeight * ratio));
+      if (view.canvas.width !== w || view.canvas.height !== h) {
+        resize(view);
+        reveal(view, revealBox);
+        draw(view);
+      }
+    });
+  }
+
   return { shown, missing };
 }

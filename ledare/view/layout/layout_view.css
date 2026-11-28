@@ -21,6 +21,10 @@
   display: none;
 }
 
+:host(.hide-title) .bar > .meta > .title-badge {
+  display: none;
+}
+
 /* Body grid: without Alpine chrome mounted, the canvas stage spans the full
  * width; once Alpine mounts `.chrome` (`display: contents`), the wide grid
  * places stage + legend + inspector on the left and the 4-tab sidebar on the
@@ -210,6 +214,37 @@
 
 :host(.no-inspector) .inspector {
   display: none;
+}
+
+/* Host-opted slim inspector (`configure({ slimInspector: true })`): two
+ * lines tall at least, a name's and its description's, so that hovering or
+ * pinning a device or a net shows both and doesn't resize the canvas; it
+ * grows up to the default cap when pinned with more, and clips without
+ * resizing while locked during hover previews. */
+
+:host(.slim-inspector) .inspector {
+  height: auto;
+  min-height: 52px;
+  max-height: 102px;
+  padding: 5px 8px;
+}
+
+:host(.slim-inspector.mask-only) .inspector {
+  height: auto;
+  max-height: 84px;
+}
+
+:host(.slim-inspector) .inspector.hover-locked {
+  overflow: hidden;
+}
+
+:host(.slim-inspector) .inspector > .head {
+  min-height: 18px;
+  margin-bottom: 0;
+}
+
+:host(.slim-inspector) .inspector > .head ~ :is(.icon-key, .cols, .desc, .why) {
+  margin-top: 6px;
 }
 
 .inspector > .head > .unpin {

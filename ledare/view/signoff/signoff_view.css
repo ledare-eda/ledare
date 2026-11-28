@@ -192,7 +192,8 @@ details.legend-panel > dl.legend-dl {
   white-space: nowrap;
 }
 
-.rate.ok {
+.rate.ok,
+.rate.quiet {
   color: var(--so-ink2);
 }
 
@@ -1145,6 +1146,10 @@ button.fp-clear {
   cursor: pointer;
 }
 
+button.fp-clear.idle {
+  visibility: hidden;
+}
+
 button.fp-clear:hover {
   color: var(--so-fg);
   background: var(--so-soft);
@@ -1171,7 +1176,7 @@ button.fp-clear:hover {
   color: var(--so-ink2);
 }
 
-/* Closed-by-default "Within their figures" disclosure inside the right-hand
+/* Closed-by-default "The rest" disclosure inside the right-hand
  * layout pane, inheriting shared chevron and fold timing from
  * `view_common`'s `details.inspector` / `fold.css`. */
 details.f-within {
@@ -1430,13 +1435,18 @@ button.f-more:hover {
 
 .f-unplaced {
   padding: 8px 8px 9px;
-  border-top: 1px solid var(--lv-border-subtle);
+  border-top: 0;
   background: var(--lv-card);
   font-size: 11px;
   line-height: 15.5px;
   color: var(--so-ink2);
   overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
+}
+
+.f-group ~ .f-unplaced,
+.fp-empty ~ .f-unplaced {
+  border-top: 1px solid var(--lv-border-subtle);
 }
 
 .f-unplaced-head {

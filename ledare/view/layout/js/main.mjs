@@ -37,6 +37,7 @@ import { applyFocus } from "./focus.mjs";
 import { draw, hitTest, requestDraw } from "./draw_scene.mjs";
 import {
   announceSelection,
+  applyHostOptions,
   chromeComponent,
   devicePoint,
   hideSwatchTip,
@@ -44,6 +45,7 @@ import {
   resize,
   setMode,
   syncChrome,
+  syncInspectorLock,
 } from "./chrome.mjs";
 
 function mount(root) {
@@ -116,6 +118,10 @@ function mount(root) {
     body,
     sidebar: null,
     swatchTip: null,
+    inspector: null,
+    inspectorLocked: false,
+    inspectorUnlockGen: 0,
+    hostOptions: { hideTitle: false, slimInspector: false },
     chrome: null,
     tipTarget: null,
     tipLayer: null,
@@ -193,6 +199,7 @@ function mount(root) {
       draw(view);
     },
     focus: (spec) => applyFocus(view, spec),
+    configure: (options) => applyHostOptions(view, options),
     panBounds: () => panBounds(view),
     hitTest: (px, py) => hitTest(view, px, py),
     zoom: (factor, px, py) => {
@@ -601,6 +608,8 @@ function mount(root) {
       root.classList.add("chrome-ready");
       view.sidebar = chromeEl.querySelector(".sidebar");
       view.swatchTip = chromeEl.querySelector(".swatch-tip");
+      view.inspector = chromeEl.querySelector(".inspector");
+      syncInspectorLock(view);
     },
   });
 
@@ -623,6 +632,8 @@ function mount(root) {
     view.chrome = null;
     view.sidebar = null;
     view.swatchTip = null;
+    view.inspector = null;
+    view.inspectorLocked = false;
     if (ro) {
       ro.disconnect();
       ro = null;

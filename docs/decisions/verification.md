@@ -202,10 +202,13 @@ the view rules' programs:
 - the sign-off view's data program, `//ledare/signoff/table:signoff_data`, which
   `name_<pdk>_signoff_data` runs and which links the table's crate and the
   judges it composes from (the user's decision of 2026-11-26);
-- the spec and bench views' `//ledare/view/spec:bench_view`, which has linked
-  `//ledare/spec:reading_rust` for its merges and words as merged in
-  `4c190f126`. This entry records it where it was found; it awaits the user's
-  confirmation, or else what it uses moves to a library that judges nothing.
+- the spec and bench views' `//ledare/view/spec:bench_view`, which links
+  `//ledare/spec:reading_rust` for its merge of a check's shards and for the
+  words of a condition, of the supply's cap and of the chosen and the stressed
+  mismatch, so that the page says them as the spec test and the tables do (the
+  user's decision of 2026-11-28, on finding it linked since `4c190f126`: kept,
+  rather than moving what it uses to a library that judges nothing, as an edit
+  of that crate reruns no more than the view actions below).
 
 No check's action depends on either: each block's `name_judging_imports_test`
 holds its checks' actions with no exemption. Besides its tests, an edit of a
@@ -5599,8 +5602,9 @@ words and holds no rule of one check family, and links no judging crate
 (`//ledare/tests/turned_passives_test:views_judging_imports_test` holds its
 action with no exemption). Of the layout it reads nothing: where the block has
 one, the page carries `name_<pdk>_gds_view`'s fragment whole, and asks it to
-highlight (layout_library.md, "A host page drives the layout view's focus
-through `root._layoutView.focus(spec)` ...").
+highlight and for the form that it offers a page that embeds it
+(layout_library.md, "A host page drives the layout view's focus through
+`root._layoutView.focus(spec)` ...").
 
 The user's decisions of 2026-11-26:
 
@@ -5654,15 +5658,35 @@ The user's decisions of 2026-11-27, on its first builds:
   hidden, the page has the first, which the user approved on the built page
   ("Looks good, please proceed").
 
+The user's decisions of 2026-11-28, each proposed to them from the reviews of
+the tab and agreed ("basically all of these sound worth doing"):
+
+- the layout tab's list says where its shortfalls are accepted, as the Lines tab
+  does ("2 fall short (all accepted)");
+- its closed section is named for what it holds, which is also the placed items
+  held to no figure: "The rest" (the name is the page's, not the user's);
+- a line's rating above that section's items is in the quiet ink, as a red "Not
+  OK" stood above items that pass;
+- where no placed item falls short, that and the findings with no place are one
+  sentence;
+- the embedded layout view gives the canvas the room of what the page already
+  shows or that is mostly empty: its title badge, and its inspector's height
+  beyond two lines or its content's.
+
 The page's own rules:
 
 - **The folds:** a fold's code is ledare/view/common/js/fold.mjs and its timing
   and rules ledare/view/common/fold, which the spec view uses too.
 - **The layout tab embeds and asks:** the layout view's fragment is in the page
   as its own target built it, hidden, and moves into the tab when the tab first
-  shows. The page reaches it through its focus method and its `ledare:focus`
-  event alone, draws nothing over it and changes nothing in it but the height
-  that it fills. A block with no layout has the Lines tab alone, and no switch.
+  shows. The page reaches it through its focus method, its `configure` method
+  and its `ledare:focus` event alone (and `destroy`, when the page goes), draws
+  nothing over it and changes nothing in it but the height that it fills and
+  what `configure` offers a host: the title badge hidden, as the page's own bar
+  names the block and the process, and the slim inspector, so that the canvas
+  has the height that the inspector's two lines, or its content, don't need. No
+  rule of the page's stylesheet reaches into it. A block with no layout has the
+  Lines tab alone, and no switch.
 - **An item's focus is its `Place`s, by their shape alone:** the devices, nets,
   points and boxes that its places give, each as given; a layer only where every
   place with nets names the same one; a place's cell, as an instance, only where
@@ -5678,16 +5702,22 @@ The page's own rules:
   line's first eight or all. First, open, the items that fall short, those that
   nothing accepts before those that the block accepts, with only the lines that
   have one; under them the lines whose findings have no place, named once, each
-  with their number and a link to the line; then, closed, the items within their
-  figures, with their number, in the form of the Lines tab's closed panel. A
-  line with both kinds is in both sections. Which section an item is in is its
-  own (`over`), not its line's rating: an accepted shortfall of a line that is
-  OK is in the first, and what passes of a line that is Not OK in the second. No
-  entry is one that highlights nothing. An entry opens its line on the other
-  tab, and an item there with a place shows itself on the layout, opening the
-  closed section where it is in it. A pick is cleared as the layout view clears
-  a host's focus, by Escape or by selecting in it, by closing the section that
-  holds it, and by showing its group's first eight again where it is past them.
+  with their number and a link to the line; then, closed, "The rest", the other
+  placed items, those within their figures and those held to none, with their
+  number, in the form of the Lines tab's closed panel; a line's rating above
+  them is in the quiet ink, as none of them falls short. The list's top line and
+  each group's header of the first section count the shortfalls and say how many
+  of them the block accepts, in the Lines tab's words and by its function, of
+  the placed items alone. Where items are placed and none falls short, the list
+  says so in one sentence with the findings that have no place. A line with both
+  kinds is in both sections. Which section an item is in is its own (`over`),
+  not its line's rating: an accepted shortfall of a line that is OK is in the
+  first, and what passes of a line that is Not OK in the second. No entry is one
+  that highlights nothing. An entry opens its line on the other tab, and an item
+  there with a place shows itself on the layout, opening the closed section
+  where it is in it. A pick is cleared as the layout view clears a host's focus,
+  by Escape or by selecting in it, by closing the section that holds it, and by
+  showing its group's first eight again where it is past them.
 - **Attention first:** within a part, by rating (Not OK, Not followed,
   Unchecked, Unsupported, OK), then by the largest share among the line's items
   held to a figure, an infinite one first, the lines with no such item after,

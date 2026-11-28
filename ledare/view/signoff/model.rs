@@ -337,11 +337,14 @@ pub struct LayoutGroupModel {
     pub row_index: usize,
     /// Number of listed items in this group that fall short (`over == true`).
     pub over_count: usize,
+    /// Number of listed shortfall items accepted by the block (`over && !accepted_by.is_empty()`).
+    pub over_accepted_count: usize,
     /// Number of listed shortfall items not accepted by the block.
     pub over_unaccepted_count: usize,
-    /// Shortfall count over the line's placed items when this group holds
-    /// shortfalls (`"3 of 12 fall short"`, `"1 of 64 falls short"`, or `""`
-    /// when `over_count == 0`).
+    /// Shortfall count (with acceptance wording via [`format_shortfalls`]) over
+    /// the line's placed items when this group holds shortfalls
+    /// (`"3 of 12 fall short (1 accepted)"`, `"1 of 64 falls short (accepted)"`,
+    /// `"1 of 64 falls short"`, or `""` when `over_count == 0`).
     pub shortfall_text: String,
     /// Tone class for `shortfall_text` (`"bad"`, `"warn"`, or `""`).
     pub shortfall_class: String,
@@ -352,16 +355,20 @@ pub struct LayoutGroupModel {
 }
 
 /// The two filtered sections of placed items on the "On the layout" tab:
-/// placed items that fall short (`over == true`, shown open first) and placed
-/// items within their figures (`over == false`, closed behind a disclosure).
+/// placed items that fall short (`over == true`, shown open first) and the
+/// rest of the placed items (`over == false`, closed behind "The rest").
 /// Each section groups its items by line in attention order (Rules before
 /// Guidelines) and omits empty groups; a line with both kinds appears in both
 /// sections.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct LayoutGroupsModel {
+    /// Precomputed top-line summary for the list header (e.g.
+    /// `"237 items · 2 fall short (all accepted)"`, `"3 items"`, `"0 items"`),
+    /// composed by [`format_shortfalls`] over the placed items shown in the list.
+    pub count_text: String,
     /// Placed items that fall short (`Item.over == true`), grouped by line.
     pub shortfalls: Vec<LayoutGroupModel>,
-    /// Placed items within their figures (`Item.over == false`), grouped by line.
+    /// Remaining placed items (`Item.over == false`, "The rest"), grouped by line.
     pub within: Vec<LayoutGroupModel>,
 }
 
@@ -378,7 +385,7 @@ impl LayoutGroupsModel {
         self.shortfalls.iter().map(|g| g.items.len()).sum()
     }
 
-    /// Number of placed items within their figures (`over == false`).
+    /// Number of placed items in "The rest" (`over == false`).
     #[must_use]
     pub fn within_count(&self) -> usize {
         self.within.iter().map(|g| g.items.len()).sum()
@@ -403,8 +410,10 @@ pub struct UnplacedLineModel {
 pub struct UnplacedSummaryModel {
     /// Total unplaced findings across all lines.
     pub total: usize,
-    /// Summary lead text (`"1 finding has no place in the data"` or
-    /// `"{total} findings have no place in the data"`).
+    /// Summary lead text (`"1 finding has no place in the data"`,
+    /// `"{total} findings have no place in the data"`, or prefixed with
+    /// `"No placed item falls short; "` when no placed item falls short and
+    /// at least one placed item exists in "The rest").
     pub heading: String,
     /// Per-line counts in attention order (Rules before Guidelines).
     pub lines: Vec<UnplacedLineModel>,
@@ -442,9 +451,9 @@ pub struct PageModel {
     pub parts: Vec<PartModel>,
     /// Omissions (`LeftOut` sentences) carried by lines rated `OK`.
     pub left_out_ok: Vec<LeftOutOkModel>,
-    /// Placed items split into shortfalls (`over == true`) and items within
-    /// their figures (`over == false`), each grouped by line in attention order
-    /// (Rules before Guidelines) for the "On the layout" tab (`None` when
+    /// Placed items split into shortfalls (`over == true`) and the rest
+    /// (`over == false`), each grouped by line in attention order (Rules
+    /// before Guidelines) for the "On the layout" tab (`None` when
     /// `has_layout` is false).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout_groups: Option<LayoutGroupsModel>,
@@ -942,7 +951,7 @@ pub fn build(
 /// Builds the full [`PageModel`] for `process` of `table`. When `has_layout`
 /// is true, appends the `"On the layout"` tab, populates each item's
 /// [`FocusSpec`] from `Item.places`, and builds `layout_groups` (two filtered
-/// sections — placed shortfalls first, then placed items within their figures —
+/// sections — placed shortfalls first, then "The rest" —
 /// each grouped by line in attention order, Rules before Guidelines, omitting
 /// empty groups) and `layout_unplaced` (the quiet summary of findings that
 /// have no place in the data).
@@ -1025,19 +1034,12 @@ fn layout_item_bucket(it: &ItemModel) -> u8 {
     }
 }
 
-fn format_group_shortfall(over_count: usize, total: usize) -> String {
-    match over_count {
-        0 => String::new(),
-        1 => format!("1 of {total} falls short"),
-        n => format!("{n} of {total} fall short"),
-    }
-}
-
 fn build_layout_group(
     part_index: usize,
     row_index: usize,
     mut placed: Vec<(usize, &ItemModel)>,
     total_placed: usize,
+    line_placed_accepted: usize,
 ) -> LayoutGroupModel {
     placed.sort_by(|(_, a), (_, b)| {
         layout_item_bucket(a)
@@ -1131,12 +1133,15 @@ fn build_layout_group(
     }
 
     let mut over_count = 0usize;
+    let mut over_accepted_count = 0usize;
     let mut over_unaccepted_count = 0usize;
     let mut items = Vec::with_capacity(placed.len());
     for (i, (item_index, it)) in placed.into_iter().enumerate() {
         if it.over {
             over_count += 1;
-            if !it.accepted_flag {
+            if it.accepted_flag {
+                over_accepted_count += 1;
+            } else {
                 over_unaccepted_count += 1;
             }
         }
@@ -1146,7 +1151,12 @@ fn build_layout_group(
             place_tag: std::mem::take(&mut place_tags[i]),
         });
     }
-    let shortfall_text = format_group_shortfall(over_count, total_placed);
+    let shortfall_text = format_shortfalls(
+        over_count,
+        over_accepted_count,
+        line_placed_accepted,
+        Some(total_placed),
+    );
     let shortfall_class = if over_unaccepted_count > 0 {
         "bad".to_owned()
     } else if over_count > 0 {
@@ -1158,6 +1168,7 @@ fn build_layout_group(
         part_index,
         row_index,
         over_count,
+        over_accepted_count,
         over_unaccepted_count,
         shortfall_text,
         shortfall_class,
@@ -1170,6 +1181,10 @@ fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedS
     let mut within = Vec::new();
     let mut unplaced_lines = Vec::new();
     let mut unplaced_total = 0usize;
+    let mut total_placed_all = 0usize;
+    let mut total_over_all = 0usize;
+    let mut total_over_accepted_all = 0usize;
+    let mut total_placed_accepted_all = 0usize;
 
     // Order parts with Rules before Guidelines, and lines within each part in
     // the Lines tab's precomputed attention order.
@@ -1210,13 +1225,24 @@ fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedS
                 });
             }
             let total_placed = placed_over.len() + placed_within.len();
+            let line_placed_accepted = placed_over
+                .iter()
+                .chain(placed_within.iter())
+                .filter(|(_, it)| it.accepted_flag)
+                .count();
+            total_placed_all += total_placed;
+            total_placed_accepted_all += line_placed_accepted;
             if !placed_over.is_empty() {
-                shortfalls.push(build_layout_group(
+                let grp = build_layout_group(
                     part_index,
                     row_index,
                     placed_over,
                     total_placed,
-                ));
+                    line_placed_accepted,
+                );
+                total_over_all += grp.over_count;
+                total_over_accepted_all += grp.over_accepted_count;
+                shortfalls.push(grp);
             }
             if !placed_within.is_empty() {
                 within.push(build_layout_group(
@@ -1224,16 +1250,39 @@ fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedS
                     row_index,
                     placed_within,
                     total_placed,
+                    line_placed_accepted,
                 ));
             }
         }
     }
 
+    let items_label = if total_placed_all == 1 {
+        "1 item".to_owned()
+    } else {
+        format!("{total_placed_all} items")
+    };
+    let short_label = format_shortfalls(
+        total_over_all,
+        total_over_accepted_all,
+        total_placed_accepted_all,
+        None,
+    );
+    let count_text = if short_label.is_empty() {
+        items_label
+    } else {
+        format!("{items_label} \u{b7} {short_label}")
+    };
+
     let unplaced = if unplaced_total > 0 {
-        let heading = if unplaced_total == 1 {
+        let base = if unplaced_total == 1 {
             "1 finding has no place in the data".to_owned()
         } else {
             format!("{unplaced_total} findings have no place in the data")
+        };
+        let heading = if shortfalls.is_empty() && !within.is_empty() {
+            format!("No placed item falls short; {base}")
+        } else {
+            base
         };
         Some(UnplacedSummaryModel {
             total: unplaced_total,
@@ -1244,7 +1293,14 @@ fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedS
         None
     };
 
-    (LayoutGroupsModel { shortfalls, within }, unplaced)
+    (
+        LayoutGroupsModel {
+            count_text,
+            shortfalls,
+            within,
+        },
+        unplaced,
+    )
 }
 
 fn strip_limits() -> StripLimits {
@@ -1604,29 +1660,38 @@ fn format_shortfalls(
     over_count: usize,
     over_accepted_count: usize,
     accepted_count: usize,
+    of_total: Option<usize>,
 ) -> String {
+    if over_count == 0 {
+        return String::new();
+    }
+    let lead = match (over_count, of_total) {
+        (1, Some(total)) => format!("1 of {total} falls short"),
+        (1, None) => "1 falls short".to_owned(),
+        (n, Some(total)) => format!("{n} of {total} fall short"),
+        (n, None) => format!("{n} fall short"),
+    };
     match over_count {
-        0 => String::new(),
         1 => {
             if over_accepted_count >= 1 {
-                "1 falls short (accepted)".to_owned()
+                format!("{lead} (accepted)")
             } else if accepted_count == 0 {
-                "1 falls short".to_owned()
+                lead
             } else {
-                "1 falls short (not accepted)".to_owned()
+                format!("{lead} (not accepted)")
             }
         }
         n => {
             if over_accepted_count >= n {
-                format!("{n} fall short (all accepted)")
+                format!("{lead} (all accepted)")
             } else if over_accepted_count == 0 {
                 if accepted_count == 0 {
-                    format!("{n} fall short")
+                    lead
                 } else {
-                    format!("{n} fall short (none accepted)")
+                    format!("{lead} (none accepted)")
                 }
             } else {
-                format!("{n} fall short ({over_accepted_count} accepted)")
+                format!("{lead} ({over_accepted_count} accepted)")
             }
         }
     }
@@ -1766,7 +1831,7 @@ fn build_row(
         } else {
             format!("{held_count} held of {finding_count}")
         };
-        let over_text = format_shortfalls(over_count, over_accepted_count, accepted_count);
+        let over_text = format_shortfalls(over_count, over_accepted_count, accepted_count, None);
         let past_one_text = build_past_one_caption(&items, &within_items);
         let caption_text = match (over_text.is_empty(), past_one_text.is_empty()) {
             (true, true) => String::new(),
@@ -1825,7 +1890,7 @@ fn build_row(
     ) = if share.is_some() {
         (String::new(), 0, 0, RichText::default(), String::new())
     } else {
-        let over_text = format_shortfalls(over_count, over_accepted_count, accepted_count);
+        let over_text = format_shortfalls(over_count, over_accepted_count, accepted_count, None);
         let words = build_non_held_summary(line);
         let plain = if over_text.is_empty() {
             words.plain()

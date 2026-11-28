@@ -2700,8 +2700,9 @@ the layout**, embeds the block's Mask layout view beside a scrollable list of
 every sign-off item that has a place, split into two sections (each grouped by
 line in attention order, Rules before Guidelines, empty groups omitted): placed
 items that fall short open first, followed directly by a single quiet summary of
-any findings that have no place in the data, and the remaining placed items
-within their figures closed behind a disclosure below. Picking an item
+any findings that have no place in the data (joined into one sentence with "No
+placed item falls short" when nothing placed falls short), and the rest of the
+placed items closed behind a "The rest" disclosure below. Picking an item
 highlights its places in the layout view and reports anything the layout view
 could not show, and one-click controls jump between an item (or an unplaced line
 in the summary) and its line on the Lines tab (opening the closed section and

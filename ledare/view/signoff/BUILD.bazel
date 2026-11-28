@@ -183,8 +183,9 @@ genrule(
         "fixture_fragment.html",
         "fixture_two_tabs.html",
         "fixture_no_shortfalls.html",
+        "fixture_no_shortfalls_unplaced.html",
     ],
-    cmd = "$(execpath :fixture_page) --page=$(execpath fixture_page.html) --fragment=$(execpath fixture_fragment.html) --two-tabs=$(execpath fixture_two_tabs.html) --no-shortfalls=$(execpath fixture_no_shortfalls.html)",
+    cmd = "$(execpath :fixture_page) --page=$(execpath fixture_page.html) --fragment=$(execpath fixture_fragment.html) --two-tabs=$(execpath fixture_two_tabs.html) --no-shortfalls=$(execpath fixture_no_shortfalls.html) --no-shortfalls-unplaced=$(execpath fixture_no_shortfalls_unplaced.html)",
     tools = [":fixture_page"],
 )
 

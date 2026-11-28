@@ -894,7 +894,11 @@ fn live_layout_group(section: &str) -> Markup {
             div.f-ghead {
                 div.f-gtop {
                     span.f-gcheck x-text="grp.check" {}
-                    span x-bind:class="grp.rate_class" x-text="grp.rating" {}
+                    @if section == "within" {
+                        span.rate.quiet x-text="grp.rating" {}
+                    } @else {
+                        span x-bind:class="grp.rate_class" x-text="grp.rating" {}
+                    }
                 }
                 template x-if="grp.shortfall_text" {
                     div.f-gshort x-bind:class="grp.shortfall_class"
@@ -976,11 +980,15 @@ fn live_layout_tab() -> Markup {
                 div.layout-slot x-effect="mountLayout($el)" {}
                 div.findings-pane.frame role="region" aria-label="Sign-off items on the layout" {
                     div.fp-head {
-                        span.fp-count x-text="layoutCountText()" {}
-                        template x-if="pickedFinding !== null" {
-                            button.fp-clear type="button" data-action="clear-finding"
-                                x-on:click="clearFinding()" { "Clear" }
-                        }
+                        span.fp-count x-text="layoutCountText" {}
+                        // Always in the head, hidden while nothing is
+                        // picked: appearing, it would wrap the count and
+                        // move the list under the entry just picked.
+                        button.fp-clear.idle type="button" data-action="clear-finding"
+                            disabled
+                            x-bind:class="{ idle: pickedFinding === null }"
+                            x-bind:disabled="pickedFinding === null"
+                            x-on:click="clearFinding()" { "Clear" }
                     }
                     div.fp-scroll {
                         template x-if="layoutVisited" {
@@ -990,7 +998,7 @@ fn live_layout_tab() -> Markup {
                                         p.dim { "No items have a layout place." }
                                     }
                                 }
-                                template x-if="layoutShortfalls.length === 0 && layoutWithin.length > 0" {
+                                template x-if="layoutShortfalls.length === 0 && layoutWithin.length > 0 && !layoutUnplaced" {
                                     div.fp-none-short { "No placed item falls short." }
                                 }
                                 template x-for="grp in layoutShortfalls" x-bind:key="grp.key" {
@@ -1024,7 +1032,7 @@ fn live_layout_tab() -> Markup {
                                             svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
                                                 path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
                                             }
-                                            span.title { "Within their figures" }
+                                            span.title { "The rest" }
                                             span.count x-text="withinItemCount" {}
                                         }
                                         div.f-within-body {

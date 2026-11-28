@@ -2335,11 +2335,13 @@ fn build_with_layout_emits_two_tabs_and_groups_over_findings_only() {
     assert_eq!(lg.shortfall_count(), 1);
     assert_eq!(lg.within_count(), 1);
     assert_eq!(lg.total_items(), 2);
+    assert_eq!(lg.count_text, "2 items \u{b7} 1 falls short");
     assert_eq!(lg.shortfalls.len(), 1);
     let s_grp = &lg.shortfalls[0];
     let s_row = &with_layout.parts[s_grp.part_index].rows[s_grp.row_index];
     assert_eq!(s_row.check, "Voltages: gate and channel");
     assert_eq!(s_grp.over_count, 1);
+    assert_eq!(s_grp.over_accepted_count, 0);
     assert_eq!(s_grp.over_unaccepted_count, 1);
     assert_eq!(s_grp.shortfall_text, "1 of 2 falls short");
     assert_eq!(s_grp.shortfall_class, "bad");
@@ -2518,6 +2520,7 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
     assert_eq!(lg.shortfall_count(), 8);
     assert_eq!(lg.within_count(), 8);
     assert_eq!(lg.total_items(), 16);
+    assert_eq!(lg.count_text, "16 items \u{b7} 8 fall short (3 accepted)");
 
     // Shortfalls section: Rules before Guidelines, attention order, only lines
     // with placed shortfalls (`Rule unplaced` and OK lines omitted).
@@ -2528,7 +2531,7 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
         .collect();
     assert_eq!(shortfall_checks, vec!["Rule mixed", "Guide accepted"]);
 
-    // Within-figures section: Rules before Guidelines, attention order; lines
+    // "The rest" section: Rules before Guidelines, attention order; lines
     // with both shortfalls and passing items (`Rule mixed`, `Guide accepted`)
     // appear in both sections.
     let within_checks: Vec<&str> = lg
@@ -2549,12 +2552,16 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
 
     // Within `Rule mixed` shortfalls: unaccepted shortfalls (inf, 1.5, 1.1,
     // unheld 1, unheld 2), then accepted shortfalls (1.9, unheld); header
-    // counts 7 shortfalls out of all 11 placed items on the line.
+    // counts 7 shortfalls (2 accepted) out of all 11 placed items on the line.
     let mixed_short = &lg.shortfalls[0];
     let mixed_row = &model.parts[mixed_short.part_index].rows[mixed_short.row_index];
     assert_eq!(mixed_short.over_count, 7);
+    assert_eq!(mixed_short.over_accepted_count, 2);
     assert_eq!(mixed_short.over_unaccepted_count, 5);
-    assert_eq!(mixed_short.shortfall_text, "7 of 11 fall short");
+    assert_eq!(
+        mixed_short.shortfall_text,
+        "7 of 11 fall short (2 accepted)"
+    );
     assert_eq!(mixed_short.shortfall_class, "bad");
     let short_names: Vec<&str> = mixed_short
         .items
@@ -2579,6 +2586,7 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
     // empty shortfall header metadata.
     let mixed_within = &lg.within[0];
     assert_eq!(mixed_within.over_count, 0);
+    assert_eq!(mixed_within.over_accepted_count, 0);
     assert_eq!(mixed_within.over_unaccepted_count, 0);
     assert_eq!(mixed_within.shortfall_text, "");
     assert_eq!(mixed_within.shortfall_class, "");
@@ -2595,7 +2603,8 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
     // Accepted-only shortfall group gets `"warn"` class and counts against all
     // placed items on its line; its within group gets empty shortfall text.
     let g_acc_short = &lg.shortfalls[1];
-    assert_eq!(g_acc_short.shortfall_text, "1 of 2 falls short");
+    assert_eq!(g_acc_short.over_accepted_count, 1);
+    assert_eq!(g_acc_short.shortfall_text, "1 of 2 falls short (accepted)");
     assert_eq!(g_acc_short.shortfall_class, "warn");
     assert_eq!(g_acc_short.items.len(), 1);
     let g_acc_within = &lg.within[3];
@@ -2838,7 +2847,7 @@ fn layout_groups_handle_empty_sections_and_scope_disambiguation_per_section() {
             ..Place::default()
         }]
     };
-    // 1. All placed items within figures -> empty `shortfalls`, populated `within`.
+    // 1. All placed items in "The rest" -> empty `shortfalls`, populated `within`.
     let passing_rule = make_line(
         "em",
         "Electromigration",
@@ -2917,6 +2926,7 @@ fn layout_groups_handle_empty_sections_and_scope_disambiguation_per_section() {
     assert_eq!(lg_pass.shortfall_count(), 0);
     assert_eq!(lg_pass.within_count(), 3);
     assert_eq!(lg_pass.total_items(), 3);
+    assert_eq!(lg_pass.count_text, "3 items");
     assert_eq!(lg_pass.within.len(), 2);
     let em_row = &m_pass.parts[lg_pass.within[0].part_index].rows[lg_pass.within[0].row_index];
     assert_eq!(em_row.check, "Electromigration");
@@ -2955,6 +2965,7 @@ fn layout_groups_handle_empty_sections_and_scope_disambiguation_per_section() {
     assert!(lg_none.shortfalls.is_empty());
     assert!(lg_none.within.is_empty());
     assert_eq!(lg_none.total_items(), 0);
+    assert_eq!(lg_none.count_text, "0 items");
 
     // 3. Same-name entries across different sections do not trigger spurious
     //    disambiguation tags inside their respective single-entry groups.
@@ -3006,9 +3017,208 @@ fn layout_groups_handle_empty_sections_and_scope_disambiguation_per_section() {
     let lg_split = m_split.layout_groups.as_ref().expect("layout_groups");
     assert_eq!(lg_split.shortfalls.len(), 1);
     assert_eq!(lg_split.within.len(), 1);
+    assert_eq!(lg_split.count_text, "2 items \u{b7} 1 falls short");
     assert_eq!(lg_split.shortfalls[0].shortfall_text, "1 of 2 falls short");
     assert_eq!(lg_split.shortfalls[0].items[0].layer_tag, "");
     assert_eq!(lg_split.within[0].items[0].layer_tag, "");
+}
+
+#[test]
+fn layout_tab_shortfall_acceptance_wording_and_joined_unplaced_heading() {
+    let place = |dev: &str| {
+        vec![Place {
+            devices: vec![dev.to_owned()],
+            ..Place::default()
+        }]
+    };
+    let mk = |name: &str, over: bool, accepted_by: &str, dev: Option<&str>| Item {
+        item: name.to_owned(),
+        held: true,
+        value: if over { 1.2 } else { 0.5 },
+        limit: 1.0,
+        ratio: if over { 1.2 } else { 0.5 },
+        unit: "V".to_owned(),
+        over,
+        accepted_by: accepted_by.to_owned(),
+        places: dev.map(place).unwrap_or_default(),
+        ..Item::default()
+    };
+    let run = |lines: Vec<Line>| {
+        let tbl = SignoffTable {
+            block: "//blocks/demo:demo".to_owned(),
+            processes: vec![ProcessTable {
+                pdk: "sky130A".to_owned(),
+                parts: vec![Part {
+                    basis: Basis::RULE.into(),
+                    lines,
+                    ..Part::default()
+                }],
+                ..ProcessTable::default()
+            }],
+            ..SignoffTable::default()
+        };
+        build_with_layout(&tbl, &tbl.processes[0], None, true).unwrap()
+    };
+
+    // 1. One placed shortfall, accepted (plus one unplaced unaccepted shortfall
+    //    that must not affect the placed list's acceptance counts).
+    let m1 = run(vec![make_line(
+        "l1",
+        "Line 1",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            mk("M1", true, "known_violation", Some("M1")),
+            mk("U1", true, "", None),
+        ],
+        vec![],
+    )]);
+    let lg1 = m1.layout_groups.as_ref().unwrap();
+    assert_eq!(lg1.count_text, "1 item \u{b7} 1 falls short (accepted)");
+    assert_eq!(
+        lg1.shortfalls[0].shortfall_text,
+        "1 of 1 falls short (accepted)"
+    );
+    assert_eq!(lg1.shortfalls[0].shortfall_class, "warn");
+    assert_eq!(
+        m1.layout_unplaced.as_ref().unwrap().heading,
+        "1 finding has no place in the data"
+    );
+
+    // 2. Two placed shortfalls, all accepted -> "(all accepted)".
+    let m2 = run(vec![make_line(
+        "l2",
+        "Line 2",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            mk("M1", true, "known_violation", Some("M1")),
+            mk("M2", true, "known_violation", Some("M2")),
+        ],
+        vec![],
+    )]);
+    let lg2 = m2.layout_groups.as_ref().unwrap();
+    assert_eq!(lg2.count_text, "2 items \u{b7} 2 fall short (all accepted)");
+    assert_eq!(
+        lg2.shortfalls[0].shortfall_text,
+        "2 of 2 fall short (all accepted)"
+    );
+
+    // 3. Three placed shortfalls, 1 accepted -> "(1 accepted)".
+    let m3 = run(vec![make_line(
+        "l3",
+        "Line 3",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            mk("M1", true, "known_violation", Some("M1")),
+            mk("M2", true, "", Some("M2")),
+            mk("M3", true, "", Some("M3")),
+            mk("M4", false, "", Some("M4")),
+        ],
+        vec![],
+    )]);
+    let lg3 = m3.layout_groups.as_ref().unwrap();
+    assert_eq!(lg3.count_text, "4 items \u{b7} 3 fall short (1 accepted)");
+    assert_eq!(
+        lg3.shortfalls[0].shortfall_text,
+        "3 of 4 fall short (1 accepted)"
+    );
+
+    // 4. Unaccepted shortfalls alongside an accepted non-shortfall -> "(not accepted)"
+    //    for 1 and "(none accepted)" for > 1 (same function as Lines tab).
+    let m4 = run(vec![make_line(
+        "l4",
+        "Line 4",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            mk("M1", true, "", Some("M1")),
+            mk("M2", false, "transient_figure", Some("M2")),
+        ],
+        vec![],
+    )]);
+    let lg4 = m4.layout_groups.as_ref().unwrap();
+    assert_eq!(
+        lg4.count_text,
+        "2 items \u{b7} 1 falls short (not accepted)"
+    );
+    assert_eq!(
+        lg4.shortfalls[0].shortfall_text,
+        "1 of 2 falls short (not accepted)"
+    );
+
+    let m5 = run(vec![make_line(
+        "l5",
+        "Line 5",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            mk("M1", true, "", Some("M1")),
+            mk("M2", true, "", Some("M2")),
+            mk("M3", false, "transient_figure", Some("M3")),
+        ],
+        vec![],
+    )]);
+    let lg5 = m5.layout_groups.as_ref().unwrap();
+    assert_eq!(
+        lg5.count_text,
+        "3 items \u{b7} 2 fall short (none accepted)"
+    );
+    assert_eq!(
+        lg5.shortfalls[0].shortfall_text,
+        "2 of 3 fall short (none accepted)"
+    );
+
+    // 5. Zero placed shortfalls + placed passing items + 1 or N unplaced findings ->
+    //    joined single sentence.
+    let m6 = run(vec![make_line(
+        "l6",
+        "Line 6",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![mk("M1", false, "", Some("M1")), mk("U1", true, "", None)],
+        vec![],
+    )]);
+    assert_eq!(m6.layout_groups.as_ref().unwrap().count_text, "1 item");
+    assert_eq!(
+        m6.layout_unplaced.as_ref().unwrap().heading,
+        "No placed item falls short; 1 finding has no place in the data"
+    );
+
+    let m7 = run(vec![make_line(
+        "l7",
+        "Line 7",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            mk("M1", false, "", Some("M1")),
+            mk("U1", true, "", None),
+            mk("U2", true, "", None),
+            mk("U3", true, "", None),
+        ],
+        vec![],
+    )]);
+    assert_eq!(
+        m7.layout_unplaced.as_ref().unwrap().heading,
+        "No placed item falls short; 3 findings have no place in the data"
+    );
+
+    // 6. Zero placed items at all + unplaced findings -> NOT prefixed (because
+    //    "No items have a layout place." stands above it).
+    let m8 = run(vec![make_line(
+        "l8",
+        "Line 8",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![mk("U1", true, "", None), mk("U2", true, "", None)],
+        vec![],
+    )]);
+    assert_eq!(m8.layout_groups.as_ref().unwrap().count_text, "0 items");
+    assert_eq!(
+        m8.layout_unplaced.as_ref().unwrap().heading,
+        "2 findings have no place in the data"
+    );
 }
 
 #[test]
