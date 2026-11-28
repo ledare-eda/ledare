@@ -1,7 +1,7 @@
 //! What the program drew or refused of the layouts of no rows
 //! (lowering_cases' `no_rows`).
 
-use lowering_cases::no_rows::{NET, arrays_before, own_net};
+use lowering_cases::no_rows::{NET, arrays_before, own_net, unheld};
 use lowering_cases::{Given, drawn, first, result_of};
 use lowering_rust_proto::ledare::lowering;
 
@@ -74,5 +74,61 @@ fn a_fill_beside_the_piece_carries_its_joints_no_further() {
     assert_eq!(
         unproven.lacks,
         vec![lack("g", fill), lack("existing geometry", "")]
+    );
+}
+
+/// The Unproven that `result` gave, or a panic naming what it gave
+/// instead.
+fn unproven(result: &lowering::Result) -> &lowering::Unproven {
+    let Some(Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    let Some(lowering::__buffa::oneof::failure::Failure::Unproven(unproven)) = &failure.failure
+    else {
+        panic!("unproven: {failure:?}");
+    };
+    unproven
+}
+
+/// w rises on m1 from pin a to pin c, a grid step under m1's space beside
+/// a piece of another net's m1, drawn before the routing, which no object
+/// holds. An order names objects, so the completion relates none with that
+/// piece, and the proof, which nothing else lets keep the two apart, lacks
+/// them: no completed order can prove w apart from it at the layout's
+/// drawn space for two nets' m1 (completion_test.py's `UnheldTest`).
+#[test]
+fn no_order_keeps_apart_a_shape_that_no_object_holds() {
+    let case = unheld();
+    let result = result_of(&first(case.request));
+    let unproven = unproven(&result);
+    assert_eq!(
+        unproven.lacks,
+        vec![lowering::Lack {
+            first: "w".into(),
+            first_layer: "m1".into(),
+            second: "existing geometry".into(),
+            second_layer: "m1".into(),
+            ..Default::default()
+        }]
+    );
+    assert_eq!(
+        unproven.lacking,
+        Some(lowering::__buffa::oneof::unproven::Lacking::Unseparated(
+            Box::new(lowering::Unseparated {
+                first: "w".into(),
+                first_layer: "m1".into(),
+                first_net: NET.into(),
+                second: "existing geometry".into(),
+                second_layer: "m1".into(),
+                second_net: "m".into(),
+                by: lowering::unseparated::By::SPACING.into(),
+                gap: case.drawn_space,
+                statement:
+                    "Ledare's relaxed space, which least_spaces(...) would let stand at the \
+                            least"
+                        .into(),
+                ..Default::default()
+            })
+        ))
     );
 }

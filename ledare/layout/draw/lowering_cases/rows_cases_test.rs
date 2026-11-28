@@ -2,14 +2,24 @@
 //! run through the lowering's program and held to what its Python test held
 //! of what the program gave, its refusal's words whole.
 
+#[path = "completion_tests.rs"]
+mod completion;
 #[path = "matched_vias_tests.rs"]
 mod matched_vias;
+#[path = "own_orders_tests.rs"]
+mod own_orders;
+#[path = "pins_alone_tests.rs"]
+mod pins_alone;
 #[path = "rail_continues_tests.rs"]
 mod rail_continues;
+#[path = "site_bounds_tests.rs"]
+mod site_bounds;
 #[path = "supply_wires_tests.rs"]
 mod supply_wires;
 #[path = "widths_tests.rs"]
 mod widths;
+#[path = "within_tests.rs"]
+mod within;
 
 use lowering_cases::{first, refused, result_of};
 use lowering_rust_proto::ledare::lowering;

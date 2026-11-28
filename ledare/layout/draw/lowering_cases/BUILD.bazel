@@ -30,16 +30,38 @@ _PROGRAM_ENV = {
     "LOWER": "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
 }
 
+# The collectors' graphs, which the lowering's cases of no rows read by the
+# variables COLLECTOR<n> (lowering_cases' `no_rows::collected`).
+_COLLECTORS = ["//ledare/layout/routing/lowering:collector%d_binpb" % n for n in [
+    3,
+    6,
+    12,
+]]
+
+_COLLECTORS_ENV = {
+    "COLLECTOR%d" % n: "$(rlocationpath //ledare/layout/routing/lowering:collector%d_binpb)" % n
+    for n in [
+        3,
+        6,
+        12,
+    ]
+}
+
 rust_library(
     name = "rows_cases",
     testonly = True,
     srcs = [
+        "completion.rs",
         "declared.rs",
         "matched_vias.rs",
+        "own_orders.rs",
         "rail_continues.rs",
         "rows_cases.rs",
+        "segment_cases.rs",
+        "site_bounds.rs",
         "supply_wires.rs",
         "widths.rs",
+        "within.rs",
     ],
     crate_root = "rows_cases.rs",
     deps = [
@@ -47,6 +69,7 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/devices:devices_rust",
         "//ledare/layout/draw:draw_finishing_rust",
         "//ledare/layout/draw:draw_inputs_rust",
         "//ledare/layout/draw:draw_lowering_rust",
@@ -78,18 +101,23 @@ rust_test(
     name = "rows_cases_test",
     size = "small",
     srcs = [
+        "completion_tests.rs",
         "matched_vias_tests.rs",
+        "own_orders_tests.rs",
+        "pins_alone_tests.rs",
         "rail_continues_tests.rs",
         "rows_cases_test.rs",
+        "site_bounds_tests.rs",
         "supply_wires_tests.rs",
         "widths_tests.rs",
+        "within_tests.rs",
     ],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "rows_cases_test.rs",
-    data = _DATA + _PROGRAM_DATA,
-    env = _ENV | _PROGRAM_ENV,
+    data = _DATA + _PROGRAM_DATA + _COLLECTORS,
+    env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV,
     deps = [
         ":rows_cases",
         "//ledare/layout:cell_rust_proto",

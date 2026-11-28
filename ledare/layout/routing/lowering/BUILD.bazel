@@ -93,6 +93,44 @@ binary_proto(
     proto = ":lowering_proto",
 )
 
+# The collectors' graphs (testdata/collector<n>.txtpb), written as text,
+# encoded for the cases built in Rust (cases/no_rows.rs's `collected`).
+[
+    binary_proto(
+        name = "collector%d_binpb" % n,
+        testonly = True,
+        src = "testdata/collector%d.txtpb" % n,
+        out = "collector%d.binpb" % n,
+        message = "ledare.routing.Graph",
+        proto = "//ledare/layout/routing:graph_proto",
+        # And the drawing's lowering cases, which apply what the collectors'
+        # requests drew.
+        visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
+    )
+    for n in [
+        3,
+        6,
+        12,
+    ]
+]
+
+# What the cases built in Rust read: request_testing's data, and the
+# collectors' graphs, by the variables COLLECTOR<n>.
+_CASES_DATA = REQUEST_TESTING_DATA + [":collector%d_binpb" % n for n in [
+    3,
+    6,
+    12,
+]]
+
+_CASES_ENV = REQUEST_TESTING_ENV | {
+    "COLLECTOR%d" % n: "$(rlocationpath :collector%d_binpb)" % n
+    for n in [
+        3,
+        6,
+        12,
+    ]
+}
+
 # That lowering_rust_proto decodes testdata/drawing.txtpb, which Python
 # encoded, and encodes it back to the same bytes.
 rust_test(
@@ -285,18 +323,12 @@ py_test(
     ],
 )
 
-# The graphs that capacitor_edges_test and site_bounds_test lower, kept in
-# textproto.
+# The graphs that capacitor_edges_test lowers, kept in textproto.
 _GRAPHS = {
     "capacitor_edges": [
         "testdata/plate_abutting.txtpb",
         "testdata/plate_across.txtpb",
         "testdata/plate_enclosing.txtpb",
-    ],
-    "site_bounds": [
-        "testdata/collector12.txtpb",
-        "testdata/collector3.txtpb",
-        "testdata/collector6.txtpb",
     ],
 }
 
@@ -326,13 +358,10 @@ _GRAPHS = {
     )
     for name in [
         "capacitor_edges",
-        "completion",
         "conflict",
         "end_rooms",
-        "own_orders",
         "segments",
         "single_cut_vias",
-        "site_bounds",
         "within",
     ]
 ]
@@ -653,7 +682,7 @@ py_library(
         "//ledare/layout:kept_graphs",
         "//tools/magic",
         "//tools/netgen",
-    ] + _GRAPHS["capacitor_edges"] + _GRAPHS["site_bounds"],
+    ] + _GRAPHS["capacitor_edges"],
     visibility = ["//framework_tests:__pkg__"],
     deps = [
         ":array_conformance_py",
@@ -921,6 +950,7 @@ rust_library(
     # they build their requests by the drawing's own code, run here.
     visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
     deps = REQUEST_TESTING_DEPS + [
+        "//ledare:parameters_rust_proto",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
@@ -945,9 +975,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "cases/cases_test.rs",
-    data = REQUEST_TESTING_DATA + ["//ledare/layout/routing/lowering/program:lower"],
+    data = _CASES_DATA + ["//ledare/layout/routing/lowering/program:lower"],
     env = dict(
-        REQUEST_TESTING_ENV,
+        _CASES_ENV,
         LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
     ),
     deps = [
@@ -966,8 +996,8 @@ rust_binary(
     name = "cases_parity",
     testonly = True,
     srcs = ["cases/parity.rs"],
-    data = REQUEST_TESTING_DATA,
-    env = REQUEST_TESTING_ENV,
+    data = _CASES_DATA,
+    env = _CASES_ENV,
     tags = ["manual"],
     deps = [":lowering_cases"],
 )

@@ -11,8 +11,8 @@ use declarations_rust_proto::ledare::procedural::{
     DeclaredIntent, DeclaredPort, Pair, Preset, declared_intent,
 };
 use placement_rust_proto::ledare::rows::{
-    Declarations, DeclaredFrame, DeclaredRow, Names, StatedGap, Taps, Transistors, Value,
-    declared_row, stated_gap, value,
+    Declarations, DeclaredFrame, DeclaredRow, Names, Resistors, StatedGap, Taps, Transistors,
+    Value, Values, declared_row, stated_gap, value,
 };
 use procedural_finish::netlist::{Connected, Netlist};
 
@@ -40,6 +40,59 @@ pub fn declarations(rows: Vec<DeclaredRow>, gaps: &[i64]) -> Declarations {
                 .collect(),
             ..Default::default()
         }],
+        ..Default::default()
+    }
+}
+
+fn gaps_of(gaps: &[i64]) -> Vec<StatedGap> {
+    gaps.iter()
+        .map(|&nm| StatedGap {
+            gap: Some(stated_gap::Gap::Nm(nm)),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// A frame `name` of `rows`, from the top down, `gaps` nm apart
+/// (case_drawing.py's `frame`).
+pub fn frame(name: &str, rows: Vec<DeclaredRow>, gaps: &[i64]) -> DeclaredFrame {
+    DeclaredFrame {
+        name: name.into(),
+        rows,
+        gaps: gaps_of(gaps),
+        ..Default::default()
+    }
+}
+
+/// `framed`, from left to right, `gaps` nm apart, aligned at the rows
+/// `align`, one in each frame, the middles of whose rails stand level
+/// (case_drawing.py's `frames`).
+pub fn frames(framed: Vec<DeclaredFrame>, gaps: &[i64], align: &[&str]) -> Declarations {
+    Declarations {
+        frames: framed,
+        gaps: gaps_of(gaps),
+        align: MessageField::some(of(value::Value::Tuple(Box::new(Values {
+            items: align
+                .iter()
+                .map(|&name| of(value::Value::Str(name.into())))
+                .collect(),
+            ..Default::default()
+        })))),
+        ..Default::default()
+    }
+}
+
+/// A row of resistors `name`: `left`, from left to right, no axis, none
+/// flipped, each on the tap of its body below it, the row's rail
+/// (case_drawing.py's `resistors`).
+pub fn resistors(name: &str, left: &[&str]) -> DeclaredRow {
+    DeclaredRow {
+        row: Some(declared_row::Row::Resistors(Box::new(Resistors {
+            left: left.iter().map(|&s| s.into()).collect(),
+            name: MessageField::some(of(value::Value::Str(name.into()))),
+            flipped: MessageField::some(of(value::Value::Tuple(Box::default()))),
+            ..Default::default()
+        }))),
         ..Default::default()
     }
 }

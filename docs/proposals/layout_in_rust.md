@@ -2149,11 +2149,14 @@ Each MR's hand-in bar, for its review's findings:
     matched_gates_test.py's waiver), and the layouts of no rows
     (arrays_before_test.py and own_net_test.py). 17b, done: the layouts of rows
     placed from declarations (matched_vias_test.py, widths_test.py,
-    supply_wires_test.py and rail_continues_test.py). These Python tests of the
-    package stay, the Python's own, which nothing in Rust holds: lowered.py's
-    encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
-    hooks, its reuse of a first request's encoding, its nesting and its
-    threads), and `RecordsTest`, of the records that `request_of` carries;
+    supply_wires_test.py and rail_continues_test.py). 17c, done: the layouts of
+    segment_cases.py's specimens and of pins alone (own_orders_test.py,
+    completion_test.py, site_bounds_test.py, and within_test.py but for its test
+    of the way there, below). These Python tests of the package stay, the
+    Python's own, which nothing in Rust holds: lowered.py's encoding of its
+    requests, `EncodingTest`'s 17 cases of requests_test.py (its hooks, its
+    reuse of a first request's encoding, its nesting and its threads), and
+    `RecordsTest`, of the records that `request_of` carries;
     single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
@@ -2165,12 +2168,15 @@ Each MR's hand-in bar, for its review's findings:
     `test_the_snapshot_keeps_whether_a_rail_stands_upright`, of
     `lowered.rows_of`; and segments_test.py's
     `test_same_core_and_path_expansion_on_both_pdks`, of graph.py's sugar on
-    `segment_cases`' layouts. This step deletes them with what they test.
-    stick/cases' shapes_before_test, which patches the snapshot that the
-    lowering reads and its first request on the Python's drawing
-    (`Fixture.drawn_by_python`), becomes the lowering's crate's Rust test on
-    recorded first requests that differ only in the order of their shapes, and
-    `Fixture.drawn_by_python` goes with it.
+    `segment_cases`' layouts; and within_test.py's
+    `test_the_way_there_refuses_a_within_by_its_points_at_an_end_or_on_layers`,
+    of graph_messages.py's `_within_message` alone, which refuses before any
+    request reaches the program; the program's half moved. This step deletes
+    them with what they test. stick/cases' shapes_before_test, which patches the
+    snapshot that the lowering reads and its first request on the Python's
+    drawing (`Fixture.drawn_by_python`), becomes the lowering's crate's Rust
+    test on recorded first requests that differ only in the order of their
+    shapes, and `Fixture.drawn_by_python` goes with it.
     `//framework_tests:lowering_requests_record`, which records the requests
     that lowered.py hands the lowering's program, goes with it, and the parity
     gate with it: it would record nothing, as the drawing program hands its own,

@@ -3,7 +3,7 @@
 
 use lowering_cases::hand_written::{
     LEAST, MOST, WAIVERS, assembled, extents, frames_across, frames_edge, frames_request, orders,
-    reading, tall_request, waiver,
+    reading, repeated_accesses, tall_request, waiver,
 };
 use lowering_cases::{Given, first, needed_room, refused, result_of};
 use lowering_rust_proto::ledare::lowering::refused::Kind;
@@ -157,4 +157,18 @@ fn a_waiver_by_paths_of_no_recorded_group_is_refused() {
             "{members:?}"
         );
     }
+}
+
+/// Two accesses of one name are refused as the graph's other repeated
+/// names are, the request malformed, in the reading's words
+/// (graph_messages.rs's `check_graph`), which lowered.py raised as a
+/// LayoutError (lowered_test.py's
+/// `test_a_graph_that_repeats_a_name_is_refused_in_the_conversions_words`).
+#[test]
+fn repeated_accesses_are_refused() {
+    assert_eq!(
+        lowering_cases::malformed(&first(repeated_accesses())),
+        "lower: - is malformed: request.graph: graph.accesses: the name 'acc' repeats, where the \
+         lowering asks for unique names"
+    );
 }

@@ -29,6 +29,14 @@ use lowering_rust_proto::ledare::lowering;
 pub use lowering::__buffa::oneof::lowering_request::Request as Kind;
 pub use lowering::__buffa::oneof::result::Result as Given;
 
+/// The bytes of the test's data file that the variable `variable` names by
+/// its rlocation path.
+pub fn testdata(variable: &str) -> Vec<u8> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).expect("an rlocation path");
+    std::fs::read(runfiles.rlocation(&path).expect("the file")).expect("its bytes")
+}
+
 /// A first request of `m`.
 pub fn first(m: lowering::Request) -> lowering::LoweringRequest {
     lowering::LoweringRequest {
@@ -49,9 +57,44 @@ pub fn needed_room(m: lowering::Request) -> lowering::LoweringRequest {
 /// own as lowered.py's `result_of` ran it: the request on its stdin and the
 /// result on its stdout, given no flag, so at a build's limits; and read as
 /// lowered.py's caller's side read it (`read`). A run that writes no
-/// result, which the Python raised as a refusal or the program's error,
-/// fails the test, as no case here expects one.
+/// result, which the Python raised as the program's error, fails the test;
+/// a case that expects one reads it by `malformed`.
 pub fn result_of(request: &lowering::LoweringRequest) -> lowering::Result {
+    let ran = run(request);
+    assert!(
+        ran.status.success(),
+        "the lowering's program ended {}: {}",
+        ran.status,
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let result = lowering::Result::decode_from_slice(&ran.stdout).expect("a result");
+    read(&result);
+    result
+}
+
+/// The words in which the lowering's program refused `request` as
+/// malformed, which lowered.py raised as a ProgramError: the program ended
+/// 1, writing no result, its words on stderr, without the line's end; any
+/// other end fails the test.
+pub fn malformed(request: &lowering::LoweringRequest) -> String {
+    let ran = run(request);
+    assert_eq!(
+        ran.status.code(),
+        Some(1),
+        "the program ended {}",
+        ran.status
+    );
+    assert!(ran.stdout.is_empty(), "no result");
+    String::from_utf8(ran.stderr)
+        .expect("words of UTF-8")
+        .trim_end_matches('\n')
+        .to_string()
+}
+
+/// The lowering's program run on `request`, as lowered.py's `result_of`
+/// ran it: the request on its stdin and the result on its stdout, given no
+/// flag, so at a build's limits.
+fn run(request: &lowering::LoweringRequest) -> std::process::Output {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let rlocation = std::env::var("LOWER").expect("the lowering's program's rlocation");
     let program = runfiles
@@ -70,16 +113,7 @@ pub fn result_of(request: &lowering::LoweringRequest) -> lowering::Result {
         .expect("its stdin")
         .write_all(&request.encode_to_vec())
         .expect("the request written");
-    let ran = child.wait_with_output().expect("the program ends");
-    assert!(
-        ran.status.success(),
-        "the lowering's program ended {}: {}",
-        ran.status,
-        String::from_utf8_lossy(&ran.stderr)
-    );
-    let result = lowering::Result::decode_from_slice(&ran.stdout).expect("a result");
-    read(&result);
-    result
+    child.wait_with_output().expect("the program ends")
 }
 
 /// That `result` reads as lowered.py's caller's side read it, which raised
