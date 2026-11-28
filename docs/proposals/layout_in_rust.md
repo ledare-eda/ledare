@@ -1332,15 +1332,38 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         the program would write the committed one, byte for byte, error entries
         among them; `--update` rewriting each the same and `--dump` writing the
         same Drawings, in the same words, as golden.py at base; and a seeded
-        hash failing in golden.py's words. `report` stays for framework_tests'
-        stick_layouts_check_test until 12c-2.
-      - **12c-2:** framework_tests' current_mirror_golden_test and
-        stick_layouts_check_test onto the program's Drawing and the same runner.
+        hash failing in golden.py's words.
+      - **12c-2, done:** framework_tests' current_mirror_golden_test and
+        stick_layouts_check_test hand their entries to the same runner
+        (block_golden.py's `handed_over`), each the Drawing that the program
+        wrote of it (`DrawnLayout.drawing`) in place of golden.py's
+        `cell_drawing` of its cell, the second with its cells whose fingers
+        aren't the schematic's; block_golden.py's `report`, which the second
+        alone still called, went with its test. Gate: their golden files the
+        same bytes.
       - **The stick cases' fixture goldens,** after 3c, 3d and the renaming's MR
         2\.
-      - **12c-last:** golden.py and golden_test deleted, with subcells_test's
-        and generate_test's `cell_drawing` cases, and `failed` moved to
-        block_golden.py; layout_test's case goes with layout.py.
+      - **12c-last:** golden.py and golden_test deleted, once each of its
+        callers has gone where it goes:
+        - block_golden.py's `Entry`, `drawn`, `failed` and `parser` move into
+          block_golden.py, its entries the drawn_entries.proto's own record and
+          `failed` making an error's words as it does, and its `Shard` is
+          tools/python/shard.py's, which golden.py only re-exports;
+        - framework_tests' current_mirror_golden_test and
+          stick_layouts_check_test take the entry and the parser from
+          block_golden.py, as they hand their entries to its `handed_over`;
+        - block_golden_test's stand-in drawer's Drawing (`_Drawn.drawing`, of
+          `cell_drawing`) is written by hand of its cell, the fields that its
+          cases read, and its shards are tools/python's;
+        - generate_test's `cell_drawing` of the drawer's cell becomes the
+          drawer's own Drawing (`DrawnLayout.drawing`), held to the layout
+          action's byte for byte;
+        - subcells_test's three cases of `cell_drawing` refusing an unflattened
+          subcell's cell go, where a Rust test holds finishing_files.rs's
+          refusal of it, else move to one;
+        - the stick cases' fixture goldens (fixture_goldens, fixture_golden_test
+          and fixture_goldens_test) are their MR above;
+        - and layout_test's case goes with layout.py.
     - **12d, golden.py out of `ledare/layout`,** done, so that `golden/` can
       hold Python: a module of that name hid the directory, as Python took
       `ledare.layout.golden` to be golden.py. golden.py is golden/golden.py, its

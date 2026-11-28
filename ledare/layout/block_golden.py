@@ -419,25 +419,5 @@ def main(argv: Sequence[str]) -> None:
     sys.exit(handed_over(args, drawn, unrecognised, shard=shard))
 
 
-def report(status: int, unrecognised: Sequence[str], update: bool) -> int:
-    """The test's exit status, from golden.py's `run`'s `status` and the
-    layouts whose fingers aren't the schematic's (`unrecognised`), which it
-    prints. They fail the test; with `--update`, which has written the
-    golden file all the same (or said why it can't), they don't, so that
-    golden_update goes on to the other blocks' files. golden/block_golden.rs
-    reports the size variants' so; framework_tests' stick_layouts_check_test
-    calls this until it hands its entries to that runner too
-    (proposals/layout_in_rust.md, step 12c)."""
-    if not unrecognised:
-        return status
-    print(f"The fingers of {len(unrecognised)} layouts aren't the schematic's:")
-    for problem in unrecognised:
-        print(problem)
-    if update:
-        print("The test fails until they are.")
-        return status
-    return status or 1
-
-
 if __name__ == "__main__":
     main(sys.argv[1:])
