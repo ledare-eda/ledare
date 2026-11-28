@@ -9,8 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import gds, notch_fill_case
-from ledare.layout.tech import Tech
+from ledare.layout import notch_fill_case
 from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
 
@@ -33,7 +32,7 @@ class NotchFillCheckTest(unittest.TestCase):
         pads = [s for s in added if any(s.rect.contains(c) for c in case.cuts)]
         self.assertEqual((len(pads), len(added) - len(pads)), (2, 2), added)
         drawing = directory / "layout.gds"
-        gds.write(case.cell, Tech(pdk), drawing)
+        drawing.write_bytes(case.gds)
         drc = drc_check.drc_report(pdk, drawing, directory / "drc")
         self.assertEqual(drc.violations, 0, drc)
         landings = [

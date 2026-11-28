@@ -473,6 +473,74 @@ rust_test(
     ],
 )
 
+# Standalone test of `draw_finishing::cells::flat_by_instance` and end-to-end
+# production `pass_through` pin copying on scoped shapes (moved from
+# ledare/layout/hierarchy_test.py's OwnShapesByDrawingTest).
+rust_test(
+    name = "finishing_hierarchy_test",
+    size = "small",
+    srcs = ["finishing_hierarchy_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_lowering_rust",
+        ":draw_rows_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Standalone test of `draw_finishing::checked`'s intervening-row checks on
+# real placed rows (moved from ledare/layout/intervening_rows_test.py's
+# FinishTest). Medium: finishes 12 cells with 77 to 85 um MIM capacitors on
+# gf180mcuD (~17 s alone, more under load).
+rust_test(
+    name = "finishing_intervening_rows_test",
+    size = "medium",
+    srcs = ["finishing_intervening_rows_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_rows_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The lowering's own words and the requests' rows, as the Python's
 # `NativeRows` read them; draw_test.py holds each request to the Python's.
 rust_test(

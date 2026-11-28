@@ -156,14 +156,20 @@ py_library(
 )
 
 # End pads whose notches G13's same-net fill closes (notch_fill_case.py),
-# and DRC of them on gf180mcuD, the PDK whose descriptor names end pads.
+# finished through `finish_placed`, and DRC of `finish_placed`'s GDS on
+# gf180mcuD, the PDK whose descriptor names end pads.
 py_library(
     name = "notch_fill_case",
     testonly = True,
     srcs = ["notch_fill_case.py"],
+    data = ["//ledare/layout/draw:finish_placed"],
     deps = [
+        ":cell_py_pb2",
         ":cells",
-        ":layout",
+        ":errors",
+        ":placed_rows_testing",
+        "//ledare/layout/devices",
+        "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -176,7 +182,6 @@ py_test(
     args = ["gf180mcuD"],
     main = "notch_fill_check_test.py",
     deps = [
-        ":gds",
         ":notch_fill_case",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_verification",
@@ -185,20 +190,27 @@ py_test(
 )
 
 # G13's end pads beside a MIM capacitor's bottom plate as its decks grow it
-# (plate_end_pad_case.py): none within the capacitor's space, of the
-# plate's own net too, on gf180mcuD, the PDK whose capacitor states a
-# reach (plate_end_pad_test), and DRC of the finished cell
+# (plate_end_pad_case.py), placed via `script_layout` + `draw --placed` and
+# finished through `finish_placed`: none within the capacitor's space, of the
+# plate's own net too, on gf180mcuD, the PDK whose capacitor states a reach
+# (plate_end_pad_test), and DRC of `finish_placed`'s GDS
 # (plate_end_pad_check_test, small: one run of gf180mcuD's decks, 3 s).
 py_library(
     name = "plate_end_pad_case",
     testonly = True,
     srcs = ["plate_end_pad_case.py"],
+    data = [
+        "//ledare/layout/draw:finish_placed",
+        "//ledare/layout/stick/cases:cases_descriptors",
+    ],
     deps = [
         ":cell_py_pb2",
         ":cells",
-        ":layout",
+        ":errors",
+        ":placed_rows_testing",
+        "//ledare:parameters_py_pb2",
         "//ledare/layout/devices",
-        "//ledare/layout/stick/cases:script_rows",
+        "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -213,7 +225,6 @@ py_library(
         main = "plate_end_pad_test.py",
         deps = [
             ":cells",
-            ":gds",
             ":plate_end_pad_case",
             ":relaxed_rules",
             "//ledare/pdk",
@@ -1752,45 +1763,20 @@ py_library(
     ],
 )
 
-# Its reading on shapes made up for it, against gf180mcuD's figures, and
-# `Layout.finish`, which holds rows of its own to it. Medium: each finish
-# of a cell with an 85 um MIM takes about 16 s, G13's relaxed enclosures
-# (`Layout._relax`) 15 s of it over the plate's 37491 cut candidates, and
-# the test finishes a dozen cells with MIMs of 77 to 85 um: 109.8 s
-# (2026-11-06).
+# Its reading on shapes made up for it, against gf180mcuD's figures. The
+# finishing tests on real placed rows live in
+# `//ledare/layout/draw:finishing_intervening_rows_test`.
 py_test(
     name = "intervening_rows_test",
-    size = "medium",
+    size = "small",
     srcs = ["intervening_rows_test.py"],
-    args = stick_args([
-        "testdata/intervening_bare.stk",
-        "testdata/intervening_inside.stk",
-        "testdata/intervening_outside.stk",
-        "testdata/intervening_ringed.stk",
-        "testdata/intervening_tied.stk",
-        "testdata/intervening_two.stk",
-    ]),
-    data = stick_data([
-        "testdata/intervening_bare.stk",
-        "testdata/intervening_inside.stk",
-        "testdata/intervening_outside.stk",
-        "testdata/intervening_ringed.stk",
-        "testdata/intervening_tied.stk",
-        "testdata/intervening_two.stk",
-    ]),
     deps = [
         ":cells",
         ":intervening_rows",
-        ":layout",
-        "//ledare:units",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:cases_py_pb2",
-        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
     ],
 )
 
@@ -2488,18 +2474,24 @@ py_test(
     name = "hierarchy_test",
     size = "small",
     srcs = ["hierarchy_test.py"],
+    data = [
+        "testdata/placed_child.stk",
+        "//ledare/layout/draw:finish_placed",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/cases:cases_descriptors",
+    ],
     deps = [
         ":cell_py_pb2",
         ":cells",
-        ":inverter_case",
-        ":layout",
+        ":errors",
+        ":placed_rows_testing",
+        ":statements_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout/devices",
-        "//ledare/layout/rows/taps:tap_distance_testing",
+        "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
     ],
 )

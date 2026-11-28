@@ -4,33 +4,21 @@ against gf180mcuD's figures: the package's reading of DCF.8b and DCF.11b
 (drc/gf180mcuD/sections/dummy_rows.drc), its marker's size and the
 fill's reach at their boundaries, a row with gaps of up to 3 um, a row
 beside the marker or wholly past the channel's end, a tie in an n-well,
-a resistor's own channel, and sky130A, which asks for no row; and
-`Layout.finish`, which holds the rows to it, on rows of Ledare's own: an
-NMOS input near a capacitor 85 um square, turned either way and mirrored,
-refused without a tap row of vss between them and taken with one or
-with a guard ring around it, whose top tap stands between them, and a
-stated fill-excluded area of two capacitors, larger than 80 um both ways
-where neither is, whose tie must stand outside it. Those rows are stick
-diagrams of rows alone (testdata/intervening_*.stk), placed as the drawing
-step places them (`case_drawing.rows`)."""
+a resistor's own channel, and sky130A, which asks for no row.
+The finishing tests on real placed rows live in
+`//ledare/layout/draw:finishing_intervening_rows_test`."""
 
 from __future__ import annotations
 
 import random
-import sys
 import unittest
 from typing import Any, cast
 
-from ledare import units
 from ledare.layout import intervening_rows
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 GF_PDK = pdk_lib.load("gf180mcuD")
 GF = GF_PDK.descriptor.layout
@@ -182,38 +170,6 @@ class UnprotectedTest(unittest.TestCase):
     def test_sky130A_asks_for_none(self) -> None:
         self.assertFalse(SKY.intervening_rows.markers)
         self.assertEqual(_problems(_marker(), *ABOVE, rules=SKY), [])
-
-
-def _block(sides: tuple[tuple[float, float], ...] = ((85, 85),)) -> Block:
-    """An NMOS MN of two fingers, 2 um wide, from out to vss, its gate g,
-    and MIM capacitors CC1, ... of `sides`, in um, each from its own net to
-    out."""
-    core = GF_PDK.device_class("core")
-    netlist = Netlist()
-    netlist.add(
-        "MN",
-        core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2),
-        d="out",
-        g="g",
-        s="vss",
-        b="vss",
-    )
-    nets = ["out", "g"]
-    for k, (width, length) in enumerate(sides, start=1):
-        cap = GF_PDK.capacitor_class("mim").capacitor(
-            w=units.um(width), l=units.um(length)
-        )
-        netlist.add(f"CC{k}", cap, a=f"c{k}", b="out")
-        nets.append(f"c{k}")
-    return netlist.build("near", [*(inout(n) for n in nets), ground("vss")])
-
-
-def _refusals(layout: Layout) -> list[str]:
-    """The intervening rows' lines of what `finish` refuses in `layout`, as
-    its rows stand unrouted, which it refuses for their opens too."""
-    with unittest.TestCase().assertRaises(LayoutError) as refused:
-        layout.finish()
-    return [line for line in str(refused.exception).splitlines() if "(DCF.11b)" in line]
 
 
 def _pairwise_groups(rects: list[Rect]) -> list[list[Rect]]:
@@ -458,62 +414,5 @@ class DeckReadingTest(unittest.TestCase):
         self.assertNotIn("guard ring", above)
 
 
-class FinishTest(unittest.TestCase):
-    def test_turned_and_mirrored_rows_need_a_tie_and_take_one(self) -> None:
-        """Each way that the input's row is turned, and mirrored, its
-        channels within 20 um of the capacitor are refused, naming the tap
-        row to state; that row, stated between them, answers it, and the
-        rows draw what they drew."""
-        for declared in (
-            CaseParameters(pattern="MN"),
-            CaseParameters(pattern="MN", down=True),
-            CaseParameters(pattern="MN | MN"),
-        ):
-            with self.subTest(row=declared.pattern, down=declared.down):
-                bare = Layout(_block(), GF_PDK)
-                case_drawing.rows(bare, "intervening_bare.stk", declared)
-                refused = _refusals(bare)
-                self.assertTrue(refused)
-                for line in refused:
-                    self.assertIn("in row 'input',", line)
-                    self.assertIn('state tap("vss") between them', line)
-                tied = Layout(_block(), GF_PDK)
-                case_drawing.rows(tied, "intervening_tied.stk", declared)
-                self.assertEqual(_refusals(tied), [])
-
-    def test_a_guard_ring_is_a_tie(self) -> None:
-        """A ring of vss around the input (G6's `ring`), its top tap between
-        the input and the capacitor, is the row that the rule asks for."""
-        layout = Layout(_block(), GF_PDK)
-        case_drawing.rows(layout, "intervening_ringed.stk")
-        self.assertEqual(_refusals(layout), [])
-
-    def test_a_fill_exclusion_within_80_um_one_way_needs_none(self) -> None:
-        # The fill exclusion over a capacitor 77 um wide, its bottom plate's,
-        # is 78.66 um wide.
-        layout = Layout(_block(((77, 85),)), GF_PDK)
-        case_drawing.rows(layout, "intervening_bare.stk", CaseParameters(pattern="MN"))
-        self.assertEqual(_refusals(layout), [])
-
-    def test_a_stated_fill_excluded_area(self) -> None:
-        """Two capacitors 82 by 41 um, each's own fill exclusion within
-        80 um one way, in one stated area larger than 80 um both ways: the
-        input below needs a tie between it and the area, which one between
-        the capacitors, inside the area, isn't."""
-        sides = ((82, 41), (82, 41))
-        why = "a test of a stated area's tie"
-        for between, refused in (("inside", True), ("outside", False), ("two", True)):
-            with self.subTest(tie=between):
-                layout = Layout(_block(sides), GF_PDK)
-                case_drawing.rows(layout, f"intervening_{between}.stk")
-                layout.exclude_fill("CC1", "CC2", why=why)
-                self.assertEqual(bool(_refusals(layout)), refused)
-        # Without the statement, neither capacitor's own needs one.
-        layout = Layout(_block(sides), GF_PDK)
-        case_drawing.rows(layout, "intervening_two.stk")
-        self.assertEqual(_refusals(layout), [])
-
-
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    unittest.main(argv=[sys.argv[0], *rest])
+    unittest.main()

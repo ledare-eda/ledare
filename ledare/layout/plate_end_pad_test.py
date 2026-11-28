@@ -14,9 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import gds, plate_end_pad_case, relaxed_rules
+from ledare.layout import plate_end_pad_case, relaxed_rules
 from ledare.layout.geometry import Rect
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
 
@@ -68,7 +67,7 @@ class PlateEndPadTest(unittest.TestCase):
         )
         case = plate_end_pad_case.build(pdk)
         drawing = directory / "plate_end_pad.gds"
-        gds.write(case.cell, Tech(pdk), drawing)
+        drawing.write_bytes(case.gds)
         drc = drc_check.drc_report(pdk, drawing, directory / "drc")
         self.assertEqual(drc.violations, 0, drc)
 

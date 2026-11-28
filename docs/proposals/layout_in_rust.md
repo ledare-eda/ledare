@@ -2299,6 +2299,31 @@ Each MR's hand-in bar, for its review's findings:
       `:layout`, `graph_texts`, `case_drawing`, and `fixture_goldens` from
       `check_test_{gf180mcuD,sky130A}` (leaving only the external-package
       transitive edge `//ledare/tests/chain_fixture:testing`).
+    - **Done in `ledare/layout` root (fifth cut, part a):** moved
+      `notch_fill_case` / `notch_fill_check_test_gf180mcuD`,
+      `plate_end_pad_case` / `plate_end_pad_test` / `plate_end_pad_check_test`,
+      `hierarchy_test`, and `intervening_rows_test`'s `FinishTest` off Python
+      `Layout`, `script_rows`, `case_drawing`, and `fixture_goldens` (zero
+      transitive path to `//ledare/layout:layout` on all 10 targets):
+      `notch_fill_case` and `plate_end_pad_case` build their shapes onto
+      `Placed` (with `plate_end_pad` placing its MIM unit via `script_layout` +
+      `draw --placed`) and finish through `//ledare/layout/draw:finish_placed`,
+      whose GDS both DRC checks run directly; `hierarchy_test` finishes its
+      child and parent cells through `finish_placed --child-cells` (dropping
+      `:relaxed_rules` too, with
+      `//ledare/layout/finish:relaxed_fill_landings_test` holding
+      `DrawnLandingsTest`'s cases on `relaxed_fill::landings`, and
+      `OwnShapesByDrawingTest` placing a real child via
+      `testdata/placed_child.stk`'s `pass_through(x1)` so `scope="X1"` comes
+      from production pin copying and flattening), alongside
+      `//ledare/layout/draw:finishing_hierarchy_test` holding
+      `draw_finishing::cells::flat_by_instance` and production `pass_through`
+      pin copying in Rust; and
+      `//ledare/layout/draw:finishing_intervening_rows_test` runs
+      `intervening_rows_test`'s `FinishTest` cases through `rows_placing` ->
+      `draw_rows::placed` -> `draw_finishing::checked` in Rust (dropping the 6
+      `testdata/intervening_*.stk` files and shrinking `intervening_rows_test`
+      to `size = "small"`).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

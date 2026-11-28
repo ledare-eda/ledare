@@ -395,6 +395,31 @@ rust_test(
     ],
 )
 
+# Standalone test of `relaxed_fill::landings` and `relaxed_fill::Drawn` on
+# real gf180mcuD geometry (moved from ledare/layout/hierarchy_test.py's
+# DrawnLandingsTest).
+rust_test(
+    name = "relaxed_fill_landings_test",
+    size = "small",
+    srcs = ["relaxed_fill_landings_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    },
+    deps = [
+        ":relaxed_fill_rust",
+        ":relaxed_room_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The checks of the techniques that a cell's rows state, of techniques.py,
 # which `Layout.finish` runs on every cell with rows: the rows' dummies,
 # butted taps and marks, found by their bands of diffusion and taps; and
