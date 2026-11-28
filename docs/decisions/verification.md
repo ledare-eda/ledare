@@ -213,16 +213,17 @@ the view rules' programs:
 No check's action depends on either: each block's `name_judging_imports_test`
 holds its checks' actions with no exemption. Besides its tests, an edit of a
 judge reruns the views that someone builds, and the view actions that tests of
-the views read: six data and view actions of two fixtures (`signoff_data_test`,
-`signoff_view_test`), two sign-off data and two view actions of one block
-(`signoff_view_blocks_test` on `inverter`, whose reports `framework_tests`
-already builds via `inverter_signoff_table`), and seven bench- and spec-view
-actions of four blocks and one variant (`framework_tests`). None of those view
-actions adds a simulation or drawing action beyond the reports that those suites
-already build. `no_judging_test` takes `exempt`, refusing any target that is
-tagged `judges` or isn't executable, dropping any judge reachable only through
-an exempt program, and failing if an exempt program contains no judge or is
-reached by no target of `actions`, so that an exemption cannot go stale.
+the views read: the data, sign-off, and info views of two fixtures
+(`signoff_data_test`, `signoff_view_test`, `tab_view_test`), the sign-off and
+info views of one block (`signoff_view_blocks_test` and `tab_view_blocks_test`
+on `inverter`, whose reports `framework_tests` already builds via
+`inverter_signoff_table`), and the bench- and spec-view actions of five blocks
+and one variant (`framework_tests`). None of those view actions adds a
+simulation or drawing action beyond the reports that those suites already build.
+`no_judging_test` takes `exempt`, refusing any target that is tagged `judges` or
+isn't executable, dropping any judge reachable only through an exempt program,
+and failing if an exempt program contains no judge or is reached by no target of
+`actions`, so that an exemption cannot go stale.
 `//ledare/signoff:judging_imports_found_test` holds that every listed library
 carries the tag. The aspect doesn't follow a rule's resolved toolchains (the
 Python interpreter, the compilers, protobuf's), which hold none of Ledare's
@@ -5611,15 +5612,17 @@ move it, as the tables' goldens did).
 
 **A block's or variant's sign-off view is a page per process that lays out the
 sign-off table's data and judges nothing: `name_<pdk>_signoff_view`, a manual
-target, reads `name_<pdk>_signoff_data.binpb`, and for its layout tab embeds the
-block's layout view as it is; what the page needs that the data doesn't say, the
-data is made to say.** Its program (ledare/view/signoff) decodes the
-`SignoffTable` and lays it out; it derives no verdict, reads no structure out of
-words and holds no rule of one check family, and links no judging crate
-(`//ledare/tests/turned_passives_test:views_judging_imports_test` holds its
-action with no exemption). Of the layout it reads nothing: where the block has
-one, the page carries `name_<pdk>_gds_view`'s fragment whole, and asks it to
-highlight and for the form that it offers a page that embeds it
+target, reads `name_<pdk>_signoff_data.binpb`, exposes its composable fragment
+in its `fragment` output group with `--probe-group=<block>@<pdk>` (for
+`name_<pdk>_info_view` and `//ledare/view/tabs:tab_view`), and for its layout
+tab embeds the block's layout view as it is; what the page needs that the data
+doesn't say, the data is made to say.** Its program (ledare/view/signoff)
+decodes the `SignoffTable` and lays it out; it derives no verdict, reads no
+structure out of words and holds no rule of one check family, and links no
+judging crate (`//ledare/tests/turned_passives_test:views_judging_imports_test`
+holds its action with no exemption). Of the layout it reads nothing: where the
+block has one, the page carries `name_<pdk>_gds_view`'s fragment whole, and asks
+it to highlight and for the form that it offers a page that embeds it
 (layout_library.md, "A host page drives the layout view's focus through
 `root._layoutView.focus(spec)` ...").
 

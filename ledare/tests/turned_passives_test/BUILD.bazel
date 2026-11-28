@@ -217,6 +217,7 @@ no_judging_test(
         for target in (
             "bench_view",
             "gds_view",
+            "info_view",
             "parameters_view",
             "prelayout_spec_view",
             "signoff_data",

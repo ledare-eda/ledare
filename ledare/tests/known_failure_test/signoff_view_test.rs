@@ -1456,3 +1456,71 @@ fn rendered_focus_specs_match_hand_written_proto_expectations_for_every_place_sh
     );
     assert_eq!(json["layout_unplaced"]["total"].as_u64(), Some(2));
 }
+
+#[test]
+fn signoff_view_fragment_and_info_view_pages_render_cleanly() {
+    let rf = Runfiles::create().expect("runfiles");
+
+    // Composable signoff fragment: no Alpine, carries probe group and embedded layout.
+    let frag = read_html(&locate(&rf, "UNFINISHED_SKY130_VIEW_FRAGMENT"));
+    assert!(!frag.starts_with("<!DOCTYPE html>"));
+    assert!(!frag.contains("Alpine has already been initialized"));
+    assert!(frag.contains("class=\"ledare-view signoff-view\""));
+    assert!(
+        frag.contains("data-probe-group=\"//ledare/tests/known_failure_test:unfinished@sky130A\"")
+    );
+    assert!(frag.contains("<div class=\"layout-embed\" hidden>"));
+
+    // Built-in combined info view for `.schi.star` block with layout + spec + signoff:
+    // 4 tabs (Parameters & Requirements, Layout, Spec, Signoff), no Schematic tab.
+    let unfinished_info = read_html(&locate(&rf, "UNFINISHED_SKY130_INFO_VIEW"));
+    assert!(unfinished_info.starts_with("<!DOCTYPE html>"));
+    assert!(unfinished_info.contains("<title>unfinished (sky130A)</title>"));
+    assert_eq!(
+        unfinished_info
+            .matches("Alpine has already been initialized")
+            .count(),
+        1
+    );
+    assert!(unfinished_info.contains("class=\"ledare-view tab-view\""));
+    assert!(unfinished_info.contains("Parameters &amp; Requirements"));
+    assert!(!unfinished_info.contains("<span class=\"tab-label\">Schematic</span>"));
+    assert!(unfinished_info.contains("<span class=\"tab-label\">Layout</span>"));
+    assert!(unfinished_info.contains("<span class=\"tab-label\">Spec</span>"));
+    assert!(unfinished_info.contains("<span class=\"tab-label\">Signoff</span>"));
+    assert!(unfinished_info.contains("class=\"ledare-view parameters-view\""));
+    assert!(unfinished_info.contains("class=\"ledare-view layout-view\""));
+    assert!(unfinished_info.contains("class=\"ledare-view bench-view\""));
+    assert!(unfinished_info.contains("class=\"ledare-view signoff-view\""));
+    assert!(
+        unfinished_info
+            .matches("data-probe-group=\"//ledare/tests/known_failure_test:unfinished@sky130A\"")
+            .count()
+            >= 4
+    );
+
+    // Built-in combined info view for `.schi.star` block without layout or spec:
+    // 2 tabs (Parameters & Requirements, Signoff).
+    let unjudged_info = read_html(&locate(&rf, "UNJUDGED_GF180_INFO_VIEW"));
+    assert!(unjudged_info.starts_with("<!DOCTYPE html>"));
+    assert!(unjudged_info.contains("<title>unjudged (gf180mcuD)</title>"));
+    assert_eq!(
+        unjudged_info
+            .matches("Alpine has already been initialized")
+            .count(),
+        1
+    );
+    assert!(unjudged_info.contains("Parameters &amp; Requirements"));
+    assert!(!unjudged_info.contains("<span class=\"tab-label\">Schematic</span>"));
+    assert!(!unjudged_info.contains("<span class=\"tab-label\">Layout</span>"));
+    assert!(!unjudged_info.contains("<span class=\"tab-label\">Spec</span>"));
+    assert!(unjudged_info.contains("<span class=\"tab-label\">Signoff</span>"));
+    assert!(unjudged_info.contains("class=\"ledare-view parameters-view\""));
+    assert!(unjudged_info.contains("class=\"ledare-view signoff-view\""));
+    assert_eq!(
+        unjudged_info
+            .matches("data-probe-group=\"//ledare/tests/known_failure_test:unjudged@gf180mcuD\"")
+            .count(),
+        2
+    );
+}

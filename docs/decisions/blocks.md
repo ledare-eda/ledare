@@ -332,6 +332,46 @@ bottom-docked inspector or floating popover (diverges from `spec_view` and
 `signoff_view`'s inline fold drawers); parsing free-form `.txtpb` comments
 (fragile until needed).
 
+**Every block and variant declares a manual tabbed info view per process
+(`<name>_<pdk>_info_view`) composing all of its available views via
+`//ledare/view/tabs:tab_view` without adding dependencies to `_block` or failing
+analysis on schematic scripts.** Each target is `testonly = True`,
+`tags = ["manual"]`, writes `<name>_<pdk>_info_view.html` (and
+`<name>_<pdk>_info_view_fragment.html` in its `fragment` output group), and
+composes available view fragments in fixed order: **Schematic** (first and
+active by default, for drawn `.schi` blocks and their variants only),
+**Parameters & Requirements** (`<name>_<pdk>_parameters_view`), **Layout**
+(`<name>_<pdk>_view`), **Spec** (`<name>_<pdk>_spec_view`, which aliases
+`_prelayout_spec_view` when layoutless), and **Signoff**
+(`<name>_<pdk>_signoff_view`, which exposes its composable fragment in
+`fragment` with `--probe-group=<block>@<pdk>`). Because `ledare_variant` cannot
+inspect its base block's schematic file extension at load time and
+`<name>_<pdk>_schematic_view` fails analysis on `.schi.star` scripts and
+Python-generator fixtures, `ledare_block` wires
+`schematic_view = :<name>_<pdk>_schematic_view` only when `schematic` ends with
+`.schi`, while `ledare_variant` leaves `schematic_view` unset and `_info_view`
+inspects `_SchematicCircuitInfo.scene` at analysis time to run
+`//ledare/view/schematic:schematic_view --fragment` via the shared
+`_schematic_view_action_spec` helper only when a drawn scene exists. Thus
+`<name>_<pdk>_info_view` succeeds analysis on every block and variant shape
+(drawn `.schi`, `.schi.star`, Python `@generator`, layoutless, specless,
+unfinished) while keeping `<name>_<pdk>_schematic_view`'s explicit failure on
+scripts and leaving `_block`'s configured dependency graph and non-view cache
+keys untouched. Neither `//ledare/view/tabs:tab_view` nor `_info_view` links any
+judging library
+(`//ledare/tests/turned_passives_test:views_judging_imports_test` holds
+`<name>_<pdk>_info_view` under the existing two manual-view exemptions for its
+upstream `spec_view` and `signoff_view`). *Rejected:* naming the target
+`<name>_<pdk>_view` (already the layout view) or `<name>_<pdk>_block_view`
+(confuses with `ledare/view/spec/fixture_view.rs`'s `block_view` and reads
+awkwardly on variants); unconditionally depending on
+`<name>_<pdk>_schematic_view` from `_info_view` (fails analysis on every
+`.schi.star` block and variant); relaxing `<name>_<pdk>_schematic_view` to emit
+an empty fragment on `.schi.star` scripts (loses the explicit analysis error
+telling users why a script has no schematic drawing and pointing them to
+`<name>_<pdk>_schematic_render`); adding view dependencies onto `_block`
+(invalidates non-view checks' configured dependency graphs).
+
 **A .bzl file of blocks' values holds data and simple composition, never sizing
 logic.** A value that several blocks' BUILD files share is a constant of a
 `.bzl` file, which they load: the budget that the SAR ADC gives the blocks

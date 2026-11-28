@@ -3,8 +3,9 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
-load("//ledare:layout_check_test.bzl", "check_arguments_test")
+load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -3604,8 +3605,53 @@ filegroup(
     output_group = "fragment",
 )
 
-# Composing real block view fragments (parameters, schematic, layout, spec) with
-# //ledare/view/tabs:tab_view (tab_view_blocks_test.py).
+filegroup(
+    name = "inverter_parameters_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/inverter:inverter_sky130A_parameters_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "inverter_schematic_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/inverter:inverter_sky130A_schematic_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "inverter_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/inverter:inverter_sky130A_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "inverter_spec_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/inverter:inverter_sky130A_spec_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "inverter_signoff_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/inverter:inverter_sky130A_signoff_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "inverter_info_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/inverter:inverter_sky130A_info_view"],
+    output_group = "fragment",
+)
+
+# Composing real block view fragments with //ledare/view/tabs:tab_view (including
+# Signoff) and verifying the built-in `<name>_<pdk>_info_view` target (both
+# standalone page and composable fragment) on `inverter` (whose check reports
+# `//framework_tests/...` already builds via `inverter_signoff_table`, adding
+# zero simulation or check-report actions) (tab_view_blocks_test.py).
 py_test(
     name = "tab_view_blocks_test",
     size = "small",
@@ -3616,15 +3662,113 @@ py_test(
         "schematic=$(rlocationpath :miller_ota_schematic_view_fragment)",
         "layout=$(rlocationpath :miller_ota_view_fragment)",
         "spec=$(rlocationpath :miller_ota_spec_view_fragment)",
+        "inv_parameters=$(rlocationpath :inverter_parameters_view_fragment)",
+        "inv_schematic=$(rlocationpath :inverter_schematic_view_fragment)",
+        "inv_layout=$(rlocationpath :inverter_view_fragment)",
+        "inv_spec=$(rlocationpath :inverter_spec_view_fragment)",
+        "inv_signoff=$(rlocationpath :inverter_signoff_view_fragment)",
+        "inv_info_view=$(rlocationpath //blocks/inverter:inverter_sky130A_info_view)",
+        "inv_info_view_fragment=$(rlocationpath :inverter_info_view_fragment)",
     ],
     data = [
+        ":inverter_info_view_fragment",
+        ":inverter_parameters_view_fragment",
+        ":inverter_schematic_view_fragment",
+        ":inverter_signoff_view_fragment",
+        ":inverter_spec_view_fragment",
+        ":inverter_view_fragment",
         ":miller_ota_parameters_view_fragment",
         ":miller_ota_schematic_view_fragment",
         ":miller_ota_spec_view_fragment",
         ":miller_ota_view_fragment",
+        "//blocks/inverter:inverter_sky130A_info_view",
         "//ledare/view/tabs:tab_view",
     ],
     deps = ["@rules_python//python/runfiles"],
+)
+
+# Analysis tests of `<name>_<pdk>_info_view` across real block shapes:
+# - variant of a drawn `.schi` block (`strongarm_four_tracks`): all 5 tabs;
+# - `.schi.star` block (`voltage_divider`) and its variant
+#   (`voltage_divider_units2_2`): 4 tabs, omitting Schematic cleanly;
+# - `.schi.star` block without a spec (`dac_comparator`): 3 tabs (Parameters &
+#   Requirements, Layout, Signoff).
+layout_action_test(
+    name = "strongarm_four_tracks_sky130A_info_view_action_test",
+    arguments = ["--title=strongarm_four_tracks (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Layout": "blocks/strongarm/strongarm_four_tracks_sky130A_view_fragment.html",
+        "--tab=Parameters & Requirements": "blocks/strongarm/strongarm_four_tracks_sky130A_parameters_view_fragment.html",
+        "--tab=Schematic": "blocks/strongarm/strongarm_four_tracks_sky130A_info_view_schematic_fragment.html",
+        "--tab=Signoff": "blocks/strongarm/strongarm_four_tracks_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "blocks/strongarm/strongarm_four_tracks_sky130A_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "blocks/strongarm/strongarm_four_tracks_sky130A_info_view.html",
+    },
+    target_under_test = "//blocks/strongarm:strongarm_four_tracks_sky130A_info_view",
+)
+
+layout_action_test(
+    name = "voltage_divider_sky130A_info_view_action_test",
+    absent = ["--tab=Schematic"],
+    arguments = ["--title=voltage_divider (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Layout": "blocks/voltage_divider/voltage_divider_sky130A_view_fragment.html",
+        "--tab=Parameters & Requirements": "blocks/voltage_divider/voltage_divider_sky130A_parameters_view_fragment.html",
+        "--tab=Signoff": "blocks/voltage_divider/voltage_divider_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "blocks/voltage_divider/voltage_divider_sky130A_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "blocks/voltage_divider/voltage_divider_sky130A_info_view.html",
+    },
+    target_under_test = "//blocks/voltage_divider:voltage_divider_sky130A_info_view",
+)
+
+layout_action_test(
+    name = "voltage_divider_units2_2_sky130A_info_view_action_test",
+    absent = ["--tab=Schematic"],
+    arguments = ["--title=voltage_divider_units2_2 (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Layout": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_view_fragment.html",
+        "--tab=Parameters & Requirements": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_parameters_view_fragment.html",
+        "--tab=Signoff": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_info_view.html",
+    },
+    target_under_test = "//blocks/voltage_divider:voltage_divider_units2_2_sky130A_info_view",
+)
+
+layout_action_test(
+    name = "dac_comparator_sky130A_info_view_action_test",
+    absent = [
+        "--tab=Schematic",
+        "--tab=Spec",
+    ],
+    arguments = ["--title=dac_comparator (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Layout": "blocks/dac_comparator/dac_comparator_sky130A_view_fragment.html",
+        "--tab=Parameters & Requirements": "blocks/dac_comparator/dac_comparator_sky130A_parameters_view_fragment.html",
+        "--tab=Signoff": "blocks/dac_comparator/dac_comparator_sky130A_signoff_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "blocks/dac_comparator/dac_comparator_sky130A_info_view.html",
+    },
+    target_under_test = "//blocks/dac_comparator:dac_comparator_sky130A_info_view",
 )
 
 # Parameters & requirements views (`<name>_<pdk>_parameters_view`) on diverse

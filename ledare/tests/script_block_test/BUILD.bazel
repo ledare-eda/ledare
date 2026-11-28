@@ -2,7 +2,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
@@ -250,6 +252,51 @@ fails_to_build_test(
     name = "scripted_long_schematic_view_test",
     message = "its schematic is a script, scripted.schi.star, which states no drawing",
     target_under_test = ":scripted_long_gf180mcuD_schematic_view",
+)
+
+# Unlike `<name>_<pdk>_schematic_view`, `<name>_<pdk>_info_view` succeeds
+# analysis cleanly on both `.schi.star` blocks and their variants by omitting
+# the Schematic tab.
+layout_action_test(
+    name = "scripted_sky130A_info_view_action_test",
+    absent = [
+        "--tab=Schematic",
+        "--tab=Layout",
+    ],
+    arguments = ["--title=scripted (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Parameters & Requirements": "ledare/tests/script_block_test/scripted_sky130A_parameters_view_fragment.html",
+        "--tab=Signoff": "ledare/tests/script_block_test/scripted_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "ledare/tests/script_block_test/scripted_sky130A_prelayout_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "ledare/tests/script_block_test/scripted_sky130A_info_view.html",
+    },
+    target_under_test = ":scripted_sky130A_info_view",
+)
+
+layout_action_test(
+    name = "scripted_long_gf180mcuD_info_view_action_test",
+    absent = [
+        "--tab=Schematic",
+        "--tab=Layout",
+    ],
+    arguments = ["--title=scripted_long (gf180mcuD)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Parameters & Requirements": "ledare/tests/script_block_test/scripted_long_gf180mcuD_parameters_view_fragment.html",
+        "--tab=Signoff": "ledare/tests/script_block_test/scripted_long_gf180mcuD_signoff_view_fragment.html",
+        "--tab=Spec": "ledare/tests/script_block_test/scripted_long_gf180mcuD_prelayout_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "ledare/tests/script_block_test/scripted_long_gf180mcuD_info_view.html",
+    },
+    target_under_test = ":scripted_long_gf180mcuD_info_view",
 )
 
 # The manual `<name>_<pdk>_schematic_render` target of a `.schi.star` block and

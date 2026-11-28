@@ -1089,6 +1089,22 @@ def _schematic_view_hierarchy(root_children, pdk):
         fail("a block's schematic view hierarchy is nested more than 100 deep")
     return struct(args = args, files = files)
 
+def _schematic_view_action_spec(info, circ, view_children):
+    """CLI flags and input depset shared by `_schematic_view` and `_info_view`."""
+    title = info.block.rpartition(":")[2] or info.block
+    probe_group = "%s@%s" % (info.block, circ.pdk) if circ.pdk else info.block
+    hierarchy = _schematic_view_hierarchy(view_children, circ.pdk)
+    args = [
+        "--scene=" + circ.scene.path,
+        "--declarations=" + circ.declarations.path,
+        "--schematic=" + info.script.file.path,
+        "--title=" + title,
+        "--pdk=" + circ.pdk,
+        "--probe-group=" + probe_group,
+    ] + hierarchy.args
+    inputs = depset([circ.scene, circ.declarations, info.script.file] + hierarchy.files)
+    return struct(args = args, inputs = inputs)
+
 def _schematic_view_impl(ctx):
     circ = ctx.attr.circuit[_SchematicCircuitInfo]
     info = ctx.attr.block[LedareBlockInfo]
@@ -1102,24 +1118,13 @@ def _schematic_view_impl(ctx):
     stem = ctx.label.name
     page = ctx.actions.declare_file(stem + ".html")
     fragment = ctx.actions.declare_file(stem + "_fragment.html")
-    title = info.block.rpartition(":")[2] or info.block
-    probe_group = "%s@%s" % (info.block, circ.pdk) if circ.pdk else info.block
     view_children = ctx.attr.block[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in ctx.attr.block else {}
-    hierarchy = _schematic_view_hierarchy(view_children, circ.pdk)
-    args = [
-        "--scene=" + circ.scene.path,
-        "--declarations=" + circ.declarations.path,
-        "--schematic=" + info.script.file.path,
-        "--title=" + title,
-        "--pdk=" + circ.pdk,
-        "--probe-group=" + probe_group,
-    ] + hierarchy.args
-    inputs = depset([circ.scene, circ.declarations, info.script.file] + hierarchy.files)
+    spec = _schematic_view_action_spec(info, circ, view_children)
     for out, extra in [(page, []), (fragment, ["--fragment"])]:
         ctx.actions.run(
             executable = ctx.executable._schematic_view,
-            arguments = args + extra + ["--output=" + out.path],
-            inputs = inputs,
+            arguments = spec.args + extra + ["--output=" + out.path],
+            inputs = spec.inputs,
             outputs = [out],
             mnemonic = "LedareSchematicView",
             progress_message = "Writing the schematic view of %{label}" + (" as a fragment" if extra else ""),
@@ -2045,6 +2050,8 @@ def _view_figures(ctx, check, pool):
       The Files of the types' responses.
     """
     data = ctx.attr.block[LedareBlockInfo].spec_data
+    if not data.types:
+        return []
     runner = pool[RunnerPoolInfo]
     simulations = pool[SimulationsInfo]
     prefix = "%s_%s_figures/" % (ctx.label.name, check)
@@ -3965,7 +3972,16 @@ def ledare_block(
       check's report for that PDK, as the sign-off view's data.
     * `name_<pdk>_signoff_view`: for each PDK, a `manual` target whose action
       (`LedareSignoffView`) writes `name_<pdk>_signoff_view.html`, the
-      interactive sign-off view rendered from `name_<pdk>_signoff_data`.
+      interactive sign-off view rendered from `name_<pdk>_signoff_data` (plus
+      its composable fragment, `name_<pdk>_signoff_view_fragment.html`, in its
+      `fragment` output group).
+    * `name_<pdk>_info_view`: for each PDK, a `manual` target whose action
+      (`LedareInfoView`) writes `name_<pdk>_info_view.html` (plus its
+      composable fragment in its `fragment` output group), composing the
+      block's available views for that PDK — Schematic (first and active by
+      default for drawn `.schi` blocks), Parameters & Requirements, Layout,
+      Spec, and Signoff — under one top-level tab bar
+      (`//ledare/view/tabs:tab_view`).
     * `name_qualification_table`: unless the block has no spec, a binary
       that renders its qualification table, the datasheet of the spec
       checks' reports (ledare/spec/datasheet.py) on every PDK, before
@@ -4886,6 +4902,7 @@ def ledare_block(
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
         schematic_render = bool(schematic),
+        drawn_schematic = bool(schematic) and schematic.endswith(".schi"),
         parameters_view = bool(schematic or data),
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
@@ -5015,8 +5032,9 @@ def ledare_variant(
     `name_<pdk>_schematic_circuit`, `name_<pdk>_requirements`,
     `name_<pdk>_requirements_binary`, `name_<pdk>_requirements_file_binary`,
     `name_parameters`, `name_<pdk>_children`,
-    `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view` and
-    `name_qualification_table`, which render its tables and sign-off view,
+    `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view`,
+    `name_<pdk>_info_view` and
+    `name_qualification_table`, which render its tables and interactive views,
     and `name_sweep`, with `name_measurement_types`, its block's, and
     for a block with a layout, the layout's and its
     checks, the spec after layout, `name_<pdk>_gds` and
@@ -7649,6 +7667,7 @@ def _block_checks(
         declined_estimates = {},
         estimate_overrides = {},
         schematic_render = False,
+        drawn_schematic = False,
         parameters_view = True,
         raw_parameters_files = {},
         raw_requirements_files = {}):
@@ -7713,6 +7732,10 @@ def _block_checks(
         targets on each process (true for schematic file blocks, `.schi`
         and `.schi.star`, and variants; the view fails analysis for a
         script's).
+      drawn_schematic: Whether the block is known at load time to have a drawn
+        `.schi` schematic (true for `.schi` `ledare_block`s; false for scripts,
+        Python generators, and `ledare_variant`s, which detect a drawn scene
+        from `_SchematicCircuitInfo` at analysis time).
       parameters_view: Whether to declare the manual
         `<name>_<pdk>_parameters_view` target on each process (true for every
         block with a schematic file or `spec`, and every variant).
@@ -8211,6 +8234,20 @@ def _block_checks(
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
     _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(layout))
+
+    # The combined tabbed info view per PDK (`name_<pdk>_info_view`, manual),
+    # composing the block's or variant's available views in order: Schematic
+    # (first and default when drawn), Parameters & Requirements, Layout, Spec,
+    # and Signoff.
+    _info_view_targets(
+        name = name,
+        block = block,
+        processes = processes,
+        parameters_view = parameters_view,
+        drawn_schematic = drawn_schematic,
+        layout = bool(layout),
+        spec = bool(spec),
+    )
 
     # Checks variants of the parameters against the spec, which a block
     # may lack; see docs/sweeps.md. It
@@ -8738,34 +8775,57 @@ _signoff_data = rule(
 
 def _signoff_view_impl(ctx):
     out = ctx.outputs.html
-    args = [
+    base_args = [
         "--table=" + ctx.file.data.path,
         "--pdk=" + ctx.attr.pdk,
-        "--output=" + out.path,
     ]
+    if ctx.attr.probe_group:
+        base_args.append("--probe-group=" + ctx.attr.probe_group)
     layout = []
     if getattr(ctx.attr, "layout_view", None):
         layout = ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()
-        args += ["--layout=" + found.path for found in layout]
+        base_args += ["--layout=" + found.path for found in layout]
+    inputs = [ctx.file.data] + layout
     single_cpu_action(
         ctx,
         runner = ctx.attr._signoff_view[DefaultInfo].files_to_run,
-        args = args,
-        inputs = [ctx.file.data] + layout,
+        args = base_args + ["--output=" + out.path],
+        inputs = inputs,
         outputs = [out],
         mnemonic = "LedareSignoffView",
         progress_message = "Rendering sign-off view of %{label}",
     )
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out]),
-    )]
+
+    # The view alone, for a page that holds several (e.g. ledare/view/tabs),
+    # in the `fragment` output group: a separate lazy action that runs only
+    # when requested.
+    fragment = ctx.actions.declare_file(ctx.label.name + "_fragment.html")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._signoff_view[DefaultInfo].files_to_run,
+        args = base_args + [
+            "--fragment",
+            "--output=" + fragment.path,
+        ],
+        inputs = inputs,
+        outputs = [fragment],
+        mnemonic = "LedareSignoffViewFragment",
+        progress_message = "Rendering sign-off view of %{label} as a fragment",
+    )
+    return [
+        DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(files = [out]),
+        ),
+        OutputGroupInfo(fragment = depset([fragment])),
+    ]
 
 # Manual action (`name_<pdk>_signoff_view`) writing `name_<pdk>_signoff_view.html`,
-# the interactive sign-off view for one block (or variant) and one PDK, from
-# `name_<pdk>_signoff_data` and, where the block has a layout, the `fragment`
-# output group of `name_<pdk>_gds_view`. Its renderer links no judging crate;
-# `testonly` as the checks' reports and sign-off data it reads are.
+# the interactive sign-off view for one block (or variant) and one PDK, plus its
+# composable fragment (`name_<pdk>_signoff_view_fragment.html`) in the `fragment`
+# output group, from `name_<pdk>_signoff_data` and, where the block has a layout,
+# the `fragment` output group of `name_<pdk>_gds_view`. Its renderer links no
+# judging crate; `testonly` as the checks' reports and sign-off data it reads are.
 _signoff_view = rule(
     implementation = _signoff_view_impl,
     attrs = {
@@ -8776,6 +8836,7 @@ _signoff_view = rule(
         # tab.
         "layout_view": attr.label(),
         "pdk": attr.string(mandatory = True),
+        "probe_group": attr.string(),
         "_signoff_view": attr.label(
             default = "//ledare/view/signoff:signoff_view",
             executable = True,
@@ -8825,6 +8886,129 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             html = view_stem + ".html",
             layout_view = ":%s_%s_gds_view" % (name, pdk) if layout else None,
             pdk = pdk,
+            probe_group = "//%s:%s@%s" % (package, name, pdk),
+            tags = ["manual"],
+        )
+
+def _info_view_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    circ = ctx.attr.circuit[_SchematicCircuitInfo]
+
+    tabs = []
+    if ctx.attr.schematic_view != None:
+        tabs.append(("Schematic", ctx.attr.schematic_view[OutputGroupInfo].fragment.to_list()[0]))
+    elif circ.scene:
+        # Variant of a drawn `.schi` block: its macro cannot read the block's
+        # schematic extension at load time, so it leaves `schematic_view`
+        # unset to avoid failing analysis on `.schi.star` or Python-generator
+        # variants, and generates the schematic fragment here when `circ.scene`
+        # is present.
+        schem_frag = ctx.actions.declare_file(ctx.label.name + "_schematic_fragment.html")
+        view_children = ctx.attr.block[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in ctx.attr.block else {}
+        spec = _schematic_view_action_spec(info, circ, view_children)
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._schematic_view[DefaultInfo].files_to_run,
+            args = spec.args + ["--fragment", "--output=" + schem_frag.path],
+            inputs = spec.inputs.to_list(),
+            outputs = [schem_frag],
+            mnemonic = "LedareSchematicView",
+            progress_message = "Writing the schematic view of %{label} as a fragment",
+        )
+        tabs.append(("Schematic", schem_frag))
+
+    if ctx.attr.parameters_view != None:
+        tabs.append(("Parameters & Requirements", ctx.attr.parameters_view[OutputGroupInfo].fragment.to_list()[0]))
+
+    if ctx.attr.layout_view != None:
+        tabs.append(("Layout", ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()[0]))
+
+    if ctx.attr.spec_view != None:
+        tabs.append(("Spec", ctx.attr.spec_view[OutputGroupInfo].fragment.to_list()[0]))
+
+    tabs.append(("Signoff", ctx.attr.signoff_view[OutputGroupInfo].fragment.to_list()[0]))
+
+    block_name = info.block.rpartition(":")[2] or info.block
+    title = "%s (%s)" % (block_name, pdk) if pdk else block_name
+    base_args = [
+        "--tab=%s=%s" % (tab_title, frag.path)
+        for tab_title, frag in tabs
+    ] + ["--title=" + title]
+    inputs = [frag for _, frag in tabs]
+
+    out = ctx.outputs.html
+    fragment = ctx.actions.declare_file(ctx.label.name + "_fragment.html")
+    for output, extra, mnemonic in [
+        (out, [], "LedareInfoView"),
+        (fragment, ["--fragment"], "LedareInfoViewFragment"),
+    ]:
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._tab_view[DefaultInfo].files_to_run,
+            args = base_args + extra + ["--output=" + output.path],
+            inputs = inputs,
+            outputs = [output],
+            mnemonic = mnemonic,
+            progress_message = "Composing info view of %{label}" + (" as a fragment" if extra else ""),
+        )
+    return [
+        DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(files = [out]),
+        ),
+        OutputGroupInfo(fragment = depset([fragment])),
+    ]
+
+# Manual action (`name_<pdk>_info_view`) writing `name_<pdk>_info_view.html`
+# (and `name_<pdk>_info_view_fragment.html` in its `fragment` output group),
+# composing all available views for one block or variant on one PDK under a
+# top-level tab bar (`//ledare/view/tabs:tab_view`): Schematic (first and
+# active by default for drawn `.schi` blocks and their variants), Parameters &
+# Requirements, Layout, Spec, and Signoff. Adds no dependencies to `_block`;
+# `testonly` as its upstream spec and sign-off views are.
+_info_view = rule(
+    implementation = _info_view_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "circuit": attr.label(mandatory = True, providers = [_SchematicCircuitInfo]),
+        "html": attr.output(mandatory = True),
+        "layout_view": attr.label(),
+        "parameters_view": attr.label(),
+        "pdk": attr.string(mandatory = True),
+        "schematic_view": attr.label(),
+        "signoff_view": attr.label(mandatory = True),
+        "spec_view": attr.label(),
+        "_schematic_view": attr.label(
+            default = "//ledare/view/schematic:schematic_view",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_tab_view": attr.label(
+            default = "//ledare/view/tabs:tab_view",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _info_view_targets(name, block, processes, parameters_view, drawn_schematic, layout, spec):
+    """Per-PDK manual combined tabbed info view (`name_<pdk>_info_view`) targets."""
+    for pdk in processes:
+        stem = "%s_%s_info_view" % (name, pdk)
+        _info_view(
+            name = stem,
+            testonly = True,
+            block = block,
+            circuit = ":%s_%s_schematic_circuit" % (name, pdk),
+            html = stem + ".html",
+            layout_view = ":%s_%s_view" % (name, pdk) if layout else None,
+            parameters_view = ":%s_%s_parameters_view" % (name, pdk) if parameters_view else None,
+            pdk = pdk,
+            schematic_view = ":%s_%s_schematic_view" % (name, pdk) if drawn_schematic else None,
+            signoff_view = ":%s_%s_signoff_view" % (name, pdk),
+            spec_view = ":%s_%s_spec_view" % (name, pdk) if spec else None,
             tags = ["manual"],
         )
 
