@@ -45,18 +45,30 @@ SCHEMATIC_KINDS = {
 # The finish, which makes the circuit of either kind's declarations.
 FINISH = "//ledare/schematic/procedural:script_circuit"
 
+def _schematic_basename(schematic):
+    """The file's basename from a Bazel Label or label string, or None."""
+    if type(schematic) == "Label":
+        return schematic.name.rpartition("/")[2]
+    if type(schematic) == "string":
+        target = schematic.rpartition(":")[2]
+        return target.rpartition("/")[2]
+    return None
+
 def schematic_kind(schematic):
     """The kind of a schematic file, by its extension.
 
     Args:
-      schematic: The file's name.
+      schematic: The file's name, label string, or Label.
 
     Returns:
       Its extension that `SCHEMATIC_KINDS` knows, `.schi.star` or `.schi`,
       or None.
     """
+    basename = _schematic_basename(schematic)
+    if not basename:
+        return None
     for extension in SCHEMATIC_KINDS:
-        if schematic.endswith(extension):
+        if basename.endswith(extension):
             return extension
     return None
 
@@ -70,29 +82,37 @@ def _misnamed(name, schematic):
 
     Args:
       name: The block's name.
-      schematic: Its `schematic`, a file's name of no kind of
-        `SCHEMATIC_KINDS`.
+      schematic: Its `schematic`, a file label of no kind of `SCHEMATIC_KINDS`.
 
     Returns:
       The problem, a sentence that names the attribute, or None for a name
       of no Starlark file.
     """
-    if schematic.endswith(".stk.star"):
+    basename = _schematic_basename(schematic)
+    if not basename:
+        return None
+    text = str(schematic)
+    if basename.endswith(".stk.star"):
         return "schematic: %s's schematic is %r, a procedural layout by its name, `.stk.star`, which is a block's `layout`; a schematic script is `<name>.schi.star`, as `schematic = \"%s.schi.star\"`" % (name, schematic, name)
-    if schematic.endswith(".star"):
-        return "schematic: %s's schematic is %r, but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"%s\"`" % (name, schematic, schematic.removesuffix(".star") + ".schi.star")
+    if basename.endswith(".star"):
+        return "schematic: %s's schematic is %r, but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"%s\"`" % (name, schematic, text.removesuffix(".star") + ".schi.star")
     return None
 
 def schematic_stem(schematic):
     """The name of the module that the build writes of a schematic file.
 
     Args:
-      schematic: The file's name, of an extension of `SCHEMATIC_KINDS`.
+      schematic: The file's name, label string, or Label, of an extension of
+        `SCHEMATIC_KINDS`.
 
     Returns:
-      The name without its extension.
+      The file's basename without its extension.
     """
-    return schematic.removesuffix(schematic_kind(schematic))
+    basename = _schematic_basename(schematic)
+    extension = schematic_kind(basename) if basename else None
+    if not extension:
+        fail("schematic_stem: %r is no schematic file" % (schematic,))
+    return basename.removesuffix(extension)
 
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _DIGITS = "0123456789"
@@ -185,13 +205,14 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs):
         if parameters_type:
             return ["parameters_type: %s's schematic is Python's, `generator = %r`, whose decorator names its parameters' class; parameters_type is a schematic file's alone" % (name, generator)]
         return []
-    misnamed = _misnamed(name, schematic) if type(schematic) == "string" and not schematic_kind(schematic) and ":" not in schematic and "/" not in schematic else None
+    basename = _schematic_basename(schematic)
+    misnamed = _misnamed(name, schematic) if basename != None and not schematic_kind(basename) else None
     if misnamed:
         return [misnamed]
-    if type(schematic) != "string" or not schematic_kind(schematic) or ":" in schematic or "/" in schematic:
-        return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`, in the block's package, as `schematic = \"%s.schi\"`" % (name, schematic, name)]
+    extension = schematic_kind(basename) if basename != None else None
+    if not extension:
+        return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`, as `schematic = \"%s.schi\"`" % (name, schematic, name)]
     problems = []
-    extension = schematic_kind(schematic)
     kind = SCHEMATIC_KINDS[extension]
     stem = schematic_stem(schematic)
     if not _is_module_name(stem):

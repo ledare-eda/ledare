@@ -32,7 +32,8 @@ data doesn't declare:
     dut --generator=module:function --pdk=sky130A --block=//blocks/ota:ota
         --parameters-file=<path> --requirements-file=<path>
         --requirements-type=blocks.ota.OtaRequirements
-        [--cells=<path>] [--extracted=<path> --lvs=<path>]
+        [--descriptors=<path>] [--cells=<path>]
+        [--extracted=<path> --lvs=<path>]
         [--declined-estimate=<estimate> ...]
         [--estimate-override=<estimate>|<value> ...] [--process=<module>]
         --out=<path>
@@ -49,8 +50,9 @@ import importlib
 import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
-from google.protobuf import symbol_database
+from google.protobuf import descriptor_pb2, message_factory, symbol_database
 from google.protobuf.message import Message
 
 from ledare import child, parameters
@@ -82,18 +84,65 @@ from ledare.spec.dut.block import (
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.protocol import fixture_proto
 
+# A descriptor set, a protoc's FileDescriptorSet. (descriptor_pb2 has no
+# stubs, so the class comes from its descriptor, and what it holds is Any.)
+_FILE_SET: Any = message_factory.GetMessageClass(
+    descriptor_pb2.DESCRIPTOR.message_types_by_name["FileDescriptorSet"]
+)
 
-def requirements_class(full_name: str) -> type[Message]:
-    """The message class of the requirements whose full name is
-    `full_name`, which the block's code has imported, as its generator's
-    module imports its proto's; raises ValueError where it hasn't."""
+
+def _message_names(prefix: str, messages: Sequence[Any]) -> list[str]:
+    """The full names of `messages`, `DescriptorProto`s, and of those nested
+    in them."""
+    return [
+        name
+        for message in messages
+        for name in [
+            prefix + message.name,
+            *_message_names(f"{prefix}{message.name}.", message.nested_type),
+        ]
+    ]
+
+
+def requirements_class(
+    full_name: str, descriptors: bytes | None = None
+) -> type[Message]:
+    """The message class of the requirements whose full name is `full_name`.
+
+    Checks the protobuf symbol database first (where the block's code or a
+    generated schematic module already imported the defining `_pb2` module);
+    when absent and `descriptors` (a serialized `FileDescriptorSet`) is given,
+    imports the defining proto's `_pb2` module (as `data_spec._message` does)
+    so blocks whose parameters and requirements live in different proto files
+    need not import their requirements proto in schematic code. Raises
+    ValueError where the message is neither imported nor in `descriptors`."""
+    database = symbol_database.Default()
     try:
-        found = symbol_database.Default().GetSymbol(full_name)
+        found = database.GetSymbol(full_name)
     except KeyError:
-        raise ValueError(
-            f"no message {full_name} is imported with the block's code: its "
-            "requirements are a message of the block's protos"
-        ) from None
+        if descriptors is None:
+            raise ValueError(
+                f"no message {full_name} is imported with the block's code: its "
+                "requirements are a message of the block's protos"
+            ) from None
+        files = _FILE_SET.FromString(descriptors).file
+        defining = [
+            file.name
+            for file in files
+            if full_name
+            in _message_names(
+                f"{file.package}." if file.package else "", file.message_type
+            )
+        ]
+        if not defining:
+            raise ValueError(
+                f"no message {full_name} is in the block's descriptors: its "
+                "requirements are a message of the block's protos"
+            ) from None
+        importlib.import_module(
+            defining[0].removesuffix(".proto").replace("/", ".") + "_pb2"
+        )
+        found = database.GetSymbol(full_name)
     if not (isinstance(found, type) and issubclass(found, Message)):
         raise ValueError(f"{full_name} is no message")
     return found
@@ -316,6 +365,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--requirements-file", required=True)
     parser.add_argument("--requirements-type", required=True)
+    parser.add_argument("--descriptors")
     parser.add_argument("--cells")
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
@@ -376,7 +426,10 @@ def main(argv: Sequence[str]) -> int:
             return 1
     requirements = parameters.parse(
         Path(args.requirements_file).read_text(),
-        requirements_class(args.requirements_type),
+        requirements_class(
+            args.requirements_type,
+            Path(args.descriptors).read_bytes() if args.descriptors else None,
+        ),
         args.requirements_file,
     )
     found = block_under_test(

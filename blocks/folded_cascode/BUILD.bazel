@@ -8,6 +8,13 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
+# Exported for //framework_tests:folded_cascode_cut, which draws a cut variant
+# of the folded cascode's layout over this schematic.
+exports_files(
+    ["folded_cascode.schi"],
+    visibility = ["//framework_tests:__pkg__"],
+)
+
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
 }

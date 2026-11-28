@@ -10,6 +10,13 @@ load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 package(default_visibility = ["//blocks:users"])
 
+# Exported for //framework_tests:current_dac_bits, which draws a 5-bit array of
+# subcells over this schematic.
+exports_files(
+    ["current_dac.schi.star"],
+    visibility = ["//framework_tests:__pkg__"],
+)
+
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
     "sky130A": "parameters/sky130A.txtpb",

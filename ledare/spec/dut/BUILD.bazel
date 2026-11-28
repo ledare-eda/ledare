@@ -160,7 +160,9 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
     ] + [
         "//ledare/pdk:%s_%s" % (pdk, name)
         for pdk in ("gf180mcuD", "sky130A")

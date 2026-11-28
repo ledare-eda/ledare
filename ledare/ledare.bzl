@@ -4267,20 +4267,20 @@ def ledare_block(
         a block whose schematic is a file (`schematic`). A block states one of the two,
         and its BUILD file fails to load where it states both or neither
         (`schematic_problems` in ledare/schematic/procedural/script.bzl).
-      schematic: The block's schematic file in this package, told by its
-        extension: a drawn schematic, `<block>.schi`, which a Rust front
-        end reads (docs/schematic_format.md), or a script,
-        `<block>.schi.star`, which a Rust host evaluates
-        (docs/schematic_scripts.md), in a build action with no Python of
-        the block's; or None; a bare `.star` is refused, as a script names
-        its dialect. Its name without its extension is a module's name, which no file of `srcs`
-        has: the build writes `<block>.py`, whose
-        generator, `<block>:<block>`, is the block's for the Python that
-        imports one. Its `children` are what the file's `child()` reads. A
-        later block of the package that names the same file shares the
-        module, and states the first's `parameters_type` and `children`, or
-        its BUILD file fails to load (`shared_module_problems` in
-        script.bzl).
+      schematic: The block's schematic file label (in this package or another
+        package's exported file), told by its extension: a drawn schematic,
+        `<block>.schi`, which a Rust front end reads
+        (docs/schematic_format.md), or a script, `<block>.schi.star`, which a
+        Rust host evaluates (docs/schematic_scripts.md), in a build action
+        with no Python of the block's; or None; a bare `.star` is refused, as
+        a script names its dialect. Its basename without its extension is a
+        module's name, which no file of `srcs` has: the build writes
+        `<stem>.py` in this package, whose generator, `<stem>:<stem>`, is the
+        block's for the Python that imports one. Its `children` are what the
+        file's `child()` reads. A later block of the package that names the
+        same file shares the module, and states the first's `parameters_type`
+        and `children`, or its BUILD file fails to load
+        (`shared_module_problems` in script.bzl).
       parameters_type: The full name of the parameters message of a block
         whose schematic is a file, e.g. "blocks.cdac.CdacParameters",
         which a generator's decorator names of Python's; only with
@@ -4513,27 +4513,33 @@ def ledare_block(
     # which holds it as `<stem>`, by the file's target,
     # `<stem>_schematic_module`, which a later block of the package that
     # names the file finds and shares (`shared_module_problems`).
-    problems = schematic_problems(name, generator, schematic, parameters_type, srcs)
+    schematic_label = native.package_relative_label(schematic) if schematic and not generator and type(schematic) in ("string", "Label") else None
+    problems = schematic_problems(name, generator, schematic_label or schematic, parameters_type, srcs)
     if problems:
         fail("\n".join(problems))
+    package = native.package_name()
     shared = False
     stem = None
-    if schematic:
-        stem = schematic_stem(schematic)
+    if schematic_label:
+        stem = schematic_stem(schematic_label)
         generator = stem + ":" + stem
+        schematic_ref = schematic_label.name if schematic_label.repo_name == "" and schematic_label.package == package else (str(schematic_label) if schematic_label.repo_name else "//%s:%s" % (schematic_label.package, schematic_label.name))
         found = native.existing_rule(stem + "_schematic_module")
-        problems = shared_module_problems(name, schematic, parameters_type, _label_texts(children), struct(
+        found_script = None
+        if found and found.get("script"):
+            found_label = native.package_relative_label(found["script"])
+            found_script = found_label.name if found_label.repo_name == "" and found_label.package == package else (str(found_label) if found_label.repo_name else "//%s:%s" % (found_label.package, found_label.name))
+        problems = shared_module_problems(name, schematic_ref, parameters_type, _label_texts(children), struct(
             name = found["name"],
             kind = found["kind"],
             first = found.get("generator_name") or found["name"],
-            script = native.package_relative_label(found["script"]).name if found.get("script") else None,
+            script = found_script,
             parameters_type = found.get("parameters_type"),
             children = _label_texts(found.get("children") or {}),
         ) if found else None)
         if problems:
             fail("\n".join(problems))
         shared = bool(found)
-    package = native.package_name()
     generator_module, _, generator_function = generator.partition(":")
     if not spec:
         if requirements_files or requirements:
@@ -4666,8 +4672,8 @@ def ledare_block(
     script_srcs = []
     script_deps = []
     script_data = []
-    if schematic:
-        front_end = SCHEMATIC_KINDS[schematic_kind(schematic)].front_end
+    if schematic_label:
+        front_end = SCHEMATIC_KINDS[schematic_kind(schematic_label)].front_end
         if not shared:
             _parameters_descriptors(
                 name = stem + "_schematic_descriptors",
@@ -4680,7 +4686,7 @@ def ledare_block(
                 descriptors = ":" + stem + "_schematic_descriptors",
                 host = front_end,
                 parameters_type = parameters_type,
-                script = schematic,
+                script = schematic_label,
                 visibility = ["//visibility:private"],
             )
         script_srcs = [":" + stem + "_schematic_module"]
@@ -4718,7 +4724,10 @@ def ledare_block(
     )
 
     # Other packages use the block's code through `name`, not its files.
-    native.exports_files(srcs + ([layout] if layout else []) + ([schematic] if schematic else []), visibility = ["//visibility:private"])
+    # Schematic files keep Bazel's normal visibility (private unless the owning
+    # package explicitly calls `exports_files`, and compatible with generated
+    # `.schi`/`.schi.star` targets).
+    native.exports_files(srcs + ([layout] if layout else []), visibility = ["//visibility:private"])
 
     # Of a spec of data, what imports it as a spec's class, apart from the
     # block's code, so that an edit of the format's crate, which the class's
@@ -4781,7 +4790,7 @@ def ledare_block(
         children = children,
         children_cells = _children_cells(children) if has_layout else [],
         children_circuits = _children_circuits(children) if schematic else [],
-        children_views = _children_views(children) if schematic and schematic.endswith(".schi") else [],
+        children_views = _children_views(children) if schematic_label and schematic_kind(schematic_label) == ".schi" else [],
         generator = _module(package, generator_module) + ":" + generator_function,
         spec_data = ":" + name + "_data_spec" if data else None,
         spec_hooks = ":" + name + "_hooks_spec" if data else None,
@@ -4793,7 +4802,7 @@ def ledare_block(
         subcell_depth = subcell_depth if subcell_depth != None else 1,
         layout_script = layout_script,
         diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
-        script = schematic,
+        script = schematic_label,
         script_descriptors = ":" + name + "_parameters_descriptors" if schematic else None,
         parameters_type = parameters_type or "",
         processes = processes,

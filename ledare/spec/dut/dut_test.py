@@ -11,11 +11,18 @@ measurements cleanup), and the runner's tests hold its own records of them
 from __future__ import annotations
 
 import unittest
+from typing import Any
+
+from google.protobuf import descriptor_pb2, message_factory
 
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut
+
+_FILE_SET: Any = message_factory.GetMessageClass(
+    descriptor_pb2.DESCRIPTOR.message_types_by_name["FileDescriptorSet"]
+)
 
 
 def _record(declined: bool = False, own: float = 0.0) -> spec_report_pb2.ChosenMismatch:
@@ -56,6 +63,31 @@ class ChosenMismatchTest(unittest.TestCase):
                     dut.chosen_mismatch(estimate, declined, overrides), expected
                 )
         self.assertEqual(mismatch_estimates.load(pdk_lib.load("sky130A")), [])
+
+
+class RequirementsClassTest(unittest.TestCase):
+    def test_imports_from_descriptor_set_when_not_yet_loaded(self) -> None:
+        """Resolves a requirements message whose `_pb2` module was not imported
+        with the block's generator, using the spec's `FileDescriptorSet`."""
+        full_name = "ledare.MatchingReport"
+        with self.assertRaisesRegex(ValueError, "is imported with the block's code"):
+            dut.requirements_class(full_name)
+
+        descriptor_set = _FILE_SET()
+        file_proto = descriptor_set.file.add()
+        file_proto.name = "ledare/signoff/matching/matching_report.proto"
+        file_proto.package = "ledare"
+        file_proto.message_type.add(name="MatchingReport")
+        loaded = dut.requirements_class(full_name, descriptor_set.SerializeToString())
+        assert loaded.DESCRIPTOR is not None
+        self.assertEqual(loaded.DESCRIPTOR.full_name, full_name)
+        # Once imported, subsequent lookups succeed without descriptors too.
+        self.assertIs(dut.requirements_class(full_name), loaded)
+
+    def test_missing_message_in_descriptor_set_raises(self) -> None:
+        empty = _FILE_SET().SerializeToString()
+        with self.assertRaisesRegex(ValueError, "is in the block's descriptors"):
+            dut.requirements_class("ledare.spec.NoSuchMessage", empty)
 
 
 if __name__ == "__main__":

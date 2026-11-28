@@ -174,7 +174,6 @@ ledare_variant(
 block_info_test(
     name = "required_high_block_info_test",
     binaries = {
-        "circuit_writer": "ledare/tests/requirements_files_test/required_circuit_writer",
         "parameters_encoder": "ledare/tests/requirements_files_test/required_parameters_encoder",
         "parameters_merger": "ledare/tests/requirements_files_test/required_merged_parameters",
         "requirements_checker": "ledare/tests/requirements_files_test/required_requirements_check",
@@ -182,10 +181,12 @@ block_info_test(
     block = "//ledare/tests/variant_test:required_high",
     generator = "ledare.tests.requirements_files_test.required:required",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.txtpb"},
+    parameters_type = "ledare.NoParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb"},
+    script = "ledare/tests/requirements_files_test/required.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = ["ledare/tests/requirements_files_test/required.py"],
+    sources = [],
     # Its block's spec of data's hooks.
     spec = "ledare.spec.data_spec:_main/ledare/tests/requirements_files_test/required_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),

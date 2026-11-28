@@ -24,10 +24,10 @@ py_proto_library(
 # reading the requirements fails, and so does the test.
 ledare_block(
     name = "required",
-    srcs = ["required.py"],
-    generator = "required:required",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
+    parameters_type = "ledare.NoParameters",
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
+    schematic = "required.schi.star",
     spec = spec_of_data(
         bench = "required.bench",
         descriptors = ":required_descriptors",
