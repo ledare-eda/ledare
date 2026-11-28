@@ -151,7 +151,7 @@ test("mounts live Alpine view with zero errors, tab-reachable host, no focus bar
   // No top legend panel row at rest; instead the Legend button sits in `.bar`
   // immediately to the right of the order toggle, starts closed with no legend
   // box or strips mounted, toggles in place between `.bar` and `.tframe`, keeps
-  // `aria-expanded` and `.active` in sync, draws all 5 shared strip marks when
+  // `aria-expanded` and `.active` in sync, draws all 6 shared strip marks when
   // open, and omits "Not listed" (which lives in the bottom drawer).
   assert.equal(
     sr.querySelector("details.legend-panel"),
@@ -201,9 +201,24 @@ test("mounts live Alpine view with zero errors, tab-reachable host, no focus bar
   assert.ok(legendBox.textContent.includes("Own transients"));
   assert.ok(!legendBox.textContent.includes("Not listed"));
   const legendStrips = legendBox.querySelectorAll(".legend-strip .lv-strip");
-  assert.equal(legendStrips.length, 5, "legend renders 5 shared strip marks");
+  assert.equal(legendStrips.length, 6, "legend renders 6 shared strip marks");
+  assert.ok(
+    legendBox.textContent.includes("Accepted bound"),
+    "legend names the accepted bound mark",
+  );
+  assert.ok(
+    legendBox.textContent.includes(
+      "how far past its figure the block accepts an item",
+    ),
+    "legend explains the accepted bound mark",
+  );
   assert.equal(
-    legendStrips[4].querySelector(".bcount").textContent,
+    legendStrips[1].querySelectorAll(".mark").length,
+    1,
+    "accepted bound legend strip draws a .mark",
+  );
+  assert.equal(
+    legendStrips[5].querySelector(".bcount").textContent,
     "2",
     "beyond legend mark draws count",
   );
@@ -251,6 +266,14 @@ test("mounts live Alpine view with zero errors, tab-reachable host, no focus bar
   const vStrip = vShare.querySelector(".lv-strip");
   assert.ok(vStrip, "Voltages draws shared .lv-strip");
   assert.equal(vStrip.querySelectorAll(".dot").length, 11);
+  const vMarks = Array.from(vStrip.querySelectorAll(".mark"));
+  assert.equal(
+    vMarks.length,
+    2,
+    "Voltages row strip draws a .mark for each distinct RATIO bound (1.2 and 1.3)",
+  );
+  assert.equal(vMarks[0].getAttribute("data-tip"), "M2: V_GS: at most 1.2");
+  assert.equal(vMarks[1].getAttribute("data-tip"), "M1: V_GB: at most 1.3");
   assert.ok(
     vShare.textContent.includes("2 fall short (all accepted)"),
     vShare.textContent,
@@ -491,6 +514,35 @@ test("opening rows exercises estimates, unfinishing, unjoined_result, counted ac
     firstItem.querySelector("td.it-name .it-head code").textContent,
     "M1: V_GB",
   );
+  const firstItemMarks = firstItem.querySelectorAll(
+    "td.it-strip .lv-strip .mark",
+  );
+  assert.equal(
+    firstItemMarks.length,
+    1,
+    "RATIO-bounded item draws its own .mark on its strip",
+  );
+  assert.equal(
+    firstItemMarks[0].getAttribute("data-tip"),
+    "M1: V_GB: at most 1.3",
+  );
+  const allItemRows = openDetail(sr).querySelectorAll("table.items tbody tr");
+  assert.equal(
+    allItemRows[1].querySelectorAll("td.it-strip .lv-strip .mark").length,
+    1,
+    "second RATIO-bounded item draws its own .mark",
+  );
+  assert.equal(
+    allItemRows[1]
+      .querySelector("td.it-strip .lv-strip .mark")
+      .getAttribute("data-tip"),
+    "M2: V_GS: at most 1.2",
+  );
+  assert.equal(
+    allItemRows[2].querySelectorAll("td.it-strip .lv-strip .mark").length,
+    0,
+    "unbounded item draws no .mark on its strip",
+  );
   assert.equal(
     firstItem.querySelector("td.it-name .it-where").textContent,
     "idle \u00b7 ff, 125 \u00b0C",
@@ -521,6 +573,11 @@ test("opening rows exercises estimates, unfinishing, unjoined_result, counted ac
   assert.ok(
     readout.textContent.includes("inn: overshoot"),
     readout.textContent,
+  );
+  assert.equal(
+    readout.querySelector(".ir-bound").textContent,
+    "at most 1.3",
+    "item readout shows bound_words beside what accepts it",
   );
   assert.ok(
     readout.textContent.includes("start-up transient"),
@@ -711,6 +768,21 @@ test("opening rows exercises estimates, unfinishing, unjoined_result, counted ac
   assert.equal(tip.style.display, "block");
   assert.equal(tip.style.left, "112px");
   assert.ok(tip.textContent.includes("Ledare"));
+  // Hovering a strip mark shows its tip's words.
+  const boundMark = sr.querySelector(
+    'tr.row[data-row="rule:voltages:gate and channel"] .lv-strip .mark',
+  );
+  boundMark.dispatchEvent(
+    new dom.window.MouseEvent("mousemove", {
+      bubbles: true,
+      clientX: 120,
+      clientY: 140,
+    }),
+  );
+  await tick(dom);
+  assert.equal(tip.style.display, "block");
+  assert.equal(tip.textContent, "M2: V_GS: at most 1.2");
+
   sr.querySelector(".signoff").dispatchEvent(
     new dom.window.MouseEvent("mouseleave", { bubbles: false }),
   );
@@ -1226,6 +1298,10 @@ test("without Alpine, fragment retains readable static fallback holding Check, R
   ).map((th) => th.textContent);
   assert.deepEqual(headers, ["Check", "Result", "What checked it", "Rating"]);
   const text = fallback.textContent;
+  assert.ok(
+    !text.includes("Accepted bound"),
+    "the static page draws no strip, so its legend has no line for a mark",
+  );
   for (const expected of [
     "Legend",
     "DRC",
@@ -1432,7 +1508,17 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   const gcShortEntries = Array.from(gcShortGroup.querySelectorAll(".f-entry"));
   assert.equal(gcShortEntries.length, 2);
   assert.ok(gcShortEntries[0].classList.contains("over-warn"));
-  assert.ok(gcShortEntries[0].querySelector(".acc-chip"));
+  const gcChip0 = gcShortEntries[0].querySelector(".acc-chip");
+  assert.ok(gcChip0);
+  assert.equal(gcChip0.textContent, "known violation");
+  assert.ok(
+    gcChip0.getAttribute("data-tip").includes("at most 1.3"),
+    gcChip0.getAttribute("data-tip"),
+  );
+  assert.ok(
+    !gcShortEntries[0].textContent.includes("at most 1.3"),
+    "bound words appear only in the layout chip tip, nowhere else in the entry",
+  );
   assert.ok(gcShortEntries[1].classList.contains("over-warn"));
 
   const gcWithinGroup = withinDet.querySelector(

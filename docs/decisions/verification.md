@@ -5670,6 +5670,20 @@ The page's own rules:
   what holds them where the data says it (what accepts the item, or the worst's
   tolerance naming it), and by their number alone otherwise. A line with no item
   held to a figure shows its first sentence.
+- **An accepted bound** is marked on the strip where the data says that it is a
+  share (`Item.bound` RATIO): at `at_most` as it is, with no conversion, once on
+  the row's strip for each distinct bound, and on the item's own. A count, and a
+  bound of a check that reads none, are never on the strip; a bound past the
+  scale isn't drawn. The bound's words are the item's own in the data
+  (`Item.bound_words`), in the item's box, the marks' tips and the tip of the
+  chip that says what accepts the item, on both tabs; the page composes none,
+  and looks none up in the acceptance's entries. It never compares an item's
+  share with its bound, colours by it, or says that an item is within or beyond
+  it: what accepts an item is what its test judged, and an accepted item's share
+  may lie beyond its bound (the proto's `Bound`). The user asked for the data to
+  say what a bound is a bound of, so that the page could mark it ("if you can
+  fix this by making this data available I think that sounds like nice and worth
+  doing", 2026-11-27).
 - **The guideline deck's quiet outputs,** OK with nothing found, fold into one
   row, as in the mock that the user approved.
 - **728 px:** the page is shown inline in a chat, and nothing of it scrolls
@@ -5698,13 +5712,18 @@ switch between processes on one page; verdicts or a family's rules in the view
 the table's introduction on the page, folded or not; a legend panel's own row
 above the table; the markdown table's ratio on a line held to a least (two
 directions on one page, where the strip needs one); a strip, a fold or a tip of
-the view's own; a layout drawn by the page (a second renderer of the layout, to
-keep like the first); places read out of an item's name or a finding's words; an
-entry on the layout tab for each finding with no place, or a switch between the
-findings and the placed items (the user's, above: most entries showed nothing);
-one list in which a line's passing items stand between its shortfalls and the
-next line's (the user's, above), which sorting the lines by whether one fails
-would keep within each failing line.
+the view's own; a bound turned over for a line held to a least, or worded by the
+page (the data gives it on the share's axis, and its words, so that no view
+knows a family's direction); a mark for each item rather than for each distinct
+bound (a line's items mostly share a few entries' bounds); an item's share
+compared with its bound, in ink or in words (the test may judge another record
+of the item's name); a layout drawn by the page (a second renderer of the
+layout, to keep like the first); places read out of an item's name or a
+finding's words; an entry on the layout tab for each finding with no place, or a
+switch between the findings and the placed items (the user's, above: most
+entries showed nothing); one list in which a line's passing items stand between
+its shortfalls and the next line's (the user's, above), which sorting the lines
+by whether one fails would keep within each failing line.
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the
