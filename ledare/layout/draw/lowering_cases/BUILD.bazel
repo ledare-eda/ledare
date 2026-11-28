@@ -776,3 +776,91 @@ rust_test(
         "@crates//:buffa",
     ],
 )
+
+# The Stick expansion programs, descriptors and fixtures for `lowered_test.py`
+# cases moved to Rust (proposals/layout_in_rust.md, step 17, MRs E2-E5).
+_EXPANSION_DATA = [
+    "//ledare/layout/stick:stick_declarations",
+    "//ledare/layout/stick:stick_expand",
+    "//ledare/layout/stick/expansion:expansion_test_descriptors",
+    "//ledare/layout/stick/expansion:fixtures/contacts.stk",
+    "//ledare/layout/stick/expansion:lowered_fixtures",
+    "//ledare/layout/stick/frontend:pdk_descriptors",
+]
+
+_EXPANSION_ENV = {
+    "EXPANSION_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/expansion:expansion_test_descriptors)",
+    "EXPANSION_FIXTURE_ANCHOR": "$(rlocationpath //ledare/layout/stick/expansion:fixtures/contacts.stk)",
+    "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    "STICK_DECLARATIONS": "$(rlocationpath //ledare/layout/stick:stick_declarations)",
+    "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
+}
+
+# Reusable harness and moved cases from
+# `ledare/layout/stick/expansion/lowered_test.py` (MRs E2-E5).
+rust_library(
+    name = "expansion_cases",
+    testonly = True,
+    srcs = [
+        "expansion_cases.rs",
+        "expansion_e2.rs",
+    ],
+    crate_root = "expansion_cases.rs",
+    deps = [
+        ":rows_cases",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:draw_arguments_rust",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_inputs_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/draw:draw_rows_rust",
+        "//ledare/layout/draw:failure_words_rust",
+        "//ledare/layout/finish:pinning_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# First 36 lowering tests ported from `lowered_test.py` (MR E2).
+rust_test(
+    name = "expansion_e2_test",
+    size = "small",
+    srcs = ["expansion_e2_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "expansion_e2_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = [":expansion_cases"],
+)
+
+# Byte-for-byte parity gate of E2's 36 `lowered_test.py` cases against
+# `//framework_tests:lowering_requests_record`. Manual: reads a recording that
+# no build makes.
+rust_binary(
+    name = "expansion_e2_parity",
+    testonly = True,
+    srcs = ["expansion_e2_parity.rs"],
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    tags = ["manual"],
+    deps = [
+        ":expansion_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)

@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -218,8 +219,11 @@ descriptor_set(
 
 # The fixtures and test diagrams that draw/lowering_cases' expansion cases
 # expand and draw in Rust (proposals/layout_in_rust.md, step 17).
+# `fixtures/contacts.stk` also serves as the anchor file for locating the
+# `lowered_fixtures` directory in runfiles.
 exports_files(
     [
+        "fixtures/contacts.stk",
         "fixtures/strap_span_drawn.stk",
         "fixtures/strap_span_parent.stk",
         "fixtures/wire_pin_drawn.stk",
@@ -286,7 +290,14 @@ descriptor_set(
         # The block, which procedural_comparisons_test compares a script of
         # image_gaps.stk's rows on too, and scripts of the fixtures' topology
         # beside the fixtures themselves.
-        visibility = ["//ledare/layout/stick:__pkg__"] if name in ("circuit", "library", "net_images") else ["//visibility:private"],
+        visibility = (
+            [
+                "//ledare/layout/draw/lowering_cases:__pkg__",
+                "//ledare/layout/stick:__pkg__",
+            ] if name == "library" else (
+                ["//ledare/layout/stick:__pkg__"] if name in ("circuit", "net_images") else ["//visibility:private"]
+            )
+        ),
     )
     for name, message, proto in [
         ("circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
@@ -992,6 +1003,64 @@ py_test(
     ],
 )
 
+# The fixtures read by `lowered_test` and its Rust port in
+# `//ledare/layout/draw/lowering_cases`, plus `//framework_tests:lowering_requests_record`.
+filegroup(
+    name = "lowered_fixtures",
+    testonly = True,
+    srcs = ["fixtures/%s.stk" % fixture for fixture in _LOWERED] + [
+        "fixtures/library.txtpb",
+        "testdata/subcell_mixed.stk",
+        "testdata/subcell_reserved.stk",
+    ],
+    visibility = [
+        "//framework_tests:__pkg__",
+        "//ledare/layout/draw/lowering_cases:__pkg__",
+    ],
+)
+
+_LOWERED_DEPS = [
+    ":expansion_py_pb2",
+    "//ledare:units",
+    "//ledare/layout",
+    "//ledare/layout:abutment",
+    "//ledare/layout:cell_py_pb2",
+    "//ledare/layout:cells",
+    "//ledare/layout:statements_py_pb2",
+    "//ledare/layout/fill:fill_exclusion",
+    "//ledare/layout/model:part_py_pb2",
+    "//ledare/layout/routing",
+    "//ledare/layout/rows:placement_py_pb2",
+    "//ledare/layout/stick:diagram",
+    "//ledare/pdk",
+    "//ledare/pdk:gf180mcuD_descriptor",
+    "//ledare/pdk:sky130A_descriptor",
+    "//ledare/schematic",
+    "//tools/python:protobuf",
+    "@rules_python//python/runfiles",
+]
+
+# `lowered_test` as a library for `//framework_tests:lowering_requests_record`
+# so its base Python LoweringRequests can be recorded in-process before each
+# slice moves to Rust (proposals/layout_in_rust.md, step 17).
+py_library(
+    name = "lowered_test_lib",
+    testonly = True,
+    srcs = ["lowered_test.py"],
+    data = [
+        ":expansion_test_descriptors",
+        ":lowered_fixtures",
+        ":stick_declarations",
+        ":stick_expand",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    visibility = ["//framework_tests:__pkg__"],
+    deps = _LOWERED_DEPS,
+)
+
 py_test(
     name = "lowered_test",
     size = "medium",
@@ -1021,25 +1090,5 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
-    deps = [
-        ":expansion_py_pb2",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:abutment",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:pinning",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/fill:fill_exclusion",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
+    deps = _LOWERED_DEPS,
 )

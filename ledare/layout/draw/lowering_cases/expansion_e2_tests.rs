@@ -1,0 +1,159 @@
+//! Tests for the first 36 lowering cases ported from
+//! `ledare/layout/stick/expansion/lowered_test.py` (MR E2;
+//! `proposals/layout_in_rust.md`, step 17).
+
+use expansion_cases::expansion_e2;
+
+macro_rules! e2_test {
+    ($name:ident, $runner:ident) => {
+        #[test]
+        fn $name() {
+            expansion_e2::$runner(&mut Vec::new());
+        }
+    };
+}
+
+e2_test!(
+    facing_contacts_lower_on_their_shared_vias,
+    run_facing_contacts_lower_on_their_shared_vias
+);
+e2_test!(
+    contacts_too_near_for_a_via_each_on_one_track_are_refused,
+    run_contacts_too_near_for_a_via_each_on_one_track_are_refused
+);
+e2_test!(
+    a_shared_track_lowers_between_its_rows,
+    run_a_shared_track_lowers_between_its_rows
+);
+e2_test!(
+    a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror,
+    run_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror
+);
+e2_test!(
+    facing_gate_straps_lower_on_their_shared_via,
+    run_facing_gate_straps_lower_on_their_shared_via
+);
+e2_test!(
+    facing_gate_straps_lower_on_one_via_that_is_its_own_image,
+    run_facing_gate_straps_lower_on_one_via_that_is_its_own_image
+);
+e2_test!(
+    a_capacitors_terminal_a_lowers_on_its_metal_or_landed_on,
+    run_a_capacitors_terminal_a_lowers_on_its_metal_or_landed_on
+);
+e2_test!(
+    a_resistors_terminal_lowers_landed_on,
+    run_a_resistors_terminal_lowers_landed_on
+);
+e2_test!(
+    columns_lower_through_their_joins_to_the_edges,
+    run_columns_lower_through_their_joins_to_the_edges
+);
+e2_test!(
+    a_wire_to_an_edge_lowers_with_its_pin_there,
+    run_a_wire_to_an_edge_lowers_with_its_pin_there
+);
+e2_test!(
+    pins_reach_their_edges_with_and_without_a_mirror,
+    run_pins_reach_their_edges_with_and_without_a_mirror
+);
+e2_test!(
+    only_a_pins_own_metal_reaches_past_the_rest,
+    run_only_a_pins_own_metal_reaches_past_the_rest
+);
+e2_test!(
+    pins_reach_the_edges_under_a_mirror_y_and_a_half_turn,
+    run_pins_reach_the_edges_under_a_mirror_y_and_a_half_turn
+);
+e2_test!(
+    a_column_lowers_landed_between_two_contacts,
+    run_a_column_lowers_landed_between_two_contacts
+);
+e2_test!(
+    a_column_over_contacts_lowers_on_the_middle_or_between_two,
+    run_a_column_over_contacts_lowers_on_the_middle_or_between_two
+);
+e2_test!(
+    a_column_over_a_sets_outer_part_rises_from_its_outermost_contact,
+    run_a_column_over_a_sets_outer_part_rises_from_its_outermost_contact
+);
+e2_test!(
+    a_left_of_against_a_part_lowers_beside_its_contacts_supports,
+    run_a_left_of_against_a_part_lowers_beside_its_contacts_supports
+);
+e2_test!(
+    a_rails_contacts_landings_and_metal_beyond_its_ends_lower,
+    run_a_rails_contacts_landings_and_metal_beyond_its_ends_lower
+);
+e2_test!(
+    a_rails_gate_straps_lower_strapped_to_it,
+    run_a_rails_gate_straps_lower_strapped_to_it
+);
+e2_test!(
+    straps_between_rows_a_diode_and_beside_a_rail_lower,
+    run_straps_between_rows_a_diode_and_beside_a_rail_lower
+);
+e2_test!(
+    straps_land_at_their_rails_ends,
+    run_straps_land_at_their_rails_ends
+);
+e2_test!(
+    a_strap_after_empty_brackets_lands_on_its_rails_right_end,
+    run_a_strap_after_empty_brackets_lands_on_its_rails_right_end
+);
+e2_test!(
+    passive_terminals_joined_by_straps_lower,
+    run_passive_terminals_joined_by_straps_lower
+);
+e2_test!(
+    a_column_over_a_contact_that_shares_a_via_rises_from_it,
+    run_a_column_over_a_contact_that_shares_a_via_rises_from_it
+);
+e2_test!(
+    a_pin_between_two_landings_and_a_rails_own_pin_lower,
+    run_a_pin_between_two_landings_and_a_rails_own_pin_lower
+);
+e2_test!(
+    a_substrate_tie_lowers_as_the_substrates_taps_outside_the_well,
+    run_a_substrate_tie_lowers_as_the_substrates_taps_outside_the_well
+);
+e2_test!(
+    a_column_across_frames_lowers_in_the_order_stated,
+    run_a_column_across_frames_lowers_in_the_order_stated
+);
+e2_test!(
+    a_frame_that_doesnt_exist_stands_nowhere,
+    run_a_frame_that_doesnt_exist_stands_nowhere
+);
+e2_test!(
+    two_columns_that_overlap_in_height_lower_in_their_order,
+    run_two_columns_that_overlap_in_height_lower_in_their_order
+);
+e2_test!(
+    columns_beside_the_bands_lower_beyond_their_ends,
+    run_columns_beside_the_bands_lower_beyond_their_ends
+);
+e2_test!(
+    a_column_lowers_within_its_bands_ends_by_its_centre_line,
+    run_a_column_lowers_within_its_bands_ends_by_its_centre_line
+);
+e2_test!(
+    a_column_of_no_run_lowers_held_by_its_junctions_point,
+    run_a_column_of_no_run_lowers_held_by_its_junctions_point
+);
+e2_test!(
+    two_tracks_whose_wires_pass_lower_in_their_order,
+    run_two_tracks_whose_wires_pass_lower_in_their_order
+);
+e2_test!(
+    tracks_whose_wires_dont_pass_lower_in_their_written_order,
+    run_tracks_whose_wires_dont_pass_lower_in_their_written_order
+);
+e2_test!(
+    a_rows_own_tracks_lower_within_the_bands_beyond_their_row,
+    run_a_rows_own_tracks_lower_within_the_bands_beyond_their_row
+);
+e2_test!(
+    a_rows_own_track_lowers_above_the_band_beyond_its_row,
+    run_a_rows_own_track_lowers_above_the_band_beyond_its_row
+);
