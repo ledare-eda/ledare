@@ -17,11 +17,12 @@
 )]
 
 pub mod expansion_e2;
+pub mod expansion_e3;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use buffa::{Message, MessageField};
 use circuit_rust_proto::ledare::{Package, Port, port};
@@ -30,7 +31,7 @@ use declarations_rust_proto::ledare::procedural::{
 };
 use draw_inputs::Inputs;
 use draw_lowering::Said;
-use draw_rows::Drawing;
+use draw_rows::{Drawing, Object};
 use expansion_rust_proto::ledare::stick::Expanded;
 use geometry::Rect;
 use graph_rust_proto::ledare::routing as graph;
@@ -43,6 +44,7 @@ use placement_rust_proto::ledare::rows::Placed;
 use procedural_finish::netlist::{Connected, Netlist};
 use rows_cases::declared::{ground, input, output};
 use rows_cases::descriptor;
+use statements::{SingleCuts, Stated};
 
 pub const EXPANSION_MESSAGE: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
 pub const EXPANSION_PDKS: &str = "gf180mcuD,sky130A";
@@ -51,6 +53,19 @@ pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 /// All E2 cases by base Python test ID, for `expansion_e2_parity`.
 pub fn e2_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e2::cases()
+}
+
+/// All E3 drawer-captured lowering cases by base Python test ID (excluding
+/// direct `NeededRoom` queries), for `expansion_e3_parity`.
+pub fn e3_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
+    expansion_e3::cases()
+}
+
+/// E3 direct `NeededRoom` query case(s) built via `snapshot_of` + `request::first`
+/// rather than captured from `draw_lowering::lowered`, counted and reported
+/// separately by `expansion_e3_parity`.
+pub fn e3_direct_room_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
+    expansion_e3::direct_room_cases()
 }
 
 /// A runfile resolved via the environment variable `var` (`$(rlocationpath ...)`).
@@ -371,13 +386,13 @@ fn run_stick_declarations(diagram: &Path, variant_flag: &str, decl_out: &Path, s
     );
 }
 
-fn run_stick_expand(
+pub fn run_stick_expand_raw(
     diagram: &Path,
     variant_flag: &str,
     rows_path: &Path,
     expanded_out: &Path,
-) -> Expanded {
-    let ran = Command::new(runfile("STICK_EXPAND"))
+) -> Output {
+    Command::new(runfile("STICK_EXPAND"))
         .args([
             format!("--diagram={}", diagram.display()),
             format!(
@@ -392,7 +407,16 @@ fn run_stick_expand(
             format!("--output={}", expanded_out.display()),
         ])
         .output()
-        .expect("stick_expand runs");
+        .expect("stick_expand runs")
+}
+
+pub fn run_stick_expand(
+    diagram: &Path,
+    variant_flag: &str,
+    rows_path: &Path,
+    expanded_out: &Path,
+) -> Expanded {
+    let ran = run_stick_expand_raw(diagram, variant_flag, rows_path, expanded_out);
     assert!(
         ran.status.success(),
         "stick_expand failed on {}:\n{}\n{}",
@@ -404,40 +428,24 @@ fn run_stick_expand(
         .expect("Expanded decode")
 }
 
-/// Failure of a lowering in `lower`: the `draw_lowering::Refusal` (both its
-/// `draw_inputs::Failure` variant and any structured `LoweringRefusal`) and
-/// the `Expanded` message it failed on.
-pub struct LoweringFailed {
-    pub refusal: draw_lowering::Refusal,
-    pub expanded: Expanded,
-}
-
-/// A lowered fixture matching `lowered_test.py::LoweredTest.lowered`: its
-/// applied `Drawing`, `Inputs`, `Expanded`, checked `Graph`, final `Drawn`,
-/// and placed `Rows` (after widening if `Decision` occurred).
-pub struct LoweredFixture {
+/// Placed rows and drawing before expansion (`lowered_test.py::LoweredTest.placed`).
+pub struct PlacedFixture {
     pub drawing: Drawing,
     pub inputs: Inputs,
-    pub expanded: Expanded,
-    pub graph: graph::Graph,
-    pub drawn: lowering::Drawn,
     pub rows: Placed,
+    pub work: WorkDir,
+    pub variant_flag: String,
+    pub diagram_path: PathBuf,
+    pub rows_path: PathBuf,
 }
 
-impl LoweredFixture {
-    /// Expands, places, lowers and applies `fixture` on `pdk_name` (recording
-    /// every `LoweringRequest` that production `draw_lowering::lowered` sends
-    /// to `lower`), mirroring `lowered_test.py::LoweredTest.lowered`.
-    pub fn lower(
-        fixture: &str,
-        pdk_name: &str,
-        mirrored: bool,
-        recorded: &mut Vec<lowering::LoweringRequest>,
-    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+impl PlacedFixture {
+    /// Expands declarations and places `fixture` on `pdk_name`, mirroring
+    /// `lowered_test.py::LoweredTest.placed`.
+    pub fn place(fixture: &str, pdk_name: &str, mirrored: bool) -> PlacedFixture {
         let desc = descriptor(pdk_name);
         let package = block(desc.clone(), mirrored, pairs_of(fixture));
         let diagram_path = fixture_path(fixture);
-        let diagram_name = format!("{fixture}.stk");
         let work = WorkDir::new(fixture);
         let variant_flag = write_variant(&work.0, pdk_name, &desc, &package);
 
@@ -472,27 +480,85 @@ impl LoweredFixture {
         let rows_path = work.0.join("rows.binpb");
         std::fs::write(&rows_path, &rows_bytes).expect("write rows");
 
-        let mut drawing = draw_rows::placed("fixture", rows_path.as_os_str(), &mut inputs)
+        let drawing = draw_rows::placed("fixture", rows_path.as_os_str(), &mut inputs)
             .unwrap_or_else(|failure| {
                 panic!("draw_rows::placed failed for {fixture}: {failure:?}")
             });
+        let rows = draw_lowering::placed_of(&drawing).expect("placed_of");
+        PlacedFixture {
+            drawing,
+            inputs,
+            rows,
+            work,
+            variant_flag,
+            diagram_path,
+            rows_path,
+        }
+    }
 
-        let expanded = run_stick_expand(
-            &diagram_path,
-            &variant_flag,
-            &rows_path,
-            &work.0.join("expanded.binpb"),
-        );
+    /// Runs `stick_expand` on this placed fixture, returning the raw process output.
+    pub fn expand_raw(&self) -> Output {
+        run_stick_expand_raw(
+            &self.diagram_path,
+            &self.variant_flag,
+            &self.rows_path,
+            &self.work.0.join("expanded.binpb"),
+        )
+    }
 
+    /// Runs `stick_expand` on this placed fixture, asserting success.
+    pub fn expand(&self) -> Expanded {
+        run_stick_expand(
+            &self.diagram_path,
+            &self.variant_flag,
+            &self.rows_path,
+            &self.work.0.join("expanded.binpb"),
+        )
+    }
+}
+
+/// Failure of a lowering in `lower`: the `draw_lowering::Refusal` (both its
+/// `draw_inputs::Failure` variant and any structured `LoweringRefusal`) and
+/// the `Expanded` message it failed on.
+pub struct LoweringFailed {
+    pub refusal: draw_lowering::Refusal,
+    pub expanded: Expanded,
+}
+
+/// A lowered fixture matching `lowered_test.py::LoweredTest.lowered`: its
+/// applied `Drawing`, `Inputs`, `Expanded`, checked `Graph`, final `Drawn`,
+/// and placed `Rows` (after widening if `Decision` occurred).
+pub struct LoweredFixture {
+    pub drawing: Drawing,
+    pub inputs: Inputs,
+    pub expanded: Expanded,
+    pub graph: graph::Graph,
+    pub drawn: lowering::Drawn,
+    pub rows: Placed,
+}
+
+impl LoweredFixture {
+    /// Expands, places, lowers and applies `fixture` on `pdk_name` (recording
+    /// every `LoweringRequest` that production `draw_lowering::lowered` sends
+    /// to `lower`), mirroring `lowered_test.py::LoweredTest.lowered`.
+    pub fn lower(
+        fixture: &str,
+        pdk_name: &str,
+        mirrored: bool,
+        recorded: &mut Vec<lowering::LoweringRequest>,
+    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+        let mut placed = PlacedFixture::place(fixture, pdk_name, mirrored);
+        let expanded = placed.expand();
+        let diagram_name = format!("{fixture}.stk");
         let said = Said {
             block: "fixture",
             name: &diagram_name,
-            path: diagram_path.as_os_str(),
+            path: placed.diagram_path.as_os_str(),
             script: false,
         };
         let stand_in = WorkDir::new("lower_stand_in");
         let (outcome, sent) = record_lowered_requests(&stand_in.0, || {
-            draw_lowering::lowered(&mut drawing, &inputs, &expanded, &said, &[])
+            draw_lowering::lowered(&mut placed.drawing, &placed.inputs, &expanded, &said, &[])
         });
         recorded.extend(sent);
 
@@ -503,18 +569,19 @@ impl LoweredFixture {
                     "{fixture} ({pdk_name}): no routed shapes"
                 );
                 draw_lowering::applied::applied(
-                    &mut drawing,
-                    &inputs,
+                    &mut placed.drawing,
+                    &placed.inputs,
                     &lowered.result,
                     lowered.moved,
                     &lowered.choices,
                 )
                 .unwrap_or_else(|r| panic!("applied failed for {fixture}: {}", r.failure.said()));
-                let rows = draw_lowering::placed_of(&drawing).expect("placed_of after apply");
+                let rows =
+                    draw_lowering::placed_of(&placed.drawing).expect("placed_of after apply");
                 let graph = expanded.graph.as_option().cloned().unwrap_or_default();
                 Ok(LoweredFixture {
-                    drawing,
-                    inputs,
+                    drawing: placed.drawing,
+                    inputs: placed.inputs,
                     expanded,
                     graph,
                     drawn: lowered.drawn,
@@ -523,6 +590,49 @@ impl LoweredFixture {
             }
             Err(refusal) => Err(Box::new(LoweringFailed { refusal, expanded })),
         }
+    }
+
+    /// Statements of the expansion (`lowered_test.py::LoweredTest.statements`).
+    pub fn statements(&self) -> Vec<Stated> {
+        self.expanded
+            .statements
+            .iter()
+            .map(|m| statements::from_message(m).expect("valid expanded statement"))
+            .collect()
+    }
+
+    /// Statements that the rows draw by (`lowered_test.py::LoweredTest.drawn_by`).
+    pub fn drawn_by(&self) -> Vec<Stated> {
+        self.inputs
+            .statements
+            .statements
+            .iter()
+            .map(|m| statements::from_message(m).expect("valid drawn_by statement"))
+            .collect()
+    }
+
+    /// `SingleCuts` statements currently stated on `drawing` (`layout.single_cuts()`).
+    pub fn drawing_single_cuts(&self) -> Vec<SingleCuts> {
+        self.drawing
+            .statements
+            .records()
+            .iter()
+            .filter_map(|r| match &r.object {
+                Object::Stated(Stated::SingleCuts(sc)) => Some(sc.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The gaps between `self.rows`'s rows, top to bottom, between their envelopes.
+    pub fn gaps(&self) -> Vec<i64> {
+        gaps_of(&self.rows)
+    }
+
+    /// MA's and MB's channel centroids across y, rounded to the nearest half-nm
+    /// (returned as integer half-nm, matching Python's `round(2 * moment / area)`).
+    pub fn centroids_half_nm(&self) -> BTreeSet<i64> {
+        centroids_half_nm_of(&self.rows)
     }
 
     /// Map from node name to `(x, y)` coordinates (`lowered_test.py::points`).
@@ -601,4 +711,68 @@ impl LoweredFixture {
             .map(|p| (p.net.as_str(), cell_tree::rect(p.rect.as_option())))
             .collect()
     }
+}
+/// The gaps between `placed`'s rows, top to bottom, between their envelopes
+/// (`lowered_test.py::LoweredTest.gaps`).
+pub fn gaps_of(placed: &Placed) -> Vec<i64> {
+    let rows = placed
+        .rows
+        .as_option()
+        .map(|r| r.rows.as_slice())
+        .unwrap_or_default();
+    rows.windows(2)
+        .map(|pair| {
+            let upper = cell_tree::rect(pair[0].envelope.as_option());
+            let lower = cell_tree::rect(pair[1].envelope.as_option());
+            upper.y0 - lower.y1
+        })
+        .collect()
+}
+
+/// MA's and MB's channel centroids across y, in half-nm integer units
+/// (`round(2 * moment / area)` in `lowered_test.py::LoweredTest.centroids`).
+pub fn centroids_half_nm_of(placed: &Placed) -> BTreeSet<i64> {
+    let rows = placed.rows.as_option().expect("placed rows");
+    let polys: Vec<Rect> = rows
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "poly")
+        .map(|s| cell_tree::rect(s.rect.as_option()))
+        .collect();
+    let diffs: Vec<Rect> = rows
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff")
+        .map(|s| cell_tree::rect(s.rect.as_option()))
+        .collect();
+    let mut moments: BTreeMap<&str, (i128, i128)> = BTreeMap::new();
+    for row in &rows.rows {
+        let member = match row.name.as_str() {
+            "a" | "d" => "MA",
+            "b" | "c" => "MB",
+            _ => continue,
+        };
+        let envelope = cell_tree::rect(row.envelope.as_option());
+        for p in &polys {
+            for d in &diffs {
+                let x0 = p.x0.max(d.x0);
+                let y0 = p.y0.max(d.y0);
+                let x1 = p.x1.min(d.x1);
+                let y1 = p.y1.min(d.y1);
+                if x0 >= x1 || y0 >= y1 || !(envelope.y0 <= y0 && y0 < envelope.y1) {
+                    continue;
+                }
+                let area = i128::from(x1 - x0) * i128::from(y1 - y0);
+                let entry = moments.entry(member).or_insert((0, 0));
+                entry.0 += area;
+                entry.1 += area * i128::from(y0 + y1);
+            }
+        }
+    }
+    let keys: BTreeSet<&str> = moments.keys().copied().collect();
+    assert_eq!(keys, BTreeSet::from(["MA", "MB"]));
+    moments
+        .values()
+        .map(|&(area, twice_moment)| (twice_moment as f64 / area as f64).round_ties_even() as i64)
+        .collect()
 }

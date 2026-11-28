@@ -1077,11 +1077,13 @@ pub fn pins_off_metal(cell: &Geometry) -> Vec<String> {
     problems
 }
 
-/// Populates `drawing.cell`'s row records (`guard_rings`, `tap_rows` and
-/// `transistor_rows`) on an unfinished drawing without running `finish`'s
-/// checks: for the placed-rows fixtures' test-only binary (`finish_placed`).
-/// The drawing program writes these records within `finish`.
-pub fn row_records(drawing: &mut Drawing, inputs: &Inputs) -> Result<(), Failure> {
+/// Runs `record_names` on an unfinished drawing without running `finish`'s
+/// checks (`row_records`, `gaps_alike_record`).
+fn record_steps(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    record_names: &[&str],
+) -> Result<(), Failure> {
     let module = top(inputs)?.clone();
     let name = module.name.clone();
     let mut steps = Finishing {
@@ -1099,13 +1101,32 @@ pub fn row_records(drawing: &mut Drawing, inputs: &Inputs) -> Result<(), Failure
         well_nets: Vec::new(),
         cells: Vec::new(),
     };
-    for step in ["guard_rings", "tap_rows", "transistor_rows"] {
+    for step in record_names {
         steps.record(step).map_err(|stop| match stop {
             Stop::Failed(failure) => failure,
             Stop::RaisedAs(_, words) | Stop::Refused(words) => Failure::Refused(words),
         })?;
     }
     Ok(())
+}
+
+/// Populates `drawing.cell`'s row records (`guard_rings`, `tap_rows` and
+/// `transistor_rows`) on an unfinished drawing without running `finish`'s
+/// checks: for the placed-rows fixtures' test-only binary (`finish_placed`).
+/// The drawing program writes these records within `finish`.
+pub fn row_records(drawing: &mut Drawing, inputs: &Inputs) -> Result<(), Failure> {
+    record_steps(
+        drawing,
+        inputs,
+        &["guard_rings", "tap_rows", "transistor_rows"],
+    )
+}
+
+/// Populates `drawing.cell`'s `gaps_alike` record on an unfinished drawing
+/// without running `finish`'s checks: for lowering tests that check the
+/// gaps-alike record before a full block's connectivity finishes.
+pub fn gaps_alike_record(drawing: &mut Drawing, inputs: &Inputs) -> Result<(), Failure> {
+    record_steps(drawing, inputs, &["gaps_alike"])
 }
 
 /// The gates that G13 adds no metal over (`Finishing::kept_off_gates`), read
