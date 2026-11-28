@@ -164,6 +164,16 @@ py_test(
         "--cells=%s|%s|$(rlocationpath :%s_%s_cells.binpb)" % (target, pdk, target, pdk)
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "--drawing=%s|%s|$(rlocationpath :%s_%s_drawing.binpb)" % (target, pdk, target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "--stick-files",
+    ] + [
+        "$(rlocationpaths :%s_%s_stick)" % (target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
         "voltage_divider.stk",
@@ -177,6 +187,14 @@ py_test(
         ":%s_%s_cells.binpb" % (target, pdk)
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        ":%s_%s_drawing.binpb" % (target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        ":%s_%s_stick" % (target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     deps = [
         ":voltage_divider",
@@ -186,6 +204,8 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:golden_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

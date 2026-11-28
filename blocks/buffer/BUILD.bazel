@@ -233,6 +233,9 @@ py_test(
     size = "small",
     srcs = ["buffer_layout_test.py"],
     args = [
+        "--cells=%s=$(rlocationpath :buffer_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in _PDKS
+    ] + [
         "--buffer-diagram=$(rlocationpath buffer.stk)",
         "--inverter-diagram=$(rlocationpath //blocks/inverter:inverter_diagram)",
         "--descriptors=$(rlocationpath :buffer_parameters_descriptors)",
@@ -242,6 +245,9 @@ py_test(
         "--draw=$(rlocationpath //ledare/layout/draw)",
     ],
     data = [
+        ":buffer_%s_cells.binpb" % pdk
+        for pdk in _PDKS
+    ] + [
         "buffer.stk",
         ":buffer_parameters_descriptors",
         "//blocks/inverter:inverter_diagram",
@@ -256,6 +262,9 @@ py_test(
         ":buffer_py_pb2",
         "//blocks/inverter",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:errors",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

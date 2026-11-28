@@ -12,10 +12,11 @@ first's module with another layout, which one cell's hierarchy can't hold.
 The buffer is drawn from its stick diagram, and its stages from the
 inverter's, in the test's process, as a sweep draws them.
 
-    buffer_layout_test --buffer-diagram=<rlocation>
-        --inverter-diagram=<rlocation> --descriptors=<rlocation>
-        --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation> --draw=<rlocation>
+    buffer_layout_test --cells=<pdk>=<rlocation> ...
+        --buffer-diagram=<rlocation> --inverter-diagram=<rlocation>
+        --descriptors=<rlocation> --stick-declarations=<rlocation>
+        --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
+        --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -31,8 +32,9 @@ from blocks.buffer import buffer_parameters
 from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter.inverter import inverter
-from ledare.layout import child_cells
-from ledare.layout.layout import LayoutError
+from ledare.layout import cell_pb2, child_cells
+from ledare.layout.cell import from_library
+from ledare.layout.errors import LayoutError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 
@@ -64,8 +66,9 @@ def _runfile(rlocation: str) -> Path:
 
 class _Files:
     """What draws the buffer and its stages from their diagrams in the
-    test's process, from the test's arguments."""
+    test's process, and each PDK's built cells, from the test's arguments."""
 
+    cells: dict[str, Path] = {}
     buffer: diagram.DiagramLayout
     inverter: diagram.DiagramLayout
 
@@ -143,7 +146,9 @@ class JoinTest(unittest.TestCase):
         # fills, beyond the ring at its edge, its `finish` refuses any.
         for pdk in _RANGE:
             with self.subTest(pdk=pdk):
-                cell = _draw(buffer_parameters.parameters(pdk), pdk).cell
+                cell = from_library(
+                    cell_pb2.Library.FromString(_Files.cells[pdk].read_bytes())
+                )
                 self.assertEqual(len(cell.instances), 2)
                 for instance in cell.instances:
                     self.assertEqual(instance.cell.opened(), {"m3", "m4"})
@@ -162,6 +167,7 @@ class JoinTest(unittest.TestCase):
 
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
+    p.add_argument("--cells", action="append", default=[], help="pdk=rlocation")
     p.add_argument("--buffer-diagram", required=True)
     p.add_argument("--inverter-diagram", required=True)
     p.add_argument("--descriptors", required=True)
@@ -170,6 +176,9 @@ def main(argv: list[str]) -> None:
     p.add_argument("--pdk-descriptors", required=True)
     p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
+    for item in args.cells:
+        pdk, _, rlocation = item.partition("=")
+        _Files.cells[pdk] = _runfile(rlocation)
     programs = diagram.Programs(
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
