@@ -30,6 +30,7 @@ from ledare.layout import (
     inverter_case,
     layout_state,
     statements,
+    subcells,
     techniques,
 )
 from ledare.layout.cell import (
@@ -56,6 +57,7 @@ from ledare.layout.layout import (
     Spaced,
     Transistors,
     Widened,
+    _drawings,
     _stated_field,
     alike,
     allow_unrelated_conductors,
@@ -1949,6 +1951,7 @@ class StatedFieldTest(unittest.TestCase):
         self.assertEqual(str(refused.exception), "2 fields: first, second")
 
     def test_each_finder_refuses_two_fields_in_its_words(self) -> None:
+        self.assertIs(_drawings, subcells.drawings)
         self.assertIs(_stated_field, statements._stated_field)
         self.assertIs(parameters_single_cuts, statements.parameters_single_cuts)
         self.assertIs(parameters_pins_field, statements.parameters_pins_field)

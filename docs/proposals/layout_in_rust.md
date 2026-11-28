@@ -2678,6 +2678,20 @@ Each MR's hand-in bar, for its review's findings:
       `double_tail_procedural_variants_check_test_{gf180mcuD,sky130A}`, and 14
       of the 15 `*_stick_test` targets (`double_tail_stick_test` already lacked
       them)).
+    - **Done in `ledare/layout` root (seventh cut):** moved `subcells_test`'s 27
+      end-to-end subcell tests (`SubcellTest`, `FillReachTest`, `DrawnTest`, and
+      `DummySwitchAcrossACutTest`) off Python `Layout`, `switch_case`,
+      `generate`, `case_drawing`, `script_rows`, and `fixture_goldens` into
+      `//ledare/layout/draw:draw_subcells_test` (through `rows_placing`,
+      `draw_rows::placed`,
+      `draw_lowering::{state_of, snapshot_of, request, applied::{said, placed_again, open_layers}}`,
+      `draw_finishing::{checked, checked_pad_passes}`, and `cell_gds::write`),
+      deleting `testdata/subcells_mim.stk`; `subcells_test` keeps `FlattenTest`,
+      `FlattenedDummiesTest`, `ComparedFlattenTest` (including
+      `subcells.drawings`, with `layout._drawings` alias check kept in
+      `layout_test`), and pure-`Cell` `gds.write` / `golden.cell_drawing`
+      subcell refusals (`SubcellFilesRefusedTest`). Zero transitive path to
+      `//ledare/layout:layout` on both `subcells_test` and `draw_subcells_test`.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

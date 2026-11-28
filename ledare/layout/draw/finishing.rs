@@ -47,6 +47,38 @@ pub use cells::{Flat, PinAt};
 pub use files::Written;
 pub use relaxed_room::KeepOff;
 
+/// A cut or obstacle shape as `Finishing::relax` passes it to
+/// `relaxed_pads::end_pads`: its layer, rectangle, net, drawing scope ("" for
+/// the cell's own), and source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PadShape {
+    pub layer: String,
+    pub rect: Rect,
+    pub net: String,
+    pub scope: String,
+    pub source: i32,
+}
+
+impl From<&relaxed_pads::Scoped> for PadShape {
+    fn from(s: &relaxed_pads::Scoped) -> Self {
+        Self {
+            layer: s.shape.layer.clone(),
+            rect: s.shape.rect,
+            net: s.shape.net.clone(),
+            scope: s.scope.clone(),
+            source: s.source,
+        }
+    }
+}
+
+/// The scoped cuts and obstacles that one of G13's two `end_pads` passes
+/// (`Reading::Enclosures`, then `Reading::EndPads`) reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PadPass {
+    pub cuts: Vec<PadShape>,
+    pub obstacles: Vec<PadShape>,
+}
+
 /// What `finish` found: each check that ran, in its order, with the
 /// problems that it found; the refusal's words where any found one; and
 /// the step at which it stopped: the last record, `freeze`, where every
@@ -148,9 +180,23 @@ pub fn transform_of(p: &Placement) -> Transform {
 /// where they found a problem, and where it stopped; and the failure of a
 /// step that failed as the Python's raised, after which no step ran.
 pub fn checked(drawing: &mut Drawing, inputs: &mut Inputs) -> (Checked, Option<Failure>) {
-    match checking(drawing, inputs) {
-        Ok(checked) => checked,
+    match checking(drawing, inputs, false) {
+        Ok((checked, failure, _)) => (checked, failure),
         Err(failure) => (Checked::default(), Some(failure)),
+    }
+}
+
+/// Like [`checked`], also returning the scoped cuts and obstacles passed into
+/// each of G13's `end_pads` calls (`Reading::Enclosures`, then
+/// `Reading::EndPads`): for tests that hold both passes' cut and obstacle
+/// ownership directly.
+pub fn checked_pad_passes(
+    drawing: &mut Drawing,
+    inputs: &mut Inputs,
+) -> (Checked, Option<Failure>, Vec<PadPass>) {
+    match checking(drawing, inputs, true) {
+        Ok(found) => found,
+        Err(failure) => (Checked::default(), Some(failure), Vec::new()),
     }
 }
 
@@ -248,6 +294,7 @@ fn with_finishing<T>(
         stacks: Vec::new(),
         well_nets: Vec::new(),
         cells,
+        pad_passes: None,
     };
     run(&mut steps)
 }
@@ -256,10 +303,15 @@ fn with_finishing<T>(
 fn checking(
     drawing: &mut Drawing,
     inputs: &mut Inputs,
-) -> Result<(Checked, Option<Failure>), Failure> {
+    record_pads: bool,
+) -> Result<(Checked, Option<Failure>, Vec<PadPass>), Failure> {
     with_finishing(drawing, inputs, |steps| {
+        if record_pads {
+            steps.pad_passes = Some(Vec::new());
+        }
         let name = steps.name.clone();
         let ended = finish_order::finish(name.as_bytes(), steps);
+        let pad_passes = steps.pad_passes.take().unwrap_or_default();
         let written = ended.is_ok().then(|| steps.written());
         let mut checked = Checked {
             steps: std::mem::take(&mut steps.found),
@@ -269,16 +321,16 @@ fn checking(
             class: "",
         };
         Ok(match ended {
-            Ok(()) => (checked, None),
+            Ok(()) => (checked, None, pad_passes),
             Err(Stop::Refused(words)) => {
                 checked.refusal = Some(words);
                 checked.terminal = "refuse";
-                (checked, None)
+                (checked, None, pad_passes)
             }
-            Err(Stop::Failed(failure)) => (checked, Some(failure)),
+            Err(Stop::Failed(failure)) => (checked, Some(failure), pad_passes),
             Err(Stop::RaisedAs(class, words)) => {
                 checked.class = class;
-                (checked, Some(Failure::Refused(words)))
+                (checked, Some(Failure::Refused(words)), pad_passes)
             }
         })
     })
@@ -310,6 +362,9 @@ pub struct Finishing<'a, 't> {
     /// The cell that each of the cell's placements places, in their order:
     /// its tree and its place there.
     cells: Vec<(&'t Tree, usize)>,
+    /// When `Some`, records the cuts and obstacles passed to each G13
+    /// `end_pads` call (`checked_pad_passes`).
+    pub(crate) pad_passes: Option<Vec<PadPass>>,
 }
 
 impl Finishing<'_, '_> {
@@ -1100,6 +1155,7 @@ fn record_steps(
         stacks: Vec::new(),
         well_nets: Vec::new(),
         cells: Vec::new(),
+        pad_passes: None,
     };
     for step in record_names {
         steps.record(step).map_err(|stop| match stop {
