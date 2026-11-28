@@ -1010,3 +1010,69 @@ rust_binary(
     tags = ["manual"],
     deps = [":lowering_cases"],
 )
+
+# native_access_test.py's `NativeAccessTest`, built in Rust
+# (cases/native_access.rs): its requests, in the order that its Python test
+# made them, of the same inputs, on layouts of no rows of segment_cases.py's
+# bend's block, the via's pads the device primitives'. A test's library of
+# its own beside lowering_cases, whose helpers and gate it uses.
+rust_library(
+    name = "native_access_cases",
+    testonly = True,
+    srcs = ["cases/native_access.rs"],
+    crate_root = "cases/native_access.rs",
+    # The drawing's cases apply the collector's drawings and say its
+    # failures (draw/lowering_cases' native_access_applied_test).
+    visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
+    deps = REQUEST_TESTING_DEPS + [
+        ":lowering_cases",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+    ],
+)
+
+# Each of its cases run through the lowering's program, as lowered.py's
+# `result_of` ran it, and held to what its Python test held of what the
+# lowering drew, each refusal by its kind, whole.
+rust_test(
+    name = "native_access_cases_test",
+    size = "small",
+    srcs = ["cases/native_access_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "cases/native_access_tests.rs",
+    data = REQUEST_TESTING_DATA + ["//ledare/layout/routing/lowering/program:lower"],
+    env = dict(
+        REQUEST_TESTING_ENV,
+        LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
+    ),
+    deps = [
+        ":lowering_cases",
+        ":lowering_rust_proto",
+        ":native_access_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+    ],
+)
+
+# Its parity gate: each of its cases' requests held byte for byte to those
+# that its Python test made, as the recorder of the lowering's requests
+# (//framework_tests:lowering_requests_record) recorded them at a base, its
+# entries' directory given (cases/gate.rs says how). Manual: it reads a
+# recording that no build makes. Step 17 deletes it with the recorder.
+rust_binary(
+    name = "native_access_parity",
+    testonly = True,
+    srcs = ["cases/native_access_parity.rs"],
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    deps = [
+        ":lowering_cases",
+        ":native_access_cases",
+    ],
+)

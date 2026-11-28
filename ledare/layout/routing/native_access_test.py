@@ -1,17 +1,15 @@
-"""Native access bounds and collectors lowered without OTA-specific
-knowledge: the collectors' graphs kept in textproto (testdata/native_*.txtpb).
-What builds a collector, and what it refuses, is the procedural layouts'
-host's (ledare/layout/procedural/fixtures/collect_*.stk.star,
-image_collector_*.stk.star)."""
+"""A native port's window on real metal, and contacts' cuts at native
+accesses' heads and pins, lowered on native metal drawn by hand. The
+native accesses' joins, notches and fills, and their collectors' bounds,
+are the lowering's Rust cases' (routing/lowering/cases/native_access.rs,
+proposals/layout_in_rust.md, step 17)."""
 
 from __future__ import annotations
 
 import unittest
-from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import pairwise
-from pathlib import Path
 from typing import Literal
 
 from ledare.layout import cell_pb2
@@ -23,169 +21,20 @@ from ledare.layout.layout import (
     LayoutError,
     Stated,
     cut_choices,
-    no_end_pads,
     single_cuts,
     two_cuts,
 )
 from ledare.layout.native_ports import vertical_window
 from ledare.layout.routing import graph as core
-from ledare.layout.routing import graph_texts, segment_cases
-from ledare.layout.routing.lowered import DrawnGraph, apply_lowering
-from ledare.layout.routing.lowering import Object, Unproven
+from ledare.layout.routing import segment_cases
+from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.routing.lowering.metric import UnspecifiedGeometry
-from ledare.layout.routing.orders import bottom_to_top
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
 
 
-def _graph(name: str) -> core.Graph:
-    """The graph of testdata/<name>.txtpb."""
-    return graph_texts.read(Path(__file__).parent / "testdata" / f"{name}.txtpb")
-
-
 class NativeAccessTest(unittest.TestCase):
-    def test_native_join_closes_only_subspacing_necks_on_both_sides(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
-            pdk = pdks.load(name)
-            fixture = segment_cases.prepare(pdk, "bend")
-            tech = fixture.layout.tech
-            half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
-            pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
-            m1 = next(s.rect for s in pads if s.layer == "m1")
-            m2 = next(s.rect for s in pads if s.layer == "m2")
-            for side in ("up", "down"):
-                for gap in (0, tech.grid, tech.space("m1")):
-                    layout = Layout(fixture.block, pdk)
-                    native = Rect(-1000, 0, 1000, 400)
-                    layout.cell.add("m1", native, "link", cell_pb2.Shape.BLOCK)
-                    y = -m1.y1 - gap if side == "down" else native.y1 - m1.y0 + gap
-                    pins = {
-                        "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
-                        "anchor": Shape("m2", m2.moved(0, y), "link"),
-                    }
-                    graph = core.Graph(
-                        (
-                            core.Pin("native", "native", native_area=True),
-                            core.Pin("anchor", "anchor"),
-                            core.Via("landing", "m1", "m2", at="anchor"),
-                        ),
-                        (core.Segment("escape", "m1", "native", "landing", side),),
-                        accesses=(
-                            core.NativeAccess("access", "native", "landing", side),
-                        ),
-                    )
-                    drawn = apply_lowering(layout, graph, pins)
-                    patches = [s for n, s in drawn.shapes if n == "$native_join:access"]
-                    self.assertEqual(len(patches), int(0 < gap < tech.space("m1")))
-                    if patches:
-                        patch = patches[0].rect
-                        self.assertEqual(patch.height, gap)
-                        self.assertEqual(patch.width, m1.width)
-                        self.assertTrue(patch.touches(native))
-                        self.assertTrue(patch.touches(m1.moved(0, y)))
-
-    def test_native_notch_closes_a_landings_gap_to_other_metal_of_its_net(
-        self,
-    ) -> None:
-        # The landing's pad overhangs its pin's bar, as a gate's access may,
-        # towards other native metal of its net, such as a diode's drain
-        # strap, which the proof keeps no spacing from: under the spacing,
-        # the gap is filled, beyond the pad on either side.
-        for name in ("gf180mcuD", "sky130A"):
-            pdk = pdks.load(name)
-            tech = segment_cases.prepare(pdk, "bend").layout.tech
-            m1 = _notch_pads(tech)[0]
-            for side in ("up", "down"):
-                for gap in (
-                    0,
-                    tech.grid,
-                    tech.space("m1") - tech.grid,
-                    tech.space("m1"),
-                ):
-                    with self.subTest(pdk=name, side=side, gap=gap):
-                        pad, strap, drawn = _notch(pdk, side, gap)
-                        fills = [
-                            s.rect
-                            for n, s in drawn.shapes
-                            if n.startswith("$native_notch:access")
-                        ]
-                        self.assertEqual(len(fills), int(0 < gap < tech.space("m1")))
-                        if fills:
-                            self.assertEqual(fills[0].height, gap)
-                            self.assertEqual(fills[0].width, m1.width)
-                            self.assertTrue(fills[0].touches(strap))
-                            self.assertTrue(fills[0].touches(pad))
-            # Where the strap overlaps the pad across the lane by less than
-            # m1's least width, a fill would be too narrow: none is drawn,
-            # and the proof lacks the gap, which the strap leaves beside the
-            # landing's pad and its escape, one conductor with it.
-            narrow = tech.width("m1") - tech.grid
-            with self.assertRaisesRegex(
-                Unproven,
-                r"which the proof takes as one conductor, face each other "
-                r".* um apart, under m1's space .*: their common extent across "
-                r"it, .* um, is under m1's least width",
-            ) as raised:
-                _notch(pdk, "up", tech.grid, overlap=narrow)
-            self.assertEqual(
-                {(lack.first, lack.second) for lack in raised.exception.lacks},
-                {("escape", "existing geometry"), ("landing", "existing geometry")},
-            )
-
-    def test_a_narrow_notch_beside_a_landing_is_lacked(self) -> None:
-        # A strap of the landing's net beside its pad along x, a grid step
-        # under m1's space from it, on the bar's piece, and so one conductor
-        # with the pad: across their common extent of m1's width the gap is
-        # filled; a grid step less, no fill closes it, and the proof lacks
-        # it, where the lowering once drew it open for finish to name.
-        pdk = pdks.load("gf180mcuD")
-        fixture = segment_cases.prepare(pdk, "bend")
-        tech = fixture.layout.tech
-        half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
-        m1, m2 = _notch_pads(tech)
-        y = 300 - m1.y0
-        pad = m1.moved(0, y)
-        gap = tech.space("m1") - tech.grid
-        for across in (tech.width("m1"), tech.width("m1") - tech.grid):
-            with self.subTest(across=across):
-                layout = Layout(fixture.block, pdk)
-                layout.cell.add(
-                    "m1", Rect(-1000, 0, 1000, 400), "link", cell_pb2.Shape.BLOCK
-                )
-                strap = Rect(pad.x1 + gap, 200, pad.x1 + gap + 400, pad.y0 + across)
-                layout.cell.add("m1", strap, "link", cell_pb2.Shape.BLOCK)
-                pins = {
-                    "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
-                    "anchor": Shape("m2", m2.moved(0, y), "link"),
-                }
-                graph = core.Graph(
-                    (
-                        core.Pin("native", "native", native_area=True),
-                        core.Pin("anchor", "anchor"),
-                        core.Via("landing", "m1", "m2", at="anchor"),
-                    ),
-                    (core.Segment("escape", "m1", "native", "landing", "up"),),
-                    accesses=(core.NativeAccess("access", "native", "landing", "up"),),
-                )
-                if across < tech.width("m1"):
-                    with self.assertRaisesRegex(
-                        Unproven,
-                        r"landing \(m1, link\) and existing geometry \(m1, link\), "
-                        r"which the proof takes as one conductor, face each other "
-                        r"0\.225 um apart, .*: their common extent across it, "
-                        r"0\.225 um, is under m1's least width, 0\.23 um",
-                    ):
-                        apply_lowering(layout, graph, pins)
-                    continue
-                drawn = apply_lowering(layout, graph, pins)
-                fills = [
-                    s.rect for n, s in drawn.shapes if n.startswith("$native_fill:")
-                ]
-                self.assertEqual(
-                    fills, [Rect(pad.x1, pad.y0, strap.x0, pad.y0 + across)]
-                )
-
     def test_native_binding_uses_real_metal_and_rejects_empty_or_wrong_net(
         self,
     ) -> None:
@@ -199,202 +48,6 @@ class NativeAccessTest(unittest.TestCase):
         for shapes in ([], [native.replace(net="b0")], [native.replace(layer="m2")]):
             with self.assertRaisesRegex(CellError, "port: no covered"):
                 vertical_window("port", nominal, shapes, tech)
-
-    def test_collector_bounds_equal_explicit_orders_and_follow_moved_native_metal(
-        self,
-    ) -> None:
-        for name in ("gf180mcuD", "sky130A"):
-            pdk = pdks.load(name)
-            fixture = segment_cases.prepare(pdk, "bend")
-            tech = fixture.layout.tech
-            half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
-            pins = {
-                n: Shape("m1", Rect(x - half, 0, x + half, 2000), "link")
-                for n, x in (("a", 0), ("b", 4000))
-            }
-            # Another net's native metal below the pins, as far below them
-            # as the layout draws two nets' metal apart (`Tech.drawn_space`),
-            # which the escapes along the pins keep from it too.
-            space = tech.drawn_space("m1")
-            floor = Shape("m1", Rect(-2000, -space - 200, 6000, -space), "b0")
-            # a and b collected on one m2 track, each escaping up; its
-            # vias, which the accesses land on, the track's taps, the
-            # spine the second.
-            graph = _graph("native_collector")
-            taps = [a.landing for a in graph.accesses]
-            self.assertEqual(taps, ["collector.via0", "collector.via1"])
-            spine = "collector.via1"
-            snapshots = []
-            for offset in (0, -500):
-                native_floor = floor.replace(rect=floor.rect.moved(0, offset))
-                actual = Layout(fixture.block, pdk)
-                explicit = Layout(fixture.block, pdk)
-                for target in (actual, explicit):
-                    # The explicit orders keep the taps' rooms of their end
-                    # pads off the floor's box, on every layer, as they keep
-                    # any object's (decisions/routing.md, "The
-                    # lowering keeps the room of the end pad ..."), which
-                    # the bounds, of the m1 escapes, don't: the test's
-                    # subject is the bounds.
-                    target.state(no_end_pads(why="the test's subject is the bounds"))
-                    for shape in (*pins.values(), native_floor):
-                        target.cell.add(
-                            shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
-                        )
-                before = tuple(actual.cell.shapes)
-                drawn = apply_lowering(actual, graph, pins)
-                if offset == 0:
-                    self.assertTrue(drawn.access_bounds)
-                    self.assertTrue(
-                        all(b.obstacle == native_floor for b in drawn.access_bounds)
-                    )
-                    manual = replace(
-                        graph,
-                        accesses=(),
-                        orders=tuple(bottom_to_top(["floor", tap]) for tap in taps),
-                    )
-                    old = apply_lowering(
-                        explicit, manual, pins, {"floor": Object(native_floor.rect)}
-                    )
-                    self.assertEqual(
-                        Counter(s for _, s in drawn.shapes),
-                        Counter(s for _, s in old.shapes),
-                    )
-                    reordered = Layout(fixture.block, pdk)
-                    for shape in reversed(before):
-                        reordered.cell.add(
-                            shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
-                        )
-                    reverse_graph = replace(
-                        graph, accesses=tuple(reversed(graph.accesses))
-                    )
-                    reverse_drawn = apply_lowering(reordered, reverse_graph, pins)
-                    self.assertEqual(
-                        Counter(s for _, s in drawn.shapes),
-                        Counter(s for _, s in reverse_drawn.shapes),
-                    )
-                self.assertEqual(tuple(actual.cell.shapes[: len(before)]), before)
-                snapshots.append(dict((n, (x, y)) for n, x, y in drawn.points))
-            self.assertLess(snapshots[1][spine][1], snapshots[0][spine][1])
-            # A window straddling a nearby obstacle does not select above/below it.
-            blocked = Layout(fixture.block, pdk)
-            for pin in pins.values():
-                blocked.cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
-            blocked.cell.add(
-                "m1",
-                Rect(half + tech.space("m1"), 500, 1000, 1500),
-                "b0",
-                cell_pb2.Shape.BLOCK,
-            )
-            before = tuple(blocked.cell.shapes)
-            with self.assertRaisesRegex(LayoutError, "collector.access0:.*obstructs"):
-                apply_lowering(blocked, graph, pins)
-            self.assertEqual(tuple(blocked.cell.shapes), before)
-
-            # A layer edit is lowered against the same actual native
-            # interface: a and b collected on a track named bus, on m2 or
-            # m3, whose first wire is bus.bus0.
-            for layer in ("m2", "m3"):
-                layout = Layout(fixture.block, pdk)
-                for pin in pins.values():
-                    layout.cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
-                edited = _graph(f"native_collector_{layer}")
-                lowered = apply_lowering(layout, edited, pins)
-                self.assertTrue(
-                    any(s.layer == layer and n == "bus.bus0" for n, s in lowered.shapes)
-                )
-
-    def test_a_collector_between_two_rows_takes_each_contact_from_its_side(
-        self,
-    ) -> None:
-        # One track for contacts below it, whose escapes rise to it, and
-        # above it, whose escapes fall: each access is bounded by the native
-        # metal of other nets in its own lane, so the track lies between
-        # the bar over a's lane and the bar under b's.
-        for name in ("gf180mcuD", "sky130A"):
-            pdk = pdks.load(name)
-            fixture = segment_cases.prepare(pdk, "bend")
-            tech = fixture.layout.tech
-            half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
-            pins = {
-                "a": Shape("m1", Rect(-half, 0, half, 2000), "link"),
-                "b": Shape("m1", Rect(4000 - half, 7000, 4000 + half, 9000), "link"),
-            }
-            bars = (
-                Shape("m1", Rect(-1000, 5000, 1000, 5400), "b0"),
-                Shape("m1", Rect(3000, 3000, 5000, 3400), "b0"),
-            )
-            # a and b collected on one m2 track, a's escape up and b's
-            # down.
-            graph = _graph("native_between")
-            self.assertEqual([a.side for a in graph.accesses], ["up", "down"])
-            layout = Layout(fixture.block, pdk)
-            for shape in (*pins.values(), *bars):
-                layout.cell.add(
-                    shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
-                )
-            drawn = apply_lowering(layout, graph, pins)
-            at = {n: y for n, _, y in drawn.points}
-            low, high = at["track.via0"], at["track.via1"]
-            self.assertEqual(low, high)
-            self.assertGreater(low, bars[1].rect.y1)
-            self.assertLess(low, bars[0].rect.y0)
-            self.assertEqual(
-                {(b.access, b.side) for b in drawn.access_bounds},
-                {("track.access0", "below"), ("track.access1", "above")},
-            )
-            # Each escape reaches from its contact to the track.
-            escapes = {
-                n: s.rect for n, s in drawn.shapes if n.startswith("track.escape")
-            }
-            up, down = escapes["track.escape0"], escapes["track.escape1"]
-            self.assertTrue(up.y0 <= pins["a"].rect.y1 and up.y1 >= low)
-            self.assertTrue(down.y0 <= low and down.y1 >= pins["b"].rect.y0)
-
-
-def _notch_pads(tech: Tech) -> tuple[Rect, Rect]:
-    """A via's m1 and m2 pads, about its centre."""
-    pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
-    m1 = next(s.rect for s in pads if s.layer == "m1")
-    m2 = next(s.rect for s in pads if s.layer == "m2")
-    return m1, m2
-
-
-def _notch(
-    pdk: pdks.Pdk, side: Literal["up", "down"], gap: int, overlap: int = 0
-) -> tuple[Rect, Rect, DrawnGraph]:
-    """An access from a bar, whose landing's pad overhangs the bar on
-    ``side`` towards a strap of its net ``gap`` beyond the pad, which
-    overlaps the pad across the lane by ``overlap``, else wholly: the pad,
-    the strap and what the lowering draws."""
-    fixture = segment_cases.prepare(pdk, "bend")
-    tech = fixture.layout.tech
-    half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
-    m1, m2 = _notch_pads(tech)
-    layout = Layout(fixture.block, pdk)
-    layout.cell.add("m1", Rect(-1000, 0, 1000, 400), "link", cell_pb2.Shape.BLOCK)
-    x0 = m1.x1 - overlap if overlap else -1000
-    if side == "up":
-        y = 300 - m1.y0
-        strap = Rect(x0, y + m1.y1 + gap, 1000, y + m1.y1 + gap + 400)
-    else:
-        y = 100 - m1.y1
-        strap = Rect(x0, y + m1.y0 - gap - 400, 1000, y + m1.y0 - gap)
-    layout.cell.add("m1", strap, "link", cell_pb2.Shape.BLOCK)
-    pins = {
-        "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
-        "anchor": Shape("m2", m2.moved(0, y), "link"),
-    }
-    graph = core.Graph(
-        (
-            core.Pin("native", "native", native_area=True),
-            core.Pin("anchor", "anchor"),
-            core.Via("landing", "m1", "m2", at="anchor"),
-        ),
-        (core.Segment("escape", "m1", "native", "landing", side),),
-        accesses=(core.NativeAccess("access", "native", "landing", side),),
-    )
-    return m1.moved(0, y), strap, apply_lowering(layout, graph, pins)
 
 
 class ContactCutsTest(unittest.TestCase):

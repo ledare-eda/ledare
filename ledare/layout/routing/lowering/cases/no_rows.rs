@@ -166,9 +166,9 @@ fn request_of(
 /// as lowered.py's `request_of` built it of the snapshot of the layouts
 /// here: their extent their shapes', none where nothing is drawn. Of a
 /// layout that states no edge, pin or abutment, and lets the lowering
-/// widen, as each case here does; the parity gate holds what it builds to
-/// the Python's requests.
-pub(crate) fn request_on(
+/// widen, as each case here and native_access_cases' does; the parity
+/// gates hold what it builds to the Python's requests.
+pub fn request_on(
     pdk: &str,
     module: Module,
     stated: Vec<Statement>,

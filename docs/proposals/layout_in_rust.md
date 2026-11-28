@@ -2153,12 +2153,17 @@ Each MR's hand-in bar, for its review's findings:
     segment_cases.py's specimens and of pins alone (own_orders_test.py,
     completion_test.py, site_bounds_test.py, and within_test.py but for its test
     of the way there, below). 17d, done: segments_test.py's cases of the
-    specimens and of pins alone, but for its two of graph.py's sugar, below.
-    These Python tests of the package stay, the Python's own, which nothing in
-    Rust holds: lowered.py's encoding of its requests, `EncodingTest`'s 17 cases
-    of requests_test.py (its hooks, its reuse of a first request's encoding, its
-    nesting and its threads), and `RecordsTest`, of the records that
-    `request_of` carries; single_cut_vias_test.py's `StaleSnapshotTest` and
+    specimens and of pins alone, but for its two of graph.py's sugar, below. R3,
+    done: routing's native_access_test.py's `NativeAccessTest`, its native
+    accesses' joins, notches and fills and their collectors on layouts of no
+    rows (cases/native_access.rs, a crate of its own with its own parity gate,
+    `:native_access_parity`), the recorder recording that module too; its native
+    port's window waits for R4. These Python tests of the package stay, the
+    Python's own, which nothing in Rust holds: lowered.py's encoding of its
+    requests, `EncodingTest`'s 17 cases of requests_test.py (its hooks, its
+    reuse of a first request's encoding, its nesting and its threads), and
+    `RecordsTest`, of the records that `request_of` carries;
+    single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
