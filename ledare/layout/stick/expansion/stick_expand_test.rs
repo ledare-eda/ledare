@@ -357,6 +357,168 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
     let err = String::from_utf8_lossy(&both.stderr);
     assert_eq!(both.status.code(), Some(2), "{err}");
     assert!(err.contains("--part and --subcells"), "{err}");
+
+    // Non-UTF-8 `--part` path opens directly by `OsStr` without panicking.
+    use std::ffi::{OsStr, OsString};
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let odd_part = tmp.join(OsStr::from_bytes(b"odd_\xff.part.binpb"));
+    std::fs::write(&odd_part, part.message().encode_to_vec()).unwrap();
+    let odd_out = tmp.join("odd_subcell.binpb");
+    let mut odd_part_flag = OsString::from("--part=");
+    odd_part_flag.push(odd_part.as_os_str());
+    let file = |flag: &str| runfile(runfiles, flag);
+    let odd_expands = Command::new(file("--stick_expand"))
+        .arg(format!("--diagram={}", path("source.stk")))
+        .arg(format!("--descriptors={}", file("--descriptors")))
+        .arg(format!("--message={PARAMETERS}"))
+        .arg("--pdks=gf180mcuD")
+        .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+        .arg(format!(
+            "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
+            file("--contacts_parameters"),
+            file("--ota_circuit"),
+            file("--images"),
+            file("--pdk")
+        ))
+        .arg(format!("--rows={}", path("subcell_rows.binpb")))
+        .arg(format!("--output={}", odd_out.display()))
+        .arg(&odd_part_flag)
+        .output()
+        .expect("stick_expand runs");
+    assert_eq!(
+        odd_expands.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&odd_expands.stderr)
+    );
+    let odd_written = Expanded::decode_from_slice(&std::fs::read(&odd_out).unwrap()).unwrap();
+    assert_eq!(odd_written, written);
+
+    // Non-UTF-8 data arguments (`--message`, `--pdks`, `--free`, `--variant`
+    // name/pdk) exit 2 with "not UTF-8" instead of panicking, both alone and
+    // when followed by a later valid duplicate of the same flag.
+    let valid_variant = format!(
+        "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
+        file("--contacts_parameters"),
+        file("--ota_circuit"),
+        file("--images"),
+        file("--pdk")
+    );
+    for (flag, raw, follow_up) in [
+        (
+            "--message",
+            b"--message=bad\xff".to_vec(),
+            format!("--message={PARAMETERS}"),
+        ),
+        (
+            "--pdks",
+            b"--pdks=gf180mcuD\xff".to_vec(),
+            "--pdks=gf180mcuD".to_string(),
+        ),
+        (
+            "--free",
+            b"--free=track\xff".to_vec(),
+            "--free=*".to_string(),
+        ),
+        (
+            "--variant",
+            [
+                b"--variant=bad\xff:gf180mcuD:".as_slice(),
+                file("--contacts_parameters").as_bytes(),
+                b":",
+                file("--ota_circuit").as_bytes(),
+                b":",
+                file("--images").as_bytes(),
+                b":",
+                file("--pdk").as_bytes(),
+            ]
+            .concat(),
+            valid_variant.clone(),
+        ),
+        (
+            "--variant",
+            [
+                b"--variant=fixture:bad\xff:".as_slice(),
+                file("--contacts_parameters").as_bytes(),
+                b":",
+                file("--ota_circuit").as_bytes(),
+                b":",
+                file("--images").as_bytes(),
+                b":",
+                file("--pdk").as_bytes(),
+            ]
+            .concat(),
+            valid_variant.clone(),
+        ),
+    ] {
+        for with_valid_after in [false, true] {
+            let mut cmd = Command::new(file("--stick_expand"));
+            cmd.arg(format!("--diagram={}", path("source.stk")))
+                .arg(format!("--descriptors={}", file("--descriptors")))
+                .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+                .arg(format!("--rows={}", path("subcell_rows.binpb")))
+                .arg(format!("--output={}", path("unused.binpb")))
+                .arg(format!("--part={}", path("part.binpb")));
+            if flag != "--message" {
+                cmd.arg(format!("--message={PARAMETERS}"));
+            }
+            if flag != "--pdks" {
+                cmd.arg("--pdks=gf180mcuD");
+            }
+            if flag != "--variant" {
+                cmd.arg(&valid_variant);
+            }
+            cmd.arg(OsString::from_vec(raw.clone()));
+            if with_valid_after {
+                cmd.arg(&follow_up);
+            }
+            let rejected = cmd.output().expect("stick_expand runs");
+            let stderr = String::from_utf8_lossy(&rejected.stderr);
+            assert_eq!(
+                rejected.status.code(),
+                Some(2),
+                "{flag} (with_valid_after={with_valid_after}): {stderr}"
+            );
+            assert!(
+                stderr.contains(&format!("{flag} is not UTF-8")),
+                "{flag} (with_valid_after={with_valid_after}): {stderr}"
+            );
+        }
+    }
+
+    // Valid duplicate data flags keep last-wins semantics.
+    let dup_out = tmp.join("dup_subcell.binpb");
+    let dup_expands = Command::new(file("--stick_expand"))
+        .arg(format!("--diagram={}", path("source.stk")))
+        .arg(format!("--descriptors={}", file("--descriptors")))
+        .arg("--message=not.a.RealMessage")
+        .arg(format!("--message={PARAMETERS}"))
+        .arg("--pdks=sky130A")
+        .arg("--pdks=gf180mcuD")
+        .arg("--free=*")
+        .arg("--free=")
+        .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+        .arg(format!(
+            "--variant=other:sky130A:{}:{}:{}:{}",
+            file("--contacts_parameters"),
+            file("--ota_circuit"),
+            file("--images"),
+            file("--pdk")
+        ))
+        .arg(&valid_variant)
+        .arg(format!("--rows={}", path("subcell_rows.binpb")))
+        .arg(format!("--output={}", dup_out.display()))
+        .arg(format!("--part={}", path("part.binpb")))
+        .output()
+        .expect("stick_expand runs");
+    assert_eq!(
+        dup_expands.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&dup_expands.stderr)
+    );
+    let dup_written = Expanded::decode_from_slice(&std::fs::read(&dup_out).unwrap()).unwrap();
+    assert_eq!(dup_written, written);
 }
 
 /// The placed rows of their bytes.

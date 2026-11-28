@@ -778,9 +778,27 @@ text-I/O shims in sign-off's reading-test programs
 write UTF-8 directly on Rust's standard streams, ignore CPython's startup and
 text-I/O environment variables, parse `COLUMNS` with `str::parse::<usize>()`,
 and use `signoff_items::DEFAULT_MAX_DIGITS` without consulting
-`PYTHONINTMAXSTRDIGITS`. The drawing, stick, and model crates still keep
+`PYTHONINTMAXSTRDIGITS`. Step 19c-3 extends this to
+`ledare/layout/stick/stick_steps.rs` (and `stick_expand.rs`'s `args_os()` /
+`OsStr` file opens and non-UTF-8 data-argument refusal): `stick_steps` ignores
+CPython's startup, text-I/O, and locale environment variables, writes UTF-8
+directly without exit-120 shutdown buffering, uses `Path`/`PathBuf` as given and
+opens files by `OsStr` without `pathlib` normalization, formats non-UTF-8 paths
+and arguments with lossy U+FFFD (and Rust `{:?}` quoting for file errors) in
+messages only while refusing non-UTF-8 data arguments (`--block`, `--variant`,
+`--pdk`, `--pdks`) as not UTF-8, parses `--subcell-depth` as a signed ASCII
+`i64` (refusing out-of-range values), reports UTF-8 decode failures in Rust's
+`Utf8Error` wording, and sorts `called_parts` entries by `OsStr`
+(`file_name()`). `stick_steps`'s arguments still go through the shared
+`stick_arguments.rs` parser, which keeps two CPython behaviours until 19c-4
+retires it: surrogate escapes (`\udcXX`) in its refusals, and Python's `int`
+grammar on any `--subcell-depth` value before the last (a single non-ASCII or
+underscore value is refused by `int_of`, whereas
+`--subcell-depth=1_0 --subcell-depth=2` lets the second overwrite the first
+before `int_of` runs). The drawing crate, `model/child_cells.rs`, and the shared
+`stick_arguments.rs` and `stick_failures.rs` helpers still keep
 `compat/python_text`'s startup, text-I/O, surrogate-escape, `pathlib`, and
-Unicode 15.0.0 quirks until steps 19c-2 to 19c-4 retire them
+Unicode 15.0.0 quirks until steps 19c-2 and 19c-4 retire them
 (proposals/layout_in_rust.md, step 19); sign-off's own programs still keep
 surrogate escapes and `pathlib` normalization in `ledare/signoff:python_os_rust`
 (and `python_runfiles_rust`) and frozen Unicode 15.0.0 digit tables in

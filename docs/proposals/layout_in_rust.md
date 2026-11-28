@@ -3089,6 +3089,21 @@ Each MR's hand-in bar, for its review's findings:
       `signoff/matching:matching_measures_rust`, `spec:expectations_rust`), and
       added `:portable_hypot_rust` to `//ledare:python_crates_test`.
 
+    - **19c-3, done:** dropped `//ledare/layout/compat:python_text_rust` and all
+      CPython startup, text-I/O, `pathlib`, surrogate-escape, and Unicode digit
+      shims from `ledare/layout/stick/stick_steps.rs` and `stick_steps_tests.rs`
+      (ignoring `PYTHON*` and locale variables, dropping `PYTHONUNBUFFERED` /
+      exit-120 shutdown buffering, using `Path`/`PathBuf` as given and opening
+      files by `OsStr`, using lossy U+FFFD only in messages while refusing
+      non-UTF-8 data arguments `--block`/`--variant`/`--pdk`/`--pdks`, parsing
+      `--subcell-depth` as signed ASCII `i64` with overflow refused, using
+      Rust's `Utf8Error` wording for decode errors, and sorting `called_parts`
+      by `OsStr` `file_name()`); also switched `stick_expand.rs` to `args_os()`
+      with `OsStr` file opens and non-UTF-8 data-argument refusal, and deleted
+      unused `stick_failures::unflushed`; left shared `stick_arguments.rs` and
+      `stick_failures.rs` to 19c-4; extended the native-Rust-programs decision
+      entry in `docs/decisions/layout_library.md`.
+
 ### Follow-ups
 
 What the port found that its gates leave as they are, as each step's outputs are
@@ -3365,22 +3380,10 @@ is an MR of its own, at the point that it names.
   calls, typed as `child_cells.Drawer` asks: they go at step 17 with that
   `Layout`.
 
-- **`stick_steps`'s Python-environment checks**
-  (`ledare/layout/stick/stick_steps.rs`: `python_text::startup_refusal`,
-  `text_io_refusal`, `PYTHONINTMAXSTRDIGITS`, `PYTHONUNBUFFERED`, and the
-  locale's UTF-8 check): they still run on every call, but no build action
-  passes `stick_steps` an environment any more, so in the build they never
-  refuse, and only a run by hand or a test exercises what they refuse. They go,
-  with their tests in `stick_steps_tests.rs`, in the next MR that edits
-  `stick_steps.rs` anyway, rather than in an MR of their own, because editing
-  `stick_steps.rs` reruns every stick block's declarations and expansion steps:
-  154 `LedareStickDeclarations` and 154 `LedareStickExpand` actions across
-  `//blocks/...` (51), `//ledare/...` (102), and `//framework_tests/...` (1)
-  (192 of each counting `k8-opt-exec` and transition configurations), plus 38
-  stick subcell expansion spawns (28 `LedareSubcellsLevel1`, 10
-  `LedareSubcellsLevel2`) — 346 build actions (422 across all configurations)
-  and 4 direct tests (`stick_steps_rust_test`, `parent_drawn_steps_test`,
-  `cut_diagnostics_test`, `stick_chain_test`).
+- **`stick_steps`'s Python-environment checks** — done in step 19c-3 (removed
+  `python_text::startup_refusal`, `text_io_refusal`, `reads_utf8`,
+  `PYTHONINTMAXSTRDIGITS`, `PYTHONUNBUFFERED`, and the locale's UTF-8 check from
+  `ledare/layout/stick/stick_steps.rs` and `stick_steps_tests.rs`).
 
 - **The end pads' room read as G13 reads it,** after step 8, when one program
   draws, so that the layouts that it moves move once. Neither the via rooms nor
