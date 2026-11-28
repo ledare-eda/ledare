@@ -2353,17 +2353,17 @@ Each MR's hand-in bar, for its review's findings:
       moved `frames_test.py`'s 11 drawing tests onto the drawing program and
       `place_rows` and its 2 `_widened` tests and per-frame `clear`
       recorded-statement test into
-      `draw/lowering_cases/stick_frames_rooms_tests.rs`, and MR 3c moved
+      `draw/lowering_cases/stick_frames_rooms_tests.rs`, MR 3c moved
       `Fixture.steps()` off `Layout`/`diagram.place` onto `diagram.placed_rows`
       (adding `Fixture.placed()`), moved `rings_opening_test.py` (2/2) and
       `widths_test.py`'s `placed()` helper off `case_drawing`/`Layout`, replaced
       `orders_test.py`'s 4 `lowered.lower`-mocking tests with program-side
       `lower_stand_in` tests (verifying `Unproven` exits after one `first`
       request, both pinned-gap and free-gap latch conflicts report exact whole
-      located refusals after `["first", "room"]`, and the latch's single
-      `first` request reports the same nonempty completed-order set as the raw
-      solver result across `--drawn`, `--drawn`'s choices, and `--choices`,
-      with `draw/lowering_cases/stick_room_tests.rs` also verifying
+      located refusals after `["first", "room"]`, and the latch's single `first`
+      request reports the same nonempty completed-order set as the raw solver
+      result across `--drawn`, `--drawn`'s choices, and `--choices`, with
+      `draw/lowering_cases/stick_room_tests.rs` also verifying
       `applied::choices` records the raw solver orders onto `drawing.choices`),
       and moved `room_test.py`'s 4 geometry/reach tests plus
       `test_a_work_limit_is_located_where_the_conflict_names_nothing_placed`
@@ -2374,15 +2374,21 @@ Each MR's hand-in bar, for its review's findings:
       `draw/lowering_cases/stick_room_tests.rs` and removing the 7 remaining
       Python-`Layout`/`lowered.py`-internal tests already covered by `draw_test`
       (dropping `:case_drawing` and direct `//ledare/layout` deps from
-      `rings_opening_test`, `widths_test`, `orders_test`, and `room_test`).
-      What remains in `ledare/layout/stick/cases` still reaching Python `Layout`
-      / `case_drawing` / `lowered.py` / `diagram.place`/`draw` is:
-      `requests_test.py`'s `RowsOfTest` and `messages_test.py` (fixture setup
-      via `case_drawing.{drawn,prepared}`, MR 3d), `fixture_goldens.py`'s
-      `Fixture.renaming()` (sign-off agent's renaming MR 2), `script_rows.py`
-      (matching agent), and `case_drawing.py` / `case_drawing_test.py` (until
-      external callers in `ledare/layout`, `ledare/layout/routing/lowering`, and
-      `framework_tests:stick_paths_requests_record` finish clearing).
+      `rings_opening_test`, `widths_test`, `orders_test`, and `room_test`), and
+      MR 3d moved `requests_test.py` (`RowsOfTest`) and `messages_test.py`
+      fixtures off `case_drawing` / `diagram.place`/`draw` onto
+      `stick_declarations`, `diagram.placed_rows`, `rows_inputs.place`, and
+      `draw` + `lower_stand_in` (keeping the Python `lowered.rows_of` and
+      `messages` functions under test while dropping `:case_drawing` and
+      `//ledare/layout` deps from `requests_test` and `messages_test`). What
+      remains in `ledare/layout/stick/cases` still reaching Python `Layout` /
+      `case_drawing` / `lowered.py` / `diagram.place`/`draw` is:
+      `case_drawing.py` with `case_drawing_test.py` (until external callers in
+      `ledare/layout`, `ledare/layout/routing/lowering`, and
+      `framework_tests:stick_paths_requests_record` finish clearing),
+      `script_rows.py` (matching agent, kept until step 17's recorders go), and
+      `fixture_goldens.py`'s `Fixture.renaming()` (sign-off agent's renaming MR
+      2).
     - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
       fixture generators, deletion of `diagrams.py`, and `subcells`):**
       `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared
