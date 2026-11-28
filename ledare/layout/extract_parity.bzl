@@ -1,8 +1,9 @@
 """The parity of the extraction's program in Rust with extraction.py's
-(proposals/layout_in_rust.md, step 11c-1b): on each extraction, the layout
-extracted again by the Rust, the same netlist as the action's but each
-transistor's diffusion (ledare/layout/extract_parity.py), which fails on a
-difference. Applied from the command line to extractions:
+(proposals/layout_in_rust.md, steps 11c-1b and 11c-2): on each extraction,
+the layout extracted again by the Rust, the same text as the action's
+netlist, each transistor's diffusion and its marks included
+(ledare/layout/extract_parity.py), which fails on a difference. Applied from
+the command line to extractions:
 
     bazel build \\
         --aspects=//ledare/layout:extract_parity.bzl%extract_parity \\

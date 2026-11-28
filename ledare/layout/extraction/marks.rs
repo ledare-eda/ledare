@@ -8,6 +8,10 @@ pub const EXTRACTED_FROM: &str = "* ledare: extracted from the GDS with sha256 "
 pub const UNNAMED: &str = "* ledare: not named as the schematic: ";
 /// A line per transistor, with a point of its channel.
 pub const DEVICE: &str = "* ledare: device ";
+/// How many of an extracted netlist's transistors have an nrd or an nrs, as
+/// written, other than the wide-contact reading alone gives, of how many,
+/// and the most that it adds to a terminal at the models' rsh.
+pub const ESTIMATED_SQUARES: &str = "* ledare: estimated squares ";
 /// How many squares of the block's own fill the extraction took out, how
 /// many areas the block's cells state fill-sensitive, and the fill layers
 /// that it leaves open.
@@ -31,4 +35,14 @@ pub fn unnamed_lines(words: &str) -> String {
     (python_format::splitlines(words).into_iter())
         .map(|line| format!("{UNNAMED}{line}\n"))
         .collect()
+}
+
+/// The mark of how many transistors' squares rest on Ledare's estimate
+/// (extracted_marks.py's `estimated_squares_line`).
+#[must_use]
+pub fn estimated_squares_line(estimated: usize, total: usize, ohms: f64) -> String {
+    format!(
+        "{ESTIMATED_SQUARES}{estimated} of {total}, at most {} ohms a terminal\n",
+        python_format::format_general(ohms, 6)
+    )
 }

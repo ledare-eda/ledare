@@ -11,6 +11,8 @@ package(default_visibility = ["//ledare:users"])
 rust_library(
     name = "extraction",
     srcs = [
+        "diffusions.rs",
+        "diffusions_tests.rs",
         "extract.rs",
         "extract_tests.rs",
         "extraction.rs",
@@ -20,6 +22,7 @@ rust_library(
         "marks.rs",
         "named.rs",
         "readers.rs",
+        "regions.rs",
     ],
     crate_root = "extraction.rs",
     deps = [
@@ -35,6 +38,8 @@ rust_library(
         "//ledare/layout/gds",
         "//ledare/layout/gds:gdstk_held",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
         "@crates//:sha2",
     ],
 )
@@ -86,4 +91,18 @@ rust_test(
     name = "extract_program_test",
     size = "small",
     crate = ":extract_program",
+)
+
+# Each transistor's diffusion, as the crate figures it, for the parity with
+# `_diffusions` (ledare/layout/diffusion_parity.py).
+rust_binary(
+    name = "diffusion_probe",
+    srcs = ["diffusion_probe.rs"],
+    deps = [
+        ":extraction",
+        "//ledare:python_format_rust",
+        "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
 )

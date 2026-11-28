@@ -6,7 +6,7 @@ use gds::{
     Text, Transform, Units,
 };
 /// The real of `value`, which the fixtures' values all encode.
-fn real_of(value: f64) -> Real {
+pub(crate) fn real_of(value: f64) -> Real {
     gdstk_held::real_of(value).expect("a GDS real")
 }
 
@@ -21,7 +21,7 @@ fn element(kind: ElementKind, properties: Vec<Property>) -> Element {
     }
 }
 
-fn square(layer: u16, x: i32, y: i32, side: i32) -> Element {
+pub(crate) fn square(layer: u16, x: i32, y: i32, side: i32) -> Element {
     let points = [
         (x, y),
         (x + side, y),
@@ -112,7 +112,7 @@ fn arrayed(cell: &str, columns: i16, rows: i16, pitch: (i32, i32)) -> Element {
     )
 }
 
-fn library(cells: Vec<(&str, Vec<Element>)>) -> Library {
+pub(crate) fn library(cells: Vec<(&str, Vec<Element>)>) -> Library {
     Library {
         version: 600,
         dates: gdstk_held::DATES,
