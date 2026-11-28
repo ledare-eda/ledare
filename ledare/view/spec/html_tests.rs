@@ -456,3 +456,120 @@ fn the_frame_panels_secondary_tabs_and_chips_are_the_other_views_rules() {
         }
     }
 }
+
+#[test]
+fn unsimulated_reasons_appear_in_json_and_fallback_only_when_present() {
+    // Without `unsimulated`: no `"us"` key in JSON and no unsimulated note in fallback.
+    let plain = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+    );
+    let plain_page = html::render(&plain, &html::Options::default(), true, "results");
+    assert!(!plain_page.contains("\"us\":"));
+    let plain_fallback = crate::live::fallback(&plain).into_string();
+    assert!(
+        !plain_fallback.contains(">unsimulated<"),
+        "{plain_fallback}"
+    );
+    assert!(
+        !plain_fallback.contains("aren't simulated"),
+        "{plain_fallback}"
+    );
+
+    // With `unsimulated`: JSON carries `"us"` with kind words and reason; fallback
+    // marks the matching unchecked test's line `unsimulated` and notes the reason
+    // above `p.files`, while leaving non-matching unchecked lines blank.
+    let left_out = made_of_unsimulated(
+        SPEC,
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+        vec![
+            ("gradients".to_string(), "kept as example".to_string()),
+            ("monte_carlo".to_string(), "kept as example".to_string()),
+        ],
+    )
+    .expect("view with unsimulated");
+    let page = html::render(&left_out, &html::Options::default(), true, "results");
+    assert!(
+        page.contains(
+            "\"us\":{\"gradients\":[\"under the gradients across the die\",\"kept as example\"],\
+             \"monte_carlo\":[\"of Monte Carlo samples\",\"kept as example\"]}"
+        ),
+        "{page}"
+    );
+    let fb = crate::live::fallback(&left_out).into_string();
+    let mc_why = "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: kept as example";
+    // `mismatch`'s heading links the test to its own reason, and `mismatch/spread`
+    // marks its Worst cell `unsimulated` with that reason as `title`.
+    assert!(
+        fb.contains(&format!(
+            "<span class=\"tname\">mismatch</span> <span class=\"dim\">— {mc_why}</span>"
+        )),
+        "{fb}"
+    );
+    assert!(
+        fb.contains(&format!(
+            "<td class=\"line\">spread</td><td></td><td class=\"n judged\" title=\"{mc_why}\">unsimulated</td>"
+        )),
+        "{fb}"
+    );
+    // `nominal/level` does not match `unsimulated`, so its heading and Worst cell stay plain.
+    assert!(
+        fb.contains("<span class=\"tname\">nominal</span></td>"),
+        "{fb}"
+    );
+    assert!(
+        fb.contains("<td class=\"line\">level</td><td></td><td class=\"n judged\"></td>"),
+        "{fb}"
+    );
+    let note = "<p class=\"dim\">Its tests of Monte Carlo samples and under the gradients across \
+                the die aren't simulated, as its BUILD.bazel lists: kept as example</p>";
+    let note_at = fb.find(note).unwrap_or_else(|| panic!("no {note} in {fb}"));
+    let files_at = fb.find("<p class=\"files\">").expect("p.files");
+    assert!(
+        note_at < files_at,
+        "unsimulated note should precede p.files"
+    );
+
+    // Bench-only fallback marks skipped tests on their heading rows too.
+    let bench_left_out = made_of_unsimulated(
+        SPEC,
+        None,
+        None,
+        vec![("monte_carlo".to_string(), "kept as example".to_string())],
+    )
+    .expect("bench view with unsimulated");
+    let bench_fb = crate::live::fallback(&bench_left_out).into_string();
+    assert!(
+        bench_fb.contains(&format!(
+            "<span class=\"tname\">mismatch</span> <span class=\"dim\">— {mc_why}</span>"
+        )),
+        "{bench_fb}"
+    );
+    assert!(
+        bench_fb.contains("<span class=\"tname\">nominal</span></td>"),
+        "{bench_fb}"
+    );
+
+    // A real error on an unchecked line takes precedence over `unsimulated`.
+    let mut errored_view = left_out.clone();
+    let results = errored_view
+        .schematic
+        .as_option_mut()
+        .expect("schematic results");
+    results.errors.push(crate::proto::Problem {
+        test: "test_mismatch".into(),
+        condition: "tt, 27 °C".into(),
+        message: "the solver didn't converge".into(),
+        ..Default::default()
+    });
+    let errored_fb = crate::live::fallback(&errored_view).into_string();
+    assert!(
+        errored_fb.contains("<td class=\"line\">spread</td><td></td><td class=\"n judged\"></td>"),
+        "{errored_fb}"
+    );
+    assert!(
+        errored_fb.contains("<span class=\"tname\">mismatch</span></td>"),
+        "{errored_fb}"
+    );
+}

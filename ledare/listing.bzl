@@ -14,7 +14,7 @@ checks leave out, Monte Carlo's and the gradients' (`UNSIMULATED`), which
 their actions don't run, so it reaches them, the kinds alone;
 `unsimulated_problems` is what loading a BUILD file fails on
 (`check_unsimulated`), and `unsimulated_arguments` the lines of the tables
-that say why.
+and views that say why.
 
 `ESTIMATES` names Ledare's estimates of what a PDK doesn't publish, with
 the PDKs that have each, what it fills and its unit, from which
@@ -1398,11 +1398,13 @@ def check_unsimulated(name, unsimulated, spec = True):
         fail("\n".join(problems))
 
 def unsimulated_arguments(unsimulated):
-    """A table's `--unsimulated` arguments: what the spec checks leave out.
+    """A table's or view's `--unsimulated` arguments: what the spec checks leave out.
 
     Each is `--unsimulated=<kind>|<why>`, by kind, for the sign-off and
-    qualification tables and the sign-off view's manual data action
-    (`name_<pdk>_signoff_data`), which say what the target leaves out and
+    qualification tables, the sign-off view's manual data action
+    (`name_<pdk>_signoff_data`), and the bench and spec views
+    (`name_<pdk>_bench_view`, `name_<pdk>_prelayout_spec_view`,
+    `name_<pdk>_spec_view`), which say what the target leaves out and
     why; the spec checks' actions get the kinds alone (the runner's
     `--unsimulated`, ledare/spec/simulation.bzl and report.bzl), so that an
     edit of a reason reruns no check's action.

@@ -1832,7 +1832,7 @@ def _bench_view_impl(ctx):
         "--output=" + out.html.path,
         "--summary=" + out.summary.path,
         "--data=" + out.data.path,
-    ] + checked.args
+    ] + checked.args + unsimulated_arguments(info.unsimulated)
 
     # The block's own drawn scene, of a `.schi` block, on which a spec
     # view's line shows its calls' operating points; with its declarations,

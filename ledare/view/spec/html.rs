@@ -353,6 +353,34 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
         .map(|h| json_string(&h.name))
         .collect();
     let _ = write!(out, ",\"hk\":[{}]", hooks.join(","));
+    if !view.unsimulated.is_empty() {
+        let unsimulated: Vec<(&str, &str, &str)> = view
+            .unsimulated
+            .iter()
+            .filter_map(|entry| {
+                reading::words::UNSIMULATED
+                    .iter()
+                    .find(|(kind, _)| *kind == entry.name)
+                    .map(|(_, words)| (entry.name.as_str(), *words, entry.why.as_str()))
+            })
+            .collect();
+        if !unsimulated.is_empty() {
+            out.push_str(",\"us\":{");
+            for (i, (kind, words, why)) in unsimulated.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "{}:[{},{}]",
+                    json_string(kind),
+                    json_string(words),
+                    json_string(why)
+                );
+            }
+            out.push('}');
+        }
+    }
     if !view.block_picture.is_empty() {
         // The block's view and its parts: each its kind, size and pins' nets.
         let _ = write!(out, ",\"bv\":{},\"bp\":{{", json_string(&block_id(id)));

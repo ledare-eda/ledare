@@ -694,3 +694,51 @@ test('a test\'s heading is one target: a click on its name toggles its facts as 
   }
   assert.equal(chosen(root), null);
 });
+
+test("an unsimulated line shows 'unsimulated' with its reason on hover while other unchecked lines stay 'not checked'", async () => {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  data.us = {
+    monte_carlo: ["of Monte Carlo samples", "kept as an example"],
+  };
+  for (const k of ["s", "x"]) {
+    const spread = data.results[k].lines.find(
+      (l) => l.t === "mismatch" && l.l === "spread",
+    );
+    Object.assign(spread, { k: 0, p: 0, w: -1, n: 0, f: 0, c: [{}] });
+    const area = data.results[k].lines.find(
+      (l) => l.t === "area" && l.l === "area",
+    );
+    Object.assign(area, { k: 0, p: 0, w: -1, n: 0, f: 0, c: [{}] });
+  }
+  const dom = await load(specView("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const spreadVal = cells(row(root, "mismatch/spread"))[3].firstChild;
+  assert.equal(spreadVal.textContent, "unsimulated");
+  assert.equal(spreadVal.className, "dim");
+  assert.equal(
+    spreadVal.dataset.tip,
+    "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: kept as an example",
+  );
+  const areaVal = cells(row(root, "area/area"))[3].firstChild;
+  assert.equal(areaVal.textContent, "not checked");
+  assert.equal(areaVal.className, "dim");
+  assert.equal(areaVal.getAttribute("data-tip"), null);
+
+  // When the stage report recorded a condition-less test-level error for a
+  // matching test, the row is not labeled `unsimulated` (nor does its detail
+  // claim the test was left unsimulated).
+  const errored = JSON.parse(JSON.stringify(data));
+  errored.results.x.err = [["test_mismatch", "", "the solver didn't converge"]];
+  const edom = await load(
+    specView("e", "result:mismatch/spread", false, errored),
+  );
+  const eroot = viewOf(edom.window.document, "e");
+  const errSpreadVal = cells(row(eroot, "mismatch/spread"))[3].firstChild;
+  assert.equal(errSpreadVal.textContent, "not checked");
+  assert.equal(errSpreadVal.getAttribute("data-tip"), null);
+  const enote = eroot.querySelector(".rdetail > p.dim");
+  assert.equal(
+    enote.textContent,
+    "The report holds no measurement of this line after layout.",
+  );
+});

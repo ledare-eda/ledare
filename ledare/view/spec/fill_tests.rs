@@ -289,3 +289,130 @@ fn a_devices_card_is_the_netlisters_by_its_kind_and_the_pdks_forms() {
     assert_eq!(crate::fill::card(&resistor, &gf).as_deref(), Some("RR2"));
     assert_eq!(crate::fill::card(&unknown, &gf), None);
 }
+
+#[test]
+fn unsimulated_flag_parsing_splits_once_and_rejects_malformed_values() {
+    assert_eq!(
+        crate::fill::parse_unsimulated("monte_carlo|slow"),
+        Ok(("monte_carlo".to_string(), "slow".to_string()))
+    );
+    assert_eq!(
+        crate::fill::parse_unsimulated("gradients|why, with | in it"),
+        Ok(("gradients".to_string(), "why, with | in it".to_string()))
+    );
+    for bad in ["monte_carlo", "|why", "monte_carlo|", "monte_carlo|   "] {
+        assert!(
+            crate::fill::parse_unsimulated(bad).is_err(),
+            "{bad:?} should be rejected"
+        );
+    }
+}
+
+#[test]
+fn unsimulated_validation_sorts_by_kind_and_rejects_bad_entries() {
+    let view = made_of_unsimulated(
+        SPEC,
+        None,
+        None,
+        vec![
+            ("monte_carlo".to_string(), "too slow".to_string()),
+            ("gradients".to_string(), "kept as example".to_string()),
+        ],
+    )
+    .expect("valid unsimulated entries");
+    let entries: Vec<(&str, &str)> = view
+        .unsimulated
+        .iter()
+        .map(|r| (r.name.as_str(), r.why.as_str()))
+        .collect();
+    assert_eq!(
+        entries,
+        vec![
+            ("gradients", "kept as example"),
+            ("monte_carlo", "too slow"),
+        ]
+    );
+
+    let unknown = made_of_unsimulated(
+        SPEC,
+        None,
+        None,
+        vec![("noise".to_string(), "why".to_string())],
+    )
+    .unwrap_err();
+    assert!(
+        unknown[0].contains("gradients") && unknown[0].contains("monte_carlo"),
+        "{unknown:?}"
+    );
+
+    let duplicate = made_of_unsimulated(
+        SPEC,
+        None,
+        None,
+        vec![
+            ("monte_carlo".to_string(), "first".to_string()),
+            ("monte_carlo".to_string(), "second".to_string()),
+        ],
+    )
+    .unwrap_err();
+    assert!(duplicate[0].contains("more than once"), "{duplicate:?}");
+
+    let blank = made_of_unsimulated(
+        SPEC,
+        None,
+        None,
+        vec![("monte_carlo".to_string(), " \t ".to_string())],
+    )
+    .unwrap_err();
+    assert!(blank[0].contains("blank"), "{blank:?}");
+
+    for newline in [
+        "line1\nline2",
+        "line1\rline2",
+        "line1\x0bline2",
+        "line1\x0cline2",
+        "line1\u{0085}line2",
+        "line1\u{2028}line2",
+        "line1\u{2029}line2",
+    ] {
+        let broken = made_of_unsimulated(
+            SPEC,
+            None,
+            None,
+            vec![("gradients".to_string(), newline.to_string())],
+        )
+        .unwrap_err();
+        assert!(broken[0].contains("line break"), "{broken:?}");
+    }
+}
+
+#[test]
+fn test_unsimulated_joins_distinct_reasons_without_doubling_trailing_punctuation() {
+    let mut view = made_of_unsimulated(
+        SPEC,
+        None,
+        None,
+        vec![
+            ("monte_carlo".to_string(), "too slow.".to_string()),
+            ("gradients".to_string(), "no gradient model".to_string()),
+        ],
+    )
+    .expect("valid unsimulated entries");
+    let test = view
+        .tests
+        .iter_mut()
+        .find(|t| t.name == "mismatch")
+        .expect("mismatch test");
+    test.measures.push(crate::proto::Measure {
+        name: "grad".into(),
+        population: "gradients".into(),
+        ..Default::default()
+    });
+    assert_eq!(
+        crate::fill::test_unsimulated(&view, "mismatch").as_deref(),
+        Some(
+            "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: too slow. \
+             Its tests under the gradients across the die aren't simulated, as its BUILD.bazel lists: no gradient model"
+        )
+    );
+}

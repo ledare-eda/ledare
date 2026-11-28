@@ -288,6 +288,7 @@ fn build_view(
         probe_group: "//amp:amp@test",
         block_scene: None,
         block_levels: None,
+        unsimulated: Vec::new(),
     })
     .unwrap_or_else(|errors| panic!("build_view: {}", errors.join("\n")))
 }

@@ -19,6 +19,7 @@
 //!     [--block-declarations=<declarations.binpb> --block-schematic=<block.schi>
 //!      [--block-title=<name>] [--child=<field>=<key>]... [--module=<key> ...]...]
 //!     [--block-under-test=<check>=<block_under_test.binpb>]
+//!     [--unsimulated=<kind>|<why>]...
 //! ```
 //!
 //! `<block>_<pdk>_bench_view` (ledare/ledare.bzl) runs it on a block's files,
@@ -85,6 +86,7 @@ const VALUED: &[&str] = &[
     "--block-schematic",
     "--block-title",
     "--block-under-test",
+    "--unsimulated",
 ];
 
 mod fill_check {
@@ -390,6 +392,11 @@ fn run() -> Result<(), String> {
         ));
     }
 
+    let mut unsimulated = Vec::new();
+    for value in all("--unsimulated") {
+        unsimulated.push(fill::parse_unsimulated(value)?);
+    }
+
     let view = fill::view(fill::Inputs {
         block: one("--block")?,
         pdk_name: one("--pdk")?,
@@ -415,6 +422,7 @@ fn run() -> Result<(), String> {
         probe_group: optional("--probe-group")?.unwrap_or(""),
         block_scene,
         block_levels,
+        unsimulated,
     })
     .map_err(|errors| errors.join("\n"))?;
 

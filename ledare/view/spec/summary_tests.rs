@@ -179,3 +179,107 @@ mod words {
         );
     }
 }
+
+#[test]
+fn the_summary_states_unsimulated_reasons_and_marks_matching_unchecked_lines() {
+    // Bench-only summary with shared reason groups both kinds into one sentence.
+    let shared_bench = made_of_unsimulated(
+        SPEC,
+        None,
+        None,
+        vec![
+            ("gradients".to_string(), "kept as example".to_string()),
+            ("monte_carlo".to_string(), "kept as example".to_string()),
+        ],
+    )
+    .expect("bench view with shared unsimulated");
+    let shared_text = summary::render(&shared_bench);
+    assert!(
+        shared_text.contains(
+            "  Unsimulated: Its tests of Monte Carlo samples and under the gradients across \
+             the die aren't simulated, as its BUILD.bazel lists: kept as example\n"
+        ),
+        "{shared_text}"
+    );
+    assert!(
+        shared_text.contains(
+            "    unsimulated: Its tests of Monte Carlo samples aren't simulated, \
+             as its BUILD.bazel lists: kept as example\n"
+        ),
+        "{shared_text}"
+    );
+
+    // Spec-view summary with distinct reasons: Monte Carlo comes before gradients;
+    // `mismatch/spread` shows `unsimulated: ...` while `nominal/level` stays `not checked`.
+    let distinct = made_of_unsimulated(
+        SPEC,
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+        vec![
+            ("gradients".to_string(), "no gradient check".to_string()),
+            ("monte_carlo".to_string(), "too slow".to_string()),
+        ],
+    )
+    .expect("spec view with distinct unsimulated");
+    let text = summary::render(&distinct);
+    let mc_line = "  Unsimulated: Its tests of Monte Carlo samples aren't simulated, \
+                   as its BUILD.bazel lists: too slow\n";
+    let grad_line = "  Unsimulated: Its tests under the gradients across the die aren't simulated, \
+                     as its BUILD.bazel lists: no gradient check\n";
+    let mc_at = text
+        .find(mc_line)
+        .unwrap_or_else(|| panic!("no {mc_line:?} in\n{text}"));
+    let grad_at = text
+        .find(grad_line)
+        .unwrap_or_else(|| panic!("no {grad_line:?} in\n{text}"));
+    assert!(
+        mc_at < grad_at,
+        "monte_carlo must precede gradients:\n{text}"
+    );
+    assert_eq!(text.matches("  Unsimulated:").count(), 2, "{text}");
+    assert!(
+        text.contains(
+            "  mismatch/spread: limit unavailable; worst no value at ; margin ; \
+             unsimulated: Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: too slow\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "  nominal/level: limit unavailable; worst no value at ; margin ; not checked\n"
+        ),
+        "{text}"
+    );
+
+    // An unchecked line whose test recorded a real error is not labeled
+    // `unsimulated` (it keeps the plain `not checked` verdict beside the
+    // report's `Error in ...` line, preserving plain-view summary invariance).
+    let mut errored = distinct.clone();
+    errored
+        .schematic
+        .as_option_mut()
+        .expect("schematic")
+        .errors
+        .push(crate::proto::Problem {
+            test: "test_mismatch".into(),
+            condition: "tt, 27 °C".into(),
+            message: "the solver didn't converge".into(),
+            ..Default::default()
+        });
+    let errored_text = summary::render(&errored);
+    assert!(
+        errored_text
+            .contains("  Error in test_mismatch at tt, 27 °C: the solver didn't converge\n"),
+        "{errored_text}"
+    );
+    assert!(
+        errored_text.contains(
+            "  mismatch/spread: limit unavailable; worst no value at ; margin ; not checked\n"
+        ),
+        "{errored_text}"
+    );
+    assert!(
+        !errored_text.contains("    unsimulated:"),
+        "spec summary's Tests section should let stage results explain the outcome:\n{errored_text}"
+    );
+}

@@ -56,4 +56,5 @@ pub const USAGE: &str = "usage: bench_view --bench=<file.bench> --spec=<file.spe
     [--probe-group=<block's label>@<pdk>] [--block-scene=<scene.binpb>] \
     [--block-declarations=<declarations.binpb> --block-schematic=<block.schi> \
      [--block-title=<name>] [--child=<field>=<key>]... [--module=<key> ...]...] \
-    [--block-under-test=<postlayout>=<block_under_test.binpb>]";
+    [--block-under-test=<postlayout>=<block_under_test.binpb>] \
+    [--unsimulated=<kind>|<why>]...";

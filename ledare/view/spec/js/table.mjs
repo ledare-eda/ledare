@@ -7,11 +7,14 @@ import { capital, withUnit } from "../../common/js/format.mjs";
 import {
   conditionName,
   decibels,
+  describeUnsimulated,
   limitText,
   ordered,
   other,
   rankOf,
   rows,
+  stageHasError,
+  unsimulatedOf,
 } from "./model.mjs";
 import { R, memo, unwatched } from "./state.mjs";
 
@@ -306,9 +309,13 @@ export function problemsOf() {
           (stages.length > 1 ? capital(STAGES[check]) + ": " : "") + note,
         );
     }
+    const unsimulated = data.us
+      ? describeUnsimulated(Object.entries(data.us))
+      : [];
     const unjudged = data.un || [];
     const assumed = data.as || [];
-    const count = notes.length + unjudged.length + assumed.length;
+    const count =
+      notes.length + unsimulated.length + unjudged.length + assumed.length;
     return unwatched({
       errors,
       errorsTitle:
@@ -317,6 +324,7 @@ export function problemsOf() {
         (errors.length === 1 ? " error" : " errors") +
         ":",
       notes,
+      unsimulated,
       unjudged,
       assumed,
       count,
@@ -446,7 +454,12 @@ export function tableTextOf(row) {
   const failure = failed ? "✕ " : "";
   const text = { limit, unit, value: "", margin: "" };
   if (!view || view.status === "unchecked") {
-    Object.assign(text, { value: "not checked", valueClass: "dim" });
+    const why = stageHasError(row, R.stage) ? "" : unsimulatedOf(row);
+    Object.assign(text, {
+      value: why ? "unsimulated" : "not checked",
+      valueClass: "dim",
+      valueTip: why || null,
+    });
   } else if (view.status === "error") {
     Object.assign(text, {
       value: "✕ error",

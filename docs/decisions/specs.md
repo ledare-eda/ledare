@@ -58,9 +58,11 @@ makes false). The kinds reach the actions, which they change: `LedareBlockInfo`
 carries the dict, and the checks' rules (simulation.bzl, report.bzl) give the
 planning and the reports `--unsimulated=<kind>`, the key alone, only where the
 target names one, so no other target's command line changes. The reasons reach
-the sign-off and qualification tables and the sign-off view's manual data action
-(`name_<pdk>_signoff_data`) alone, as `unchecked`'s reach its tests, so an edit
-of one reruns no check's action. The sign-off table's Spec line is Unchecked, as
+the sign-off and qualification tables, the sign-off view's manual data action
+(`name_<pdk>_signoff_data`), and the bench and spec views
+(`name_<pdk>_bench_view`, `name_<pdk>_prelayout_spec_view`,
+`name_<pdk>_spec_view`) alone, as `unchecked`'s reach its tests, so an edit of
+one reruns no check's action. The sign-off table's Spec line is Unchecked, as
 the target leaves part of its spec unchecked and could change that ("A line of
 the sign-off table is rated OK, Not OK, Not followed, Unchecked or Unsupported,
 ...", verification.md), but Not OK where the target lists a shortfall after
@@ -3655,43 +3657,45 @@ the reports unchanged; a matrix of lines by conditions as the opening view was
 rejected, as it buries that verdict in cells that mean nothing until one knows
 each line's limit. A line whose limit differs between its conditions is drawn on
 its margin, the limit at 0; after layout the figures are written in the unit of
-the line before it, so that both stand on one scale; an expectation that the
-report doesn't hold is "not checked", neither passed nor failed. The block under
-test of every view is the circuit from the block's schematic alone, with its
-parameters in binary and its merged requirements, compiled to binary by
-binary_proto's compiler, so a limit that reads `layout()` or `process()` has no
-value of the view's own; the spec views take the checks' figures for it from
-their reports. A view adds no layout of its own: the schematic check of a block
-with a layout reads its layout's cell, so its spec view depends on the layout's
-action through the check, and a block without one through nothing; a spec view
-of a block with a layout holds the layout viewer's fragment of its
-`name_<pdk>_gds_view` (its `fragment` output group, an action that only a build
-that asks for it runs), which a line that reads `layout()` shows under "Layout".
-The pages follow the layout viewer's fragment rules (layout_library.md, "A GDS
-file is shown by Ledare's unified layout viewer, ..."), and their style and
-script reach nothing of a view that they hold; each fixture's picture is the
-schematic view of its scene alone (schematics.md, "A view of a scene alone,
-..."), of which the page places a copy where it shows the fixture, a
-measurement's roles its annotations; a net of a fixture that the block's port is
-on is the block's net of the port's name in the page's `ledare:select`, and what
-a fixture's view selects lights the roles that bind it; and a selector names
-what a page opens with (`--focus`, its hash: `results`, a line `test/label` and
-its condition `test/label@3`, `test/label@ss,125` or `test/label@worst`,
-`test:<test>` its heading open, `how:test/label` a line under "How it is
-measured", and `rest` with "What the results rest on" open). There is one view,
-with results or without: the bench and spec browser that stood behind "Bench and
-spec" (its Spec and Bench lists, its back and forward, a section of each test,
-expectation, fixture, measurement, DC state and activity) is gone, as the owner
-found it inconsistent with the results and hard to read, nearly all of it
-already in a line's detail. What only it showed moved: a test's description, its
-conditions in words and its measures to a "+" on the test's heading row, which
-opens them in place (tightest first, where no heading row is, an "about the
-test" disclosure in a line's detail); a fixture's description above its picture
-under "How it is measured", and each of its elements' values as one tag of the
-element on the picture with its role and the operating point's readings, its
-expression on hover; the measurements that no line reads and what sign-off
-assumes, its DC states, activities and the spec's reasons for declaring none, to
-two lists under "What the results rest on". A page without results
+the line before it, so that both stand on one scale; an expectation of a test
+left out by `unsimulated` displays as "unsimulated" with its `BUILD.bazel`
+reason in its detail and under "What the results rest on", while one missing
+from the report for another reason remains "not checked", neither passed nor
+failed. The block under test of every view is the circuit from the block's
+schematic alone, with its parameters in binary and its merged requirements,
+compiled to binary by binary_proto's compiler, so a limit that reads `layout()`
+or `process()` has no value of the view's own; the spec views take the checks'
+figures for it from their reports. A view adds no layout of its own: the
+schematic check of a block with a layout reads its layout's cell, so its spec
+view depends on the layout's action through the check, and a block without one
+through nothing; a spec view of a block with a layout holds the layout viewer's
+fragment of its `name_<pdk>_gds_view` (its `fragment` output group, an action
+that only a build that asks for it runs), which a line that reads `layout()`
+shows under "Layout". The pages follow the layout viewer's fragment rules
+(layout_library.md, "A GDS file is shown by Ledare's unified layout viewer,
+..."), and their style and script reach nothing of a view that they hold; each
+fixture's picture is the schematic view of its scene alone (schematics.md, "A
+view of a scene alone, ..."), of which the page places a copy where it shows the
+fixture, a measurement's roles its annotations; a net of a fixture that the
+block's port is on is the block's net of the port's name in the page's
+`ledare:select`, and what a fixture's view selects lights the roles that bind
+it; and a selector names what a page opens with (`--focus`, its hash: `results`,
+a line `test/label` and its condition `test/label@3`, `test/label@ss,125` or
+`test/label@worst`, `test:<test>` its heading open, `how:test/label` a line
+under "How it is measured", and `rest` with "What the results rest on" open).
+There is one view, with results or without: the bench and spec browser that
+stood behind "Bench and spec" (its Spec and Bench lists, its back and forward, a
+section of each test, expectation, fixture, measurement, DC state and activity)
+is gone, as the owner found it inconsistent with the results and hard to read,
+nearly all of it already in a line's detail. What only it showed moved: a test's
+description, its conditions in words and its measures to a "+" on the test's
+heading row, which opens them in place (tightest first, where no heading row is,
+an "about the test" disclosure in a line's detail); a fixture's description
+above its picture under "How it is measured", and each of its elements' values
+as one tag of the element on the picture with its role and the operating point's
+readings, its expression on hover; the measurements that no line reads and what
+sign-off assumes, its DC states, activities and the spec's reasons for declaring
+none, to two lists under "What the results rest on". A page without results
 (`<block>_<pdk>_bench_view`) is the same table of Line and Limit, its detail
 opening on "How it is measured". The browser's selectors name the nearest thing:
 `expect:` a line; `measurement:` and `fixture:` the first line in the spec's
