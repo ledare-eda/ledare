@@ -1,0 +1,8 @@
+// The parameters of the segments' fixture, which has none: its resistors'
+// sizes are its schematic's own.
+
+edition = "2023";
+
+package ledare.tests.segment_fixture;
+
+message SegmentsParameters {}

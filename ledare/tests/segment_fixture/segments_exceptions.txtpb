@@ -1,0 +1,10 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "segments"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the routing's shapes, which simulates nothing: it has no "
+       "spec, and so no DC state and no activity"
+}
