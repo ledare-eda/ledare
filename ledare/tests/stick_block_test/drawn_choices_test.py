@@ -117,8 +117,8 @@ class ChoicesTest(ChoicesChecks):
                     for a in lines
                     if a.startswith(f"--parameters-file={pdk_name}=")
                 ]
-                params = parameters.parse(
-                    _runfile(given).read_text(),
+                params = parameters.read_binary(
+                    _runfile(given),
                     layout.schematic.parameters_type,
                     given,
                 )

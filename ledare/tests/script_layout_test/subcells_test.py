@@ -145,7 +145,7 @@ def _layout(
 
 def _parameters(pdk: str) -> DrawnParameters:
     """The block's built parameters on `pdk`."""
-    return text_format.Parse(_Files.parameters[pdk].read_text(), DrawnParameters())
+    return DrawnParameters.FromString(_Files.parameters[pdk].read_bytes())
 
 
 # A pin as the test compares it: its net, its layer and its rectangle.

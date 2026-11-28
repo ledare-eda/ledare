@@ -72,8 +72,8 @@ class DrawerRowsBuildTest(unittest.TestCase):
                     for a in lines
                     if a.startswith(f"--parameters-file={pdk_name}=")
                 ]
-                params = parameters.parse(
-                    _runfile(given).read_text(), layout.schematic.parameters_type, given
+                params = parameters.read_file(
+                    _runfile(given), layout.schematic.parameters_type, given
                 )
                 pdk = pdk_lib.load(pdk_name)
                 children = child_cells.drawn(

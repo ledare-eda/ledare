@@ -1,8 +1,8 @@
-"""A parent's child, as BUILD passes it to the tools that read it: the
-merger, which fills in the parent's parameters (merged_parameters.py), and
-the children test (children.py); and whose code a module is, which the
-children test and the matching test (ledare/signoff/matching/matching.py) tell
-from the other blocks that the parent depends on.
+"""A parent's child, as BUILD passes it to the tools that read it: the children
+test (children.py), sweeps (sweep.py), and layout child-cell loading; and whose
+code a module is, which the children test and the matching test
+(ledare/signoff/matching/matching.py) tell from the other blocks that the
+parent depends on.
 
 BUILD writes each child from the child's LedareBlockInfo as one argument,
 `--child=<field>|<target>|<module:function>|<path>`: the field of the
@@ -91,7 +91,7 @@ def parse(argument: str, locate: Callable[[str], Path] = Path) -> Child:
         reference,
         made,
         path,
-        parameters.parse(locate(path).read_text(), made.parameters_type, path),
+        parameters.read_file(locate(path), made.parameters_type, path),
     )
 
 

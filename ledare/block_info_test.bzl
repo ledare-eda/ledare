@@ -101,18 +101,10 @@ def _block_info_test_impl(ctx):
         asserts.equals(env, "script_layout", info.layout_script.host.basename, "a script's block draws through the host")
         asserts.equals(env, ctx.attr.subcell_depth, info.layout_script.subcell_depth, "the levels of a script's subcells, its block's")
     asserts.equals(env, bool(info.layout), bool(info.diagram or info.layout_script), "a block's layout is its stick diagram or its procedural layout")
-    asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
-    asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")
     asserts.true(env, info.script != None, "every block has a schematic file")
     asserts.equals(env, ctx.attr.script, info.script.file.short_path)
     asserts.equals(env, ctx.attr.parameters_type, info.script.parameters_type)
     asserts.true(env, info.script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a schematic file's parameters are read by its block's descriptor set")
-    asserts.true(env, info.requirements_checker != None, "every block has its requirements checker")
-
-    # A variant's binaries are its block's.
-    for field, path in ctx.attr.binaries.items():
-        executable = getattr(info, field).executable.short_path
-        asserts.equals(env, path, executable, "%s's %s" % (target.label, field))
 
     # The block's code, forwarded: what depends on `name` imports its
     # sources and those of the blocks that it uses, and gets them in its
@@ -145,11 +137,6 @@ def _block_info_test_impl(ctx):
 block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
-        # Dict from a field of the binaries (`parameters_merger`,
-        # `requirements_checker`, `parameters_encoder`) to
-        # the short path of its executable, which a variant's are its
-        # block's; others aren't checked.
-        "binaries": attr.string_dict(),
         "block": attr.string(mandatory = True),
         # Dict from a field to its child's target, for a parent, whose
         # LedareBlockInfo the parent's child holds.

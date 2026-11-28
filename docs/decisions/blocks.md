@@ -407,27 +407,30 @@ groups, but no default files, so that `$(locations ...)` of a block names none
 of its private sources), so that a parent, test or binary that depends on it
 imports the block's code as before. It returns `LedareBlockInfo`, whose fields
 ledare/block_info.bzl lists: what the block states, its built files on each
-process, and the binaries that run its code in build actions. A check can then
-be a rule that builds its actions at analysis time from what the block states,
-as every check of a block's is (the spec checks' pools, `spec_simulations`, and
-reports, `spec_report`, the layout's rule, `block_layout`, the symmetry test's
-pool, `symmetry_simulations`, and the rules that write the tests' arguments, the
-matching test's through an aspect too; verification.md, "A block's layout, LVS
-and extraction are rules that read its LedareBlockInfo, ..." and "The symmetry
-and matching tests' simulations and arguments are rules ..."), rather than a
-macro that formats arguments from its own, and a variant's `name` returns the
-same provider with its own files, so that its checks depend on the block's
-targets, not its sources ("A variant is made from its block's target, ...",
-below). The library is in the rule's `deps`, a list of one, as the aspects that
-follow a library's dependencies (ty's, `_depended_on`) follow `deps`; a variant
-lists the block in its `deps` and forwards it alike, and a rule that reads the
-provider reads the code's providers from the same target, so the provider
-doesn't repeat them. None of the provider's files reach the runfiles of what
-depends on the block. The binaries that it names (the layout generator and the
-tools that build the parameters and requirements) import `name_code`, as `name`
-depends on them, and every block has them; the two that write its parameters in
-binary and its circuit from its schematic import `name_schematic_code` ("A
-block's parameters are written in binary too, ...", below). The programs of the
+process, and the metadata and descriptors that build actions need. A check can
+then be a rule that builds its actions at analysis time from what the block
+states, as every check of a block's is (the spec checks' pools,
+`spec_simulations`, and reports, `spec_report`, the layout's rule,
+`block_layout`, the symmetry test's pool, `symmetry_simulations`, and the rules
+that write the tests' arguments, the matching test's through an aspect too;
+verification.md, "A block's layout, LVS and extraction are rules that read its
+LedareBlockInfo, ..." and "The symmetry and matching tests' simulations and
+arguments are rules ..."), rather than a macro that formats arguments from its
+own, and a variant's `name` returns the same provider with its own files, so
+that its checks depend on the block's targets, not its sources ("A variant is
+made from its block's target, ...", below). The library is in the rule's `deps`,
+a list of one, as the aspects that follow a library's dependencies (ty's,
+`_depended_on`) follow `deps`; a variant lists the block in its `deps` and
+forwards it alike, and a rule that reads the provider reads the code's providers
+from the same target, so the provider doesn't repeat them. None of the
+provider's files reach the runfiles of what depends on the block. Parameter and
+requirement building use the shared native `binary_proto` and
+`//ledare/params:merge_parameters` tools (with no per-block Python binaries),
+schematic-circuit generation uses the schematic file's native actions ("A
+block's parameters and requirements are compiled to deterministic binary protos
+by a two-stage native pipeline, ...", below), and for a block with a layout,
+`LedareBlockInfo` supplies its stick diagram or procedural layout script and
+metadata, which `block_layout` draws with shared Rust tools. The programs of the
 spec checks' and the symmetry test's simulations aren't among them: each is a
 `py_binary` that `ledare_block` (and `ledare_variant`) makes, depending on the
 block's `name_schematic`, its code without its layout's (next entry), a target
@@ -565,31 +568,33 @@ block's diagram or script at its own parameters, in its own actions. The
 descriptor set is `name_parameters_descriptors`, every proto that the block's
 code depends on, which an aspect gathers through its `py_proto_library`s, as the
 build compiled them (gathered from its `deps` and children: "A block's schematic
-is a file: ...", below); the parameters message's full name is in the head of
-the block's built parameters (ledare/merged_parameters.py), which the actions
-read, so the BUILD names the diagram alone. *Rejected:* a layout function that
-draws the diagram in its process, `diagram.draw(layout)`, with a file of the
-diagram's arguments found by the layout's generator in the runfiles and the
-parameters' descriptors written from Python's (!685: a Python parent, a sweep
-and a test drew the child again in their own process, which children placed as
-data, layout_library.md, "A placed block's cell is the one that its own layout
-drew, ...", made needless; block code that ran programs needed the purity test's
-exceptions; and every ancestor solved the child's lowering again); a diagram
-beside a layout of Python's (two ways of one cell to keep in step, which no
-first-ported block needs); a layout of Python's beside the two, `layout_py` with
-`layout_py_srcs`, which drew in the build's process on `Layout` (deleted at step
-1 of proposals/layout_in_rust.md, so that what a block's build runs to draw is
-no Python of the block's and `Layout`'s own drawing API need never be ported,
-its Decided 1 and 5); the block's proto target named in its BUILD (a second name
-of what its code's dependencies state); `diagram_variants`, which listed a
-block's variants for its edit tool (each variant's own build checks it, "A block
-on a stick diagram has `name_stick_edit`, ..."); the subcells listed in the
-BUILD, as targets of their own (`ledare_subcell`), or the levels found from the
-diagram (an editor of a block's layout would edit BUILD files, and the build
-needs no list: it learns the subcells at execution, and only their levels'
-number at analysis, which the diagram can't give before it is read);
-`subcell_depth` by variant (a variant draws its block's diagram, whose calls are
-its block's).
+is a file: ...", below); the parameters message's full name is `parameters_type`
+in the block's `LedareBlockInfo`, which the layout actions write as a
+`# proto-message:` header file (`parameters_message.txtpb`) for the steps that
+expect `--parameters-text` and pass directly as `--message` to
+`name_stick_edit`, so the BUILD names the diagram alone. *Rejected:* a layout
+function that draws the diagram in its process, `diagram.draw(layout)`, with a
+file of the diagram's arguments found by the layout's generator in the runfiles
+and the parameters' descriptors written from Python's (!685: a Python parent, a
+sweep and a test drew the child again in their own process, which children
+placed as data, layout_library.md, "A placed block's cell is the one that its
+own layout drew, ...", made needless; block code that ran programs needed the
+purity test's exceptions; and every ancestor solved the child's lowering again);
+a diagram beside a layout of Python's (two ways of one cell to keep in step,
+which no first-ported block needs); a layout of Python's beside the two,
+`layout_py` with `layout_py_srcs`, which drew in the build's process on `Layout`
+(deleted at step 1 of proposals/layout_in_rust.md, so that what a block's build
+runs to draw is no Python of the block's and `Layout`'s own drawing API need
+never be ported, its Decided 1 and 5); the block's proto target named in its
+BUILD (a second name of what its code's dependencies state); `diagram_variants`,
+which listed a block's variants for its edit tool (each variant's own build
+checks it, "A block on a stick diagram has `name_stick_edit`, ..."); the
+subcells listed in the BUILD, as targets of their own (`ledare_subcell`), or the
+levels found from the diagram (an editor of a block's layout would edit BUILD
+files, and the build needs no list: it learns the subcells at execution, and
+only their levels' number at analysis, which the diagram can't give before it is
+read); `subcell_depth` by variant (a variant draws its block's diagram, whose
+calls are its block's).
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each
@@ -683,32 +688,41 @@ layout imports); a call in the BUILD file that makes the module, beside the
 blocks (a target that the author states for one case of one kind of file, where
 the macros can find it).
 
-**A block's parameters and requirements are written in binary too, and its
-circuit from its schematic alone, each by an action of its own that no check
-reads.** On each process, `name_<pdk>_parameters_binary` writes the message of
-the textproto `name_<pdk>_parameters` as `name_<pdk>_parameters.binpb`,
-`name_<pdk>_requirements_binary` compiles `name_<pdk>_requirements` as
-`name_<pdk>_requirements.binpb` (via `tools/proto/binary_proto.bzl`, shared by
-the bench, spec, and parameters views), `name_<pdk>_parameters_file_binary` and
-`name_<pdk>_requirements_file_binary` compile raw `parameters_files` and
-`requirements_files` `.txtpb` inputs (with `allow_partial = True`, so comment
-edits produce identical bytes and `parameters_view`'s `collect_data` reads only
-binary protos), and `name_<pdk>_schematic_circuit` writes the Package that the
-generator builds from it as `name_<pdk>_schematic_circuit.binpb`, for a block
-and a variant alike, with a layout or without one. They are for programs outside
-Python: Stick's front end decodes a variant's parameters by the block's
-descriptors and parses no text format, and its checks read the variant's nets
-and devices before any layout is drawn
-([../proposals/done/stick.md](../proposals/done/stick.md)). Each
-`name_<pdk>_parameters_binary` rule reads the block's LedareBlockInfo and runs
-`name_parameters_encoder`, which imports `name_schematic_code`, as it draws
-nothing. Every block's circuit is written by its schematic file's front end and
-finish actions, which read the parameters in binary and run no Python of the
-block's (no `name_circuit_writer` exists). The binary is written from the built
-textproto, so the merge stays one program, and an edit that writes the same
-textproto reruns nothing more. The schematic's circuit is the same bytes as the
-layout's, `name_<pdk>_circuit.binpb`, in every variant of the seven blocks of
-Stick's fixtures, which their MR compared; the layout's checks keep reading the
+**A block's parameters and requirements are compiled to deterministic binary
+protos by a two-stage native pipeline, and its circuit from its schematic alone
+by its schematic file's actions.** On each process, whenever a block or variant
+names a raw `parameters_files` or `requirements_files` `.txtpb` input, Stage 1
+compiles it to `name_<pdk>_parameters_file_binary` or
+`name_<pdk>_requirements_file_binary` via `tools/proto/binary_proto.bzl` (with
+`allow_partial = True` and `allow_extensions = True`, so comment-only edits
+produce identical bytes and downstream actions read only binary protos; as
+`binary_proto` requires for every compiled textproto, expanded
+`google.protobuf.Any` syntax `[type/Name] {...}` is refused in favor of explicit
+`type_url` and `value`, and no block proto uses `Any`). Stage 2 runs
+`//ledare/params:merge_parameters` (`_block_parameters` and
+`_block_requirements`) to merge the optional base `.binpb` (for a variant),
+Stage-1 raw `.binpb`, inline `values`, and children's built `.binpb` parameters,
+check fields, quantities, variant exposure, and required fields, and write
+deterministic `name_<pdk>_parameters.binpb` (`name_<pdk>_parameters`) and
+`name_<pdk>_requirements.binpb` (`name_<pdk>_requirements`), with
+`name_<pdk>_parameters_binary` and `name_<pdk>_requirements_binary` as aliases
+to them. Wire serialization matches C++ `binary_proto`'s `CanonicalizeMaps`
+(ascending field numbers including extensions, UTF-8 byte order for string map
+keys, ascending numeric/bool key order), replacing Python upb's map-key ordering
+(no production parameter or requirement proto declares a map field, so all
+production `.binpb` digests remain unchanged). Every consumer — schematic/layout
+actions, spec checks, sign-off checks, sweeps, parameters libraries, and
+`parameters_view` — reads `.binpb` directly, with no per-block Python
+parameter/requirement binaries (`name_merged_parameters`,
+`name_parameters_encoder`, `name_requirements_check`).
+`name_<pdk>_schematic_circuit` writes the Package that the schematic builds from
+`name_<pdk>_parameters` as `name_<pdk>_schematic_circuit.binpb`, for a block and
+a variant alike, with a layout or without one. Every block's circuit is written
+by its schematic file's front end and finish actions, which read the parameters
+in binary and run no Python of the block's (no `name_circuit_writer` exists).
+The schematic's circuit is the same bytes as the layout's,
+`name_<pdk>_circuit.binpb`, in every variant of the seven blocks of Stick's
+fixtures, which their MR compared; the layout's checks keep reading the
 layout's, which its action writes from the schematic that it draws. The
 circuit's action also writes the images of the circuit's nets under the
 schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
@@ -716,18 +730,15 @@ schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
 `symmetry.partial`'s, as `Layout.state` reads them, so that one function defines
 them for the layout and the front end, and where the pairs are no symmetry the
 message holds none and says why, as `Layout.state` then reads none. *Rejected:*
-the merger writing the binary beside the textproto (every parameters action
-would rerun once, and again at any edit of the encoding); the layout's circuit
-for these programs (they would wait for the layout, and a layout drawn from a
-stick diagram would read what its own action writes); a Python layout's action
-reading the schematic's circuit (it builds the schematic that it draws anyway,
-and every layout action, and what reads a layout, would rerun on the changed
-inputs; a block drawn from its stick diagram runs no block code, so its layout's
-actions do read it, as they read its parameters in binary: routing.md, "A
-block's stick diagram is drawn by a chain of build actions, ..."); the binaries
-on `name_code` (an edit of the layout's code would rerun them); the images in a
-field of circuit.proto (every action that reads a circuit would rerun); the
-images computed in Rust from the pairs (two definitions of one function).
+per-block Python binaries (`name_merged_parameters`, `name_parameters_encoder`,
+`name_requirements_check`) emitting `.txtpb` and re-encoding it to `.binpb`
+(every block built three Python binaries and parsed/re-encoded textproto twice,
+forcing Python into the critical path before native schematic, layout, and
+parameters-view actions); the layout's circuit for these programs (they would
+wait for the layout, and a layout drawn from a stick diagram would read what its
+own action writes); the images in a field of circuit.proto (every action that
+reads a circuit would rerun); the images computed in Rust from the pairs (two
+definitions of one function).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the
@@ -750,91 +761,90 @@ read of the block, so the variant states it (`has_layout`), and its parameters
 and requirements check it against the block's provider ("A variant is made from
 its block's target, ...", below). Beside checking its attributes, `ledare_block`
 itself makes only what a variant makes another way, or not at all: the block's
-code (`name_code`) and the binaries that run it in build actions, the layout
-generator, `name_merged_parameters`, `name_requirements_check`, and
-`name_parameters_encoder`, which import the code and which `name` names; the
-built parameters and requirements on each process, genrules that run those
-binaries (for a parent, `_block_parameters`, a rule that reads its children's
-targets), whose files `name` returns, so that they can't read `name` (a variant
-builds its own from its block's provider, with `_block_parameters` given the
-block, below), and which write a block's file again also where it merges no
-values, so that an edit of it that changes no value, as a comment's, reruns that
-action alone and none of the many that read its output (!313; pdks_and_tools.md,
-"A PDK's descriptor and sign-off file are compiled to binary protos, ...");
-`name`, and for an unfinished block or one without a spec the target that fails
-to build in its place; and the purity test of the block's own sources, which a
-variant, without sources, has none of. *Rejected:* the built files as rules that
-read the block's own provider (a cycle, as `name` returns them); the purity test
-as a rule (it checks the files that the BUILD file names, and a variant has
-none); the sweep's arguments in its `args`, formatted by the macro (a variant's
-sweep, which the proposal gives every variant, would name its block's entry
-points, which only the block's BUILD file states); a block's file itself where
-it merges no values, an alias, as it was until !313 (a comment in the
-StrongARM's gf180mcuD file reran 180 actions, 167 of them planning, in a build
-of every sign-off table).
+code (`name_code`); the built binary parameters and requirements on each process
+(`_block_proto_binary` for Stage 1 raw `.txtpb` inputs, and `_block_parameters`
+/ `_block_requirements` running `//ledare/params:merge_parameters` for Stage 2),
+whose `.binpb` files `name` returns, so that they can't read `name` (a variant
+builds its own from its block's provider, with `_block_parameters` and
+`_block_requirements` given the block, below), and which always compile raw
+`.txtpb` files through Stage 1 also where a block merges no values, so that an
+edit of it that changes no value, as a comment's, reruns Stage 1 alone and none
+of the many actions that read its output (!313; pdks_and_tools.md, "A PDK's
+descriptor and sign-off file are compiled to binary protos, ..."); `name`, and
+for an unfinished block or one without a spec the target that fails to build in
+its place; and the purity test of the block's own sources, which a variant,
+without sources, has none of. *Rejected:* the built files as rules that read the
+block's own provider (a cycle, as `name` returns them); the purity test as a
+rule (it checks the files that the BUILD file names, and a variant has none);
+the sweep's arguments in its `args`, formatted by the macro (a variant's sweep,
+which the proposal gives every variant, would name its block's entry points,
+which only the block's BUILD file states); a block's file itself where it merges
+no values, an alias, as it was until !313 (a comment in the StrongARM's
+gf180mcuD file reran 180 actions, 167 of them planning, in a build of every
+sign-off table).
 
-**A variant is made from its block's target: the block's code and binaries, its
-own files and loading-time facts.** `ledare_variant` and `ledare_block` share
-one implementation. A variant's `name` is `_block`, the rule of a block's
-`name`, with the block's target in its `deps` in place of `name_code`: it
-forwards that target as a block's forwards its code, so that a parent imports
-the block's code through the variant, and returns LedareBlockInfo with the
-block's entry points (generator, spec, layout generator), binaries and children,
-read from the block's provider, and the variant's own label, processes, built
-files and extracted exceptions. Its built files, `name_<pdk>_parameters` and
-`_requirements`, are rules that run the block's binaries from the provider over
-the block's built files: `_block_parameters`, the parent's rule, given the
-block, which passes the block's children, so that their fields are filled in
-again after the variant's values, which may not set them; and
-`_variant_requirements`. `_block_checks` makes its checks from its `name`, as a
-block's, and its `name_schematic`, which forwards the block's. So a variant has
-no code, binaries or purity test of its own, and in another package it depends
-on the block's targets, never on its sources. What BUILD files choose when they
-load is the variant's own, as they can't read another package's: its processes,
-the keys of its dicts; whether its block has a layout (`has_layout`, below); its
-spec checks' shards and its layout's tests' size; and its `exceptions` and
-`unfinished`, with Ledare's defaults (a variant may name its block's file where
-the file names both targets). No entry is inherited from the block, as each is a
-claim about sizes and the use (the current mirror's "the cell 31 % larger, past
-its area limit" isn't true of its `ratio1`), and `unfinished` makes its `name`
-fail to build, as a block's. Its simulations' schedule, which is in the
-provider, is the block's unless it states its own, as it follows the spec, which
-it shares. Its targets are a block's fixed set, known before its block is
-analysed: those of a layout, unless it states `has_layout = False` of a block
-without one, and the children test, which reads the children from the provider;
-with `has_layout = False` it takes no `layout_golden` and `name_exceptions`
-refuses layout-only checks in its `exceptions`. Its parameters and its
-requirements, which every target of it needs, fail to build, naming the block
-and the fix, where `has_layout` disagrees with the block's provider, either way,
-so that the fact is written twice but never wrong without an error. That is what
-it costs: adding a layout to a block breaks every variant of it, in every
-package, until each drops `has_layout = False`, and removing one breaks the
-others until each states it. They fail so too on a process that the block lacks,
-and for a block without a spec, which nothing can judge and which can't be used,
-also as `name_library`, as a parent's parameters do for such a child; both rules
-check the block alike (`_variant_block`). Whether it is in the package of the
-block whose parameters message it is, which decides what it may set
-(schematics.md, "A variant states its parameters as what differs from its
-block's, ..."), the rule that builds its parameters reads from its own label and
-LedareBlockInfo's `owner`, that block's label, which a block states and a
-variant copies from its block; the children test takes no target of the same
-owner's code for another block's. *Rejected:* a rule of its own for a variant's
-`name` (two rules that forward a target and fill in one provider alike); a
-variant's parameters merged over the block's without its children's filled in
-again (the block's unfilled parameters are no target; and the merger would take
-the children's fields that the base has for the variant's own); its own merger
-and checker, as a block per size had (a binary of the block's code per variant,
-which only the block's package can make); its block's schedules copied at
-loading time (only the block's BUILD file states them, and the provider carries
-them, as no target's existence depends on them); refusing a variant of a block
-without a layout, as !171 did (such a block is accepted, and its variants are as
-useful); the layout's targets for it, passing trivially (a DRC of nothing that
-passes misleads); the block's known failures for the variant (reasons about
-other sizes); the package compared in the macro (a flag that the action would
-trust, where the rule's labels say it); the package of the target that the
-variant names (a variant, in another package, of a variant or an alias in the
-block's would set any field); the owner found by comparing modules (exact only
-by the label).
+**A variant is made from its block's target: the block's code, its own files and
+loading-time facts.** `ledare_variant` and `ledare_block` share one
+implementation. A variant's `name` is `_block`, the rule of a block's `name`,
+with the block's target in its `deps` in place of `name_code`: it forwards that
+target as a block's forwards its code, so that a parent imports the block's code
+through the variant, and returns LedareBlockInfo with the block's entry points
+(generator, spec, layout) and children, read from the block's provider, and the
+variant's own label, processes, built `.binpb` files and extracted exceptions.
+Its built files, `name_<pdk>_parameters` and `_requirements`, are
+`_block_parameters` and `_block_requirements` given `block`, which run
+`//ledare/params:merge_parameters` over the block's built `.binpb` files (with
+Stage 1 `_block_proto_binary` for any raw variant `.txtpb` overlays), passing
+the block's children so that their fields are filled in again after the
+variant's values, which may not set them. `_block_checks` makes its checks from
+its `name`, as a block's, and its `name_schematic`, which forwards the block's.
+So a variant has no code, binaries or purity test of its own, and in another
+package it depends on the block's targets, never on its sources. What BUILD
+files choose when they load is the variant's own, as they can't read another
+package's: its processes, the keys of its dicts; whether its block has a layout
+(`has_layout`, below); its spec checks' shards and its layout's tests' size; and
+its `exceptions` and `unfinished`, with Ledare's defaults (a variant may name
+its block's file where the file names both targets). No entry is inherited from
+the block, as each is a claim about sizes and the use (the current mirror's "the
+cell 31 % larger, past its area limit" isn't true of its `ratio1`), and
+`unfinished` makes its `name` fail to build, as a block's. Its simulations'
+schedule, which is in the provider, is the block's unless it states its own, as
+it follows the spec, which it shares. Its targets are a block's fixed set, known
+before its block is analysed: those of a layout, unless it states
+`has_layout = False` of a block without one, and the children test, which reads
+the children from the provider; with `has_layout = False` it takes no
+`layout_golden` and `name_exceptions` refuses layout-only checks in its
+`exceptions`. Its parameters and its requirements, which every target of it
+needs, fail to build, naming the block and the fix, where `has_layout` disagrees
+with the block's provider, either way, so that the fact is written twice but
+never wrong without an error. That is what it costs: adding a layout to a block
+breaks every variant of it, in every package, until each drops
+`has_layout = False`, and removing one breaks the others until each states it.
+They fail so too on a process that the block lacks, and for a block without a
+spec, which nothing can judge and which can't be used, also as `name_library`,
+as a parent's parameters do for such a child; both rules check the block alike
+(`_variant_block`). Whether it is in the package of the block whose parameters
+message it is, which decides what it may set (schematics.md, "A variant states
+its parameters as what differs from its block's, ..."), the rule that builds its
+parameters reads from its own label and LedareBlockInfo's `owner`, that block's
+label, which a block states and a variant copies from its block; the children
+test takes no target of the same owner's code for another block's. *Rejected:* a
+rule of its own for a variant's `name` (two rules that forward a target and fill
+in one provider alike); a variant's parameters merged over the block's without
+its children's filled in again (the block's unfilled parameters are no target;
+and the merger would take the children's fields that the base has for the
+variant's own); its own merger and checker, as a block per size had (a binary of
+the block's code per variant, which only the block's package can make); its
+block's schedules copied at loading time (only the block's BUILD file states
+them, and the provider carries them, as no target's existence depends on them);
+refusing a variant of a block without a layout, as !171 did (such a block is
+accepted, and its variants are as useful); the layout's targets for it, passing
+trivially (a DRC of nothing that passes misleads); the block's known failures
+for the variant (reasons about other sizes); the package compared in the macro
+(a flag that the action would trust, where the rule's labels say it); the
+package of the target that the variant names (a variant, in another package, of
+a variant or an alias in the block's would set any field); the owner found by
+comparing modules (exact only by the label).
 
 **A block declines one of Ledare's estimates in `declined_estimates`, with why,
 the same on every PDK that has it, or gives its own figure in its place in

@@ -1,5 +1,7 @@
-"""Reading block parameter and requirement files: textproto, typed by the
-block's proto, with the values that BUILD states inline merged over them.
+"""Reading block parameter and requirement files: deterministic binary protos
+(`.binpb`) as built by `//ledare/params:merge_parameters`, and textproto
+snippets (`.txtpb`), typed by the block's proto, with inline values merged
+over them.
 
 Every function here that reads a file, a snippet or a dict delegates all
 validation, merging, and clearing to the descriptor-driven Rust core
@@ -9,10 +11,11 @@ present, and its bounded numbers within their stated ranges."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import TypeVar
 
+from google.protobuf import message as proto_message
 from google.protobuf import text_format
 from google.protobuf.descriptor import Descriptor, FileDescriptor
 from google.protobuf.message import Message
@@ -128,8 +131,7 @@ def parse(
     (see `with_values`), checking that every required field of the result
     is set, every bounded number within its range and every quantity whole
     and of its field's dimension (`check_fields`), unless `checked` is
-    False: for parameters that are completed before they are checked, as a
-    parent's children's are filled in (ledare/merged_parameters.py).
+    False: for parameters that are completed before they are checked.
     The text's own quantities are checked so before `values` merge over
     them, also unchecked, so that a dict can't hide a file's error.
 
@@ -278,25 +280,22 @@ def replaced(base: M, changes: str, source: str = "changes") -> M:
     return merged
 
 
-def variant_origin(
-    kind: str,
-    block: str,
-    path: str | None,
-    values: Mapping[str, object] | None,
-) -> str:
-    """How a variant's built file names where it came from, after "The
-    parameters of <the variant> on <the process>": its block's `kind`
-    ("parameters" or "requirements") there, with the variant's file at
-    `path` and its `values` merged over them, if it has them, as lines of a
-    textproto's header."""
-    origin = f", a variant of {block}:\n# its block's {kind} there"
-    if path:
-        origin += f", with {path} merged over them"
-    if values:
-        origin += (
-            ",\n# and these values over that"
-            if path
-            else ", with these values merged over them"
-        )
-        origin += f":\n#   {json.dumps(values)}"
-    return origin + "\n"
+def read_binary(path: Path, message_type: type[M], source: str) -> M:
+    """Decodes a binary parameter or requirement proto (`.binpb`) at `path`,
+    checking that every required field is set, every bounded number within its
+    range, and every quantity whole and of its field's dimension."""
+    params = message_type()
+    try:
+        params.ParseFromString(path.read_bytes())
+    except proto_message.DecodeError as error:
+        raise ParameterError(f"{source}: {error}") from error
+    check_fields(params, source)
+    return params
+
+
+def read_file(path: Path, message_type: type[M], source: str) -> M:
+    """Reads a parameter or requirement proto at `path`: deterministic binary
+    (`.binpb`, via `read_binary`) or textproto (via `parse`)."""
+    if path.suffix == ".binpb":
+        return read_binary(path, message_type, source)
+    return parse(path.read_text(), message_type, source)

@@ -1935,21 +1935,22 @@ quantity merges whole: its dict states its value and its unit,
 variant merges alike, but for `[]`: its `pins: []` sets no values and leaves the
 base's. No value unsets a field (`None` is refused), so a block that needs one
 unset has files of its own. `:<name>_<pdk>_parameters` builds the merged
-parameters (`<name>_<pdk>_parameters.txtpb`), and `:<name>_<pdk>_requirements`
-the requirements, checking them against the message, so that a misspelled or
-ill-typed field fails the build, naming the block, the process and the field's
-path; every target of the block uses them. A dict reaches that step as
-`json.encode` on its command line, an action's argument, not a file format, so
-the rule against JSON files stands. For programs outside Python and binary-proto
-readers, `ledare_block` and `ledare_variant` also declare
-`:<name>_<pdk>_parameters_binary` (`<name>_<pdk>_parameters.binpb`),
-`:<name>_<pdk>_requirements_binary` (`<name>_<pdk>_requirements.binpb`, compiled
-via `tools/proto/binary_proto.bzl`), `:<name>_<pdk>_parameters_file_binary` and
-`:<name>_<pdk>_requirements_file_binary` (the raw `parameters_files` /
-`requirements_files` `.txtpb` inputs compiled via `binary_proto` with
-`allow_partial = True`), and `:<name>_<pdk>_schematic_circuit` (the circuit that
-the schematic builds from the parameters without drawing the layout,
-`<name>_<pdk>_schematic_circuit.binpb`); no check reads them.
+parameters as a deterministic binary proto (`<name>_<pdk>_parameters.binpb`),
+and `:<name>_<pdk>_requirements` the requirements
+(`<name>_<pdk>_requirements.binpb`), in a two-stage native pipeline
+(`tools/proto/binary_proto.bzl` compiles any raw `.txtpb` input to
+`:<name>_<pdk>_parameters_file_binary` /
+`:<name>_<pdk>_requirements_file_binary` with `allow_partial = True` and
+`allow_extensions = True`, and `//ledare/params:merge_parameters` merges and
+checks them against the message), so that a misspelled or ill-typed field fails
+the build, naming the block, the process and the field's path; every target of
+the block uses them. A dict reaches that step as `json.encode` on its command
+line, an action's argument, not a file format, so the rule against JSON files
+stands. `:<name>_<pdk>_parameters_binary` and
+`:<name>_<pdk>_requirements_binary` alias `:<name>_<pdk>_parameters` and
+`:<name>_<pdk>_requirements`, and `:<name>_<pdk>_schematic_circuit` builds the
+circuit from the schematic without drawing the layout
+(`<name>_<pdk>_schematic_circuit.binpb`); no check reads it.
 
 The same block at other sizes, or for a use with other requirements, is a
 variant of it, declared with `ledare_variant` (see [Variants](#variants)); a

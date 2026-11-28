@@ -174,8 +174,8 @@ spec_runner_simulations_test(
     arguments = _DECLINED,
     data = _DATA,
     files = {
-        "--parameters-file": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.txtpb",
+        "--parameters-file": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.binpb",
+        "--requirements-file": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.binpb",
     },
     measures = True,
     target_under_test = ":resistor_declined_gf180mcuD_simulations",
@@ -199,8 +199,8 @@ spec_runner_simulations_test(
     arguments = _OVERRIDDEN,
     data = _DATA,
     files = {
-        "--parameters-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_requirements.txtpb",
+        "--parameters-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_parameters.binpb",
+        "--requirements-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_requirements.binpb",
     },
     measures = True,
     target_under_test = ":resistor_overridden_gf180mcuD_simulations",
@@ -258,8 +258,8 @@ spec_runner_simulations_test(
     arguments = ["--block=//ledare/tests/estimates_test:parent"],
     data = _DATA | {"--descriptors": "ledare/tests/estimates_test/parent_descriptors.binpb"},
     files = {
-        "--parameters-file": "ledare/tests/estimates_test/parent_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/estimates_test/parent_gf180mcuD_requirements.txtpb",
+        "--parameters-file": "ledare/tests/estimates_test/parent_gf180mcuD_parameters.binpb",
+        "--requirements-file": "ledare/tests/estimates_test/parent_gf180mcuD_requirements.binpb",
     },
     measures = True,
     target_under_test = ":parent_gf180mcuD_simulations",

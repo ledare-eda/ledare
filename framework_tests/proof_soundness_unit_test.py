@@ -509,8 +509,8 @@ class ProofSoundnessSeedsTest(unittest.TestCase):
                     layout_flag,
                     proof_soundness_test._runfile,  # noqa: SLF001
                 )
-                gf_params = proof_soundness_test.parameters.parse(
-                    proof_soundness_test._runfile(gf_param_rloc).read_text(),  # noqa: SLF001
+                gf_params = proof_soundness_test.parameters.read_file(
+                    proof_soundness_test._runfile(gf_param_rloc),  # noqa: SLF001
                     gen.schematic.parameters_type,
                     gf_param_rloc,
                 )

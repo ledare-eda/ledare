@@ -160,10 +160,10 @@ py_test(
             for pdk in processes
         },
         layout = "ledare/tests/stick_block_test/drawn.stk",
-        parameters_files = {pdk: "ledare/tests/stick_block_test/%s_%s_parameters.txtpb" % (name, pdk) for pdk in processes},
+        parameters_files = {pdk: "ledare/tests/stick_block_test/%s_%s_parameters.binpb" % (name, pdk) for pdk in processes},
         parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
         processes = processes,
-        requirements_files = {pdk: "ledare/tests/stick_block_test/%s_%s_requirements.txtpb" % (name, pdk) for pdk in processes},
+        requirements_files = {pdk: "ledare/tests/stick_block_test/%s_%s_requirements.binpb" % (name, pdk) for pdk in processes},
         script = "ledare/tests/stick_block_test/drawn.schi.star",
         simulations = json.encode(simulation_schedule()),
         sources = ["ledare/tests/stick_block_test/drawn.py"],
@@ -347,7 +347,7 @@ py_test(
     args = [
         "--diagram=$(rlocationpath parent_drawn.stk)",
         "--descriptors=$(rlocationpath :parent_drawn_parameters_descriptors)",
-        "--parameters-text=$(rlocationpath :parent_drawn_gf180mcuD_parameters)",
+        "--message=ledare.tests.stick_block_test.PlacingParameters",
         "--parameters=$(rlocationpath :parent_drawn_gf180mcuD_parameters.binpb)",
         "--circuit=$(rlocationpath :parent_drawn_gf180mcuD_schematic_circuit.binpb)",
         "--images=$(rlocationpath :parent_drawn_gf180mcuD_net_images.binpb)",
@@ -364,7 +364,6 @@ py_test(
         "parent_drawn.stk",
         ":drawn_opened_gf180mcuD_cells.binpb",
         ":parent_drawn_gf180mcuD_net_images.binpb",
-        ":parent_drawn_gf180mcuD_parameters",
         ":parent_drawn_gf180mcuD_parameters.binpb",
         ":parent_drawn_gf180mcuD_schematic_circuit.binpb",
         ":parent_drawn_parameters_descriptors",
@@ -1022,7 +1021,7 @@ py_test(
         "--descriptors=$(rlocationpath :drawn_parameters_descriptors)",
         "--pdks=gf180mcuD",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--parameters-text=$(rlocationpath :drawn_gf180mcuD_parameters)",
+        "--message=ledare.tests.stick_block_test.DrawnParameters",
         "--variant=drawn:gf180mcuD:%s" % ":".join([
             "$(rlocationpath %s)" % f
             for f in (
@@ -1036,7 +1035,6 @@ py_test(
     data = [
         "drawn.stk",
         ":drawn_gf180mcuD_net_images.binpb",
-        ":drawn_gf180mcuD_parameters",
         ":drawn_gf180mcuD_parameters.binpb",
         ":drawn_gf180mcuD_schematic_circuit.binpb",
         ":drawn_parameters_descriptors",

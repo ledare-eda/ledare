@@ -100,8 +100,8 @@ def main(argv: Sequence[str]) -> int:
     writing.add_argument("--origins", required=True, help="path to write")
     args = arguments.parse(parser, argv)
     generator = child_lib.generator(args.generator)
-    params = parameters.parse(
-        Path(args.parameters_file).read_text(),
+    params = parameters.read_file(
+        Path(args.parameters_file),
         generator.parameters_type,
         args.parameters_file,
     )

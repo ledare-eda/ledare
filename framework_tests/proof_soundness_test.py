@@ -448,8 +448,8 @@ def main(argv: Sequence[str]) -> int:
     params: dict[str, Message] = {}
     for arg in args.parameters_files:
         name, _, rlocation = arg.partition("=")
-        params[name] = parameters.parse(
-            _runfile(rlocation).read_text(),
+        params[name] = parameters.read_binary(
+            _runfile(rlocation),
             generator.schematic.parameters_type,
             rlocation,
         )

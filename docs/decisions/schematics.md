@@ -705,25 +705,26 @@ its `name`, as `{"mismatched": ":mismatched"}` in
 ledare/tests/known_failure_test. The block's LedareBlockInfo names its children,
 each with its label, generator, processes and built parameter files, so that a
 check, and a variant's parameters, are built from the block's target alone.
-`name_<pdk>_parameters` is then `_block_parameters`, a rule of ledare.bzl that
-reads each child's built parameters on the process from its LedareBlockInfo and
-has the parent's `name_merged_parameters` parse the parent's file and values
-without the check of required fields, set each child's field from the child's
-file, and then check the whole. It fails if the parent's file or values set a
-child's field, which would state the child's sizes twice, if the field isn't a
-message of the type that the child's generator takes, or if the child has no
-parameters on the process. The children are among the dependencies of the
-parent's code, `name_code`, so that the merger imports their generators and an
-unfinished child fails the parent's `name`, printing its entries, as it fails
-the rule. A parent whose schematic is a script reads its children's circuits:
-each child's `name_schematic_circuits` gathers its
-`name_<pdk>_schematic_circuit` on each of its processes, and the parent's `name`
-takes them, so that its LedareBlockInfo gives each child's `circuits`, which the
-parent's host action reads, a variant's from its block's provider, as a layout
-takes its children's cells (blocks.md, "A block's schematic is a script or
-Python's, never both, ..."). A parent of Python's takes none. The children test
-builds a script's parent through its generated module, whose children are the
-children's generators, so it classifies their modules as a Python parent's.
+`name_<pdk>_parameters` is `_block_parameters`, a rule of ledare.bzl that reads
+each child's built binary parameters and descriptor set on the process from its
+LedareBlockInfo and runs `//ledare/params:merge_parameters` to merge the
+parent's optional Stage-1 compiled file and inline values without the check of
+required fields, fill each child's field from the child's `.binpb` file, check
+the whole, and write deterministic `name_<pdk>_parameters.binpb`. It fails if
+the parent's file or values set a child's field, which would state the child's
+sizes twice, if the field isn't a message of the type that the child takes, or
+if the child has no parameters on the process. The children are among the
+dependencies of the parent's code, `name_code`, so that an unfinished child
+fails the parent's `name`, printing its entries, as it fails the rule. A parent
+whose schematic is a script reads its children's circuits: each child's
+`name_schematic_circuits` gathers its `name_<pdk>_schematic_circuit` on each of
+its processes, and the parent's `name` takes them, so that its LedareBlockInfo
+gives each child's `circuits`, which the parent's host action reads, a variant's
+from its block's provider, as a layout takes its children's cells (blocks.md, "A
+block's schematic is a script or Python's, never both, ..."). A parent of
+Python's takes none. The children test builds a script's parent through its
+generated module, whose children are the children's generators, so it classifies
+their modules as a Python parent's.
 
 Every block's `name_<pdk>_children` builds the block's schematic from the
 complete parameters, and its spec's benches, as the first stage of each

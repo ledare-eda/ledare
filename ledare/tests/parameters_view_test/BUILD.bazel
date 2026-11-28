@@ -185,6 +185,7 @@ no_python_binary_proto_test(
 
 no_python_binary_proto_test(
     name = "aliased_leaf_wide_requirements_binary_no_python_test",
+    mnemonic = "LedareRequirements",
     target_under_test = ":aliased_leaf_wide_sky130A_requirements_binary",
 )
 

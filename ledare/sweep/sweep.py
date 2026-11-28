@@ -804,7 +804,7 @@ def _check_variant(
     generator = child_lib.generator(block.generator, None)
     spec_class = block_spec.spec_class(block.spec)
     path = block.parameters_files[sweep.pdk]
-    base = parameters.parse(path.read_text(), generator.parameters_type, str(path))
+    base = parameters.read_file(path, generator.parameters_type, str(path))
     params = merged(base, variant.parameters, f"variant {variant.name}", variant.clear)
     report.parameters = text_format.MessageToString(params)
     (directory / "parameters.txtpb").write_text(report.parameters)

@@ -49,18 +49,16 @@ class BlockTest(unittest.TestCase):
         )
 
     def test_the_files_that_it_reads(self) -> None:
-        # The built files, which the block's targets read: here the
-        # block's own parameter file, which nothing merges over, written
-        # again, and its requirements, built from its file.
+        # The built binary files, which the block's targets read.
         path = sized_parameters.parameters_file("gf180mcuD")
-        self.assertEqual(path.name, "sized_gf180mcuD_parameters.txtpb")
+        self.assertEqual(path.name, "sized_gf180mcuD_parameters.binpb")
         self.assertEqual(
-            parameters.parse(path.read_text(), SizedParameters),
+            parameters.read_binary(path, SizedParameters, str(path)),
             sized_parameters.parameters("gf180mcuD"),
         )
         self.assertEqual(
             sized_parameters.requirements_file("gf180mcuD").name,
-            "sized_gf180mcuD_requirements.txtpb",
+            "sized_gf180mcuD_requirements.binpb",
         )
 
     def test_another_process(self) -> None:
@@ -83,7 +81,7 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(p.fingers, 1)
         self.assertEqual(
             sized_long_parameters.parameters_file("gf180mcuD").name,
-            "sized_long_gf180mcuD_parameters.txtpb",
+            "sized_long_gf180mcuD_parameters.binpb",
         )
 
     def test_its_blocks_requirements(self) -> None:
@@ -105,7 +103,7 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(value_in(r.max_level, "V"), 1.5)
         self.assertEqual(
             required_high_parameters.requirements_file("gf180mcuD").name,
-            "required_high_gf180mcuD_requirements.txtpb",
+            "required_high_gf180mcuD_requirements.binpb",
         )
 
 

@@ -368,43 +368,47 @@ protobuf editions, ..." says).
 **parameters.py calls the loader's checks wherever a block's parameters or
 requirements are read or merged, so that a quantity is refused where it is read,
 naming the file or the source and the field, before anything is built from it.**
-Every reader goes through parameters.py: the build's merge actions
-(merged_parameters.py, requirements.py), the parameters libraries, the sweep and
-every check that reads a built file. `parse` checks a file's quantities as it
-parses them, before a dict merges over them, so that a dict's whole quantity
-can't hide a file's half one; `check_fields`, which every complete message
-passes, a built file, a variant's or a sweep's, checks them again beside the
-required fields and the ranges; `with_values` holds a BUILD file's dict
-(`check_values`), `replaced` a variant's file and a sweep's snippet, each of its
-axes' too (`check_override`); and `cleared` refuses a path into a quantity,
-which is cleared whole. A file or a snippet sets each field once: each, a
-variant's file, a sweep's variant and each of its axes, is parsed on its own
-into a fresh message by protobuf's strict parser (`text_format.Parse`), which
-refuses a singular field set twice, a message or an extension too, and a second
-member of a oneof, and its quantities are checked on that fragment alone before
-it merges over anything, so that two halves, `{ value: 90 }` and
-`{ unit: "degC" }`, never combine into one whole quantity, nor does a later
-member erase a quantity of the wrong dimension. A map's key written twice keeps
-its last entry, as protobuf keeps it, which is then checked whole; no proto has
-a map of quantities yet. A snippet that set a field twice took the later value
-under `text_format.Merge`, which no sweep or variant in the repository did.
-`check`, `check_override` and the replacement read the extensions that a message
-sets too, which its descriptor's fields don't list, and a variant in another
-package sets an extension where its own `(ledare.variant)` exposes it, named by
-its full name. *Rejected* for the fragments: Merge with a hand-written walk of
-the text's tokens that refused only what would hide a quantity (a second parser
-of the text format, which missed an omitted map key, a duplicate extension, an
-expanded `Any` and a delimited field, and refused valid text). A QuantityError
-becomes a ParameterError, which every reader already reports. A required
-quantity, `LEGACY_REQUIRED`, is set where it is present, so `load {}` passes the
-required fields and fails the quantities: the one says whether a use states it,
-the other whether it states it whole, so that `min_phase_margin {}` is refused
-rather than read as a limit of 0. Block code reads a quantity by `value_in`, in
-the unit that it names, so the purity test admits `ledare.quantity.quantity`.
-*Rejected* for the checks: the two merge actions alone (a sweep, a parameters
-library and a check would read what no build merged); the merged result alone (a
-dict would hide a file's error); a check in each reader (each new reader would
-have to remember it).
+Every reader goes through the same Rust validation core: the build's merge
+actions (`//ledare/params:merge_parameters`), the parameters libraries, the
+sweep, and every check that reads a built `.binpb` file (`parameters.py`,
+`requirements.py`). `parse` checks a file's quantities as it parses them, before
+a dict merges over them, so that a dict's whole quantity can't hide a file's
+half one; `check_fields`, which every complete message passes, a built file, a
+variant's or a sweep's, checks them again beside the required fields and the
+ranges; `with_values` holds a BUILD file's dict (`check_values`), `replaced` a
+variant's file and a sweep's snippet, each of its axes' too (`check_override`);
+and `cleared` refuses a path into a quantity, which is cleared whole. A file or
+a snippet sets each field once: block and variant `.txtpb` files compile on
+their own in Stage 1 via `tools/proto/binary_proto.bzl`
+(`--allow_partial --allow_extensions`), which enforces single assignment and
+refuses expanded `google.protobuf.Any` syntax (`[type/Name] {...}`, requiring
+explicit `type_url` and `value`; no block proto uses `Any`), while a sweep's
+variant and each of its axes parse on their own into a fresh message via
+`text_format.Parse`, which likewise refuses a singular field set twice, a
+message or an extension too, and a second member of a oneof. Each fragment's
+quantities are checked alone before it merges over anything, so that two halves,
+`{ value: 90 }` and `{ unit: "degC" }`, never combine into one whole quantity,
+nor does a later member erase a quantity of the wrong dimension. A map's key
+written twice keeps its last entry, as protobuf keeps it, which is then checked
+whole; no proto has a map of quantities yet. A snippet that set a field twice
+took the later value under `text_format.Merge`, which no sweep or variant in the
+repository did. `check`, `check_override` and the replacement read the
+extensions that a message sets too, which its descriptor's fields don't list,
+and a variant in another package sets an extension where its own
+`(ledare.variant)` exposes it, named by its full name. *Rejected* for the
+fragments: Merge with a hand-written walk of the text's tokens that refused only
+what would hide a quantity (a second parser of the text format, which missed an
+omitted map key, a duplicate extension, an expanded `Any` and a delimited field,
+and refused valid text). A QuantityError becomes a ParameterError, which every
+reader already reports. A required quantity, `LEGACY_REQUIRED`, is set where it
+is present, so `load {}` passes the required fields and fails the quantities:
+the one says whether a use states it, the other whether it states it whole, so
+that `min_phase_margin {}` is refused rather than read as a limit of 0. Block
+code reads a quantity by `value_in`, in the unit that it names, so the purity
+test admits `ledare.quantity.quantity`. *Rejected* for the checks: the two merge
+actions alone (a sweep, a parameters library and a check would read what no
+build merged); the merged result alone (a dict would hide a file's error); a
+check in each reader (each new reader would have to remember it).
 
 **A BUILD file states a quantity whole, as a dict of its value and its unit,
 `{"unit": "degC", "value": 125.0}`, and a quantity merges whole.** Its keys are

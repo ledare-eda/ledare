@@ -546,7 +546,7 @@ py_test(
     args = [
         "--diagram=$(rlocationpath cut.stk)",
         "--descriptors=$(rlocationpath :cut_parameters_descriptors)",
-        "--parameters-text=$(rlocationpath :cut_gf180mcuD_parameters)",
+        "--message=ledare.tests.subcell_test.CutParameters",
         "--parameters=$(rlocationpath :cut_gf180mcuD_parameters.binpb)",
         "--circuit=$(rlocationpath :cut_gf180mcuD_schematic_circuit.binpb)",
         "--images=$(rlocationpath :cut_gf180mcuD_net_images.binpb)",
@@ -565,7 +565,6 @@ py_test(
         "cut.stk",
         "cut_nested.stk",
         ":cut_gf180mcuD_net_images.binpb",
-        ":cut_gf180mcuD_parameters",
         ":cut_gf180mcuD_parameters.binpb",
         ":cut_gf180mcuD_schematic_circuit.binpb",
         ":cut_gf180mcuD_stick",

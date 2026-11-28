@@ -58,8 +58,8 @@ def built(
     else:
         made = child.as_generator(imported, generator)
         made_class = spec_class(spec)
-    params = parameters.parse(
-        Path(parameters_file).read_text(), made.parameters_type, parameters_file
+    params = parameters.read_file(
+        Path(parameters_file), made.parameters_type, parameters_file
     )
     schematic = made(params, pdk)
     if schematic.package != package:

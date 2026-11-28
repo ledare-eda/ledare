@@ -132,8 +132,8 @@ class ChoicesTest(ChoicesChecks):
         layout = references.resolve(reference, _located)
         assert isinstance(layout, diagram.DiagramLayout), layout
         pdk = pdk_lib.load(_PDK)
-        params = parameters.parse(
-            _located(given).read_text(), layout.schematic.parameters_type, given
+        params = parameters.read_binary(
+            _located(given), layout.schematic.parameters_type, given
         )
         declared = child_cells.child_layouts(
             [

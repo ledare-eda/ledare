@@ -140,7 +140,7 @@ buffa_rust_library(
 )
 
 # Descriptor-driven parameter and requirement core (`//ledare/params`) for
-# parameters.py, merged_parameters.py, and requirements.py alone.
+# parameters.py and requirements.py alone.
 pyo3_module(
     name = "parameters_extension",
     srcs = ["parameters_extension.rs"],
@@ -160,7 +160,7 @@ py_library(
 )
 
 # Parameters with nested messages, an enum and repeated fields, for
-# parameters_test and merged_parameters_test.
+# parameters_test and //ledare/params tests.
 proto_library(
     name = "parameters_test_proto",
     srcs = ["parameters_test.proto"],
@@ -230,6 +230,7 @@ py_test(
         ":parameters_library",
         ":parameters_py_pb2",
         ":units",
+        ":units_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/spec",
@@ -540,7 +541,7 @@ py_test(
     ],
 )
 
-# A parent's child, as BUILD passes it to the merger and the children test.
+# A parent's child, as BUILD passes it to the children test and sweeps.
 # Its use, which the children test alone reads, is children.py's, so that
 # what reads a child alone, as a stick or procedural layout's drawing does,
 # carries no spec library.
@@ -550,62 +551,6 @@ py_library(
     deps = [
         ":importing",
         ":parameters",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
-    ],
-)
-
-# Builds a block's parameters on a process from its parameter file and
-# ledare_block's `parameters`, a parent's with its children's filled in,
-# and a variant's over its block's (`:<name>_<pdk>_parameters`).
-py_library(
-    name = "merged_parameters",
-    srcs = ["merged_parameters.py"],
-    deps = [
-        ":child",
-        ":parameters",
-        ":parameters_extension",
-        "//tools/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "merged_parameters_test",
-    size = "small",
-    srcs = ["merged_parameters_test.py"],
-    deps = [
-        ":merged_parameters",
-        ":parameters",
-        ":parameters_test_py_pb2",
-        ":units",
-        "//ledare/pdk",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
-    ],
-)
-
-# Writes a block's built parameters on a process in binary
-# (`:<name>_<pdk>_parameters_binary`), for programs that decode them by
-# the block's descriptors and parse no text format.
-py_library(
-    name = "binary_parameters",
-    srcs = ["binary_parameters.py"],
-    deps = [
-        ":child",
-        ":parameters",
-        "//tools/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "binary_parameters_test",
-    size = "small",
-    srcs = ["binary_parameters_test.py"],
-    deps = [
-        ":binary_parameters",
-        ":parameters_test_py_pb2",
-        "//ledare/pdk",
         "//ledare/schematic",
         "//tools/python:protobuf",
     ],

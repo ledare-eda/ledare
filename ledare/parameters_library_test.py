@@ -13,6 +13,7 @@ from ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
 from ledare.spec.spec import Spec
+from ledare.units_pb2 import Length
 
 
 def _build(p: MosfetSize, pdk: Pdk) -> Block:
@@ -36,17 +37,20 @@ class LibraryTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         for process, um in (("gf180mcuD", 3), ("sky130A", 2)):
-            (self.directory / f"{process}.txtpb").write_text(
-                f"w {{ um: {um} }} l {{ um: 0.5 }}"
+            msg = MosfetSize(w=Length(um=um), l=Length(um=0.5))
+            (self.directory / f"{process}.binpb").write_bytes(
+                msg.SerializeToString(deterministic=True)
             )
-        (self.directory / "requirements.txtpb").write_text("")
+        (self.directory / "requirements.binpb").write_bytes(
+            NoRequirements().SerializeToString(deterministic=True)
+        )
         # Absolute paths, which the runfiles give as they are.
         self.parameters = {
-            process: str(self.directory / f"{process}.txtpb")
+            process: str(self.directory / f"{process}.binpb")
             for process in ("gf180mcuD", "sky130A")
         }
         self.requirements = {
-            process: str(self.directory / "requirements.txtpb")
+            process: str(self.directory / "requirements.binpb")
             for process in ("gf180mcuD", "sky130A")
         }
 
@@ -61,11 +65,11 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(units.length_nm(library.parameters("sky130A").w), 2000)
         self.assertIs(type(library.requirements("sky130A")), NoRequirements)
         self.assertEqual(
-            library.parameters_file("sky130A"), self.directory / "sky130A.txtpb"
+            library.parameters_file("sky130A"), self.directory / "sky130A.binpb"
         )
         self.assertEqual(
             library.requirements_file("sky130A"),
-            self.directory / "requirements.txtpb",
+            self.directory / "requirements.binpb",
         )
 
     def test_a_message_of_its_own_each_call(self) -> None:
@@ -98,8 +102,8 @@ class LibraryTest(unittest.TestCase):
 class FilesTest(unittest.TestCase):
     def test_required_fields_are_checked(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "sky130A.txtpb"
-            path.write_text("w { um: 2 }")
+            path = Path(directory) / "sky130A.binpb"
+            path.write_bytes(MosfetSize(w=Length(um=2)).SerializePartialToString())
             files = parameters_library.Files(
                 "//a:b", "parameters", {"sky130A": str(path)}
             )
@@ -112,7 +116,7 @@ class FilesTest(unittest.TestCase):
         files = parameters_library.Files(
             "//a:b",
             "requirements",
-            {"gf180mcuD": "_main/a/g.txtpb", "sky130A": "_main/a/s.txtpb"},
+            {"gf180mcuD": "_main/a/g.binpb", "sky130A": "_main/a/s.binpb"},
         )
         with self.assertRaises(parameters_library.ProcessError) as raised:
             files.path("sky130B")
@@ -123,9 +127,9 @@ class FilesTest(unittest.TestCase):
 
     def test_a_file_not_in_the_runfiles(self) -> None:
         files = parameters_library.Files(
-            "//a:b", "parameters", {"sky130A": "_main/no/such.txtpb"}
+            "//a:b", "parameters", {"sky130A": "_main/no/such.binpb"}
         )
-        with self.assertRaisesRegex(FileNotFoundError, "_main/no/such.txtpb"):
+        with self.assertRaisesRegex(FileNotFoundError, "_main/no/such.binpb"):
             files.path("sky130A")
 
 

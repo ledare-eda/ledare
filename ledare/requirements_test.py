@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import contextlib
-import io
-import json
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from google.protobuf import text_format
 from google.protobuf.message import Message
 
 from ledare import requirements
@@ -223,29 +219,6 @@ class ValuesTest(unittest.TestCase):
                 ):
                     requirements.read(_RequiringSpec, None, "//a:b on sky130A", values)
 
-    def test_main_refuses_a_quantity_without_its_unit(self) -> None:
-        # The build's action, which writes nothing.
-        directory = Path(tempfile.mkdtemp())
-        (directory / "in.txtpb").write_text(_TEXT)
-        out = directory / "out.txtpb"
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            code = requirements.main(
-                [
-                    f"--spec={__name__}:_RequiringSpec",
-                    f"--file={directory / 'in.txtpb'}",
-                    '--values={"load": {"value": 100}}',
-                    "--source=//a:b on sky130A",
-                    f"--out={out}",
-                ]
-            )
-        self.assertEqual(code, 1)
-        self.assertFalse(out.exists())
-        self.assertIn(
-            "//a:b on sky130A, requirements: load is overridden without its unit",
-            stderr.getvalue(),
-        )
-
 
 class VariantTest(unittest.TestCase):
     """A variant's requirements: its block's, then its file, then its
@@ -258,31 +231,19 @@ class VariantTest(unittest.TestCase):
             _TEXT + 'levels { value: 1 unit: "V" } levels { value: 2 unit: "V" }'
         )
         self.file = self.directory / "variant.txtpb"
-        self.out = self.directory / "out.txtpb"
-
-    def run_main(self, values: object | None, text: str | None) -> str:
-        if text is not None:
-            self.file.write_text(text)
-        code = requirements.main(
-            [
-                f"--spec={__name__}:_RequiringSpec",
-                "--source=//b:v on sky130A",
-                f"--out={self.out}",
-                "--variant-of=//a:block",
-                f"--base={self.base}",
-            ]
-            + ([f"--file={self.file}"] if text is not None else [])
-            + ([f"--values={json.dumps(values)}"] if values is not None else [])
-        )
-        self.assertEqual(code, 0)
-        return self.out.read_text()
 
     def test_the_blocks_then_the_file_then_the_values(self) -> None:
-        text = self.run_main(
-            {"load": {"value": 30e-15, "unit": "F"}},
-            'load { value: 20 unit: "fF" } factor: 4 levels { value: 3 unit: "V" }',
+        self.file.write_text(
+            'load { value: 20 unit: "fF" } factor: 4 levels { value: 3 unit: "V" }'
         )
-        read = text_format.Parse(text, Requirements())
+        read = requirements.read(
+            _RequiringSpec,
+            self.file,
+            "//b:v on sky130A",
+            {"load": {"value": 30e-15, "unit": "F"}},
+            self.base,
+        )
+        assert isinstance(read, Requirements)
         # The values' load over the file's, the file's factor and levels
         # (in place of the block's, as a sweep's variant replaces them), and
         # the block's area, which neither sets.
@@ -290,30 +251,23 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(read.factor, 4)
         self.assertEqual([quantity.value_in(v, "V") for v in read.levels], [3])
         self.assertEqual(quantity.value_in(read.max_area, "m^2"), 24.4e-12)
-        self.assertIn(
-            "#\n# The requirements of //b:v on sky130A, a variant of //a:block:\n"
-            f"# its block's requirements there, with {self.file} merged over "
-            "them,\n# and these values over that:\n"
-            '#   {"load": {"value": 3e-14, "unit": "F"}}\n\n',
-            text,
-        )
 
     def test_a_quantity_replaces_the_blocks_whole(self) -> None:
         # The file's load in fF over the block's in F: its unit too.
-        text = self.run_main(None, 'load { value: 20 unit: "fF" }')
-        read = text_format.Parse(text, Requirements())
+        self.file.write_text('load { value: 20 unit: "fF" }')
+        read = requirements.read(
+            _RequiringSpec, self.file, "//b:v on sky130A", None, self.base
+        )
+        assert isinstance(read, Requirements)
         self.assertEqual(read.load, Quantity(value=20, unit="fF"))
 
     def test_the_blocks_alone(self) -> None:
-        text = self.run_main(None, None)
-        self.assertEqual(
-            text_format.Parse(text, Requirements()),
-            requirements.parse(self.base.read_text(), _RequiringSpec, "x"),
+        read = requirements.read(
+            _RequiringSpec, None, "//b:v on sky130A", None, self.base
         )
-        self.assertIn(
-            "# The requirements of //b:v on sky130A, a variant of //a:block:\n"
-            "# its block's requirements there\n\n",
-            text,
+        self.assertEqual(
+            read,
+            requirements.parse(self.base.read_text(), _RequiringSpec, "x"),
         )
 
     def test_the_result_is_checked(self) -> None:
@@ -379,132 +333,35 @@ class ReadTest(unittest.TestCase):
             requirements.parse(_TEXT, _RequiringSpec, "x"),
         )
 
-
-class WriteTest(unittest.TestCase):
-    def test_reads_back_as_written(self) -> None:
-        read = requirements.parse(_TEXT, _RequiringSpec, "x")
-        text = requirements.write(read, "requirements/sky130A.txtpb", "//a:b")
-        self.assertTrue(
-            text.startswith(
-                "# proto-file: ledare/requirements_test.proto\n"
-                "# proto-message: ledare.requirements_test.Requirements\n"
-            )
-        )
-        self.assertIn("requirements/sky130A.txtpb", text)
-        self.assertEqual(text_format.Parse(text, Requirements()), read)
-
-    def test_main_fails_on_a_misspelled_field(self) -> None:
+    def test_from_a_binary_file(self) -> None:
+        expected = requirements.parse(_TEXT, _RequiringSpec, "x")
         directory = Path(tempfile.mkdtemp())
-        (directory / "in.txtpb").write_text('lod { value: 1e-15 unit: "F" }')
-        code = requirements.main(
-            [
-                f"--spec={__name__}:_RequiringSpec",
-                f"--file={directory / 'in.txtpb'}",
-                "--source=//a:b on sky130A",
-                f"--out={directory / 'out.txtpb'}",
-            ]
-        )
-        self.assertEqual(code, 1)
-        self.assertFalse((directory / "out.txtpb").exists())
+        binpb = directory / "sky130A.binpb"
+        binpb.write_bytes(expected.SerializeToString(deterministic=True))
+        self.assertEqual(requirements.read_binary(_RequiringSpec, binpb, "x"), expected)
+        self.assertEqual(requirements.read(_RequiringSpec, binpb, "x"), expected)
 
-    def test_main_merges_values_over_the_file(self) -> None:
-        directory = Path(tempfile.mkdtemp())
-        (directory / "in.txtpb").write_text(_TEXT)
-        out = directory / "out.txtpb"
-        values = {"load": {"value": 1e-13, "unit": "F"}}
-        code = requirements.main(
-            [
-                f"--spec={__name__}:_RequiringSpec",
-                f"--file={directory / 'in.txtpb'}",
-                f"--values={json.dumps(values)}",
-                "--source=//a:b on sky130A",
-                f"--out={out}",
-            ]
+        # Partial binary missing required field is rejected by read_binary.
+        partial = directory / "partial.binpb"
+        partial.write_bytes(
+            Requirements(
+                load=Quantity(value=1e-15, unit="F")
+            ).SerializePartialToString()
         )
-        self.assertEqual(code, 0)
-        text = out.read_text()
-        self.assertIn(
-            "(ledare_block's `requirements_files`), with ledare_block's\n"
-            "# `requirements` merged over it:\n"
-            '#   {"load": {"value": 1e-13, "unit": "F"}}\n\n',
-            text,
-        )
-        self.assertEqual(_farads(text_format.Parse(text, Requirements())), 1e-13)
+        with self.assertRaisesRegex(
+            requirements.RequirementError, "required fields .* not set: max_area$"
+        ):
+            requirements.read(_RequiringSpec, partial, "x")
 
-    def test_main_with_values_and_no_file(self) -> None:
-        directory = Path(tempfile.mkdtemp())
-        out = directory / "out.txtpb"
-        values = {
-            "load": {"value": 1e-13, "unit": "F"},
-            "max_area": {"value": 1e-12, "unit": "m^2"},
-        }
-        code = requirements.main(
-            [
-                f"--spec={__name__}:_RequiringSpec",
-                f"--values={json.dumps(values)}",
-                "--source=//a:b on sky130A",
-                f"--out={out}",
-            ]
+        # Binary base with inline overrides works too.
+        overridden = requirements.read(
+            _RequiringSpec,
+            None,
+            "x",
+            {"load": {"value": 20, "unit": "fF"}},
+            binpb,
         )
-        self.assertEqual(code, 0)
-        text = out.read_text()
-        self.assertIn(
-            "# The requirements of //a:b on sky130A, which has no requirement file\n"
-            "# (ledare_block's `requirements_files`), and its values are\n"
-            "# ledare_block's `requirements`:\n"
-            '#   {"load": {"value": 1e-13, "unit": "F"}, "max_area": {"value": 1e-12, '
-            '"unit": "m^2"}}\n\n',
-            text,
-        )
-        read = text_format.Parse(text, Requirements())
-        self.assertEqual(quantity.value_in(read.max_area, "m^2"), 1e-12)
-        # Without the values that the message requires, it fails.
-        self.assertEqual(
-            requirements.main(
-                [
-                    f"--spec={__name__}:_RequiringSpec",
-                    '--values={"load": {"value": 1e-13, "unit": "F"}}',
-                    "--source=//a:b on sky130A",
-                    f"--out={directory / 'missing.txtpb'}",
-                ]
-            ),
-            1,
-        )
-
-    def test_without_values_the_file_is_as_before(self) -> None:
-        # Blocks without `requirements` keep the bytes of their files.
-        read = requirements.parse(_TEXT, _RequiringSpec, "x")
-        self.assertEqual(
-            requirements.write(read, "requirements/sky130A.txtpb", "//a:b"),
-            "# proto-file: ledare/requirements_test.proto\n"
-            "# proto-message: ledare.requirements_test.Requirements\n"
-            "#\n"
-            "# The requirements of //a:b, checked from\n"
-            "# requirements/sky130A.txtpb, whose comments say what each value is\n"
-            "# (ledare_block's `requirements_files`).\n\n"
-            + text_format.MessageToString(read),
-        )
-
-    def test_main_without_a_file(self) -> None:
-        """A block without requirement files: its spec must need none."""
-        directory = Path(tempfile.mkdtemp())
-        for spec_class, code in (("_NoRequirementsSpec", 0), ("_RequiringSpec", 1)):
-            out = directory / f"{spec_class}.txtpb"
-            with self.subTest(spec_class):
-                self.assertEqual(
-                    requirements.main(
-                        [
-                            f"--spec={__name__}:{spec_class}",
-                            "--source=//a:b on sky130A",
-                            f"--out={out}",
-                        ]
-                    ),
-                    code,
-                )
-                self.assertEqual(out.exists(), code == 0)
-        text = (directory / "_NoRequirementsSpec.txtpb").read_text()
-        self.assertIn("which has no requirement file", text)
-        self.assertEqual(text_format.Parse(text, NoRequirements()), NoRequirements())
+        self.assertEqual(_farads(overridden), 20e-15)
 
 
 def _lifetime(

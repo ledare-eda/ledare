@@ -87,8 +87,8 @@ def main() -> None:
     elif not args.parameters_file.is_absolute():
         parser.error("--parameters-file must be absolute")
     else:
-        p = parameters.parse(
-            args.parameters_file.read_text(),
+        p = parameters.read_file(
+            args.parameters_file,
             DoubleTailParameters,
             str(args.parameters_file),
         )

@@ -19,8 +19,8 @@ check tests run and hold to DRC and LVS, isn't run here.
 
     stick_chain_test --stick-declarations=<rlocation> --stick-expand=<rlocation>
         --stick-steps=<rlocation> --place-rows=<rlocation> --pdk-descriptors=<rlocation>
-        --diagram=<block>:<diagram>:<descriptors>:<pdks> ...
-        --variant=<block>:<variant>:<pdk>:<declarations>:<statements>:<parameters.txtpb>:<parameters.binpb>:<circuit>:<images>:<pdk descriptor> ...
+        --diagram=<block>:<message>:<diagram>:<descriptors>:<pdks> ...
+        --variant=<block>:<variant>:<pdk>:<declarations>:<statements>:<parameters.binpb>:<circuit>:<images>:<pdk descriptor> ...
         --golden=<golden/stick_expansions/<variant>_<pdk>.txt> ...
 """
 
@@ -48,7 +48,7 @@ def _runfile(rlocation: str) -> Path:
 
 
 def _without_single_cuts(
-    parameters: Path, descriptors: Path, text: Path, out: Path
+    parameters: Path, descriptors: Path, message: str, out: Path
 ) -> Path:
     """The parameters at `parameters` without the single cuts that they
     state, written to `out`: the blocks aren't on Stick yet, and state
@@ -57,7 +57,7 @@ def _without_single_cuts(
     (stick_layouts.py), and the actions refuse."""
     found = diagram.parameters_of(
         descriptors,
-        diagram.message_of(text.read_text(), str(text)),
+        message,
         parameters.read_bytes(),
     )
     wanted = SingleCuts.DESCRIPTOR
@@ -86,8 +86,8 @@ def main(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     diagrams = {}
     for given in args.diagram:
-        block, diagram, descriptors, pdks = given.split(":")
-        diagrams[block] = (_runfile(diagram), _runfile(descriptors), pdks)
+        block, message, diagram_rloc, descriptors, pdks = given.split(":")
+        diagrams[block] = (message, _runfile(diagram_rloc), _runfile(descriptors), pdks)
     goldens = {Path(g).name: _runfile(g) for g in args.golden}
     steps = str(_runfile(args.stick_steps))
     failures: list[str] = []
@@ -98,23 +98,24 @@ def main(argv: Sequence[str]) -> int:
             (
                 declared,
                 statements,
-                text,
                 parameters,
                 circuit,
                 images,
                 descriptor,
             ) = map(_runfile, rlocations)
-            diagram, descriptors, pdks = diagrams[block]
+            message, diagram_path, descriptors, pdks = diagrams[block]
             work = Path(directory) / f"{variant}_{pdk}"
             work.mkdir()
+            text = work / "parameters_message.txtpb"
+            text.write_text(f"# proto-message: {message}\n")
             parameters = _without_single_cuts(
-                parameters, descriptors, text, work / "parameters.binpb"
+                parameters, descriptors, message, work / "parameters.binpb"
             )
             common = [
                 f"--block=//blocks/{block}:{variant}",
                 f"--variant={variant}",
                 f"--pdk={pdk}",
-                f"--diagram={diagram}",
+                f"--diagram={diagram_path}",
                 f"--descriptors={descriptors}",
                 f"--pdks={pdks}",
                 f"--pdk-descriptors={_runfile(args.pdk_descriptors)}",
@@ -128,7 +129,7 @@ def main(argv: Sequence[str]) -> int:
                 str(_runfile(args.place_rows)),
                 f"--block=//blocks/{block}:{variant}",
                 f"--pdk={pdk}",
-                f"--diagram={diagram}",
+                f"--diagram={diagram_path}",
                 f"--descriptors={descriptors}",
                 f"--parameters-text={text}",
                 f"--parameters={parameters}",

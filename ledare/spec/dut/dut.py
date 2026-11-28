@@ -396,8 +396,8 @@ def main(argv: Sequence[str]) -> int:
         return 1
 
     generator = child.generator(args.generator)
-    params = parameters.parse(
-        Path(args.parameters_file).read_text(),
+    params = parameters.read_file(
+        Path(args.parameters_file),
         generator.parameters_type,
         args.parameters_file,
     )
@@ -424,8 +424,8 @@ def main(argv: Sequence[str]) -> int:
                 file=sys.stderr,
             )
             return 1
-    requirements = parameters.parse(
-        Path(args.requirements_file).read_text(),
+    requirements = parameters.read_file(
+        Path(args.requirements_file),
         requirements_class(
             args.requirements_type,
             Path(args.descriptors).read_bytes() if args.descriptors else None,

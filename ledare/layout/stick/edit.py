@@ -23,11 +23,9 @@ by its path in the runfiles:
     --source=<path>            the diagram, from the workspace's root
     --stick-edit=<rlocation>   the program
     --descriptors=<rlocation>  the protos of the block's code
+    --message=<full.Name>      the block's parameters message full name
     --pdks=<pdk>,...           the block's PDKs, which type its formulas
     --pdk-descriptors=<rlocation>
-    --parameters-text=<rlocation>
-                               the block's built parameters on a PDK, whose
-                               header names their message
     --variant=<name>:<pdk>:<parameters>:<circuit>:<images>:<descriptor> ...
                                the block on each PDK, its files'
                                rlocations
@@ -44,8 +42,6 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout.stick import diagram
-
 
 def _runfile(rlocation: str) -> Path:
     files = runfiles.Create()
@@ -61,9 +57,9 @@ def main(argv: Sequence[str]) -> int:
         "--source",
         "--stick-edit",
         "--descriptors",
+        "--message",
         "--pdks",
         "--pdk-descriptors",
-        "--parameters-text",
     ):
         parser.add_argument(flag, required=True)
     parser.add_argument("--variant", action="append", default=[])
@@ -75,7 +71,6 @@ def main(argv: Sequence[str]) -> int:
             file=sys.stderr,
         )
         return 2
-    text = _runfile(args.parameters_text)
     variants = []
     for given in args.variant:
         name, pdk, *files = given.split(":")
@@ -86,7 +81,7 @@ def main(argv: Sequence[str]) -> int:
         [
             str(_runfile(args.stick_edit)),
             f"--descriptors={_runfile(args.descriptors)}",
-            f"--message={diagram.message_of(text.read_text(), str(text))}",
+            f"--message={args.message}",
             f"--pdks={args.pdks}",
             f"--pdk-descriptors={_runfile(args.pdk_descriptors)}",
             *variants,
