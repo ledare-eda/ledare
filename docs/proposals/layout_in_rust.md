@@ -1185,16 +1185,35 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         Python split one channel in two, and the stick case of a dummy switch
         whose diffusions join round its poly's end, which !1511 refused, is
         Python's to the last bit on both PDKs.
-      - **11d-2, the Python deleted:** extraction.py, extract.py and
-        floating.py, the parity harnesses and the tests of the Python's
-        internals; eda.py cut to its ToolError, which signoff/programs.py raises
+      - **11d-2a, the Python's tests moved to Rust, nothing deleted:** what
+        extraction.py and floating.py gave of every input that their tests and
+        the parities' fixtures fed them, recorded from the live Python
+        (record_python_cases.py) into extraction/testdata/python_cases.txtpb, a
+        case a line; the crate's python_cases_tests.rs holds the Rust to every
+        case, each float to its bits, and python_cases_test replays every case
+        through the live Python, so the two agree on each. Of the flat parity's
+        fixtures, the two of megabytes of GDS each aren't recorded, and of the
+        strips' property test every 32nd call is. The strips' properties, a
+        nanometre's move bounded, are ported to Rust beside them;
+        extraction_fingers_test runs the crate's diffusions (diffusion_probe's
+        `--layout`), and check_test's flat case reads the program's own flat
+        copy. Every one of 20 mutations of the ported code fails the crate's
+        tests or the fingers test, with no parity.
+      - **11d-2b, the Python deleted:** extraction.py, extract.py and
+        floating.py, the parity harnesses (flat_probe, and diffusion_probe's
+        `--flat`, which the fingers test doesn't use) and the tests of the
+        Python's internals, record_python_cases.py, python_cases.py and
+        python_cases_test with them, the recorded cases and the Rust tests
+        staying; eda.py cut to its ToolError, which signoff/programs.py raises
         again of a program's tool's failure, its runners in a testonly
-        magic_testing.py for the tests that run Magic themselves, and
+        magic_testing.py for the four tests that run Magic themselves, and
         `extracted_cells` inlined; names.py's `check`. The marks' Python readers
         stay until ledare/spec's proposal, a test holding that they read back
         what the Rust writes, field for field, with no binding.
-        verification_imports_found_test needs another program that carries gdstk
-        then, as extract.py's carries it after 11d-1.
+        verification_imports_found_test and extracted_marks_imports_found_test
+        need other programs that carry what they forbid then, as extract.py's
+        carries gdstk and extraction.py after 11d-1: gds.py's library carries
+        gdstk.
       - **11d-3, the fill's tests out of gdstk.**
 12. **The goldens and their update tool,** in `golden/`, each as its readers
     allow:

@@ -174,3 +174,156 @@ fn shapes_of_another_unit_than_a_nm_are_refused() {
         ))
     );
 }
+
+/// Each stretch of a width from 0 to `width` that none of `cuts` (d,
+/// start, end) covers: its length, and the distance to the nearer of the
+/// cuts beside it, within the width or beyond it, which feed it
+/// (extraction_test.py's `_stretches`).
+fn stretches(cuts: &[(f64, i64, i64)], width: i64) -> Vec<(i64, i64)> {
+    let mut edges: Vec<i64> = [0, width]
+        .into_iter()
+        .chain(cuts.iter().flat_map(|&(_, s, e)| [s, e]))
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let covered: Vec<(i64, i64)> = (edges.windows(2))
+        .map(|p| (p[0], p[1]))
+        .filter(|&(s, e)| cuts.iter().any(|&(_, c0, c1)| c0 <= s && c1 >= e))
+        .collect();
+    (edges.windows(2))
+        .map(|p| (p[0], p[1]))
+        .filter(|&(s, e)| s >= 0 && e <= width && !covered.contains(&(s, e)))
+        .map(|(s, e)| {
+            let near = (covered.iter())
+                .filter(|&&(_, c1)| c1 <= s)
+                .map(|&(_, c1)| s - c1)
+                .chain(
+                    covered
+                        .iter()
+                        .filter(|&&(c0, _)| c0 >= e)
+                        .map(|&(c0, _)| c0 - e),
+                )
+                .min()
+                .expect("a stretch is fed from a side");
+            (e - s, near)
+        })
+        .collect()
+}
+
+/// Cuts of a piece of diffusion: each its distance, its start and its end.
+type Cuts = Vec<(f64, i64, i64)>;
+
+const WIDTH: i64 = 1000;
+const DEPTH: f64 = 800.0;
+const SIZE: i64 = 170;
+
+/// The squares of `cuts` over the fixtures' width and depth.
+fn squares(cuts: &[(f64, i64, i64)]) -> f64 {
+    crate::diffusions::strips_of(cuts, 0, WIDTH, DEPTH).expect("squares") / (WIDTH * WIDTH) as f64
+}
+
+/// What moving a cut of `cuts` 1 nm along the width, to `moved`, may move
+/// the squares by: each of the cut's two ends exchanges, between a cut's
+/// distance and the stretch beside it's potential, at most the largest
+/// distance and g (g + x) / D of the stretches beside, and as much again
+/// for the potentials that feed the stretches nearby.
+fn bound(cuts: &[(f64, i64, i64)], moved: &[(f64, i64, i64)]) -> f64 {
+    let largest = cuts.iter().map(|&(d, _, _)| d).fold(f64::MIN, f64::max) + 1.0;
+    let stretched = ([cuts, moved].iter())
+        .flat_map(|c| stretches(c, WIDTH))
+        .map(|(g, x)| g * (g + x))
+        .max()
+        .unwrap_or(0);
+    4.0 * (largest + stretched as f64 / DEPTH) / (WIDTH * WIDTH) as f64
+}
+
+/// A generator of the cases, xorshift64*, of a seed of its own.
+struct Draw(u64);
+
+impl Draw {
+    /// A number of `low..high` by `step`, from `low`.
+    fn range(&mut self, low: i64, high: i64, step: i64) -> i64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        let drawn = self.0.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 11;
+        let count = (high - low + step - 1) / step;
+        low + (drawn % count as u64) as i64 * step
+    }
+}
+
+#[test]
+fn a_cut_moved_a_nanometre_moves_the_squares_a_bounded_amount() {
+    // `_strips` moves continuously as any cut moves, within the width,
+    // across its ends and beyond them, by 1 nm: along the channel's length,
+    // by at most that nanometre of every point's potential, W in all; along
+    // the width, by at most `bound`. A jump doesn't shrink with the step, as
+    // these do (extraction_test.py's StripsTest, in the recorded cases too).
+    let mut draw = Draw(0x9e37_79b9_7f4a_7c15);
+    for case in 0..300 {
+        let cuts: Vec<(f64, i64, i64)> = (0..draw.range(1, 5, 1))
+            .map(|_| {
+                // Within the width, across either end, or past it.
+                let start = draw.range(-WIDTH / 2, WIDTH + WIDTH / 2 - SIZE + 1, 5);
+                (draw.range(55, 600, 5) as f64, start, start + SIZE)
+            })
+            .collect();
+        let before = squares(&cuts);
+        for (k, &(d, start, end)) in cuts.iter().enumerate() {
+            for (moved, along) in [
+                ((d + 1.0, start, end), false),
+                ((d - 1.0, start, end), false),
+                ((d, start + 1, end + 1), true),
+                ((d, start - 1, end - 1), true),
+            ] {
+                let mut after = cuts.clone();
+                after[k] = moved;
+                // Along the length, every point's potential moves by at most
+                // the nanometre, which rounding may just pass.
+                let most = if along {
+                    bound(&cuts, &after)
+                } else {
+                    1.0 / WIDTH as f64 + 1e-12
+                };
+                let change = (squares(&after) - before).abs();
+                assert!(
+                    change <= most,
+                    "case {case}, cut {k} to {moved:?}: {change} > {most}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cut_moved_off_the_widths_end() {
+    // A cut slid off either end of the width, a nanometre at a time, from a
+    // sliver within it to past it: the stretch beside it moves as little as
+    // within the width, where dropping the cut at the end would cost the
+    // stretch g^3 / (4 D) at once, 0.040 squares of the 505 nm stretch.
+    let other = (55.0, 505, 505 + SIZE);
+    for low in [true, false] {
+        let series: Vec<(Cuts, f64)> = (-3..=3)
+            .rev()
+            .map(|k| {
+                let cut = if low {
+                    (55.0, k - SIZE, k)
+                } else {
+                    (55.0, WIDTH - k, WIDTH - k + SIZE)
+                };
+                let cuts = vec![cut, other];
+                let found = squares(&cuts);
+                (cuts, found)
+            })
+            .collect();
+        for pair in series.windows(2) {
+            let ((before_cuts, before), (after_cuts, after)) = (&pair[0], &pair[1]);
+            let change = (after - before).abs();
+            assert!(
+                change <= bound(before_cuts, after_cuts),
+                "{after_cuts:?}: {change}"
+            );
+            assert!(change < 0.001, "{after_cuts:?}: {change}");
+        }
+    }
+}

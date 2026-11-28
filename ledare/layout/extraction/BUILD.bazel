@@ -1,5 +1,8 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -21,6 +24,7 @@ rust_library(
         "floating.rs",
         "marks.rs",
         "named.rs",
+        "python_cases_tests.rs",
         "readers.rs",
         "regions.rs",
     ],
@@ -52,8 +56,12 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":extraction",
     # Each PDK's descriptor and Magic's extraction rules of it, which the
-    # device records' classes are held to (readers.rs's `device_problem`).
-    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + [
+    # device records' classes are held to (readers.rs's `device_problem`),
+    # and the Python's recorded cases (python_cases_tests.rs).
+    data = [
+        "testdata/python_strips.binpb",
+        ":python_cases",
+    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + [
         "@%s//:%s_magic_extraction" % (
             REPOSITORIES[pdk],
             pdk,
@@ -64,6 +72,9 @@ rust_test(
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
     } | {
+        "PYTHON_CASES": "$(rlocationpath :python_cases)",
+        "PYTHON_STRIPS": "$(rlocationpath testdata/python_strips.binpb)",
+    } | {
         pdk.upper() + "_MAGIC": "$(rlocationpaths @%s//:%s_magic_extraction)" % (
             REPOSITORIES[pdk],
             pdk,
@@ -71,6 +82,7 @@ rust_test(
         for pdk in PDKS
     },
     deps = [
+        ":python_cases_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
@@ -128,4 +140,38 @@ rust_binary(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+# What extraction.py and floating.py gave of each input that their tests
+# and the parities' fixtures fed them, recorded from the live Python
+# (ledare/layout/record_python_cases.py), which the crate's tests hold the
+# Rust to after step 11d-2b deletes the Python (python_cases_tests.rs).
+proto_library(
+    name = "python_cases_proto",
+    testonly = True,
+    srcs = ["python_cases.proto"],
+)
+
+buffa_rust_library(
+    name = "python_cases_rust_proto",
+    testonly = True,
+    proto = ":python_cases_proto",
+)
+
+# For the replay through the live Python (//ledare/layout:python_cases_test).
+exports_files(
+    [
+        "testdata/python_cases.txtpb",
+        "testdata/python_strips.binpb",
+    ],
+    visibility = ["//ledare/layout:__pkg__"],
+)
+
+binary_proto(
+    name = "python_cases",
+    testonly = True,
+    src = "testdata/python_cases.txtpb",
+    out = "python_cases.binpb",
+    message = "ledare.layout.extraction.PythonCases",
+    proto = ":python_cases_proto",
 )

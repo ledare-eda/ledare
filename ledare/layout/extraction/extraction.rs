@@ -25,3 +25,6 @@ mod extract_tests;
 
 #[cfg(test)]
 mod diffusions_tests;
+
+#[cfg(test)]
+mod python_cases_tests;

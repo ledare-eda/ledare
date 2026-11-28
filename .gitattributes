@@ -2,6 +2,10 @@
 # docs/decisions/layout_library.md, "Golden hashes pin the blocks' layouts".
 *_golden.txtpb rules-lint-ignored
 
+# The Python extraction's recorded cases keep a case a line for review, as
+# ledare/layout/record_python_cases.py writes them.
+ledare/layout/extraction/testdata/python_cases.txtpb rules-lint-ignored
+
 # DRC coverage documents are generated and checked against their generator.
 drc/*/coverage.md rules-lint-ignored
 
