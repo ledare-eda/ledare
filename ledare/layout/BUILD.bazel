@@ -2150,7 +2150,7 @@ py_test(
 
 # Binary-encoded kept graphs for `//ledare/layout/draw`'s standalone Rust tests
 # (`draw_abutting_pins_test`, `draw_cell_rows_test`, `draw_same_metal_test`,
-# and `draw_subcell_gates_test`).
+# `draw_stated_techniques_test`, and `draw_subcell_gates_test`).
 [
     binary_proto(
         name = name + "_graph_binpb",
@@ -2165,19 +2165,22 @@ py_test(
         "edges_sides",
         "inverter",
         "matched_free",
+        "shielded",
+        "shielded_strapped",
         "supplies_jogged",
         "supplies_rails",
         "supplies_rails_plain",
         "supplies_rails_unarrowed",
         "supplies_strap",
         "supplies_strap_unexported",
+        "unrelated_fixed",
     ]
 ]
 
-# The graphs that stated_techniques_test and routing/lowering's
-# matched_gates_test keep as text (alongside the `*_graph_binpb` targets for
-# `//ledare/layout/draw`'s standalone Rust tests): IR fixtures, edited by hand,
-# which each file's header says how to update.
+# The graphs that routing/lowering's matched_gates_test keeps as text
+# (alongside the `*_graph_binpb` targets for `//ledare/layout/draw`'s
+# standalone Rust tests): IR fixtures, edited by hand, which each file's
+# header says how to update.
 filegroup(
     name = "kept_graphs",
     testonly = True,
@@ -2197,88 +2200,46 @@ filegroup(
     ],
 )
 
-# The rows that stated_techniques_test's graphs route.
-_STATED = [
-    "testdata/inverter.stk",
-    "testdata/stated_matched.stk",
-    "testdata/stated_pair.stk",
-    "testdata/stated_rows.stk",
-    "testdata/stated_switch.stk",
-]
-
-# The statements of techniques as Layout's constructors make them and
-# Layout.state and finish hold them (stated_techniques_test.py), on cells routed
-# from graphs kept as text (:kept_graphs).
-# Small: with the widths' cases, it took 11.7 s in a run of //ledare/... and
-# //framework_tests/... that started at a 1-minute load of 40 on 32 cores
-# (2026-11-21), above the decision's 12, which only slows it; four times which,
-# 47 s, is within small's 60 s. Before them, alone, 7.1 s and 6.7 s at a load
-# near 35.
+# Statement constructors (`statements.*`), plus the three Python-`Layout`
+# stateful API checks kept until Python `Layout` is deleted in MR 10
+# (stated_techniques_test.py). The domain stating, lowering, and finishing
+# checks live in `//ledare/layout/draw:draw_stated_techniques_test`.
 py_test(
     name = "stated_techniques_test",
     size = "small",
     srcs = ["stated_techniques_test.py"],
-    args = stick_args(_STATED),
-    data = [":kept_graphs"] + stick_data(_STATED),
     deps = [
         ":cells",
+        ":errors",
         ":layout",
+        ":statements",
         ":techniques",
         "//ledare:units",
-        "//ledare:units_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:fixture_goldens",
+        "//ledare/layout/rows:placement",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
     ],
 )
 
+# Native row technique unit and PyO3 boundary tests (`techniques_test.py`).
+# The `Layout.finish` dummy checks, `DummySwitchesTest`, and `MarksTest`
+# live in `//ledare/layout/draw:draw_techniques_test`.
 py_test(
     name = "techniques_test",
     size = "small",
     srcs = ["techniques_test.py"],
-    args = stick_args([
-        "testdata/techniques_band.stk",
-        "testdata/techniques_groups.stk",
-        "testdata/techniques_indexed.stk",
-        "testdata/techniques_indexed_frames.stk",
-        "testdata/techniques_marked.stk",
-        "testdata/techniques_switch_apart.stk",
-    ]),
-    data = stick_data([
-        "testdata/techniques_band.stk",
-        "testdata/techniques_groups.stk",
-        "testdata/techniques_indexed.stk",
-        "testdata/techniques_indexed_frames.stk",
-        "testdata/techniques_marked.stk",
-        "testdata/techniques_switch_apart.stk",
-    ]),
     deps = [
         ":cells",
-        ":fingers",
-        ":layout",
+        ":errors",
         ":statements",
-        ":switch_case",
         ":techniques",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/devices",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
         "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:cases_py_pb2",
-        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//ledare/schematic:parts",
     ],
 )
 
