@@ -325,8 +325,12 @@ rust_library(
     ],
     crate_name = "matching_measures",
     crate_root = "matching_measures.rs",
-    # The judging programs' guard names it (//ledare/signoff:reading_measuring_crates_test).
-    visibility = ["//ledare/signoff:__pkg__"],
+    # The judging programs' guard names it (//ledare/signoff:reading_measuring_crates_test);
+    # matched_gates_test holds statements' covering constants to its own.
+    visibility = [
+        "//ledare/layout/draw/lowering_cases:__pkg__",
+        "//ledare/signoff:__pkg__",
+    ],
     deps = [
         ":matching_rules_rust",
         "//ledare:python_format_rust",

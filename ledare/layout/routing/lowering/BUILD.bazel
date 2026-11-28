@@ -681,7 +681,6 @@ py_library(
     data = [
         "testdata/drawing.txtpb",
         "testdata/rows.txtpb",
-        "//ledare/layout:kept_graphs",
         "//tools/magic",
         "//tools/netgen",
     ] + _GRAPHS["capacitor_edges"],
@@ -702,9 +701,7 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout:errors",
         "//ledare/layout:gds",
-        "//ledare/layout:matched_pair_case",
         "//ledare/layout:statements",
-        "//ledare/layout:techniques",
         "//ledare/layout/devices",
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_py_pb2",
@@ -715,22 +712,18 @@ py_library(
         "//ledare/layout/rows:matched_fixture",
         "//ledare/layout/rows:placed",
         "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:gf180mcuD_verification",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
         "//ledare/pdk:sky130A_verification",
         "//ledare/schematic",
         "//ledare/signoff/drc:drc_check",
         "//ledare/signoff/lvs:lvs_check",
-        "//ledare/signoff/matching:matching_program",
         "//ledare/sim:spice_writer",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -887,41 +880,6 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk:pdk_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# What the lowering keeps off a matched group's gates (matched_gates_test.py):
-# the same metal, none or equal, and the keep-off of unrelated conductors and
-# its waiver, on ledare/layout's matched pair, its graphs kept as text or
-# written by hand; the layers that it counts, held to the matching test's, by
-# one predicate with `finish`; and a waiver by paths of a placed block's
-# group, on the hand-written first request. Small: it took 5.4 s in a run of
-# //ledare/... and //framework_tests/... that started at a 1-minute load near
-# 54 on 32 cores (2026-11-21), above the decision's 12, which slows a test;
-# four times that, 22 s, is within small's 60 s.
-py_test(
-    name = "matched_gates_test",
-    size = "small",
-    srcs = ["matched_gates_test.py"],
-    data = ["//ledare/layout:kept_graphs"],
-    deps = [
-        ":lowering",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:matched_pair_case",
-        "//ledare/layout:statements",
-        "//ledare/layout:techniques",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff/matching:matching_program",
         "@rules_python//python/runfiles",
     ],
 )

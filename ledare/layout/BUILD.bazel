@@ -1944,25 +1944,6 @@ py_test(
     ],
 )
 
-# A matched pair and a row below it, for the tests of what keeps metal off
-# the pair's gates (matched_pair_case.py): routing/lowering's
-# matched_gates_test.
-py_library(
-    name = "matched_pair_case",
-    testonly = True,
-    srcs = ["matched_pair_case.py"],
-    deps = [
-        ":layout",
-        "//ledare:units",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
-    ],
-)
-
 # Parameters that state single cuts, for layout_test.
 proto_library(
     name = "layout_test_proto",
@@ -2076,10 +2057,11 @@ py_test(
     ],
 )
 
-# Binary-encoded kept graphs for `//ledare/layout/draw`'s standalone Rust tests
-# (`draw_abutting_pins_test`, `draw_cell_rows_test`, `draw_layout_finish_test`,
-# `draw_same_metal_test`, `draw_stated_techniques_test`, and
-# `draw_subcell_gates_test`).
+# Binary-encoded kept graphs for `//ledare/layout/draw` and
+# `//ledare/layout/draw/lowering_cases` Rust tests (`draw_abutting_pins_test`,
+# `draw_cell_rows_test`, `draw_layout_finish_test`, `draw_same_metal_test`,
+# `draw_stated_techniques_test`, `draw_subcell_gates_test`, and
+# `matched_gates_test`).
 [
     binary_proto(
         name = name + "_graph_binpb",
@@ -2110,29 +2092,6 @@ py_test(
         "unrelated_fixed",
     ]
 ]
-
-# The graphs that routing/lowering's matched_gates_test keeps as text
-# (alongside the `*_graph_binpb` targets for `//ledare/layout/draw`'s
-# standalone Rust tests): IR fixtures, edited by hand, which each file's
-# header says how to update.
-filegroup(
-    name = "kept_graphs",
-    testonly = True,
-    srcs = [
-        "testdata/edges_sides.txtpb",
-        "testdata/matched_fixed.txtpb",
-        "testdata/matched_free.txtpb",
-        "testdata/shielded.txtpb",
-        "testdata/shielded_strapped.txtpb",
-        "testdata/supplies_jogged.txtpb",
-        "testdata/supplies_rails.txtpb",
-        "testdata/supplies_rails_plain.txtpb",
-        "testdata/supplies_rails_unarrowed.txtpb",
-        "testdata/supplies_strap.txtpb",
-        "testdata/supplies_strap_unexported.txtpb",
-        "testdata/unrelated_fixed.txtpb",
-    ],
-)
 
 # Statement constructors (`statements.*`), plus the three Python-`Layout`
 # stateful API checks kept until Python `Layout` is deleted in MR 10

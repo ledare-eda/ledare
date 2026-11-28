@@ -1125,7 +1125,8 @@ rust_library(
 )
 
 # Domain tests ported from `ledare/layout/routing/lowering/matched_gates_test.py`
-# (step 17k-1: LoweringTest, BranchTest, EqualTest).
+# (step 17k: LoweringTest, MatchingTest, BranchTest, EqualTest, KeepOffTest,
+# PlacedGatesTest).
 rust_test(
     name = "matched_gates_test",
     size = "small",
@@ -1139,16 +1140,20 @@ rust_test(
     deps = [
         ":matched_gates_cases",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
         "//ledare/layout/draw:draw_lowering_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/routing/lowering:lowering_cases",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/statements:statements_rust",
+        "//ledare/signoff/matching:matching_measures_rust",
     ],
 )
 
-# Byte-for-byte parity gate of 17k-1's 12 cases from `matched_gates_test.py`
-# against `//framework_tests:lowering_requests_record`. Manual: reads a
-# recording that no build makes. To regenerate the baseline before 17k-1:
+# Byte-for-byte parity gate of all 17 recorded cases from
+# `matched_gates_test.py` against `//framework_tests:lowering_requests_record`.
+# Manual: reads a recording that no build makes. To regenerate the baseline
+# before 17k-1:
 #   bazel run //framework_tests:lowering_requests_record -- \
 #       --output=scratch/17k_baseline \
 #       --module=ledare.layout.routing.lowering.matched_gates_test
