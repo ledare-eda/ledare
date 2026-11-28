@@ -16,6 +16,7 @@
 #[path = "../testing/request_testing.rs"]
 pub mod request_testing;
 
+pub mod gate;
 pub mod hand_written;
 pub mod no_rows;
 
@@ -118,12 +119,32 @@ pub fn refused(result: &lowering::Result) -> (lowering::refused::Kind, String) {
     )
 }
 
+/// The failure that `result` gave, as the lowering's messages read it
+/// (messages.py's `error_of_message`), or a panic naming what it gave
+/// instead.
+pub fn failure(result: &lowering::Result) -> failures::Failure {
+    let Some(Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    messages::error_of_message(failure).expect("the failure read")
+}
+
 /// What `result` drew, or a panic naming what it gave instead.
 pub fn drawn(result: &lowering::Result) -> &lowering::Drawn {
     let Some(Given::Drawn(drawn)) = &result.result else {
         panic!("a drawing: {result:?}");
     };
     drawn
+}
+
+/// The choices of what `result` drew, as the drawing program reads them
+/// before it applies the drawing (draw/lowering.rs's `read`): the drawing
+/// read by the lowering's messages, its choices written again
+/// (`encoding::choices_message`), as lowered.py's `_choices_message` wrote
+/// them for `Layout.apply`.
+pub fn choices(result: &lowering::Result) -> lowering::Choices {
+    let read = messages::drawn_of_message(drawn(result)).expect("the drawing read");
+    messages::encoding::choices_message(&read.choices)
 }
 
 /// Each ported case by the id of the Python test that made its requests,

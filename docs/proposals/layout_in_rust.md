@@ -2112,10 +2112,9 @@ Each MR's hand-in bar, for its review's findings:
     them (step 8). The routing's tests that lower a `Layout` built in Python
     become tests of the lowering on requests built in Rust, of the inputs that
     each Python test gave, the rows' declarations among them, each run through
-    the lowering's program as lowered.py ran it (routing/lowering/cases/, the
-    lowering's package's `cases_test`), or tests through the drawing program
-    where they read the drawn cell's checks, along with the five tests in
-    `ledare/layout/rows/capacitor_units_check_test.py`
+    the lowering's program as lowered.py ran it, or tests through the drawing
+    program where they read the drawn cell's checks, along with the five tests
+    in `ledare/layout/rows/capacitor_units_check_test.py`
     (`test_a_channel_below_the_row_passes_drc`,
     `test_the_shortest_leg_with_its_pad_at_the_bounds_space_passes_drc`,
     `test_what_the_lowering_makes_of_a_track_that_no_order_holds`,
@@ -2123,17 +2122,33 @@ Each MR's hand-in bar, for its review's findings:
     `test_what_the_lowering_makes_of_an_order_of_the_tracks_metal_alone`), whose
     graphs either place fixed `BLOCK` columns with a single channel order that
     the script host refuses or omit/reverse orders that the script host refuses
-    before lowering. Each MR holds its built requests byte for byte to those
-    that its Python tests made at its base, as the recorder records them, by a
-    parity gate that a reviewer reruns (`:cases_parity`, its commands in
-    cases/parity.rs). Recorded requests are not checked in in their place: a
-    recording of the package's tests, its rules cleared, is about 1.5 million
-    lines of text, a MIM row's request alone 15,000, its placed shapes and the
-    rows' copies of them, which no reader could review nor regenerate once the
-    Python is gone. 16i-17a, done: the requests written by hand
-    (assembled_test.py, reading_test.py, past_64_bits_test.py and
+    before lowering. Where each kind lives:
+
+    - a request written by hand, or a layout of no rows:
+      routing/lowering/cases/, the lowering's package's `cases_test`, of the
+      lowering's own helpers alone;
+    - a layout of rows placed from declarations: draw/lowering_cases/, its
+      `rows_cases_test`, below the drawing, as no part of the routing may depend
+      on it: the rows placed and each request built by the drawing's own code
+      (draw_rows' `placed`, draw_lowering's `snapshot_of` and `first`), each run
+      through the lowering's cases' runner; where the Python test applied what
+      the lowering drew (`apply_lowering`), it is applied by the drawing's own
+      `applied`, and where it finished the cell, the cell is finished by
+      draw_finishing's `checked`.
+
+    Each MR holds its built requests byte for byte to those that its Python
+    tests made at its base, as the recorder records them, by a parity gate per
+    package that a reviewer reruns (`:cases_parity` and `:rows_cases_parity`,
+    their commands in cases/gate.rs). Recorded requests are not checked in in
+    their place: a recording of the package's tests, its rules cleared, is about
+    1.5 million lines of text, a MIM row's request alone 15,000, its placed
+    shapes and the rows' copies of them, which no reader could review nor
+    regenerate once the Python is gone. 16i-17a, done: the requests written by
+    hand (assembled_test.py, reading_test.py, past_64_bits_test.py and
     matched_gates_test.py's waiver), and the layouts of no rows
-    (arrays_before_test.py and own_net_test.py). These Python tests of the
+    (arrays_before_test.py and own_net_test.py). 17b, done: the layouts of rows
+    placed from declarations (matched_vias_test.py, widths_test.py,
+    supply_wires_test.py and rail_continues_test.py). These Python tests of the
     package stay, the Python's own, which nothing in Rust holds: lowered.py's
     encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
     hooks, its reuse of a first request's encoding, its nesting and its
@@ -2161,6 +2176,7 @@ Each MR's hand-in bar, for its review's findings:
     and nothing checked in reads a recording (decisions/routing.md, "The
     lowering's recording holds each request whole, ..."); a recording of the
     program's requests, should one be wanted, is a change of its own.
+
     - **Done in `ledare/signoff` (rows-only, finished and `of_block`
       fixtures):** `ledare/signoff:placed_rows` (`placed_rows.py`, running
       `stick_declarations`, `place_rows`, `draw --placed` and the test-only
@@ -2246,9 +2262,11 @@ Each MR's hand-in bar, for its review's findings:
       `case_drawing`, and `script_rows` (zero transitive path to
       `//ledare/layout:layout`), drawing every finished passive fixture through
       `script_layout` + `draw`.
+
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.
+
 19. **`compat/` emptied**: the mirrored value types' check, and each helper that
     reproduces Python once no Python value crosses.
 
@@ -2257,6 +2275,15 @@ Each MR's hand-in bar, for its review's findings:
 What the port found that its gates leave as they are, as each step's outputs are
 base's: a change of what a block draws, or a worst case that base shares. Each
 is an MR of its own, at the point that it names.
+
+- **A case that tells the lengths' level's weights apart,** with the next MR
+  that edits the lowering's lengths' level (solve/constraints.rs's `LENGTHS_K`)
+  or the tie's case (draw/lowering_cases/'s
+  `a_tie_between_an_escape_and_the_edge_takes_the_smaller_cell`): no test of the
+  lowering's, Rust's or Python's, fails with the cell's box weighing 1 nm of
+  wire a nm in place of 100 (!1544's review), as the tie's case ties at 1 too. A
+  fixture of real placement where a larger box buys a wire saving between 1 and
+  100 times its growth tells them apart.
 
 - **block_golden.py's reading half,** at 12c or the first MR that reruns its
   users anyway: its `--drawing`, `--cells` and `--circuit` mode (`Drawn`,

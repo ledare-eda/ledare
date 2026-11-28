@@ -1,0 +1,125 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+# The routing's cases that placed rows from declarations and lowered a graph
+# on them through lowered.py, built in Rust (proposals/layout_in_rust.md,
+# step 17): their rows placed by the drawing's own placement and their
+# requests built by the drawing's own code, so below the drawing, as no part
+# of the routing may depend on it; run and held to the base's recordings by
+# the lowering's cases' (//ledare/layout/routing/lowering:lowering_cases).
+# Tests alone, which no action's program links.
+package(default_visibility = ["//visibility:private"])
+
+# The PDKs' descriptors, which the cases' rules are, by the variables that
+# the lowering's cases read them by (request_testing.rs's `descriptor`).
+_DATA = [
+    "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    "//ledare/pdk:sky130A_descriptor_binpb",
+]
+
+_ENV = {
+    "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+}
+
+# The lowering's program, which a case whose later request is of what an
+# earlier one drew runs to build it, and which each test runs its requests
+# through.
+_PROGRAM_DATA = ["//ledare/layout/routing/lowering/program:lower"]
+
+_PROGRAM_ENV = {
+    "LOWER": "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
+}
+
+rust_library(
+    name = "rows_cases",
+    testonly = True,
+    srcs = [
+        "declared.rs",
+        "matched_vias.rs",
+        "rail_continues.rs",
+        "rows_cases.rs",
+        "supply_wires.rs",
+        "widths.rs",
+    ],
+    crate_root = "rows_cases.rs",
+    deps = [
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_inputs_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/draw:draw_rows_rust",
+        "//ledare/layout/draw:draw_state_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/statements:statements_rust",
+        "//ledare/layout/stick:stick_failures_rust",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Each case run through the lowering's program, as lowered.py's `result_of`
+# ran it, its result read as lowered.py's caller's side read it, and held
+# to what its Python test held of what it gave.
+rust_test(
+    name = "rows_cases_test",
+    size = "small",
+    srcs = [
+        "matched_vias_tests.rs",
+        "rail_continues_tests.rs",
+        "rows_cases_test.rs",
+        "supply_wires_tests.rs",
+        "widths_tests.rs",
+    ],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "rows_cases_test.rs",
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    deps = [
+        ":rows_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:failure_words_rust",
+        "//ledare/layout/finish:techniques_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/statements:statements_rust",
+    ],
+)
+
+# The parity gate of these cases: each one's requests held byte for byte to
+# those that its Python test made, as the recorder of the lowering's
+# requests (//framework_tests:lowering_requests_record) recorded them at a
+# base, its entries' directory given (routing/lowering/cases/gate.rs says
+# how). Manual: it reads a recording that no build makes. Step 17 deletes it
+# with the recorder.
+rust_binary(
+    name = "rows_cases_parity",
+    testonly = True,
+    srcs = ["parity.rs"],
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    tags = ["manual"],
+    deps = [
+        ":rows_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)

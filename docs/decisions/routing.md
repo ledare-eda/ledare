@@ -6275,11 +6275,12 @@ proven in the solve, as the pads are (the cuts that fill a via follow from the
 shapes where the solve stands them, so the solve would hold room for every
 extent that the metal might take); the shields left to `finish` (their check
 reads the cell, and the metal, drawn after the proof, would widen a track
-beneath a shield into its gap, which `finish` refuses: `matched_vias_test`'s
-`ShieldsTest`); each via's metal checked alone against the shields (two vias'
-metal and the joins between them made a column together that neither made alone:
-`ShieldsTest`). No layout of the blocks, their size variants or Ledare's
-fixtures draws such metal that near another net's (!496).
+beneath a shield into its gap, which `finish` refuses: the case
+`matched_metal_keeps_out_of_a_shield_s_gap` in `draw/lowering_cases/`); each
+via's metal checked alone against the shields (two vias' metal and the joins
+between them made a column together that neither made alone: the same case). No
+layout of the blocks, their size variants or Ledare's fixtures draws such metal
+that near another net's (!496).
 
 **A statement of the same metal over a matched group's gates,
 `same_metal(*members, coverage="none")`, keeps all metal off them: the lowering
