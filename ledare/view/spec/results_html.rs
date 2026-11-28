@@ -967,9 +967,9 @@ pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedFie
 /// across the view's checks (`curve_collections`).
 pub(crate) type CurveCollections = HashMap<(String, String), BTreeSet<String>>;
 
-/// Every non-empty `Curve.collection` paired with a `Curve.key` across the
-/// figures of `view`'s schematic and extracted checks, grouped by
-/// `(test, measure)`.
+/// Every non-empty collection (`Curve.collection` and `Curve.more_collections`)
+/// paired with a `Curve.key` across the figures of `view`'s schematic and
+/// extracted checks, grouped by `(test, measure)`.
 pub(crate) fn curve_collections(view: &BenchView) -> CurveCollections {
     let mut found: CurveCollections = HashMap::new();
     for results in [view.schematic.as_option(), view.extracted.as_option()]
@@ -983,10 +983,15 @@ pub(crate) fn curve_collections(view: &BenchView) -> CurveCollections {
             for panel in &figure.panels {
                 for curve in &panel.curves {
                     if curve.key.is_some() && !curve.collection.is_empty() {
-                        found
+                        let entry = found
                             .entry((call.test.clone(), call.measure.clone()))
-                            .or_default()
-                            .insert(curve.collection.clone());
+                            .or_default();
+                        entry.insert(curve.collection.clone());
+                        for extra in &curve.more_collections {
+                            if !extra.is_empty() {
+                                entry.insert(extra.clone());
+                            }
+                        }
                     }
                 }
             }

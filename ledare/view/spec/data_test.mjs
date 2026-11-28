@@ -143,6 +143,40 @@ test("figureCurve decodes line curves and discrete points tagged p", () => {
   });
   assert.equal("collection" in line, false);
   assert.equal("key" in line, false);
+  // Multi-collection curve decodes its collections array and primary collection.
+  const multi = figureCurve("s", [
+    "tail",
+    0,
+    "q",
+    0,
+    1,
+    "AAD/f/7/",
+    ["least", "greatest"],
+    "tail",
+  ]);
+  assert.deepEqual(multi, {
+    name: "tail",
+    kind: "curve",
+    x: [0, 1, 2],
+    y: [0, 32767 / 65534, 1],
+    collection: "least",
+    collections: ["least", "greatest"],
+    key: "tail",
+  });
+  const multiExtras = figureCurve("s", [
+    "tail",
+    0,
+    "q",
+    0,
+    1,
+    "AAD/f/7/",
+    ["least", "greatest"],
+    "tail",
+    [packedExtras([[1, 0.5, 0.25]])],
+  ]);
+  assert.deepEqual(multiExtras.collections, ["least", "greatest"]);
+  assert.equal(multiExtras.key, "tail");
+  assert.deepEqual(multiExtras.x, [0, 0.5, 1, 2]);
 });
 
 test("figureCurve decodes Rust-encoded curves and merges positional float64 marker extras across all supported shapes", () => {
@@ -422,7 +456,18 @@ test("callFigure joins shared frames and droppedPlaceAxis decodes shared dropped
   };
   const joined = callFigure("s", "transfer", 0, "curve");
   assert.equal(joined.sx, 1);
+  assert.equal("ox" in joined, false);
   assert.equal(joined.cap, "Transfer.");
+  // Shared-x opening range on the call is preserved when present.
+  data.results.s.fg.calls["transfer/3/curve"] = {
+    e: "",
+    h: 0,
+    ox: [0, 5],
+    p: [{ c: [["DNL", 0, "p", "c", 0]], m: [], r: [], oy: [-1, 1] }],
+  };
+  const opened = callFigure("s", "transfer", 3, "curve");
+  assert.deepEqual(opened.ox, [0, 5]);
+  assert.deepEqual(opened.p[0].oy, [-1, 1]);
   assert.deepEqual(joined.f, [["linearity", 0, "y"]]);
   assert.deepEqual(joined.p[0].x, ["code", "1", 0]);
   assert.deepEqual(joined.p[0].y, ["linearity", "LSB", 0]);

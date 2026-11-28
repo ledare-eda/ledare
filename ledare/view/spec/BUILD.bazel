@@ -226,6 +226,7 @@ genrule(
         "tab_curve_stride_pins.html",
         "tab_curve_data_extras.html",
         "tab_curve_indexed_members.html",
+        "tab_curve_open_range.html",
     ],
     cmd = "$(execpath :tab_curve_fixtures) " +
           "--descriptors=$(execpath :bench_view_test_descriptors) " +
@@ -237,7 +238,8 @@ genrule(
           "--multi-missing-member=$(execpath tab_curve_multi_missing_member.html) " +
           "--stride-pins=$(execpath tab_curve_stride_pins.html) " +
           "--data-extras=$(execpath tab_curve_data_extras.html) " +
-          "--indexed-members=$(execpath tab_curve_indexed_members.html)",
+          "--indexed-members=$(execpath tab_curve_indexed_members.html) " +
+          "--open-range=$(execpath tab_curve_open_range.html)",
     tools = [":tab_curve_fixtures"],
 )
 

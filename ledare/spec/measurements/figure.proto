@@ -29,6 +29,18 @@ message Figure {
   // or across a collection (or a slice of one) with `each(...)` or
   // `every(...)`.
   repeated FieldPlace fields = 4;
+  // When `shared_x` is true, the x range (in the shared x axis's unit, the
+  // first panel's) that every panel opens zoomed to; unset when the figure
+  // opens on its whole x range. Refused when `shared_x` is false.
+  OpenRange open_x = 5;
+}
+
+// A range of values along an axis, in that axis's unit, that a panel opens
+// zoomed to instead of its whole domain (`low < high`, both finite, both
+// positive on a logarithmic axis).
+message OpenRange {
+  double low = 1;
+  double high = 2;
 }
 
 message Axis {
@@ -45,6 +57,13 @@ message Panel {
   repeated Curve curves = 3;
   repeated Marker markers = 4;
   repeated Reference references = 5;
+  // The x range (in `x`'s unit) that this panel opens zoomed to; unset when
+  // it opens on its whole x range, and refused when `Figure.shared_x` is true
+  // (state `Figure.open_x` instead).
+  OpenRange open_x = 6;
+  // The y range (in `y`'s unit) that this panel opens zoomed to; unset when
+  // it opens on its whole y range.
+  OpenRange open_y = 7;
 }
 
 // How a curve's points are drawn: joined by straight segments (the default) or
@@ -84,6 +103,12 @@ message Curve {
   // leaves unkeyed curves' serialized bytes unchanged. Must be set together
   // with `key`.
   string collection = 6;
+  // Further collection paths in the result that `key` also belongs to, when
+  // one curve serves several collections keyed alike (such as `least` and
+  // `greatest` by node). Empty when the curve belongs to at most one
+  // collection, leaving existing curves' serialized bytes unchanged. Must not
+  // be set without `collection` and `key`, nor repeat `collection` or itself.
+  repeated string more_collections = 7;
 }
 
 // A point of the figure with a short label, "unity gain".

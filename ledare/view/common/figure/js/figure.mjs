@@ -57,6 +57,10 @@
 //                             // y their extent padded (`fitted`); of a log
 //                             // axis their positive values alone, and a
 //                             // given domain that it can't place ignored
+//     open: [lo, hi],         // optional opening range in the axis's unit:
+//                             // when narrower than the drawn data or own
+//                             // limits, the figure opens zoomed to it with
+//                             // a title-row toggle chip and torn edges
 //     extent: "all" | "chosen", // which data a domain from them spans:
 //                             // everything drawn along the axis (else),
 //                             // or the chosen curves alone
@@ -140,6 +144,7 @@
 // together, each its own up. The range arithmetic is range.mjs's.
 
 import { el } from "../../js/dom.mjs";
+import { eng, num, withUnit } from "../../js/format.mjs";
 import { wheelZoomFactor } from "../../js/viewport.mjs";
 import {
   WIDTH,
@@ -156,12 +161,16 @@ import {
 } from "./plot.mjs";
 import {
   DRAG_SLOP,
+  MAX_OPEN_ZOOM,
+  WHOLE,
   enclosed,
   isWhole,
   leastWidth,
   rangeOfWindow,
+  sameWindow,
   scrollOf,
   scrolls,
+  valueAt,
   windowAtScroll,
   windowOf,
   zoomed,
@@ -440,6 +449,374 @@ function widthOf(state) {
   return isValue(w) && w > 0 ? w : WIDTH;
 }
 
+// Tolerance in normalized axis coordinates so floating-point round-trips on a
+// boundary never trigger a false torn edge.
+const EDGE_EPS = 1e-6;
+
+// Position of `v` along `dom` (in decades for a log axis): 0 at `dom[0]`,
+// 1 at `dom[1]`, negative beyond the low/left edge and > 1 beyond high/right.
+function axisScalePos(dom, log, v) {
+  const t = log ? Math.log10 : (u) => u;
+  const a = t(dom[0]);
+  return (t(v) - a) / (t(dom[1]) - a);
+}
+
+// Drawn data values of `panel` along `axis` ("x" or "y"): curves, discrete and
+// scatter points, bars, markers, and row labels on y.
+function panelDataAlong(panel, axis, logs) {
+  const found = [];
+  const drawn = (x, y) =>
+    isValue(x) && isValue(y) && (!logs.x || x > 0) && (!logs.y || y > 0);
+  for (const s of panel.series || []) {
+    if (s.kind === "curve" || (s.kind === "points" && Array.isArray(s.x))) {
+      const xs = s.x || [];
+      const ys = s.y || [];
+      for (let i = 0; i < xs.length; i++)
+        if (drawn(xs[i], ys[i])) found.push(axis === "x" ? xs[i] : ys[i]);
+    } else if (s.kind === "points") {
+      (s.points || []).forEach((p) => {
+        if (drawn(p.x, p.y)) found.push(p[axis]);
+      });
+    } else if (s.kind === "bars") {
+      (s.bars || []).forEach((b) => {
+        if (![b.x0, b.x1, b.n].every(isValue)) return;
+        if (axis === "x") {
+          if (!logs.x || (b.x0 > 0 && b.x1 > 0)) found.push(b.x0, b.x1);
+        } else if (!logs.y || b.n > 0) {
+          if (!logs.y) found.push(0);
+          found.push(b.n);
+        }
+      });
+    }
+  }
+  for (const m of panel.markers || []) if (drawn(m.x, m.y)) found.push(m[axis]);
+  if (axis === "y")
+    for (const r of panel.rowLabels || [])
+      if (isValue(r.y) && (!logs.y || r.y > 0)) found.push(r.y);
+  return found;
+}
+
+// Own limit lines of `panel` on `axis` that its scale can place.
+function ownLimitsAlong(panel, axis, log) {
+  const found = [];
+  for (const l of panel.lines || []) {
+    if (
+      l.role === "limit" &&
+      l.axis === axis &&
+      isValue(l.at) &&
+      (!log || l.at > 0)
+    )
+      found.push(l);
+  }
+  return found;
+}
+
+// Which side of `dom` (in axis data units on its scale) `v` lies beyond, or
+// null when inside `[0, 1]` within `EDGE_EPS` float rounding. Used by both
+// `hasBeyond` and `edgeTear` with no pixel threshold.
+function beyondSide(dom, log, v) {
+  const u = axisScalePos(dom, log, v);
+  if (u < -EDGE_EPS) return "low";
+  if (u > 1 + EDGE_EPS) return "high";
+  return null;
+}
+
+// Whether any drawn datum or own limit of `panels` along `axisName` lies
+// outside `dom` on its scale.
+function hasBeyond(panels, axisName, dom, log, sharedX) {
+  for (const p of panels) {
+    const logs = {
+      x: !!(sharedX || p.x || {}).log,
+      y: !!(p.y || {}).log,
+    };
+    for (const v of panelDataAlong(p, axisName, logs))
+      if (beyondSide(dom, log, v)) return true;
+    for (const l of ownLimitsAlong(p, axisName, log))
+      if (beyondSide(dom, log, l.at)) return true;
+  }
+  return false;
+}
+
+// Opening window for `openRange` on `wholeAxis`: widened to at least
+// `leastWidth(wholeAxis, ticks, MAX_OPEN_ZOOM)` centred on `openRange` so an
+// opening stays inside scroll-surface limits and shows two of the axis's
+// given ticks where it has two; null when absent, invalid, whole, or
+// containing all drawn data and own limits along `axisName`.
+function openWindowOf(panels, axisName, wholeAxis, openRange, sharedX, ticks) {
+  if (!usable(openRange, wholeAxis.log) || openRange[0] === openRange[1])
+    return null;
+  let w = windowOf(wholeAxis, openRange);
+  const minW = leastWidth(wholeAxis, ticks, MAX_OPEN_ZOOM);
+  if (w[1] - w[0] < minW) w = enclosed(WHOLE, w[0], w[1], minW);
+  if (isWhole(w)) return null;
+  const vis = [valueAt(wholeAxis, w[0]), valueAt(wholeAxis, w[1])];
+  return hasBeyond(panels, axisName, vis, wholeAxis.log, sharedX) ? w : null;
+}
+
+// Format a data extreme as `axis` formats values.
+function formatExtreme(axis, panels, axisName, value) {
+  if (Array.isArray(axis.ticks)) {
+    const hit = axis.ticks.find(
+      ([tv, label]) =>
+        Math.abs(tv - value) <= 1e-9 &&
+        label !== undefined &&
+        label !== null &&
+        label !== "",
+    );
+    if (hit) return String(hit[1]);
+  }
+  if (axisName === "y" && panels.length === 1) {
+    const hit = (panels[0].rowLabels || []).find(
+      (r) => Math.abs(r.y - value) <= 1e-9 && r.text,
+    );
+    if (hit) return String(hit.text);
+  }
+  if ((axis.ticks || {}).style === "number")
+    return axis.unit ? withUnit(num(value), axis.unit) : num(value);
+  return eng(value, axis.unit || "");
+}
+
+// Off-panel data extremes and own limits beyond either end of `drawnAxis`
+// across `panels`: `{low, high}`, each `{torn: true, note, shortNote}` or null.
+function edgeTear(panels, axisName, givenAxis, drawnAxis, wholeDom, sharedX) {
+  let lowU = 0;
+  let lowVal = null;
+  let highU = 1;
+  let highVal = null;
+  const lowLimits = [];
+  const highLimits = [];
+  const pushUnique = (list, text) => {
+    if (text && !list.includes(text)) list.push(text);
+  };
+  const zeroTol = drawnAxis.log
+    ? 0
+    : Math.abs(wholeDom[1] - wholeDom[0]) * 1e-12;
+  const snapZero = (v) => (zeroTol > 0 && Math.abs(v) < zeroTol ? 0 : v);
+  for (const p of panels) {
+    const logs = {
+      x: !!(sharedX || p.x || {}).log,
+      y: !!(p.y || {}).log,
+    };
+    for (const v of panelDataAlong(p, axisName, logs)) {
+      const side = beyondSide(drawnAxis.dom, drawnAxis.log, v);
+      if (!side) continue;
+      const u = axisScalePos(drawnAxis.dom, drawnAxis.log, v);
+      if (side === "low" && (lowVal === null || u < lowU)) {
+        lowU = u;
+        lowVal = v;
+      } else if (side === "high" && (highVal === null || u > highU)) {
+        highU = u;
+        highVal = v;
+      }
+    }
+    for (const l of ownLimitsAlong(p, axisName, drawnAxis.log)) {
+      const side = beyondSide(drawnAxis.dom, drawnAxis.log, l.at);
+      if (!side) continue;
+      const text =
+        l.label || "limit " + formatExtreme(givenAxis, panels, axisName, l.at);
+      if (side === "low") pushUnique(lowLimits, text);
+      else pushUnique(highLimits, text);
+    }
+  }
+  const arrow = (edge, body) =>
+    edge === "bottom"
+      ? "\u2193 " + body
+      : edge === "top"
+        ? "\u2191 " + body
+        : edge === "left"
+          ? "\u2190 " + body
+          : body + " \u2192";
+  const make = (edge, val, limits) => {
+    if (val === null && !limits.length) return null;
+    const extreme =
+      val !== null
+        ? "continues to " +
+          formatExtreme(givenAxis, panels, axisName, snapZero(val))
+        : "";
+    const parts = extreme ? [extreme, ...limits] : limits;
+    return {
+      torn: true,
+      note: arrow(edge, parts.join(", ")),
+      shortNote: extreme && limits.length ? arrow(edge, extreme) : "",
+    };
+  };
+  return {
+    low: make(axisName === "x" ? "left" : "bottom", lowVal, lowLimits),
+    high: make(axisName === "x" ? "right" : "top", highVal, highLimits),
+  };
+}
+
+// Per-panel torn-edge descriptors for `state` at `drawn`: null on any panel
+// with no torn edges. On a shared x axis, left/right tears appear on every
+// panel and the x note once, on the last panel; every torn edge still carries
+// its full `summary` so the chip always explains all tears.
+function tearsOf(state, drawn, windows, axes) {
+  const panels = state.description.panels || [];
+  const shared = state.description.x || null;
+  const last = panels.length - 1;
+  let sharedX = null;
+  if (shared && panels.length && !isWhole(windows[0].x))
+    sharedX = edgeTear(panels, "x", shared, drawn[0].x, axes[0].x.dom, shared);
+  return panels.map((panel, k) => {
+    const d = drawn[k];
+    const w = windows[k];
+    const xTear = shared
+      ? sharedX
+      : !isWhole(w.x)
+        ? edgeTear([panel], "x", panel.x || {}, d.x, axes[k].x.dom, null)
+        : null;
+    const yTear = !isWhole(w.y)
+      ? edgeTear([panel], "y", panel.y || {}, d.y, axes[k].y.dom, shared)
+      : null;
+    const tear = {};
+    if (xTear && xTear.low)
+      tear.left = {
+        torn: true,
+        note: !shared || k === last ? xTear.low.note : "",
+        shortNote: !shared || k === last ? xTear.low.shortNote : "",
+        summary: xTear.low.note,
+      };
+    if (xTear && xTear.high)
+      tear.right = {
+        torn: true,
+        note: !shared || k === last ? xTear.high.note : "",
+        shortNote: !shared || k === last ? xTear.high.shortNote : "",
+        summary: xTear.high.note,
+      };
+    if (yTear && yTear.low)
+      tear.bottom = { ...yTear.low, summary: yTear.low.note };
+    if (yTear && yTear.high)
+      tear.top = { ...yTear.high, summary: yTear.high.note };
+    return Object.keys(tear).length ? tear : null;
+  });
+}
+
+function tearSummary(tear) {
+  if (!tear) return "";
+  const parts = [];
+  for (const edge of ["bottom", "top", "left", "right"]) {
+    const side = tear[edge];
+    if (side && side.torn && (side.summary || side.note))
+      parts.push(side.summary || side.note);
+  }
+  return parts.join("; ");
+}
+
+// Chip state for panel `k`: null when neither zoomed nor carrying an opening
+// range (on a shared x axis, shared-x-only state is shown once on panel 0).
+function chipStateOf(state, k, windows, axes, tear) {
+  const shared = !!state.description.x;
+  const w = windows[k];
+  const ax = axes[k];
+  const yZoomed = !isWhole(w.y);
+  const yOpen = !!ax.y.open;
+  const xZoomed = !isWhole(w.x);
+  const xOpen = !!(shared ? axes[0].x.open : ax.x.open);
+  const show =
+    yZoomed ||
+    yOpen ||
+    (shared ? k === 0 && (xZoomed || xOpen) : xZoomed || xOpen);
+  if (!show) return null;
+  return {
+    zoomed: xZoomed || yZoomed,
+    hasOpen: xOpen || yOpen,
+    summary: tearSummary(tear),
+  };
+}
+
+function chipAriaLabel(panel, chipState) {
+  const note = chipState.summary ? " (" + chipState.summary + ")" : "";
+  if (chipState.zoomed)
+    return panel.title
+      ? "Zoomed in on " + panel.title + note + ": show whole range"
+      : "Zoomed in" + note + ": show whole range";
+  return panel.title
+    ? "Whole range of " + panel.title + ": zoom to reading"
+    : "Whole range: zoom to reading";
+}
+
+function applyChip(chip, panel, chipState) {
+  const prev = chip.ledareChip;
+  const title = panel.title || "";
+  const summary = chipState.summary || "";
+  if (
+    prev &&
+    prev.zoomed === chipState.zoomed &&
+    prev.title === title &&
+    prev.summary === summary
+  )
+    return;
+  chip.className = chipState.zoomed ? "zchip on" : "zchip";
+  chip.setAttribute("aria-label", chipAriaLabel(panel, chipState));
+  if (summary) chip.setAttribute("title", summary);
+  else chip.removeAttribute("title");
+  if (chipState.zoomed)
+    chip.replaceChildren(el("b", {}, "Zoomed in"), " \u00b7 show all");
+  else
+    chip.replaceChildren("Whole range \u00b7 ", el("b", {}, "zoom to reading"));
+  chip.ledareChip = { zoomed: chipState.zoomed, title, summary };
+}
+
+function makeChip(panel, chipState) {
+  const chip = el("button", { type: "button", class: "zchip" });
+  applyChip(chip, panel, chipState);
+  return chip;
+}
+
+function buildTitle(panel, chipState) {
+  const keys = panelSeriesKeys(panel);
+  if (!panel.title && !keys && !chipState) return null;
+  if (panel.title && !keys && !chipState)
+    return el("div", { class: "ptitle" }, panel.title);
+  const parts = [];
+  if (panel.title) parts.push(el("span", {}, panel.title));
+  if (keys) parts.push(keys);
+  if (chipState) parts.push(makeChip(panel, chipState));
+  return el("div", { class: "ptitle" }, parts);
+}
+
+// Keep each panel's title row and zoom chip in sync without replacing an
+// existing chip button so keyboard focus stays on it across toggles.
+function syncTitles(host, state, windows, axes, tears) {
+  const panels = state.description.panels || [];
+  const wrappers = wrappersOf(host);
+  panels.forEach((panel, k) => {
+    const wrapper = wrappers[k];
+    if (!wrapper) return;
+    const chipState = chipStateOf(state, k, windows, axes, tears[k]);
+    const prev = wrapper.previousElementSibling;
+    let titleEl = prev && prev.classList.contains("ptitle") ? prev : null;
+    if (!chipState) {
+      if (!titleEl) return;
+      const chip = titleEl.querySelector(":scope > button.zchip");
+      if (!chip) return;
+      chip.remove();
+      const keys = titleEl.querySelector(":scope > .pkeys");
+      if (!panel.title && !keys) titleEl.remove();
+      else if (panel.title && !keys) titleEl.textContent = panel.title;
+      return;
+    }
+    if (!titleEl) {
+      titleEl = buildTitle(panel, chipState);
+      host.insertBefore(titleEl, wrapper);
+      return;
+    }
+    let chip = titleEl.querySelector(":scope > button.zchip");
+    if (!chip) {
+      if (
+        panel.title &&
+        titleEl.childNodes.length === 1 &&
+        titleEl.firstChild.nodeType === 3
+      )
+        titleEl.replaceChildren(el("span", {}, panel.title));
+      chip = makeChip(panel, chipState);
+      titleEl.appendChild(chip);
+    } else {
+      applyChip(chip, panel, chipState);
+    }
+  });
+}
+
 // The nodes of a host's state: each panel's title and its plot, in a
 // wrapper of its own that holds it when it is zoomed (`lv-plot`, a
 // scroller then, its plot pinned over a surface of the zoomed size), the
@@ -447,16 +824,16 @@ function widthOf(state) {
 function nodesOf(state) {
   const { description, open } = state;
   const nodes = [];
+  const axes = axesOf(state);
+  const windows = windowsOf(state);
   const drawn = resolve(description, state.range, widthOf(state));
+  const tears = tearsOf(state, drawn, windows, axes);
   (description.panels || []).forEach((panel, k) => {
-    const keys = panelSeriesKeys(panel);
-    if (panel.title && keys)
-      nodes.push(
-        el("div", { class: "ptitle" }, el("span", {}, panel.title), keys),
-      );
-    else if (panel.title)
-      nodes.push(el("div", { class: "ptitle" }, panel.title));
-    else if (keys) nodes.push(el("div", { class: "ptitle" }, keys));
+    const title = buildTitle(
+      panel,
+      chipStateOf(state, k, windows, axes, tears[k]),
+    );
+    if (title) nodes.push(title);
     nodes.push(
       el(
         "div",
@@ -464,7 +841,7 @@ function nodesOf(state) {
         el(
           "div",
           { class: "lv-surface" },
-          panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout),
+          panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout, tears[k]),
         ),
       ),
     );
@@ -518,10 +895,20 @@ function draw(host, state, whole = true, measure = true) {
     for (const node of nodesOf(state)) nodes.append(node);
     host.replaceChildren(nodes);
   } else {
+    const axes = axesOf(state);
+    const windows = windowsOf(state);
     const drawn = resolve(state.description, state.range, widthOf(state));
+    const tears = tearsOf(state, drawn, windows, axes);
+    syncTitles(host, state, windows, axes, tears);
     panels.forEach((panel, k) => {
       const old = svgOf(wrappers[k]);
-      const svg = panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout);
+      const svg = panelSvg(
+        panel,
+        drawn[k].x,
+        drawn[k].y,
+        drawn[k].layout,
+        tears[k],
+      );
       // Sized as the plot it replaces, which `layoutZoom` measures the
       // panel by before it sizes it anew.
       const style = old && old.getAttribute("style");
@@ -582,14 +969,68 @@ function shown(host) {
     : true;
 }
 
+// Per-axis zoom mode: "open" follows each condition's opening range (or whole
+// where none narrows), "whole" stays on the whole range, "user" keeps a
+// manual zoom across condition changes.
+function defaultMode(description) {
+  return {
+    x: description.x ? "open" : null,
+    panels: (description.panels || []).map(() => ({ x: "open", y: "open" })),
+  };
+}
+
+function modeOf(state) {
+  const own = ownOf(state);
+  const panels = state.description.panels || [];
+  if (
+    !own.mode ||
+    own.mode.panels.length !== panels.length ||
+    (!!state.description.x && !own.mode.x)
+  )
+    own.mode = defaultMode(state.description);
+  return own.mode;
+}
+
+function setAllModes(state, mode) {
+  ownOf(state).mode = {
+    x: state.description.x ? mode : null,
+    panels: (state.description.panels || []).map(() => ({ x: mode, y: mode })),
+  };
+}
+
+function openWindowsOf(state) {
+  return axesOf(state).map((a) => ({
+    x: a.x.open || WHOLE,
+    y: a.y.open || WHOLE,
+  }));
+}
+
 // `description` drawn into a host of its own, `div.lv-figure`, at `range`,
-// else at its domains; zoomed and panned by its reader (`listen`).
+// else at each axis's opening range where one narrows the data, else at its
+// domains; zoomed and panned by its reader (`listen`).
 export function figure(description, range) {
   const state = {
     description,
     range: range || {},
     open: !!(description.caption && description.caption.open),
   };
+  if (range === undefined) {
+    ownOf(state).mode = defaultMode(description);
+    state.range = rangeOfWindows(state, openWindowsOf(state));
+  } else {
+    const windows = windowsOf(state, state.range);
+    ownOf(state).mode = {
+      x: description.x
+        ? windows.length && !isWhole(windows[0].x)
+          ? "user"
+          : "whole"
+        : null,
+      panels: windows.map((w) => ({
+        x: isWhole(w.x) ? "whole" : "user",
+        y: isWhole(w.y) ? "whole" : "user",
+      })),
+    };
+  }
   const host = el("div", { class: HOST }, nodesOf(state));
   host.ledareFigure = state;
   layoutZoom(host, state);
@@ -615,39 +1056,88 @@ function axesKey(description) {
 }
 
 // The figure `host` drawn of `description`, its caption open as its reader
-// left it: at the range that it was zoomed to, cut to the new domains,
-// where its axes are the same quantities in the same units and scales, as
-// of another condition of one figure; else at its domains. Of a node that
-// is no figure's host, nothing.
+// left it: where its axes are the same quantities in the same units and
+// scales, each axis keeps its reader's intent — following the new condition's
+// opening range when still opened, staying on the whole range after "show
+// all", or keeping a manual zoom cut to the new domains; else each axis opens
+// on the new description's opening range or domains. Of a node that is no
+// figure's host, nothing.
 export function update(host, description) {
   const state = stateOf(host);
   if (!state) return;
   const keep = axesKey(state.description) === axesKey(description);
-  const range = state.range;
+  const prevRange = state.range;
+  const prevMode = ownOf(state).mode;
   state.description = description;
   state.range = {};
-  if (keep && range && Object.keys(range).length) {
-    const kept = {};
-    if (range.x) kept.x = range.x;
-    if (range.panels) kept.panels = range.panels;
-    // Within the new axes' limits, as a wider domain would make the same
-    // range a deeper zoom.
-    const axes = axesOf(state);
-    const windows = windowsOf(state, kept).map((w, k) => ({
-      x: enclosed(w.x, 0, 1, axes[k].x.least),
-      y: enclosed(w.y, 0, 1, axes[k].y.least),
-    }));
-    state.range = rangeOfWindows(state, windows);
+  const axes = axesOf(state);
+  if (!keep) {
+    ownOf(state).mode = defaultMode(description);
+    state.range = rangeOfWindows(state, openWindowsOf(state));
+    draw(host, state);
+    return;
   }
+  const prevWindows = windowsOf(state, prevRange || {});
+  const shared = !!description.x;
+  const resolveAxis = (m, prevW, ax) => {
+    if (m === "whole") return [WHOLE, "whole"];
+    if (m === "user") {
+      const w = enclosed(prevW, 0, 1, ax.least);
+      return isWhole(w) ? [WHOLE, "whole"] : [w, "user"];
+    }
+    return [ax.open || WHOLE, "open"];
+  };
+  let sharedXWindow = WHOLE;
+  let sharedXMode = null;
+  if (shared && axes.length) {
+    const prevM = (prevMode && prevMode.x) || "open";
+    [sharedXWindow, sharedXMode] = resolveAxis(
+      prevM,
+      prevWindows[0].x,
+      axes[0].x,
+    );
+  }
+  const nextPanelsMode = [];
+  const nextWindows = axes.map((ax, k) => {
+    const pm = (prevMode && prevMode.panels && prevMode.panels[k]) || {};
+    const [xW, xM] = shared
+      ? [sharedXWindow, sharedXMode]
+      : resolveAxis(pm.x || "open", prevWindows[k].x, ax.x);
+    const [yW, yM] = resolveAxis(pm.y || "open", prevWindows[k].y, ax.y);
+    nextPanelsMode.push({ x: xM, y: yM });
+    return { x: xW, y: yW };
+  });
+  ownOf(state).mode = { x: sharedXMode, panels: nextPanelsMode };
+  state.range = rangeOfWindows(state, nextWindows);
   draw(host, state);
 }
 
 // The figure `host` drawn again at `range`, its visible range, of its own
-// description; at its domains where `range` is none.
+// description; at its domains where `range` is none. A redraw with the range
+// the figure already has keeps each axis's mode.
 export function redraw(host, range) {
   const state = stateOf(host);
   if (!state) return;
+  const prevWindows = windowsOf(state);
+  const prevMode = modeOf(state);
   state.range = range || {};
+  const windows = windowsOf(state, state.range);
+  const axisMode = (prevW, nextW, pm) =>
+    sameWindow(prevW, nextW) ? pm : isWhole(nextW) ? "whole" : "user";
+  ownOf(state).mode = {
+    x: state.description.x
+      ? windows.length
+        ? axisMode(prevWindows[0].x, windows[0].x, prevMode.x || "open")
+        : "whole"
+      : null,
+    panels: windows.map((w, k) => {
+      const pm = (prevMode.panels && prevMode.panels[k]) || {};
+      return {
+        x: axisMode(prevWindows[k].x, w.x, pm.x || "open"),
+        y: axisMode(prevWindows[k].y, w.y, pm.y || "open"),
+      };
+    }),
+  };
   draw(host, state, false);
 }
 
@@ -665,22 +1155,60 @@ export const rangeOf = (host) => {
 
 // Zoom and pan.
 //
-// Each panel's axes at its domains, `{x, y}`, each `{dom, log, least}`, its
-// narrowest window (`leastWidth`), kept for the description they are of.
+// Each panel's axes at its domains, `{x, y}`, each `{dom, log, open, least}`,
+// its opening window (or null) and narrowest reader-zoom window (`leastWidth`),
+// kept for the description they are of.
 function axesOf(state) {
   const own = ownOf(state);
   if (own.axesOf !== state.description) {
     const drawn = resolve(state.description, {});
-    const shared = state.description.x;
-    own.axes = (state.description.panels || []).map((panel, k) => {
-      const of = (axis, given) => ({
-        dom: axis.dom,
-        log: axis.log,
-        least: leastWidth(axis, (given || {}).ticks),
-      });
+    const panels = state.description.panels || [];
+    const shared = state.description.x || null;
+    const sharedOpen =
+      shared && panels.length
+        ? openWindowOf(
+            panels,
+            "x",
+            drawn[0].x,
+            shared.open,
+            shared,
+            shared.ticks,
+          )
+        : null;
+    own.axes = panels.map((panel, k) => {
+      const xGiven = shared || panel.x || {};
+      const yGiven = panel.y || {};
+      const xOpen = shared
+        ? sharedOpen
+        : openWindowOf(
+            [panel],
+            "x",
+            drawn[k].x,
+            xGiven.open,
+            null,
+            xGiven.ticks,
+          );
+      const yOpen = openWindowOf(
+        [panel],
+        "y",
+        drawn[k].y,
+        yGiven.open,
+        shared,
+        yGiven.ticks,
+      );
       return {
-        x: of(drawn[k].x, shared || panel.x),
-        y: of(drawn[k].y, panel.y),
+        x: {
+          dom: drawn[k].x.dom,
+          log: drawn[k].x.log,
+          open: xOpen,
+          least: leastWidth(drawn[k].x, xGiven.ticks),
+        },
+        y: {
+          dom: drawn[k].y.dom,
+          log: drawn[k].y.log,
+          open: yOpen,
+          least: leastWidth(drawn[k].y, yGiven.ticks),
+        },
       };
     });
     own.axesOf = state.description;
@@ -973,6 +1501,45 @@ function shareAt(wrapper, clientX, clientY) {
 }
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
+// Toggle panel `k` from its chip: if zoomed, show the whole range of panel
+// `k` (and shared x); else return to its opening range.
+function toggleChip(host, state, k) {
+  const axes = axesOf(state);
+  const windows = windowsOf(state);
+  const w = windows[k];
+  const ax = axes[k];
+  if (!w || !ax) return;
+  const shared = !!state.description.x;
+  const mode = modeOf(state);
+  const isZoomed = !isWhole(w.x) || !isWhole(w.y);
+  if (isZoomed) {
+    w.y = WHOLE;
+    mode.panels[k].y = "whole";
+    if (shared) {
+      for (const each of windows) each.x = WHOLE;
+      mode.x = "whole";
+      for (const pm of mode.panels) pm.x = "whole";
+    } else {
+      w.x = WHOLE;
+      mode.panels[k].x = "whole";
+    }
+  } else {
+    if (ax.y.open) {
+      w.y = ax.y.open;
+      mode.panels[k].y = "open";
+    }
+    if (shared && axes[0].x.open) {
+      for (const each of windows) each.x = axes[0].x.open;
+      mode.x = "open";
+      for (const pm of mode.panels) pm.x = "open";
+    } else if (!shared && ax.x.open) {
+      w.x = ax.x.open;
+      mode.panels[k].x = "open";
+    }
+  }
+  zoomTo(host, state, windows);
+}
+
 // The figure's panel `k` zoomed by `factor` about the pointer's share
 // `from`, which then stands at `to`: across, every panel of a shared x
 // axis; up, the panel's own. Down the plot area is towards the lesser
@@ -996,9 +1563,19 @@ function zoomAbout(host, state, k, factor, from, to = from) {
     1 - clamp01(to[1]),
     axes[k].y.least,
   );
-  if (state.description.x) for (const each of windows) each.x = x;
-  else w.x = x;
+  const mode = modeOf(state);
+  const xm = isWhole(x) ? "whole" : "user";
+  const ym = isWhole(y) ? "whole" : "user";
+  if (state.description.x) {
+    for (const each of windows) each.x = x;
+    mode.x = xm;
+    for (const pm of mode.panels) pm.x = xm;
+  } else {
+    w.x = x;
+    mode.panels[k].x = xm;
+  }
   w.y = y;
+  mode.panels[k].y = ym;
   zoomTo(host, state, windows);
 }
 
@@ -1064,6 +1641,21 @@ function listen(host, state) {
     { passive: false },
   );
 
+  // Toggle between zoomed and whole range from a panel's title-row chip.
+  host.addEventListener("click", (event) => {
+    const chip =
+      event.target &&
+      event.target.closest &&
+      event.target.closest("button.zchip");
+    if (!chip) return;
+    const titleEl = chip.parentNode;
+    if (!titleEl || titleEl.parentNode !== host) return;
+    const k = wrappersOf(host).indexOf(titleEl.nextElementSibling);
+    if (k < 0) return;
+    event.stopPropagation();
+    toggleChip(host, state, k);
+  });
+
   // A pan: a wrapper scrolled, the window of each axis whose scroll
   // position moved from it, the other's as it was; a shared x axis's every
   // panel's. A scroll that the host itself placed is none.
@@ -1082,13 +1674,23 @@ function listen(host, state) {
       const w = windows[k];
       const [px, py] = pixelsOf(wrapper);
       if (!w || !px || !py) return;
+      const mode = modeOf(state);
       if (across) {
         const x = windowAtScroll(wrapper.scrollLeft, w.x[1] - w.x[0], px);
-        if (state.description.x) for (const each of windows) each.x = x;
-        else w.x = x;
+        const xm = isWhole(x) ? "whole" : "user";
+        if (state.description.x) {
+          for (const each of windows) each.x = x;
+          mode.x = xm;
+          for (const pm of mode.panels) pm.x = xm;
+        } else {
+          w.x = x;
+          mode.panels[k].x = xm;
+        }
       }
-      if (up)
+      if (up) {
         w.y = windowAtScroll(wrapper.scrollTop, w.y[1] - w.y[0], py, true);
+        mode.panels[k].y = isWhole(w.y) ? "whole" : "user";
+      }
       state.range = rangeOfWindows(state, windows);
       draw(host, state, false);
     },
@@ -1195,15 +1797,35 @@ function listen(host, state) {
       const w = windows[k];
       if (!to || !w) return;
       const [px, py] = pixelsOf(wrapper);
+      const mode = modeOf(state);
       // An axis that the rectangle spans less than the slop of keeps its
       // window: a drag across zooms across alone.
       if (Math.abs(to[0] - press.at[0]) * px >= DRAG_SLOP) {
-        const x = enclosed(w.x, press.at[0], to[0], axes[k].x.least);
-        if (state.description.x) for (const each of windows) each.x = x;
-        else w.x = x;
+        const x = enclosed(
+          w.x,
+          press.at[0],
+          to[0],
+          Math.min(w.x[1] - w.x[0], axes[k].x.least),
+        );
+        const xm = isWhole(x) ? "whole" : "user";
+        if (state.description.x) {
+          for (const each of windows) each.x = x;
+          mode.x = xm;
+          for (const pm of mode.panels) pm.x = xm;
+        } else {
+          w.x = x;
+          mode.panels[k].x = xm;
+        }
       }
-      if (Math.abs(to[1] - press.at[1]) * py >= DRAG_SLOP)
-        w.y = enclosed(w.y, 1 - press.at[1], 1 - to[1], axes[k].y.least);
+      if (Math.abs(to[1] - press.at[1]) * py >= DRAG_SLOP) {
+        w.y = enclosed(
+          w.y,
+          1 - press.at[1],
+          1 - to[1],
+          Math.min(w.y[1] - w.y[0], axes[k].y.least),
+        );
+        mode.panels[k].y = isWhole(w.y) ? "whole" : "user";
+      }
       zoomTo(host, state, windows);
     }
     win.addEventListener("pointermove", move);
@@ -1218,8 +1840,10 @@ function listen(host, state) {
   host.addEventListener("dblclick", (event) => {
     if (lastPress === "touch") return;
     if (!wrapperOf(event.target)) return;
-    if (Object.keys(state.range || {}).length)
+    if (Object.keys(state.range || {}).length) {
+      setAllModes(state, "whole");
       zoomTo(host, state, windowsOf(state, {}));
+    }
   });
 
   // Safari's trackpad pinch inside a plot area zooms the figure, by the

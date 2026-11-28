@@ -20,7 +20,7 @@ use buffa_descriptor::reflect::{
 };
 use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
 use figure_rust_proto::ledare::measurements::{
-    Axis, Curve, CurveKind, FieldPlace, Figure, Marker, Panel, Reference, Side,
+    Axis, Curve, CurveKind, FieldPlace, Figure, Marker, OpenRange, Panel, Reference, Side,
 };
 use measurement_rust_proto::ledare::{Condition, Every, Limit, Measurement, limit};
 use pdk_rust_proto::ledare::{DeviceClass, Pdk};
@@ -2615,6 +2615,340 @@ spec(
     render(&built, &Options::default(), true, "results")
 }
 
+/// Fixture 10: a 2-panel `shared_x` figure with per-condition opening x and y
+/// ranges, an off-panel own limit on the shared x axis, and a multi-collection
+/// curve (`outputs` + `alt_outputs`) shared between two expectation lines.
+fn fixture_open_range(descriptors: &FileDescriptorSet, pool: &Arc<DescriptorPool>) -> String {
+    const SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "range": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [
+                at_least(gain.high, q("5 mV"), label = "output"),
+                at_most(each(gain.outputs.settling[0]), q("500 ns"), label = "settle_{}"),
+                at_most(each(gain.outputs.low), q("0.6 V"), label = "out_low_{}"),
+                at_least(each(gain.alt_outputs.high), q("2.4 V"), label = "alt_high_{}"),
+            ],
+        ),
+    },
+)
+"#;
+    struct Cond {
+        corner: &'static str,
+        reading: f64,
+        open_x: (f64, f64),
+        open_y: (f64, f64),
+        settle_a: f64,
+        settle_b: f64,
+    }
+    let conds = [
+        Cond {
+            corner: "tt",
+            reading: 0.011,
+            open_x: (0.0, 5.0),
+            open_y: (-0.02, 0.03),
+            settle_a: 2.0,
+            settle_b: 3.0,
+        },
+        Cond {
+            corner: "ss",
+            reading: 0.016,
+            open_x: (0.0, 8.0),
+            open_y: (-0.025, 0.04),
+            settle_a: 3.5,
+            settle_b: 4.5,
+        },
+    ];
+    let mut rows = Vec::new();
+    let mut extracted_responses = Vec::new();
+    let mut figure_responses = Vec::new();
+    for (i, c) in conds.iter().enumerate() {
+        let id = format!("range/{i}/gain/0");
+        rows.push(measurement(
+            c.corner,
+            "output",
+            c.reading,
+            "V",
+            limit::Kind::AtLeast(0.005),
+            c.reading - 0.005,
+            None,
+        ));
+        rows.push(measurement(
+            c.corner,
+            "settle_outa",
+            c.settle_a,
+            "ns",
+            limit::Kind::AtMost(500.0),
+            500.0 - c.settle_a,
+            None,
+        ));
+        rows.push(measurement(
+            c.corner,
+            "settle_outb",
+            c.settle_b,
+            "ns",
+            limit::Kind::AtMost(500.0),
+            500.0 - c.settle_b,
+            None,
+        ));
+        rows.push(measurement(
+            c.corner,
+            "out_low_outa",
+            0.25,
+            "V",
+            limit::Kind::AtMost(0.6),
+            0.35,
+            None,
+        ));
+        rows.push(measurement(
+            c.corner,
+            "out_low_outb",
+            0.30,
+            "V",
+            limit::Kind::AtMost(0.6),
+            0.30,
+            None,
+        ));
+        rows.push(measurement(
+            c.corner,
+            "alt_high_outa",
+            3.0,
+            "V",
+            limit::Kind::AtLeast(2.4),
+            0.6,
+            None,
+        ));
+        rows.push(measurement(
+            c.corner,
+            "alt_high_outb",
+            2.9,
+            "V",
+            limit::Kind::AtLeast(2.4),
+            0.5,
+            None,
+        ));
+        extracted_responses.push(Response {
+            id: id.clone(),
+            outcome: Some(probe_outcome_with_settling(
+                pool,
+                &[],
+                &[
+                    ("outa", 0.25, 3.0, &[c.settle_a * 1e-9]),
+                    ("outb", 0.30, 2.9, &[c.settle_b * 1e-9]),
+                ],
+                &[("outa", 0.25, 3.0, &[]), ("outb", 0.30, 2.9, &[])],
+            )),
+            ..Default::default()
+        });
+        // Waveform dense in [0, 10] ns and continuing to 600 ns; dips to -0.93 V
+        // at t = 1 ns then settles to `c.reading`.
+        let mut t = Vec::with_capacity(260);
+        let mut vout = Vec::with_capacity(260);
+        let mut va = Vec::with_capacity(260);
+        let mut vb = Vec::with_capacity(260);
+        for j in 0..=160 {
+            let x = f64::from(j) * 10.0 / 160.0;
+            t.push(x);
+            vout.push(if x < 1.0 {
+                -0.93 * x
+            } else {
+                c.reading + (-0.93 - c.reading) * (-(x - 1.0) / 0.2).exp()
+            });
+            va.push(0.25 + 2.75 * (1.0 - (-x / 2.0).exp()));
+            vb.push(0.30 + 2.60 * (1.0 - (-x / 3.0).exp()));
+        }
+        for j in 1..=100 {
+            let x = 10.0 + f64::from(j) * 590.0 / 100.0;
+            t.push(x);
+            vout.push(c.reading);
+            va.push(3.0);
+            vb.push(2.9);
+        }
+        let fig = Figure {
+            shared_x: true,
+            open_x: MessageField::some(OpenRange {
+                low: c.open_x.0,
+                high: c.open_x.1,
+                ..Default::default()
+            }),
+            panels: vec![
+                Panel {
+                    x: MessageField::some(axis("time", "ns")),
+                    y: MessageField::some(axis("output", "V")),
+                    open_y: MessageField::some(OpenRange {
+                        low: c.open_y.0,
+                        high: c.open_y.1,
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "output".into(),
+                        x: t.clone(),
+                        y: vout,
+                        ..Default::default()
+                    }],
+                    markers: vec![
+                        Marker {
+                            x: c.settle_a,
+                            y: c.reading,
+                            label: "outa".into(),
+                            field: "outputs.settling[0]".into(),
+                            key: Some("outa".into()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: c.settle_b,
+                            y: c.reading,
+                            label: "outb".into(),
+                            field: "outputs.settling[0]".into(),
+                            key: Some("outb".into()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: 3.0,
+                            y: c.reading,
+                            label: "reading".into(),
+                            field: "high".into(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                Panel {
+                    x: MessageField::some(axis("time", "ns")),
+                    y: MessageField::some(axis("node voltage", "V")),
+                    curves: vec![
+                        Curve {
+                            name: "outa".into(),
+                            x: t.clone(),
+                            y: va,
+                            collection: "outputs".into(),
+                            more_collections: vec!["alt_outputs".into()],
+                            key: Some("outa".into()),
+                            ..Default::default()
+                        },
+                        Curve {
+                            name: "outb".into(),
+                            x: t,
+                            y: vb,
+                            collection: "outputs".into(),
+                            more_collections: vec!["alt_outputs".into()],
+                            key: Some("outb".into()),
+                            ..Default::default()
+                        },
+                    ],
+                    markers: vec![
+                        Marker {
+                            x: 0.0,
+                            y: 0.25,
+                            label: "low".into(),
+                            field: "outputs.low".into(),
+                            key: Some("outa".into()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: 0.0,
+                            y: 0.30,
+                            label: "low".into(),
+                            field: "outputs.low".into(),
+                            key: Some("outb".into()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: 4.5,
+                            y: 3.0,
+                            label: "high".into(),
+                            field: "alt_outputs.high".into(),
+                            key: Some("outa".into()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: 4.5,
+                            y: 2.9,
+                            label: "high".into(),
+                            field: "alt_outputs.high".into(),
+                            key: Some("outb".into()),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            caption: "Output settling and node voltages.".into(),
+            fields: vec![
+                FieldPlace {
+                    field: "high".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::Y),
+                    ..Default::default()
+                },
+                FieldPlace {
+                    field: "outputs.settling[0]".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::X),
+                    ..Default::default()
+                },
+                FieldPlace {
+                    field: "outputs.low".into(),
+                    panel: 1,
+                    axis: EnumValue::from(Side::Y),
+                    ..Default::default()
+                },
+                FieldPlace {
+                    field: "alt_outputs.high".into(),
+                    panel: 1,
+                    axis: EnumValue::from(Side::Y),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        figure_responses.push(Response {
+            id,
+            outcome: Some(Outcome::Figure(Box::new(fig))),
+            ..Default::default()
+        });
+    }
+    let report = summarize(
+        Netlist::SCHEMATIC,
+        rows,
+        &[
+            "output",
+            "settle_outa",
+            "settle_outb",
+            "out_low_outa",
+            "out_low_outb",
+            "alt_high_outa",
+            "alt_high_outb",
+        ],
+    );
+    let check = Check {
+        reports: vec![report],
+        extracted: Responses {
+            responses: extracted_responses,
+            ..Default::default()
+        }
+        .encode_to_vec(),
+        pool: None,
+        figures: vec![
+            Responses {
+                responses: figure_responses,
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        ],
+        block_under_test: None,
+    };
+    let built = build_view(descriptors, pool, SPEC, Some(check), None);
+    render(&built, &Options::default(), true, "results")
+}
+
 fn main() -> ExitCode {
     let flag = |name: &str| {
         std::env::args()
@@ -2632,6 +2966,7 @@ fn main() -> ExitCode {
         Some(stride_pins),
         Some(data_extras),
         Some(indexed_members),
+        Some(open_range),
     ) = (
         flag("--descriptors="),
         flag("--keyed-and-sliced="),
@@ -2643,12 +2978,14 @@ fn main() -> ExitCode {
         flag("--stride-pins="),
         flag("--data-extras="),
         flag("--indexed-members="),
+        flag("--open-range="),
     )
     else {
         eprintln!(
             "tab_curve_fixtures: --descriptors, --keyed-and-sliced, --background-first, \
              --missing-member, --two-collections, --partial-missing-member, \
-             --multi-missing-member, --stride-pins, --data-extras and --indexed-members are required"
+             --multi-missing-member, --stride-pins, --data-extras, --indexed-members and \
+             --open-range are required"
         );
         return ExitCode::FAILURE;
     };
@@ -2698,6 +3035,10 @@ fn main() -> ExitCode {
         (
             PathBuf::from(indexed_members),
             fixture_indexed_members(&descriptors, &pool),
+        ),
+        (
+            PathBuf::from(open_range),
+            fixture_open_range(&descriptors, &pool),
         ),
     ];
     for (path, html) in outputs {

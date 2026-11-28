@@ -172,6 +172,7 @@ export function callFigure(stage, test, condition, measure) {
       sx: frame.sx,
       cap: frame.cap,
       f: frame.f,
+      ...(call.ox ? { ox: call.ox } : {}),
       p: call.p.map((panel, k) => ({
         ...panel,
         x: frame.a[k][0],
@@ -304,8 +305,8 @@ function mergeExtras(x, y, encoded) {
 // A figure's curve `[name, abscissa, values..., collection?, key?, [extras]?]`
 // or discrete points `[name, abscissa, "p", values..., collection?, key?]` as
 // `{name, kind, x, y}` (with `collection` and `key` where the curve belongs
-// to a collection member, and any extra marker-pinned points placed by grid
-// position).
+// to a collection member, `collections` as well when it belongs to several,
+// and any extra marker-pinned points placed by grid position).
 export function figureCurve(stage, curve) {
   const baseX = figureAxis(stage, curve[1]);
   const points = curve[2] === "p";
@@ -316,11 +317,19 @@ export function figureCurve(stage, curve) {
     [null, null, null].concat(curve.slice(start, end)),
     baseX.length,
   );
-  const keyed =
+  const singleCol =
     curve.length > end + 1 &&
     typeof curve[end] === "string" &&
     curve[end] !== "" &&
     typeof curve[end + 1] === "string";
+  const multiCol =
+    !singleCol &&
+    curve.length > end + 1 &&
+    Array.isArray(curve[end]) &&
+    curve[end].length > 0 &&
+    curve[end].every((c) => typeof c === "string" && c !== "") &&
+    typeof curve[end + 1] === "string";
+  const keyed = singleCol || multiCol;
   const after = keyed ? end + 2 : end;
   const extras =
     curve.length > after &&
@@ -329,16 +338,17 @@ export function figureCurve(stage, curve) {
       ? curve[after][0]
       : null;
   const [x, y] = extras ? mergeExtras(baseX, baseY, extras) : [baseX, baseY];
-  return keyed
-    ? {
-        name: curve[0],
-        kind: points ? "points" : "curve",
-        x,
-        y,
-        collection: curve[end],
-        key: curve[end + 1],
-      }
-    : { name: curve[0], kind: points ? "points" : "curve", x, y };
+  const base = { name: curve[0], kind: points ? "points" : "curve", x, y };
+  if (singleCol)
+    return { ...base, collection: curve[end], key: curve[end + 1] };
+  if (multiCol)
+    return {
+      ...base,
+      collection: curve[end][0],
+      collections: curve[end],
+      key: curve[end + 1],
+    };
+  return base;
 }
 
 // Whether the page keeps a curve or a figure of condition `i` of a row,

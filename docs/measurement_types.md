@@ -302,31 +302,49 @@ runner keys its lines), and the view draws that marker only when the line (or,
 for `every(...)`, the condition's judged cell) judging that member is open, so
 many members on one panel do not clutter it. A curve may likewise carry
 `collection` (the path up to and including the result's free collection, as
-`outputs` or `dnl_magnitude`) together with `key` (both validated by
-`figure.check` against the result): when the open line or `every(...)` cell
-judges a path crossing that collection for a member, the view draws that
-member's curve as chosen (with hover readout priority, wherever it stands among
-the panel's curves), every other curve on that panel in the quiet plain look,
-and filters other conditions' and the other stage's curves to that member; where
-the judged member has no curve on a keyed panel, all curves stay quiet with no
-readout and a note under the figure says so. A line of another collection leaves
-the panel as an unkeyed panel. Arrange the axes so that a field lies on one, as
-LoopGain draws its phase above −180°, so that its phase margin is a value of its
-y axis. The program holds the figure to the result (`figure.check`): each path
-that it places or a marker shows resolves through at most one unindexed
-collection (with optional constant non-negative indices on unnamed repeated
-fields after it, never before it or on a singular, map, or named-list field) to
-a set quantity (non-empty when placed, with every member set for an unindexed
-path, or for an indexed path at least one member holding the indexed element and
-every present element set — skipping members where the indexed element is absent
-due to a shorter list or an unset intermediate message before the last index;
-and an existing member key and every field and indexed element along the path
-present on a collection marker) whose unit converts to its axis's, each keyed
-curve names both a collection of the result and an existing key of it, and each
-field marker's coordinate on a placed axis (or explicit `value` when unplaced)
-agrees with the result's quantity within float round-trip tolerance
-(`rel_tol=1e-9, abs_tol=1e-15`). A marker names a field only on a panel that
-places the field, or with its value.
+`outputs` or `dnl_magnitude`, or a sequence of collection paths where one curve
+serves several collections with the same key) together with `key` (all validated
+by `figure.check` against the result): when the open line or `every(...)` cell
+judges a path crossing any of those collections for a member, the view draws
+that member's curve as chosen (with hover readout priority, wherever it stands
+among the panel's curves), every other curve on that panel in the quiet plain
+look, and filters other conditions' and the other stage's curves to that member;
+where the judged member has no curve on a keyed panel, all curves stay quiet
+with no readout and a note under the figure says so. A line of another
+collection leaves the panel as an unkeyed panel.
+
+When a panel's whole range hides the judged reading (a large pulse beside a
+small offset, or a fast settling edge in a long observation), keep all of the
+data and state the range the panel opens on rather than cropping curves:
+`open_y` on `shown.panel`, `open_x` on `shown.figure` when `shared_x` is true
+(requiring every panel's x axis to share one unit and scale; else `open_x` on
+`shown.panel`), or `shown.open_around(values, margin=0.25)` for a range around
+the readings with a margin. `figure.check` checks that each opening range is
+finite, ordered, positive on a log axis, overlaps the panel's drawable data, and
+contains every marker of a field placed on that panel exactly; limits may lie
+outside and are named at the torn frame edge. The view caps opening zoom at 1024
+times (widening narrower openings, and on an axis with two or more given ticks
+widening to keep two of them in view), shows fallback figures for budget-dropped
+conditions on their whole range with no chip, and shortens or omits edge notes
+that do not fit while keeping the tear and carrying the full notes on the chip's
+accessible name and `title`.
+
+Arrange the axes so that a field lies on one, as LoopGain draws its phase above
+−180°, so that its phase margin is a value of its y axis. The program holds the
+figure to the result (`figure.check`): each path that it places or a marker
+shows resolves through at most one unindexed collection (with optional constant
+non-negative indices on unnamed repeated fields after it, never before it or on
+a singular, map, or named-list field) to a set quantity (non-empty when placed,
+with every member set for an unindexed path, or for an indexed path at least one
+member holding the indexed element and every present element set — skipping
+members where the indexed element is absent due to a shorter list or an unset
+intermediate message before the last index; and an existing member key and every
+field and indexed element along the path present on a collection marker) whose
+unit converts to its axis's, each keyed curve names both a collection of the
+result and an existing key of it, and each field marker's coordinate on a placed
+axis (or explicit `value` when unplaced) agrees with the result's quantity
+within float round-trip tolerance (`rel_tol=1e-9, abs_tol=1e-15`). A marker
+names a field only on a panel that places the field, or with its value.
 
 Place every quantity of the result (singular or collection) on an axis where it
 is a position there, so that a spec line that judges it shows its limit:

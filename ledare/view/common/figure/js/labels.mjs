@@ -46,10 +46,37 @@ function crosses(box, p, q) {
 // marker, beside its point on each diagonal, then above and below it;
 // of a line across the plot, at either end and its middle, on either
 // side of it; of a line up the plot, near its top and its bottom, on
-// either side of it.
+// either side of it; of a torn-edge note, along its edge inside the
+// plot and clear of the tear.
 export function candidates(l, frame) {
   const [x0, y0, x1, y1] = frame;
   const found = [];
+  if (l.kind === "e") {
+    const midX = (x0 + x1) / 2;
+    const midY = Math.round((y0 + y1) / 2) + 4;
+    if (l.edge === "bottom" || l.edge === "top") {
+      const rows =
+        l.edge === "bottom"
+          ? [y1 - 7, y1 - 20, y1 - 33]
+          : [y0 + 14, y0 + 27, y0 + 40];
+      const anchors = [
+        [x0 + 7, "start"],
+        [x1 - 7, "end"],
+        [midX, "middle"],
+      ];
+      for (const y of rows)
+        for (const [x, anchor] of anchors) found.push([x, y, anchor]);
+      return found;
+    }
+    const right = l.edge === "right";
+    const x = right ? x1 - 7 : x0 + 7;
+    const anchor = right ? "end" : "start";
+    const rows = right
+      ? [y1 - 7, y0 + 14, midY, y1 - 20, y0 + 27, y1 - 33, y0 + 40]
+      : [y0 + 14, y1 - 7, midY, y0 + 27, y1 - 20, y0 + 40, y1 - 33];
+    for (const y of rows) found.push([x, y, anchor]);
+    return found;
+  }
   if (l.kind === "m") {
     // Above it and below it, nearer first: on each diagonal, then
     // straddling it at a half, a quarter and three quarters of the
@@ -124,4 +151,39 @@ export function placed(options, text, frame, curves, taken) {
     if (!best || score < best[0]) best = [score, x, y, anchor];
   }
   return best ? best.slice(1) : [frame[0] + 5, frame[1] + 11, "start"];
+}
+
+// Like `placed`, but requires `text` to stay inside `frame` and overlap no
+// label placed before it (`taken`); picks the fitting option crossing the
+// fewest highlighted curves, or null when none fits.
+export function placedFitting(options, text, frame, curves, taken) {
+  let best = null;
+  for (const [x, y, anchor] of options) {
+    const box = textBox(text, x, y, anchor);
+    if (
+      box[0] < frame[0] ||
+      box[2] > frame[2] ||
+      box[1] < frame[1] ||
+      box[3] > frame[3]
+    )
+      continue;
+    let hitsLabel = false;
+    for (const other of taken) {
+      if (overlap(box, other)) {
+        hitsLabel = true;
+        break;
+      }
+    }
+    if (hitsLabel) continue;
+    let score = 0;
+    for (const run of curves)
+      for (let i = 1; i < run.length; i++)
+        if (crosses(box, run[i - 1], run[i])) {
+          score += 10;
+          break;
+        }
+    if (score === 0) return [x, y, anchor];
+    if (!best || score < best[0]) best = [score, x, y, anchor];
+  }
+  return best ? best.slice(1) : null;
 }

@@ -1605,3 +1605,97 @@ test("yAxisTicks scales linear requested counts with height while keeping labels
     axisTicks(logAxis, [1, 1000]),
   );
 });
+
+test("panelSvg draws torn edges, omits grid lines behind them, and places edge notes without collision", () => {
+  const panel = {
+    series: [curve([0, 1], [0.5, 0.5])],
+    lines: [{ axis: "y", at: 0.05, role: "limit", label: "limit ≥ 5 mV" }],
+  };
+  const x = {
+    ...axis([0, 1]),
+    ticks: [
+      [0, "0"],
+      [0.5, "0.5"],
+      [1, "1"],
+    ],
+  };
+  const y = {
+    ...axis([0, 1]),
+    ticks: [
+      [0, "0"],
+      [0.5, "0.5"],
+      [1, "1"],
+    ],
+  };
+  const plain = panelSvg(panel, x, y, { width: 470, height: 210, left: 52 });
+  assert.equal(plain.querySelectorAll("path.torn").length, 0);
+  assert.equal(plain.querySelectorAll("text.torn-note").length, 0);
+  assert.equal(plain.querySelectorAll("line.gridl").length, 6);
+
+  const torn = panelSvg(
+    panel,
+    x,
+    y,
+    { width: 470, height: 210, left: 52 },
+    {
+      bottom: { torn: true, note: "↓ continues to −930 mV" },
+      right: { torn: true, note: "continues to 600 ns →" },
+    },
+  );
+  const paths = [...torn.querySelectorAll("path.torn")];
+  assert.deepEqual(
+    paths.map((p) => p.getAttribute("data-edge")),
+    ["bottom", "right"],
+  );
+  // Grid lines on the bottom (y=0) and right (x=1) edges are omitted while
+  // their tick labels stay.
+  assert.equal(torn.querySelectorAll("line.gridl").length, 4);
+  const notes = [...torn.querySelectorAll("text.torn-note")];
+  assert.deepEqual(
+    notes.map((n) => [n.getAttribute("data-edge"), n.textContent]),
+    [
+      ["bottom", "↓ continues to −930 mV"],
+      ["right", "continues to 600 ns →"],
+    ],
+  );
+  for (const n of notes) assert.ok(within([num(n, "x"), num(n, "y")]));
+
+  // Finding 10: an edge note that overflows the frame shortens to shortNote;
+  // when neither fits without overflowing or covering a prior label, the note
+  // is dropped while the tear path stays.
+  const longLimit =
+    "continues to 600 ns, " + "long_limit_".repeat(8) + " ≤ 500 ns →";
+  const shortened = panelSvg(
+    panel,
+    x,
+    y,
+    { width: 470, height: 210, left: 52 },
+    {
+      right: {
+        torn: true,
+        note: longLimit,
+        shortNote: "continues to 600 ns →",
+      },
+    },
+  );
+  assert.equal(shortened.querySelectorAll("path.torn").length, 1);
+  assert.deepEqual(
+    [...shortened.querySelectorAll("text.torn-note")].map((n) => n.textContent),
+    ["continues to 600 ns →"],
+  );
+  const dropped = panelSvg(
+    panel,
+    x,
+    y,
+    { width: 470, height: 210, left: 52 },
+    {
+      right: {
+        torn: true,
+        note: longLimit,
+        shortNote: "continues to " + "9".repeat(80) + " ns →",
+      },
+    },
+  );
+  assert.equal(dropped.querySelectorAll("path.torn").length, 1);
+  assert.equal(dropped.querySelectorAll("text.torn-note").length, 0);
+});
