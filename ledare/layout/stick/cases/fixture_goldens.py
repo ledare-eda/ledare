@@ -36,17 +36,12 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout.abutment import SIDES
 from ledare.layout.golden import golden
-from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.routing.graph import Graph
-from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowering.results import Limits
-from ledare.layout.routing.renaming import Drawn
+from ledare.layout.routing.renaming import fingerprints as reversed_fingerprints
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import (
@@ -481,63 +476,27 @@ class Fixture:
             raise RuntimeError(f"stick_check on {stick.name}: {ran.stdout}{ran.stderr}")
         return listed_points(ran.stdout)
 
-    def _placed(
-        self,
-        layout: Layout,
-        parameters: CaseParameters,
-        steps: Steps,
-    ) -> NativeRows:
-        """``steps``' rows placed on ``layout`` at ``parameters``, as the
-        drawing step places them (`diagram.place`)."""
-        return diagram.place(
-            layout,
-            parameters,
-            steps.declared,
-            steps.statements,
-            self.label(),
-        )
-
-    def renaming(
-        self, pdk_name: str
-    ) -> tuple[Callable[[], tuple[Layout, NativeRows]], Graph]:
-        """What `renaming.fingerprints` lowers again of the case on
-        ``pdk_name``: its rows placed afresh, with what the drawing step
-        states before it lowers (its edges, its pins' places and its
-        statements), and the graph that it lowers, with the gaps of the
-        rows that its drawing placed again (`renaming.Drawn`): the case's
-        steps (`steps`), drawn once as `diagram.draw` draws them."""
+    def fingerprints(self, pdk_name: str) -> tuple[str, str]:
+        """The fingerprints of the case drawn on ``pdk_name`` by the drawing
+        program: with its graph's names, and with every routing name's order
+        reversed through the shared lowering stand-in
+        (`renaming.fingerprints`), holding that every intercepted request was
+        renamed and that both runs found the same stated vias."""
         pdk = self.pdk(pdk_name)
         parameters = self.on(pdk_name)
-        steps = self.steps(pdk_name)
-        expanded = steps.expanded
+        layout = self.layout()
+        draw_bin = layout.programs.draw
+        if draw_bin is None:
+            raise RuntimeError(f"{self.name}: has no drawing program")
 
-        def placed() -> tuple[Layout, NativeRows]:
-            layout = Layout(self.schematic(parameters, pdk), pdk)
-            native = self._placed(layout, parameters, steps)
-            if expanded.abut:
-                layout.abut(*(e for w in expanded.abut for e in SIDES if e == w))
-            if expanded.pins_at:
-                layout.pins_at(expanded.pins_at)
-            layout.state(*(statement_of_message(m) for m in expanded.statements))
-            return layout, native
+        def run(wrapped: Path) -> str:
+            replaced = dataclasses.replace(
+                layout,
+                programs=dataclasses.replace(layout.programs, draw=wrapped),
+            )
+            return replaced.drawn(parameters, pdk).cell.fingerprint()
 
-        layout = Layout(self.schematic(parameters, pdk), pdk)
-        native = self._placed(layout, parameters, steps)
-        diagram.draw(layout, parameters, native, expanded, self.stick())
-        graph = graph_of_message(expanded.graph)
-        fields = {f.name: getattr(graph, f.name) for f in dataclasses.fields(Graph)}
-        final = layout.native_rows
-        if final is None or final is native:
-            return placed, Drawn(**fields)
-        gaps = tuple(
-            final.rows[i].envelope.y0 - final.rows[j].envelope.y1
-            for i, j in final.adjacent
-        )
-        apart = tuple(
-            final.frames[k].envelope.x0 - final.frames[k - 1].envelope.x1
-            for k in range(1, len(final.frames))
-        )
-        return placed, Drawn(**fields, gaps=gaps, apart=apart)
+        return reversed_fingerprints(run, draw_bin=draw_bin)
 
 
 # The capacitors' `guarded`, apart from `fixtures`, as the pictures' GUARDED

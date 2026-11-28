@@ -33,7 +33,6 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import dummies, gds
-from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.drc import drc_check
@@ -154,7 +153,7 @@ class RingsCheckTest(unittest.TestCase):
         """The lowering draws the case's graph the same whatever its objects
         are called (ledare/layout/routing/renaming.py)."""
         found = self.on_pdk(name)
-        first, renamed = fingerprints(*found.renaming(PDK))
+        first, renamed = found.fingerprints(PDK)
         self.assertEqual(renamed, first)
 
     def test_every_point_has_its_image(self) -> None:

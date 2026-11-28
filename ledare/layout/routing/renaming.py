@@ -1,198 +1,271 @@
-"""Names reversed: for tests that a layout is the same whatever its objects
-are called. Ties in the metric solve's objective were once broken in the
-names' order, which moved the StrongARM's outputs' steps when a column was
+"""Names reversed: for tests that a layout draws the same whatever its routing
+objects are called. Ties in the metric solve's objective were once broken in
+the names' order, which moved the StrongARM's outputs' steps when a column was
 renamed.
 
-`reversing` renames a graph's objects and keeps its order, which tests the
-lowering. A block's statements of the vias that keep one cut
-(`single_cuts`'s `at`) name them as the graph does, so `fingerprints`
-renames those too (`renamed_statements`), which the lowering would
-otherwise not find."""
+`fingerprints` runs a caller's layout through the drawing program (`draw`)
+twice via the shared lowering stand-in (`lower_stand_in.proxy`): once with its
+graph's names and once with `--rename=reversed`, holding that both runs
+intercepted lowering requests, that every forwarded request carried bijective,
+strictly order-reversed `n<6+ digits>` routing tokens, and that both runs found
+the same stated vias (`vias_found`), renamed."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+import re
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
 
-from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.routing.graph import (
-    Boundary,
-    Graph,
-    Junction,
-    Pin,
-    Via,
-)
-from ledare.layout.routing.lowered import lower, objects_of
-from ledare.layout.routing.lowering import Object
-from ledare.layout.techniques import NoEndPads, SingleCuts, Stated, TwoCuts
+from ledare.layout.routing import graph_pb2
+from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2
+
+_RENAMED_TOKEN = re.compile(r"^n[0-9]{6,}$")
+_UNHELD = "existing geometry"
 
 
-def reversing(
-    graph: Graph, objects: Mapping[str, Object]
-) -> tuple[Graph, dict[str, Object]]:
-    """``graph`` and ``objects`` with every name of a node, a segment, an
-    object, a correspondence, an access, a spacing, a width, a statement
-    of the same metal, a within and a distance renamed so that the names sort in
-    reverse (`_reversed`), each object's record as it was; pins keep their
-    native sources."""
-    new = _reversed(graph, objects)
-
-    def node(n: Pin | Junction | Via | Boundary) -> Pin | Junction | Via | Boundary:
-        if isinstance(n, Via):
-            return replace(
-                n,
-                name=new[n.name],
-                at=new[n.at] if n.at else None,
-                on=(new[n.on[0]], new[n.on[1]]) if n.on else None,
-            )
-        return replace(n, name=new[n.name])
-
-    renamed = Graph(
-        nodes=tuple(node(n) for n in graph.nodes),
-        segments=tuple(
-            replace(s, name=new[s.name], start=new[s.start], end=new[s.end])
-            for s in graph.segments
-        ),
-        orders=tuple(
-            replace(o, items=tuple(new[i] for i in o.items)) for o in graph.orders
-        ),
-        exports=tuple(
-            replace(
-                e, segment=new[e.segment], parts=tuple(new[part] for part in e.parts)
-            )
-            for e in graph.exports
-        ),
-        correspondences=tuple(
-            replace(
-                c,
-                name=new[c.name],
-                pairs=tuple((new[a], new[b]) for a, b in c.pairs),
-                about=(new[c.about[0]], new[c.about[1]]),
-            )
-            for c in graph.correspondences
-        ),
-        accesses=tuple(
-            replace(
-                a,
-                name=new[a.name],
-                pin=new[a.pin],
-                landing=new[a.landing],
-                envelope=tuple(new[e] for e in a.envelope),
-            )
-            for a in graph.accesses
-        ),
-        # A renamed spacing's, width's, within's and distance's reasons name
-        # them by their names.
-        spacings=tuple(replace(s, name=new[s.name], label="") for s in graph.spacings),
-        widths=tuple(replace(w, name=new[w.name], label="") for w in graph.widths),
-        same_metals=tuple(replace(m, name=new[m.name]) for m in graph.same_metals),
-        withins=tuple(
-            replace(
-                w, name=new[w.name], item=new[w.item], object=new[w.object], label=""
-            )
-            for w in graph.withins
-        ),
-        distances=tuple(
-            replace(
-                d,
-                name=new[d.name],
-                first=new[d.first],
-                second=new[d.second],
-                label="",
-            )
-            for d in graph.distances
-        ),
-    )
-    return renamed, {new[k]: v for k, v in objects.items()}
+def _is_reserved(name: str) -> bool:
+    return name == "" or name.startswith("$") or name == _UNHELD
 
 
-def _reversed(graph: Graph, objects: Mapping[str, Object]) -> dict[str, str]:
-    """The names that `reversing` gives ``graph``'s objects and ``objects``,
-    by their names, sorting in reverse."""
-    names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
-    names |= set(objects) | {c.name for c in graph.correspondences}
-    names |= {a.name for a in graph.accesses} | {s.name for s in graph.spacings}
-    names |= {w.name for w in graph.widths} | {m.name for m in graph.same_metals}
+def _node_name(node: graph_pb2.Node) -> str:
+    which = node.WhichOneof("kind")
+    if which == "pin":
+        return node.pin.name
+    if which == "junction":
+        return node.junction.name
+    if which == "via":
+        return node.via.name
+    if which == "boundary":
+        return node.boundary.name
+    raise AssertionError("lowering request graph holds a node of no kind")
+
+
+def _inner_request(
+    message: lowering_pb2.LoweringRequest,
+) -> lowering_pb2.Request:
+    which = message.WhichOneof("request")
+    if which == "first":
+        return message.first
+    if which == "drawing":
+        return message.drawing.first
+    if which == "room":
+        return message.room.request
+    if which == "needed_room":
+        return message.needed_room
+    raise AssertionError(f"lowering request has unset kind {which!r}")
+
+
+def _routing_names(message: lowering_pb2.LoweringRequest) -> list[str]:
+    """Every routing object name carried by ``message`` in a deterministic
+    positional order matching `renaming_rust::routing_names` plus any
+    `Drawing.native_rows.objects`."""
+    req = _inner_request(message)
+    graph = req.graph
+    names: list[str] = [_node_name(n) for n in graph.nodes]
+    names.extend(s.name for s in graph.segments)
+    if req.HasField("objects"):
+        names.extend(o.name for o in req.objects.objects)
+    if req.HasField("placed") and req.placed.HasField("native_rows"):
+        names.extend(o.name for o in req.placed.native_rows.objects)
+    if message.WhichOneof("request") == "drawing" and message.drawing.HasField(
+        "native_rows"
+    ):
+        names.extend(o.name for o in message.drawing.native_rows.objects)
+    names.extend(c.name for c in graph.correspondences)
+    names.extend(a.name for a in graph.accesses)
+    names.extend(s.name for s in graph.spacings)
+    names.extend(w.name for w in graph.widths)
+    names.extend(m.name for m in graph.same_metals)
     for within in graph.withins:
-        names |= {within.name, within.item, within.object}
+        names.extend((within.name, within.item, within.object))
     for distance in graph.distances:
-        names |= {distance.name, distance.first, distance.second}
+        names.extend((distance.name, distance.first, distance.second))
     for order in graph.orders:
-        names |= set(order.items)
-    ordered = sorted(names)
-    return {name: f"n{len(ordered) - k:06d}" for k, name in enumerate(ordered)}
+        names.extend(order.items)
+    return names
 
 
-def _restated(layout: Layout, names: Callable[[str], str]) -> None:
-    """``layout``'s statements of the vias that keep one cut
-    (`single_cuts`'s `at`), of those of two (`two_cuts`) and of those
-    without end pads (`no_end_pads`'s `at`) with each via renamed by
-    ``names``, as the graph that it lowers next names them
-    (`renamed_statements`)."""
-    layout._stated = list(renamed_statements(layout._stated, names))
+def _check_all_renamed(requests: list[lowering_pb2.LoweringRequest]) -> None:
+    """Asserts that every intercepted request in the renamed run actually
+    carried `n<6+ digits>` tokens across its non-reserved routing names."""
+    for index, message in enumerate(requests):
+        bad = [
+            name
+            for name in _routing_names(message)
+            if not _is_reserved(name) and not _RENAMED_TOKEN.match(name)
+        ]
+        if bad:
+            raise AssertionError(
+                f"renamed lowering request #{index} kept unrenamed names: {bad[:5]}"
+            )
 
 
-def renamed_statements(
-    statements: Sequence[Stated], names: Callable[[str], str]
-) -> tuple[Stated, ...]:
-    """``statements``, each of the vias that keep one cut (`single_cuts`'s
-    `at`), two (`two_cuts`) or no end pads (`no_end_pads`'s `at`) with its
-    vias renamed by ``names``, written as
-    the statements write them, sorted; the others as they are."""
-    return tuple(
-        replace(s, at=tuple(sorted(names(v) for v in s.at)))
-        if isinstance(s, SingleCuts | TwoCuts | NoEndPads) and s.at
-        else s
-        for s in statements
-    )
+def _observed_reversed_map(
+    index: int,
+    base_req: lowering_pb2.LoweringRequest,
+    ren_req: lowering_pb2.LoweringRequest,
+) -> dict[str, str]:
+    """Verifies that ``ren_req`` renames ``base_req``'s non-reserved routing
+    names via a consistent, bijective, strictly order-reversed `n<6+ digits>`
+    mapping, returning the observed `original -> renamed` map."""
+    if ren_req.WhichOneof("request") != base_req.WhichOneof("request"):
+        raise AssertionError(
+            f"renamed lowering #{index} kind {ren_req.WhichOneof('request')!r} "
+            f"does not match baseline {base_req.WhichOneof('request')!r}"
+        )
+    base_names = _routing_names(base_req)
+    ren_names = _routing_names(ren_req)
+    if len(ren_names) != len(base_names):
+        raise AssertionError(
+            f"renamed lowering #{index} carried {len(ren_names)} routing names, "
+            f"not {len(base_names)}"
+        )
+    forward: dict[str, str] = {}
+    reverse: dict[str, str] = {}
+    for orig, ren in zip(base_names, ren_names, strict=True):
+        if _is_reserved(orig):
+            if ren != orig:
+                raise AssertionError(
+                    f"renamed lowering #{index} rewrote reserved name {orig!r} to {ren!r}"
+                )
+            continue
+        if not _RENAMED_TOKEN.match(ren):
+            raise AssertionError(
+                f"renamed lowering #{index} mapped {orig!r} to non-token {ren!r}"
+            )
+        prev = forward.get(orig)
+        if prev is not None and prev != ren:
+            raise AssertionError(
+                f"renamed lowering #{index} mapped {orig!r} inconsistently "
+                f"({prev!r} vs {ren!r})"
+            )
+        prev_orig = reverse.get(ren)
+        if prev_orig is not None and prev_orig != orig:
+            raise AssertionError(
+                f"renamed lowering #{index} collided {orig!r} and {prev_orig!r} "
+                f"onto {ren!r}"
+            )
+        forward[orig] = ren
+        reverse[ren] = orig
+
+    ordered = sorted(forward.items())
+    for (orig_a, tok_a), (orig_b, tok_b) in zip(ordered, ordered[1:]):
+        if not (tok_a > tok_b):
+            raise AssertionError(
+                f"renamed lowering #{index} did not reverse routing name order: "
+                f"{orig_a!r} -> {tok_a!r}, {orig_b!r} -> {tok_b!r}"
+            )
+    return forward
 
 
-@dataclass(frozen=True)
-class Drawn(Graph):
-    """A graph that a draw lowered last, with the gaps between the rows
-    that it lowered it on, top to bottom, and between their frames, left
-    to right, where it placed them again wider (`Layout._widened`), so that
-    `fingerprints` lowers it on rows placed so too: a second cut that a
-    lowering makes room for may widen them; and whose orders `fingerprints`
-    completes as the draw did. Its caller fills it from what it drew: the
-    graph's fields, and the gaps and the frames' gaps of the rows that the
-    draw left (`Layout.native_rows`), or none where it placed them once."""
+def _check_request_pairs(
+    base_requests: list[lowering_pb2.LoweringRequest],
+    renamed_requests: list[lowering_pb2.LoweringRequest],
+) -> None:
+    """Asserts that both runs issued the same number of lowering requests and
+    that every renamed request (including `First` returning `Decision`, `Room`,
+    and `NeededRoom`, not only requests returning `Drawn`) reverses the
+    baseline request's routing names bijectively."""
+    if len(renamed_requests) != len(base_requests):
+        raise AssertionError(
+            f"the renamed run issued {len(renamed_requests)} lowering "
+            f"request(s), not {len(base_requests)}"
+        )
+    for index, (base_req, ren_req) in enumerate(
+        zip(base_requests, renamed_requests, strict=True)
+    ):
+        _observed_reversed_map(index, base_req, ren_req)
 
-    gaps: tuple[int, ...] | None = None
-    apart: tuple[int, ...] = ()
+
+def _check_drawn_pairs(
+    base_drawn: list[tuple[lowering_pb2.LoweringRequest, lowering_pb2.Result]],
+    renamed_drawn: list[tuple[lowering_pb2.LoweringRequest, lowering_pb2.Result]],
+) -> None:
+    """Asserts that every renamed `Drawn` pair reverses the baseline's routing
+    names bijectively and finds the exact same stated vias, renamed: a via that
+    can't take a second cut draws the same whether it is named or not, so the
+    fingerprints alone wouldn't show a name left behind."""
+    if len(renamed_drawn) != len(base_drawn):
+        raise AssertionError(
+            f"the renamed run drew {len(renamed_drawn)} lowering(s), "
+            f"not {len(base_drawn)}"
+        )
+    for index, ((base_req, base_res), (ren_req, ren_res)) in enumerate(
+        zip(base_drawn, renamed_drawn, strict=True)
+    ):
+        forward = _observed_reversed_map(index, base_req, ren_req)
+        expected_vias = sorted(
+            forward.get(via, via) for via in base_res.drawn.vias_found
+        )
+        actual_vias = sorted(ren_res.drawn.vias_found)
+        if actual_vias != expected_vias:
+            raise AssertionError(
+                f"the renamed lowering found {actual_vias} of the vias that "
+                f"the statements name, not {expected_vias}"
+            )
 
 
 def fingerprints(
-    placed: Callable[[], tuple[Layout, NativeRows]], graph: Graph
+    draw: Callable[[Path], str],
+    *,
+    draw_bin: Path,
+    proxy_bin: Path | None = None,
+    real_lower: Path | None = None,
 ) -> tuple[str, str]:
-    """The fingerprints of ``graph`` lowered on rows that ``placed`` places
-    afresh: with its names, and with their order reversed, the vias that
-    the layout's statements name (`single_cuts`'s `at`) with them, its
-    orders completed as every lowering completes them. An
-    AssertionError where the renamed lowering finds other vias of the
-    statements than the first, renamed: a via that can't take a second cut
-    draws the same whether it is named or not, so the fingerprints alone
-    wouldn't show a name left behind."""
-    found: list[str] = []
-    named: set[str] = set()
-    for rename in (False, True):
-        layout, native = placed()
-        if isinstance(graph, Drawn) and graph.gaps is not None:
-            native = layout._widened(graph.gaps, graph.apart)
-        objects: Mapping[str, Object] = objects_of(native)
-        lowered = graph
-        if rename:
-            new = _reversed(graph, objects)
-            _restated(layout, lambda name: new.get(name, name))
-            lowered, objects = reversing(graph, objects)
-            named = {new.get(via, via) for via in named}
-        result = lower(layout.snapshot(), lowered, native.pins, objects)
-        layout.apply(result.routed)
-        if rename and layout._vias_found != named:
+    """The fingerprints of a layout drawn through ``draw`` (which invokes the
+    wrapped `draw` binary passed to it and returns the drawn cell's
+    fingerprint): once with its graph's names, and once with every routing
+    name's order reversed through the shared lowering stand-in
+    (`lower_stand_in.proxy(..., rename="reversed")`).
+
+    Raises `AssertionError` if either run intercepts no lowering request, if
+    any request in the renamed run lacks bijective order-reversed tokens, or if
+    the renamed lowering finds other stated vias (`vias_found`) than the
+    baseline, renamed."""
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        base_files = work / "base_runfiles"
+        base_record = work / "base_recorded"
+        lower_stand_in.proxy(
+            base_files,
+            base_record,
+            proxy_bin=proxy_bin,
+            real_lower=real_lower,
+        )
+        base_draw = lower_stand_in.wrap_draw(
+            work / "draw_base", draw_bin=draw_bin, files=base_files
+        )
+        first = draw(base_draw)
+        base_requests = lower_stand_in.recorded_requests(base_record)
+        base_drawn = lower_stand_in.recorded_drawn(base_record)
+        if not base_requests or not base_drawn:
             raise AssertionError(
-                f"the renamed lowering found {sorted(layout._vias_found)} of the "
-                f"vias that the statements name, not {sorted(named)}"
+                "stand-in intercepted no lowering requests for the baseline draw"
             )
-        named = set(layout._vias_found)
-        found.append(layout.cell.fingerprint())
-    return found[0], found[1]
+
+        renamed_files = work / "renamed_runfiles"
+        renamed_record = work / "renamed_recorded"
+        lower_stand_in.proxy(
+            renamed_files,
+            renamed_record,
+            rename="reversed",
+            proxy_bin=proxy_bin,
+            real_lower=real_lower,
+        )
+        renamed_draw = lower_stand_in.wrap_draw(
+            work / "draw_renamed", draw_bin=draw_bin, files=renamed_files
+        )
+        renamed = draw(renamed_draw)
+        renamed_requests = lower_stand_in.recorded_requests(renamed_record)
+        renamed_drawn = lower_stand_in.recorded_drawn(renamed_record)
+        if not renamed_requests or not renamed_drawn:
+            raise AssertionError(
+                "stand-in intercepted no lowering requests for the renamed draw"
+            )
+
+        _check_all_renamed(renamed_requests)
+        _check_request_pairs(base_requests, renamed_requests)
+        _check_drawn_pairs(base_drawn, renamed_drawn)
+
+    return first, renamed

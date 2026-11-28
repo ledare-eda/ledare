@@ -38,7 +38,6 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import dummies, extraction_check, gds
 from ledare.layout.cell import Cell
-from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.fixture_goldens import Fixture
 from ledare.layout.tech import Tech
@@ -352,7 +351,7 @@ class DummySwitchesCheckTest(unittest.TestCase):
         # are called (ledare/layout/routing/renaming.py).
         for name, case in cases().items():
             with self.subTest(case=name):
-                first, renamed = fingerprints(*case.renaming(PDK))
+                first, renamed = case.fingerprints(PDK)
                 self.assertEqual(renamed, first)
 
     def test_a_dummy_switch_keeps_a_node_on_each_side(self) -> None:

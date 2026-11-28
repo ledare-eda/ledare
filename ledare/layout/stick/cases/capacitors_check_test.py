@@ -35,7 +35,6 @@ from ledare.layout import cell_pb2, dummies, gds
 from ledare.layout.cell import Cell
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.geometry import Rect
-from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.rows import placed_pb2
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
@@ -310,7 +309,7 @@ class CapacitorsCheckTest(unittest.TestCase):
             if case.name == "guarded":
                 continue
             with self.subTest(case=case.name):
-                first, renamed = fingerprints(*case.renaming(PDK))
+                first, renamed = case.fingerprints(PDK)
                 self.assertEqual(renamed, first)
 
 
