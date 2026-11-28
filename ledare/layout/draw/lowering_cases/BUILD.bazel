@@ -112,6 +112,7 @@ rust_library(
         "//ledare/layout/stick:stick_failures_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/schematic/procedural:procedural_finish",
         "@crates//:buffa",
@@ -1067,6 +1068,101 @@ rust_binary(
     tags = ["manual"],
     deps = [
         ":expansion_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
+
+_MATCHED_GATES_DATA = [
+    "//ledare/layout:matched_fixed_graph_binpb",
+    "//ledare/layout:matched_free_graph_binpb",
+    "//ledare/pdk:gf180mcuD_signoff_binpb",
+    "//ledare/pdk:sky130A_signoff_binpb",
+]
+
+_MATCHED_GATES_ENV = {
+    "GF180MCUD_SIGNOFF": "$(rlocationpath //ledare/pdk:gf180mcuD_signoff_binpb)",
+    "MATCHED_FIXED": "$(rlocationpath //ledare/layout:matched_fixed_graph_binpb)",
+    "MATCHED_FREE": "$(rlocationpath //ledare/layout:matched_free_graph_binpb)",
+    "SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)",
+}
+
+# `ledare/layout/matched_pair_case.py` and the cases ported from
+# `ledare/layout/routing/lowering/matched_gates_test.py` (step 17k).
+rust_library(
+    name = "matched_gates_cases",
+    testonly = True,
+    srcs = [
+        "matched_gates.rs",
+        "matched_pair.rs",
+    ],
+    crate_root = "matched_gates.rs",
+    deps = [
+        ":rows_cases",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/finish:techniques_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/statements:statements_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/signoff/matching:matching_check_rust",
+        "//ledare/signoff/matching:matching_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Domain tests ported from `ledare/layout/routing/lowering/matched_gates_test.py`
+# (step 17k-1: LoweringTest, BranchTest, EqualTest).
+rust_test(
+    name = "matched_gates_test",
+    size = "small",
+    srcs = ["matched_gates_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "matched_gates_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _MATCHED_GATES_DATA,
+    env = _ENV | _PROGRAM_ENV | _MATCHED_GATES_ENV,
+    deps = [
+        ":matched_gates_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+    ],
+)
+
+# Byte-for-byte parity gate of 17k-1's 12 cases from `matched_gates_test.py`
+# against `//framework_tests:lowering_requests_record`. Manual: reads a
+# recording that no build makes. To regenerate the baseline before 17k-1:
+#   bazel run //framework_tests:lowering_requests_record -- \
+#       --output=scratch/17k_baseline \
+#       --module=ledare.layout.routing.lowering.matched_gates_test
+# Then run:
+#   bazel run //ledare/layout/draw/lowering_cases:matched_gates_parity -- \
+#       scratch/17k_baseline
+rust_binary(
+    name = "matched_gates_parity",
+    testonly = True,
+    srcs = ["matched_gates_parity.rs"],
+    data = _DATA + _PROGRAM_DATA + _MATCHED_GATES_DATA,
+    env = _ENV | _PROGRAM_ENV | _MATCHED_GATES_ENV,
+    tags = ["manual"],
+    deps = [
+        ":matched_gates_cases",
         "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )

@@ -2267,14 +2267,21 @@ Each MR's hand-in bar, for its review's findings:
     (routing/lowering/cases/sides.rs), its stated-back reports recorded in
     pins_cases.txtpb with 17g's; and its `SideStatementTest`'s refusal at
     `finish` of a side whose via no lowering held
-    (draw/lowering_cases/side_statements.rs). These Python tests of the package
-    stay, the Python's own, which nothing in Rust holds but where said:
-    lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
-    requests_test.py (its hooks, its reuse of a first request's encoding, its
-    nesting and its threads), `RecordsTest`, of the records that `request_of`
-    carries, `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes
-    into a request, and `DrawingMessageTest`, of messages.py's reading of a
-    drawing request's message whose alignment and frames' rows name no row;
+    (draw/lowering_cases/side_statements.rs). 17k-1, done:
+    matched_gates_test.py's `LoweringTest`, `BranchTest` and `EqualTest` (12
+    recorded cases, built on `rows_cases::declared` and `rows_cases::place_on`
+    in draw/lowering_cases/matched_pair.rs and matched_gates.rs, running
+    `matching_check::report` in-process, with their 12-id parity gate,
+    `:matched_gates_parity`), leaving `MatchingTest`, `KeepOffTest` and
+    `PlacedGatesTest` (5 recorded cases and 3 constant/predicate checks) and
+    `matched_pair_case.py` for 17k-2. These Python tests of the package stay,
+    the Python's own, which nothing in Rust holds but where said: lowered.py's
+    encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
+    hooks, its reuse of a first request's encoding, its nesting and its
+    threads), `RecordsTest`, of the records that `request_of` carries,
+    `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes into a
+    request, and `DrawingMessageTest`, of messages.py's reading of a drawing
+    request's message whose alignment and frames' rows name no row;
     single_cut_vias_test.py's `StaleSnapshotTest` and
     `test_stated_after_a_lowering_is_refused`; sides_test.py's
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
