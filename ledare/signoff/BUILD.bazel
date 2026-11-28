@@ -1699,8 +1699,9 @@ py_test(
     size = "small",
     srcs = ["gaps_alike_test.py"],
     deps = [
-        ":diagrams",
+        ":finish_placed",
         ":measuring",
+        ":placed_rows",
         ":report_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -1747,38 +1748,11 @@ descriptor_set(
     deps = ["//ledare:parameters_proto"],
 )
 
-# The sign-off tests' own stick diagrams, drawn in a test's process, with
-# what they are drawn by, found in the runfiles (diagrams.py).
-py_library(
-    name = "diagrams",
-    testonly = True,
-    srcs = ["diagrams.py"],
-    data = glob(["testdata/*.stk"]) + [
-        ":diagrams_descriptors",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    deps = [
-        "//ledare:parameters_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:statements",
-        "//ledare/layout/devices",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/schematic",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # Rows and finished sign-off test diagrams run through Stick's and the drawing
 # program's Rust binaries (`stick_declarations`, `place_rows`, `stick_expand`,
-# `draw`, `finish_placed`), for sign-off fixtures and tests that carry no
-# Python `Layout` (placed_rows.py; proposals/layout_in_rust.md, step 17).
+# `draw`, `finish_placed`), built on the shared `//ledare/layout:placed_rows_testing`
+# runner for sign-off fixtures and tests that carry no Python `Layout`
+# (placed_rows.py; proposals/layout_in_rust.md, step 17).
 py_library(
     name = "placed_rows",
     testonly = True,
@@ -1787,22 +1761,18 @@ py_library(
         ":diagrams_descriptors",
         "//ledare/layout/draw",
         "//ledare/layout/draw:finish_placed",
-        "//ledare/layout/rows:place_rows",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
     deps = [
-        "//ledare:parameters_py_pb2",
-        "//ledare:schematic_circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout/draw:draw_placed_py_pb2",
+        "//ledare/layout:placed_rows_testing",
         "//ledare/pdk",
         "//ledare/schematic",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1814,6 +1784,7 @@ py_test(
         ":placed_rows",
         "//ledare:units",
         "//ledare:units_py_pb2",
+        "//ledare/layout:errors",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",

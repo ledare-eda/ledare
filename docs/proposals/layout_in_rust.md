@@ -2184,56 +2184,62 @@ Each MR's hand-in bar, for its review's findings:
     lowering's recording holds each request whole, ..."); a recording of the
     program's requests, should one be wanted, is a change of its own.
 
-    - **Done in `ledare/signoff` (rows-only, finished, `of_block` and remaining
-      fixture generators):** `ledare/signoff:placed_rows` (`placed_rows.py`,
-      running `stick_declarations`, `place_rows`, `draw --placed` and the
-      test-only `//ledare/layout/draw:finish_placed --records` via
+    - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
+      fixture generators, and deletion of `diagrams.py`):**
+      `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared
+      `//ledare/layout:placed_rows_testing` runner and running
+      `stick_declarations`, `place_rows`, `draw --placed` and the test-only
+      `//ledare/layout/draw:finish_placed --records` via
       `draw_finishing::row_records`, plus `of_block`, cached `layout` and
       `reference` running `stick_declarations`, `place_rows`, `stick_expand` and
       `draw` without Python `Layout` or `stick:diagram`) moved the row-placement
       calls of the six rows-only fixture generators (`butted_taps`,
       `tap_contacts`, `u_shaped_diffusion`, `electromigration`, `guard_rings`,
-      `source_taps`) and `matching_test` off Python `Layout`, dropped
-      `tap_contacts_fixtures`'s `diagrams` import, moved the four
-      `diagrams.of_block`-only fixture generators (`contact_coverage`,
-      `device_sizes`, `tap_distance` and `well_bias`) and
-      `redundant_cuts_fixtures.py`'s `_inverter` off `diagrams` onto
-      `placed_rows.of_block`, and moved `electromigration/inverters.py`'s
-      `inverter_layout` and `ledare/sweep/sweep_test.py` onto
-      `placed_rows.layout` and `placed_rows.reference`. Adding finishing mode
-      (`draw_finishing::checked`, with `open_layers` expanded through
-      `draw_lowering::applied::open_layers`) to
+      `source_taps`) and `matching_test` off Python `Layout`, moved the
+      `diagrams.of_block` fixture generators (`contact_coverage`,
+      `device_sizes`, `tap_distance`, `well_bias`, `redundant_cuts_fixtures`'s
+      `_inverter`) and `lvs/foundry_lvs_test`'s `_inverter` onto
+      `placed_rows.of_block`, moved `electromigration/inverters.py`'s
+      `inverter_layout`, `matching_test`'s `routed_layout` and `holder_layout`
+      (dropping `child_cells.draw`), `gaps_alike_test`'s `held_cell`, and
+      `ledare/sweep/sweep_test.py` onto `placed_rows`, and deleted
+      `ledare/signoff/diagrams.py` and `//ledare/signoff:diagrams`. Adding
+      finishing mode (`draw_finishing::checked`, with `open_layers` expanded
+      through `draw_lowering::applied::open_layers`) and `--connectivity` mode
+      (running only Rust `connectivity` checks without modifying the cell) to
       `//ledare/layout/draw:finish_placed` (wrapped by
       `ledare/signoff:finish_placed`) moved the three finished-fixture files
       (`hazard_fixtures.py`, including `repaired_antenna`'s child diode `X2` and
       in-cell diode `D1`, `high_voltage_wells/high_voltage_wells_fixtures.py`'s
       `_finished_untied`, and `matched_cuts/matched_cuts_fixtures.py`) off
-      Python `Layout` by editing `ledare.draw.Placed` before finishing, and
-      dropped `matched_cuts_fixtures`'s `diagrams` import; building
-      `hazard_fixtures.py`'s `routing_over_resistors` and
-      `electromigration/inverters.py`'s `drawn_chain` directly on `Cell` dropped
-      their `diagrams` imports too, and dropped the unused `//ledare/layout`
-      deps on `conformance_fixtures`, `fixtures`, `channels_test` (onto
-      `//ledare/layout:cells`), `poly_currents_test`,
-      `electromigration:inverters` and `electromigration:testing` (leaving
-      `butted_taps_fixtures`, `tap_contacts_fixtures`,
-      `u_shaped_diffusion_fixtures`, `matched_cuts_fixtures`,
-      `contact_coverage_fixtures`, `device_sizes_fixtures`,
-      `tap_distance_fixtures`, `conformance_fixtures`,
-      `high_voltage_wells_fixtures` and `electromigration_fixtures` with no path
-      to `//ledare/layout:layout`). What remains in `ledare/signoff` reaching
-      `//ledare/layout:layout` is the four remaining test importers of
-      `diagrams` (`matching_test`, `matching_passives_test`, `gaps_alike_test`
-      and `lvs/foundry_lvs_test`, with no fixture generator or caller outside
-      `ledare/signoff` still importing `diagrams`),
-      `redundant_cuts/redundant_cuts_fixtures.py`'s `_three_vias` (which lowers
-      a Python-built `segment_cases.three_vias` case through `lowered.py`), the
-      importers of `subcells` (`guard_rings_fixtures.py`,
-      `source_taps_fixtures.py`, `well_bias_fixtures.py`,
-      `guidelines/end_pads_fixtures.py`, `passive_units_test.py` and the
-      matching/gaps tests above, ready to retarget from `//ledare/layout` to
-      `//ledare/layout:subcells`), and the remaining unused `//ledare/layout`
-      `deps` entries (`matching_program` and `foundry_lvs_test_*`).
+      Python `Layout` by editing `ledare.draw.Placed` before finishing, and kept
+      `gaps_alike_test`'s `held_pair_cell` connectivity-checked without
+      finishing or Python `Layout`; building `hazard_fixtures.py`'s
+      `routing_over_resistors`, `electromigration/inverters.py`'s `drawn_chain`,
+      `matching_passives_test`'s `_joined`, and `lvs/foundry_lvs_test`'s passive
+      fixtures directly on `Cell` dropped every remaining `diagrams` import, and
+      dropped the unused `//ledare/layout` deps on `conformance_fixtures`,
+      `fixtures`, `channels_test` (onto `//ledare/layout:cells`),
+      `poly_currents_test`, `matching_program` (onto `//ledare/layout:cells`),
+      `foundry_lvs_test_*`, `electromigration:inverters` and
+      `electromigration:testing` (leaving `butted_taps_fixtures`,
+      `tap_contacts_fixtures`, `u_shaped_diffusion_fixtures`,
+      `matched_cuts_fixtures`, `contact_coverage_fixtures`,
+      `device_sizes_fixtures`, `tap_distance_fixtures`, `conformance_fixtures`,
+      `high_voltage_wells_fixtures`, `electromigration_fixtures`,
+      `matching_program` and `foundry_lvs_test_*` with no path to
+      `//ledare/layout:layout`). What remains in `ledare/signoff` reaching
+      `//ledare/layout:layout` is `redundant_cuts/redundant_cuts_fixtures.py`'s
+      `_three_vias` (which lowers a Python-built `segment_cases.three_vias` case
+      through `lowered.py`), the importers of `subcells`
+      (`guard_rings_fixtures.py`, `source_taps_fixtures.py`,
+      `well_bias_fixtures.py`, `guidelines/end_pads_fixtures.py`,
+      `passive_units_test.py`, `gaps_alike_test.py`, `matching_test.py` and
+      `matching_passives_test.py`, ready to retarget from `//ledare/layout` to
+      `//ledare/layout:subcells`), and the deliberate positive probe
+      `reading_measuring_imports_found_test` (which intentionally depends on
+      `//ledare/layout/routing:routing` to verify `no_dependency_test` catches
+      heavy targets).
     - **Done in `ledare/layout` root (first cut):** split `child_cells.py` into
       `:child_cells` (which `:layout` still depends on) and switched
       `:references`, `:block_golden`, `:drawer_lines`, `:child_cells_test` and

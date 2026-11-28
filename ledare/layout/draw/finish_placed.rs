@@ -1,17 +1,22 @@
-//! Reads a `ledare.draw.Placed` drawing and either writes its row finishing
-//! records (`--records`, via `draw_finishing::row_records`) without running
-//! `finish`'s checks, or expands its `open_layers` statements
-//! (`draw_lowering::applied::open_layers`) and finishes it through
-//! `draw_finishing::checked`
-//! (`--gds`, `--cells`, `--drawing`, `--drawn-circuit`, `--circuit`) without
-//! rerunning row placement or routing lowering
-//! (proposals/layout_in_rust.md, step 17).
+//! Reads a `ledare.draw.Placed` drawing and runs one of three modes:
+//! - `--records=<path>`: writes its row finishing records via
+//!   `draw_finishing::row_records` without running `finish`'s checks;
+//! - `--connectivity`: checks only connectivity (`connectivity::check`,
+//!   `connectivity::floating`, `connectivity::notch_sites` and placed blocks'
+//!   outside-tied n-wells) on the flattened cell without modifying or writing
+//!   anything;
+//! - finishing mode (`--gds`, `--cells`, `--drawing`, `--drawn-circuit`,
+//!   `--circuit`): expands `open_layers` statements via
+//!   `draw_lowering::applied::open_layers` and finishes through
+//!   `draw_finishing::checked` without rerunning row placement or routing
+//!   lowering (proposals/layout_in_rust.md, step 17).
 //!
 //! Test-only binary for sign-off fixtures that place rows via
 //! `stick_declarations` -> `place_rows` -> `draw --placed`, and either read
-//! the cell's row records (`--records`) or edit the placed drawing with
-//! hand-drawn wires, pins, statements or child placements before finishing it
-//! through the drawing program's own `draw_finishing` crate.
+//! the cell's row records (`--records`), check connectivity alone
+//! (`--connectivity`), or edit the placed drawing with hand-drawn wires, pins,
+//! statements or child placements before finishing it through the drawing
+//! program's own `draw_finishing` crate.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -33,7 +38,8 @@ use draw_placed_rust_proto::ledare::draw::Placed;
 use draw_rows::row_cells::RowCell;
 use draw_rows::{Drawing, Object, key_of};
 use draw_state::{Edge, Held, Native, Record, Statements};
-use geometry::Rect;
+use geometry::{Rect, Transform};
+use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::Declarations;
 use python_text::printed_os;
@@ -56,6 +62,7 @@ struct Args {
     pdk_descriptor: Option<OsString>,
     declarations: Option<OsString>,
     records: Option<OsString>,
+    connectivity: bool,
     child_cells: Vec<OsString>,
     outputs: HashMap<String, OsString>,
 }
@@ -65,6 +72,11 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
     let mut index = 0;
     while index < argv.len() {
         let raw = argv[index].as_bytes();
+        if raw == b"--connectivity" {
+            args.connectivity = true;
+            index += 1;
+            continue;
+        }
         let (flag_bytes, value) = match raw.iter().position(|&b| b == b'=') {
             Some(at) => (
                 &raw[..at],
@@ -87,6 +99,7 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
             "--pdk-descriptor" => args.pdk_descriptor = Some(value),
             "--declarations" => args.declarations = Some(value),
             "--records" => args.records = Some(value),
+            "--connectivity" => return Err("--connectivity takes no value".to_string()),
             "--child-cells" => args.child_cells.push(value),
             other if OUTPUTS.contains(&other) => {
                 args.outputs.insert(other.to_string(), value);
@@ -104,12 +117,20 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
         return Err("missing required flag --pdk-descriptor".to_string());
     }
     if args.records.is_some() {
-        if !args.outputs.is_empty() || !args.child_cells.is_empty() {
-            return Err("--records cannot be combined with finishing flags".to_string());
+        if args.connectivity || !args.outputs.is_empty() || !args.child_cells.is_empty() {
+            return Err(
+                "--records cannot be combined with --connectivity or finishing flags".to_string(),
+            );
+        }
+    } else if args.connectivity {
+        if !args.outputs.is_empty() {
+            return Err(
+                "--connectivity cannot be combined with finishing output flags".to_string(),
+            );
         }
     } else if args.outputs.is_empty() {
         return Err(
-            "missing required output flag (--records or one of --gds, --cells, --drawing, --drawn-circuit, --circuit)"
+            "missing required mode or output flag (--records, --connectivity, or one of --gds, --cells, --drawing, --drawn-circuit, --circuit)"
                 .to_string(),
         );
     }
@@ -308,6 +329,227 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
     Ok(drawing)
 }
 
+fn collect_placed_blocks<'t>(
+    tree: &'t cell_tree::Tree,
+    at: usize,
+    name: &str,
+    transform: Transform,
+    out: &mut Vec<(String, &'t cell_tree::Tree, usize, Transform)>,
+) -> Result<(), Failure> {
+    if tree.geometry(at).subcell {
+        for child in &tree.cells()[at].instances {
+            let next = child.transform.checked_then(&transform).ok_or_else(|| {
+                Failure::Refused(
+                    "a coordinate past the 64 bits that a Rect or a Transform holds".to_string(),
+                )
+            })?;
+            collect_placed_blocks(tree, child.cell, &child.name, next, out)?;
+        }
+    } else {
+        out.push((name.to_string(), tree, at, transform));
+    }
+    Ok(())
+}
+
+fn load_connectivity_children(
+    specs: &[OsString],
+) -> Result<HashMap<String, (Vec<u8>, cell_tree::Tree)>, Failure> {
+    let mut loaded: HashMap<String, (Vec<u8>, cell_tree::Tree)> = HashMap::new();
+    for spec in specs {
+        let raw = spec.as_bytes();
+        let Some(bar) = raw.iter().position(|&b| b == b'|') else {
+            return Err(Failure::Unread(format!(
+                "--child-cells={}: expected <target>|<path>",
+                printed_os(spec)
+            )));
+        };
+        let path = OsStr::from_bytes(&raw[bar + 1..]);
+        let bytes = std::fs::read(python_text::path(path))
+            .map_err(|error| Failure::Unread(format!("{}: {error}", printed_os(path))))?;
+        let tree = cell_tree::Tree::read(bytes.clone())
+            .map_err(|refusal| Failure::Unread(format!("{}: {refusal}", printed_os(path))))?;
+        let top = tree.library().top.clone();
+        if let Some((existing, _)) = loaded.get(&top) {
+            if *existing != bytes {
+                return Err(Failure::Refused(format!(
+                    "two different --child-cells libraries are named {top}"
+                )));
+            }
+        } else {
+            loaded.insert(top, (bytes, tree));
+        }
+    }
+    Ok(loaded)
+}
+
+fn check_connectivity(
+    geometry: &Geometry,
+    package: &Package,
+    tech: &Tech,
+    child_specs: &[OsString],
+) -> Result<(String, Vec<String>), Failure> {
+    let module = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .ok_or_else(|| Failure::Unread(format!("the circuit has no module {}", package.top)))?;
+    let pdk = &tech.pdk().name;
+    let modules: HashMap<&str, &str> = draw_finishing::instances(module)
+        .iter()
+        .map(|i| (i.name.as_str(), i.module.as_str()))
+        .collect();
+    let child_trees = load_connectivity_children(child_specs)?;
+    let subcell_part = Part::default();
+    let placed: Vec<draw_finishing::Placed<'_>> = geometry
+        .placements
+        .iter()
+        .map(|p| {
+            // Transparent subcells have no schematic instance in `module`;
+            // resolve them by their placed cell's name (`p.cell`) before
+            // looking up a schematic instance module.
+            let (target, tree) = match child_trees.get(&p.cell) {
+                Some((_, tree)) if tree.geometry(0).subcell => (p.cell.as_str(), tree),
+                _ => {
+                    let target = modules.get(p.name.as_str()).copied().unwrap_or(&p.cell);
+                    let (_, tree) = child_trees.get(target).ok_or_else(|| {
+                        Failure::Refused(format!(
+                            "{}: no cells of {target} are given in --child-cells",
+                            p.name
+                        ))
+                    })?;
+                    (target, tree)
+                }
+            };
+            let child_pdk = &tree.library().pdk;
+            if child_pdk != pdk {
+                return Err(Failure::Refused(format!(
+                    "{} ({target}): the cells given of it are drawn on {child_pdk}, not on {pdk}",
+                    p.name
+                )));
+            }
+            let part = tree.geometry(0).subcell.then_some(&subcell_part);
+            Ok(draw_finishing::Placed {
+                name: p.name.clone(),
+                transform: draw_finishing::transform_of(p),
+                tree,
+                part,
+            })
+        })
+        .collect::<Result<_, Failure>>()?;
+    let blocks = draw_finishing::cells::blocks_of(package);
+    let flat = draw_finishing::cells::flattened(geometry, &placed, module, &blocks, false)
+        .map_err(|unwalked| match unwalked {
+            draw_finishing::cells::Unwalked::Overflow => Failure::Refused(
+                "a coordinate past the 64 bits that a Rect or a Transform holds".to_string(),
+            ),
+            draw_finishing::cells::Unwalked::Recursion => {
+                Failure::Refused("maximum recursion depth exceeded".to_string())
+            }
+            draw_finishing::cells::Unwalked::NoInstance(words) => Failure::Refused(words),
+        })?;
+    let shapes: Vec<spacing::Shape<'_>> = flat
+        .shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    let own_pins: Vec<(String, Rect, String)> = geometry
+        .pins
+        .iter()
+        .map(|p| {
+            (
+                p.layer.clone(),
+                cell_tree::rect(p.rect.as_option()),
+                p.net.clone(),
+            )
+        })
+        .collect();
+    let pins: Vec<spacing::Shape<'_>> = own_pins
+        .iter()
+        .map(|(layer, rect, net)| spacing::Shape {
+            layer,
+            rect: *rect,
+            net,
+        })
+        .collect();
+    let placed_pins: Vec<connectivity::PlacedPin<'_>> = flat
+        .pins
+        .iter()
+        .map(|p| connectivity::PlacedPin {
+            instance: &p.path,
+            port: &p.port,
+            pin: spacing::Shape {
+                layer: &p.layer,
+                rect: p.rect,
+                net: &p.net,
+            },
+            elsewhere: p.external,
+        })
+        .collect();
+    let mut problems: Vec<String> = connectivity::check(&shapes, tech, &[])
+        .map_err(|error| Failure::Refused(error.to_string()))?
+        .into_iter()
+        .map(|p| p.message)
+        .collect();
+    problems.extend(
+        connectivity::floating(&shapes, tech, &pins, &placed_pins)
+            .map_err(|error| Failure::Refused(error.to_string()))?
+            .into_iter()
+            .map(|p| p.message),
+    );
+    let sites = connectivity::notch_sites::<std::convert::Infallible>(&shapes, tech, None)
+        .map_err(|refusal| match refusal {
+            connectivity::Refusal::Rules(error) => Failure::Refused(error.to_string()),
+            connectivity::Refusal::Grown => Failure::Refused(
+                "a coordinate past the 64 bits that a Rect or a Transform holds".to_string(),
+            ),
+            connectivity::Refusal::Emptied(empty) => Failure::Refused(empty.to_string()),
+            connectivity::Refusal::Edge(value) => Failure::Refused(format!(
+                "{value}: an edge past the 64 bits that a Rect holds"
+            )),
+            connectivity::Refusal::KLayout(words) => Failure::Refused(words),
+            connectivity::Refusal::Asked(never) => match never {},
+        })?;
+    problems.extend(sites.into_iter().map(|s| s.problem.message));
+    let mut well_by_rect: HashMap<Rect, String> = HashMap::new();
+    for (k, net) in connectivity::well_nets(&shapes) {
+        well_by_rect.insert(shapes[k].rect, net.to_string());
+    }
+    let mut placed_blocks = Vec::new();
+    for p in &placed {
+        collect_placed_blocks(p.tree, 0, &p.name, p.transform, &mut placed_blocks)?;
+    }
+    for (name, tree, at, transform) in placed_blocks {
+        for item in tree.flat(at) {
+            let item = item.map_err(|_| {
+                Failure::Refused(
+                    "a coordinate past the 64 bits that a Rect or a Transform holds".to_string(),
+                )
+            })?;
+            let message = item.message(tree);
+            if message.layer != connectivity::NWELL || !message.net.is_empty() {
+                continue;
+            }
+            let rect = transform.checked_rect(&item.rect).ok_or_else(|| {
+                Failure::Refused(
+                    "a coordinate past the 64 bits that a Rect or a Transform holds".to_string(),
+                )
+            })?;
+            if let Some(tied) = well_by_rect.get(&rect) {
+                let path = draw_finishing::cells::within(&name, &item.path);
+                problems.push(format!(
+                    "{path}'s n-well at {rect} is tied to {tied} by taps outside its block alone: \
+                     a placed block ties its n-wells with taps of its own, whose net they carry"
+                ));
+            }
+        }
+    }
+    Ok((module.name.clone(), problems))
+}
+
 fn print_failure(failure: Failure) -> ExitCode {
     match failure {
         Failure::Exit(words) | Failure::Refused(words) => eprintln!("{words}"),
@@ -346,10 +588,6 @@ fn main() -> ExitCode {
         },
         None => None,
     };
-    let children = match children_of(&args.child_cells) {
-        Ok(children) => children,
-        Err(failure) => return print_failure(failure),
-    };
     let tech = match Tech::new(pdk) {
         Ok(tech) => tech,
         Err(error) => {
@@ -358,13 +596,23 @@ fn main() -> ExitCode {
         }
     };
 
-    let mut drawing = match drawing_of(placed, declarations) {
-        Ok(drawing) => drawing,
-        Err(words) => {
-            eprintln!("finish_placed: {words}");
-            return ExitCode::from(1);
-        }
+    if args.connectivity {
+        let geometry = placed.cell.into_option().unwrap_or_default();
+        return match check_connectivity(&geometry, &package, &tech, &args.child_cells) {
+            Ok((_, problems)) if problems.is_empty() => ExitCode::SUCCESS,
+            Ok((name, problems)) => {
+                eprintln!("{name}:\n  {}", problems.join("\n  "));
+                ExitCode::from(1)
+            }
+            Err(failure) => print_failure(failure),
+        };
+    }
+
+    let children = match children_of(&args.child_cells) {
+        Ok(children) => children,
+        Err(failure) => return print_failure(failure),
     };
+
     let mut inputs = Inputs {
         source: Source::Diagram(PathBuf::new()),
         part: None,
@@ -376,6 +624,14 @@ fn main() -> ExitCode {
         subcells: Vec::new(),
         declarations: Declarations::default(),
         statements: Default::default(),
+    };
+
+    let mut drawing = match drawing_of(placed, declarations) {
+        Ok(drawing) => drawing,
+        Err(words) => {
+            eprintln!("finish_placed: {words}");
+            return ExitCode::from(1);
+        }
     };
 
     if let Some(path) = args.records.as_deref() {

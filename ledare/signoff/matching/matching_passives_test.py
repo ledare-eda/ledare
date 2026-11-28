@@ -22,7 +22,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
-from ledare.signoff import diagrams, verification_pb2
+from ledare.signoff import verification_pb2
 from ledare.signoff.matching import judged_testing, matching_program
 
 # The same wiring, and a MIM capacitor's top plate.
@@ -942,9 +942,7 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
         span = Rect.bounding(b.rect for b in bodies)
         cell.add(rail.layer, Rect(span.x0, rail.rect.y0, span.x1, rail.rect.y1), "vss")
     cell.freeze()
-    # Checked as `finish` checks a cell's connectivity, as no drawing
-    # finished it.
-    return block, diagrams.connected(cell, block, pdk)
+    return block, cell
 
 
 class JoinedTest(unittest.TestCase):

@@ -48,7 +48,7 @@ package_group(
         "//ledare/layout/golden/...",
         "//ledare/layout/view/...",
         # Sign-off's test diagrams, drawn in a test's process
-        # (ledare/signoff/diagrams.py).
+        # (ledare/signoff/placed_rows.py, finish_placed.py).
         "//ledare/signoff",
         "//scratch/...",
     ],
@@ -910,12 +910,13 @@ py_test(
     ],
 )
 
-# Reads a `ledare.draw.Placed` drawing and either writes its row finishing
-# records (`--records`, via `draw_finishing::row_records`) or expands its
-# `open_layers` statements (`draw_lowering::applied::open_layers`) and finishes
-# it through `draw_finishing::checked` without rerunning row placement or
-# routing lowering, for test-only sign-off fixtures (finish_placed.rs;
-# proposals/layout_in_rust.md, step 17).
+# Reads a `ledare.draw.Placed` drawing and writes its row finishing records
+# (`--records`, via `draw_finishing::row_records`), checks its connectivity
+# alone without modifying the cell (`--connectivity`, via `connectivity`), or
+# expands its `open_layers` statements (`draw_lowering::applied::open_layers`)
+# and finishes it through `draw_finishing::checked` without rerunning row
+# placement or routing lowering, for test-only sign-off fixtures
+# (finish_placed.rs; proposals/layout_in_rust.md, step 17).
 rust_binary(
     name = "finish_placed",
     testonly = True,
@@ -931,7 +932,11 @@ rust_binary(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/compat:python_text_rust",
+        "//ledare/layout/finish:connectivity_rust",
+        "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_rust",
@@ -943,10 +948,12 @@ rust_binary(
 )
 
 # `finish_placed` in `--records` mode (matching `draw`'s finished row records,
-# nested rings on gf180mcuD, rowless cells and missing `--declarations`) and in
-# finishing mode (byte-identical to `draw`'s five output files, broken-shape
-# refusal, `open_layers` expansion and refusal, rowless cell without
-# `--declarations`, refusing mixed mode flags and missing flag values).
+# nested rings on gf180mcuD, rowless cells and missing `--declarations`), in
+# `--connectivity` mode (accepting connected cells, refusing open nets without
+# modifying the cell, and refusing mixed mode flags), and in finishing mode
+# (byte-identical to `draw`'s five output files, broken-shape refusal,
+# `open_layers` expansion and refusal, rowless cell without `--declarations`,
+# refusing mixed mode flags and missing flag values).
 rust_test(
     name = "finish_placed_test",
     size = "small",

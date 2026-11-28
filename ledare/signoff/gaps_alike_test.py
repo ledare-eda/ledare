@@ -39,7 +39,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, measuring, report_pb2
+from ledare.signoff import finish_placed, measuring, placed_rows, report_pb2
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
 # symmetry statements (ledare/layout/stick/expansion/symmetry.rs).
@@ -106,8 +106,8 @@ def held_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:
     and its tap above MN's and theirs, mirror images up and down
     (`mirror_y`), so that Stick's expansion states their taps' gaps alike
     and the drawing records it in the cell, as a block's drawing does."""
-    drawn = diagrams.layout(held, "held.stk").draw(p, pdk)
-    return Drawn(drawn.cell, drawn.schematic)
+    block = held(p, pdk)
+    return Drawn(placed_rows.of_block(block, "held.stk", pdk, parameters=p), block)
 
 
 @generator(
@@ -134,9 +134,9 @@ def held_pair_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:
     """X2 2 um to the right of X1, each the inverter's cell placed
     (`held_cell`), their pins the parent's, and vss, the one net of both,
     joined by the parent's own m4 wire over them, with a via down to each
-    of its pins: written into the parent's message, as no diagram of the
-    tests' own places cells, and checked as `finish` checks a cell's
-    connectivity (`diagrams.connected`)."""
+    of its pins: written directly into the parent's cell, as no diagram of
+    the tests' own places cells, and checked for connectivity alone via
+    `finish_placed.connected` (`//ledare/layout/draw:finish_placed --connectivity`)."""
     block = held_pair(p, pdk)
     child = held_cell(p, pdk).cell
     tech = Tech(pdk)
@@ -167,16 +167,15 @@ def held_pair_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:
     half = -(-tech.width("m4") // (2 * tech.grid)) * tech.grid
     wire = Rect(min(xs) - half, y - half, max(xs) + half, y + half)
     shapes.append(Shape("m4", wire, "vss", cell_pb2.Shape.GENERATED))
-    empty = Cell(block.name)
-    empty.freeze()
-    cell = diagrams.with_shapes(
-        empty,
-        pdk.name,
-        shapes,
-        pins,
-        [diagrams.Placed(f"X{k}", child, dx, 0) for k, dx in placed.items()],
-    )
-    return Drawn(diagrams.connected(cell, block, pdk), block)
+    cell = Cell(block.name)
+    for k, dx in placed.items():
+        cell.place(f"X{k}", child).move(dx, 0)
+    for shape in shapes:
+        cell.add(shape.layer, shape.rect, shape.net, shape.source)
+    for pin in pins:
+        cell.pin(pin.net, pin.layer, pin.rect)
+    cell.freeze()
+    return Drawn(finish_placed.connected(cell, block, pdk), block)
 
 
 class GapsAlikeTest(unittest.TestCase):

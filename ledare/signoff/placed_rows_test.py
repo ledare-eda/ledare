@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from ledare import units, units_pb2
+from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
 from ledare.signoff import placed_rows
@@ -193,7 +194,7 @@ class PlacedRowsTest(unittest.TestCase):
             ")\n"
         )
         with self.assertRaisesRegex(
-            RuntimeError,
+            LayoutError,
             r"the subcell `sub`: subcells aren't drawn yet, so a block's build "
             r"stops at a diagram that has one; `stick_check` reads and checks it",
         ):

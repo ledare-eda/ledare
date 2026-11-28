@@ -1,7 +1,8 @@
 """Rows and finished sign-off test diagrams run through Stick's and the
 drawing program's Rust binaries (`stick_declarations`, `place_rows`,
-`stick_expand`, `draw`, `finish_placed`), for sign-off fixtures and tests that
-read placed rows or draw testdata diagrams without Python's `Layout`
+`stick_expand`, `draw`, `finish_placed`), built on the shared
+`ledare.layout.placed_rows_testing` runner for sign-off fixtures and tests
+that read placed rows or draw testdata diagrams without Python's `Layout`
 (proposals/layout_in_rust.md, step 17).
 
 The programs and their descriptor sets are this library's data, found in the
@@ -11,20 +12,16 @@ carries neither Python's `Layout` nor the rows' Python placement binding."""
 from __future__ import annotations
 
 import hashlib
-import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from google.protobuf import text_format
 from google.protobuf.message import Message
-from python.runfiles import runfiles
 
-from ledare import schematic_circuit
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, placed_rows_testing
 from ledare.layout.cell import (
     Cell,
     GuardRingStatement,
@@ -33,47 +30,20 @@ from ledare.layout.cell import (
     TransistorRowRecord,
     from_library,
 )
-from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.geometry import Rect
-from ledare.parameters_pb2 import NoParameters
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
 
 PACKAGE = "//ledare/signoff"
 _RUNFILES = "_main/ledare/signoff"
 _STICK = "_main/ledare/layout/stick"
-_PLACE_ROWS = "_main/ledare/layout/rows/place_rows"
 _DRAW = "_main/ledare/layout/draw/draw"
 _FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
 
 # The PDKs that the sign-off diagrams are typed on.
-PDKS = ("gf180mcuD", "sky130A")
+PDKS = placed_rows_testing.PDKS
 
-
-def _runfile(rlocation: str) -> Path:
-    files = runfiles.Create()
-    located = files.Rlocation(rlocation) if files is not None else None
-    if located is None or not Path(located).exists():
-        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
-    return Path(located)
-
-
-def frame_of(*rows: str, statements: Sequence[str] = ()) -> str:
-    """A diagram of rows alone, one frame of `rows`, each a row's or a
-    rail's binding as a diagram writes it (`nmos := row("MN", sd = "down")`,
-    `vss := rail("vss", contact_rows = 2)`), from the top down, with every
-    row's ends, and the layout's `statements` (`exact_gap(nring, n, 2000)`)."""
-    names = ", ".join(row.split(":=")[0].strip() for row in rows)
-    listed = "".join(f"                {row},\n" for row in rows)
-    stated = "".join(f"        {statement},\n" for statement in statements)
-    return (
-        "layout(\n    frames = [\n        frame(\n            columns = [\n"
-        f"                left_end({names}),\n                right_end({names}),\n"
-        f"            ],\n            rows = [\n{listed}            ],\n"
-        "        ),\n    ],\n"
-        + (f"    statements = [\n{stated}    ],\n" if statements else "")
-        + ")\n"
-    )
+frame_of = placed_rows_testing.frame_of
 
 
 @dataclass(frozen=True)
@@ -103,63 +73,8 @@ class PlacedRows:
     dummies: tuple[circuit_pb2.Mosfet, ...]
 
 
-@dataclass(frozen=True)
-class _Prepared:
-    diagram: Path
-    descriptors: Path
-    pdk_descriptors: Path
-    parameters: Path
-    parameters_text: Path
-    circuit: Path
-    images: Path
-    descriptor: Path
-    declared: Path
-    statements: Path
-    rows: Path
-    label: str
-    message: str
-    pdks_arg: str
-    variant_flag: str
-    place_child_flags: tuple[str, ...]
-    draw_child_flags: tuple[str, ...]
-
-
 def _rect(rect: cell_pb2.Rect) -> Rect:
     return Rect(rect.x0, rect.y0, rect.x1, rect.y1)
-
-
-def _run(command: Sequence[str], step: str) -> None:
-    ran = subprocess.run(command, capture_output=True, text=True, check=False)
-    if ran.returncode != 0:
-        output = (ran.stderr or ran.stdout).strip()
-        raise RuntimeError(f"{step} exited {ran.returncode}: {output}")
-
-
-def _write_children(
-    work: Path, pdk: Pdk, children: Sequence[Cell]
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Writes each child's Library into `work` and returns the flags for
-    `place_rows` (`--cells=<path>`) and `draw` (`--child-cells=<name>|<path>`).
-    `stick_declarations` and `stick_expand` take no child-cells flag."""
-    if children and "|" in str(work):
-        raise ValueError(
-            f"{work}: temporary directory path contains `|`, which `draw` uses to "
-            "split `--child-cells=<target>|<path>`"
-        )
-    place_flags: list[str] = []
-    draw_flags: list[str] = []
-    seen: set[int] = set()
-    for index, child in enumerate(children):
-        if id(child) in seen:
-            continue
-        seen.add(id(child))
-        child_path = work / f"child_{index}.cells.binpb"
-        child_path.write_bytes(
-            child.library(pdk.name).SerializeToString(deterministic=True)
-        )
-        place_flags.append(f"--cells={child_path}")
-        draw_flags.append(f"--child-cells={child.name}|{child_path}")
-    return tuple(place_flags), tuple(draw_flags)
 
 
 def _children_digest(children: Sequence[Cell], pdk: Pdk) -> bytes:
@@ -178,171 +93,39 @@ def _children_digest(children: Sequence[Cell], pdk: Pdk) -> bytes:
     return digest.digest()
 
 
-def _prepare(
-    work: Path,
-    block: Block,
-    name: str,
-    pdk: Pdk,
-    diagram_path: Path,
-    children: Sequence[Cell] = (),
-    parameters: Message | None = None,
-) -> _Prepared:
-    """Writes variant inputs and runs `stick_declarations` and `place_rows`."""
-    declarations_bin = _runfile(f"{_STICK}/expansion/stick_declarations")
-    place_rows_bin = _runfile(_PLACE_ROWS)
-    descriptors = _runfile(f"{_RUNFILES}/diagrams_descriptors.binpb")
-    pdk_descriptors = _runfile(f"{_STICK}/frontend/pdk_descriptors.binpb")
-    label = f"{PACKAGE}:{name.removesuffix('.stk')}"
-    actual = NoParameters() if parameters is None else parameters
-    assert actual.DESCRIPTOR is not None
-    message = actual.DESCRIPTOR.full_name
-    pdks_arg = ",".join(PDKS)
-
-    parameters_path = work / "parameters.binpb"
-    parameters_path.write_bytes(actual.SerializeToString(deterministic=True))
-    parameters_text = work / "parameters.txtpb"
-    parameters_text.write_text(
-        f"# proto-message: {message}\n{text_format.MessageToString(actual)}"
-    )
-    circuit_path = work / "circuit.binpb"
-    circuit_path.write_bytes(block.package.SerializeToString(deterministic=True))
-    images_path = work / "images.binpb"
-    images_path.write_bytes(
-        schematic_circuit.images(block.package, block.module.name).SerializeToString(
-            deterministic=True
-        )
-    )
-    descriptor_path = work / "descriptor.binpb"
-    descriptor_path.write_bytes(pdk.descriptor.SerializeToString(deterministic=True))
-    declared_path = work / "declarations.binpb"
-    statements_path = work / "statements.binpb"
-    rows_path = work / "rows.binpb"
-    place_child_flags, draw_child_flags = _write_children(work, pdk, children)
-
-    variant_flag = "--variant=" + ":".join(
-        [
-            block.name,
-            pdk.name,
-            str(parameters_path),
-            str(circuit_path),
-            str(images_path),
-            str(descriptor_path),
-        ]
-    )
-    # No `--subcells` directory is passed, so `stick_declarations` explicitly
-    # refuses any diagram that declares `def` subcells (none of the sign-off
-    # testdata diagrams use subcells).
-    _run(
-        [
-            str(declarations_bin),
-            f"--diagram={diagram_path}",
-            f"--descriptors={descriptors}",
-            f"--message={message}",
-            f"--pdks={pdks_arg}",
-            f"--pdk-descriptors={pdk_descriptors}",
-            variant_flag,
-            f"--output={declared_path}",
-            f"--statements={statements_path}",
-            "--subcell-depth=1",
-        ],
-        f"stick_declarations on {name}",
-    )
-    _run(
-        [
-            str(place_rows_bin),
-            f"--block={label}",
-            f"--pdk={pdk.name}",
-            f"--diagram={diagram_path}",
-            f"--descriptors={descriptors}",
-            f"--parameters-text={parameters_text}",
-            f"--parameters={parameters_path}",
-            f"--circuit={circuit_path}",
-            f"--pdk-descriptor={descriptor_path}",
-            f"--declarations={declared_path}",
-            f"--statements={statements_path}",
-            *place_child_flags,
-            f"--output={rows_path}",
-        ],
-        f"place_rows on {name}",
-    )
-    return _Prepared(
-        diagram=diagram_path,
-        descriptors=descriptors,
-        pdk_descriptors=pdk_descriptors,
-        parameters=parameters_path,
-        parameters_text=parameters_text,
-        circuit=circuit_path,
-        images=images_path,
-        descriptor=descriptor_path,
-        declared=declared_path,
-        statements=statements_path,
-        rows=rows_path,
-        label=label,
-        message=message,
-        pdks_arg=pdks_arg,
-        variant_flag=variant_flag,
-        place_child_flags=place_child_flags,
-        draw_child_flags=draw_child_flags,
-    )
-
-
 def rows(block: Block, name: str, pdk: Pdk, text: str) -> PlacedRows:
     """Places the rows declared by the stick diagram `text` (named `name`)
     for `block` on `pdk`, running `stick_declarations`, `place_rows`,
     `draw --placed` and `finish_placed --records`."""
-    draw_bin = _runfile(_DRAW)
-    finish_placed_bin = _runfile(_FINISH_PLACED)
-    variant_name = name.removesuffix(".stk")
+    finish_placed_bin = placed_rows_testing.runfile(_FINISH_PLACED)
+    descriptors = placed_rows_testing.runfile(f"{_RUNFILES}/diagrams_descriptors.binpb")
+    label = f"{PACKAGE}:{name.removesuffix('.stk')}"
 
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        diagram_path = work / name
-        diagram_path.write_text(text)
-        prep = _prepare(work, block, name, pdk, diagram_path)
-        placed_path = work / "placed.binpb"
-        records_path = work / "records.binpb"
-
-        _run(
-            [
-                str(draw_bin),
-                "draw",
-                f"--block={prep.label}",
-                f"--variant={variant_name}",
-                f"--pdk={pdk.name}",
-                f"--diagram={prep.diagram}",
-                f"--descriptors={prep.descriptors}",
-                f"--pdks={prep.pdks_arg}",
-                f"--pdk-descriptors={prep.pdk_descriptors}",
-                f"--parameters-text={prep.parameters_text}",
-                f"--parameters={prep.parameters}",
-                f"--circuit-in={prep.circuit}",
-                f"--images={prep.images}",
-                f"--pdk-descriptor={prep.descriptor}",
-                f"--declarations={prep.declared}",
-                f"--statements={prep.statements}",
-                f"--rows={prep.rows}",
-                f"--expanded={work / 'unused_expanded.binpb'}",
-                f"--gds={work / 'unused.gds'}",
-                f"--cells={work / 'unused_cells.binpb'}",
-                f"--drawing={work / 'unused_drawing.binpb'}",
-                f"--drawn-circuit={work / 'unused_drawn.binpb'}",
-                f"--circuit={work / 'unused_circuit.binpb'}",
-                f"--placed={placed_path}",
-            ],
-            f"draw --placed on {name}",
+        ran = placed_rows_testing.run_stick_placed(
+            work,
+            block,
+            pdk,
+            label=label,
+            descriptors=descriptors,
+            text=text,
+            name=name,
+            pdks=PDKS,
         )
-        _run(
+        records_path = work / "records.binpb"
+        placed_rows_testing.run(
             [
                 str(finish_placed_bin),
-                f"--placed={placed_path}",
-                f"--declarations={prep.declared}",
-                f"--circuit-in={prep.circuit}",
-                f"--pdk-descriptor={prep.descriptor}",
+                f"--placed={ran.placed_path}",
+                f"--declarations={ran.prepared.declared}",
+                f"--circuit-in={ran.prepared.circuit}",
+                f"--pdk-descriptor={ran.prepared.descriptor}",
                 f"--records={records_path}",
             ],
             f"finish_placed --records on {name}",
         )
-        drawn_placed = draw_placed_pb2.Placed.FromString(placed_path.read_bytes())
+        drawn_placed = ran.placed
         records = cell_pb2.Geometry.FromString(records_path.read_bytes())
 
     rows_placed = drawn_placed.rows
@@ -391,17 +174,30 @@ def of_block(
     `stick_expand`, `draw`), without loading Python's `Layout`. Diagrams that
     declare `def` subcells are not supported here and are refused by
     `stick_declarations`."""
-    expand_bin = _runfile(f"{_STICK}/expansion/stick_expand")
-    draw_bin = _runfile(_DRAW)
-    diagram_path = _runfile(f"{_RUNFILES}/testdata/{name}")
+    expand_bin = placed_rows_testing.runfile(f"{_STICK}/expansion/stick_expand")
+    draw_bin = placed_rows_testing.runfile(_DRAW)
+    descriptors = placed_rows_testing.runfile(f"{_RUNFILES}/diagrams_descriptors.binpb")
+    diagram_path = placed_rows_testing.runfile(f"{_RUNFILES}/testdata/{name}")
+    label = f"{PACKAGE}:{name.removesuffix('.stk')}"
 
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        prep = _prepare(work, block, name, pdk, diagram_path, children, parameters)
+        prep = placed_rows_testing.prepare_stick(
+            work,
+            block,
+            pdk,
+            label=label,
+            descriptors=descriptors,
+            path=diagram_path,
+            name=name,
+            parameters=parameters,
+            children=children,
+            pdks=PDKS,
+        )
         expanded_path = work / "expanded.binpb"
         cells_path = work / "cells.binpb"
 
-        _run(
+        placed_rows_testing.run(
             [
                 str(expand_bin),
                 f"--diagram={prep.diagram}",
@@ -415,7 +211,7 @@ def of_block(
             ],
             f"stick_expand on {name}",
         )
-        _run(
+        placed_rows_testing.run(
             [
                 str(draw_bin),
                 "draw",
@@ -543,5 +339,5 @@ def reference(generator: str, name: str, located: bool = False) -> str:
             "pdk_descriptors",
             "draw",
         ):
-            fields[key] = str(_runfile(fields[key]))
+            fields[key] = str(placed_rows_testing.runfile(fields[key]))
     return "stick:" + ";".join(f"{k}={v}" for k, v in fields.items())

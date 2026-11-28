@@ -21,7 +21,7 @@ from python.runfiles import runfiles
 from ledare import exceptions_pb2, units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, child_cells, subcells
+from ledare.layout import cell_pb2, subcells
 from ledare.layout.cell import (
     AllowUnrelatedStatement,
     Cell,
@@ -59,7 +59,7 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.schematic.testing import fragment
-from ledare.signoff import diagrams, placed_rows, programs, verification_pb2
+from ledare.signoff import finish_placed, placed_rows, programs, verification_pb2
 from ledare.signoff.matching import (
     judged_testing,
     matching_origins,
@@ -2293,7 +2293,7 @@ def routed(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 # and vss's the rail; the pair's tails and the tail's joined by a column
 # beside the rows; the row of the pair kept clear of other nets' metal
 # (`clear`), which `finish` checks.
-routed_layout = diagrams.layout(routed, "matching_routed.stk")
+routed_layout = placed_rows.layout(routed, "matching_routed.stk")
 
 
 def _wire_across(cell: Cell, tech: Tech, placed: Instance, net: str, y: int) -> None:
@@ -2303,11 +2303,11 @@ def _wire_across(cell: Cell, tech: Tech, placed: Instance, net: str, y: int) -> 
     half = tech.width("m4") // 2
     drawn: list[Shape] = []
     for pin in placed.pins(net):
-        drawn += diagrams.via(
+        drawn += finish_placed.via(
             tech, net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4"
         )
     box = placed.bbox
-    drawn += diagrams.wire(tech, net, "m4", (box.x0 + half, y), (box.x1 - half, y))
+    drawn += finish_placed.wire(tech, net, "m4", (box.x0 + half, y), (box.x1 - half, y))
     for shape in drawn:
         cell.add(shape.layer, shape.rect, shape.net, shape.source)
     cell.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
@@ -2335,7 +2335,7 @@ def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 # The routed pair placed, its pins the holder's, from the holder's diagram
 # (ledare/signoff/testdata/matching_holder.stk), a row of cells.
-holder_layout = diagrams.layout(holder, "matching_holder.stk")
+holder_layout = placed_rows.layout(holder, "matching_holder.stk")
 
 
 @generator(
@@ -2469,11 +2469,8 @@ class MainTest(unittest.TestCase):
         as its layout action would have drawn them, by what `known`
         lists."""
         pdk = pdk_lib.load("gf180mcuD")
-        drawn = (
-            cells
-            or child_cells.draw(
-                holder_layout, NoParameters(), pdk, [routed_layout]
-            ).cell
+        drawn = cells or holder_layout(
+            NoParameters(), pdk, children=[routed_layout(NoParameters(), pdk)]
         )
         with tempfile.TemporaryDirectory() as directory:
             empty = Path(directory) / "parameters.txtpb"
@@ -2635,9 +2632,9 @@ class MainTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         tested = "--tested=<routed>"
         self.assertEqual(self._run(tested)[0], 0)
-        cell = child_cells.draw(
-            holder_layout, NoParameters(), pdk, [routed_layout]
-        ).cell
+        cell = holder_layout(
+            NoParameters(), pdk, children=[routed_layout(NoParameters(), pdk)]
+        )
         with tempfile.TemporaryDirectory() as directory:
             files = Path(directory)
             (files / "holder.binpb").write_bytes(

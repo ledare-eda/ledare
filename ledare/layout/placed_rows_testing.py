@@ -50,11 +50,39 @@ def runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _run(command: Sequence[str], step: str) -> None:
+def run(command: Sequence[str], step: str) -> None:
+    """Runs one Rust layout binary step, raising `LayoutError` on failure."""
     ran = subprocess.run(command, capture_output=True, text=True, check=False)
     if ran.returncode != 0:
         output = (ran.stderr or ran.stdout).strip()
         raise LayoutError(f"{step} exited {ran.returncode}: {output}")
+
+
+def _write_children(
+    work: Path, pdk: Pdk, children: Sequence[Cell]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Writes each child's Library into `work` and returns the flags for
+    `place_rows` (`--cells=<path>`) and `draw` (`--child-cells=<name>|<path>`).
+    `stick_declarations` and `stick_expand` take no child-cells flag."""
+    if children and "|" in str(work):
+        raise ValueError(
+            f"{work}: temporary directory path contains `|`, which `draw` uses to "
+            "split `--child-cells=<target>|<path>`"
+        )
+    place_flags: list[str] = []
+    draw_flags: list[str] = []
+    seen: set[int] = set()
+    for index, child in enumerate(children):
+        if id(child) in seen:
+            continue
+        seen.add(id(child))
+        child_path = work / f"child_{index}.cells.binpb"
+        child_path.write_bytes(
+            child.library(pdk.name).SerializeToString(deterministic=True)
+        )
+        place_flags.append(f"--cells={child_path}")
+        draw_flags.append(f"--child-cells={child.name}|{child_path}")
+    return tuple(place_flags), tuple(draw_flags)
 
 
 def _write_variant(
@@ -197,6 +225,8 @@ class PreparedStick:
     message: str
     pdks_arg: str
     variant_flag: str
+    place_child_flags: tuple[str, ...] = ()
+    draw_child_flags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -222,11 +252,14 @@ def prepare_stick(
     text: str | None = None,
     name: str = "rows.stk",
     parameters: Message | None = None,
+    children: Sequence[Cell] = (),
     pdks: Sequence[str] = PDKS,
 ) -> PreparedStick:
     """Writes variant inputs into `work` and runs `stick_declarations`
     (`--subcell-depth=1`) and `place_rows` for `block` on `pdk` using the
-    caller's fixture `label` and parameter `descriptors`."""
+    caller's fixture `label` and parameter `descriptors`. No `--subcells`
+    directory is passed, so `stick_declarations` refuses any diagram declaring
+    `def` subcells."""
     if (path is None) == (text is None):
         raise ValueError("give exactly one of path and text")
     declarations_bin = runfile(_STICK_DECLARATIONS)
@@ -253,6 +286,7 @@ def prepare_stick(
     declared_path = work / "declarations.binpb"
     statements_path = work / "statements.binpb"
     rows_path = work / "rows.binpb"
+    place_child_flags, draw_child_flags = _write_children(work, pdk, children)
     variant_flag = "--variant=" + ":".join(
         [
             block.name,
@@ -263,7 +297,7 @@ def prepare_stick(
             str(descriptor_path),
         ]
     )
-    _run(
+    run(
         [
             str(declarations_bin),
             f"--diagram={diagram_path}",
@@ -278,7 +312,7 @@ def prepare_stick(
         ],
         f"stick_declarations on {name}",
     )
-    _run(
+    run(
         [
             str(place_rows_bin),
             f"--block={label}",
@@ -291,6 +325,7 @@ def prepare_stick(
             f"--pdk-descriptor={descriptor_path}",
             f"--declarations={declared_path}",
             f"--statements={statements_path}",
+            *place_child_flags,
             f"--output={rows_path}",
         ],
         f"place_rows on {name}",
@@ -312,6 +347,8 @@ def prepare_stick(
         message=message,
         pdks_arg=pdks_arg,
         variant_flag=variant_flag,
+        place_child_flags=place_child_flags,
+        draw_child_flags=draw_child_flags,
     )
 
 
@@ -326,6 +363,7 @@ def run_stick_placed(
     text: str | None = None,
     name: str = "rows.stk",
     parameters: Message | None = None,
+    children: Sequence[Cell] = (),
     pdks: Sequence[str] = PDKS,
 ) -> PlacedRun:
     """Places the rows declared by a stick diagram (`path` or `text`, named
@@ -343,10 +381,11 @@ def run_stick_placed(
         text=text,
         name=name,
         parameters=parameters,
+        children=children,
         pdks=pdks,
     )
     placed_path = work / "placed.binpb"
-    _run(
+    run(
         [
             str(draw_bin),
             "draw",
@@ -366,6 +405,7 @@ def run_stick_placed(
             f"--statements={prepared.statements}",
             f"--rows={prepared.rows}",
             f"--expanded={work / 'unused_expanded.binpb'}",
+            *prepared.draw_child_flags,
             f"--gds={work / 'unused.gds'}",
             f"--cells={work / 'unused_cells.binpb'}",
             f"--drawing={work / 'unused_drawing.binpb'}",
@@ -449,7 +489,7 @@ def draw_script(
         expanded_path = work / "expanded.binpb"
         cells_path = work / "cells.binpb"
         lowered_rows_path = work / "lowered_rows.binpb"
-        _run(
+        run(
             [
                 str(script_bin),
                 f"--script={script_path}",
@@ -467,7 +507,7 @@ def draw_script(
             ],
             f"script_layout on {name}",
         )
-        _run(
+        run(
             [
                 str(draw_bin),
                 "draw",
