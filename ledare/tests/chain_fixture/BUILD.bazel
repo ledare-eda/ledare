@@ -171,7 +171,7 @@ py_library(
         ":chain_fixture_py_pb2",
         ":chain_parameters",
         ":stage",
-        "//ledare/layout",
+        "//ledare/layout:child_cells",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "@rules_python//python/runfiles",

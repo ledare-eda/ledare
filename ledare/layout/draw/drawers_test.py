@@ -49,7 +49,7 @@ from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, single_cuts
+from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.procedural import edited_steps as script_edits
 from ledare.layout.procedural import script_fixtures as scripts
@@ -60,6 +60,7 @@ from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
 from ledare.layout.rows.placed_pb2 import Rows as PlacedRows
 from ledare.layout.statements import SingleCuts as StatedSingleCuts
+from ledare.layout.statements import single_cuts
 from ledare.layout.stick import diagram, rows_parity
 from ledare.layout.stick import drawer_fixtures as diagrams
 from ledare.layout.stick import edited_steps as diagram_edits
