@@ -202,7 +202,7 @@
  * first gesture; zoomed, a scroller over a surface of the zoomed size,
  * without scrollbars, its plot pinned in view, so that it pans natively
  * and a scroll begun at its edge goes on to the page. A touch does what it
- * does anywhere on the page; a drag draws a rectangle, not a selection of
+ * does anywhere on the page; a drag zooms the plot, not a selection of
  * its labels. */
 .lv-figure .lv-plot {
   position: relative;
@@ -231,16 +231,35 @@
   top: 0;
 }
 
+.lv-figure .plot .zdrag {
+  pointer-events: none;
+}
+
 .lv-figure .plot .zbox {
   fill: color-mix(in srgb, var(--lv-hue) 10%, transparent);
   stroke: var(--lv-hue);
   stroke-width: 1;
   stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
-/* While a zoom's rectangle is dragged, the pointer meets no point or bar,
- * so that a host shows no hover text of theirs over the rectangle. */
+.lv-figure .plot .zband {
+  fill: color-mix(in srgb, var(--lv-hue) 10%, transparent);
+  stroke: none;
+  pointer-events: none;
+}
+
+.lv-figure .plot .zline {
+  stroke: var(--lv-hue);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* While a zoom drag is active, the pointer meets no point or bar, so that
+ * a host shows no hover text of theirs over the drag indicator. */
 .lv-figure[data-dragging] [data-tip] {
   pointer-events: none;
 }

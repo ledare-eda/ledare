@@ -5,10 +5,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  DRAG_AXIS_BAND,
+  DRAG_AXIS_EXIT_BAND,
+  DRAG_AXIS_EXIT_MAX_SLOPE,
+  DRAG_AXIS_EXIT_SLOPE,
+  DRAG_AXIS_MAX_SLOPE,
+  DRAG_AXIS_SLOPE,
   LEAST_SCROLL,
   MAX_OPEN_ZOOM,
   MAX_ZOOM,
   WHOLE,
+  dragMode,
   enclosed,
   fractionOf,
   isWhole,
@@ -225,4 +232,78 @@ test("opening ranges cap at MAX_OPEN_ZOOM while reader zoom stays capped at MAX_
   const narrow = [0.495, 0.505];
   nearAll(zoomed(narrow, 2, 0.5, 0.5, 1 / MAX_ZOOM), narrow);
   nearAll(zoomed(narrow, 0.5, 0.5, 0.5, 1 / MAX_ZOOM), [0.49, 0.51]);
+});
+
+test("dragMode classifies horizontal, vertical and diagonal drags across short, medium and long regimes with hysteresis", () => {
+  // Cardinal and 45° drags, in either sign.
+  assert.equal(dragMode(80, 0), "x");
+  assert.equal(dragMode(-80, 0), "x");
+  assert.equal(dragMode(0, 80), "y");
+  assert.equal(dragMode(0, -80), "y");
+  assert.equal(dragMode(50, 50), "both");
+  assert.equal(dragMode(-50, 50), "both");
+  assert.equal(dragMode(4, 4), "both");
+
+  // Short drags: capped by max slope so short diagonals never start one-axis.
+  const shortEnter = 20 * DRAG_AXIS_MAX_SLOPE;
+  const shortExit = 20 * DRAG_AXIS_EXIT_MAX_SLOPE;
+  assert.equal(dragMode(20, shortEnter), "x");
+  assert.equal(dragMode(20, shortEnter + 0.1), "both");
+  assert.equal(dragMode(20, shortExit, "x"), "x");
+  assert.equal(dragMode(20, shortExit + 0.1, "x"), "both");
+  assert.equal(dragMode(shortEnter, 20), "y");
+  assert.equal(dragMode(shortEnter + 0.1, 20), "both");
+
+  // Medium drags: pixel band wins over slope.
+  assert.equal(dragMode(80, DRAG_AXIS_BAND), "x");
+  assert.equal(dragMode(80, DRAG_AXIS_BAND + 0.1), "both");
+  assert.equal(dragMode(80, DRAG_AXIS_EXIT_BAND, "x"), "x");
+  assert.equal(dragMode(80, DRAG_AXIS_EXIT_BAND + 0.1, "x"), "both");
+  assert.equal(dragMode(DRAG_AXIS_BAND, 80), "y");
+  assert.equal(dragMode(DRAG_AXIS_BAND + 0.1, 80), "both");
+  assert.equal(dragMode(DRAG_AXIS_EXIT_BAND, 80, "y"), "y");
+  assert.equal(dragMode(DRAG_AXIS_EXIT_BAND + 0.1, 80, "y"), "both");
+
+  // Long drags: slope wins over pixel band.
+  const longEnter = 250 * DRAG_AXIS_SLOPE;
+  const longExit = 250 * DRAG_AXIS_EXIT_SLOPE;
+  assert.ok(longEnter > DRAG_AXIS_BAND && longExit > DRAG_AXIS_EXIT_BAND);
+  assert.equal(dragMode(250, longEnter), "x");
+  assert.equal(dragMode(250, longEnter + 0.1), "both");
+  assert.equal(dragMode(250, longExit, "x"), "x");
+  assert.equal(dragMode(250, longExit + 0.1, "x"), "both");
+
+  // Wandering inside the hysteresis deadband never flickers.
+  let mode = dragMode(80, 0, null);
+  assert.equal(mode, "x");
+  for (const dy of [11, 12, 13, 15, 18, 16, 13, 18]) {
+    mode = dragMode(80, dy, mode);
+    assert.equal(mode, "x", "stay x at dy=" + dy);
+  }
+  mode = dragMode(80, 19, mode);
+  assert.equal(mode, "both");
+  for (const dy of [18, 16, 13, 15, 18, 13]) {
+    mode = dragMode(80, dy, mode);
+    assert.equal(mode, "both", "stay both at dy=" + dy);
+  }
+  mode = dragMode(80, 12, mode);
+  assert.equal(mode, "x");
+  for (const dy of [13, 14, 15]) {
+    mode = dragMode(80, dy, mode);
+    assert.equal(mode, "x", "stay x after re-enter at dy=" + dy);
+  }
+
+  // Zero or non-finite displacement holds current mode (or "both" when none);
+  // crossing to the orthogonal axis switches.
+  assert.equal(dragMode(0, 0, "x"), "x");
+  assert.equal(dragMode(0, 0, null), "both");
+  assert.equal(dragMode(Infinity, Infinity), "both");
+  assert.equal(dragMode(Infinity, Infinity, "x"), "x");
+  assert.equal(dragMode(Infinity, Infinity, "y"), "y");
+  assert.equal(dragMode(-Infinity, 10), "both");
+  assert.equal(dragMode(NaN, 10, "y"), "y");
+  assert.equal(dragMode(10, NaN, "x"), "x");
+  assert.equal(dragMode(NaN, NaN), "both");
+  assert.equal(dragMode(0, 50, "x"), "y");
+  assert.equal(dragMode(50, 0, "y"), "x");
 });

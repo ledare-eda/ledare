@@ -22,6 +22,7 @@ import {
   setCaptionOpen,
   update,
 } from "./figure.mjs";
+import { panelSvg } from "./plot.mjs";
 
 globalThis.document = new JSDOM(
   "<!DOCTYPE html><html><body></body></html>",
@@ -3217,4 +3218,1091 @@ test("tick label lookup uses relative rounding so small-scale values do not borr
       .getAttribute("title"),
     "continues to 1.25 ns →",
   );
+});
+
+// One-axis drag zoom (horizontal -> x only, vertical -> y only, diagonal -> both).
+
+function dragOn(svg, x0, y0, moves, end = moves[moves.length - 1], more = {}) {
+  mouse(svg, "pointerdown", x0, y0, more);
+  for (const [mx, my] of moves) mouse(win, "pointermove", mx, my, more);
+  if (end) mouse(win, "pointerup", end[0], end[1], more);
+}
+
+test("a mostly horizontal drag zooms x alone and preserves y's range and mode (whole, open, user)", () => {
+  const make = (openX, openY) => ({
+    panels: [
+      {
+        title: "signal, V",
+        x: { label: "time", unit: "ns", domain: [0, 10], open: openX },
+        y: { label: "v", unit: "V", domain: [0, 10], open: openY },
+        series: [curve([0, 5, 10], [0, 5, 10])],
+      },
+    ],
+  });
+
+  // 1. y on whole range: horizontal drag with 10 px vertical drift zooms x only.
+  const whole = mounted(make(null, null));
+  dragOn(plotOf(whole), X(2), Y(5), [[X(6), Y(5) + 10]]);
+  nearAll(rangeOf(whole).panels[0].x, [2, 6]);
+  assert.equal(rangeOf(whole).panels[0].y, undefined);
+  assert.equal(
+    whole.querySelector("button.zchip").textContent,
+    "Zoomed in · show all",
+  );
+  assert.deepEqual(
+    [...plotOf(whole).querySelectorAll("path.torn")]
+      .map((p) => p.getAttribute("data-edge"))
+      .sort(),
+    ["left", "right"],
+  );
+
+  // 2. y on an opening range: horizontal drag zooms x to user mode while y
+  // keeps its opening range and stays in open mode across condition updates.
+  const openedY = mounted(make([1, 9], [2, 8]));
+  nearAll(rangeOf(openedY).panels[0].x, [1, 9]);
+  nearAll(rangeOf(openedY).panels[0].y, [2, 8]);
+  // Drag across [3, 7] of the currently visible x=[1, 9] (25%..75% of plot width),
+  // with 10 px vertical drift (inside the 12 px one-axis band).
+  dragOn(plotOf(openedY), X(2.5), Y(5), [[X(7.5), Y(5) + 10]]);
+  nearAll(rangeOf(openedY).panels[0].x, [3, 7]);
+  nearAll(rangeOf(openedY).panels[0].y, [2, 8]);
+  // Condition update with new opening ranges: x stays at user [3, 7], y follows [3, 6].
+  update(openedY, make([0.5, 9.5], [3, 6]));
+  nearAll(rangeOf(openedY).panels[0].x, [3, 7]);
+  nearAll(rangeOf(openedY).panels[0].y, [3, 6]);
+
+  // 3. y in whole mode (after show all): horizontal drag leaves y whole on update.
+  const wholeY = mounted(make([1, 9], [2, 8]));
+  const chipY = wholeY.querySelector("button.zchip");
+  mouse(chipY, "pointerdown", 0, 0);
+  chipY.click();
+  assert.deepEqual(rangeOf(wholeY), {});
+  dragOn(plotOf(wholeY), X(2), Y(5), [[X(5), Y(5) + 8]]);
+  nearAll(rangeOf(wholeY).panels[0].x, [2, 5]);
+  assert.equal(rangeOf(wholeY).panels[0].y, undefined);
+  update(wholeY, make([1, 8], [2, 7]));
+  nearAll(rangeOf(wholeY).panels[0].x, [2, 5]);
+  assert.equal(rangeOf(wholeY).panels[0].y, undefined);
+
+  // 4. y zoomed by the reader: horizontal drag preserves y's exact user zoom.
+  const userY = mounted(make(null, [1, 9]));
+  redraw(userY, { panels: [{ y: [3.25, 6.75] }] });
+  dragOn(plotOf(userY), X(2), Y(5), [[X(6), Y(5) - 10]]);
+  nearAll(rangeOf(userY).panels[0].x, [2, 6]);
+  nearAll(rangeOf(userY).panels[0].y, [3.25, 6.75]);
+  update(userY, make([0.5, 9.5], [2, 8]));
+  nearAll(rangeOf(userY).panels[0].x, [2, 6]);
+  nearAll(rangeOf(userY).panels[0].y, [3.25, 6.75]);
+});
+
+test("a mostly vertical drag zooms y alone and preserves x's range and mode (whole, open, user)", () => {
+  const make = (openX, openY) => ({
+    panels: [
+      {
+        title: "signal, V",
+        x: { label: "time", unit: "ns", domain: [0, 10], open: openX },
+        y: { label: "v", unit: "V", domain: [0, 10], open: openY },
+        series: [curve([0, 5, 10], [0, 5, 10])],
+      },
+    ],
+  });
+
+  // 1. x on whole range: vertical drag with 10 px horizontal drift zooms y only.
+  const whole = mounted(make(null, null));
+  dragOn(plotOf(whole), X(5), Y(8), [[X(5) + 10, Y(2)]]);
+  assert.equal(rangeOf(whole).panels[0].x, undefined);
+  nearAll(rangeOf(whole).panels[0].y, [2, 8]);
+  assert.equal(
+    whole.querySelector("button.zchip").textContent,
+    "Zoomed in · show all",
+  );
+  assert.deepEqual(
+    [...plotOf(whole).querySelectorAll("path.torn")]
+      .map((p) => p.getAttribute("data-edge"))
+      .sort(),
+    ["bottom", "top"],
+  );
+
+  // 2. x on an opening range: vertical drag zooms y to user mode while x keeps
+  // its opening range and stays in open mode across condition updates.
+  const openedX = mounted(make([2, 8], [1, 9]));
+  dragOn(plotOf(openedX), X(5), Y(7.5), [[X(5) - 9, Y(2.5)]]);
+  nearAll(rangeOf(openedX).panels[0].x, [2, 8]);
+  nearAll(rangeOf(openedX).panels[0].y, [3, 7]);
+  update(openedX, make([3, 6], [0.5, 9.5]));
+  nearAll(rangeOf(openedX).panels[0].x, [3, 6]);
+  nearAll(rangeOf(openedX).panels[0].y, [3, 7]);
+
+  // 3. x in whole mode (after show all): vertical drag leaves x whole on update.
+  const wholeX = mounted(make([2, 8], [1, 9]));
+  const chipX = wholeX.querySelector("button.zchip");
+  mouse(chipX, "pointerdown", 0, 0);
+  chipX.click();
+  assert.deepEqual(rangeOf(wholeX), {});
+  dragOn(plotOf(wholeX), X(5), Y(8), [[X(5) + 8, Y(3)]]);
+  assert.equal(rangeOf(wholeX).panels[0].x, undefined);
+  nearAll(rangeOf(wholeX).panels[0].y, [3, 8]);
+  update(wholeX, make([1, 7], [2, 8]));
+  assert.equal(rangeOf(wholeX).panels[0].x, undefined);
+  nearAll(rangeOf(wholeX).panels[0].y, [3, 8]);
+
+  // 4. x zoomed by the reader: vertical drag leaves x at its exact user zoom.
+  const userX = mounted(make([1, 9], null));
+  redraw(userX, { panels: [{ x: [2.25, 7.75] }] });
+  dragOn(plotOf(userX), X(5), Y(8), [[X(5) + 10, Y(3)]]);
+  nearAll(rangeOf(userX).panels[0].x, [2.25, 7.75]);
+  nearAll(rangeOf(userX).panels[0].y, [3, 8]);
+  update(userX, make([0.5, 9.5], [1, 9]));
+  nearAll(rangeOf(userX).panels[0].x, [2.25, 7.75]);
+  nearAll(rangeOf(userX).panels[0].y, [3, 8]);
+});
+
+test("a diagonal drag zooms both axes and marks both as user mode", () => {
+  const make = (openX, openY) => ({
+    panels: [
+      {
+        title: "signal, V",
+        x: { label: "time", unit: "ns", domain: [0, 10], open: openX },
+        y: { label: "v", unit: "V", domain: [0, 10], open: openY },
+        series: [curve([0, 5, 10], [0, 5, 10])],
+      },
+    ],
+  });
+  const host = mounted(make([1, 9], [1, 9]));
+  // Visible [1, 9] on both axes: drag 25%..75% diagonally -> [3, 7] on both.
+  mouse(plotOf(host), "pointerdown", X(2.5), Y(7.5));
+  mouse(win, "pointermove", X(7.5), Y(2.5));
+  assert.equal(
+    plotOf(host).querySelector("g.zdrag").getAttribute("data-mode"),
+    "both",
+  );
+  assert.equal(plotOf(host).querySelectorAll("rect.zbox").length, 1);
+  assert.equal(plotOf(host).querySelectorAll("line.zline").length, 0);
+  mouse(win, "pointerup", X(7.5), Y(2.5));
+  nearAll(rangeOf(host).panels[0].x, [3, 7]);
+  nearAll(rangeOf(host).panels[0].y, [3, 7]);
+  // Neither axis follows new opening ranges on update.
+  update(host, make([0.5, 9.5], [0.5, 9.5]));
+  nearAll(rangeOf(host).panels[0].x, [3, 7]);
+  nearAll(rangeOf(host).panels[0].y, [3, 7]);
+});
+
+test("one-axis drag threshold edges (just inside and just outside) hold in CSS pixels, including when the SVG is scaled", () => {
+  const run = (dx, dy) => {
+    const host = mounted(ZOOMABLE());
+    const x0 = 120;
+    const y0 = 90;
+    dragOn(plotOf(host), x0, y0, [[x0 + dx, y0 + dy]]);
+    return rangeOf(host).panels[0];
+  };
+
+  // Medium drag (dx = 80 px): enter band is 12 px.
+  assert.ok(run(80, 12).x && run(80, 12).y === undefined);
+  assert.ok(run(80, 13).x && run(80, 13).y);
+
+  // Vertical medium drag (dy = 80 px): enter band is 12 px.
+  assert.ok(run(12, 80).x === undefined && run(12, 80).y);
+  assert.ok(run(13, 80).x && run(13, 80).y);
+
+  // Long drag (dx = 200 px): slope 0.08 -> 16 px enter threshold.
+  assert.ok(run(200, 16).x && run(200, 16).y === undefined);
+  assert.ok(run(200, 17).x && run(200, 17).y);
+
+  // Short drag (dx = 20 px): max slope 0.35 -> 7 px enter threshold.
+  assert.ok(run(20, 7).x && run(20, 7).y === undefined);
+  assert.ok(run(20, 8).x && run(20, 8).y);
+
+  // Scaled-down SVG (470-unit viewBox rendered at 0.7x = 329 px wide):
+  // threshold stays in screen CSS pixels (12 px CSS = 17.1 SVG units).
+  const prevRect = win.SVGElement.prototype.getBoundingClientRect;
+  win.SVGElement.prototype.getBoundingClientRect = function () {
+    const b = prevRect.call(this);
+    return {
+      left: 0,
+      top: 0,
+      width: b.width * 0.7,
+      height: b.height * 0.7,
+      right: b.width * 0.7,
+      bottom: b.height * 0.7,
+    };
+  };
+  try {
+    const scaled = (dx, dy) => {
+      const host = mounted(ZOOMABLE());
+      const x0 = 100;
+      const y0 = 60;
+      dragOn(plotOf(host), x0, y0, [[x0 + dx, y0 + dy]]);
+      return rangeOf(host).panels[0];
+    };
+    assert.ok(scaled(80, 12).x && scaled(80, 12).y === undefined);
+    assert.ok(scaled(80, 13).x && scaled(80, 13).y);
+  } finally {
+    win.SVGElement.prototype.getBoundingClientRect = prevRect;
+  }
+});
+
+test("drag indicator shows two full-height lines for x-only, two full-width lines for y-only, or the rectangle for both, exclusively, and cleans up", () => {
+  const host = mounted(ZOOMABLE());
+  const svg = plotOf(host);
+  // Start inside plot area at (X(3), Y(5)) = (173.8, 94).
+  mouse(svg, "pointerdown", X(3), Y(5));
+
+  // Horizontal move -> x-only: two full-height vertical lines + band, no rect.zbox.
+  mouse(win, "pointermove", X(7), Y(5) + 6);
+  const g = svg.querySelector("g.zdrag");
+  assert.ok(g);
+  assert.equal(g.getAttribute("data-mode"), "x");
+  assert.equal(svg.querySelectorAll("rect.zbox").length, 0);
+  assert.equal(svg.querySelectorAll("rect.zband").length, 1);
+  const xLines = [...svg.querySelectorAll("line.zline")];
+  assert.equal(xLines.length, 2);
+  near(Number(xLines[0].getAttribute("x1")), X(3));
+  near(Number(xLines[0].getAttribute("x2")), X(3));
+  near(Number(xLines[1].getAttribute("x1")), X(7));
+  near(Number(xLines[1].getAttribute("x2")), X(7));
+  for (const l of xLines) {
+    near(Number(l.getAttribute("y1")), FRAME[1]);
+    near(Number(l.getAttribute("y2")), FRAME[3]);
+  }
+  const xBand = svg.querySelector("rect.zband");
+  near(Number(xBand.getAttribute("x")), X(3));
+  near(Number(xBand.getAttribute("y")), FRAME[1]);
+  near(Number(xBand.getAttribute("width")), X(7) - X(3));
+  near(Number(xBand.getAttribute("height")), FRAME[3] - FRAME[1]);
+
+  // Pull diagonally past exit threshold -> both: rect.zbox only, no lines or band.
+  mouse(win, "pointermove", X(7), Y(2));
+  assert.equal(svg.querySelector("g.zdrag"), g);
+  assert.equal(g.getAttribute("data-mode"), "both");
+  assert.equal(svg.querySelectorAll("rect.zbox").length, 1);
+  assert.equal(svg.querySelectorAll("line.zline").length, 0);
+  assert.equal(svg.querySelectorAll("rect.zband").length, 0);
+  const box = svg.querySelector("rect.zbox");
+  near(Number(box.getAttribute("x")), X(3));
+  near(Number(box.getAttribute("y")), Y(5));
+  near(Number(box.getAttribute("width")), X(7) - X(3));
+  near(Number(box.getAttribute("height")), Y(2) - Y(5));
+
+  // Move to vertical alignment -> y-only: two full-width horizontal lines + band, no rect.zbox.
+  mouse(win, "pointermove", X(3) + 4, Y(2));
+  assert.equal(svg.querySelector("g.zdrag"), g);
+  assert.equal(g.getAttribute("data-mode"), "y");
+  assert.equal(svg.querySelectorAll("rect.zbox").length, 0);
+  assert.equal(svg.querySelectorAll("rect.zband").length, 1);
+  const yLines = [...svg.querySelectorAll("line.zline")];
+  assert.equal(yLines.length, 2);
+  near(Number(yLines[0].getAttribute("y1")), Y(5));
+  near(Number(yLines[0].getAttribute("y2")), Y(5));
+  near(Number(yLines[1].getAttribute("y1")), Y(2));
+  near(Number(yLines[1].getAttribute("y2")), Y(2));
+  for (const l of yLines) {
+    near(Number(l.getAttribute("x1")), FRAME[0]);
+    near(Number(l.getAttribute("x2")), FRAME[2]);
+  }
+  const yBand = svg.querySelector("rect.zband");
+  near(Number(yBand.getAttribute("x")), FRAME[0]);
+  near(Number(yBand.getAttribute("y")), Y(5));
+  near(Number(yBand.getAttribute("width")), FRAME[2] - FRAME[0]);
+  near(Number(yBand.getAttribute("height")), Y(2) - Y(5));
+
+  // Escape cleans up the indicator in one-axis mode without zooming.
+  document.body.dispatchEvent(
+    new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  assert.equal(host.querySelector("g.zdrag"), null);
+  assert.equal(host.querySelector("line.zline"), null);
+  assert.equal(host.querySelector("rect.zband"), null);
+  assert.equal(host.querySelector("rect.zbox"), null);
+  assert.ok(!host.hasAttribute("data-dragging"));
+  assert.deepEqual(rangeOf(host), {});
+});
+
+test("drag mode does not flicker when the pointer wanders around the threshold", () => {
+  const host = mounted(ZOOMABLE());
+  const svg = plotOf(host);
+  const x0 = 120;
+  const y0 = 90;
+  mouse(svg, "pointerdown", x0, y0);
+  mouse(win, "pointermove", x0 + 80, y0);
+  assert.equal(svg.querySelector("g.zdrag").getAttribute("data-mode"), "x");
+  // Wander back and forth across enter (12) up to exit (18): stays x throughout.
+  for (const dy of [11, 12, 13, 15, 18, 17, 14, 18, 13]) {
+    mouse(win, "pointermove", x0 + 80, y0 + dy);
+    assert.equal(
+      svg.querySelector("g.zdrag").getAttribute("data-mode"),
+      "x",
+      "should stay x at dy=" + dy,
+    );
+    assert.equal(svg.querySelectorAll("line.zline").length, 2);
+    assert.equal(svg.querySelectorAll("rect.zbox").length, 0);
+  }
+  // Cross exit (19) -> switches to both, then wandering down to 13 stays both.
+  mouse(win, "pointermove", x0 + 80, y0 + 19);
+  assert.equal(svg.querySelector("g.zdrag").getAttribute("data-mode"), "both");
+  for (const dy of [18, 16, 13, 17, 13]) {
+    mouse(win, "pointermove", x0 + 80, y0 + dy);
+    assert.equal(
+      svg.querySelector("g.zdrag").getAttribute("data-mode"),
+      "both",
+      "should stay both at dy=" + dy,
+    );
+    assert.equal(svg.querySelectorAll("rect.zbox").length, 1);
+    assert.equal(svg.querySelectorAll("line.zline").length, 0);
+  }
+  // Return to enter (12) -> switches back to x, and wandering up to 15 stays x.
+  mouse(win, "pointermove", x0 + 80, y0 + 12);
+  assert.equal(svg.querySelector("g.zdrag").getAttribute("data-mode"), "x");
+  for (const dy of [13, 15, 14]) {
+    mouse(win, "pointermove", x0 + 80, y0 + dy);
+    assert.equal(svg.querySelector("g.zdrag").getAttribute("data-mode"), "x");
+  }
+  // Release in x-only mode: zooms x alone despite dy = 14 px.
+  mouse(win, "pointerup", x0 + 80, y0 + 14);
+  assert.ok(rangeOf(host).panels[0].x);
+  assert.equal(rangeOf(host).panels[0].y, undefined);
+});
+
+test("shared x: horizontal drag on any panel zooms shared x across all panels, vertical drag zooms that panel's y alone", () => {
+  const make = (openX, openY0) => ({
+    x: { label: "time", unit: "ns", domain: [0, 10], open: openX },
+    panels: [
+      {
+        title: "top, V",
+        y: { label: "v0", unit: "V", domain: [0, 10], open: openY0 },
+        series: [curve([0, 5, 10], [0, 5, 10])],
+      },
+      {
+        title: "bottom, V",
+        y: { label: "v1", unit: "V", domain: [100, 200] },
+        series: [curve([0, 5, 10], [100, 150, 200])],
+      },
+    ],
+  });
+  const host = mounted(make([1, 9], [2, 8]));
+  // Horizontal drag on panel 1 (plot area top=8, bottom=142-30=112): zooms shared x,
+  // leaves panel 0's y on its opening range [2, 8] and panel 1's y whole.
+  dragOn(plotOf(host, 1), X(2.5), 60, [[X(7.5), 66]]);
+  nearAll(rangeOf(host).x, [3, 7]);
+  nearAll(rangeOf(host).panels[0].y, [2, 8]);
+  assert.equal(rangeOf(host).panels[1], null);
+  // Panel 0's y stayed in open mode; shared x moved to user mode.
+  update(host, make([0.5, 9.5], [3, 6]));
+  nearAll(rangeOf(host).x, [3, 7]);
+  nearAll(rangeOf(host).panels[0].y, [3, 6]);
+
+  // Vertical drag on panel 1 zooms panel 1's y alone and keeps shared x untouched.
+  const host2 = mounted(make([2, 8], null));
+  // Panel 1 plot area: height 142, top=8, bottom=112 -> span 104 px.
+  // y=175 at 8 + 0.25*104 = 34; y=125 at 8 + 0.75*104 = 86.
+  dragOn(plotOf(host2, 1), X(5), 34, [[X(5) + 8, 86]]);
+  nearAll(rangeOf(host2).x, [2, 8]);
+  assert.equal(rangeOf(host2).panels[0], null);
+  nearAll(rangeOf(host2).panels[1].y, [125, 175]);
+  // Shared x stayed in open mode across update; panel 1's y stayed user.
+  update(host2, make([3, 7], null));
+  nearAll(rangeOf(host2).x, [3, 7]);
+  nearAll(rangeOf(host2).panels[1].y, [125, 175]);
+});
+
+test("a drag too small along its active axis(es) is ignored in each mode without changing range or axis mode", () => {
+  const make = (openX, openY) => ({
+    panels: [
+      {
+        title: "signal, V",
+        x: { label: "time", unit: "ns", domain: [0, 10], open: openX },
+        y: { label: "v", unit: "V", domain: [0, 10], open: openY },
+        series: [curve([0, 5, 10], [0, 5, 10])],
+      },
+    ],
+  });
+
+  // Horizontal drag pulled back within DRAG_SLOP: ignored, both stay open.
+  const hx = mounted(make([1, 9], [2, 8]));
+  dragOn(
+    plotOf(hx),
+    X(5),
+    Y(5),
+    [
+      [X(7), Y(5)],
+      [X(5) + 2, Y(5)],
+    ],
+    [X(5) + 2, Y(5)],
+  );
+  nearAll(rangeOf(hx).panels[0].x, [1, 9]);
+  nearAll(rangeOf(hx).panels[0].y, [2, 8]);
+  update(hx, make([2, 8], [3, 7]));
+  nearAll(rangeOf(hx).panels[0].x, [2, 8]);
+  nearAll(rangeOf(hx).panels[0].y, [3, 7]);
+
+  // Vertical drag pulled back within DRAG_SLOP: ignored, both stay open.
+  const hy = mounted(make([1, 9], [2, 8]));
+  dragOn(
+    plotOf(hy),
+    X(5),
+    Y(5),
+    [
+      [X(5), Y(2)],
+      [X(5), Y(5) + 2],
+    ],
+    [X(5), Y(5) + 2],
+  );
+  nearAll(rangeOf(hy).panels[0].x, [1, 9]);
+  nearAll(rangeOf(hy).panels[0].y, [2, 8]);
+  update(hy, make([2, 8], [3, 7]));
+  nearAll(rangeOf(hy).panels[0].x, [2, 8]);
+  nearAll(rangeOf(hy).panels[0].y, [3, 7]);
+
+  // Diagonal drag pulled back so both extents are under DRAG_SLOP: ignored.
+  const hb = mounted(make([1, 9], [2, 8]));
+  dragOn(
+    plotOf(hb),
+    X(5),
+    Y(5),
+    [
+      [X(7), Y(2)],
+      [X(5) + 2, Y(5) + 2],
+    ],
+    [X(5) + 2, Y(5) + 2],
+  );
+  nearAll(rangeOf(hb).panels[0].x, [1, 9]);
+  nearAll(rangeOf(hb).panels[0].y, [2, 8]);
+  update(hb, make([2, 8], [3, 7]));
+  nearAll(rangeOf(hb).panels[0].x, [2, 8]);
+  nearAll(rangeOf(hb).panels[0].y, [3, 7]);
+});
+
+test("a one-axis drag on an axis that cannot zoom keeps that axis at its limit and leaves the other axis untouched", () => {
+  // Three given ticks [0, 0.5, 1] -> leastWidth is 1 (cannot zoom x).
+  const host = mounted({
+    panels: [
+      {
+        title: "corners",
+        x: {
+          label: "corner",
+          domain: [0, 1],
+          ticks: [
+            [0, "a"],
+            [0.5, "b"],
+            [1, "c"],
+          ],
+        },
+        y: { label: "v", unit: "V", domain: [0, 10], open: [2, 8] },
+        series: [curve([0, 0.5, 1], [1, 5, 9])],
+      },
+    ],
+  });
+  nearAll(rangeOf(host).panels[0].y, [2, 8]);
+  assert.equal(rangeOf(host).panels[0].x, undefined);
+  dragOn(plotOf(host), X(2), Y(5), [[X(8), Y(5) + 6]]);
+  // x stays whole (cannot narrow below 2 ticks); y keeps its opening range.
+  assert.equal(rangeOf(host).panels[0].x, undefined);
+  nearAll(rangeOf(host).panels[0].y, [2, 8]);
+});
+
+test("pen drags zoom one axis like a mouse; touch drags do nothing", () => {
+  const send = (target, type, x, y, pointerType) => {
+    const e = new win.MouseEvent(type, {
+      clientX: x,
+      clientY: y,
+      button: 0,
+      buttons: type === "pointerup" ? 0 : 1,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(e, "pointerType", { value: pointerType });
+    Object.defineProperty(e, "pointerId", { value: 7 });
+    target.dispatchEvent(e);
+  };
+  const pen = mounted(ZOOMABLE());
+  send(plotOf(pen), "pointerdown", X(2), Y(5), "pen");
+  send(win, "pointermove", X(6), Y(5) + 8, "pen");
+  assert.equal(
+    plotOf(pen).querySelector("g.zdrag").getAttribute("data-mode"),
+    "x",
+  );
+  send(win, "pointerup", X(6), Y(5) + 8, "pen");
+  nearAll(rangeOf(pen).panels[0].x, [2, 6]);
+  assert.equal(rangeOf(pen).panels[0].y, undefined);
+
+  const touch = mounted(ZOOMABLE());
+  send(plotOf(touch), "pointerdown", X(2), Y(5), "touch");
+  send(win, "pointermove", X(6), Y(5) + 8, "touch");
+  assert.equal(plotOf(touch).querySelector("g.zdrag"), null);
+  send(win, "pointerup", X(6), Y(5) + 8, "touch");
+  assert.deepEqual(rangeOf(touch), {});
+});
+
+test("shared-x drag draws x extent on every sibling panel in x-only and two-axis drags, nothing in y-only, and cleans up on release", () => {
+  const desc = {
+    x: { label: "time", unit: "ns", domain: [0, 10] },
+    panels: [
+      {
+        title: "top",
+        y: { label: "v0", unit: "V", title: "V", domain: [0, 10] },
+        series: [curve([0, 5, 10], [0, 5, 10], "chosen", { readout: true })],
+      },
+      {
+        title: "middle",
+        y: { label: "v1", unit: "V", domain: [0, 10] },
+        series: [curve([0, 5, 10], [0, 5, 10], "chosen", { readout: true })],
+      },
+      {
+        title: "bottom",
+        y: { label: "v2", unit: "V", domain: [0, 10] },
+        series: [curve([0, 5, 10], [0, 5, 10])],
+      },
+    ],
+  };
+  const host = mounted(desc);
+  const [svg0, svg1, svg2] = [
+    plotOf(host, 0),
+    plotOf(host, 1),
+    plotOf(host, 2),
+  ];
+  // Panel frames: top has y.title -> top=22, height=118, hide=true -> bottom=112;
+  // middle: top=8, height=118, hide=true -> bottom=112;
+  // bottom: top=8, height=142, hide=false -> bottom=112.
+  const expectXBand = (svg, x0, x1, top, bottom) => {
+    const g = svg.querySelector("g.zdrag");
+    assert.ok(g);
+    assert.equal(g.getAttribute("data-mode"), "x");
+    assert.equal(svg.querySelectorAll("rect.zbox").length, 0);
+    const band = svg.querySelector("rect.zband");
+    assert.ok(band);
+    near(Number(band.getAttribute("x")), Math.min(x0, x1));
+    near(Number(band.getAttribute("y")), top);
+    near(Number(band.getAttribute("width")), Math.abs(x1 - x0));
+    near(Number(band.getAttribute("height")), bottom - top);
+    const lines = [...svg.querySelectorAll("line.zline")];
+    assert.equal(lines.length, 2);
+    near(Number(lines[0].getAttribute("x1")), x0);
+    near(Number(lines[0].getAttribute("x2")), x0);
+    near(Number(lines[1].getAttribute("x1")), x1);
+    near(Number(lines[1].getAttribute("x2")), x1);
+    for (const l of lines) {
+      near(Number(l.getAttribute("y1")), top);
+      near(Number(l.getAttribute("y2")), bottom);
+    }
+  };
+
+  // Start dragging on panel 1 (middle).
+  mouse(svg1, "pointerdown", X(2), 50);
+
+  // 1. Horizontal drag -> all 3 panels show full-height x bands at X(2)..X(7).
+  mouse(win, "pointermove", X(7), 55);
+  expectXBand(svg0, X(2), X(7), 22, 112);
+  expectXBand(svg1, X(2), X(7), 8, 112);
+  expectXBand(svg2, X(2), X(7), 8, 112);
+  const sib0Group = svg0.querySelector("g.zdrag");
+  const sib2Group = svg2.querySelector("g.zdrag");
+
+  // 2. Pull diagonally -> panel 1 switches to rectangle alone; siblings keep
+  //    their existing x-band groups without recreating them.
+  mouse(win, "pointermove", X(7), 90);
+  assert.equal(svg1.querySelector("g.zdrag").getAttribute("data-mode"), "both");
+  assert.equal(svg1.querySelectorAll("rect.zbox").length, 1);
+  assert.equal(svg1.querySelectorAll("line.zline").length, 0);
+  assert.equal(svg1.querySelectorAll("rect.zband").length, 0);
+  assert.equal(svg0.querySelector("g.zdrag"), sib0Group);
+  assert.equal(svg2.querySelector("g.zdrag"), sib2Group);
+  expectXBand(svg0, X(2), X(7), 22, 112);
+  expectXBand(svg2, X(2), X(7), 8, 112);
+
+  // 3. Move to vertical alignment -> panel 1 shows y band; siblings show nothing.
+  mouse(win, "pointermove", X(2) + 4, 90);
+  assert.equal(svg1.querySelector("g.zdrag").getAttribute("data-mode"), "y");
+  assert.equal(svg1.querySelectorAll("line.zline").length, 2);
+  assert.equal(svg0.querySelector("g.zdrag"), null);
+  assert.equal(svg2.querySelector("g.zdrag"), null);
+
+  // 4. Move back to diagonal -> siblings reappear in the same frame.
+  mouse(win, "pointermove", X(7), 90);
+  expectXBand(svg0, X(2), X(7), 22, 112);
+  expectXBand(svg2, X(2), X(7), 8, 112);
+
+  // 5. Release -> all indicators removed from every panel; x zoomed to [2, 7].
+  mouse(win, "pointerup", X(7), 90);
+  for (const svg of host.querySelectorAll("svg.plot")) {
+    assert.equal(svg.querySelector("g.zdrag"), null);
+    assert.equal(svg.querySelector("line.zline"), null);
+    assert.equal(svg.querySelector("rect.zband"), null);
+    assert.equal(svg.querySelector("rect.zbox"), null);
+  }
+  nearAll(rangeOf(host).x, [2, 7]);
+  assert.equal(rangeOf(host).panels[0], null);
+  assert.ok(rangeOf(host).panels[1].y);
+  assert.equal(rangeOf(host).panels[2], null);
+});
+
+test("shared-x sibling indicators place the same data x in each panel's own frame, including when frames differ or SVG is scaled", () => {
+  const desc = {
+    x: { label: "time", unit: "ns", domain: [0, 10] },
+    panels: [
+      {
+        title: "top",
+        y: { domain: [0, 10] },
+        series: [curve([0, 10], [0, 10])],
+      },
+      {
+        title: "bottom",
+        y: { domain: [0, 10] },
+        series: [curve([0, 10], [0, 10])],
+      },
+    ],
+  };
+
+  // Case 1: panel 0 has a different left margin and width from panel 1.
+  const diffHost = mounted(desc);
+  const drawn = resolve(desc);
+  const altSvg0 = panelSvg(desc.panels[0], drawn[0].x, drawn[0].y, {
+    width: 540,
+    height: 118,
+    left: 90,
+  });
+  diffHost.querySelectorAll(".lv-surface")[0].replaceChildren(altSvg0);
+  const svg1 = plotOf(diffHost, 1);
+  // Drag data x = 2.5 to x = 7.5 (25%..75% of panel 1's frame 52..458).
+  mouse(svg1, "pointerdown", X(2.5), 50);
+  mouse(win, "pointermove", X(7.5), 55);
+  // Panel 0's own frame is left=90, right=528 (pw=438): 25% and 75% map to
+  // 90 + 0.25*438 = 199.5 and 90 + 0.75*438 = 418.5 (same data x = 2.5, 7.5).
+  const sibLines = [...altSvg0.querySelectorAll("line.zline")];
+  assert.equal(sibLines.length, 2);
+  near(Number(sibLines[0].getAttribute("x1")), 90 + 0.25 * 438);
+  near(Number(sibLines[1].getAttribute("x1")), 90 + 0.75 * 438);
+  mouse(win, "pointerup", X(7.5), 55);
+
+  // Case 2: scaled-down 470-unit SVG (as at 728 px width, scale 431 / 470).
+  const prevRect = win.SVGElement.prototype.getBoundingClientRect;
+  const scale = 431 / 470;
+  win.SVGElement.prototype.getBoundingClientRect = function () {
+    const b = prevRect.call(this);
+    return {
+      left: 0,
+      top: 0,
+      width: b.width * scale,
+      height: b.height * scale,
+      right: b.width * scale,
+      bottom: b.height * scale,
+    };
+  };
+  try {
+    const scaledHost = mounted(desc);
+    const s0 = plotOf(scaledHost, 0);
+    const s1 = plotOf(scaledHost, 1);
+    mouse(s1, "pointerdown", X(2.5) * scale, 50 * scale);
+    mouse(win, "pointermove", X(7.5) * scale, 54 * scale);
+    const lines0 = [...s0.querySelectorAll("line.zline")];
+    const lines1 = [...s1.querySelectorAll("line.zline")];
+    assert.equal(lines0.length, 2);
+    assert.equal(lines1.length, 2);
+    near(Number(lines0[0].getAttribute("x1")), X(2.5));
+    near(Number(lines0[1].getAttribute("x1")), X(7.5));
+    near(Number(lines1[0].getAttribute("x1")), X(2.5));
+    near(Number(lines1[1].getAttribute("x1")), X(7.5));
+    mouse(win, "pointerup", X(7.5) * scale, 54 * scale);
+    nearAll(rangeOf(scaledHost).x, [2.5, 7.5]);
+  } finally {
+    win.SVGElement.prototype.getBoundingClientRect = prevRect;
+  }
+});
+
+test("shared-x sibling indicators are removed on Escape, pointercancel, blur, lost button and too-small drags", () => {
+  const desc = {
+    x: { domain: [0, 10] },
+    panels: [
+      { series: [curve([0, 10], [0, 10])] },
+      { series: [curve([0, 10], [0, 10])] },
+    ],
+  };
+  const aborts = [
+    () =>
+      document.body.dispatchEvent(
+        new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      ),
+    () => mouse(win, "pointercancel", X(7), 55),
+    () => win.dispatchEvent(new win.Event("blur")),
+    () => mouse(win, "pointermove", X(7), 55, { buttons: 0 }),
+    () => {
+      mouse(win, "pointermove", X(2) + 2, 50);
+      mouse(win, "pointerup", X(2) + 2, 50);
+    },
+  ];
+  for (const abort of aborts) {
+    const host = mounted(desc);
+    const [svg0, svg1] = [plotOf(host, 0), plotOf(host, 1)];
+    mouse(svg1, "pointerdown", X(2), 50);
+    mouse(win, "pointermove", X(7), 55);
+    assert.ok(svg0.querySelector("g.zdrag"));
+    assert.ok(svg1.querySelector("g.zdrag"));
+    abort();
+    assert.equal(svg0.querySelector("g.zdrag"), null);
+    assert.equal(svg1.querySelector("g.zdrag"), null);
+    assert.equal(host.querySelectorAll(".zline, .zband, .zbox").length, 0);
+    assert.ok(!host.hasAttribute("data-dragging"));
+    assert.deepEqual(rangeOf(host), {});
+  }
+});
+
+test("non-shared-x panels draw no sibling indicators, and shared-x sibling indicators do not disturb crosshair state", () => {
+  const sharedHost = mounted({
+    x: { domain: [0, 10] },
+    panels: [
+      { series: [curve([0, 5, 10], [0, 5, 10], "chosen", { readout: true })] },
+      { series: [curve([0, 5, 10], [0, 5, 10], "chosen", { readout: true })] },
+    ],
+  });
+  const [sh0, sh1] = [plotOf(sharedHost, 0), plotOf(sharedHost, 1)];
+  mouse(sh1, "pointerdown", X(2), 50);
+  mouse(win, "pointermove", X(7), 55);
+  assert.equal(sh0.querySelector("g.zdrag").getAttribute("data-mode"), "x");
+  // While dragging, crosshair on sibling panel is suppressed by data-dragging.
+  assert.equal(crosshair({ target: sh0, clientX: X(5) }), null);
+  mouse(win, "pointerup", X(7), 55);
+  // After release, crosshair reads out normally on the sibling panel.
+  assert.notEqual(
+    crosshair({ target: plotOf(sharedHost, 0), clientX: X(5) }),
+    null,
+  );
+
+  // Without shared x: horizontal and diagonal drags touch only the dragged panel.
+  const apartHost = mounted({
+    panels: [
+      { x: { domain: [0, 10] }, series: [curve([0, 10], [0, 10])] },
+      { x: { domain: [0, 10] }, series: [curve([0, 10], [0, 10])] },
+    ],
+  });
+  const [ap0, ap1] = [plotOf(apartHost, 0), plotOf(apartHost, 1)];
+  mouse(ap1, "pointerdown", X(2), 50);
+  mouse(win, "pointermove", X(7), 55);
+  assert.equal(ap1.querySelector("g.zdrag").getAttribute("data-mode"), "x");
+  assert.equal(ap0.querySelector("g.zdrag"), null);
+  mouse(win, "pointermove", X(7), 90);
+  assert.equal(ap1.querySelector("g.zdrag").getAttribute("data-mode"), "both");
+  assert.equal(ap0.querySelector("g.zdrag"), null);
+  mouse(win, "pointerup", X(7), 90);
+});
+
+test("release commits the mode and extent of the last preview drawn, never reclassifying or moving from the release position", () => {
+  // 1. Hysteresis boundary: press, move +80 px right, drift +18 px down (still x-only),
+  //    then release at +19 px down with no move in between -> commits x-only, y untouched.
+  const host = mounted(ZOOMABLE());
+  const svg = plotOf(host);
+  const x0 = 120;
+  const y0 = 60;
+  mouse(svg, "pointerdown", x0, y0);
+  mouse(win, "pointermove", x0 + 80, y0);
+  mouse(win, "pointermove", x0 + 80, y0 + 18);
+  assert.equal(svg.querySelector("g.zdrag").getAttribute("data-mode"), "x");
+  mouse(win, "pointerup", x0 + 80, y0 + 19);
+  assert.ok(rangeOf(host).panels[0].x);
+  assert.equal(rangeOf(host).panels[0].y, undefined);
+
+  // 2. Release at a different x than the last move commits the previewed extent, not release's.
+  const extHost = mounted(ZOOMABLE());
+  mouse(plotOf(extHost), "pointerdown", X(2), Y(5));
+  mouse(win, "pointermove", X(6), Y(5));
+  assert.equal(
+    plotOf(extHost).querySelector("g.zdrag").getAttribute("data-mode"),
+    "x",
+  );
+  mouse(win, "pointerup", X(9), Y(1));
+  nearAll(rangeOf(extHost).panels[0].x, [2, 6]);
+  assert.equal(rangeOf(extHost).panels[0].y, undefined);
+});
+
+test("a redraw during a drag (resize, update, or redraw) cancels it like Escape, clears indicators and data-dragging, swallows the release click, and does not zoom", async () => {
+  const prevRO = win.ResizeObserver;
+  const observers = [];
+  win.ResizeObserver = class {
+    constructor(cb) {
+      this.cb = cb;
+      this.targets = [];
+      observers.push(this);
+    }
+    observe(target) {
+      if (!this.targets.includes(target)) this.targets.push(target);
+    }
+    unobserve(target) {
+      this.targets = this.targets.filter((t) => t !== target);
+    }
+    disconnect() {
+      this.targets = [];
+    }
+  };
+  const make = (peak = 10) => ({
+    x: { label: "time", unit: "ns", domain: [0, 10] },
+    panels: [
+      {
+        title: "top",
+        y: { domain: [0, 10] },
+        series: [curve([0, 10], [0, peak])],
+      },
+      {
+        title: "bottom",
+        y: { domain: [0, 10] },
+        series: [curve([0, 10], [0, peak])],
+      },
+    ],
+  });
+  const flush = () => new Promise((r) => win.setTimeout(r, 0));
+  const triggers = [
+    async (host) => {
+      let boxWidth = 700;
+      Object.defineProperty(host, "clientWidth", {
+        configurable: true,
+        get: () => boxWidth,
+      });
+      observers[0].cb([
+        { target: host, contentRect: { width: 700, height: 260 } },
+      ]);
+      await flush();
+    },
+    async (host) => {
+      update(host, make(8));
+    },
+    async (host) => {
+      redraw(host, rangeOf(host));
+    },
+  ];
+  try {
+    for (const trigger of triggers) {
+      const host = mounted(make());
+      const clicks = [];
+      const hear = (e) => clicks.push(e.target.localName);
+      win.addEventListener("click", hear);
+      try {
+        const old0 = plotOf(host, 0);
+        const old1 = plotOf(host, 1);
+        mouse(old1, "pointerdown", X(2), 50);
+        mouse(win, "pointermove", X(7), 54);
+        assert.ok(host.hasAttribute("data-dragging"));
+        assert.ok(old0.querySelector("g.zdrag"));
+        assert.ok(old1.querySelector("g.zdrag"));
+        await trigger(host);
+        assert.ok(!host.hasAttribute("data-dragging"));
+        assert.equal(host.querySelector("g.zdrag"), null);
+        assert.equal(old0.querySelector("g.zdrag"), null);
+        assert.equal(old1.querySelector("g.zdrag"), null);
+        // Release afterwards does not zoom and its click is swallowed.
+        mouse(win, "pointermove", X(8), 54);
+        assert.equal(host.querySelector("g.zdrag"), null);
+        mouse(win, "pointerup", X(8), 54);
+        mouse(plotOf(host, 1), "click", X(8), 54);
+        assert.deepEqual(clicks, []);
+        assert.deepEqual(rangeOf(host), {});
+        // Next press's click reaches listeners normally.
+        mouse(plotOf(host, 1), "pointerdown", X(5), 50);
+        mouse(win, "pointerup", X(5), 50);
+        mouse(plotOf(host, 1), "click", X(5), 50);
+        assert.deepEqual(clicks, ["svg"]);
+      } finally {
+        win.removeEventListener("click", hear);
+      }
+    }
+  } finally {
+    win.ResizeObserver = prevRO;
+  }
+});
+
+test("a one-axis drag carries the untouched axis's range verbatim (=== on both ends) on linear and log axes in open, whole and user modes", () => {
+  const make = (xSpec, ySpec) => ({
+    panels: [
+      {
+        title: "signal",
+        x: xSpec,
+        y: ySpec,
+        series: [
+          curve(
+            [xSpec.domain[0], xSpec.domain[1]],
+            [ySpec.domain[0], ySpec.domain[1]],
+          ),
+        ],
+      },
+    ],
+  });
+
+  // 1. Horizontal drags: y untouched on log [0.1, 100] and linear [0, 10] in user, open, whole.
+  const logYUser = mounted(
+    make({ domain: [0, 10] }, { domain: [0.1, 100], log: true }),
+  );
+  redraw(logYUser, { panels: [{ y: [0.7, 5.7] }] });
+  dragOn(plotOf(logYUser), 125, 75, [[205, 80]]);
+  assert.ok(rangeOf(logYUser).panels[0].x);
+  assert.strictEqual(rangeOf(logYUser).panels[0].y[0], 0.7);
+  assert.strictEqual(rangeOf(logYUser).panels[0].y[1], 5.7);
+
+  const logYOpen = mounted(
+    make(
+      { domain: [0, 10] },
+      { domain: [0.1, 100], log: true, open: [0.13, 99.99] },
+    ),
+  );
+  const beforeLogYOpen = [...rangeOf(logYOpen).panels[0].y];
+  dragOn(plotOf(logYOpen), 125, 75, [[205, 80]]);
+  assert.ok(rangeOf(logYOpen).panels[0].x);
+  assert.strictEqual(rangeOf(logYOpen).panels[0].y[0], beforeLogYOpen[0]);
+  assert.strictEqual(rangeOf(logYOpen).panels[0].y[1], beforeLogYOpen[1]);
+
+  const logYWhole = mounted(
+    make({ domain: [0, 10] }, { domain: [0.1, 100], log: true }),
+  );
+  dragOn(plotOf(logYWhole), 125, 75, [[205, 80]]);
+  assert.ok(rangeOf(logYWhole).panels[0].x);
+  assert.strictEqual(rangeOf(logYWhole).panels[0].y, undefined);
+
+  const linYUser = mounted(make({ domain: [0, 10] }, { domain: [0, 10] }));
+  redraw(linYUser, { panels: [{ y: [0.7, 5.7] }] });
+  dragOn(plotOf(linYUser), 125, 75, [[205, 80]]);
+  assert.strictEqual(rangeOf(linYUser).panels[0].y[0], 0.7);
+  assert.strictEqual(rangeOf(linYUser).panels[0].y[1], 5.7);
+
+  const linYOpen = mounted(
+    make({ domain: [0, 10] }, { domain: [0, 10], open: [0.13, 9.99] }),
+  );
+  const beforeLinYOpen = [...rangeOf(linYOpen).panels[0].y];
+  dragOn(plotOf(linYOpen), 125, 75, [[205, 80]]);
+  assert.strictEqual(rangeOf(linYOpen).panels[0].y[0], beforeLinYOpen[0]);
+  assert.strictEqual(rangeOf(linYOpen).panels[0].y[1], beforeLinYOpen[1]);
+
+  const linYWhole = mounted(make({ domain: [0, 10] }, { domain: [0, 10] }));
+  dragOn(plotOf(linYWhole), 125, 75, [[205, 80]]);
+  assert.strictEqual(rangeOf(linYWhole).panels[0].y, undefined);
+
+  // 2. Transposed (vertical drags): x untouched on log [0.1, 100] and linear [0, 10] in user, open, whole.
+  const logXUser = mounted(
+    make({ domain: [0.1, 100], log: true }, { domain: [0, 10] }),
+  );
+  redraw(logXUser, { panels: [{ x: [0.7, 5.7] }] });
+  dragOn(plotOf(logXUser), 200, 30, [[205, 130]]);
+  assert.ok(rangeOf(logXUser).panels[0].y);
+  assert.strictEqual(rangeOf(logXUser).panels[0].x[0], 0.7);
+  assert.strictEqual(rangeOf(logXUser).panels[0].x[1], 5.7);
+
+  const logXOpen = mounted(
+    make(
+      { domain: [0.1, 100], log: true, open: [0.13, 99.99] },
+      { domain: [0, 10] },
+    ),
+  );
+  const beforeLogXOpen = [...rangeOf(logXOpen).panels[0].x];
+  dragOn(plotOf(logXOpen), 200, 30, [[205, 130]]);
+  assert.ok(rangeOf(logXOpen).panels[0].y);
+  assert.strictEqual(rangeOf(logXOpen).panels[0].x[0], beforeLogXOpen[0]);
+  assert.strictEqual(rangeOf(logXOpen).panels[0].x[1], beforeLogXOpen[1]);
+
+  const logXWhole = mounted(
+    make({ domain: [0.1, 100], log: true }, { domain: [0, 10] }),
+  );
+  dragOn(plotOf(logXWhole), 200, 30, [[205, 130]]);
+  assert.ok(rangeOf(logXWhole).panels[0].y);
+  assert.strictEqual(rangeOf(logXWhole).panels[0].x, undefined);
+
+  const linXUser = mounted(make({ domain: [0, 10] }, { domain: [0, 10] }));
+  redraw(linXUser, { panels: [{ x: [0.7, 5.7] }] });
+  dragOn(plotOf(linXUser), 200, 30, [[205, 130]]);
+  assert.strictEqual(rangeOf(linXUser).panels[0].x[0], 0.7);
+  assert.strictEqual(rangeOf(linXUser).panels[0].x[1], 5.7);
+
+  const linXOpen = mounted(
+    make({ domain: [0, 10], open: [0.13, 9.99] }, { domain: [0, 10] }),
+  );
+  const beforeLinXOpen = [...rangeOf(linXOpen).panels[0].x];
+  dragOn(plotOf(linXOpen), 200, 30, [[205, 130]]);
+  assert.strictEqual(rangeOf(linXOpen).panels[0].x[0], beforeLinXOpen[0]);
+  assert.strictEqual(rangeOf(linXOpen).panels[0].x[1], beforeLinXOpen[1]);
+
+  const linXWhole = mounted(make({ domain: [0, 10] }, { domain: [0, 10] }));
+  dragOn(plotOf(linXWhole), 200, 30, [[205, 130]]);
+  assert.strictEqual(rangeOf(linXWhole).panels[0].x, undefined);
+
+  // 3. Shared-x sibling panel y and shared x stay verbatim across drags on another panel.
+  const shared = mounted({
+    x: { domain: [0.1, 100], log: true },
+    panels: [
+      {
+        title: "top",
+        y: { domain: [0.1, 100], log: true },
+        series: [curve([0.1, 100], [0.1, 100])],
+      },
+      {
+        title: "bottom",
+        y: { domain: [0, 10] },
+        series: [curve([0.1, 100], [0, 10])],
+      },
+    ],
+  });
+  redraw(shared, { x: [0.7, 5.7], panels: [{ y: [0.7, 5.7] }, null] });
+  dragOn(plotOf(shared, 1), 200, 20, [[204, 90]]);
+  assert.strictEqual(rangeOf(shared).x[0], 0.7);
+  assert.strictEqual(rangeOf(shared).x[1], 5.7);
+  assert.strictEqual(rangeOf(shared).panels[0].y[0], 0.7);
+  assert.strictEqual(rangeOf(shared).panels[0].y[1], 5.7);
+  assert.ok(rangeOf(shared).panels[1].y);
+});
+
+test("a drag of exactly DRAG_SLOP (3 px) zooms, and a two-axis drag with one span under 3 px zooms the axis that clears 3 px", () => {
+  // 1. Exact 3 x 4 px drag on unscaled 470-unit plot zooms both axes.
+  const exact = mounted(ZOOMABLE());
+  mouse(plotOf(exact), "pointerdown", 103, 60);
+  mouse(win, "pointermove", 106, 64);
+  assert.equal(
+    plotOf(exact).querySelector("g.zdrag").getAttribute("data-mode"),
+    "both",
+  );
+  mouse(win, "pointerup", 106, 64);
+  assert.ok(rangeOf(exact).panels[0].x, "3 px x span should zoom");
+  assert.ok(rangeOf(exact).panels[0].y, "4 px y span should zoom");
+
+  // 2. Exact 3 px horizontal drag zooms x alone.
+  const exactX = mounted(ZOOMABLE());
+  dragOn(plotOf(exactX), 103, 60, [[106, 60]]);
+  assert.ok(rangeOf(exactX).panels[0].x, "3 px horizontal drag should zoom x");
+  assert.strictEqual(rangeOf(exactX).panels[0].y, undefined);
+
+  // 3. Two-axis rectangle whose clamped x span is 2 px (< 3) and y span is 40 px:
+  //    started 2 px inside left frame edge (54, 40) and dragged to (20, 80)
+  //    -> zooms y alone and leaves x untouched.
+  const slipY = mounted({
+    panels: [
+      {
+        x: { domain: [0.1, 100], log: true },
+        y: { domain: [0, 10] },
+        series: [curve([0.1, 100], [0, 10])],
+      },
+    ],
+  });
+  redraw(slipY, { panels: [{ x: [0.7, 5.7] }] });
+  mouse(plotOf(slipY), "pointerdown", FRAME[0] + 2, 40);
+  mouse(win, "pointermove", 20, 80);
+  assert.equal(
+    plotOf(slipY).querySelector("g.zdrag").getAttribute("data-mode"),
+    "both",
+  );
+  mouse(win, "pointerup", 20, 80);
+  assert.strictEqual(rangeOf(slipY).panels[0].x[0], 0.7);
+  assert.strictEqual(rangeOf(slipY).panels[0].x[1], 5.7);
+  assert.ok(rangeOf(slipY).panels[0].y, "40 px y span should zoom");
+
+  // 4. Two-axis drag with x = 4 px (>= 3) and y = 2.5 px (< 3): zooms x alone.
+  const slipX = mounted({
+    panels: [
+      {
+        x: { domain: [0, 10] },
+        y: { domain: [0.1, 100], log: true },
+        series: [curve([0, 10], [0.1, 100])],
+      },
+    ],
+  });
+  redraw(slipX, { panels: [{ y: [0.7, 5.7] }] });
+  mouse(plotOf(slipX), "pointerdown", X(5), Y(5));
+  mouse(win, "pointermove", X(5) + 4, Y(5) + 2.5);
+  assert.equal(
+    plotOf(slipX).querySelector("g.zdrag").getAttribute("data-mode"),
+    "both",
+  );
+  mouse(win, "pointerup", X(5) + 4, Y(5) + 2.5);
+  assert.ok(rangeOf(slipX).panels[0].x, "4 px x span should zoom");
+  assert.strictEqual(rangeOf(slipX).panels[0].y[0], 0.7);
+  assert.strictEqual(rangeOf(slipX).panels[0].y[1], 5.7);
 });

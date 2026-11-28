@@ -4403,72 +4403,95 @@ figures whose labels differ, and the page would change).
 
 **Every figure zooms and pans in the figure renderer, as the schematic and
 layout views do: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about the
-pointer; a dragged rectangle; a double-click all the way out; and panning by
-native scrolling.** The owner asked for one zoom across the views, so it is the
+pointer; a dragged zoom; a double-click all the way out; and panning by native
+scrolling.** The owner asked for one zoom across the views, so it is the
 renderer's (ledare/view/common/figure, `figure.mjs` and `range.mjs`) and a view
 that draws a figure writes none. A wheel or a trackpad's pinch inside a plot
 area, the frame of its axes (its margins, the tick labels, are the page's),
 zooms both axes about the point under the pointer, by the views' calibration
 (`wheelZoomFactor`), every step standing however small, so that a slow pinch
-zooms as far as a fast one; a rectangle zooms to what it encloses, a press that
-moves under 3 px staying a click, so that a point is still chosen by its click,
-and the click that ends a drag reaching no one; a drag is one pointer's with its
-button held, and ends without zooming on Escape (which then reaches nothing
-else), a cancelled pointer, a blur, a move without the button or with another,
-or its figure leaving the page, and the clicks of its buttons' releases reach no
-one wherever they land, caught at the window until the next press; a
-double-click returns to the domains. A zoomed panel's wrapper is a scroller over
-a surface of the zoomed size, its plot `position: sticky` and drawn again from
-the scroll position, which is the visible range: a trackpad's pan keeps its
-inertia, stops at the data's edges and goes on to the page from there, as in the
-schematic and layout views, whose scrolling the owner asked to reuse rather than
-redo. Wherever a panel is laid out, by a gesture, a resize, an update or a
-redraw, an axis whose scroll range would be under two pixels at its size isn't
-scrolled, and a panel with neither is no scroller, as a range of a pixel or so
-swallowed the owner's first swipes before; its zoom stands all the same. Drawn
-again under a resting pointer, a figure dispatches a `mousemove` there, so that
-any host's own hover handler takes its readout anew or drops it, rather than the
-figure reaching into the host: in the frame after the drawing, once however many
-drawings it had, never of a drawing that its own handling caused, and only while
-the pointer is over the figure, which is in the document and shown, so that a
-handler that draws the figure again can't loop. Panels on a shared x axis zoom
-and pan across together, each its own up. The zoom is a window of fractions of
-each axis's domain, so a log axis and one turned round zoom alike; the reader's
-own zoom stops at 64 times (the 16 bits of a quantized curve still give steps
-under a pixel there), and an opening range stops at 1024 times (safely inside
-browser scroll-surface limits even at 4000 px width, widening any narrower
-opening to the narrowest range the mechanism holds, centred on it), both never
-so narrow that an axis with given ticks shows fewer than two of them wherever
-its window stands, zoomed or panned. Opening ranges and reader zoom share this
-mechanism: an opening range is active whenever anything determining the panel's
-unpadded whole range on that axis (drawn data, own or sibling limits, reference
-lines, markers, or an explicit domain) lies beyond it; whenever a panel is
-narrower than its whole range (opened there or zoomed by hand), its title row
-carries a focusable toggle chip ("Zoomed in · show all", offering "Whole range ·
-zoom to reading" on the whole range where an opening range exists) and every
-frame edge that drawn data or the line's own limit continues past (by one
-data-unit predicate, with no pixel threshold) is drawn torn in the accent colour
-with an edge note placed by `labels.mjs` (on a shared x axis, left and right
-tears on every panel and the note once on the last; a note that does not fit
-inside the frame without covering an earlier label drops the limit's name and
-then drops the note while the tear stays and the chip's accessible name and
-`title` always carry the full notes, followed by any sibling limits, reference
-lines and bounds beyond each edge, three an edge and then a count; a sibling's
-limit or reference line beyond an edge tears nothing and gets no note, leaving
-the chip alone to offer "show all"); a panel with no active opening range at its
-whole domain shows neither chip nor tears. An update of the same axes (another
-condition) keeps each axis's intent: following the new condition's opening range
-while still opened, staying on the whole range after "show all", or keeping a
-manual zoom cut to the new domains and their limits (and a `redraw` at the
-current range preserves each axis's intent). A touch zooms nothing: it does on a
-figure what it does anywhere on the page, scrolling it or pinching it, as the
-spec view's own rule is, since a figure that took two fingers swallowed a
-two-finger scroll of the page. _Rejected:_ a touchscreen's pinch (the owner
-never asked for it, and it took the page's scroll); panning by dragging (the
-drag is the rectangle's, and a scroller pans with the platform's own inertia and
-hand-off to the page); the plot scaled as a picture (its lines, labels and ticks
-would grow with it, and nothing past the domains' samples could be drawn again);
-a modifier to pan (a gesture to learn, where scrolling already pans everything
+zooms as far as a fast one; a drag zooms to what it spans, mostly horizontal
+zooming x alone, mostly vertical zooming y alone, and diagonal zooming both, a
+press that moves under 3 px staying a click, so that a point is still chosen by
+its click, and the click that ends a drag reaching no one: a drag is one-axis
+when its perpendicular extent in CSS pixels stays within
+`min(0.35·major, max(12 px, 0.08·major))` (held with hysteresis up to
+`min(0.55·major, max(18 px, 0.12·major))` so wandering near the threshold does
+not flicker), shown while dragging as two full-height or full-width dashed lines
+enclosing the same faint tint as the two-axis rectangle (with non-scaling
+strokes when the SVG scales down), and on a shared x axis also mirrored as two
+full-height vertical dashed lines with the same faint band across every sibling
+panel at the same data x during x-only and two-axis drags (while the dragged
+panel keeps its rectangle alone in a two-axis drag and siblings show nothing in
+a y-only drag), and on release committing the mode and extent of the last
+preview drawn (in a two-axis drag, each axis whose clamped CSS-pixel span is at
+least 3 px zooms, so a thin slip of a rectangle zooms the axis with enough
+span), leaving any untouched axis's range and mode verbatim; a drag is one
+pointer's with its button held, and ends without zooming on Escape (which then
+reaches nothing else), a cancelled pointer, a blur, a move without the button or
+with another, a redraw of the figure's panels, or its figure leaving the page,
+and the clicks of its buttons' releases reach no one wherever they land, caught
+at the window until the next press; a double-click returns to the domains. A
+zoomed panel's wrapper is a scroller over a surface of the zoomed size, its plot
+`position: sticky` and drawn again from the scroll position, which is the
+visible range: a trackpad's pan keeps its inertia, stops at the data's edges and
+goes on to the page from there, as in the schematic and layout views, whose
+scrolling the owner asked to reuse rather than redo. Wherever a panel is laid
+out, by a gesture, a resize, an update or a redraw, an axis whose scroll range
+would be under two pixels at its size isn't scrolled, and a panel with neither
+is no scroller, as a range of a pixel or so swallowed the owner's first swipes
+before; its zoom stands all the same. Drawn again under a resting pointer, a
+figure dispatches a `mousemove` there, so that any host's own hover handler
+takes its readout anew or drops it, rather than the figure reaching into the
+host: in the frame after the drawing, once however many drawings it had, never
+of a drawing that its own handling caused, and only while the pointer is over
+the figure, which is in the document and shown, so that a handler that draws the
+figure again can't loop. Panels on a shared x axis zoom and pan across together,
+each its own up. The zoom is a window of fractions of each axis's domain, so a
+log axis and one turned round zoom alike; the reader's own zoom stops at 64
+times (the 16 bits of a quantized curve still give steps under a pixel there),
+and an opening range stops at 1024 times (safely inside browser scroll-surface
+limits even at 4000 px width, widening any narrower opening to the narrowest
+range the mechanism holds, centred on it), both never so narrow that an axis
+with given ticks shows fewer than two of them wherever its window stands, zoomed
+or panned. Opening ranges and reader zoom share this mechanism: an opening range
+is active whenever anything determining the panel's unpadded whole range on that
+axis (drawn data, own or sibling limits, reference lines, markers, or an
+explicit domain) lies beyond it; whenever a panel is narrower than its whole
+range (opened there or zoomed by hand), its title row carries a focusable toggle
+chip ("Zoomed in · show all", offering "Whole range · zoom to reading" on the
+whole range where an opening range exists) and every frame edge that drawn data
+or the line's own limit continues past (by one data-unit predicate, with no
+pixel threshold) is drawn torn in the accent colour with an edge note placed by
+`labels.mjs` (on a shared x axis, left and right tears on every panel and the
+note once on the last; a note that does not fit inside the frame without
+covering an earlier label drops the limit's name and then drops the note while
+the tear stays and the chip's accessible name and `title` always carry the full
+notes, followed by any sibling limits, reference lines and bounds beyond each
+edge, three an edge and then a count; a sibling's limit or reference line beyond
+an edge tears nothing and gets no note, leaving the chip alone to offer "show
+all"); a panel with no active opening range at its whole domain shows neither
+chip nor tears. An update of the same axes (another condition) keeps each axis's
+intent: following the new condition's opening range while still opened, staying
+on the whole range after "show all", or keeping a manual zoom cut to the new
+domains and their limits (and a `redraw` at the current range preserves each
+axis's intent). A touch zooms nothing: it does on a figure what it does anywhere
+on the page, scrolling it or pinching it, as the spec view's own rule is, since
+a figure that took two fingers swallowed a two-finger scroll of the page.
+_Rejected:_ a touchscreen's pinch (the owner never asked for it, and it took the
+page's scroll); always zooming both axes on a drag (a time or frequency axis and
+a voltage or gain axis rarely want the same zoom); a modifier key for one-axis
+drag (not discoverable, and an extra chord to learn); a pure angle threshold
+alone (fickle on short drags and too wide on long drags over low stacked
+panels); a pure pixel band alone (too tight on long trackpad swipes across wide
+panels, and misclassifies short diagonal drags); vertical guide stems above and
+below the dragged panel's rectangle on a shared x axis (panel titles already
+break the vertical lines between panels, and protruding stems blur the
+distinction between a two-axis box and an x-only band); panning by dragging (the
+drag is zoom's, and a scroller pans with the platform's own inertia and hand-off
+to the page); the plot scaled as a picture (its lines, labels and ticks would
+grow with it, and nothing past the domains' samples could be drawn again); a
+modifier to pan (a gesture to learn, where scrolling already pans everything
 else on the page); a slight zoom snapped back to the domains (a slow pinch's
 small steps were each dropped).
 
