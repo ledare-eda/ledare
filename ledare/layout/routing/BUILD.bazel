@@ -115,8 +115,9 @@ py_test(
     deps = [
         ":graph_py_pb2",
         ":ir",
-        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:errors",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",

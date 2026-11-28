@@ -132,7 +132,7 @@ py_library(
     ],
 )
 
-# The dummy switches' schematic, ledare/layout/switch_case.py's switch.
+# The dummy switches' schematic: `switch`, a switch and its dummy.
 py_library(
     name = "dummy_switches",
     srcs = ["dummy_switches.py"],
