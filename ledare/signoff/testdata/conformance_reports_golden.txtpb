@@ -3831,11 +3831,29 @@ reports {
       item: "b: contact"
       cuts: 2
       why: "a test\'s"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
     }
     stated {
       item: "b: via1"
       cuts: 1
       why: "a test\'s"
+      singles {
+        x0: 2200
+        y0: 50
+        x1: 2460
+        y1: 310
+      }
     }
     estimated {
       hazard: "contact_coverage"
@@ -3949,11 +3967,29 @@ reports {
       item: "b: mcon"
       cuts: 2
       why: "a test\'s"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
     }
     stated {
       item: "b: via1"
       cuts: 1
       why: "a test\'s"
+      singles {
+        x0: 1385
+        y0: 10
+        x1: 1535
+        y1: 160
+      }
     }
     estimated {
       hazard: "well_bias"

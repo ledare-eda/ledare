@@ -127,14 +127,16 @@ pub struct Finding {
 }
 
 /// The single cuts of an item on nets that their cells state keep them,
-/// for a reason: how many, and the vias that drew them, where a statement
-/// names them.
+/// for a reason: how many, the vias that drew them, where a statement
+/// names them, and each cut, in the top cell's frame, by its bottom edge
+/// and then its left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stated {
     pub item: Text,
     pub cuts: usize,
     pub why: Text,
     pub at: Vec<Text>,
+    pub singles: Vec<Rect>,
 }
 
 /// Each net of `shapes` by an id of its own for `cut_connections`, which
@@ -228,8 +230,8 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
 /// cells state `statements`: an item for each net and cut layer with a
 /// connection by one cut, at its first from the bottom left, by item; and
 /// apart, the items whose single cuts are on nets that their cells state
-/// keep them, by item and the statement's reason, each with how many and
-/// the vias that drew them.
+/// keep them, by item and the statement's reason, each with how many, the
+/// vias that drew them and the cuts.
 pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec<Stated>) {
     let by_name: HashMap<&str, &Layer> = layers.iter().map(|l| (l.name.as_str(), l)).collect();
     let mut by_item: BTreeMap<Text, Vec<Single>> = BTreeMap::new();
@@ -277,11 +279,14 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
                 .map(|s| s.via.as_slice())
                 .filter(|v| !v.is_empty())
                 .collect();
+            let mut cuts: Vec<Rect> = singles.iter().map(|s| s.cut).collect();
+            cuts.sort_by_key(|r| (r.y0, r.x0));
             Stated {
                 item,
                 cuts: singles.len(),
                 why,
                 at: at.into_iter().map(<[u8]>::to_vec).collect(),
+                singles: cuts,
             }
         })
         .collect();

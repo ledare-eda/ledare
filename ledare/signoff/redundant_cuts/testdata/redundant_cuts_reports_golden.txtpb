@@ -36,6 +36,18 @@ reports {
       why: "a reason"
       at: "vp"
       at: "vq"
+      singles {
+        x0: -19090
+        y0: 17440
+        x1: -18830
+        y1: 17700
+      }
+      singles {
+        x0: -9790
+        y0: 17440
+        x1: -9530
+        y1: 17700
+      }
     }
   }
 }
@@ -69,6 +81,18 @@ reports {
       why: "a reason"
       at: "vp"
       at: "vq"
+      singles {
+        x0: -17645
+        y0: 20580
+        x1: -17495
+        y1: 20730
+      }
+      singles {
+        x0: -8905
+        y0: 20580
+        x1: -8755
+        y1: 20730
+      }
     }
   }
 }
@@ -110,6 +134,12 @@ reports {
       cuts: 1
       why: "a reason"
       at: "vp"
+      singles {
+        x0: -9790
+        y0: 17440
+        x1: -9530
+        y1: 17700
+      }
     }
   }
 }
@@ -151,6 +181,12 @@ reports {
       cuts: 1
       why: "a reason"
       at: "vp"
+      singles {
+        x0: -8905
+        y0: 20580
+        x1: -8755
+        y1: 20730
+      }
     }
   }
 }
@@ -164,11 +200,23 @@ reports {
       item: "vdd: via1"
       cuts: 1
       why: "the block\'s stick diagram states it; the block\'s exceptions file gives the reason"
+      singles {
+        x0: -855
+        y0: 6380
+        x1: -595
+        y1: 6640
+      }
     }
     stated {
       item: "vdd: via2"
       cuts: 1
       why: "the block\'s stick diagram states it; the block\'s exceptions file gives the reason"
+      singles {
+        x0: -855
+        y0: 6380
+        x1: -595
+        y1: 6640
+      }
     }
   }
 }

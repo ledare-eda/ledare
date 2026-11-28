@@ -24,7 +24,9 @@
 //!
 //! Its item is the device, by its name, as the well bias names one ("M3").
 //! The rule states no figure, so a finding has value, limit and ratio 0,
-//! and every one falls short; its `context` says which end and net. The
+//! and every one falls short; its `context` says which end and net, and its
+//! point (`x_um`, `y_um`) where a butted tap would stand at the first, so
+//! that the sign-off view can show it. The
 //! descriptor's answer says whether it runs: by its rule; a hazard that a
 //! deck answers is DRC's, and one that is unchecked the report lists
 //! without a finding.
@@ -253,10 +255,25 @@ pub fn ends(
     Ok(out)
 }
 
+/// Where a butted tap would stand at `end`: the middle of its run's outer
+/// edge, in um in the top cell's frame.
+pub fn point(end: &End) -> (f64, f64) {
+    let r = &end.diffusion;
+    let (x2, y2) = match end.side {
+        "left" => (2 * r.x0, r.y0 + r.y1),
+        "right" => (2 * r.x1, r.y0 + r.y1),
+        "bottom" => (r.x0 + r.x1, 2 * r.y0),
+        _ => (r.x0 + r.x1, 2 * r.y1),
+    };
+    // Twice the point in nm, exact, halved in one rounding.
+    (x2 as f64 / 2000.0, y2 as f64 / 2000.0)
+}
+
 /// The butted taps' findings of the fingers `found` of a finished cell,
 /// whose circuit is `package` and whose own taps are `taps`: each device at
-/// a row's end (`ends`) that no tap butts, by its item, once; none where
-/// the PDK doesn't answer the hazard by its rule.
+/// a row's end (`ends`) that no tap butts, by its item, once, at the point
+/// of its first such end (`point`), as a finding has one; none where the
+/// PDK doesn't answer the hazard by its rule.
 pub fn findings(
     found: &[Finger],
     package: &Package,
@@ -281,9 +298,15 @@ pub fn findings(
                     sides.push(end.side);
                 }
             }
+            // The first unbutted end alone, by run and side, where a
+            // device unbutted at both its ends has two: a finding has one
+            // point.
+            let (x_um, y_um) = point(&ends[0]);
             SignoffFinding {
                 hazard: HAZARD.to_owned(),
                 item: device,
+                x_um: Some(x_um),
+                y_um: Some(y_um),
                 source: hazard.source.clone(),
                 guideline: hazard.guideline,
                 context: format!(

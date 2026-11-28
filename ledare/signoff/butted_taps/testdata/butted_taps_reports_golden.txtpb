@@ -14,6 +14,8 @@ reports {
     findings {
       hazard: "butted_taps"
       item: "MA"
+      x_um: -0.98
+      y_um: 1.25
       source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
       guideline: true
       context: "its source on vss, its body\'s net, stands at its row\'s left end, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
@@ -21,6 +23,8 @@ reports {
     findings {
       hazard: "butted_taps"
       item: "MB"
+      x_um: 0.98
+      y_um: 1.25
       source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
       guideline: true
       context: "its source on vss, its body\'s net, stands at its row\'s right end, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
@@ -28,6 +32,8 @@ reports {
     findings {
       hazard: "butted_taps"
       item: "MP"
+      x_um: -0.98
+      y_um: 9.985
       source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
       guideline: true
       context: "its source on vdd, its body\'s net, stands at its row\'s left and right ends, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
@@ -35,6 +41,8 @@ reports {
     findings {
       hazard: "butted_taps"
       item: "MS"
+      x_um: -0.98
+      y_um: 6.575
       source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
       guideline: true
       context: "its source on vss, its body\'s net, stands at its row\'s left and right ends, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"

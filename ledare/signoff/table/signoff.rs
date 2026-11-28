@@ -25,8 +25,8 @@ use pdk_rust_proto::ledare::Unchecked;
 use python_format::format_g;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, CheckedBy, Family, Figure, Item, LeftOut, Line, Place, Rating,
-    Resting, Sentence, estimate_note, held_estimate, left_out::Whose, resting,
+    Acceptance, AcceptedItem, Box as BoxNm, CheckedBy, Family, Figure, Item, LeftOut, Line, Place,
+    Rating, Resting, Sentence, estimate_note, held_estimate, left_out::Whose, resting,
     sentence::Of as Says,
 };
 
@@ -261,21 +261,42 @@ fn items(
         .collect();
     // A statement's item: what it states, how many cuts, a shortfall that
     // the block states and accepts by it, with why and, of single cuts, the
-    // count that its exceptions file pins. A matched cuts' statement that
-    // waives no cut accepts nothing, as its line says none of it.
+    // count that its exceptions file pins and a box of each cut in the top
+    // cell's frame, as the report gives them. A report that gives fewer
+    // boxes than cuts composes them as they are, and the gate refuses it
+    // (`problems`), since the check counts the cuts that it gives. A
+    // matched cuts' statement that waives no cut accepts nothing, as its
+    // line says none of it.
     if hazard == SINGLE_CUTS {
         let entries = listed.entries(SINGLE_CUTS);
-        found.extend(report.stated.iter().map(|s| Item {
-            item: s.item.clone(),
-            role: STATEMENT.to_string(),
-            quantity: SINGLE_CUTS.to_string(),
-            value: f64::from(s.cuts),
-            over: true,
-            accepted: single_cut_reason(s, &entries, listed.diagram),
-            accepted_by: SINGLE_CUTS.to_string(),
-            at_most: entries.get(s.item.as_bytes()).and_then(|e| e.at_most),
-            detail: statement_detail(SINGLE_CUTS, s.cuts, 0),
-            ..Item::default()
+        found.extend(report.stated.iter().map(|s| {
+            Item {
+                item: s.item.clone(),
+                role: STATEMENT.to_string(),
+                quantity: SINGLE_CUTS.to_string(),
+                value: f64::from(s.cuts),
+                over: true,
+                accepted: single_cut_reason(s, &entries, listed.diagram),
+                accepted_by: SINGLE_CUTS.to_string(),
+                at_most: entries.get(s.item.as_bytes()).and_then(|e| e.at_most),
+                detail: statement_detail(SINGLE_CUTS, s.cuts, 0),
+                places: s
+                    .singles
+                    .iter()
+                    .map(|r| Place {
+                        box_nm: BoxNm {
+                            x0: r.x0,
+                            y0: r.y0,
+                            x1: r.x1,
+                            y1: r.y1,
+                            ..BoxNm::default()
+                        }
+                        .into(),
+                        ..Place::default()
+                    })
+                    .collect(),
+                ..Item::default()
+            }
         }));
     }
     if hazard == "matched_cuts" {
@@ -703,8 +724,9 @@ fn same(a: f64, b: f64) -> bool {
 ///   says (of a least at its figure exactly, either, as the report's
 ///   `may_equal` decides), a point at most, nothing of a voltage's;
 /// - each statement's item: its detail its count's, nothing measured, a
-///   shortfall that its statement accepts where it waives a cut, named by
-///   its cell (`statement_name`);
+///   shortfall that its statement accepts where it waives a cut, of matched
+///   cuts named by its cell (`statement_name`), of single cuts placed at as
+///   many boxes as it has cuts, each a box in the top cell's frame alone;
 /// - its worst, derived again from its items as `signoff_line` derives it
 ///   from the findings, words and structure; none on a line that fails or
 ///   that the block declines;
@@ -725,8 +747,8 @@ fn same(a: f64, b: f64) -> bool {
 ///   or given, their words.
 ///
 /// What only the report decides (a finding's value, state, condition,
-/// estimate, context and point, a least's `may_equal` at its figure) its
-/// tests hold instead.
+/// estimate, context and point, a single cut's box, a least's `may_equal`
+/// at its figure) its tests hold instead.
 pub fn problems(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
     let mut say = |problem: &str| found.push(problem.to_string());
@@ -791,8 +813,21 @@ pub fn problems(line: &Line) -> Vec<String> {
                 if item.over != waives || item.accepted_by != by {
                     say("a statement's item isn't the shortfall that it accepts");
                 }
+                // Single cuts' places are their cuts, a box of each in the
+                // top cell's frame and nothing else.
+                let cut = |place: &Place| {
+                    place.box_nm.is_set()
+                        && *place
+                            == Place {
+                                box_nm: place.box_nm.clone(),
+                                ..Place::default()
+                            }
+                };
                 let placed = match statement {
-                    SINGLE_CUTS => item.places.is_empty(),
+                    SINGLE_CUTS => {
+                        usize::try_from(cuts).is_ok_and(|n| n == item.places.len())
+                            && item.places.iter().all(cut)
+                    }
                     _ => match item.places.as_slice() {
                         [place] => item.item == statement_name(&place.cell),
                         [] => item.item == statement_name(""),
@@ -800,7 +835,11 @@ pub fn problems(line: &Line) -> Vec<String> {
                     },
                 };
                 if !placed {
-                    say("a statement's place isn't its statement's");
+                    say(if statement == SINGLE_CUTS {
+                        "a single cuts' statement's places aren't its cuts' boxes"
+                    } else {
+                        "a statement's place isn't its statement's"
+                    });
                 }
             }
             _ => say("an item's quantity is no statement's"),

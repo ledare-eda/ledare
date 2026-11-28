@@ -5740,29 +5740,30 @@ line's lead sentence; what a line with no worst sentence is held to, whose "Held
 to" is empty; whether an item past its figure is within tolerance, of any but
 those at the worst ratio; and whether an item's name already says its quantity
 (the item's box leaves the quantity out only where it is the name, or what
-accepts it, whole). Nor the place of every finding: the redundant cuts'
-statements, butted taps and the DRC and antenna decks' rules give none, so the
-layout tab counts them at its foot, and a child cell's device shows as its
-instance, the layout view addressing the top cell's alone. *Rejected:* a view in
-Python (the other views are Rust, and share their code); a view that parses the
-markdown table, as the mock did (its regular expressions read a reason's words
-as structure); a switch between processes on one page; verdicts or a family's
-rules in the view (a second place for each family's rules, and its program would
-link the judges); the table's introduction on the page, folded or not; a legend
-panel's own row above the table; the markdown table's ratio on a line held to a
-least (two directions on one page, where the strip needs one); a strip, a fold
-or a tip of the view's own; a bound turned over for a line held to a least, or
-worded by the page (the data gives it on the share's axis, and its words, so
-that no view knows a family's direction); a mark for each item rather than for
-each distinct bound (a line's items mostly share a few entries' bounds); an
-item's share compared with its bound, in ink or in words (the test may judge
-another record of the item's name); a layout drawn by the page (a second
-renderer of the layout, to keep like the first); places read out of an item's
-name or a finding's words; an entry on the layout tab for each finding with no
-place, or a switch between the findings and the placed items (the user's, above:
-most entries showed nothing); one list in which a line's passing items stand
-between its shortfalls and the next line's (the user's, above), which sorting
-the lines by whether one fails would keep within each failing line.
+accepts it, whole). Nor the place of every finding: the DRC and antenna decks'
+rules give none (matching's findings, the redundant cuts' statements and butted
+taps give theirs), so the layout tab counts them at its foot, and a child cell's
+device shows as its instance, the layout view addressing the top cell's alone.
+*Rejected:* a view in Python (the other views are Rust, and share their code); a
+view that parses the markdown table, as the mock did (its regular expressions
+read a reason's words as structure); a switch between processes on one page;
+verdicts or a family's rules in the view (a second place for each family's
+rules, and its program would link the judges); the table's introduction on the
+page, folded or not; a legend panel's own row above the table; the markdown
+table's ratio on a line held to a least (two directions on one page, where the
+strip needs one); a strip, a fold or a tip of the view's own; a bound turned
+over for a line held to a least, or worded by the page (the data gives it on the
+share's axis, and its words, so that no view knows a family's direction); a mark
+for each item rather than for each distinct bound (a line's items mostly share a
+few entries' bounds); an item's share compared with its bound, in ink or in
+words (the test may judge another record of the item's name); a layout drawn by
+the page (a second renderer of the layout, to keep like the first); places read
+out of an item's name or a finding's words; an entry on the layout tab for each
+finding with no place, or a switch between the findings and the placed items
+(the user's, above: most entries showed nothing); one list in which a line's
+passing items stand between its shortfalls and the next line's (the user's,
+above), which sorting the lines by whether one fails would keep within each
+failing line.
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the
@@ -6836,6 +6837,11 @@ reads the cell flat:
   accepts those alone, the report listing the vias (`StatedSingleCuts.at`) and
   the table naming each, "Accepts `f1: via2` (1, at `via.E.sink1+3`), ...: ...",
   where any other single cut on the statement's nets breaks the rule;
+- a statement's report gives each of its single cuts' rects, in nm in the top
+  cell's frame (`StatedSingleCuts.singles`), and the table's item a box of each,
+  so that the sign-off view shows where they are (the user's decision of
+  2026-11-28); the table's gate refuses a statement whose boxes aren't as many
+  as its cuts;
 - an item is a net and the cut's layer, "vdd: mcon", as the contact coverage
   names its items, at its first such connection from the bottom left, with how
   many it has; a finding has no value, as the rule states no figure, and a
@@ -7099,6 +7105,9 @@ its end; its finding names the device and its ends, with value, limit and ratio
 (`guideline_decline`) with its own reason, as any guideline's. It holds the
 block's own fingers, not its placed blocks', whose rows their own layouts draw
 and their own sign-off holds, as a child's layout never depends on its parent.
+Each finding's point (`x_um`, `y_um`) is the middle of the outer edge of its
+device's first unbutted end, where a butted tap would stand, so that the
+sign-off view can show where it is (the user's decision of 2026-11-28).
 `Layout.finish` holds the rows' taps to their statements
 (`techniques.unbutted`), each outside its end region's outer edge, so a device
 in a row stated butted never falls short here. gf180mcuD answers the hazard by

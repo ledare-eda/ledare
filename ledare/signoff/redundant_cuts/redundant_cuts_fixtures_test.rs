@@ -45,8 +45,14 @@ fn items(fixture: &str) -> Vec<String> {
 }
 
 /// A stated single cut as the Python's tests read it: its item, its cuts,
-/// its reason and the vias that it names.
+/// its reason and the vias that it names; each statement's boxes as many
+/// as its cuts, by their bottom and then their left.
 fn answered(stated: &[StatedSingleCuts]) -> Vec<(String, i32, String, Vec<String>)> {
+    for s in stated {
+        assert_eq!(s.singles.len(), s.cuts as usize, "{}", s.item);
+        let at: Vec<(i64, i64)> = s.singles.iter().map(|r| (r.y0, r.x0)).collect();
+        assert!(at.is_sorted(), "{}: {at:?}", s.item);
+    }
     let mut found: Vec<_> = stated
         .iter()
         .map(|s| (s.item.clone(), s.cuts, s.why.clone(), s.at.clone()))
@@ -132,6 +138,13 @@ fn a_stated_nets_single_cuts_are_its_answer() {
     assert_eq!(
         answered(&stated),
         [("a: via1".to_string(), 1, "a reason".to_string(), Vec::new())]
+    );
+    // Its cut, via1's 150 nm from the pad's left end and bottom by m1's
+    // enclosures of it, 85 and 55 nm (`_pad`), in the cell's frame.
+    let single = &stated[0].singles[0];
+    assert_eq!(
+        (single.x0, single.y0, single.x1, single.y1),
+        (85, 55, 235, 205)
     );
 }
 
