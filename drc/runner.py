@@ -274,7 +274,87 @@ def database_unit(gds: Path) -> Decimal:
     return layout_metadata(gds)[0]
 
 
+_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+
+# A reference's transformation as KLayout's report writes it: mirrored or not
+# and the angle, the magnification, the displacement in um.
+_TRANSFORMATION = re.compile(
+    rf"[rm]{_NUMBER} \*{_NUMBER} (?P<dx>{_NUMBER}),(?P<dy>{_NUMBER})"
+)
+
+
+def _placement(trans: str) -> report_pb2.Placement:
+    """`trans`, a reference's transformation as KLayout's report writes it,
+    "m45 *1 20,20", its displacement in um, as a placement in nm. It is
+    one transformation and nothing after it, which KLayout's own parser,
+    that reads its angle, mirror and magnification, doesn't hold: it reads
+    the first of "r90 *1 2,3; r0 *1 9,9" and leaves the rest. The
+    displacement is the text's, to the nearest nanometre, and not snapped
+    to the layout's database unit: a cell inside a magnified one is placed
+    off that grid in the top (one unit of 5 nm, magnified 1.5, is 7.5 nm)."""
+    written = _TRANSFORMATION.fullmatch(trans)
+    try:
+        if written is None:
+            raise RuntimeError("not one transformation")
+        parsed = kdb.DCplxTrans.from_s(trans)
+    except RuntimeError as error:
+        raise ToolError(f"invalid KLayout transformation: {trans!r}") from error
+
+    def nm(um: str) -> int:
+        return int((Decimal(um) * 1000).to_integral_value(rounding=ROUND_HALF_EVEN))
+
+    return report_pb2.Placement(
+        angle_degrees=parsed.angle,
+        mirror=parsed.is_mirror(),
+        magnification=parsed.mag,
+        dx_nm=nm(written["dx"]),
+        dy_nm=nm(written["dy"]),
+    )
+
+
+def _cells(
+    root: ET.Element, top: str
+) -> dict[str, tuple[str, str, report_pb2.Placement | None]]:
+    """The cells that KLayout's report lists (`<cells>`), by the name that
+    an item's `<cell>` names each by, as KLayout writes it: the cell's
+    `<name>`, and `:` and its `<variant>` where it has one, "CHILD:r90";
+    each with its name, its variant and the one placement that the report
+    lists of it, the transformation to the top cell. Refuses two entries of
+    one name, and a placement in a cell other than the top."""
+    found: dict[str, tuple[str, str, report_pb2.Placement | None]] = {}
+    for entry in root.iterfind("cells/cell"):
+        name = entry.findtext("name") or ""
+        variant = entry.findtext("variant") or ""
+        qualified = f"{name}:{variant}" if variant else name
+        if qualified in found:
+            raise ToolError(f"KLayout's report lists the cell {qualified!r} twice")
+        references = entry.findall("references/ref")
+        if len(references) > 1:
+            raise ToolError(
+                f"KLayout's report lists {len(references)} placements of "
+                f"{qualified!r}, where it lists one at most"
+            )
+        placement = None
+        for reference in references:
+            parent = reference.findtext("parent")
+            if parent != top:
+                raise ToolError(
+                    f"KLayout's report places {qualified!r} in {parent!r}, "
+                    f"not in the top cell {top!r}"
+                )
+            placement = _placement(reference.findtext("trans") or "")
+        found[qualified] = (name, variant, placement)
+    return found
+
+
 def read_klayout(report: Path, cell: str, dbu_um: Decimal) -> list[report_pb2.Rule]:
+    """The rules of KLayout's `report`, of the top cell `cell` and a layout
+    whose database unit is `dbu_um`, in um. Each place names the GDS cell
+    of its marker's frame and, where a deep run reported the marker in a
+    variant of it, the variant, with the one placement that the report
+    lists: the item's `<cell>` is looked up among the report's `<cells>`,
+    never split at a colon, which a GDS cell's own name may hold. Refuses
+    an item whose cell the report doesn't list."""
     try:
         root = ET.parse(report).getroot()
     except ET.ParseError as error:
@@ -287,15 +367,25 @@ def read_klayout(report: Path, cell: str, dbu_um: Decimal) -> list[report_pb2.Ru
     }
     if not rules:
         raise ToolError(f"{report} has no rules: the deck checked nothing")
+    cells = _cells(root, cell)
     for item in root.iterfind("items/item"):
         name = _category_path(item.findtext("category") or "")
         if name not in rules:
             raise ToolError(f"unknown KLayout category: {name!r}")
+        qualified = item.findtext("cell") or ""
+        if qualified not in cells:
+            raise ToolError(
+                f"KLayout item of {name!r} is in the cell {qualified!r}, "
+                "which the report doesn't list"
+            )
+        base, variant, placement = cells[qualified]
         violation = rules[name].violations.add()
         for value in item.iterfind("values/value"):
             place = violation.places.add(
-                cell=item.findtext("cell") or cell, value=value.text or ""
+                cell=base, variant=variant, value=value.text or ""
             )
+            if placement is not None:
+                place.first_placement.CopyFrom(placement)
             bounds = _marker_bounds(place.value, dbu_um)
             if bounds is not None:
                 place.bounds_nm.CopyFrom(bounds)

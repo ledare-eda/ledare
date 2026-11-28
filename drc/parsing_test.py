@@ -167,6 +167,12 @@ class ParsingTest(unittest.TestCase):
                 "   <name>rule</name>",
                 "  </category>",
                 " </categories>",
+                " <cells>",
+                "  <cell>",
+                "   <name>top</name>",
+                "   <variant/>",
+                "  </cell>",
+                " </cells>",
                 " <items>",
                 "  <item>",
                 "   <category>rule</category>",
@@ -194,7 +200,11 @@ class ParsingTest(unittest.TestCase):
  <category><name>group</name><categories><category>
   <name>it's.µ</name><description> width\n too small </description>
  </category></categories></category>
-</categories><items><item><cell>child</cell>
+</categories><cells>
+ <cell><name>top</name><variant/></cell>
+ <cell><name>child</name><variant/><references><ref>
+  <parent>top</parent><trans>r0 *1 0,0</trans></ref></references></cell>
+</cells><items><item><cell>child</cell>
  <category>group.'it\\'s.\\302\\265'</category><values>
   <value>edge-pair: (0,0;0,1)/(0.1,1;0.1,0)</value>
   <value>text: detail</value>
@@ -205,6 +215,7 @@ class ParsingTest(unittest.TestCase):
         (violation,) = rules[1].violations
         self.assertEqual(rules[1].description, "width too small")
         self.assertEqual([p.cell for p in violation.places], ["child", "child"])
+        self.assertEqual([p.variant for p in violation.places], ["", ""])
         self.assertEqual(
             violation.places[0].value, "edge-pair: (0,0;0,1)/(0.1,1;0.1,0)"
         )
@@ -221,6 +232,166 @@ class ParsingTest(unittest.TestCase):
         path.write_text("<unfinished")
         with self.assertRaisesRegex(runner.ToolError, "invalid KLayout report"):
             runner.read_klayout(path, "top", Decimal("0.001"))
+
+    def _cells_report(self, cells: str, item_cell: str) -> Path:
+        """A KLayout report of the top cell "TOP", as KLayout writes one,
+        that lists `cells`, the elements of its `<cells>`, and has one item
+        of the rule "width" in `item_cell`."""
+        path = self.directory / "cells.lyrdb"
+        path.write_text(f"""<?xml version="1.0" encoding="utf-8"?>
+<report-database>
+ <top-cell>TOP</top-cell>
+ <categories>
+  <category>
+   <name>width</name>
+   <description>width under 0.2</description>
+  </category>
+ </categories>
+ <cells>
+  <cell>
+   <name>TOP</name>
+   <variant/>
+   <layout-name/>
+   <references>
+   </references>
+  </cell>
+{cells}
+ </cells>
+ <items>
+  <item>
+   <category>width</category>
+   <cell>{item_cell}</cell>
+   <values>
+    <value>edge-pair: (0,0;0,1)|(0.1,1;0.1,0)</value>
+   </values>
+  </item>
+ </items>
+</report-database>
+""")
+        return path
+
+    @staticmethod
+    def _cell(name: str, variant: str, trans: str | None) -> str:
+        """A `<cells>` entry as KLayout writes it, with its one placement in
+        the top where `trans` is given."""
+        references = (
+            ""
+            if trans is None
+            else f"""
+    <ref>
+     <parent>TOP</parent>
+     <trans>{trans}</trans>
+    </ref>"""
+        )
+        written = f"<variant>{variant}</variant>" if variant else "<variant/>"
+        return f"""  <cell>
+   <name>{name}</name>
+   {written}
+   <layout-name>{name}</layout-name>
+   <references>{references}
+   </references>
+  </cell>"""
+
+    def test_klayout_places_name_the_gds_cell_and_its_variant(self) -> None:
+        """An item's `<cell>` is looked up among the report's `<cells>` by
+        the name that KLayout gives each, its `<name>` and, where it has
+        one, `:` and its `<variant>`: the place names the GDS cell, the
+        variant as written and the one placement that the report lists, in
+        nm. A plain cell; KLayout's numbered variant ("CHILD:1"); variants
+        of orientation, r0 and m90 of one cell; a nested cell's m45; a GDS
+        cell named "a:b", with no variant, which stays "a:b"; the top cell,
+        which the report places nowhere; a cell inside a magnified one,
+        placed off the database unit's grid, here 5 nm, whose displacement
+        is rounded to the nanometre and not to the grid."""
+        children = "\n".join(
+            [
+                self._cell("PLAIN", "", "r0 *1 1,2"),
+                self._cell("CHILD", "1", "r0 *1 0,0"),
+                self._cell("CHILD", "r0", "r0 *1 0,0"),
+                self._cell("CHILD", "m90", "m90 *1 20,0"),
+                self._cell("CHILD", "m45", "m45 *1 20,20.005"),
+                self._cell("MID", "m90", "m90 *1 20,20"),
+                self._cell("a:b", "", "r90 *2 -3.5,0.001"),
+                self._cell("a", "b:c", "r180 *1 0,0"),
+                self._cell("NESTED", "", "r0 *1.5 0.0074,-0.0126"),
+            ]
+        )
+        expected = {
+            "TOP": ("TOP", "", None),
+            "PLAIN": ("PLAIN", "", (0.0, False, 1.0, 1000, 2000)),
+            "CHILD:1": ("CHILD", "1", (0.0, False, 1.0, 0, 0)),
+            "CHILD:r0": ("CHILD", "r0", (0.0, False, 1.0, 0, 0)),
+            "CHILD:m90": ("CHILD", "m90", (180.0, True, 1.0, 20000, 0)),
+            "CHILD:m45": ("CHILD", "m45", (90.0, True, 1.0, 20000, 20005)),
+            "a:b": ("a:b", "", (90.0, False, 2.0, -3500, 1)),
+            "a:b:c": ("a", "b:c", (180.0, False, 1.0, 0, 0)),
+            "NESTED": ("NESTED", "", (0.0, False, 1.5, 7, -13)),
+        }
+        for qualified, (cell, variant, placement) in expected.items():
+            with self.subTest(cell=qualified):
+                path = self._cells_report(children, qualified)
+                (rule,) = runner.read_klayout(path, "TOP", Decimal("0.005"))
+                ((place,),) = [v.places for v in rule.violations]
+                self.assertEqual((place.cell, place.variant), (cell, variant))
+                if placement is None:
+                    self.assertFalse(place.HasField("first_placement"))
+                    continue
+                first = place.first_placement
+                self.assertEqual(
+                    (
+                        first.angle_degrees,
+                        first.mirror,
+                        first.magnification,
+                        first.dx_nm,
+                        first.dy_nm,
+                    ),
+                    placement,
+                )
+
+    def test_klayout_refuses_cells_it_cannot_resolve(self) -> None:
+        """An item in a cell that the report doesn't list is refused, as is
+        a cell listed twice, a placement in a cell other than the top, two
+        placements of one cell, and a transformation that doesn't read, or
+        that has anything after it, which KLayout's parser would leave
+        unread: a name is never split at a colon to find its cell."""
+        child = self._cell("CHILD", "r90", "r90 *1 10,0")
+        for cells, item_cell, refusal in [
+            (child, "CHILD", "doesn't list"),
+            (child, "CHILD:r0", "doesn't list"),
+            (self._cell("CHILD", "", None), "CHILD:r90", "doesn't list"),
+            (child + "\n" + child, "CHILD:r90", "twice"),
+            (
+                child.replace("<parent>TOP</parent>", "<parent>MID</parent>"),
+                "CHILD:r90",
+                "not in the top cell",
+            ),
+            (
+                child.replace(
+                    "</ref>",
+                    "</ref><ref><parent>TOP</parent><trans>r0 *1 0,0</trans></ref>",
+                ),
+                "CHILD:r90",
+                "one at most",
+            ),
+            *[
+                (
+                    self._cell("CHILD", "r90", trans),
+                    "CHILD:r90",
+                    "invalid KLayout transformation",
+                )
+                for trans in [
+                    "sideways",
+                    "",
+                    "r90 *1 2,3 trailing",
+                    "r90 *1 2,3; r0 *1 99,99",
+                    "r90 *1 2",
+                ]
+            ],
+        ]:
+            with self.subTest(item_cell=item_cell, refusal=refusal, cells=cells):
+                path = self._cells_report(cells, item_cell)
+                with self.assertRaisesRegex(runner.ToolError, refusal):
+                    runner.read_klayout(path, "TOP", Decimal("0.001"))
 
     def test_marker_bounds_round_outward_and_keep_native_values(self) -> None:
         """Bounds are snapped to the layout's database unit, then rounded

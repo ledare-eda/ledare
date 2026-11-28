@@ -304,9 +304,24 @@ need making again. Each violation keeps its places in their reported cell.
 Magic's error rectangles are in integer nm. KLayout's complete typed marker
 strings retain their native um values; parsed geometric markers also have an
 outward-rounded `bounds_nm` box in integer nm. The strings preserve each edge
-pair or polygon's precision and shape. A violation in a subcell counts once, as
-a KLayout item does, rather than once per instance. Magic counts its listed
-error areas.
+pair or polygon's precision and shape. Magic counts its listed error areas.
+
+A KLayout place's `cell` is the GDS cell in whose frame its marker is. A deep
+run, after an operation that splits cells (an edge filter by angle, anisotropic
+sizing, snapping), can report a marker in a variant of a cell, as both PDK decks
+do on a cell placed at two orientations: the place then also says the variant as
+KLayout's report writes it (`variant`, "r90", "m45" or a number of KLayout's
+own, "1"), and the one placement of it that the report lists
+(`first_placement`), not its others, which the report doesn't list. The reader
+finds an item's cell among the report's listed cells by the name that KLayout
+gives each, "CHILD:r90", never by splitting at a colon, and refuses an item in a
+cell that isn't listed. A violation counts once per KLayout item: in a deep run,
+once per variant of its cell, not per placement, and a marker that the parent's
+shapes cause near a child can be written both in the top and in the child's
+variant, so counted twice, as GF180MCU's deck writes its spacing marker in the
+runner's test. A reader that shows such a marker on the layout can show it at
+the listed placement and say that the variant may be placed elsewhere too. The
+package has no flat mode (see [decisions](docs/decisions.md)).
 
 The optional Magic antenna runner still parses its instance, plane, ratio and
 geometry when another configuration selects it. SKY130's configured antenna
