@@ -880,15 +880,19 @@ py_test(
     ],
 )
 
-# InputRecovery run as its program on a resistive fixture beside a
-# divider of gf180mcuD's resistors, whose middle a probe reads, simulated
-# with its models: one instance, two program runs and a transient.
+# InputRecovery run as its program on resistive fixtures beside a divider of
+# gf180mcuD's resistors, whose middle a probe reads, simulated with its
+# models: extraction, figures with and without bounded nodes (multi-collection
+# curves serving both `least` and `greatest`), asymmetric offsets selecting
+# either small-input reading, and output opening ranges across positive,
+# negative, equal and zero readings.
 py_test(
     name = "input_recovery_test",
     size = "small",
     srcs = ["input_recovery_test.py"],
     data = [":input_recovery_program"],
     deps = [
+        ":figure_py_pb2",
         ":input_recovery_py_pb2",
         ":measured",
         ":protocol_py_pb2",
@@ -898,6 +902,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/quantity",
         "//ledare/schematic",
+        "@pypi//numpy",
     ],
 )
 
