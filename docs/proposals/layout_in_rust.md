@@ -2264,9 +2264,10 @@ is an MR of its own, at the point that it names.
     inspection and its procedural test), done: it reads the lowering's `Drawn`
     and the rows' message that the program writes (`DrawnLayout.lowered`,
     `lowered_rows`), in place of the Python's `DrawnGraph` and `NativeRows`, and
-    the two draw by the program; the native-row specimen (assistance_case.py),
-    which lowers a `Layout` built in Python, gives its `DrawnGraph` and its
-    rows' message until step 17;
+    the two draw by the program; and so does the specimen, a symmetric pair
+    (ledare/tests/assisted_pair), whose build's drawn result and lowered rows
+    its inspection test and example read, assistance_case.py, which lowered a
+    `Layout` built in Python, deleted;
   - **the conflicts' rooms**, done: the program's record of its failure
     (draw_failure.proto) holds, of a refusal that is the lowering's own, what
     its words were made from: the lowering's failure as its result gives one

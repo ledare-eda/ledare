@@ -6,10 +6,27 @@ procedural layouts' host's `matched_nets`
 import unittest
 from copy import deepcopy
 
-from ledare.layout.layout import LayoutError
+from ledare import units
+from ledare.layout.errors import LayoutError
 from ledare.layout.routing.assistance import MatchedNets
-from ledare.layout.routing.assistance_case import schematic
 from ledare.pdk import pdk as pdks
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.intents import ParasiticSymmetry, Symmetric
+from ledare.schematic.schematic import Block, Netlist, ground, inp, out
+
+
+def schematic(pdk: Pdk) -> Block:
+    """A symmetric pair, the gates ina and inb, the drains outa and outb,
+    whose parasitics are mirrored, as ledare/tests/assisted_pair draws."""
+    n = Netlist()
+    device = pdk.device_class("core").nmos(w=units.um(4), l=units.um(1), fingers=2)
+    n.add("M1", device, d="outa", g="ina", s="vss", b="vss")
+    n.add("M2", device, d="outb", g="inb", s="vss", b="vss")
+    n.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+    return n.build(
+        "assisted_pair",
+        [inp("ina"), inp("inb"), out("outa"), out("outb"), ground("vss")],
+    )
 
 
 class AssistanceTest(unittest.TestCase):

@@ -1,0 +1,30 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(ground, pair),
+                ina := column("ina", to = "bottom", pin = "bottom"),
+                outa := column("outa", to = "top", pin = "top"),
+                vss := column("vss", to = "top", pin = "top"),
+                outb := column("outb", to = "top", pin = "top"),
+                inb := column("inb", to = "bottom", pin = "bottom"),
+                right_end(ground, pair),
+            ],
+            rows = [
+                ground := rail("vss", contacts(pair, "vss"), vss),
+                t_d := track(
+                    wire("outa", contacts(pair, "outa"), outa),
+                    wire("outb", outb, contacts(pair, "outb")),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_g := track(
+                    wire("ina", ina, gate(pair, "ina")),
+                    wire("inb", gate(pair, "inb"), inb),
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic(), columns = {ina: inb, outa: outb, vss: vss}),
+            ],
+        ),
+    ],
+)

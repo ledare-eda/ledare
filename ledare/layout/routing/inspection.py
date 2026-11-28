@@ -131,10 +131,8 @@ def inspect(
     ``drawn`` is what the lowering drew, its shapes and runs: the lowering's
     `Drawn`, as the drawing program writes it (``--drawn``, a drawer's
     ``DrawnLayout.lowered``), and no other drawing, a TypeError naming it
-    else, the Python lowering's `DrawnGraph` among them. The one layout
-    lowered in Python that is inspected, assistance_case.py's specimen, gives
-    its own as a `Drawn` (`Case.lowered`), until that lowering goes
-    (proposals/layout_in_rust.md, step 17).
+    else, the Python lowering's `DrawnGraph` and the message not decoded
+    among them.
 
     The rows' message that the lowering drew on (rows/placed.proto's `Rows`,
     the drawing program's ``--lowered-rows``, a drawer's

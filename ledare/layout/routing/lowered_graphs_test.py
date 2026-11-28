@@ -29,7 +29,6 @@ from ledare.layout.routing.graph import Via as GraphVia
 from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.routing.lowering import Object, Unproven
 from ledare.layout.routing.lowering.metric import ConstraintError
-from ledare.layout.routing.transforms import transformed_side
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, inout
 
@@ -440,12 +439,6 @@ class BoundaryTest(unittest.TestCase):
                         f.pins,
                         f.objects,
                     )
-
-    def test_a_reflection_turns_the_sides_that_it_reflects(self) -> None:
-        self.assertEqual(transformed_side("left", "mirror_x"), "right")
-        self.assertEqual(transformed_side("left", "mirror_y"), "left")
-        self.assertEqual(transformed_side("top", "mirror_y"), "bottom")
-        self.assertEqual(transformed_side("top", "half_turn"), "bottom")
 
     def test_a_boundary_ends_one_wire_that_runs_to_its_side(self) -> None:
         f = segment_cases.prepare(pdks.load("gf180mcuD"), "bend")

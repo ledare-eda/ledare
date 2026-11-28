@@ -1,0 +1,8 @@
+// The parameters of the inspection's fixture of a symmetric pair, which has
+// none: its transistors' sizes are its schematic's own.
+
+edition = "2023";
+
+package ledare.tests.assisted_pair;
+
+message AssistedPairParameters {}

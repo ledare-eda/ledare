@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
@@ -239,19 +238,16 @@ py_test(
     name = "orders_test",
     size = "small",
     srcs = ["orders_test.py"],
-    deps = [
-        ":ir",
-        ":routing",
-        ":segment_cases",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
+    deps = [":ir"],
+)
+
+# The sides that a reflection or a turn takes a side to
+# (transforms.py's `transformed_side`).
+py_test(
+    name = "transforms_test",
+    size = "small",
+    srcs = ["transforms_test.py"],
+    deps = [":ir"],
 )
 
 # Native accesses' bounds and collectors lowered on native metal drawn by
@@ -324,7 +320,6 @@ py_test(
         ["testdata/*.txtpb"],
         exclude = [
             "testdata/graph.txtpb",
-            "testdata/assisted_pair.txtpb",
             "testdata/native_*.txtpb",
         ],
     ),
@@ -450,18 +445,18 @@ py_library(
         size = "small",
         srcs = [name + "_test.py"],
         deps = [
-            ":assistance_case",
             ":inspection",
             ":inspection_py_pb2",
             ":routing",
             "//ledare:units",
-            "//ledare/layout",
             "//ledare/layout:cells",
+            "//ledare/layout:errors",
             "//ledare/layout/routing/lowering",
+            "//ledare/layout/routing/lowering:lowering_py_pb2",
+            "//ledare/pdk",
             "//ledare/pdk:gf180mcuD_descriptor",
             "//ledare/pdk:sky130A_descriptor",
             "//ledare/schematic",
-            "//tools/python:protobuf",
         ],
     )
     for name in [
@@ -469,73 +464,6 @@ py_library(
         "inspection",
     ]
 ]
-
-py_library(
-    name = "assistance_case",
-    testonly = True,
-    srcs = ["assistance_case.py"],
-    data = [
-        "testdata/assisted_pair.txtpb",
-    ],
-    deps = [
-        ":graph_texts",
-        ":routing",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/schematic",
-    ],
-)
-
-[
-    py_test(
-        name = "assistance_check_test_" + pdk,
-        size = "medium",
-        srcs = ["assistance_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath //tools/netgen)",
-        ],
-        data = [
-            "//tools/magic",
-            "//tools/netgen",
-        ],
-        main = "assistance_check_test.py",
-        deps = [
-            ":assistance_case",
-            "//ledare/layout:cells",
-            "//ledare/layout:dummies",
-            "//ledare/layout:gds",
-            "//ledare/signoff/drc:drc_check",
-            "//ledare/signoff/lvs:lvs_check",
-            "//ledare/pdk:" + pdk + "_verification",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "sky130A",
-        "gf180mcuD",
-    ]
-]
-
-py_binary(
-    name = "inspection_example",
-    testonly = True,
-    srcs = ["inspection_example.py"],
-    deps = [
-        ":assistance_case",
-        ":inspection",
-        "//ledare/layout:cells",
-        "//ledare/layout:gds",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-    ],
-)
 
 # Names reversed, for the tests that the lowering draws a graph the same
 # whatever its objects are called.

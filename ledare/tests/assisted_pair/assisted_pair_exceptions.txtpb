@@ -1,0 +1,20 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "assisted_pair"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the inspection, which simulates nothing: it has no "
+       "spec, and so no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "each stands at an outer end of its row with a source there, where the "
+       "rows could butt a tap; the pair's sources are tied to their body by "
+       "the tap row above instead, as the inspection's specimen draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+}
