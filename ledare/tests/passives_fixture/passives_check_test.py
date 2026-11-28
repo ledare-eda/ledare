@@ -1,12 +1,17 @@
-"""Tests that resistors of each class and capacitors drawn from a PDK's
-layout rules pass its DRC deck and LVS, over a few sizes, and that
-extraction leaves each class's heads to its model.
+"""Tests that resistors of each class, capacitors, capacitor units, and diodes
+drawn from a PDK's layout rules through `script_layout` + `draw_for_tests`
+pass its DRC deck and LVS, over a few sizes, and that extraction leaves each
+resistor class's heads to its model and extracts each diode class's area and
+perimeter.
 
-Usage: passives_check_test.py <pdk> <magic rlocation> <netgen rlocation>
+Usage: passives_check_test.py --pdk=<pdk> --magic=<rlocation>
+    --netgen=<rlocation> --host=<rlocation> --draw=<rlocation>
+    --descriptors=<rlocation> --scripts <rlocation> ...
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import sys
@@ -18,36 +23,44 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import (
-    cell_pb2,
-    extracted_marks,
-    extraction_check,
-    gds,
-    magic_testing,
-    names,
-)
-from ledare.layout.cell import Cell, Shape
-from ledare.layout.devices import passives as drawings
-from ledare.layout.devices import primitives
-from ledare.layout.geometry import Transform
-from ledare.layout.layout import Layout, Rect
-from ledare.layout.rows.native import NativeContact, NativeRows
-from ledare.layout.stick.cases import script_rows
+from ledare.layout import extracted_marks, extraction_check, gds, magic_testing, names
+from ledare.layout.cell import Cell
+from ledare.layout.geometry import Rect
+from ledare.layout.procedural import script_layout
+from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
+from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.quantity.quantity import value_in
-from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.signoff import diagrams
+from ledare.schematic.schematic import (
+    Block,
+    Generator,
+    Netlist,
+    PortSpec,
+    generator,
+    ground,
+    inout,
+)
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 from ledare.sim import spice_writer
 from ledare.tests.passives_fixture import testing as passives
 from ledare.tests.passives_fixture.two_diodes import two_diodes
 
-PDK = ""
-MAGIC = ""
-NETGEN = ""
+_BLOCK = "//ledare/tests/passives_fixture:passives_check"
+
+
+class _Files:
+    """The test's files and tools, from its arguments."""
+
+    pdk: str
+    magic: Path
+    netgen: Path
+    host: Path
+    draw: Path
+    descriptors: Path
+    scripts: dict[str, Path] = {}
 
 
 def _runfile(path: str) -> Path:
@@ -90,49 +103,58 @@ def _sizes(line: str) -> dict[str, float]:
     return found
 
 
-def _terminal(contact: NativeContact | None) -> Shape:
-    """The shape of a passive row's terminal `contact`, which it has."""
-    assert contact is not None
-    return contact.shape
+def _make_generator(
+    name: str,
+    ports: Sequence[PortSpec],
+    build: Callable[[pdk_lib.Pdk, Netlist], None],
+) -> Generator[NoParameters]:
+    """Builds a `NoParameters` schematic generator named `name`."""
+
+    def fn(_p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+        build(pdk, netlist)
+
+    fn.__name__ = name
+    return generator(parameters=NoParameters, ports=ports)(fn)
 
 
 class PassivesCheckTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(PDK)
-        self.magic = _runfile(MAGIC)
-        self.netgen = _runfile(NETGEN)
+        self.pdk = pdk_lib.load(_Files.pdk)
+        self.magic = _Files.magic
+        self.netgen = _Files.netgen
         outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
         self.outputs = Path(outputs) if outputs else Path(tempfile.mkdtemp())
 
-    def _check(
+    def _draw_and_verify(
         self,
         name: str,
-        block: Block,
-        rows: Sequence[str],
-        gaps: str = "",
-        draw: Callable[[Layout, NativeRows], None] | None = None,
-    ) -> Path:
-        """Lays out `block` as `rows`, each a script's row
-        (`resistors("r", "R0")`), from the top down, with `gaps`, the
-        script's list of them, placed from a procedural layout of the rows
-        alone, as the drawing step's script mode places them; writes what
-        `draw` writes into the cell, given the rows; pins a terminal or
-        rail of each port that it leaves unpinned; finishes it, and checks
-        that the layout passes DRC and LVS. Returns the GDS."""
-        layout = Layout(block, self.pdk)
-        listed = "".join(f"        {row},\n" for row in rows)
-        script = f"def layout():\n    place_rows([\n{listed}    ], gaps = [{gaps}])\n"
-        native = script_rows.rows(layout, f"{name}.stk.star", text=script)
-        if draw is not None:
-            draw(layout, native)
-        ports = {port.name for port in block.module.ports}
-        for row in native.rows:
-            for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
-                shape = contact.shape
-                pinned = {pin.net for pin in layout.cell.pins}
-                if shape.net in ports - pinned:
-                    layout.cell.pin(shape.net, shape.layer, shape.rect)
-        return self._verify(name, block, layout.finish())
+        gen: Generator[NoParameters],
+        script_name: str,
+        *,
+        subcell_depth: int = 1,
+    ) -> tuple[Block, Cell, Path]:
+        """Draws `gen` with `script_name` through `script_layout` +
+        `draw_for_tests`, checks DRC and LVS on the drawn cell, and returns
+        `(block, cell, gds_path)`."""
+        layout = script_layout.ScriptLayout(
+            gen,
+            diagram.Diagram(
+                _Files.scripts[script_name],
+                _Files.descriptors,
+                (self.pdk.name,),
+                _BLOCK,
+                script=True,
+            ),
+            _Files.host,
+            subcell_depth=subcell_depth,
+            draw_program=_Files.draw,
+        )
+        drawn = layout.draw(NoParameters(), self.pdk)
+        return (
+            drawn.schematic,
+            drawn.cell,
+            self._verify(name, drawn.schematic, drawn.cell),
+        )
 
     def _verify(self, name: str, block: Block, cell: Cell) -> Path:
         """Checks that `cell`, the layout of `block`, passes DRC and LVS.
@@ -158,18 +180,21 @@ class PassivesCheckTest(unittest.TestCase):
         multiplier: int = 1,
         width_um: float = 0,
         resistor_class: str = "poly_high",
-    ) -> Block:
-        resistor = self.pdk.resistor_class(resistor_class).resistor(
-            l=units.um(length_um),
-            w=units.um(width_um) if width_um else None,
-            multiplier=multiplier,
-        )
-        netlist = Netlist()
-        ports = [ground("vss")]
+    ) -> Generator[NoParameters]:
+        ports: list[PortSpec] = [ground("vss")]
         for k in range(count):
-            netlist.add(f"R{k}", resistor, a=f"a{k}", b=f"b{k}", body="vss")
             ports += [inout(f"a{k}"), inout(f"b{k}")]
-        return netlist.build("resistors", ports)
+
+        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+            resistor = pdk.resistor_class(resistor_class).resistor(
+                l=units.um(length_um),
+                w=units.um(width_um) if width_um else None,
+                multiplier=multiplier,
+            )
+            for k in range(count):
+                netlist.add(f"R{k}", resistor, a=f"a{k}", b=f"b{k}", body="vss")
+
+        return _make_generator("resistors", ports, build)
 
     def _capacitor(
         self,
@@ -177,18 +202,20 @@ class PassivesCheckTest(unittest.TestCase):
         length_um: float,
         multiplier: int = 1,
         substrate: bool = False,
-    ) -> Block:
+    ) -> Generator[NoParameters]:
         """A capacitor, and with `substrate` a port vss for the substrate,
         which no device in the schematic has."""
-        capacitor = self.pdk.capacitor_class("mim").capacitor(
-            w=units.um(width_um), l=units.um(length_um), multiplier=multiplier
-        )
-        netlist = Netlist()
-        netlist.add("C", capacitor, a="top", b="bottom")
-        ports = [inout("top"), inout("bottom")]
+        ports: list[PortSpec] = [inout("top"), inout("bottom")]
         if substrate:
             ports.append(ground("vss", no_connect=True))
-        return netlist.build("capacitor", ports)
+
+        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+            capacitor = pdk.capacitor_class("mim").capacitor(
+                w=units.um(width_um), l=units.um(length_um), multiplier=multiplier
+            )
+            netlist.add("C", capacitor, a="top", b="bottom")
+
+        return _make_generator("capacitor", ports, build)
 
     def test_resistors(self) -> None:
         """Resistors of each class: two of the least size in parallel, a
@@ -197,21 +224,21 @@ class PassivesCheckTest(unittest.TestCase):
         is fixed."""
         for c in self.pdk.descriptor.resistor_classes:
             shortest = c.min_length_nm / 1000
-            variants: list[tuple[str, Block, str]] = [
+            variants: list[tuple[str, Generator[NoParameters], str]] = [
                 (
                     "shortest_two_parallel",
                     self._resistors(shortest, multiplier=2, resistor_class=c.name),
-                    'resistors("r", "R0")',
+                    "check_resistor.stk.star",
                 ),
                 (
                     "row_of_three",
                     self._resistors(5, count=3, resistor_class=c.name),
-                    'resistors("r", "R0 R1 R2", turned = ["R1"])',
+                    "check_resistor_row.stk.star",
                 ),
                 (
                     "long_turned",
                     self._resistors(20, resistor_class=c.name),
-                    'resistors("r", "R0", turned = {"R0": 90})',
+                    "check_resistor_turned.stk.star",
                 ),
             ]
             if not c.fixed_width_nm:
@@ -223,31 +250,31 @@ class PassivesCheckTest(unittest.TestCase):
                             width_um=2 * c.min_width_nm / 1000,
                             resistor_class=c.name,
                         ),
-                        'resistors("r", "R0")',
+                        "check_resistor.stk.star",
                     )
                 )
-            for name, block, row in variants:
+            for name, gen, script in variants:
                 with self.subTest(resistor_class=c.name, variant=name):
-                    self._check(f"{c.name}_{name}", block, [row])
+                    self._draw_and_verify(f"{c.name}_{name}", gen, script)
 
     def test_capacitors(self) -> None:
         d = self.pdk.capacitor_class("mim").descriptor
         smallest = max(d.min_width_nm, d.min_length_nm) / 1000
-        variants: list[tuple[str, Block, str]] = [
+        variants: list[tuple[str, Generator[NoParameters], str]] = [
             (
                 "smallest_two_parallel",
                 self._capacitor(smallest, smallest, multiplier=2),
-                'capacitors("c", "C", contacts = "right")',
+                "check_capacitor_right.stk.star",
             ),
             (
                 "oblong_contacts_left",
                 self._capacitor(2 * smallest, 1.5 * smallest),
-                'capacitors("c", "C", contacts = "left", turned = {"C": 180})',
+                "check_capacitor_left_turned.stk.star",
             ),
             (
                 "large",
                 self._capacitor(30, 25),
-                'capacitors("c", "C", contacts = "right")',
+                "check_capacitor_right.stk.star",
             ),
             # GF's 40 um specimen exercises DCF.1a dummy diffusion.
             # SKY130's 30 um plate meets the Magic generator's W/L
@@ -257,12 +284,12 @@ class PassivesCheckTest(unittest.TestCase):
                 self._capacitor(40, 40)
                 if self.pdk.name == "gf180mcuD"
                 else self._capacitor(30, 30),
-                'capacitors("c", "C", contacts = "right")',
+                "check_capacitor_right.stk.star",
             ),
         ]
-        for name, block, row in variants:
+        for name, gen, script in variants:
             with self.subTest(name):
-                self._check(f"capacitor_{name}", block, [row])
+                self._draw_and_verify(f"capacitor_{name}", gen, script)
 
     def test_capacitor_units(self) -> None:
         """Two units of a capacitor on bottom plates of their own, side by
@@ -275,68 +302,21 @@ class PassivesCheckTest(unittest.TestCase):
         GF180MCU's DE.4 asks of NDMY shapes nearer each other than 20 um."""
         d = self.pdk.capacitor_class("mim").descriptor
         smallest = max(d.min_width_nm, d.min_length_nm) / 1000
-        block = self._capacitor(smallest, smallest, multiplier=2, substrate=True)
+        gen = self._capacitor(smallest, smallest, multiplier=2, substrate=True)
+        self._draw_and_verify("capacitor_units", gen, "check_capacitor_units.stk.star")
 
-        def draw(layout: Layout, native: NativeRows) -> None:
-            row = native.row("units")
-            layout.exclude_fill("C", why="an array, whose units' exclusions merge")
-            a = [_terminal(row.terminal("C", f"a.{k}")) for k in range(2)]
-            feet = [_terminal(row.terminal("C", f"b.{k}")) for k in range(2)]
-            cell = layout.cell
-            drawn = cell_pb2.Shape.GENERATED
-            cell.add(a[0].layer, a[0].rect.union(a[1].rect), "top", drawn)
-            # The wires are as wide as the vias' pads: a pad wider than its
-            # wire would be a notch in the bottom plate, which MIMTM.1 and
-            # capm.11 measure as metal near the plate.
-            tech = layout.tech
-            plate = feet[0].layer
-            cut = tech.cut_between(plate, a[0].layer)
-            width = max(
-                cut.size_nm + 2 * tech.enclosure(plate, cut.name).sides,
-                tech.width(plate),
-            )
-            half = -(-width // (2 * tech.grid)) * tech.grid
-            y = tech.snap_down(min(f.rect.y0 for f in feet) - 2 * row.clearance)
-            xs = []
-            for foot in feet:
-                x = tech.snap_down(foot.rect.cx)
-                cell.add(
-                    plate, Rect(x - half, y, x + half, foot.rect.y0), "bottom", drawn
-                )
-                for s in primitives.via(
-                    tech,
-                    plate,
-                    a[0].layer,
-                    x,
-                    y,
-                    "bottom",
-                    horizontal={plate: False, a[0].layer: True},
-                    landed=(plate, a[0].layer),
-                ):
-                    cell.add(s.layer, s.rect, s.net, drawn)
-                xs.append(x)
-            # The pin on the wire: a label at the bottom plate's centre would
-            # be under the top plate, where Magic doesn't see the plate.
-            line = tech.width(a[0].layer) // 2
-            wire = Rect(xs[0] - line, y - line, xs[1] + line, y + line)
-            cell.add(a[0].layer, wire, "bottom", drawn)
-            cell.pin("bottom", a[0].layer, Rect(xs[0], y - line, xs[1], y + line))
-
-        rows = ['capacitor_units("units", "C C", legs = "down")', 'rail("tie", "vss")']
-        # The rail's least gap below the units' row: room for the wire,
-        # twice the units' clearance below their feet, and for the tap well
-        # below it, as the tap stood 5 um below the wire.
-        gaps = 'least_gap("units", "tie", 8000)'
-        self._check("capacitor_units", block, rows, gaps, draw)
-
-    def _diode(self, diode_class: str, width_um: float, length_um: float) -> Block:
+    def _diode(
+        self, diode_class: str, width_um: float, length_um: float
+    ) -> Generator[NoParameters]:
         """A diode of `diode_class` from a to c, each a port."""
-        diode = self.pdk.diode_class(diode_class).diode(
-            w=units.um(width_um), l=units.um(length_um)
-        )
-        netlist = Netlist()
-        netlist.add("D", diode, a="a", c="c")
-        return netlist.build("diode", [inout("a"), inout("c")])
+
+        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+            diode = pdk.diode_class(diode_class).diode(
+                w=units.um(width_um), l=units.um(length_um)
+            )
+            netlist.add("D", diode, a="a", c="c")
+
+        return _make_generator("diode", [inout("a"), inout("c")], build)
 
     def _written_diode_sizes(self, block: Block, cell: str) -> dict[str, float]:
         """The parameters of the diode of `cell` that the schematic's
@@ -405,45 +385,58 @@ class PassivesCheckTest(unittest.TestCase):
                 sizes[key] * unit**power / written[key], 1, delta=1e-6
             )
 
-    def _check_diode(self, name: str, block: Block, turned: bool) -> Path:
-        """Checks that `block`'s diode D passes DRC and LVS, as `_check`
-        checks: upright, a script's diode row (`diodes`), pinned and
-        finished. Turned a quarter, which no diode row states, it is the
-        PDK's device library's drawing (`passives.diode`) turned, its
-        terminals the ports' pins, a cell of its shapes alone, as the decks
-        and LVS read it. Returns the GDS."""
-        if not turned:
-            return self._check(name, block, ['diodes("d", "D")'])
-        (device,) = block.module.netlist.devices
-        cell = diagrams.devices(
-            block.module.name,
-            drawings.diode(Tech(self.pdk), "D", device.pdk_diode),
-            Transform(rotation=90 if turned else 0),
-            pins={("D", "a"): "a", ("D", "c"): "c"},
-        )
-        return self._verify(name, block, diagrams.connected(cell, block, self.pdk))
+    def _assert_diode_orientation(
+        self, cell: Cell, w_um: float, l_um: float, *, turned: bool
+    ) -> None:
+        """Checks the diode cell's orientation: upright has its diffusion at
+        `w_um` wide by `l_um` tall with the tap rail pin vertically separated
+        from the diffusion, while turned 90 degrees swaps the diffusion's width
+        and height and places the tap rail pin horizontally beside the
+        diffusion."""
+        diff = Rect.bounding([s.rect for s in cell.shapes if s.layer == "diff"])
+        w_nm, l_nm = round(w_um * 1000), round(l_um * 1000)
+        expected = (l_nm, w_nm) if turned else (w_nm, l_nm)
+        self.assertEqual((diff.width, diff.height), expected, diff)
+        (rail_pin,) = [p.rect for p in cell.pins if not p.rect.overlaps(diff)]
+        if turned:
+            self.assertTrue(
+                rail_pin.x1 <= diff.x0 or rail_pin.x0 >= diff.x1,
+                f"expected tap rail beside diffusion horizontally: rail={rail_pin}, diff={diff}",
+            )
+            self.assertLess(rail_pin.y0, diff.y1)
+            self.assertLess(diff.y0, rail_pin.y1)
+        else:
+            self.assertTrue(
+                rail_pin.y1 <= diff.y0 or rail_pin.y0 >= diff.y1,
+                f"expected tap rail separated vertically from diffusion: rail={rail_pin}, diff={diff}",
+            )
+            self.assertLess(rail_pin.x0, diff.x1)
+            self.assertLess(diff.x0, rail_pin.x1)
 
     def test_diodes(self) -> None:
         """Diodes of each class pass DRC and LVS, which extracts each as its
         class's cell at its width and length: the least, an oblong one and
-        one turned by a quarter. Magic extracts each at the area and
-        perimeter that the schematic's netlist writes: without ext2spice's
-        scale, as LVS's hierarchical netlist and the flat one with
-        parasitics, and with it, flat and hierarchical, in the units of
-        its `.option scale`. The flat netlist without the scale had a
-        perimeter without a factor at 1e-12 of its length in microns until
-        tools/magic/ext2spice_diode_perimeter.patch."""
+        one turned by a quarter (as a turned one-diode subcell). Magic
+        extracts each at the area and perimeter that the schematic's netlist
+        writes: without ext2spice's scale, as LVS's hierarchical netlist and
+        the flat one with parasitics, and with it, flat and hierarchical, in
+        the units of its `.option scale`. The flat netlist without the scale
+        had a perimeter without a factor at 1e-12 of its length in microns
+        until tools/magic/ext2spice_diode_perimeter.patch."""
         for c in self.pdk.descriptor.diode_classes:
             least_w, least_l = c.min_width_nm / 1000, c.min_length_nm / 1000
             variants = [
-                ("least", least_w, least_l, False),
-                ("oblong", 3, 1.5, False),
-                ("turned", 2, 1, True),
+                ("least", least_w, least_l, "check_diode.stk.star", False),
+                ("oblong", 3, 1.5, "check_diode.stk.star", False),
+                ("turned", 2, 1, "check_diode_turned.stk.star", True),
             ]
-            for name, w, l, turned in variants:
+            for name, w, l, script, turned in variants:
                 with self.subTest(diode_class=c.name, variant=name):
-                    block = self._diode(c.name, w, l)
-                    path = self._check_diode(f"{c.name}_{name}", block, turned)
+                    gen = self._diode(c.name, w, l)
+                    block, cell, path = self._draw_and_verify(
+                        f"{c.name}_{name}", gen, script
+                    )
+                    self._assert_diode_orientation(cell, w, l, turned=turned)
                     lvs = path.parent / "lvs" / "extracted.spice"
                     rc = extraction_check.extract_parasitics(
                         self.magic, self.pdk, path, path.parent / "rc", block.package
@@ -471,22 +464,17 @@ class PassivesCheckTest(unittest.TestCase):
         """Extraction gives the nets between resistors resistor networks,
         as it does nets on ports: otherwise only the ends of resistors on
         ports would have the resistance of their contacts."""
-        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
-        netlist = Netlist()
         chain = ["a", "n1", "n2", "b"]
-        for k, (a, b) in enumerate(zip(chain, chain[1:])):
-            netlist.add(f"R{k}", resistor, a=a, b=b, body="vss")
-        block = netlist.build("chain", [inout("a"), inout("b"), ground("vss")])
 
-        def draw(layout: Layout, native: NativeRows) -> None:
-            r = native.row("r")
-            for left, right in (("R0", "R1"), ("R1", "R2")):
-                b = _terminal(r.terminal(left, "b"))
-                joint = b.rect.union(_terminal(r.terminal(right, "a")).rect)
-                layout.cell.add("m1", joint, b.net, cell_pb2.Shape.GENERATED)
+        def build(pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+            resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
+            for k, (a, b) in enumerate(zip(chain, chain[1:])):
+                netlist.add(f"R{k}", resistor, a=a, b=b, body="vss")
 
-        row = 'resistors("r", "R0 R1 R2", turned = ["R1"])'
-        gds_path = self._check("chain", block, [row], draw=draw)
+        gen = _make_generator("chain", [inout("a"), inout("b"), ground("vss")], build)
+        _, _, gds_path = self._draw_and_verify(
+            "chain", gen, "check_resistor_chain.stk.star"
+        )
         netlist_path = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds_path, self.outputs / "chain" / "pex"
         )
@@ -516,9 +504,11 @@ class PassivesCheckTest(unittest.TestCase):
         (its heads then beside the body rather than above and below it).
         Returns the netlist."""
         name = f"{name}_{resistor_class}" + ("_turned" if turned else "")
-        turn = ', turned = {"R0": 90}' if turned else ""
-        block = self._resistors(5, resistor_class=resistor_class)
-        gds_path = self._check(name, block, [f'resistors("r", "R0"{turn})'])
+        script = (
+            "check_resistor_turned.stk.star" if turned else "check_resistor.stk.star"
+        )
+        gen = self._resistors(5, resistor_class=resistor_class)
+        _, _, gds_path = self._draw_and_verify(name, gen, script)
         return extraction_check.extract_parasitics(
             self.magic, pdk, gds_path, self.outputs / name / "pex"
         ).read_text()
@@ -638,7 +628,21 @@ class PassivesCheckTest(unittest.TestCase):
                     self.assertGreaterEqual(with_heads, other)
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    for flag in ("--pdk", "--magic", "--netgen", "--host", "--draw", "--descriptors"):
+        parser.add_argument(flag, required=True)
+    parser.add_argument("--scripts", nargs="+", required=True)
+    args, rest = parser.parse_known_args()
+    _Files.pdk = args.pdk
+    _Files.magic = _runfile(args.magic)
+    _Files.netgen = _runfile(args.netgen)
+    _Files.host = _runfile(args.host)
+    _Files.draw = _runfile(args.draw)
+    _Files.descriptors = _runfile(args.descriptors)
+    _Files.scripts = {Path(p).name: _runfile(p) for p in args.scripts}
+    unittest.main(argv=[sys.argv[0], *rest])
+
+
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN = sys.argv[1:4]
-    del sys.argv[1:4]
-    unittest.main()
+    main()

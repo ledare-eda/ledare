@@ -1,0 +1,8 @@
+"""Single resistor R0 in a row, all terminals and body rail exported."""
+
+def layout():
+    """Place R0 and export its terminals and body rail."""
+    place_rows([resistors("r", "R0")])
+    export("a0", contacts("r", "a0")[0])
+    export("b0", contacts("r", "b0")[0])
+    export("vss", terminal("r_rail", source = "r.rail"))

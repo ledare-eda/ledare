@@ -1,6 +1,9 @@
 """Tests for resistors and capacitors drawn from the PDKs' layout rules.
 
-DRC and LVS of them are in passives_check_test.py.
+DRC, LVS and extraction checks of them are in
+//ledare/tests/passives_fixture:passives_check_test_*.
+`finish`'s passive device-count checks are in
+//ledare/layout/draw:finishing_passive_multipliers_test.
 """
 
 from __future__ import annotations
@@ -13,11 +16,8 @@ from ledare.layout import connectivity
 from ledare.layout.cell import Shape
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, LayoutError
-from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -320,65 +320,6 @@ class CapacitorTest(unittest.TestCase):
                     self.assertEqual(connectivity.check(drawing.shapes, tech), [])
             marked.add(name)
         self.assertIn("gf180mcuD", marked)
-
-
-def _rc(pdk: pdk_lib.Pdk) -> Block:
-    netlist = Netlist()
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5), multiplier=2)
-    capacitor = pdk.capacitor_class("mim").capacitor(w=units.um(10), l=units.um(8))
-    netlist.add("R", resistor, a="a", b="b", body="vss")
-    netlist.add("C", capacitor, a="b", b="vss")
-    return netlist.build("rc", [inout("a"), inout("b"), ground("vss")])
-
-
-class FinishTest(unittest.TestCase):
-    def test_a_device_left_undrawn_is_refused(self) -> None:
-        """`finish` refuses a layout whose rows leave a device of its
-        module undrawn: the RC's resistor in a passive row, placed from a
-        procedural layout of the row alone, and its capacitor drawn
-        nowhere."""
-        pdk = pdk_lib.load("gf180mcuD")
-        layout = Layout(_rc(pdk), pdk)
-        script = 'def layout():\n    place_rows([resistors("r", "R")])\n'
-        script_rows.rows(layout, "rc.stk.star", text=script)
-        with self.assertRaisesRegex(LayoutError, "C has 1 devices in the schematic"):
-            layout.finish()
-
-    def test_a_capacitor_drawn_in_part_is_refused(self) -> None:
-        """`finish` refuses a capacitor of two units of which it counts one
-        drawn, by the count of each device, not only where it counts none.
-        Neither a script's host nor the rows' placement lets a row of one
-        unit of it through to `finish` (each refuses "place_rows draws 1
-        unit of C in rows units, but the schematic's C has 2"), so the
-        state that `finish` reads is made directly: both units placed in a
-        script's row, and the count it keeps of C, which `Layout.drawn`
-        gives, set to one."""
-        pdk = pdk_lib.load("gf180mcuD")
-        netlist = Netlist()
-        capacitor = pdk.capacitor_class("mim").capacitor(
-            w=units.um(5), l=units.um(5), multiplier=2
-        )
-        netlist.add("C", capacitor, a="top", b="bottom")
-        layout = Layout(netlist.build("units", [inout("top"), inout("bottom")]), pdk)
-        script = (
-            "def layout():\n"
-            '    place_rows([capacitor_units("units", "C C", legs = "down")])\n'
-        )
-        native = script_rows.rows(layout, "units.stk.star", text=script)
-        # Otherwise clean: the units' exclusions merged, a pin on each net.
-        layout.exclude_fill("C", why="an array, whose units' exclusions merge")
-        for net in ("top", "bottom"):
-            pin = next(c.shape for c in native.rows[0].contacts if c.shape.net == net)
-            layout.cell.pin(net, pin.layer, pin.rect)
-        self.assertEqual(layout.drawn["C"], 2)
-        layout._draw.set_drawn("C", 1)
-        with self.assertRaises(LayoutError) as raised:
-            layout.finish()
-        # Its problems: the lines after the cell's name, before the rows.
-        problems = str(raised.exception).split("\n\n")[0].splitlines()[1:]
-        self.assertEqual(
-            problems, ["  C has 2 devices in the schematic but 1 in the layout"]
-        )
 
 
 class TransformedTest(unittest.TestCase):
