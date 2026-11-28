@@ -13,6 +13,12 @@ too follows a full reset. Its fixture, its stimulus and its reading of
 decisions are the library's comparators' (ledare/spec/measurements/
 comparator.py); its differences are the sources', which drive the
 StrongARM's inputs directly.
+
+`DecisionThreshold.show` draws the final stage's two edge scans (the only
+stage's sessions that `show` receives), their signed output differences at
+evaluation end against the sources' input differences, with half-supply
+references, `lower`, `upper`, the bracket and `half_width` marked, and an
+opening x range framing the edge scans.
 """
 
 from __future__ import annotations
@@ -21,16 +27,20 @@ import math
 from collections.abc import Sequence
 
 import numpy as np
+import numpy.typing as npt
 
 from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdParameters,
     DecisionThresholdResult,
     DecisionThresholdState,
 )
+from ledare import analysis
+from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Result
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import comparator, program
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
@@ -214,6 +224,100 @@ def _scanned(
     return list(zip(differences, decided[1:], strict=True))
 
 
+def _grounds(fixture: Fixture) -> frozenset[str]:
+    """The ground port names of `fixture`'s testbench module."""
+    return frozenset(
+        port.name
+        for port in fixture.testbench.module.ports
+        if port.role == circuit_pb2.Port.GROUND
+    )
+
+
+def _net_voltage(
+    result: Result, net: str, grounds: frozenset[str]
+) -> npt.NDArray[np.float64]:
+    """The voltage of testbench net `net` in `result`, zero for ground."""
+    if net in grounds:
+        return np.zeros(len(result.x), dtype=np.float64)
+    return np.real(result.v(net)).astype(np.float64)
+
+
+def _edge_scan_points(
+    result: Result,
+    parameters: DecisionThresholdParameters,
+    fixture: Fixture,
+    reading: comparator.Reading,
+) -> tuple[list[float], list[float]]:
+    """The sources' input differences at the clock's rising edges and the
+    signed output differences at evaluation end for one final-stage edge
+    scan (`_EDGE_POINTS` cycles after discarding the warm-up cycle)."""
+    timing = reading.timing
+    rising = timing.rising(1 + _EDGE_POINTS)
+    end = float(result.x[-1])
+    until = rising[-1] + timing.width
+    if until > end * (1 + 1e-12):
+        raise ValueError(
+            f"the transient ends at {end:g} s, before {until:g} s, where its "
+            "cycles are read"
+        )
+    grounds = _grounds(fixture)
+    pos_source = fixture.source(parameters.positive_source).voltage_source
+    neg_source = fixture.source(parameters.negative_source).voltage_source
+    v_pos = _net_voltage(result, pos_source.p, grounds) - _net_voltage(
+        result, pos_source.n, grounds
+    )
+    v_neg = _net_voltage(result, neg_source.p, grounds) - _net_voltage(
+        result, neg_source.n, grounds
+    )
+    driven = (v_pos - v_neg) - (pos_source.value.dc - neg_source.value.dc)
+    outputs = np.real(result.v(fixture.net(reading.positive_output))) - np.real(
+        result.v(fixture.net(reading.negative_output))
+    )
+    xs = [analysis.value_at(result.x, driven, start) for start in rising[1:]]
+    ys = [
+        analysis.value_at(result.x, outputs, start + timing.width)
+        for start in rising[1:]
+    ]
+    return xs, ys
+
+
+# Relative and absolute tolerances matching `figure.check` for a placed field's
+# marker coordinate (`ledare/spec/measurements/figure.py`).
+_MATCH_REL_TOL = 1e-9
+_MATCH_ABS_TOL = 1e-15
+
+
+def _match_point(
+    xs: Sequence[float], ys: Sequence[float], target_x: float
+) -> tuple[float, float] | None:
+    """The finite `(x, y)` in `(xs, ys)` whose `x` is closest to `target_x`
+    within `figure.check`'s placed-field tolerance, or None if none matches."""
+    best_dist = math.inf
+    best_point: tuple[float, float] | None = None
+    for x, y in zip(xs, ys, strict=True):
+        if not (math.isfinite(x) and math.isfinite(y)):
+            continue
+        if not math.isclose(
+            x, target_x, rel_tol=_MATCH_REL_TOL, abs_tol=_MATCH_ABS_TOL
+        ):
+            continue
+        dist = abs(x - target_x)
+        if dist < best_dist:
+            best_dist = dist
+            best_point = (x, y)
+    return best_point
+
+
+def _unexpected_decision(decision: int, expected: int) -> str | None:
+    """The observation when a final-scan cycle at a bound does not decide
+    `expected` (`-1` at lower, `1` at upper), or None when it does."""
+    if decision == expected:
+        return None
+    if decision == 0:
+        return "is undecided"
+    return "decides positive" if decision > 0 else "decides negative"
+
+
 class DecisionThreshold:
     """The StrongARM's decision threshold, a bracket of its decisions."""
 
@@ -325,6 +429,154 @@ class DecisionThreshold:
         state = results.state
         assert isinstance(state, DecisionThresholdState)
         return offset_bracket(state.lower, state.upper, state.undecided)
+
+    def show(
+        self,
+        parameters: DecisionThresholdParameters,
+        fixture: Fixture,
+        results: Results,
+        result: DecisionThresholdResult,
+    ) -> shown.Figure:
+        """Final-stage edge scans about the fine bracket's ends: each
+        measured cycle's signed output difference at evaluation end against
+        its sources' input difference, with half-supply references, `lower`,
+        `upper` and `half_width` marked, and an opening x range framing the
+        edge scans."""
+        if len(results.sessions) != 2:
+            raise ValueError(
+                f"DecisionThreshold expects 2 final-stage edge-scan sessions, "
+                f"got {len(results.sessions)}"
+            )
+        (lower_tran,) = results.sessions[0]
+        (upper_tran,) = results.sessions[1]
+        reading = _reading(parameters, fixture)
+        half_supply = reading.supply / 2
+        lower_xs, lower_ys = _edge_scan_points(lower_tran, parameters, fixture, reading)
+        upper_xs, upper_ys = _edge_scan_points(upper_tran, parameters, fixture, reading)
+        lower_v = value_in(result.lower, "V")
+        upper_v = value_in(result.upper, "V")
+        midpoint_v = value_in(result.midpoint, "V")
+        half_width_v = value_in(result.half_width, "V")
+
+        curves: list[shown.Curve] = [
+            shown.points("lower scan", lower_xs, lower_ys),
+            shown.points("upper scan", upper_xs, upper_ys),
+        ]
+        has_bracket = math.isfinite(lower_v) and math.isfinite(upper_v)
+        if has_bracket:
+            curves.append(shown.curve("bracket", [lower_v, upper_v], [0.0, 0.0]))
+
+        references: list[shown.Reference] = [
+            shown.reference("y", half_supply, "+half supply"),
+            shown.reference("y", -half_supply, "−half supply"),
+        ]
+        markers: list[shown.Marker] = []
+        fields: list[shown.FieldPlace] = []
+        lower_missing = False
+        upper_missing = False
+        lower_obs: str | None = None
+        upper_obs: str | None = None
+        if math.isfinite(lower_v):
+            lower_pt = _match_point(lower_xs, lower_ys, lower_v)
+            if lower_pt is None:
+                lower_pt = _match_point(upper_xs, upper_ys, lower_v)
+            if lower_pt is None:
+                lower_x, lower_y = lower_v, 0.0
+                lower_missing = True
+            else:
+                lower_x, lower_y = lower_pt
+                lower_obs = _unexpected_decision(
+                    comparator.decision_of(lower_y, reading.supply), -1
+                )
+            markers.append(shown.marker(lower_x, lower_y, "lower", "lower"))
+            fields.append(shown.place("lower", 0, "x"))
+            references.append(shown.reference("x", lower_x, ""))
+        if math.isfinite(upper_v):
+            upper_pt = _match_point(upper_xs, upper_ys, upper_v)
+            if upper_pt is None:
+                upper_pt = _match_point(lower_xs, lower_ys, upper_v)
+            if upper_pt is None:
+                upper_x, upper_y = upper_v, 0.0
+                upper_missing = True
+            else:
+                upper_x, upper_y = upper_pt
+                upper_obs = _unexpected_decision(
+                    comparator.decision_of(upper_y, reading.supply), 1
+                )
+            markers.append(shown.marker(upper_x, upper_y, "upper", "upper"))
+            fields.append(shown.place("upper", 0, "x"))
+            references.append(shown.reference("x", upper_x, ""))
+        has_half_width = (
+            has_bracket and math.isfinite(midpoint_v) and math.isfinite(half_width_v)
+        )
+        if has_half_width:
+            markers.append(
+                shown.marker(
+                    midpoint_v,
+                    0.0,
+                    "half-width",
+                    "half_width",
+                    value=result.half_width,
+                )
+            )
+
+        open_values = [
+            v for v in (*lower_xs, *upper_xs, lower_v, upper_v) if math.isfinite(v)
+        ]
+        open_x = shown.open_around(open_values, margin=0.1) if open_values else None
+
+        parts = [
+            "Final-stage scans about the fine bracket's lower and upper ends "
+            "(warm-up cycles discarded): each point is one cycle's signed "
+            "output difference at evaluation end against its sources' input "
+            "difference. Decisions require at least half the supply in "
+            "magnitude; points between the half-supply lines are undecided."
+        ]
+        if has_half_width:
+            parts.append(
+                "The bracket joins lower and upper with half-width marked at "
+                "their midpoint."
+            )
+        elif has_bracket:
+            parts.append("The bracket joins lower and upper.")
+        if lower_missing and upper_missing:
+            parts.append("No cycle of the final scans stands at lower or upper.")
+        elif lower_missing:
+            parts.append("No cycle of the final scans stands at lower.")
+        elif upper_missing:
+            parts.append("No cycle of the final scans stands at upper.")
+        if lower_obs and upper_obs:
+            parts.append(
+                f"In this call, the final scan's cycle at lower {lower_obs} "
+                f"and the cycle at upper {upper_obs}."
+            )
+        elif lower_obs:
+            parts.append(f"In this call, the final scan's cycle at lower {lower_obs}.")
+        elif upper_obs:
+            parts.append(f"In this call, the final scan's cycle at upper {upper_obs}.")
+        if result.undecided == 0:
+            parts.append("The fine scan had no undecided cycles inside the bracket.")
+        elif result.undecided == 1:
+            parts.append("The fine scan had 1 undecided cycle inside the bracket.")
+        else:
+            parts.append(
+                f"The fine scan had {result.undecided} undecided cycles inside "
+                "the bracket."
+            )
+        return shown.figure(
+            [
+                shown.panel(
+                    shown.axis("sources' input difference", "V"),
+                    shown.axis("output difference", "V"),
+                    curves,
+                    markers=markers,
+                    references=references,
+                    open_x=open_x,
+                )
+            ],
+            " ".join(parts),
+            fields,
+        )
 
 
 if __name__ == "__main__":
