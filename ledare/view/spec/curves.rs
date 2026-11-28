@@ -39,6 +39,38 @@ pub const MOST_POINTS: usize = 300;
 /// a page of a few MB, not of hundreds.
 pub const BUDGET: usize = 2 * 1024 * 1024;
 
+/// [`BUDGET`] formatted for the page (for instance `"2 MB"`), derived from the
+/// constant rather than a literal.
+pub fn budget_text() -> String {
+    const MIB: usize = 1024 * 1024;
+    if BUDGET.is_multiple_of(MIB) {
+        format!("{} MB", BUDGET / MIB)
+    } else {
+        format!("{:.1} MB", BUDGET as f64 / MIB as f64)
+    }
+}
+
+/// The kept-conditions rule in plain words for the page, matching
+/// [`kept_conditions`] and [`BUDGET`].
+pub fn budget_rule() -> String {
+    format!(
+        "A check whose data passes {} keeps curves and figures only for each \
+         line's worst condition before and after layout, the nominal one, the \
+         worst of every grid slice, and the worst at each corner, passive \
+         corner, temperature, supply, and swept parameter value.",
+        budget_text()
+    )
+}
+
+/// The check-level explanation stored in `Curves.note` when [`read`] trims to
+/// the favoured conditions once a check's data passes [`BUDGET`].
+pub fn budget_note() -> String {
+    format!(
+        "Some conditions' curves and figures were left out to keep the page small. {}",
+        budget_rule()
+    )
+}
+
 /// A check's pool as the view reads it: its last plan, binary, the
 /// directories of its stages' results with the PDK's models, and its first
 /// round's requests, each type's, which record each call's condition.
@@ -66,6 +98,308 @@ impl Call {
     }
 }
 
+/// The preferred corner display order, matching `js/context.mjs`'s `CORNERS`.
+const CORNERS: [&str; 5] = ["tt", "ff", "ss", "fs", "sf"];
+
+/// The grid arrangement of a test's conditions when they form a full Cartesian
+/// product of two or more varied axes: which two axes span rows and columns,
+/// which remaining varied axes become switches, and each switch setting's
+/// condition indices in row-major (`rows` × `cols`) display order.
+///
+/// This is the single source of truth for the condition grid: `results_html`
+/// embeds `[rows, cols]` as `tests[name].g` for the view (`js/conditions.mjs`,
+/// `js/tab_across.mjs`), and [`kept_conditions`] uses `slices` so every grid
+/// slice's worst (`◂`) keeps its curves and figures.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GridLayout {
+    pub rows: String,
+    pub cols: String,
+    pub switches: Vec<String>,
+    pub slices: Vec<Vec<u32>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum AxisValue {
+    /// Finite `f64` stored by canonical bits (`-0.0` normalized to `0.0`), or
+    /// `None` for non-finite values (which page JSON serializes as `null`).
+    Num(Option<u64>),
+    Str(String),
+}
+
+impl AxisValue {
+    fn num(v: f64) -> Self {
+        if v.is_finite() {
+            let clean = if v == 0.0 { 0.0 } else { v };
+            Self::Num(Some(clean.to_bits()))
+        } else {
+            Self::Num(None)
+        }
+    }
+
+    fn as_f64(&self) -> f64 {
+        match self {
+            Self::Num(Some(bits)) => f64::from_bits(*bits),
+            Self::Num(None) | Self::Str(_) => 0.0,
+        }
+    }
+}
+
+/// Parses a finite leading decimal float from `s`, matching ECMAScript
+/// `parseFloat` + `isFinite` (e.g. `"5 uA"` → `Some(5.0)`).
+fn js_parse_float(s: &str) -> Option<f64> {
+    let bytes = s.trim_start().as_bytes();
+    let mut i = 0;
+    if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+        i += 1;
+    }
+    let digits_start = i;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    let int_digits = i - digits_start;
+    let mut frac_digits = 0;
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let frac_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        frac_digits = i - frac_start;
+    }
+    if int_digits == 0 && frac_digits == 0 {
+        return None;
+    }
+    let mut end = i;
+    if i < bytes.len() && matches!(bytes[i], b'e' | b'E') {
+        let mut j = i + 1;
+        if j < bytes.len() && matches!(bytes[j], b'+' | b'-') {
+            j += 1;
+        }
+        let exp_start = j;
+        while j < bytes.len() && bytes[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j > exp_start {
+            end = j;
+        }
+    }
+    let prefix = std::str::from_utf8(&bytes[..end]).ok()?;
+    let value: f64 = prefix.parse().ok()?;
+    value
+        .is_finite()
+        .then_some(if value == 0.0 { 0.0 } else { value })
+}
+
+/// Decides whether `conditions` form a condition grid, which axes span its
+/// rows and columns (corner by temperature where both vary, else the two axes
+/// with the most values, putting a numeric axis across), which axes become
+/// switches, and every slice's condition indices in row-major display order.
+pub(crate) fn grid_layout(conditions: &[proto::Condition]) -> Option<GridLayout> {
+    if conditions.len() < 2 {
+        return None;
+    }
+    struct Axis {
+        key: String,
+        number: bool,
+        values: Vec<AxisValue>,
+        per_cond: Vec<AxisValue>,
+    }
+
+    let mut defs: Vec<(String, bool, Vec<AxisValue>)> = vec![
+        (
+            "corner".to_string(),
+            false,
+            conditions
+                .iter()
+                .map(|c| AxisValue::Str(c.corner.clone()))
+                .collect(),
+        ),
+        (
+            "temperature".to_string(),
+            true,
+            conditions
+                .iter()
+                .map(|c| AxisValue::num(c.temperature_c))
+                .collect(),
+        ),
+        (
+            "supply".to_string(),
+            true,
+            conditions
+                .iter()
+                .map(|c| AxisValue::num(c.supply_scale))
+                .collect(),
+        ),
+        (
+            "passive".to_string(),
+            false,
+            conditions
+                .iter()
+                .map(|c| AxisValue::Str(c.passive_corner.clone()))
+                .collect(),
+        ),
+    ];
+    let mut swept_names: Vec<String> = Vec::new();
+    for c in conditions {
+        for s in &c.swept {
+            if !s.name.is_empty() && !swept_names.contains(&s.name) {
+                swept_names.push(s.name.clone());
+            }
+        }
+    }
+    for name in swept_names {
+        let per_cond = conditions
+            .iter()
+            .map(|c| {
+                let text = c
+                    .swept
+                    .iter()
+                    .rev()
+                    .find(|s| s.name == name)
+                    .and_then(|s| s.value.as_option())
+                    .map(|v| v.text.clone())
+                    .unwrap_or_default();
+                AxisValue::Str(text)
+            })
+            .collect();
+        defs.push((format!("swept:{name}"), false, per_cond));
+    }
+
+    let mut axes: Vec<Axis> = Vec::new();
+    for (key, number, per_cond) in defs {
+        let mut values: Vec<AxisValue> = Vec::new();
+        for v in &per_cond {
+            if !values.contains(v) {
+                values.push(v.clone());
+            }
+        }
+        if values.len() < 2 {
+            continue;
+        }
+        if number {
+            values.sort_by(|a, b| a.as_f64().total_cmp(&b.as_f64()));
+        } else if key == "corner" {
+            values.sort_by_key(|v| match v {
+                AxisValue::Str(s) => CORNERS.iter().position(|c| c == s).unwrap_or(99),
+                AxisValue::Num(_) => 99,
+            });
+        } else if let Some(nums) = values
+            .iter()
+            .map(|v| match v {
+                AxisValue::Str(s) => js_parse_float(s),
+                AxisValue::Num(_) => None,
+            })
+            .collect::<Option<Vec<f64>>>()
+        {
+            let mut order: Vec<usize> = (0..values.len()).collect();
+            order.sort_by(|&a, &b| nums[a].total_cmp(&nums[b]));
+            values = order.into_iter().map(|i| values[i].clone()).collect();
+        }
+        axes.push(Axis {
+            key,
+            number,
+            values,
+            per_cond,
+        });
+    }
+    if axes.len() < 2 {
+        return None;
+    }
+
+    let product = axes
+        .iter()
+        .try_fold(1usize, |acc, a| acc.checked_mul(a.values.len()))?;
+    if product != conditions.len() {
+        return None;
+    }
+    let mut index: HashMap<Vec<usize>, u32> = HashMap::with_capacity(conditions.len());
+    for i in 0..conditions.len() {
+        let tuple: Vec<usize> = axes
+            .iter()
+            .map(|a| {
+                a.values
+                    .iter()
+                    .position(|v| v == &a.per_cond[i])
+                    .expect("value present in axis")
+            })
+            .collect();
+        index.insert(tuple, u32::try_from(i).unwrap_or(u32::MAX));
+    }
+    if index.len() != conditions.len() {
+        return None;
+    }
+
+    let (rows_idx, cols_idx) = match (
+        axes.iter().position(|a| a.key == "corner"),
+        axes.iter().position(|a| a.key == "temperature"),
+    ) {
+        (Some(r), Some(c)) => (r, c),
+        _ => {
+            let mut by: Vec<usize> = (0..axes.len()).collect();
+            by.sort_by(|&a, &b| {
+                axes[b]
+                    .values
+                    .len()
+                    .cmp(&axes[a].values.len())
+                    .then(a.cmp(&b))
+            });
+            let (mut r, mut c) = (by[0], by[1]);
+            if axes[r].number && !axes[c].number {
+                std::mem::swap(&mut r, &mut c);
+            }
+            (r, c)
+        }
+    };
+    let switch_indices: Vec<usize> = (0..axes.len())
+        .filter(|&i| i != rows_idx && i != cols_idx)
+        .collect();
+
+    let mut switch_combos: Vec<Vec<(usize, usize)>> = vec![Vec::new()];
+    for &axis_idx in &switch_indices {
+        let n_vals = axes[axis_idx].values.len();
+        let mut next = Vec::with_capacity(switch_combos.len() * n_vals);
+        for combo in &switch_combos {
+            for v_idx in 0..n_vals {
+                let mut extended = combo.clone();
+                extended.push((axis_idx, v_idx));
+                next.push(extended);
+            }
+        }
+        switch_combos = next;
+    }
+
+    let row_len = axes[rows_idx].values.len();
+    let col_len = axes[cols_idx].values.len();
+    let mut slices = Vec::with_capacity(switch_combos.len());
+    for combo in &switch_combos {
+        let mut slice = Vec::with_capacity(row_len * col_len);
+        for r in 0..row_len {
+            for c in 0..col_len {
+                let mut tuple = vec![0usize; axes.len()];
+                for &(axis_idx, v_idx) in combo {
+                    tuple[axis_idx] = v_idx;
+                }
+                tuple[rows_idx] = r;
+                tuple[cols_idx] = c;
+                if let Some(&cond) = index.get(&tuple) {
+                    slice.push(cond);
+                }
+            }
+        }
+        slices.push(slice);
+    }
+
+    Some(GridLayout {
+        rows: axes[rows_idx].key.clone(),
+        cols: axes[cols_idx].key.clone(),
+        switches: switch_indices
+            .iter()
+            .map(|&i| axes[i].key.clone())
+            .collect(),
+        slices,
+    })
+}
+
 /// The values of a condition's axes, by axis: its corner, its passive
 /// corner, its temperature, its supply and each of its own axes.
 fn axis_values(condition: &proto::Condition) -> Vec<(String, String)> {
@@ -91,10 +425,12 @@ fn axis_values(condition: &proto::Condition) -> Vec<(String, String)> {
 
 /// The conditions of a line that keep their curves and figures past the
 /// budget: its worst in this check and in the other one, `theirs`, its
-/// test's nominal one, and of every value of every axis of its test's
-/// conditions the worst that has that value by the report's own order (its
-/// cells' `rank`; results.rs, `worst_first`), so that every corner,
-/// temperature and supply is seen at its worst.
+/// test's nominal one, the worst measured cell of every grid slice (by the
+/// same order as the view's `◂` mark, `js/model.mjs`'s `worstAmong`), and of
+/// every value of every varied axis of its test's conditions the worst that
+/// has that value by the report's own order (its cells' `rank`; results.rs,
+/// `worst_first`), so that every grid slice's worst and every corner,
+/// temperature, supply, and swept parameter value is seen at its worst.
 pub fn kept_conditions(
     conditions: &[proto::Condition],
     line: &proto::Line,
@@ -111,6 +447,27 @@ pub fn kept_conditions(
     }
     if let Ok(nominal) = u32::try_from(crate::results_html::nominal(conditions)) {
         kept.insert(nominal);
+    }
+    if let Some(layout) = grid_layout(conditions) {
+        let cells_by_cond: HashMap<u32, &proto::Cell> =
+            line.cells.iter().map(|c| (c.condition, c)).collect();
+        for slice in &layout.slices {
+            let mut best: Option<(u32, u32)> = None;
+            for &cond in slice {
+                let Some(cell) = cells_by_cond.get(&cond) else {
+                    continue;
+                };
+                if !cell.measured || cell.rank == 0 {
+                    continue;
+                }
+                if best.is_none_or(|(best_rank, _)| cell.rank < best_rank) {
+                    best = Some((cell.rank, cond));
+                }
+            }
+            if let Some((_, cond)) = best {
+                kept.insert(cond);
+            }
+        }
     }
     let values: Vec<Vec<(String, String)>> = conditions.iter().map(axis_values).collect();
     let mut least: HashMap<(String, String), (u32, u32)> = HashMap::new();
@@ -270,8 +627,55 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Whether `call` saved at least one swept curve that [`call_curves`] would
+/// have kept, used when [`read`] trims non-favoured calls past `budget` so
+/// failed simulations or operating-point-only calls are never recorded as
+/// dropped for size.
+fn call_has_curves(
+    call: &Call,
+    invocations: &HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation>,
+    reader: &mut Reader,
+) -> bool {
+    let Some(invocation) = invocations.get(call.id().as_str()) else {
+        return false;
+    };
+    for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
+        if !session.plot_prefixes.is_empty()
+            && !session.plot_prefixes.iter().any(|p| {
+                let lower = p.to_ascii_lowercase();
+                lower.starts_with("ac analysis")
+                    || lower.starts_with("dc transfer")
+                    || lower.starts_with("transient")
+                    || lower.starts_with("noise spectral density")
+            })
+        {
+            continue;
+        }
+        let Ok(simulation) = reader
+            .result(session)
+            .and_then(|result| simulation_result(session, &result))
+        else {
+            continue;
+        };
+        for analysis in &simulation.analyses {
+            let Ok(plots) = raw_plot::read(&analysis.raw) else {
+                continue;
+            };
+            if plots.iter().any(|plot| {
+                kind_of(&plot.name, &analysis.command).is_some()
+                    && plot.variables.len() >= 2
+                    && plot.points >= 2
+            }) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// The curves of `calls` of `pool`, those of `first` first; the rest while
-/// their bytes stay within `budget`, else none of them, which `note` says.
+/// their bytes stay at or below `budget`, else none of them, which `note`
+/// says and `dropped` records per call.
 pub fn read(pool: &Pool, calls: &[Call], first: &BTreeSet<Call>, budget: usize) -> proto::Curves {
     let mut found = proto::Curves::default();
     let plan = match Preparation::decode_from_slice(&pool.plan) {
@@ -296,23 +700,43 @@ pub fn read(pool: &Pool, calls: &[Call], first: &BTreeSet<Call>, budget: usize) 
     let before_rest = (out.len(), axes.values.len(), axes.bytes);
     let mut total = size(&out);
     let mut over = false;
-    for call in ordered(rest, &invocations, &plan) {
+    let rest_ordered = ordered(rest, &invocations, &plan);
+    let mut read_rest = 0usize;
+    for call in &rest_ordered {
         let curves = call_curves(call, &invocations, &mut reader, &mut axes);
+        read_rest += 1;
         total += size(std::slice::from_ref(&curves));
         out.push(curves);
-        if total + axes.bytes > budget {
+        if total.saturating_add(axes.bytes) > budget {
             over = true;
             break;
         }
     }
     if over {
+        let mut dropped: BTreeSet<(String, u32, String)> = BTreeSet::new();
+        for cc in &out[before_rest.0..] {
+            if !cc.analyses.is_empty() {
+                dropped.insert((cc.test.clone(), cc.condition, cc.measure.clone()));
+            }
+        }
+        for call in &rest_ordered[read_rest..] {
+            if call_has_curves(call, &invocations, &mut reader) {
+                dropped.insert((call.test.clone(), call.condition, call.measure.clone()));
+            }
+        }
         out.truncate(before_rest.0);
         axes.truncate(before_rest.1, before_rest.2);
         found.budgeted = true;
-        found.note = format!(
-            "Curves and figures are kept for some conditions of each line only: its worst before and after layout, the nominal one, and for each value of each axis, its worst by the report's order; all of them would pass the page's budget of {} MB a check.",
-            BUDGET / (1024 * 1024)
-        );
+        found.note = budget_note();
+        found.dropped = dropped
+            .into_iter()
+            .map(|(test, condition, measure)| proto::DroppedCall {
+                test,
+                condition,
+                measure,
+                ..Default::default()
+            })
+            .collect();
     }
     out.sort_by(|a, b| (&a.test, a.condition, &a.measure).cmp(&(&b.test, b.condition, &b.measure)));
     found.calls = out;

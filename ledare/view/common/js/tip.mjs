@@ -73,9 +73,9 @@ function measureTip(tipEl, text, vw) {
 // Updates reactive tooltip state `tip` (`{ on, text, x, y }`) for `text` near
 // pointer `event`, clamped inside `win`'s layout viewport using `tipEl`'s
 // natural rendered dimensions (measured without writing to `tipEl.style`).
-// `placement` defaults to `"above"` (30 px above cursor, matching the spec
-// view); `"below"` places below the cursor and flips above when near the
-// bottom edge (suitable for multi-line prose tooltips).
+// `placement` defaults to `"above"` (above the cursor, flipping below when
+// near the top edge); `"below"` places below the cursor and flips above when
+// near the bottom edge.
 export function placeTip(
   tip,
   text,
@@ -99,7 +99,13 @@ export function placeTip(
     }
     tip.y = Math.max(4, y);
   } else {
-    tip.y = event.clientY - 30;
+    let y = tipH > 0 ? event.clientY - tipH - 10 : event.clientY - 30;
+    if (y < 4) {
+      const below = event.clientY + 14;
+      y =
+        tipH > 0 && below + tipH + 4 > vh ? Math.max(4, vh - tipH - 4) : below;
+    }
+    tip.y = Math.max(4, y);
   }
 }
 

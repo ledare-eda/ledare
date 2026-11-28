@@ -164,7 +164,11 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 js(&c.alike)
             );
         }
-        let _ = write!(out, "],\"nom\":{},\"e\":{{", nominal(conditions));
+        let _ = write!(out, "],\"nom\":{}", nominal(conditions));
+        if let Some(grid) = crate::curves::grid_layout(conditions) {
+            let _ = write!(out, ",\"g\":[{},{}]", js(&grid.rows), js(&grid.cols));
+        }
+        out.push_str(",\"e\":{");
         for (k, e) in test.expectations.iter().enumerate() {
             if k > 0 {
                 out.push(',');
@@ -535,7 +539,10 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
 /// each call's analyses by `<test>/<index>/<measure>`. Calls in `left_out`
 /// drop their `calls` entry; those that saved analyses are recorded under
 /// `"om":{"<test>/<measure>":[<condition>, ...]}` (omitted when empty) so the
-/// page distinguishes omitted vectors from calls that saved none.
+/// page distinguishes omitted vectors from calls that saved none. Calls whose
+/// curves or figures were trimmed because the check passed `curves::BUDGET`
+/// are recorded under `"dr":{"<test>/<measure>":[<condition>, ...]}` (omitted
+/// when empty) so failed simulations are never blamed on the size threshold.
 fn curves_json(
     curves: &proto::Curves,
     left_out: &std::collections::HashSet<String>,
@@ -641,6 +648,30 @@ fn curves_json(
             let _ = write!(out, "{}:[{}]", js(tm), list.join(","));
         }
         out.push('}');
+    }
+    if !curves.dropped.is_empty() {
+        let mut dropped: std::collections::BTreeMap<String, Vec<u32>> = Default::default();
+        for call in &curves.dropped {
+            dropped
+                .entry(format!("{}/{}", call.test, call.measure))
+                .or_default()
+                .push(call.condition);
+        }
+        out.push_str(",\"dr\":{");
+        for (i, (tm, conds)) in dropped.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let mut sorted = conds.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            let list: Vec<String> = sorted.iter().map(u32::to_string).collect();
+            let _ = write!(out, "{}:[{}]", js(tm), list.join(","));
+        }
+        out.push('}');
+    }
+    if curves.budgeted {
+        let _ = write!(out, ",\"bg\":{}", js(&crate::curves::budget_text()));
     }
     let _ = write!(out, ",\"note\":{}}}", js(&curves.note));
 }

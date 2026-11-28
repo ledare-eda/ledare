@@ -214,18 +214,29 @@ fn past_the_budget_only_the_kept_conditions_keep_curves() {
     assert_eq!(all.calls.len(), 40);
     assert!(all.calls.iter().all(|c| !c.analyses.is_empty()));
     let within = read(&pool, &calls, &first, crate::curves::BUDGET);
-    assert!(!within.budgeted && within.calls.len() == 40);
+    assert!(!within.budgeted && within.calls.len() == 40 && within.dropped.is_empty());
     assert_eq!(crate::curves::BUDGET, 2 * 1024 * 1024);
-    // A budget of about ten calls' curves: the first two alone, and why.
+    // A threshold of about ten calls' curves: the first two alone, why, and
+    // the exact 38 trimmed calls in `dropped`.
     let some = read(&pool, &calls, &first, 10 * 1800);
     let kept: Vec<u32> = some.calls.iter().map(|c| c.condition).collect();
     assert_eq!(kept, vec![3, 7]);
     assert!(some.budgeted);
+    let dropped: Vec<u32> = some.dropped.iter().map(|d| d.condition).collect();
+    let expected_dropped: Vec<u32> = (0..40).filter(|i| *i != 3 && *i != 7).collect();
+    assert_eq!(dropped, expected_dropped);
+    assert_eq!(crate::curves::budget_text(), "2 MB");
+    assert_eq!(some.note, crate::curves::budget_note());
+    assert!(
+        some.note.starts_with(
+            "Some conditions' curves and figures were left out to keep the page small."
+        )
+    );
     assert!(
         some.note
-            .starts_with("Curves and figures are kept for some conditions")
+            .contains("A check whose data passes 2 MB keeps curves and figures only for")
     );
-    assert!(!all.budgeted);
+    assert!(!all.budgeted && all.dropped.is_empty());
     // Each transient of 5000 points thinned to at most 300 and a few.
     let points = |c: &crate::proto::CallCurves| match &c.analyses[0].series[0].values {
         Some(Values::Q16(q)) => q.values.len() / 2,
@@ -566,4 +577,822 @@ fn a_views_check_reads_its_pools_curves_of_each_lines_calls() {
         ]
     );
     assert_eq!(curves.calls[0].error, "the pool's plan has no such call");
+}
+
+#[test]
+fn all_curves_lifts_the_budget_for_curves_figures_and_operating_points() {
+    use buffa::MessageField;
+    use spec_fixtures::protocol::{Response, Responses, response::Outcome};
+
+    let results = directory("curves_all_curves");
+    for i in 0..4 {
+        let op = raw(
+            "Operating Point",
+            "real",
+            &[("v(out)", "voltage")],
+            &[vec![0.5 + 0.1 * f64::from(i)]],
+        );
+        write(
+            &results,
+            &format!("r{i}"),
+            vec![
+                ("0_0.raw", transient(20, f64::from(i + 1))),
+                ("0_op.raw", op),
+            ],
+        );
+    }
+    let plan = Preparation {
+        invocations: (0..4)
+            .map(|i| {
+                invocation(
+                    &format!("response/{i}/gain/0"),
+                    vec![session(&format!("r{i}"), 0)],
+                )
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let make_figure = |caption: String| crate::figures::Figure {
+        caption,
+        panels: vec![crate::figures::Panel {
+            x: MessageField::some(crate::figures::Axis {
+                label: "time".into(),
+                unit: "s".into(),
+                ..Default::default()
+            }),
+            y: MessageField::some(crate::figures::Axis {
+                label: "v(out)".into(),
+                unit: "V".into(),
+                ..Default::default()
+            }),
+            curves: vec![crate::figures::Curve {
+                name: "v(out)".into(),
+                x: vec![0.0, 1e-9],
+                y: vec![0.0, 1.0],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // Condition 1 is favoured (line worst); a caption past `BUDGET` forces
+    // `reserved > BUDGET`, so the default build drops non-favoured conditions
+    // (0 and 3) from curves, figures and operating points.
+    let figures = Responses {
+        responses: (0..4)
+            .map(|i| Response {
+                id: format!("response/{i}/gain/0"),
+                outcome: Some(Outcome::Figure(Box::new(make_figure(if i == 1 {
+                    "x".repeat(crate::curves::BUDGET + 1024)
+                } else {
+                    format!("figure {i}")
+                })))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let make_check = || {
+        let mut check = crate::testing::check(
+            crate::testing::Netlist::SCHEMATIC,
+            "amp_0",
+            [34.0, 31.0, 33.0],
+        );
+        check.pool = Some(Pool {
+            plan: plan.encode_to_vec(),
+            results: vec![results.clone()],
+            requests: Vec::new(),
+        });
+        check.figures = vec![figures.encode_to_vec()];
+        check
+    };
+
+    // Default: budgeted — only favoured conditions (1 and 2) keep curves,
+    // figures and operating points, and the page JSON carries `"bg"`.
+    let budgeted = crate::testing::made_with_all_curves(Some(make_check()), None, false);
+    let b_res = budgeted.schematic.as_option().expect("schematic results");
+    let b_cv = b_res.curves.as_option().expect("curves");
+    let b_op = b_res.operating_points.as_option().expect("op");
+    assert!(b_cv.budgeted);
+    assert_eq!(b_cv.note, crate::curves::budget_note());
+    let b_cv_conds: Vec<u32> = b_cv
+        .calls
+        .iter()
+        .filter(|c| c.test == "response")
+        .map(|c| c.condition)
+        .collect();
+    assert_eq!(b_cv_conds, [1, 2]);
+    let b_fg_conds: Vec<u32> = b_res.figures.iter().map(|f| f.condition).collect();
+    assert_eq!(b_fg_conds, [1, 2]);
+    let b_op_conds: Vec<u32> = b_op
+        .calls
+        .iter()
+        .filter(|c| c.test == "response")
+        .map(|c| c.condition)
+        .collect();
+    assert_eq!(b_op_conds, [1, 2]);
+    assert!(!b_op.note.is_empty(), "op note set when budgeted");
+    let mut b_json = String::new();
+    crate::results_html::json(&budgeted, &mut b_json, false);
+    assert!(
+        b_json.contains(&format!("\"bg\":\"{}\"", crate::curves::budget_text())),
+        "default budgeted page emits bg"
+    );
+    let b_dr_conds: Vec<u32> = b_cv.dropped.iter().map(|d| d.condition).collect();
+    assert_eq!(b_dr_conds, [0, 3]);
+    assert!(
+        b_json.contains("\"dr\":{\"response/gain\":[0,3]}"),
+        "default budgeted page emits dr"
+    );
+
+    // With `--all-curves`: threshold lifted — every condition keeps curves,
+    // figures and operating points, notes stay empty, and JSON has no `"bg"`
+    // or `"dr"`.
+    let all = crate::testing::made_with_all_curves(Some(make_check()), None, true);
+    let a_res = all.schematic.as_option().expect("schematic results");
+    let a_cv = a_res.curves.as_option().expect("curves");
+    let a_op = a_res.operating_points.as_option().expect("op");
+    assert!(!a_cv.budgeted);
+    assert!(a_cv.dropped.is_empty());
+    assert_eq!(a_cv.note, "");
+    let a_cv_conds: Vec<u32> = a_cv
+        .calls
+        .iter()
+        .filter(|c| c.test == "response")
+        .map(|c| c.condition)
+        .collect();
+    assert_eq!(a_cv_conds, [0, 1, 2, 3]);
+    let a_fg_conds: Vec<u32> = a_res.figures.iter().map(|f| f.condition).collect();
+    assert_eq!(a_fg_conds, [0, 1, 2, 3]);
+    let a_op_conds: Vec<u32> = a_op
+        .calls
+        .iter()
+        .filter(|c| c.test == "response")
+        .map(|c| c.condition)
+        .collect();
+    assert_eq!(a_op_conds, [0, 1, 2, 3]);
+    assert_eq!(a_op.note, "");
+    let mut a_json = String::new();
+    crate::results_html::json(&all, &mut a_json, false);
+    assert!(
+        !a_json.contains("\"bg\":"),
+        "all-curves page must not emit bg"
+    );
+    assert!(
+        !a_json.contains("\"dr\":"),
+        "all-curves page must not emit dr"
+    );
+}
+
+#[test]
+fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
+    use buffa::MessageField;
+    use spec_fixtures::protocol::{Response, Responses, response::Outcome};
+
+    // 1. Direct `curves::read`: cond 0 (favoured) succeeds; cond 1 (non-favoured)
+    //    succeeds with a transient; cond 2 (non-favoured) failed before saving
+    //    any result file; cond 3 (non-favoured) saved only an operating point
+    //    (no swept curve); cond 4 (non-favoured, after break) succeeded with a
+    //    transient; cond 5 (non-favoured, after break) had a result file with
+    //    missing `0_0.raw`. Only 1 and 4 had curves that were trimmed.
+    let results = directory("curves_dropped_exact");
+    write(&results, "d0", vec![("0_0.raw", transient(500, 1.0))]);
+    write(&results, "d1", vec![("0_0.raw", transient(500, 2.0))]);
+    write(
+        &results,
+        "d3",
+        vec![(
+            "0_0.raw",
+            raw(
+                "Operating Point",
+                "real",
+                &[("v(out)", "voltage")],
+                &[vec![0.9]],
+            ),
+        )],
+    );
+    write(&results, "d4", vec![("0_0.raw", transient(500, 4.0))]);
+    write(&results, "d5", vec![]); // failed before writing 0_0.raw
+    let plan = Preparation {
+        invocations: vec![
+            invocation("t/0/m/0", vec![session("d0", 0)]),
+            invocation("t/1/m/0", vec![session("d1", 0)]),
+            invocation("t/2/m/0", vec![session("missing", 0)]),
+            invocation(
+                "t/3/m/0",
+                vec![PreparedSession {
+                    digest: "d3".to_string(),
+                    commands: vec!["op".to_string()],
+                    plot_prefixes: vec!["operating point".to_string()],
+                    ..Default::default()
+                }],
+            ),
+            invocation("t/4/m/0", vec![session("d4", 0)]),
+            invocation("t/5/m/0", vec![session("d5", 0)]),
+        ],
+        ..Default::default()
+    };
+    let pool = Pool {
+        plan: plan.encode_to_vec(),
+        results: vec![results],
+        requests: Vec::new(),
+    };
+    let calls: Vec<Call> = (0..6).map(|i| call("t", i, "m")).collect();
+    let first = BTreeSet::from([call("t", 0, "m")]);
+    let trimmed = read(&pool, &calls, &first, 0);
+    assert!(trimmed.budgeted);
+    let dropped_conds: Vec<u32> = trimmed.dropped.iter().map(|d| d.condition).collect();
+    assert_eq!(dropped_conds, [1, 4]);
+
+    // 2. End-to-end `fill::view`: in `testing::check`, conds 1 & 2 are favoured,
+    //    cond 0 succeeded (and has a figure trimmed by the threshold, even if its
+    //    simulation saved only an OP and no swept curve), and cond 3 failed ("the
+    //    solver didn't converge") with no pool result and an error-only figure
+    //    (`Outcome::Error`) that stays kept and is never placed in `dropped`.
+    let view_results = directory("curves_dropped_failed_view");
+    write(
+        &view_results,
+        "r0",
+        vec![(
+            "0_0.raw",
+            raw(
+                "Operating Point",
+                "real",
+                &[("v(out)", "voltage")],
+                &[vec![0.9]],
+            ),
+        )],
+    );
+    for i in 1..3 {
+        write(
+            &view_results,
+            &format!("r{i}"),
+            vec![("0_0.raw", transient(20, f64::from(i + 1)))],
+        );
+    }
+    let view_plan = Preparation {
+        invocations: vec![
+            invocation(
+                "response/0/gain/0",
+                vec![PreparedSession {
+                    digest: "r0".to_string(),
+                    commands: vec!["op".to_string()],
+                    plot_prefixes: vec!["operating point".to_string()],
+                    ..Default::default()
+                }],
+            ),
+            invocation("response/1/gain/0", vec![session("r1", 0)]),
+            invocation("response/2/gain/0", vec![session("r2", 0)]),
+            invocation("response/3/gain/0", vec![session("r3", 0)]),
+        ],
+        ..Default::default()
+    };
+    let make_fig = |caption: String| crate::figures::Figure {
+        caption,
+        panels: vec![crate::figures::Panel {
+            x: MessageField::some(crate::figures::Axis {
+                label: "time".into(),
+                unit: "s".into(),
+                ..Default::default()
+            }),
+            y: MessageField::some(crate::figures::Axis {
+                label: "v(out)".into(),
+                unit: "V".into(),
+                ..Default::default()
+            }),
+            curves: vec![crate::figures::Curve {
+                name: "v(out)".into(),
+                x: vec![0.0, 1e-9],
+                y: vec![0.0, 1.0],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // Conds 0, 1, 2 have real figures (cond 0 has no swept curve, only a figure!);
+    // cond 3 failed and has an error-only figure response (no pool result).
+    let figures = Responses {
+        responses: vec![
+            Response {
+                id: "response/0/gain/0".into(),
+                outcome: Some(Outcome::Figure(Box::new(make_fig("figure 0".into())))),
+                ..Default::default()
+            },
+            Response {
+                id: "response/1/gain/0".into(),
+                outcome: Some(Outcome::Figure(Box::new(make_fig(
+                    "x".repeat(crate::curves::BUDGET + 1024),
+                )))),
+                ..Default::default()
+            },
+            Response {
+                id: "response/2/gain/0".into(),
+                outcome: Some(Outcome::Figure(Box::new(make_fig("figure 2".into())))),
+                ..Default::default()
+            },
+            Response {
+                id: "response/3/gain/0".into(),
+                outcome: Some(Outcome::Error("the solver didn't converge".into())),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut check = crate::testing::check(
+        crate::testing::Netlist::SCHEMATIC,
+        "amp_0",
+        [34.0, 31.0, 33.0],
+    );
+    check.pool = Some(Pool {
+        plan: view_plan.encode_to_vec(),
+        results: vec![view_results],
+        requests: Vec::new(),
+    });
+    check.figures = vec![figures.encode_to_vec()];
+    let view = crate::testing::made_with(Some(check), None);
+    let res = view.schematic.as_option().expect("schematic results");
+    let cv = res.curves.as_option().expect("curves");
+    assert!(cv.budgeted);
+    let dr: Vec<(String, u32, String)> = cv
+        .dropped
+        .iter()
+        .map(|d| (d.test.clone(), d.condition, d.measure.clone()))
+        .collect();
+    assert_eq!(dr, [("response".to_string(), 0, "gain".to_string())]);
+    // Error-only figure for cond 3 stays kept; cond 0's real figure was trimmed.
+    let kept_figs: Vec<u32> = res.figures.iter().map(|f| f.condition).collect();
+    assert_eq!(kept_figs, [1, 2, 3]);
+    assert_eq!(res.figures[2].error, "the solver didn't converge");
+    let mut json = String::new();
+    crate::results_html::json(&view, &mut json, false);
+    assert!(json.contains("\"dr\":{\"response/gain\":[0]}"), "{json}");
+}
+
+fn proto_condition(
+    corner: &str,
+    temperature_c: f64,
+    supply_scale: f64,
+    swept: &[(&str, &str)],
+) -> crate::proto::Condition {
+    crate::proto::Condition {
+        corner: corner.to_string(),
+        temperature_c,
+        supply_scale,
+        vdd: 1.8 * supply_scale,
+        swept: swept
+            .iter()
+            .map(|(name, text)| crate::proto::Swept {
+                name: (*name).to_string(),
+                value: buffa::MessageField::some(crate::proto::Figure {
+                    text: (*text).to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn grid_layout_picks_grid_and_switch_axes_and_orders_slices_like_the_view() {
+    // Corner × temperature preferred with two switches (supply and swept),
+    // corners sorted in CORNERS order (tt, ff, ss), temperatures ascending.
+    let mut conds = Vec::new();
+    for corner in ["ss", "tt", "ff"] {
+        for temp in [125.0, -40.0] {
+            for supply in [1.1, 0.9] {
+                for cm in ["0.8", "0.5"] {
+                    conds.push(proto_condition(corner, temp, supply, &[("cm", cm)]));
+                }
+            }
+        }
+    }
+    let layout = crate::curves::grid_layout(&conds).expect("4-axis grid");
+    assert_eq!(layout.rows, "corner");
+    assert_eq!(layout.cols, "temperature");
+    assert_eq!(layout.switches, ["supply", "swept:cm"]);
+    assert_eq!(layout.slices.len(), 4);
+    // First slice is supply=0.9, cm=0.5 in row-major order:
+    // (tt,-40), (tt,125), (ff,-40), (ff,125), (ss,-40), (ss,125).
+    let expected_first: Vec<(&str, f64)> = layout.slices[0]
+        .iter()
+        .map(|&i| {
+            let c = &conds[i as usize];
+            assert_eq!(c.supply_scale, 0.9);
+            assert_eq!(c.swept[0].value.as_option().unwrap().text, "0.5");
+            (c.corner.as_str(), c.temperature_c)
+        })
+        .collect();
+    assert_eq!(
+        expected_first,
+        [
+            ("tt", -40.0),
+            ("tt", 125.0),
+            ("ff", -40.0),
+            ("ff", 125.0),
+            ("ss", -40.0),
+            ("ss", 125.0),
+        ]
+    );
+
+    // Without both corner and temperature: most values down, numeric across.
+    let mut non_ct = Vec::new();
+    for supply in [0.9, 1.0, 1.1] {
+        for iin in ["10 uA", "1 uA", "20 uA", "5 uA"] {
+            non_ct.push(proto_condition("tt", 27.0, supply, &[("iin", iin)]));
+        }
+    }
+    let layout2 = crate::curves::grid_layout(&non_ct).expect("supply x iin");
+    assert_eq!(layout2.rows, "swept:iin");
+    assert_eq!(layout2.cols, "supply");
+    assert!(layout2.switches.is_empty());
+    // Numeric-prefix swept values ("1 uA", "5 uA", "10 uA", "20 uA") sort numerically.
+    let row_iins: Vec<&str> = layout2.slices[0]
+        .iter()
+        .step_by(3)
+        .map(|&i| {
+            non_ct[i as usize].swept[0]
+                .value
+                .as_option()
+                .unwrap()
+                .text
+                .as_str()
+        })
+        .collect();
+    assert_eq!(row_iins, ["1 uA", "5 uA", "10 uA", "20 uA"]);
+
+    // Two swept axes: non-numeric values stay in first-seen order, numeric ones sort.
+    let mut swept2 = Vec::new();
+    for mode in ["low", "mid", "high"] {
+        for n in ["2", "10", "1"] {
+            swept2.push(proto_condition(
+                "tt",
+                27.0,
+                1.0,
+                &[("mode", mode), ("n", n)],
+            ));
+        }
+    }
+    let layout3 = crate::curves::grid_layout(&swept2).expect("swept x swept");
+    assert_eq!(layout3.rows, "swept:mode");
+    assert_eq!(layout3.cols, "swept:n");
+    let first_row_ns: Vec<&str> = layout3.slices[0][..3]
+        .iter()
+        .map(|&i| {
+            swept2[i as usize].swept[1]
+                .value
+                .as_option()
+                .unwrap()
+                .text
+                .as_str()
+        })
+        .collect();
+    assert_eq!(first_row_ns, ["1", "2", "10"]);
+
+    // Incomplete product, single axis, or duplicate condition is no grid.
+    assert!(crate::curves::grid_layout(&conds[..conds.len() - 1]).is_none());
+    assert!(
+        crate::curves::grid_layout(&[
+            proto_condition("tt", 27.0, 1.0, &[]),
+            proto_condition("ss", 27.0, 1.0, &[]),
+        ])
+        .is_none()
+    );
+    let mut dup = vec![
+        proto_condition("tt", -40.0, 1.0, &[]),
+        proto_condition("tt", 125.0, 1.0, &[]),
+        proto_condition("ss", -40.0, 1.0, &[]),
+        proto_condition("ss", 125.0, 1.0, &[]),
+    ];
+    dup.push(dup[0].clone());
+    assert!(crate::curves::grid_layout(&dup).is_none());
+}
+
+#[test]
+fn kept_conditions_keeps_every_slice_worst_matching_ties_unmeasured_and_unranked() {
+    // 2 corners (ss listed before tt to test row-major CORNERS tie-break!)
+    // × 2 temperatures (125 before -40) × 3 supplies × 2 common_mode = 24 conditions,
+    // giving 6 slices of 4 cells each.
+    let mut conds = Vec::new();
+    for corner in ["ss", "tt"] {
+        for temp in [125.0, -40.0] {
+            for supply in [0.9, 1.0, 1.1] {
+                for cm in ["0.5", "0.8"] {
+                    conds.push(proto_condition(corner, temp, supply, &[("cm", cm)]));
+                }
+            }
+        }
+    }
+    let idx = |corner: &str, temp: f64, supply: f64, cm: &str| -> u32 {
+        conds
+            .iter()
+            .position(|c| {
+                c.corner == corner
+                    && c.temperature_c == temp
+                    && c.supply_scale == supply
+                    && c.swept[0].value.as_option().unwrap().text == cm
+            })
+            .unwrap() as u32
+    };
+
+    // Assign ranks so each of the 6 slices exercises a distinct edge case:
+    // - (0.9, 0.5): overall worst at (ss, 125) rank 1
+    // - (0.9, 0.8): worst at (ss, 125) rank 2 (axis worst for cm=0.8)
+    // - (1.0, 0.5): slice worst at (ss, 125) rank 5 — NOT an axis worst
+    //   (supply=1.0 worst is (1.0, 0.8) rank 3; cm=0.5 worst is (0.9, 0.5) rank 1)!
+    // - (1.0, 0.8): worst at (ss, 125) rank 3 (axis worst for supply=1.0)
+    // - (1.1, 0.5): TIE at rank 6 between (ss, 125) [lower raw cond idx!] and
+    //   (tt, -40) [earlier in row-major CORNERS×temp display order!].
+    //   The triangle (`worstAmong`) picks (tt, -40), so kept_conditions must pick (tt, -40)!
+    // - (1.1, 0.8): (ss, 125) is UNMEASURED, so worst measured cell is (ss, -40) rank 4
+    //   (axis worst for supply=1.1); all other cells have higher rank.
+    let mut cells: Vec<crate::proto::Cell> = (0..conds.len())
+        .map(|i| crate::proto::Cell {
+            condition: i as u32,
+            measured: true,
+            rank: 100 + i as u32,
+            ..Default::default()
+        })
+        .collect();
+    let set_rank = |cells: &mut [crate::proto::Cell], c: u32, rank: u32| {
+        cells[c as usize].rank = rank;
+    };
+    let s09_05 = idx("ss", 125.0, 0.9, "0.5");
+    let s09_08 = idx("ss", 125.0, 0.9, "0.8");
+    let s10_05 = idx("ss", 125.0, 1.0, "0.5");
+    let s10_08 = idx("ss", 125.0, 1.0, "0.8");
+    let tie_raw_earlier = idx("ss", 125.0, 1.1, "0.5");
+    let tie_row_major_first = idx("tt", -40.0, 1.1, "0.5");
+    assert!(
+        tie_raw_earlier < tie_row_major_first,
+        "test requires raw index order to differ from row-major display order"
+    );
+    let unmeasured_cell = idx("ss", 125.0, 1.1, "0.8");
+    let s11_08_measured = idx("ss", -40.0, 1.1, "0.8");
+    set_rank(&mut cells, s09_05, 1);
+    set_rank(&mut cells, s09_08, 2);
+    set_rank(&mut cells, s10_08, 3);
+    set_rank(&mut cells, s11_08_measured, 4);
+    set_rank(&mut cells, s10_05, 5);
+    set_rank(&mut cells, tie_raw_earlier, 6);
+    set_rank(&mut cells, tie_row_major_first, 6);
+    cells[unmeasured_cell as usize].measured = false;
+    cells[unmeasured_cell as usize].rank = 0;
+
+    let line = crate::proto::Line {
+        worst: s09_05 as i32,
+        cells: cells.clone(),
+        ..Default::default()
+    };
+    let kept = crate::curves::kept_conditions(&conds, &line, None);
+    for expected in [
+        s09_05,
+        s09_08,
+        s10_05,
+        s10_08,
+        tie_row_major_first,
+        s11_08_measured,
+    ] {
+        assert!(
+            kept.contains(&expected),
+            "missing slice worst {expected}: {kept:?}"
+        );
+    }
+    // The raw-earlier tied cell is neither row-major first nor an axis worst,
+    // and the unmeasured cell is never kept as a slice worst.
+    assert!(!kept.contains(&tie_raw_earlier), "{kept:?}");
+    assert!(!kept.contains(&unmeasured_cell), "{kept:?}");
+
+    // All-unmeasured slice adds nothing; unranked line (rank == 0, e.g. mixed
+    // quantities) adds no slice worsts at all.
+    let unranked = crate::proto::Line {
+        worst: -1,
+        cells: cells
+            .into_iter()
+            .map(|mut c| {
+                c.rank = 0;
+                c
+            })
+            .collect(),
+        ..Default::default()
+    };
+    assert!(crate::curves::kept_conditions(&conds, &unranked, None).is_empty());
+    assert!(crate::curves::budget_rule().contains("the worst of every grid slice"));
+}
+
+#[test]
+fn budgeted_check_keeps_every_slice_worsts_figure_and_embeds_grid_axes() {
+    use buffa::MessageField;
+    use measurement_rust_proto::ledare::{
+        Condition as Recorded, Limit, Measurement, NamedQuantity, limit,
+    };
+    use spec_fixtures::protocol::{Response, Responses, response::Outcome};
+    use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
+
+    const SPEC: &str = r#"
+grid = (
+    corners("tt", "ss") * temperatures(-40, 125) * supplies(0.9, 1.0, 1.1)
+    * sweep("common_mode", q("0.5 1"), q("0.8 1"))
+)
+
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "response": test(
+            conditions = grid,
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, r().min_gain, label = "gain")],
+        ),
+    },
+)
+"#;
+    // Build measurements for all 24 conditions (tt/ss × -40/125 × 0.9/1.0/1.1 × 0.5/0.8).
+    // At ss, 125 °C the 6 slices have distinct worst gains:
+    // (0.9,0.5)=30.1, (0.9,0.8)=30.2, (1.0,0.5)=30.4, (1.0,0.8)=30.3,
+    // (1.1,0.5)=30.6, (1.1,0.8)=30.5 — so (1.0,0.5) [cond 20] and (1.1,0.5) [cond 22]
+    // are slice worsts that are NOT axis worsts.
+    let mut measurements = Vec::new();
+    let mut i = 0u32;
+    for corner in ["tt", "ss"] {
+        for temp in [-40.0, 125.0] {
+            for supply in [0.9, 1.0, 1.1] {
+                for cm in [0.5, 0.8] {
+                    let value = match (
+                        corner,
+                        temp as i32,
+                        (supply * 10.0) as i32,
+                        (cm * 10.0) as i32,
+                    ) {
+                        ("ss", 125, 9, 5) => 30.1,
+                        ("ss", 125, 9, 8) => 30.2,
+                        ("ss", 125, 10, 8) => 30.3,
+                        ("ss", 125, 10, 5) => 30.4,
+                        ("ss", 125, 11, 8) => 30.5,
+                        ("ss", 125, 11, 5) => 30.6,
+                        ("tt", 125, 9, 5) => 32.0,
+                        ("ss", -40, 9, 5) => 32.0,
+                        _ => 35.0 + 0.1 * f64::from(i),
+                    };
+                    let margin = value - 30.0;
+                    measurements.push(Measurement {
+                        test: "test_response".into(),
+                        label: "gain".into(),
+                        condition: MessageField::some(Recorded {
+                            corner: corner.into(),
+                            temperature: MessageField::some(crate::testing::q(temp, "degC")),
+                            vdd: MessageField::some(crate::testing::q(1.8 * supply, "V")),
+                            swept: vec![NamedQuantity {
+                                name: "common_mode".into(),
+                                quantity: MessageField::some(crate::testing::q(cm, "1")),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }),
+                        value,
+                        unit: "dB".into(),
+                        limit: MessageField::some(Limit {
+                            kind: Some(limit::Kind::AtLeast(30.0)),
+                            ..Default::default()
+                        }),
+                        passed: true,
+                        margin,
+                        no_relative_margin: true,
+                        quantity: true,
+                        ..Default::default()
+                    });
+                    i += 1;
+                }
+            }
+        }
+    }
+    let worst = measurements
+        .iter()
+        .min_by(|a, b| a.margin.total_cmp(&b.margin))
+        .unwrap()
+        .clone();
+    let report = SpecReport {
+        block: "amp".into(),
+        pdk: "test".into(),
+        netlist: buffa::EnumValue::from(crate::testing::Netlist::SCHEMATIC),
+        module: "amp_0".into(),
+        measurements: measurements.clone(),
+        expectations: vec![ExpectationSummary {
+            test: "test_response".into(),
+            label: "gain".into(),
+            passed: true,
+            evaluations: measurements.len() as i32,
+            worst: MessageField::some(worst),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let results = directory("curves_slice_worsts");
+    for c in 0..24u32 {
+        write(
+            &results,
+            &format!("s{c}"),
+            vec![("0_0.raw", transient(20, f64::from(c + 1)))],
+        );
+    }
+    let plan = Preparation {
+        invocations: (0..24u32)
+            .map(|c| {
+                invocation(
+                    &format!("response/{c}/gain/0"),
+                    vec![session(&format!("s{c}"), 0)],
+                )
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let make_figure = |caption: String| crate::figures::Figure {
+        caption,
+        panels: vec![crate::figures::Panel {
+            x: MessageField::some(crate::figures::Axis {
+                label: "time".into(),
+                unit: "s".into(),
+                ..Default::default()
+            }),
+            y: MessageField::some(crate::figures::Axis {
+                label: "v(out)".into(),
+                unit: "V".into(),
+                ..Default::default()
+            }),
+            curves: vec![crate::figures::Curve {
+                name: "v(out)".into(),
+                x: vec![0.0, 1e-9],
+                y: vec![0.0, 1.0],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let figures = Responses {
+        responses: (0..24u32)
+            .map(|c| Response {
+                id: format!("response/{c}/gain/0"),
+                outcome: Some(Outcome::Figure(Box::new(make_figure(if c == 18 {
+                    "x".repeat(crate::curves::BUDGET + 1024)
+                } else {
+                    format!("figure {c}")
+                })))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let check = crate::results::Check {
+        reports: vec![report],
+        extracted: Responses::default().encode_to_vec(),
+        pool: Some(Pool {
+            plan: plan.encode_to_vec(),
+            results: vec![results],
+            requests: Vec::new(),
+        }),
+        figures: vec![figures.encode_to_vec()],
+        block_under_test: None,
+    };
+
+    let view = crate::testing::made_of(SPEC, Some(check), None).expect("view");
+    let res = view.schematic.as_option().expect("schematic results");
+    let cv = res.curves.as_option().expect("curves");
+    assert!(cv.budgeted, "check must exceed budget");
+    let kept_figs: BTreeSet<u32> = res.figures.iter().map(|f| f.condition).collect();
+    // All 6 slice worsts (18..=23) keep their figures, including 20 and 22
+    // which are not axis worsts; interior non-favoured cells (e.g. 0, 1) are dropped.
+    for slice_worst in 18..=23 {
+        assert!(
+            kept_figs.contains(&slice_worst),
+            "slice worst {slice_worst} must keep its figure: {kept_figs:?}"
+        );
+    }
+    assert!(
+        !kept_figs.contains(&0),
+        "non-favoured cond 0 should be dropped"
+    );
+    assert!(
+        kept_figs.len() < 24,
+        "threshold must drop non-favoured conditions"
+    );
+    let dropped_conds: BTreeSet<u32> = cv.dropped.iter().map(|d| d.condition).collect();
+    let expected_dropped: BTreeSet<u32> = (0..24u32).filter(|c| !kept_figs.contains(c)).collect();
+    assert_eq!(dropped_conds, expected_dropped);
+
+    // The page JSON embeds the Rust-decided grid axes on `tests.response` and
+    // the exact trimmed calls in `cv.dr`.
+    let mut json = String::new();
+    crate::results_html::json(&view, &mut json, false);
+    assert!(
+        json.contains("\"g\":[\"corner\",\"temperature\"]"),
+        "page JSON must embed grid axes from Rust"
+    );
+    assert!(json.contains("\"dr\":{\"response/gain\":["), "{json}");
 }

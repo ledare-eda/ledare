@@ -309,6 +309,24 @@ export function problemsOf() {
           (stages.length > 1 ? capital(STAGES[check]) + ": " : "") + note,
         );
     }
+    const curveNotes = stages
+      .map((check) => [
+        check,
+        ((data.results[check] || {}).cv || {}).note || "",
+      ])
+      .filter(([, note]) => note);
+    if (
+      curveNotes.length > 1 &&
+      curveNotes.length === stages.length &&
+      curveNotes.every(([, note]) => note === curveNotes[0][1])
+    ) {
+      notes.push(curveNotes[0][1]);
+    } else {
+      for (const [check, note] of curveNotes)
+        notes.push(
+          (stages.length > 1 ? capital(STAGES[check]) + ": " : "") + note,
+        );
+    }
     const unsimulated = data.us
       ? describeUnsimulated(Object.entries(data.us))
       : [];

@@ -327,7 +327,7 @@ fn conditions() -> Markup {
                         tbody {
                             template x-for="cell in grid().list" x-bind:key="cell.i" {
                                 tr {
-                                    td x-bind:class="'nm' + (cell.pick ? ' pick' : '')" x-bind:data-cond="cell.i"
+                                    td x-bind:class="'nm' + (cell.pick ? ' pick' : '') + (cell.nk ? ' nk' : '')" x-bind:data-cond="cell.i"
                                         x-bind:title="cell.title" x-text="cell.name" {}
                                     td x-bind:data-cond="cell.i" x-bind:class="cell.cls" x-bind:data-tip="cell.tip"
                                         x-text="cell.text" {}

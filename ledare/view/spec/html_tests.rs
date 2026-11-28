@@ -573,3 +573,16 @@ fn unsimulated_reasons_appear_in_json_and_fallback_only_when_present() {
         "{errored_fb}"
     );
 }
+
+#[test]
+fn shadow_tooltip_style_wraps_within_viewport_width() {
+    let tip = rules(&html::shadow_style())
+        .into_iter()
+        .find(|(selector, _)| selector == ".tip")
+        .expect(".tip rule")
+        .1;
+    assert!(tip.contains("white-space: normal;"), "{tip}");
+    assert!(tip.contains("overflow-wrap: anywhere;"), "{tip}");
+    assert!(tip.contains("max-width: min("), "{tip}");
+    assert!(!tip.contains("white-space: nowrap"), "{tip}");
+}

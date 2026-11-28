@@ -230,11 +230,21 @@ message Curves {
   // The abscissae that the analyses share, each float32 little-endian.
   repeated bytes axes = 1;
   repeated CallCurves calls = 2;
-  // Why some calls have no curves, where the check's curves would pass the
-  // view's budget and only some conditions of each line keep theirs
+  // Why some calls have no curves, where the check's data passes
+  // `curves::BUDGET` and only some conditions of each line keep theirs
   // (`budgeted`; curves.rs, `calls`), and their figures with them.
   string note = 3;
   bool budgeted = 4;
+  // Calls whose curves or figures were trimmed because the check passed
+  // `curves::BUDGET` (distinct from calls that failed or saved no curves).
+  repeated DroppedCall dropped = 5;
+}
+
+// One call trimmed for size when a check passed `curves::BUDGET`.
+message DroppedCall {
+  string test = 1;
+  uint32 condition = 2;
+  string measure = 3;
 }
 
 message CallCurves {

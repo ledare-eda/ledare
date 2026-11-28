@@ -372,13 +372,85 @@ export function figureCurve(stage, curve) {
 }
 
 // Whether the page keeps a curve or a figure of condition `i` of a row,
-// of any of the measures that its line reads.
+// of any of the measures that its line reads (ignoring empty saved-curve
+// entries with no error, such as an operating-point-only measure).
 export const keptAt = (row, i) =>
-  curveMeasures(row).some(
-    (m) =>
-      callFigure(R.stage, row.test, i, m) ||
-      callCurves(R.stage, row.test, i, m),
+  curveMeasures(row).some((m) => {
+    const f = callFigure(R.stage, row.test, i, m);
+    if (f) return true;
+    const c = callCurves(R.stage, row.test, i, m);
+    return !!(c && (c.a.length || c.e));
+  });
+
+const BUDGET_LEAD =
+  "Some conditions' curves and figures were left out to keep the page small. ";
+
+// The check's curve trimming threshold where the check's data passed
+// `curves::BUDGET`: `{ size, note, rule }` (`size` from `cv.bg`, or parsed
+// from a budget `cv.note`), or null when the check stayed at or below the
+// threshold (or `cv.note` is a pool-read error).
+export function curveBudget(stage) {
+  const cv = (data.results[stage] || {}).cv;
+  if (!cv) return null;
+  const note = typeof cv.note === "string" ? cv.note : "";
+  const hasBg = typeof cv.bg === "string" && cv.bg.length > 0;
+  const hasDr =
+    !!cv.dr &&
+    typeof cv.dr === "object" &&
+    Object.values(cv.dr).some((list) => Array.isArray(list) && list.length);
+  if (
+    !hasBg &&
+    !hasDr &&
+    !note.startsWith(BUDGET_LEAD) &&
+    !/\bbudget\b/i.test(note)
+  )
+    return null;
+  const size = hasBg
+    ? cv.bg
+    : (note.match(/\b(\d+(?:\.\d+)?\s*[KMGT]?B)\b/i) || [])[1] || "";
+  const rule = note.startsWith(BUDGET_LEAD)
+    ? note.slice(BUDGET_LEAD.length)
+    : note;
+  return { size, note, rule };
+}
+
+// Short reason for a budget-trimmed call using the constant-derived size from
+// `curveBudget`.
+export function budgetReason(budget) {
+  return budget && budget.size
+    ? "left out because this check's data passes " + budget.size
+    : "left out to keep the page small";
+}
+
+// Whether `(test, condition, measure)` in `stage` was trimmed because the
+// check's data passed `curves::BUDGET`, resting solely on Rust's per-call list
+// `cv.dr` (`"<test>/<measure>": [condition, ...]`) so failed simulations or
+// calls missing for another reason are never blamed on the size threshold.
+export function measureBudgetDropped(stage, test, condition, measure) {
+  const dr = ((data.results[stage] || {}).cv || {}).dr;
+  if (!dr) return false;
+  const list = dr[test + "/" + measure];
+  return Array.isArray(list) && list.includes(condition);
+}
+
+// Whether `row`'s call at condition `i` was trimmed because the check's data
+// passed `curves::BUDGET`: at least one of its curve measures is in `cv.dr`
+// and none of the others has saved curves or a drawn figure to show there (so
+// an operating-point-only measure that never saves swept curves does not hide
+// that a companion curve-bearing measure was trimmed).
+export function callBudgetDropped(row, i) {
+  const measures = curveMeasures(row);
+  if (!measures.length) return false;
+  return (
+    measures.some((m) => measureBudgetDropped(R.stage, row.test, i, m)) &&
+    !measures.some((m) => {
+      const f = callFigure(R.stage, row.test, i, m);
+      if (f && f.p) return true;
+      const c = callCurves(R.stage, row.test, i, m);
+      return !!(c && c.a.length);
+    })
   );
+}
 
 // The test's measure of `row` whose measurement is `instance`, by which
 // its calls are named; null where none of its measures is.

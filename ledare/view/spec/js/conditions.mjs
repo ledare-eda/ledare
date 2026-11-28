@@ -2,7 +2,13 @@
 // of each other axis, or a list; the model of the conditions' column.
 
 import { CORNERS, STAGES, stages } from "./context.mjs";
-import { keptAt, samplesOf } from "./data.mjs";
+import {
+  budgetReason,
+  callBudgetDropped,
+  curveBudget,
+  keptAt,
+  samplesOf,
+} from "./data.mjs";
 import { num, sig, withUnit } from "../../common/js/format.mjs";
 import {
   chosenRow,
@@ -115,27 +121,18 @@ function axesOf(conditions) {
   return found;
 }
 
-// The conditions as a grid, where they are a full product of two or more
-// axes: corner by temperature where both are, else the two axes with the
-// most values, the one that is a number across; each other axis a switch
-// above it. Null where they are no such product.
-export function gridOf(conditions) {
+// The conditions as a grid, using `[rowsKey, colsKey]` chosen in Rust
+// (`curves::grid_layout`) and embedded as `tests[name].g` so the view and the
+// kept-conditions budget rule never disagree; each remaining varied axis is a
+// switch above it. Null where `gridAxes` is absent or conditions aren't a full
+// product.
+export function gridOf(conditions, gridAxes) {
+  if (!Array.isArray(gridAxes) || gridAxes.length !== 2) return null;
   const ax = axesOf(conditions);
-  if (!ax.full || ax.axes.length < 2) return null;
-  const named = (key) => ax.axes.find((a) => a.key === key);
-  let rows = named("corner");
-  let cols = named("temperature");
-  if (!rows || !cols) {
-    const by = ax.axes
-      .slice()
-      .sort(
-        (a, b) =>
-          b.values.length - a.values.length ||
-          ax.axes.indexOf(a) - ax.axes.indexOf(b),
-      );
-    [rows, cols] = [by[0], by[1]];
-    if (rows.number && !cols.number) [rows, cols] = [cols, rows];
-  }
+  if (!ax.full) return null;
+  const rows = ax.axes.find((a) => a.key === gridAxes[0]);
+  const cols = ax.axes.find((a) => a.key === gridAxes[1]);
+  if (!rows || !cols || rows === cols) return null;
   return {
     ax,
     rows,
@@ -153,11 +150,12 @@ export function sliceOf(grid, pick) {
     grid.ax.at({ ...at, [grid.rows.key]: row, [grid.cols.key]: col });
 }
 
-const cellClass = (view, i, pick) =>
+const cellClass = (view, i, pick, nk = false) =>
   [
     !measured(view.cells[i]) || !view.cells[i].ok ? "out" : "",
     i === view.worst ? "w" : "",
     i === pick ? "pick" : "",
+    nk ? "nk" : "",
   ]
     .filter(Boolean)
     .join(" ") || null;
@@ -215,17 +213,25 @@ export function gridModel() {
     const caption = unit;
     const captionTitle =
       (unit ? "Values in " + unit + ", " : "Values ") + STAGES[R.stage] + ".";
-    const grid = gridOf(row.conditions);
+    const budget = curveBudget(R.stage);
+    // Where the page keeps curves of some conditions alone, those without one
+    // carry an explanation on hover (and are dimmed in the grid or list).
+    const keeps = row.conditions.map((c, i) => keptAt(row, i));
+    const partly = keeps.some(Boolean) && !keeps.every(Boolean);
+    const droppedTip = (i) => {
+      if (!measured(view.cells[i]) || !partly || keeps[i]) return "";
+      if (budget && callBudgetDropped(row, i)) {
+        return "No curve was kept: " + budgetReason(budget) + ".";
+      }
+      return "No curve was kept for this condition.";
+    };
+    const grid = gridOf(row.conditions, row.grid);
     if (grid) {
       const at = sliceOf(grid, pick);
       const shown = grid.rows.values.flatMap((r) =>
         grid.cols.values.map((c) => at(r, c)),
       );
       const sliceWorst = worstOf(view, shown);
-      // Where the page keeps curves of some conditions alone, those that
-      // it keeps none of, dimmed.
-      const keeps = row.conditions.map((c, i) => keptAt(row, i));
-      const partly = keeps.some(Boolean) && !keeps.every(Boolean);
       const worstValues = view.worst >= 0 ? grid.ax.values(view.worst) : null;
       const chosen = grid.ax.values(pick);
       return unwatched({
@@ -277,9 +283,7 @@ export function gridModel() {
                         : "◂ The worst. Click a condition, here or as a dot in the row above."
                       : ""
                     : view.cells[i].e,
-                  measured(view.cells[i]) && partly && !keeps[i]
-                    ? "No curve was kept for this condition."
-                    : "",
+                  droppedTip(i),
                   repeatsOf(row, i, false),
                 ]
                   .filter(Boolean)
@@ -299,13 +303,15 @@ export function gridModel() {
       margins: row.mode === "margin",
       list: order.map((i) => {
         const cell = view.cells[i];
+        const nk = partly && !keeps[i];
         return {
           i,
           name: shortName(row.test, i),
           title: conditionName(row.test, i),
           pick: i === pick,
+          nk,
           text: cellText(row, cell),
-          cls: cellClass(view, i, pick),
+          cls: cellClass(view, i, pick, nk),
           tip:
             [
               measured(cell)
@@ -313,6 +319,7 @@ export function gridModel() {
                   ? "◂ The worst. Click a condition, here or as a dot in the row above."
                   : ""
                 : cell.e,
+              droppedTip(i),
               repeatsOf(row, i, false),
             ]
               .filter(Boolean)
