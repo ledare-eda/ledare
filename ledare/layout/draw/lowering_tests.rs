@@ -350,15 +350,15 @@ fn room_request_of_refuses_non_failure_outcomes() {
     assert_eq!(raised.words, "room_request_of requires a Failure result");
 }
 
-#[test]
-fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
+/// The inputs of a module `m` of nothing on sky130A, of a diagram d.stk,
+/// of no parameters.
+fn bare_inputs() -> Inputs {
     use buffa_descriptor::DescriptorPool;
     use buffa_descriptor::generated::descriptor::{
         DescriptorProto, FileDescriptorProto, FileDescriptorSet,
     };
     use buffa_descriptor::reflect::DynamicMessage;
     use circuit_rust_proto::ledare::Package;
-    use graph_rust_proto::ledare::routing::{Graph, Within, within::End};
 
     let pool = DescriptorPool::new(FileDescriptorSet {
         file: vec![FileDescriptorProto {
@@ -382,7 +382,7 @@ fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
         &std::fs::read(pdk_path).expect("pdk bytes"),
     )
     .expect("pdk decode");
-    let inputs = Inputs {
+    Inputs {
         source: draw_inputs::Source::Diagram(PathBuf::from("d.stk")),
         part: None,
         message: "t.P".into(),
@@ -401,7 +401,34 @@ fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
         subcells: Vec::new(),
         declarations: Default::default(),
         statements: Default::default(),
-    };
+    }
+}
+
+/// Where a bare layout's failures are said: the module `m`'s diagram d.stk.
+fn bare_said() -> Said<'static> {
+    Said {
+        block: "m",
+        name: "d.stk",
+        path: OsStr::new("d.stk"),
+        script: false,
+    }
+}
+
+/// A drawing of no rows placed but its native rows' record, of nothing.
+fn bare_drawing() -> Drawing {
+    let mut drawing = Drawing::default();
+    drawing.rows.native = Some(draw_state::Native {
+        rows: Object::Rows(Box::default()),
+        placed: None,
+    });
+    drawing
+}
+
+#[test]
+fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
+    use graph_rust_proto::ledare::routing::{Graph, Within, within::End};
+
+    let inputs = bare_inputs();
     let expanded = Expanded {
         graph: MessageField::some(Graph {
             withins: vec![Within {
@@ -416,19 +443,10 @@ fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
         }),
         ..Default::default()
     };
-    let said = Said {
-        block: "m",
-        name: "d.stk",
-        path: OsStr::new("d.stk"),
-        script: false,
-    };
+    let said = bare_said();
 
     let make_drawing = |x: i64| {
-        let mut drawing = Drawing::default();
-        drawing.rows.native = Some(draw_state::Native {
-            rows: Object::Rows(Box::default()),
-            placed: None,
-        });
+        let mut drawing = bare_drawing();
         drawing
             .rows
             .row_cells
@@ -470,4 +488,143 @@ fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
         words.contains("a within by its points takes no end, left"),
         "{words}"
     );
+}
+
+/// What `lowered` gives, field by field: its result's bytes, the rows that
+/// it moved, its choices and what it drew.
+fn lowered_parts(
+    lowered: Lowered,
+) -> (
+    Vec<u8>,
+    Option<Placed>,
+    lowering_rust_proto::ledare::lowering::Choices,
+    lowering_rust_proto::ledare::lowering::Drawn,
+) {
+    (
+        lowered.result,
+        lowered.moved,
+        lowered.choices,
+        lowered.drawn,
+    )
+}
+
+#[test]
+fn lowered_from_the_request_that_lowered_builds_lowers_as_lowered_does() {
+    // `lowered` builds its first request and lowers it by `lower_first`,
+    // which `lowered_from` runs on a request given: given the one that
+    // `lowered` builds, of an empty graph on a bare layout, it gives what
+    // `lowered` gives, field by field.
+    let inputs = bare_inputs();
+    let expanded = Expanded::default();
+    let said = bare_said();
+    let mut built = bare_drawing();
+    let module = top(&inputs).expect("the module");
+    let prepared = prepare(&mut built, &inputs, module, &expanded, &said)
+        .unwrap_or_else(|r| panic!("prepared: {}", r.failure.said()));
+    let snapshot = snapshot(&built, &inputs, module, &prepared.placed, &prepared.given)
+        .unwrap_or_else(|f| panic!("the snapshot: {}", f.said()));
+    let first = request::first(&snapshot, &prepared.graph);
+    let by_lowered = lowered(&mut bare_drawing(), &inputs, &expanded, &said, &[])
+        .unwrap_or_else(|r| panic!("lowered: {}", r.failure.said()));
+    let from = lowered_from(&mut bare_drawing(), &inputs, &first, &expanded, &said, &[])
+        .unwrap_or_else(|r| panic!("lowered_from: {}", r.failure.said()));
+    assert_eq!(lowered_parts(from), lowered_parts(by_lowered));
+}
+
+#[test]
+fn lowered_from_draws_between_pins_that_no_drawing_holds() {
+    // A test's own first request, as lowered.py's `lower` took a test's
+    // pins: the module's net x's m2 track w between two pins that the
+    // request names, which no drawing holds and so no first request that
+    // `lowered` builds; it draws w between them, its rows unmoved.
+    use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+    use graph_rust_proto::ledare::routing::{Graph, Pin, Segment, pin, segment};
+    let mut inputs = bare_inputs();
+    let module = &mut inputs.package.modules[0];
+    module.ports.push(circuit_rust_proto::ledare::Port {
+        name: "x".into(),
+        direction: port::Direction::INOUT.into(),
+        ..Default::default()
+    });
+    module.body = Some(circuit_rust_proto::ledare::module::Body::Netlist(Box::new(
+        circuit_rust_proto::ledare::Netlist {
+            nets: vec!["x".into()],
+            ..Default::default()
+        },
+    )));
+    let expanded = Expanded::default();
+    // A diagram of no text, which a failure's words would read.
+    let diagram =
+        PathBuf::from(std::env::var("TEST_TMPDIR").expect("a test's tmpdir")).join("d.stk");
+    std::fs::write(&diagram, "").expect("the diagram written");
+    let said = Said {
+        path: diagram.as_os_str(),
+        ..bare_said()
+    };
+    let mut drawing = bare_drawing();
+    let module = top(&inputs).expect("the module");
+    let prepared = prepare(&mut drawing, &inputs, module, &expanded, &said)
+        .unwrap_or_else(|r| panic!("prepared: {}", r.failure.said()));
+    let snapshot = snapshot(&drawing, &inputs, module, &prepared.placed, &prepared.given)
+        .unwrap_or_else(|f| panic!("the snapshot: {}", f.said()));
+    let node = |name: &str| graph_rust_proto::ledare::routing::Node {
+        kind: Some(Kind::Pin(Box::new(Pin {
+            name: name.into(),
+            source: name.into(),
+            native_area: pin::NativeArea::OFF.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let graph = Graph {
+        nodes: vec![node("w0"), node("w1")],
+        segments: vec![Segment {
+            name: "w".into(),
+            layer: "m2".into(),
+            start: "w0".into(),
+            end: "w1".into(),
+            direction: segment::Direction::RIGHT.into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut first = request::first(&snapshot, &graph);
+    for (name, x) in [("w0", -2000), ("w1", 2000)] {
+        first.pins.push(placed_rust_proto::ledare::rows::Pin {
+            name: name.into(),
+            shape: MessageField::some(Shape {
+                layer: "m2".into(),
+                net: "x".into(),
+                rect: MessageField::some(RectMessage {
+                    x0: x - 140,
+                    y0: 0,
+                    x1: x + 140,
+                    y1: 280,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    let from = lowered_from(&mut drawing, &inputs, &first, &expanded, &said, &[])
+        .unwrap_or_else(|r| panic!("lowered_from: {}", r.failure.said()));
+    assert!(from.moved.is_none());
+    let drawn: Vec<_> = from
+        .drawn
+        .shapes
+        .iter()
+        .map(|o| {
+            let shape = o.shape.as_option().expect("its shape");
+            let at = shape.rect.as_option().map(|r| (r.x0, r.y0, r.x1, r.y1));
+            (
+                o.owner.as_str(),
+                shape.layer.as_str(),
+                shape.net.as_str(),
+                at,
+            )
+        })
+        .collect();
+    // w's m2 from w0's centre to w1's, at the rules' least width.
+    assert_eq!(drawn, [("w", "m2", "x", Some((-2000, 0, 2000, 140)))]);
 }

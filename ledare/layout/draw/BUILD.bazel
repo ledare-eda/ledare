@@ -699,8 +699,12 @@ rust_test(
     size = "small",
     crate = ":draw_lowering_rust",
     # The cell's writes over a `Geometry` message check a shape as Python's
-    # `_add_generated` does, on sky130A's rules.
-    data = ["//ledare/pdk:sky130A_descriptor_binpb"],
+    # `_add_generated` does, on sky130A's rules; and the lowering's program,
+    # which `lowered_from`'s tests run, as `lowered` does.
+    data = [
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
     env = {
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },

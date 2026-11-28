@@ -217,6 +217,49 @@ pub fn lowered(
     let snapshot = snapshot(drawing, inputs, module, &placed, &given)?;
     withins(&graph)?;
     let first = request::first(&snapshot, &graph);
+    lower_first(
+        drawing, inputs, module, &placed, &first, expanded, said, flags,
+    )
+}
+
+/// The first request `first` lowered on `drawing` as `lowered` lowers the
+/// one that it builds, from its run on: for a test whose first request is
+/// its own, of pins that no drawing holds, as lowered.py's `lower` took a
+/// test's pins, which `lowered` would build otherwise. The drawing as
+/// `lowered` stands it once prepared, its rows as placed.
+pub fn lowered_from(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    first: &RequestMessage,
+    expanded: &Expanded,
+    said: &Said<'_>,
+    flags: &[OsString],
+) -> Result<Lowered, Refusal> {
+    let module = top(inputs)?;
+    let placed = placed(drawing)?;
+    lower_first(
+        drawing, inputs, module, &placed, first, expanded, said, flags,
+    )
+}
+
+/// `first` run on `drawing`, its rows `placed` as `prepare` left them, and
+/// where it decides, the rows placed again at its gaps and the drawing
+/// request run: what the lowering drew, or the failure that the Python's
+/// step said (`lowered`).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "`lowered`'s own values, which it hands on as they are"
+)]
+fn lower_first(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    placed: &Placed,
+    first: &RequestMessage,
+    expanded: &Expanded,
+    said: &Said<'_>,
+    flags: &[OsString],
+) -> Result<Lowered, Refusal> {
     // The rows' declarations, whose gap statements say a conflict's room,
     // as stick_layout.py gives them `draw`; a script's drawing gives none
     // (script_layout.py).
@@ -240,12 +283,12 @@ pub fn lowered(
                 drawing,
                 inputs,
                 module,
-                &placed,
+                placed,
                 &decision.gaps,
                 &decision.apart,
             )?;
             let drawing_request =
-                drawing_request(drawing, module, &first, decision.message, &moved)?;
+                drawing_request(drawing, module, first, decision.message, &moved)?;
             let (bytes, outcome) = run(
                 LoweringRequest {
                     request: Some(lowering_request::Request::Drawing(Box::new(
@@ -264,7 +307,7 @@ pub fn lowered(
                 }),
                 Read::Failure(found) => {
                     let asked = Failing {
-                        first: &first,
+                        first,
                         limits: outcome.limits.as_option(),
                         declared,
                         flags,
@@ -278,7 +321,7 @@ pub fn lowered(
         }
         Read::Failure(found) => {
             let asked = Failing {
-                first: &first,
+                first,
                 limits: outcome.limits.as_option(),
                 declared,
                 flags,
