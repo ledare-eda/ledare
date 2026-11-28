@@ -3806,20 +3806,24 @@ rust_test(
     ],
 )
 
-# Sign-off views of `inverter` on both PDKs (`sky130A` and `gf180mcuD`), whose
-# check reports `//framework_tests/...` already builds (via
-# `//blocks/inverter:inverter_signoff_table`), adding zero report or simulation
-# actions to `//framework_tests/...`.
+# Sign-off views of `inverter` on both PDKs (`sky130A` and `gf180mcuD`), and of
+# `folded_cascode_cut`, whose layout list has folds of both kinds (the
+# inverter's has none). `//framework_tests/...` already builds their check
+# reports (via `//blocks/inverter:inverter_signoff_table` and
+# `:folded_cascode_cut_signoff_table`), so this adds no report or simulation
+# action to it.
 rust_test(
     name = "signoff_view_blocks_test",
     size = "small",
     srcs = ["signoff_view_blocks_test.rs"],
     args = ["--test-threads=1"],
     data = [
+        ":folded_cascode_cut_gf180mcuD_signoff_view",
         "//blocks/inverter:inverter_gf180mcuD_signoff_view",
         "//blocks/inverter:inverter_sky130A_signoff_view",
     ],
     env = {
+        "FOLDED_CASCODE_CUT_GF180_VIEW": "$(rlocationpath :folded_cascode_cut_gf180mcuD_signoff_view)",
         "INVERTER_GF180_VIEW": "$(rlocationpath //blocks/inverter:inverter_gf180mcuD_signoff_view)",
         "INVERTER_SKY130_VIEW": "$(rlocationpath //blocks/inverter:inverter_sky130A_signoff_view)",
     },

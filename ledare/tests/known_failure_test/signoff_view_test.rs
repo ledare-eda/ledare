@@ -1002,36 +1002,84 @@ fn assert_fixture_view(
                         "{pdk} {section_name} {exp_check:?}: layout_groups entry must be a pointer without copied item fields"
                     );
                     let layer_tag = entry.get("layer_tag").and_then(Value::as_str).unwrap_or("");
-                    if let Some(members) = entry.get("items").and_then(Value::as_array) {
+                    if let Some(places) = entry.get("items").and_then(Value::as_array) {
+                        assert_eq!(
+                            section_name, "within",
+                            "{pdk} {exp_check:?}: shortfalls must never fold"
+                        );
+                        assert!(
+                            places.len() >= 2,
+                            "{pdk} {exp_check:?}: openable fold must hold >= 2 distinct places"
+                        );
+                        assert!(
+                            entry.get("members").is_none(),
+                            "{pdk} {exp_check:?}: openable fold must not carry flat top-level members"
+                        );
+                        assert!(
+                            entry["union_focus"].is_object(),
+                            "{pdk} {exp_check:?}: openable fold must carry union_focus"
+                        );
+                        assert_eq!(
+                            entry["item_index"].as_u64(),
+                            places[0]["item_index"].as_u64(),
+                            "{pdk} {exp_check:?}: folded representative must be first place's representative"
+                        );
+                        for m in places {
+                            assert!(
+                                m.get("focus").is_none() && m.get("item").is_none(),
+                                "{pdk} {section_name} {exp_check:?}: folded place must be a pointer without copied item fields"
+                            );
+                            let rep_idx = usize::try_from(
+                                m["item_index"].as_u64().expect("place item_index"),
+                            )
+                            .unwrap();
+                            let place_tag =
+                                m.get("place_tag").and_then(Value::as_str).unwrap_or("");
+                            if let Some(sub_members) = m.get("members").and_then(Value::as_array) {
+                                assert!(
+                                    sub_members.len() >= 2,
+                                    "{pdk} {exp_check:?}: merged place row must hold >= 2 members"
+                                );
+                                assert_eq!(
+                                    sub_members[0].as_u64(),
+                                    Some(rep_idx as u64),
+                                    "{pdk} {exp_check:?}: merged place representative must be first member"
+                                );
+                                for idx_val in sub_members {
+                                    let i_idx = usize::try_from(
+                                        idx_val.as_u64().expect("place member index"),
+                                    )
+                                    .unwrap();
+                                    leaf_refs.push((i_idx, layer_tag, place_tag));
+                                }
+                            } else {
+                                leaf_refs.push((rep_idx, layer_tag, place_tag));
+                            }
+                        }
+                    } else if let Some(members) = entry.get("members").and_then(Value::as_array) {
                         assert_eq!(
                             section_name, "within",
                             "{pdk} {exp_check:?}: shortfalls must never fold"
                         );
                         assert!(
                             members.len() >= 2,
-                            "{pdk} {exp_check:?}: folded entry must hold >= 2 members"
+                            "{pdk} {exp_check:?}: one-place fold must hold >= 2 members"
                         );
                         assert!(
-                            entry["union_focus"].is_object(),
-                            "{pdk} {exp_check:?}: folded entry must carry union_focus"
+                            entry.get("union_focus").is_none()
+                                && entry.get("open_label").is_none()
+                                && entry.get("close_label").is_none(),
+                            "{pdk} {exp_check:?}: one-place fold must omit union_focus and open/close labels"
                         );
                         assert_eq!(
                             entry["item_index"].as_u64(),
-                            members[0]["item_index"].as_u64(),
-                            "{pdk} {exp_check:?}: folded representative must be first member"
+                            members[0].as_u64(),
+                            "{pdk} {exp_check:?}: one-place fold representative must be first member"
                         );
-                        for m in members {
-                            assert!(
-                                m.get("focus").is_none() && m.get("item").is_none(),
-                                "{pdk} {section_name} {exp_check:?}: folded member must be a pointer without copied item fields"
-                            );
-                            let i_idx = usize::try_from(
-                                m["item_index"].as_u64().expect("member item_index"),
-                            )
-                            .unwrap();
-                            let place_tag =
-                                m.get("place_tag").and_then(Value::as_str).unwrap_or("");
-                            leaf_refs.push((i_idx, layer_tag, place_tag));
+                        for idx_val in members {
+                            let i_idx =
+                                usize::try_from(idx_val.as_u64().expect("member index")).unwrap();
+                            leaf_refs.push((i_idx, layer_tag, ""));
                         }
                     } else {
                         let i_idx =

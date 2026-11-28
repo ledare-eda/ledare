@@ -33,7 +33,7 @@ fn extract_json(html: &str) -> Value {
     serde_json::from_str(&html[start..end]).expect("valid inline JSON")
 }
 
-fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
+fn assert_block_page(rf: &Runfiles, view_env: &str, block: &str, pdk: &str) -> Value {
     let html = read_html(rf, view_env);
     assert!(html.starts_with("<!DOCTYPE html>"));
     assert!(html.contains("class=\"ledare-view signoff-view\""));
@@ -54,7 +54,7 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
     let json = extract_json(&html);
     assert_eq!(
         json["badge"].as_str(),
-        Some(format!("inverter \u{b7} {pdk}").as_str())
+        Some(format!("{block} \u{b7} {pdk}").as_str())
     );
     assert!(
         json.get("pdk").is_none(),
@@ -87,7 +87,7 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
         .unwrap_or(&[]);
     assert!(
         !shortfalls.is_empty() || !within.is_empty(),
-        "{pdk}: inverter has placed items in layout_groups"
+        "{pdk}: {block} has placed items in layout_groups"
     );
     let json_parts = json["parts"].as_array().expect("parts array");
     let mut seen_refs = std::collections::HashSet::new();
@@ -107,29 +107,99 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
                     entry.get("focus").is_none() && entry.get("item").is_none(),
                     "{pdk} {section}: layout_groups entry must be a pointer without copied item fields"
                 );
-                if let Some(members) = entry.get("items").and_then(Value::as_array) {
+                if let Some(places) = entry.get("items").and_then(Value::as_array) {
                     assert_eq!(section, "within", "{pdk}: only 'The rest' entries may fold");
                     assert!(
-                        members.len() >= 2,
-                        "{pdk} {section}: folded entry must hold >= 2 members"
+                        places.len() >= 2,
+                        "{pdk} {section}: openable fold must hold >= 2 distinct places"
+                    );
+                    assert!(
+                        entry.get("members").is_none(),
+                        "{pdk} {section}: openable fold must not carry flat top-level members"
                     );
                     assert!(
                         entry["union_focus"].is_object(),
-                        "{pdk} {section}: folded entry must carry union_focus"
+                        "{pdk} {section}: openable fold must carry union_focus"
                     );
                     assert_eq!(
                         entry["item_index"].as_u64(),
-                        members[0]["item_index"].as_u64(),
-                        "{pdk} {section}: folded entry representative must be first member"
+                        places[0]["item_index"].as_u64(),
+                        "{pdk} {section}: folded entry representative must be first place's representative"
                     );
-                    for m in members {
+                    for m in places {
                         assert!(
                             m.get("focus").is_none() && m.get("item").is_none(),
-                            "{pdk} {section}: folded member must be a pointer without copied item fields"
+                            "{pdk} {section}: folded place must be a pointer without copied item fields"
                         );
-                        let i_idx =
-                            usize::try_from(m["item_index"].as_u64().expect("member item_index"))
+                        let rep_idx =
+                            usize::try_from(m["item_index"].as_u64().expect("place item_index"))
                                 .unwrap();
+                        if let Some(sub_members) = m.get("members").and_then(Value::as_array) {
+                            assert!(
+                                sub_members.len() >= 2,
+                                "{pdk} {section}: merged place row must hold >= 2 members"
+                            );
+                            assert_eq!(
+                                sub_members[0].as_u64(),
+                                Some(rep_idx as u64),
+                                "{pdk} {section}: merged place representative must be first member"
+                            );
+                            for idx_val in sub_members {
+                                let i_idx =
+                                    usize::try_from(idx_val.as_u64().expect("place member index"))
+                                        .unwrap();
+                                assert!(
+                                    seen_refs.insert((p_idx, r_idx, i_idx)),
+                                    "{pdk}: placed item ({p_idx}, {r_idx}, {i_idx}) listed twice"
+                                );
+                                assert!(
+                                    row_items[i_idx]["focus"].is_object(),
+                                    "{pdk} {section}: every listed layout item has a non-null focus spec"
+                                );
+                                assert_eq!(
+                                    row_items[i_idx]["over"].as_bool().unwrap_or(false),
+                                    expect_over,
+                                    "{pdk} {section}: item over flag must match section"
+                                );
+                                group_leaf_count += 1;
+                            }
+                        } else {
+                            assert!(
+                                seen_refs.insert((p_idx, r_idx, rep_idx)),
+                                "{pdk}: placed item ({p_idx}, {r_idx}, {rep_idx}) listed twice"
+                            );
+                            assert!(
+                                row_items[rep_idx]["focus"].is_object(),
+                                "{pdk} {section}: every listed layout item has a non-null focus spec"
+                            );
+                            assert_eq!(
+                                row_items[rep_idx]["over"].as_bool().unwrap_or(false),
+                                expect_over,
+                                "{pdk} {section}: item over flag must match section"
+                            );
+                            group_leaf_count += 1;
+                        }
+                    }
+                } else if let Some(members) = entry.get("members").and_then(Value::as_array) {
+                    assert_eq!(section, "within", "{pdk}: only 'The rest' entries may fold");
+                    assert!(
+                        members.len() >= 2,
+                        "{pdk} {section}: one-place fold must hold >= 2 members"
+                    );
+                    assert!(
+                        entry.get("union_focus").is_none()
+                            && entry.get("open_label").is_none()
+                            && entry.get("close_label").is_none(),
+                        "{pdk} {section}: one-place fold must omit union_focus and open/close labels"
+                    );
+                    assert_eq!(
+                        entry["item_index"].as_u64(),
+                        members[0].as_u64(),
+                        "{pdk} {section}: one-place fold representative must be first member"
+                    );
+                    for idx_val in members {
+                        let i_idx =
+                            usize::try_from(idx_val.as_u64().expect("member index")).unwrap();
                         assert!(
                             seen_refs.insert((p_idx, r_idx, i_idx)),
                             "{pdk}: placed item ({p_idx}, {r_idx}, {i_idx}) listed twice"
@@ -243,7 +313,7 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
 fn inverter_sky130a_and_gf180mcud_signoff_views_render_cleanly() {
     let rf = Runfiles::create().expect("runfiles");
 
-    let sky = assert_block_page(&rf, "INVERTER_SKY130_VIEW", "sky130A");
+    let sky = assert_block_page(&rf, "INVERTER_SKY130_VIEW", "inverter", "sky130A");
     assert_eq!(sky["has_own_transients"].as_bool(), Some(true));
     // Hot carriers on inverter sky130A carries known_violation acceptance sentences
     // with `bound_words` and marks its accepted items.
@@ -312,7 +382,7 @@ fn inverter_sky130a_and_gf180mcud_signoff_views_render_cleanly() {
         "Worst.within explanation should be shown in detail notes"
     );
 
-    let gf = assert_block_page(&rf, "INVERTER_GF180_VIEW", "gf180mcuD");
+    let gf = assert_block_page(&rf, "INVERTER_GF180_VIEW", "inverter", "gf180mcuD");
     let gf_guide = gf["parts"][1]["rows"].as_array().unwrap();
     // Folded quiet guideline-deck OK outputs present on gf180mcuD.
     assert!(
@@ -326,4 +396,92 @@ fn inverter_sky130a_and_gf180mcud_signoff_views_render_cleanly() {
         .expect("Route end pads row");
     assert_eq!(pads["acceptances"][0]["counted"].as_bool(), Some(true));
     assert!(!gf["left_out_ok"].as_array().unwrap().is_empty());
+}
+
+/// A focus as the layout view takes it: what it names, in no order.
+fn focus_key(focus: &Value) -> String {
+    let mut fields: Vec<String> = focus
+        .as_object()
+        .expect("focus object")
+        .iter()
+        .map(|(name, value)| match value.as_array() {
+            Some(list) => {
+                let mut parts: Vec<String> = list.iter().map(Value::to_string).collect();
+                parts.sort();
+                parts.dedup();
+                format!("{name}={}", parts.join(","))
+            }
+            None => format!("{name}={value}"),
+        })
+        .collect();
+    fields.sort();
+    fields.join(";")
+}
+
+/// The inverter's pages have no fold; a folded cascode's has both kinds:
+/// comparisons of the same devices and nets, at one place, and the cuts of one
+/// net, each at its own. Its reports are the ones that its table's consistency
+/// test builds.
+#[test]
+fn folded_cascode_cut_folds_open_only_to_distinct_places() {
+    let rf = Runfiles::create().expect("runfiles");
+    let page = assert_block_page(
+        &rf,
+        "FOLDED_CASCODE_CUT_GF180_VIEW",
+        "folded_cascode_cut",
+        "gf180mcuD",
+    );
+    let parts = page["parts"].as_array().expect("parts array");
+    let (mut one_place, mut openable) = (0usize, 0usize);
+    for grp in page["layout_groups"]["within"].as_array().expect("within") {
+        let p_idx = usize::try_from(grp["part_index"].as_u64().unwrap()).unwrap();
+        let r_idx = usize::try_from(grp["row_index"].as_u64().unwrap()).unwrap();
+        let items = parts[p_idx]["rows"][r_idx]["items"].as_array().unwrap();
+        let focus_of = |index: &Value| -> String {
+            focus_key(&items[usize::try_from(index.as_u64().unwrap()).unwrap()]["focus"])
+        };
+        for entry in grp["items"].as_array().unwrap() {
+            if let Some(places) = entry.get("items").and_then(Value::as_array) {
+                openable += 1;
+                let keys: std::collections::HashSet<String> = places
+                    .iter()
+                    .map(|place| focus_of(&place["item_index"]))
+                    .collect();
+                assert_eq!(
+                    keys.len(),
+                    places.len(),
+                    "a fold's rows are of distinct places"
+                );
+                for place in places {
+                    for member in place["members"].as_array().into_iter().flatten() {
+                        assert_eq!(focus_of(member), focus_of(&place["item_index"]));
+                    }
+                }
+                assert!(
+                    entry["open_label"]
+                        .as_str()
+                        .is_some_and(|s| s.starts_with("show "))
+                );
+            } else if let Some(members) = entry.get("members").and_then(Value::as_array) {
+                one_place += 1;
+                for member in members {
+                    assert_eq!(
+                        focus_of(member),
+                        focus_of(&entry["item_index"]),
+                        "a fold with no control has its entries at one place"
+                    );
+                }
+                assert!(
+                    entry["count_tip"]
+                        .as_str()
+                        .is_some_and(|s| s.contains("at one place"))
+                );
+            }
+        }
+    }
+    assert!(one_place > 0, "a fold at one place, which doesn't open");
+    assert!(
+        openable > 0,
+        "a fold of several places, which opens to them"
+    );
 }

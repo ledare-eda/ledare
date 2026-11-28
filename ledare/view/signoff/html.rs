@@ -991,7 +991,7 @@ fn live_layout_group(section: &str) -> Markup {
                                     }
                                 }
                             }
-                            template x-if="f.folded" {
+                            template x-if="f.openable" {
                                 div.f-fold-row {
                                     button.f-more.f-fold-toggle type="button"
                                         data-toggle="fold-items"
@@ -1001,7 +1001,7 @@ fn live_layout_group(section: &str) -> Markup {
                                         x-on:click="onToggleFold(f, $event)" {}
                                 }
                             }
-                            template x-if="f.folded" {
+                            template x-if="f.openable" {
                                 div.f-fold-wrap {
                                     template x-if="isFoldMounted(f.id)" {
                                         div.f-fold-list {
@@ -1022,6 +1022,11 @@ fn live_layout_group(section: &str) -> Markup {
                                                                 }
                                                                 template x-if="m.layer_tag" {
                                                                     span.dim.f-layer x-text="m.layer_tag" {}
+                                                                }
+                                                                template x-if="m.count_text" {
+                                                                    span.dim.f-fold-count
+                                                                        x-bind:data-tip="m.count_tip"
+                                                                        x-text="m.count_text" {}
                                                                 }
                                                             }
                                                             template x-if="m.held && m.share_text" {

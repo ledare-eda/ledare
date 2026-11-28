@@ -276,10 +276,18 @@ fn fixture_symmetry_lines(
     signoff_table_rust_proto::ledare::signoff::table::Line,
     signoff_table_rust_proto::ledare::signoff::table::Line,
 ) {
-    // Passing Symmetry line with 12 comparisons that fold in "The rest" into
-    // 9 rows (row 0 folds 3 like entries with distinct shares & places for
-    // union focus; rows 1..7 are singletons; row 8 past the first 8 folds 2
-    // like entries with distinct places for deep "Show on the layout" testing),
+    // Passing Symmetry line with 16 comparisons that fold in "The rest" into
+    // 10 rows, exercising every fold shape:
+    // - row 0: mixed multi-place fold (3 entries across 2 places -> "show 2
+    //   places", child 0 merges 2 entries at `f1/f2` with "× 2" & largest
+    //   share 0.80, child 1 is 1 entry at `f1/f3` with share 0.50);
+    // - row 1: one-place fold with differing shares (3 entries at `n_same/p_same`,
+    //   shares 0.70, 0.42, 0.18 -> no open control, largest share shown);
+    // - rows 2..7: 6 singletons (so first 8 rows stop before rows 8..9);
+    // - row 8 (past first 8): multi-place fold where each member has its own
+    //   place (2 entries at `tail` and `tail_b` -> "show 2 entries");
+    // - row 9 (past first 8): one-place fold with identical shares (2 entries
+    //   at `n_eq/p_eq`, both share 0.04 -> no open control, same-share tip);
     // alongside an opted-out Drops line (`Line.by` empty, `CheckedBy.groups`
     // non-empty) driving `entry.row.checked_by.chips.length > 0`.
     let cmp = |qty: &str,
@@ -304,7 +312,7 @@ fn fixture_symmetry_lines(
         ..MirrorComparison::default()
     };
     let mut comparisons = vec![
-        // Row 0 (folded × 3, shares 0.80, 0.50, 0.20, distinct places -> union focus merges devices & nets).
+        // Row 0 (mixed fold: 3 entries across 2 places -> "show 2 places").
         cmp(
             "resistance on f1 between M1.d and M3.d",
             "resistance on f2 between M2.d and M4.d",
@@ -338,12 +346,43 @@ fn fixture_symmetry_lines(
             &["M2", "M4"],
             &["f2"],
         ),
+        // Row 1 (one-place fold, differing shares 0.70, 0.42, 0.18 -> not openable).
+        cmp(
+            "resistance on n_same between M5.d and M5.d",
+            "resistance on p_same between M6.d and M6.d",
+            1.70,
+            1.0,
+            1.0,
+            &["M5"],
+            &["n_same"],
+            &["M6"],
+            &["p_same"],
+        ),
+        cmp(
+            "resistance on n_same between M5.d and M5.d",
+            "resistance on p_same between M6.d and M6.d",
+            1.42,
+            1.0,
+            1.0,
+            &["M5"],
+            &["n_same"],
+            &["M6"],
+            &["p_same"],
+        ),
+        cmp(
+            "resistance on n_same between M5.d and M5.d",
+            "resistance on p_same between M6.d and M6.d",
+            1.18,
+            1.0,
+            1.0,
+            &["M5"],
+            &["n_same"],
+            &["M6"],
+            &["p_same"],
+        ),
     ];
-    // Rows 1..7 (7 singletons at shares 0.70 down to 0.25).
-    for (idx, diff) in [0.70, 0.65, 0.60, 0.55, 0.45, 0.35, 0.25]
-        .iter()
-        .enumerate()
-    {
+    // Rows 2..7 (6 singletons at shares 0.65 down to 0.25).
+    for (idx, diff) in [0.65, 0.60, 0.55, 0.45, 0.35, 0.25].iter().enumerate() {
         let n = idx + 1;
         comparisons.push(cmp(
             &format!("resistance on n{n} between M1.g and M1.g"),
@@ -357,7 +396,7 @@ fn fixture_symmetry_lines(
             &[&format!("p{n}")],
         ));
     }
-    // Row 8 (past the first 8, folded × 2 at shares 0.15 and 0.05 with distinct places).
+    // Row 8 (past the first 8, multi-place fold × 2 at shares 0.15 and 0.05 with distinct places -> "show 2 entries").
     comparisons.push(cmp(
         "resistance on tail between M0.d and M1.s",
         "resistance on tail between M0.d and M2.s",
@@ -379,6 +418,29 @@ fn fixture_symmetry_lines(
         &["tail"],
         &["M0", "M2"],
         &["tail_b"],
+    ));
+    // Row 9 (past the first 8, one-place fold × 2 with identical share 0.04 -> not openable).
+    comparisons.push(cmp(
+        "resistance on n_eq between M7.s and M7.s",
+        "resistance on p_eq between M8.s and M8.s",
+        1.04,
+        1.0,
+        1.0,
+        &["M7"],
+        &["n_eq"],
+        &["M8"],
+        &["p_eq"],
+    ));
+    comparisons.push(cmp(
+        "resistance on n_eq between M7.s and M7.s",
+        "resistance on p_eq between M8.s and M8.s",
+        1.04,
+        1.0,
+        1.0,
+        &["M7"],
+        &["n_eq"],
+        &["M8"],
+        &["p_eq"],
     ));
     let report = SymmetryReport {
         cell: "fixture".into(),

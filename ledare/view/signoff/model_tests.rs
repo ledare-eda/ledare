@@ -4083,20 +4083,28 @@ fn layout_within_keeps_apart_entries_that_show_differently() {
     let lg = model.layout_groups.as_ref().expect("layout_groups");
     let group = &lg.within[0];
     let row = &model.parts[group.part_index].rows[group.row_index];
-    // "cycling" alone; the two held "idle" as one row; the unheld "idle" alone.
+    // "cycling" alone; the two held "idle" at one place as one non-openable row; the unheld "idle" alone.
     assert_eq!(group.item_count, 4);
-    let rows: Vec<(String, bool, usize)> = group
+    let rows: Vec<(String, bool, usize, usize)> = group
         .items
         .iter()
         .map(|e| {
             let it = &row.items[e.item_index];
-            (it.where_text.clone(), it.held, e.items.len())
+            (
+                it.where_text.clone(),
+                it.held,
+                e.items.len(),
+                e.members.len(),
+            )
         })
         .collect();
     assert_eq!(rows.len(), 3, "{rows:?}");
-    assert!(rows.contains(&("cycling".to_owned(), true, 0)), "{rows:?}");
-    assert!(rows.contains(&("idle".to_owned(), true, 2)), "{rows:?}");
-    assert!(rows.contains(&("idle".to_owned(), false, 0)), "{rows:?}");
+    assert!(
+        rows.contains(&("cycling".to_owned(), true, 0, 0)),
+        "{rows:?}"
+    );
+    assert!(rows.contains(&("idle".to_owned(), true, 0, 2)), "{rows:?}");
+    assert!(rows.contains(&("idle".to_owned(), false, 0, 0)), "{rows:?}");
 }
 
 #[test]
@@ -4326,13 +4334,20 @@ fn layout_within_folds_like_entries_with_union_focus_and_keeps_shortfalls_unfold
     assert_eq!(uf0.devices, vec!["M2", "M3", "M1"]);
     assert_eq!(uf0.nets, vec!["n2", "n1"]);
 
-    // Second row is "same place" folded × 2, identical places -> empty place_tag.
+    // Second row is "same place" folded × 2 at one place with differing shares
+    // (0.85, 0.15): not openable, flat `members`, no union_focus or open/close labels.
     let f1 = &wg.items[1];
     assert_eq!(wrow.items[f1.item_index].item, "same place");
     assert_eq!(wrow.items[f1.item_index].share_text, "0.85");
-    assert_eq!(f1.items.len(), 2);
-    assert_eq!(f1.items[0].place_tag, "");
-    assert_eq!(f1.items[1].place_tag, "");
+    assert!(f1.items.is_empty());
+    assert_eq!(f1.members.len(), 2);
+    assert_eq!(f1.members[0], f1.item_index);
+    assert_eq!(wrow.items[f1.members[1]].share_text, "0.15");
+    assert_eq!(f1.count_text, "\u{d7} 2");
+    assert_eq!(f1.count_tip, "2 entries at one place, largest share shown");
+    assert_eq!(f1.open_label, "");
+    assert_eq!(f1.close_label, "");
+    assert!(f1.union_focus.is_none());
 
     // "bus" on m1 and "bus" on m2 stay two unfolded rows with layer_tag.
     let bus_rows: Vec<_> = wg
@@ -4351,6 +4366,281 @@ fn layout_within_folds_like_entries_with_union_focus_and_keeps_shortfalls_unfold
     assert_eq!(format_count(1000), "1,000");
     assert_eq!(format_count(3971), "3,971");
     assert_eq!(format_count(1_234_567), "1,234,567");
+}
+
+/// A fold in "The rest" opens only to its distinct places, never to entries
+/// that light the same focus:
+/// (a) one place, differing shares -> not openable, largest share, truthful tip;
+/// (b) one place, same shares (and unheld) -> not openable, read-alike tip;
+/// (c) each member its own place -> openable to all N ("show N entries");
+/// (d) mixed fold -> merges same-place members into one place row ("show K
+///     places"), carrying per-place count and largest share;
+/// and every member maps to exactly one row, with one-place folds omitting
+/// `items`, `open_label`, `close_label`, and `union_focus` from JSON.
+#[test]
+fn layout_within_folds_open_only_to_distinct_places() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as ProtoBox;
+
+    let dev_place = |devs: &[&str], nets: &[&str]| {
+        vec![Place {
+            devices: devs.iter().map(|s| (*s).to_owned()).collect(),
+            nets: nets.iter().map(|s| (*s).to_owned()).collect(),
+            ..Place::default()
+        }]
+    };
+    let box_place = |net: &str, layer: &str, x0: i64, y0: i64, x1: i64, y1: i64| {
+        vec![Place {
+            nets: vec![net.to_owned()],
+            layer: layer.to_owned(),
+            box_nm: MessageField::some(ProtoBox {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..ProtoBox::default()
+            }),
+            ..Place::default()
+        }]
+    };
+    let held_item = |name: &str, ratio: f64, places: Vec<Place>| Item {
+        item: name.to_owned(),
+        quantity: "mirror image".to_owned(),
+        held: true,
+        value: ratio,
+        limit: 1.0,
+        ratio,
+        over: false,
+        places,
+        ..Item::default()
+    };
+
+    let items = vec![
+        // (a) One place, differing shares (including reversed device order ->
+        // same FocusKey -> still one place!).
+        held_item("one_diff", 0.30, dev_place(&["M1", "M2"], &["n1"])),
+        held_item("one_diff", 0.85, dev_place(&["M2", "M1"], &["n1"])),
+        held_item("one_diff", 0.50, dev_place(&["M1", "M2"], &["n1"])),
+        // (b) One place, identical share text (0.40 and 0.40).
+        held_item("one_same", 0.40, dev_place(&["M3"], &["n2"])),
+        held_item("one_same", 0.40, dev_place(&["M3"], &["n2"])),
+        // (b2) One place, unheld (no share shown).
+        Item {
+            item: "one_unheld".to_owned(),
+            held: false,
+            over: false,
+            places: dev_place(&["M4"], &[]),
+            ..Item::default()
+        },
+        Item {
+            item: "one_unheld".to_owned(),
+            held: false,
+            over: false,
+            places: dev_place(&["M4"], &[]),
+            ..Item::default()
+        },
+        // (c) Each member its own place (3 distinct boxes, identical share 0.58).
+        held_item("each_own", 0.58, box_place("vss", "m2", 0, 0, 100, 100)),
+        held_item("each_own", 0.58, box_place("vss", "m2", 200, 0, 300, 100)),
+        held_item("each_own", 0.58, box_place("vss", "m2", 400, 0, 500, 100)),
+        // (d) Mixed fold: 5 members across 3 places (interleaved in share order):
+        //     - P1 (M10): 0.90 and 0.45 (differing shares -> × 2)
+        //     - P2 (M11): 0.65 and 0.65 (same share -> × 2)
+        //     - P3 (M12): 0.25 (single member -> no count)
+        held_item("mixed", 0.45, dev_place(&["M10"], &["a"])),
+        held_item("mixed", 0.65, dev_place(&["M11"], &["b"])),
+        held_item("mixed", 0.90, dev_place(&["M10"], &["a"])),
+        held_item("mixed", 0.25, dev_place(&["M12"], &["c"])),
+        held_item("mixed", 0.65, dev_place(&["M11"], &["b"])),
+        // Singleton in the same group.
+        held_item("solo", 0.10, dev_place(&["M99"], &[])),
+    ];
+
+    let line = make_line("sym", "Symmetry", Basis::RULE, Rating::OK, items, vec![]);
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let lg = model.layout_groups.as_ref().expect("layout_groups");
+    let grp = &lg.within[0];
+    let row = &model.parts[grp.part_index].rows[grp.row_index];
+    assert_eq!(grp.item_count, 16);
+    assert_eq!(grp.items.len(), 6);
+    assert_eq!(grp.summary_text, "16 items in 6 rows");
+
+    let by_name = |name: &str| -> &LayoutEntryRef {
+        grp.items
+            .iter()
+            .find(|e| row.items[e.item_index].item == name)
+            .unwrap_or_else(|| panic!("missing entry {name:?}"))
+    };
+
+    // (a) One place, differing shares.
+    let one_diff = by_name("one_diff");
+    assert_eq!(row.items[one_diff.item_index].share_text, "0.85");
+    assert!(one_diff.items.is_empty());
+    assert_eq!(one_diff.members.len(), 3);
+    assert_eq!(one_diff.members[0], one_diff.item_index);
+    assert_eq!(row.items[one_diff.members[1]].share_text, "0.50");
+    assert_eq!(row.items[one_diff.members[2]].share_text, "0.30");
+    assert_eq!(one_diff.count_text, "\u{d7} 3");
+    assert_eq!(
+        one_diff.count_tip,
+        "3 entries at one place, largest share shown"
+    );
+    assert_eq!(one_diff.open_label, "");
+    assert_eq!(one_diff.close_label, "");
+    assert!(one_diff.union_focus.is_none());
+
+    // (b) One place, identical shares.
+    let one_same = by_name("one_same");
+    assert_eq!(row.items[one_same.item_index].share_text, "0.40");
+    assert!(one_same.items.is_empty());
+    assert_eq!(one_same.members.len(), 2);
+    assert_eq!(one_same.members[0], one_same.item_index);
+    assert_eq!(one_same.count_text, "\u{d7} 2");
+    assert_eq!(
+        one_same.count_tip,
+        "2 entries that read alike, at one place"
+    );
+    assert_eq!(one_same.open_label, "");
+    assert_eq!(one_same.close_label, "");
+    assert!(one_same.union_focus.is_none());
+
+    // (b2) One place, unheld.
+    let one_unheld = by_name("one_unheld");
+    assert!(one_unheld.items.is_empty());
+    assert_eq!(one_unheld.members.len(), 2);
+    assert_eq!(one_unheld.count_text, "\u{d7} 2");
+    assert_eq!(
+        one_unheld.count_tip,
+        "2 entries that read alike, at one place"
+    );
+    assert_eq!(one_unheld.open_label, "");
+    assert!(one_unheld.union_focus.is_none());
+
+    // (c) Each member its own place -> "show 3 entries", 3 place rows.
+    let each_own = by_name("each_own");
+    assert!(each_own.members.is_empty());
+    assert_eq!(each_own.items.len(), 3);
+    assert_eq!(each_own.count_text, "\u{d7} 3");
+    assert_eq!(each_own.count_tip, "3 entries that read alike");
+    assert_eq!(each_own.open_label, "show 3 entries");
+    assert_eq!(each_own.close_label, "hide");
+    assert_eq!(each_own.union_focus.as_ref().unwrap().boxes.len(), 3);
+    for place_row in &each_own.items {
+        assert!(!place_row.place_tag.is_empty());
+        assert!(place_row.members.is_empty());
+        assert_eq!(place_row.count_text, "");
+        assert_eq!(place_row.count_tip, "");
+    }
+
+    // (d) Mixed fold: 5 members merged into 3 places in first-appearance order.
+    let mixed = by_name("mixed");
+    assert_eq!(row.items[mixed.item_index].share_text, "0.90");
+    assert!(mixed.members.is_empty());
+    assert_eq!(mixed.items.len(), 3);
+    assert_eq!(mixed.count_text, "\u{d7} 5");
+    assert_eq!(mixed.count_tip, "5 entries that read alike");
+    assert_eq!(mixed.open_label, "show 3 places");
+    assert_eq!(mixed.close_label, "hide");
+    let mixed_uf = mixed.union_focus.as_ref().expect("union_focus present");
+    assert_eq!(mixed_uf.devices, vec!["M10", "M11", "M12"]);
+
+    // Place 0 (M10): 2 members with differing shares (0.90, 0.45).
+    let p0 = &mixed.items[0];
+    assert_eq!(p0.place_tag, "M10");
+    assert_eq!(row.items[p0.item_index].share_text, "0.90");
+    assert_eq!(p0.members.len(), 2);
+    assert_eq!(p0.members[0], p0.item_index);
+    assert_eq!(row.items[p0.members[1]].share_text, "0.45");
+    assert_eq!(p0.count_text, "\u{d7} 2");
+    assert_eq!(p0.count_tip, "2 entries at one place, largest share shown");
+
+    // Place 1 (M11): 2 members with identical share (0.65, 0.65).
+    let p1 = &mixed.items[1];
+    assert_eq!(p1.place_tag, "M11");
+    assert_eq!(row.items[p1.item_index].share_text, "0.65");
+    assert_eq!(p1.members.len(), 2);
+    assert_eq!(p1.members[0], p1.item_index);
+    assert_eq!(p1.count_text, "\u{d7} 2");
+    assert_eq!(p1.count_tip, "2 entries that read alike, at one place");
+
+    // Place 2 (M12): single member -> no count badge or member list.
+    let p2 = &mixed.items[2];
+    assert_eq!(p2.place_tag, "M12");
+    assert_eq!(row.items[p2.item_index].share_text, "0.25");
+    assert!(p2.members.is_empty());
+    assert_eq!(p2.count_text, "");
+    assert_eq!(p2.count_tip, "");
+
+    // Bijection: every item in `row.items` maps to exactly one row/place.
+    let mut mapped: Vec<usize> = Vec::new();
+    for entry in &grp.items {
+        if !entry.items.is_empty() {
+            assert!(entry.members.is_empty());
+            for place_row in &entry.items {
+                if !place_row.members.is_empty() {
+                    mapped.extend_from_slice(&place_row.members);
+                } else {
+                    mapped.push(place_row.item_index);
+                }
+            }
+        } else if !entry.members.is_empty() {
+            mapped.extend_from_slice(&entry.members);
+        } else {
+            mapped.push(entry.item_index);
+        }
+    }
+    mapped.sort_unstable();
+    let expected: Vec<usize> = (0..row.items.len()).collect();
+    assert_eq!(mapped, expected, "every member maps to exactly one row");
+
+    // Serialized JSON omits `items`, `open_label`, `close_label`, `union_focus`
+    // on one-place folds, and omits `members`/`count_*` on single place rows.
+    let json = serde_json::to_value(&model).expect("serialize");
+    let entries_json = json["layout_groups"]["within"][0]["items"]
+        .as_array()
+        .unwrap();
+    let find_json = |name: &str| {
+        entries_json
+            .iter()
+            .find(|e| {
+                let idx = usize::try_from(e["item_index"].as_u64().unwrap()).unwrap();
+                row.items[idx].item == name
+            })
+            .unwrap()
+    };
+    let one_diff_j = find_json("one_diff");
+    for k in ["items", "open_label", "close_label", "union_focus"] {
+        assert!(
+            one_diff_j.get(k).is_none(),
+            "one-place fold must omit {k:?} from JSON"
+        );
+    }
+    assert_eq!(one_diff_j["members"].as_array().unwrap().len(), 3);
+
+    let each_own_j = find_json("each_own");
+    assert!(each_own_j.get("members").is_none());
+    assert!(each_own_j["union_focus"].is_object());
+    for m in each_own_j["items"].as_array().unwrap() {
+        for k in ["members", "count_text", "count_tip"] {
+            assert!(
+                m.get(k).is_none(),
+                "single-member place row must omit {k:?}"
+            );
+        }
+    }
 }
 
 #[test]

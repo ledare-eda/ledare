@@ -1031,7 +1031,7 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (!grp || !Array.isArray(grp.items)) return;
       const toRemove = new Set();
       for (const entry of grp.items) {
-        if (entry && entry.folded) toRemove.add(entry.id);
+        if (entry && entry.folded && entry.openable) toRemove.add(entry.id);
       }
       if (toRemove.size === 0) return;
       const nextExpanded = { ...this.expandedFolds };
@@ -1064,7 +1064,7 @@ export function signoffComponent(data, sr, layoutView = null) {
 
     onToggleFold(fold, event) {
       if (event) event.stopPropagation();
-      if (!fold || !fold.folded) return;
+      if (!fold || !fold.openable) return;
       const foldId = fold.id;
       const win = getWin();
       const entryEl =
