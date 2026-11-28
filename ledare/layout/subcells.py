@@ -115,6 +115,29 @@ def within(path: str, scope: str) -> str:
     return f"{path}/{scope}" if scope else path
 
 
+def drawings(cell: Cell) -> list[list[Shape]]:
+    """The shapes of each drawing of the layout's own in `cell`, unfinished,
+    where they stand in it: its own, then each subcell's that it places,
+    in the order of their paths, and each subcell's that one flattened in
+    turn, by its scope (`Shape.scope`), so that a finger is recognised in
+    the drawing that drew it whole, as the drawing that drew each shape is
+    recorded, never inferred from where it stands. No placed block's: a
+    block's cell is drawn by its own layout, its fingers its module's, and
+    its nets map to the cell's only through its ports, where a finger of
+    its own could pass for one of the cell's transistors."""
+    found: dict[str, list[Shape]] = {}
+    for shape in cell.shapes:
+        found.setdefault(shape.scope, []).append(shape)
+    found.setdefault("", [])
+    placed = sorted((i for i in cell.instances if i.cell.subcell), key=lambda i: i.name)
+    for instance in placed:
+        for shape in instance.cell.shapes:
+            found.setdefault(within(instance.name, shape.scope), []).append(
+                shape.transformed(instance.transform)
+            )
+    return [found[""], *(shapes for scope, shapes in found.items() if scope)]
+
+
 def _key(device: circuit_pb2.Device) -> bytes:
     """What makes two dummies one: their MOSFETs but their fingers, their
     nets, cell, class, polarity and size, as the rows gather them

@@ -44,10 +44,10 @@ from framework_tests import stick_layouts
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout.draw_failure_pb2 import DrawFailure
-from ledare.layout.layout import parameters_pins_field
 from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowering.metric import ConstraintError, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
+from ledare.layout.statements import parameters_pins_field
 from ledare.layout.stick import diagram
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.search import draw_report_pb2 as pb

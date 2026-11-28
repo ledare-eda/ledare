@@ -2487,6 +2487,24 @@ Each MR's hand-in bar, for its review's findings:
       contact, and seam identical to base on both `gf180mcuD` and `sky130A`;
       zero transitive path from `//framework_tests:buffer_cells_abut_test` to
       `//ledare/layout:layout`.
+    - **Done on remaining stragglers (first cut):** rehomed
+      `parameters_single_cuts`, `parameters_pins_field`,
+      `parameters_no_matched_enclosures`, and `_stated_field` from `layout.py`
+      into `statements.py` (keeping identical re-exports in `layout.py` until
+      deletion, with `statements_test` covering them and their whole-word
+      refusals), and moved `_drawings` from `layout.py` into `subcells.py` as
+      `drawings` (re-exported identically as `_drawings` in `layout.py`);
+      switched `unfinished_sweep_test` onto `//ledare/layout:errors`,
+      `script_layout_test:subcells_test` onto `//ledare/layout:statements` and
+      `//ledare/layout:subcells`, and
+      `framework_tests:stick_draw_report_voltage_divider_test` onto
+      `//ledare/layout:statements`; dropped the stale `//ledare/layout` and
+      `//ledare/layout/routing` deps from
+      `blocks/double_tail:double_tail_procedural_layout_test`; and replaced
+      `ledare/spec/dut/block_test.py`'s `_CountingLayout` with a direct-`Cell`
+      fake drawer, dropping `//ledare/layout` from both `ledare/spec/dut:block`
+      (onto `:child_cells`) and `ledare/spec/dut:block_test` (onto `:cells` and
+      `:child_cells`, dropping `:inverter_case` too).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

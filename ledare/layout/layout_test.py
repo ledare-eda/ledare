@@ -1926,6 +1926,13 @@ class StatedFieldTest(unittest.TestCase):
         self.assertEqual(str(refused.exception), "2 fields: first, second")
 
     def test_each_finder_refuses_two_fields_in_its_words(self) -> None:
+        self.assertIs(_stated_field, statements._stated_field)
+        self.assertIs(parameters_single_cuts, statements.parameters_single_cuts)
+        self.assertIs(parameters_pins_field, statements.parameters_pins_field)
+        self.assertIs(
+            parameters_no_matched_enclosures,
+            statements.parameters_no_matched_enclosures,
+        )
         for find, message in (
             (
                 lambda: parameters_single_cuts(TwiceStated()),

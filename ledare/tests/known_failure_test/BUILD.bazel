@@ -172,7 +172,7 @@ py_test(
     deps = [
         ":unfinished_library",
         ":unfinished_py_pb2",
-        "//ledare/layout",
+        "//ledare/layout:errors",
         "//ledare/layout:references",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

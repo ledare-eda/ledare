@@ -45,14 +45,12 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.layout import layout as layout_lib
-from ledare.layout import techniques
+from ledare.layout import subcells, techniques
 from ledare.layout.cell import PartialSameMetalStatement
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import same_metal
 from ledare.layout.procedural import script_layout
-from ledare.layout.statements import mosfets
+from ledare.layout.statements import mosfets, same_metal
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -240,7 +238,7 @@ def _gates(layout: diagram.DrawnLayout, member: str) -> list[Rect]:
     recognised in the drawing that drew them, by the schematic's MOSFETs, as
     `finish` recognises them."""
     found = techniques.drawn_gates(
-        layout_lib._drawings(layout.cell),
+        subcells.drawings(layout.cell),
         same_metal(member, coverage="none"),
         mosfets(layout.schematic.module),
     )

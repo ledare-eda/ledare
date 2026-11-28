@@ -74,11 +74,9 @@ import contextlib
 import copy
 import itertools
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import NoReturn, assert_never
-
-from google.protobuf.message import Message
 
 from ledare import units
 from ledare.circuit import circuit_pb2, symmetry
@@ -174,6 +172,7 @@ from ledare.layout.rows.native import (
 )
 from ledare.layout.spacing import plate_problems as _plate_problems
 from ledare.layout.spacing import wide_stub_problems as _wide_stub_problems
+from ledare.layout.statements import _stated_field as _stated_field
 from ledare.layout.statements import (
     alike,
     allow_unrelated_conductors,
@@ -195,10 +194,16 @@ from ledare.layout.statements import (
 from ledare.layout.statements import cut_choices as cut_choices
 from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
+from ledare.layout.statements import (
+    parameters_no_matched_enclosures as parameters_no_matched_enclosures,
+)
+from ledare.layout.statements import parameters_pins_field as parameters_pins_field
+from ledare.layout.statements import parameters_single_cuts as parameters_single_cuts
 from ledare.layout.statements import side as _side
 from ledare.layout.statements import single_cuts as single_cuts
 from ledare.layout.statements import single_nets as _single_nets
 from ledare.layout.statements import two_cuts as two_cuts
+from ledare.layout.subcells import drawings as _drawings
 from ledare.layout.tech import Tech, TechError
 from ledare.layout.techniques import (
     Alike,
@@ -222,10 +227,6 @@ from ledare.layout.techniques import (
     Widened,
 )
 from ledare.parameters_pb2 import EdgePin
-from ledare.parameters_pb2 import (
-    NoMatchedEnclosures as ParametersNoMatchedEnclosures,
-)
-from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 
@@ -4378,29 +4379,6 @@ def _placements(native: NativeRows) -> dict[str, Transform]:
     return {p.name: p.transform for r in native.rows for p in r.placements}
 
 
-def _drawings(cell: Cell) -> list[list[Shape]]:
-    """The shapes of each drawing of the layout's own in `cell`, unfinished,
-    where they stand in it: its own, then each subcell's that it places,
-    in the order of their paths, and each subcell's that one flattened in
-    turn, by its scope (`Shape.scope`), so that a finger is recognised in
-    the drawing that drew it whole, as the drawing that drew each shape is
-    recorded, never inferred from where it stands. No placed block's: a
-    block's cell is drawn by its own layout, its fingers its module's, and
-    its nets map to the cell's only through its ports, where a finger of
-    its own could pass for one of the cell's transistors."""
-    found: dict[str, list[Shape]] = {}
-    for shape in cell.shapes:
-        found.setdefault(shape.scope, []).append(shape)
-    found.setdefault("", [])
-    placed = sorted((i for i in cell.instances if i.cell.subcell), key=lambda i: i.name)
-    for instance in placed:
-        for shape in instance.cell.shapes:
-            found.setdefault(
-                subcells_lib.within(instance.name, shape.scope), []
-            ).append(shape.transformed(instance.transform))
-    return [found[""], *(shapes for scope, shapes in found.items() if scope)]
-
-
 def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
     """`_flat`'s shapes of `cell`, each with the instance of `cell` that it
     is in ("" for the cell's own), so that a check of pairs across them
@@ -4432,95 +4410,3 @@ def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
         ):
             found.append((instance.name, shape.transformed(instance.transform)))
     return found
-
-
-def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
-    """The statements of nets that keep single cuts that `params`, a
-    block's parameters, hold in their one top-level repeated
-    `ledare.SingleCuts` field, for `Layout.state`, as a procedural layout's
-    host states them before its script runs (procedural/host.rs), and which
-    a stick diagram's drawing refuses, as the diagram states its own: none
-    where the message has no such field or leaves it empty. A LayoutError for a message with two such fields,
-    or a statement that names no net, gives no reason or names a via
-    twice."""
-    name = _stated_field(
-        params,
-        ParametersSingleCuts,
-        lambda count, fields: (
-            f"the parameters have {count} fields of single cuts "
-            f"({fields}): a block states them in one top-level "
-            "repeated ledare.SingleCuts field"
-        ),
-    )
-    return tuple(
-        single_cuts(tuple(stated.nets), at=tuple(stated.at), why=stated.why)
-        for stated in (getattr(params, name) if name is not None else ())
-    )
-
-
-def parameters_pins_field(params: Message, drawer: str) -> str | None:
-    """The name of the one top-level repeated `ledare.EdgePin` field of
-    `params`, a block's parameters, in which they state where the block's
-    pins stand, which a stick diagram's and a procedural layout's steps find
-    by its type alike: None where the message has none. A LayoutError,
-    naming `drawer`, what draws the block, for a message with two such
-    fields or more, rather than one of them read and the others
-    ignored."""
-    return _stated_field(
-        params,
-        EdgePin,
-        lambda count, fields: (
-            f"{drawer}: the parameters have {count} fields of stated "
-            f"pins ({fields}): a block states where its pins stand "
-            "in one top-level repeated ledare.EdgePin field"
-        ),
-    )
-
-
-def parameters_no_matched_enclosures(
-    params: Message,
-) -> tuple[NoMatchedEnclosures, ...]:
-    """The statements of matched devices whose cuts keep their layers' own
-    least enclosures that `params`, a block's parameters, hold in their one
-    top-level repeated `ledare.NoMatchedEnclosures` field, for `Layout.state`,
-    as a stick diagram's drawing states them before it places its rows, and
-    a procedural layout's host before its script runs: none where the
-    message has no such field or leaves it empty. A LayoutError for a message with two such fields, or a
-    statement that gives no reason."""
-    name = _stated_field(
-        params,
-        ParametersNoMatchedEnclosures,
-        lambda count, fields: (
-            f"the parameters have {count} fields of matched devices' least enclosures "
-            f"({fields}): a block states them in one top-level "
-            "repeated ledare.NoMatchedEnclosures field"
-        ),
-    )
-    return tuple(
-        no_matched_enclosures(tuple(stated.devices), why=stated.why)
-        for stated in (getattr(params, name) if name is not None else ())
-    )
-
-
-def _stated_field(
-    params: Message, message: type[Message], refusal: Callable[[int, str], str]
-) -> str | None:
-    """The name of the one top-level repeated field of `message`'s type in
-    `params`'s message type, by which a block's parameters state what the
-    framework finds by its type, never by a field's name: None where it
-    has none. A LayoutError for two such fields or more, whose message is
-    `refusal` of their number and their names, joined by commas, in the
-    order of their declaration."""
-    descriptor = params.DESCRIPTOR
-    wanted = message.DESCRIPTOR
-    assert descriptor is not None and wanted is not None
-    names = [
-        field.name
-        for field in descriptor.fields
-        if field.is_repeated
-        and field.message_type is not None
-        and field.message_type.full_name == wanted.full_name
-    ]
-    if len(names) > 1:
-        raise LayoutError(refusal(len(names), ", ".join(names)))
-    return names[0] if names else None

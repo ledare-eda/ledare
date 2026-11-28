@@ -17,12 +17,22 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 
+from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout import statements as rules
 from ledare.layout import statements_messages
 from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
+from ledare.layout.layout_test_pb2 import (
+    Declined,
+    Pinned,
+    TwiceDeclined,
+    TwicePinned,
+    TwiceStated,
+    Unstated,
+)
+from ledare.layout.layout_test_pb2 import Stated as StatedParameters
 from ledare.layout.statements import (
     Alike,
     Cleared,
@@ -47,6 +57,8 @@ from ledare.layout.statements import (
     width_problem,
 )
 from ledare.layout.tech import Tech
+from ledare.parameters_pb2 import NoParameters
+from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 
@@ -1323,6 +1335,88 @@ class ConstructorsTest(unittest.TestCase):
             (
                 lambda: rules.least_spaces("a", why=""),
                 "least_spaces(nets=\"a\", why=''): say why the block keeps this minimum rule",
+            ),
+        )
+        for call, expected in cases:
+            with self.subTest(expected=expected):
+                with self.assertRaises(LayoutError) as refused:
+                    call()
+                self.assertEqual(str(refused.exception), expected)
+
+
+class ParametersStatementsTest(unittest.TestCase):
+    """Parameter-message finders (`_stated_field`, `parameters_single_cuts`,
+    `parameters_pins_field`, `parameters_no_matched_enclosures`) live in
+    `statements.py` apart from `layout.py`, finding each top-level repeated
+    field by type and refusing two fields in their exact words."""
+
+    def test_stated_field_finds_one_top_level_repeated_field_or_refuses(self) -> None:
+        def refusal(count: int, fields: str) -> str:
+            return f"{count} fields: {fields}"
+
+        for params, found in (
+            (StatedParameters(), "single_cuts"),
+            (NoParameters(), None),
+            (Declined(), None),
+            (Unstated(), None),
+        ):
+            with self.subTest(type(params).__name__):
+                self.assertEqual(
+                    rules._stated_field(params, ParametersSingleCuts, refusal), found
+                )
+        with self.assertRaises(LayoutError) as refused:
+            rules._stated_field(TwiceStated(), ParametersSingleCuts, refusal)
+        self.assertEqual(str(refused.exception), "2 fields: first, second")
+
+    def test_parameters_single_cuts_and_no_matched_enclosures_and_pins(self) -> None:
+        stated = StatedParameters(w=units.um(1))
+        stated.single_cuts.add(nets=["a"], why="the test's subject", at=["v2", "v1"])
+        self.assertEqual(
+            rules.parameters_single_cuts(stated),
+            (rules.single_cuts("a", at=("v1", "v2"), why="the test's subject"),),
+        )
+        self.assertEqual(rules.parameters_single_cuts(StatedParameters()), ())
+        self.assertEqual(rules.parameters_single_cuts(NoParameters()), ())
+
+        declined = Declined()
+        declined.no_matched_enclosures.add(
+            devices=["M2", "M1"], why="the test's subject"
+        )
+        declined.no_matched_enclosures.add(why="every matched device")
+        self.assertEqual(
+            rules.parameters_no_matched_enclosures(declined),
+            (
+                rules.no_matched_enclosures(("M1", "M2"), why="the test's subject"),
+                rules.no_matched_enclosures(why="every matched device"),
+            ),
+        )
+        self.assertEqual(rules.parameters_no_matched_enclosures(Declined()), ())
+        self.assertEqual(rules.parameters_no_matched_enclosures(NoParameters()), ())
+
+        self.assertEqual(rules.parameters_pins_field(Pinned(), "drawer"), "pins")
+        self.assertIsNone(rules.parameters_pins_field(NoParameters(), "drawer"))
+
+    def test_each_finder_refuses_two_fields_in_its_exact_words(self) -> None:
+        cases: tuple[tuple[Callable[[], object], str], ...] = (
+            (
+                lambda: rules.parameters_single_cuts(TwiceStated()),
+                "the parameters have 2 fields of single cuts (first, second): "
+                "a block states them in one top-level repeated "
+                "ledare.SingleCuts field",
+            ),
+            (
+                lambda: rules.parameters_no_matched_enclosures(TwiceDeclined()),
+                "the parameters have 2 fields of matched devices' least "
+                "enclosures (first, second): a block states them in one "
+                "top-level repeated ledare.NoMatchedEnclosures field",
+            ),
+            (
+                lambda: rules.parameters_pins_field(
+                    TwicePinned(), "twice_pinned_layout"
+                ),
+                "twice_pinned_layout: the parameters have 2 fields of stated "
+                "pins (first, second): a block states where its pins stand in "
+                "one top-level repeated ledare.EdgePin field",
             ),
         )
         for call, expected in cases:
