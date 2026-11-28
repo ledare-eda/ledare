@@ -79,6 +79,7 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/quantity",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "//ledare/spec:spec_report_py_pb2",
     ],
 )

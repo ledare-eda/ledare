@@ -28,42 +28,36 @@ from ledare import exceptions_pb2, units
 from ledare.layout import places
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import (
-    Block,
-    Generator,
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block, Generator
 from ledare.sim.gradient import Place, Places
 from ledare.spec import measurement_pb2, reading, reports, spec_report_pb2
 from ledare.spec.conditions import SUPPLY_CLASS, supply_cap
 from ledare.spec.dut import block as dut_block
 
-
-@generator(parameters=NoParameters, ports=[inp("a"), out("y"), ground("vss")])
-def resistor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    device = pdk.resistor_class("poly_high").resistor(l=units.um(10))
-    netlist.add("R1", device, a="a", b="y", body="vss")
+resistor = schematic_script(
+    "resistor",
+    """
+    ports([inp("a"), out("y"), ground("vss")])
+    resistor("R1", "poly_high", a = "a", b = "y", body = "vss", l = 10000)
+    """,
+    module=__name__,
+)
 
 
 # How many times `drifting` has been built.
 _BUILDS = itertools.count()
 
 
-@generator(parameters=NoParameters, ports=[inp("a"), out("y"), ground("vss")])
-def drifting(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script
+def drifting(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
     """A resistor longer each time it is built: not deterministic."""
-    length = units.um(10 + next(_BUILDS))
-    netlist.add(
-        "R1",
-        pdk.resistor_class("poly_high").resistor(l=length),
-        a="a",
-        b="y",
-        body="vss",
-    )
+    del p, pdk
+    length = units.length_nm(units.um(10 + next(_BUILDS)))
+    return f"""
+        ports([inp("a"), out("y"), ground("vss")])
+        resistor("R1", "poly_high", a = "a", b = "y", body = "vss", l = {length})
+    """
 
 
 # The generators as a check's program reads one, of any message.

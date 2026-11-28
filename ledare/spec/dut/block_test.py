@@ -21,15 +21,8 @@ from ledare.layout.geometry import Rect
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
-from ledare.schematic.schematic import (
-    Generator,
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Generator
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import block
 
@@ -83,14 +76,15 @@ class _Contended:
             return [future.result() for future in futures]
 
 
-@generator(
-    parameters=NoParameters, ports=[inp("a"), out("y"), supply("vdd"), ground("vss")]
-)
-def inverter(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    core = pdk.device_class("core")
-    length = core.min_length_nm
-    netlist.add("MP", core.pmos(w=2000, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=1000, l=length), d="y", g="a", s="vss", b="vss")
+@schematic_script
+def inverter(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 2000, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = 1000, l = {length})
+    """
 
 
 class _CountingLayout:

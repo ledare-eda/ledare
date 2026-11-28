@@ -24,15 +24,14 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     GROUND,
     Block,
     Netlist,
-    generator,
     ground,
     inp,
     out,
-    supply,
 )
 from ledare.sim import kernel, netlister, rawfile, session_pb2, simulator
 from ledare.sim.simulator import (
@@ -47,7 +46,6 @@ from ledare.sim.simulator import (
 )
 
 _PDKS = ("sky130A", "gf180mcuD")
-_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 # The quantities that each MOSFET's entry of a listing has.
 _MOSFET = ("id", "vgs", "vds", "vbs", "vth", "vdsat", "gm", "gds", "gmbs")
 _MOSFET += ("cgg", "cgs", "cgd")
@@ -57,23 +55,32 @@ _UNSET = "unset ledare_status ledare_point ledare_listed"
 _CAPTURED = re.compile(r"^(m\d+_)?\d+_(op\.raw|devices\.show|\d+_noise\.raw)$")
 
 
-@generator(parameters=NoParameters, ports=_PORTS)
-def inverter(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script
+def inverter(p: NoParameters, pdk: Pdk) -> str:
     """An inverter whose pull-down is two NMOS in series, so that it has a
     net of its own, `n1`."""
+    del p
     core = pdk.device_class("core")
-    pmos = core.pmos(w=4 * core.min_width_nm, l=core.min_length_nm)
-    nmos = core.nmos(w=4 * core.min_width_nm, l=core.min_length_nm)
-    netlist.add("MP", pmos, d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN1", nmos, d="y", g="a", s="n1", b="vss")
-    netlist.add("MN2", nmos, d="n1", g="a", s="vss", b="vss")
+    w = 4 * core.min_width_nm
+    length = core.min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {w}, l = {length})
+        nmos("MN1", "core", d = "y", g = "a", s = "n1", b = "vss", w = {w}, l = {length})
+        nmos("MN2", "core", d = "n1", g = "a", s = "vss", b = "vss", w = {w}, l = {length})
+    """
 
 
-@generator(parameters=NoParameters, ports=_PORTS)
-def buffer(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    stage = inverter(p, pdk)
-    netlist.add("X1", stage, a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", stage, a="mid", y="y", vdd="vdd", vss="vss")
+buffer = schematic_script(
+    "buffer",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("stage"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+    instance("X2", child("stage"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    children={"stage": inverter},
+    module=__name__,
+)
 
 
 def _bench(

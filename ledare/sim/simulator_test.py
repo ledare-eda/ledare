@@ -20,16 +20,15 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     GROUND,
     Block,
     Netlist,
-    generator,
     ground,
     inout,
     inp,
     out,
-    supply,
 )
 from ledare.sim import kernel, readback, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places
@@ -1025,23 +1024,30 @@ class IdealCircuitTest(unittest.TestCase):
             result.v("missing")
 
 
-_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
-
-
-@generator(parameters=NoParameters, ports=_PORTS)
-def inverter(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script
+def inverter(p: NoParameters, pdk: Pdk) -> str:
+    del p
     core = pdk.device_class("core")
-    pmos = core.pmos(w=4 * core.min_width_nm, l=core.min_length_nm)
-    nmos = core.nmos(w=2 * core.min_width_nm, l=core.min_length_nm)
-    netlist.add("MP", pmos, d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", nmos, d="y", g="a", s="vss", b="vss")
+    pw = 4 * core.min_width_nm
+    nw = 2 * core.min_width_nm
+    length = core.min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {pw}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {nw}, l = {length})
+    """
 
 
-@generator(parameters=NoParameters, ports=_PORTS)
-def buffer(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    stage = inverter(p, pdk)
-    netlist.add("X1", stage, a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", stage, a="mid", y="y", vdd="vdd", vss="vss")
+buffer = schematic_script(
+    "buffer",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("stage"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+    instance("X2", child("stage"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    children={"stage": inverter},
+    module=__name__,
+)
 
 
 def _bench(dut: Block, vdd: float, vin: float) -> Block:

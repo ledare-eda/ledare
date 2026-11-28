@@ -13,32 +13,26 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural import procedural_test_pb2
 from ledare.schematic.procedural.script import ScriptError, ScriptGenerator
-from ledare.schematic.schematic import Netlist, generator, ground, inout
+from ledare.schematic.procedural.testing import schematic_script
 
 _HOST = "_main/ledare/schematic/procedural/script_declarations"
 _FINISH = "_main/ledare/schematic/procedural/script_circuit"
 _PARAMETERS = "_main/ledare/schematic/procedural/fixtures/parameters.txtpb"
 
-
-@generator(
+# `bits` capacitors from `a` to `b`, and a resistor from `a` to `vss`.
+bank = schematic_script(
+    "bank",
+    """
+    ports([inout("a"), inout("b"), ground("vss")])
+    for k in range(p().bits):
+        capacitor("C%d" % k, "mim", a = "a", b = "b", w = 5000, l = 5000)
+    resistor("R1", "poly_high", a = "a", b = "vss", body = "vss", l = 2000)
+    """,
     parameters=procedural_test_pb2.Child,
-    ports=[inout("a"), inout("b"), ground("vss")],
+    module=__name__,
 )
-def bank(p: procedural_test_pb2.Child, pdk: Pdk, netlist: Netlist) -> None:
-    """`bits` capacitors from `a` to `b`, and a resistor from `a` to `vss`."""
-    mim = pdk.capacitor_class("mim")
-    for k in range(p.bits):
-        netlist.add(f"C{k}", mim.capacitor(w=5000, l=5000), a="a", b="b")
-    netlist.add(
-        "R1",
-        pdk.resistor_class("poly_high").resistor(l=2000),
-        a="a",
-        b="vss",
-        body="vss",
-    )
 
 
 _PLACING = '''\
