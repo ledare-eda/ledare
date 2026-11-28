@@ -192,6 +192,59 @@ keeps inside its bounds; snapping to a fixed picometre would round inward a real
 coordinate of a finer unit within half a picometre of a nanometre, which the
 report can't tell from noise without the unit.
 
+**A KLayout place names the GDS cell of its marker's frame and, where a deep run
+reported the marker in a variant of the cell, the variant as KLayout names it,
+with the one placement that KLayout's report lists.**
+
+In deep mode, after an operation that splits cells (an edge filter by angle,
+anisotropic sizing, `snap`), KLayout can report a marker in a variant of a cell,
+which an item names by the cell and the variant, "CHILD:r90", "CHILD:m45", or a
+number of its own, "CHILD:1", for entries of one cell written with none. Its
+report lists each such cell (`<cells>`) with the GDS cell's name, the variant's
+text and at most one placement in the top cell, and the marker's coordinates are
+in the cell's frame. Both configured PDK decks do so on a layout that places a
+cell at two orientations: `gf180mcu.drc` filters edges by angle early, and
+`sky130A_mr.drc` snaps wide metal. The reader looks each item's `<cell>` up
+among the listed cells by the name that KLayout builds from each entry's
+`<name>` and `<variant>`, so that `Place.cell` is always a GDS cell, `variant`
+is the variant's text as written, "" where there is none, and `first_placement`
+is the listed placement, its angle, mirror and magnification read by KLayout's
+own parser and its displacement taken from the text to the nearest nanometre,
+not snapped to the database unit (a cell inside a magnified one is placed off
+that grid in the top); it refuses an item whose cell isn't listed, a cell listed
+twice, more than one placement or one in a cell other than the top, and a
+transformation with anything after it (KLayout's parser reads the first and
+leaves the rest), as output it can't account for. The report says what KLayout's
+says and no more: a variant's other placements aren't in it, so a reader can't
+place such a marker at every placement where it applies; what it can do is show
+the marker at the listed placement and say that it is one placement of a variant
+that may be placed elsewhere too. The fields carry all that KLayout's report
+says of a variant, as adding one later would rerun every caller's every check
+again. A deep run counts a violation once per item, so once per variant, not per
+placement, and a marker that the parent's shapes cause near a child may be
+written in the top and in the child's variant both, as `gf180mcu.drc`'s M1.2a in
+the runner's test, or in the variant alone, as `sky130A_mr.drc`'s m2.2 there.
+*Rejected:* the qualified name as the cell (it names no GDS cell, so a reader
+framed boxes in nothing); splitting the name at its colon (a GDS cell's own name
+may hold one, as a cell imported from another file keeps its name); framing the
+marker in the base cell without its variant (a reader would show it at
+placements of other variants, where nothing is wrong); rebuilding the variants'
+placements from the GDS (a guess at how KLayout formed them, which depends on
+each deck's operations); running the decks flat by their own switches
+(gf180mcuD's antenna rules need hierarchical layers, and `sky130A_mr.drc` sets
+deep mode itself); overriding KLayout's report writer to list every placement (a
+patch of the tool or the decks that no reproduced bug calls for, against the
+patch decision above); an option to check a flattened copy of the top cell, so
+that every marker is in the top at each placement where it applies (the owner's
+decision of 2026-11-28: "Hierarchical DRC is really not a bad thing, it can
+avoid a lot of work"; flattening checks a cell once per placement and reports
+its markers per placement, which gives up the work that the hierarchy saves at
+scale, changes what a violation counts, and defeats a deck's selection of cells
+by name: `sky130A_mr.drc` leaves the cells that it names out of its m1 enclosure
+of mcon (`791_m1.4`) and holds them to `m1.4a`'s smaller figure, a selection
+that finds nothing below a flat top: in a probe by this change's first review,
+not repeated since, a fuse cell with no such finding deep had four flattened).
+
 **A KLayout report's tags, and each item's tagged values, are in their names'
 order.**
 

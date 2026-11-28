@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import math
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,32 @@ def antenna_fixture(path: Path, length: float) -> None:
         (68, 20, 0.5, 0.65, 0.5 + length, 0.95),
     ):
         cell.add(gdstk.rectangle((x0, y0), (x1, y1), layer=layer, datatype=datatype))
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def variants_fixture(path: Path) -> None:
+    """A child placed at R0 and, mirrored, at M90 at x = 20 um, as a block
+    places a child at two orientations, with a too-narrow wire, a 0.1 um
+    Metal1 on gf180mcuD, a 0.1 um met2 on sky130A, which the PDK's deck
+    reports in a variant of the child where it splits cells: gf180mcu.drc
+    by filtering edges by angle, sky130A_mr.drc by snapping wide metal, for
+    which the top draws a 4 um met1. And the parent's wire 0.1 um from the
+    child's legal wire at its R0 placement alone, which a deep run reports
+    in the child's variant, and on gf180mcuD in the top too."""
+    library = gdstk.Library()
+    child = library.new_cell("CHILD")
+    if PDK == "gf180mcuD":
+        narrow, legal = (34, 0), (34, 0)
+    else:
+        narrow, legal = (69, 20), (69, 20)
+    child.add(gdstk.rectangle((0, 0), (2, 0.5), layer=legal[0], datatype=legal[1]))
+    child.add(gdstk.rectangle((0, 2), (2, 2.1), layer=narrow[0], datatype=narrow[1]))
+    top = library.new_cell("TOP")
+    top.add(gdstk.Reference(child, (0, 0)))
+    top.add(gdstk.Reference(child, (20, 0), rotation=math.pi, x_reflection=True))
+    top.add(gdstk.rectangle((0, 0.6), (2, 1.1), layer=legal[0], datatype=legal[1]))
+    if PDK == "sky130A":
+        top.add(gdstk.rectangle((40, 0), (44, 4), layer=68, datatype=20))
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
 
 
@@ -156,6 +183,70 @@ class RunnerTest(unittest.TestCase):
             ]
             inventories.append(inventory)
         self.assertEqual(*inventories)
+
+    def test_variants_of_a_deep_run(self) -> None:
+        """A deep run of the PDK's deck reports the child's narrow wire in
+        variants of the child, each place naming the child, its variant
+        and the one placement that the report lists, and the parent's space
+        to the child's wire in the child's variant, and on gf180mcuD in the
+        top too, twice."""
+        width, space = ("M1.1", "M1.2a") if PDK == "gf180mcuD" else ("m2.1", "m2.2")
+        gds = self.directory / "variants.gds"
+        variants_fixture(gds)
+        deck = next(d for d in configuration(PDK).decks if d.id == "klayout_drc")
+        config = decks_pb2.Decks(pdk=PDK, decks=[deck])
+        deep = runner.check(
+            config, gds, "TOP", self.directory / "variants", self.resources
+        )
+
+        def places(report: report_pb2.Report, name: str) -> list[report_pb2.Place]:
+            (rule,) = [r for r in report.decks[0].rules if r.name == name]
+            return [v.places[0] for v in rule.violations]
+
+        def placement(place: report_pb2.Place) -> tuple[float, bool, float, int, int]:
+            first = place.first_placement
+            return (
+                first.angle_degrees,
+                first.mirror,
+                first.magnification,
+                first.dx_nm,
+                first.dy_nm,
+            )
+
+        narrow = places(deep, width)
+        self.assertEqual(len(narrow), 2)
+        self.assertEqual({p.cell for p in narrow}, {"CHILD"})
+        self.assertEqual(
+            sorted((p.variant, placement(p)) for p in narrow),
+            [
+                ("m90", (180.0, True, 1.0, 20000, 0)),
+                ("r0", (0.0, False, 1.0, 0, 0)),
+            ],
+        )
+        for place in narrow:
+            # In the child's frame, at each variant.
+            bounds = place.bounds_nm
+            self.assertEqual(
+                (bounds.x0, bounds.y0, bounds.x1, bounds.y1), (0, 2000, 2000, 2100)
+            )
+        parent = places(deep, space)
+        if PDK == "gf180mcuD":
+            # Twice: in the top, and in the variant of the child's
+            # placement that the parent's wire is near.
+            self.assertEqual(
+                sorted((p.cell, p.variant) for p in parent),
+                [("CHILD", "r0"), ("TOP", "")],
+            )
+            self.assertFalse(
+                next(p for p in parent if p.cell == "TOP").HasField("first_placement")
+            )
+        else:
+            # Once, but in the child's variant, though the parent's wire
+            # makes it.
+            self.assertEqual(
+                [(p.cell, p.variant, placement(p)) for p in parent],
+                [("CHILD", "r0", (0.0, False, 1.0, 0, 0))],
+            )
 
     @unittest.skipUnless(PDK == "sky130A", "this fixture uses SKY130 layers")
     def test_antenna_without_conductors(self) -> None:
