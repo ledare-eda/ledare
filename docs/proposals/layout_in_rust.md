@@ -999,6 +999,14 @@ These depend on no other step, start at once, and run beside Part A.
    its readers. The likely answer is the IR's directory before `stick/`, the
    lowering's after the front ends; the port decides it.
 
+   The rules, geometry and spacing (`tech`, `geometry`, `spacing`) are in
+   `model/` too, each crate's name and source as they were, and model/ is
+   visible to sign-off and Ledare's tests, which the order places below the
+   layout and which read them, in place of the grants of single targets
+   (end_pads', cut_connections', cell_tree's, meeting's and cell_library's) that
+   it gave them; tech.py, geometry.py and spacing.py stay at the root until
+   their ports.
+
 ### Part B: the rest of `ledare/layout`
 
 Detailed into its MRs once Part A's step 7 is in. In order:
@@ -2692,6 +2700,13 @@ is an MR of its own, at the point that it names.
   which the next MR that edits either rewrites; ledare/spec/reports.py's, in
   16i-15c; resistor_currents_reading.py's and voltages_reading.py's, deleted
   with them in 15j; ledare/pdk/answers_test.py's, rewritten in 16i-15a.
+
+- **pdk.proto's comment that names ledare/layout/tech.rs** (step 9's move of the
+  rules into `model/`): its `current` figures' note names the crate's file at
+  the package root. An edit of pdk.proto, the descriptors' format, may change
+  the code that buffa generates of its comments and rebuild every crate that
+  reads a descriptor, so the next MR that edits pdk.proto names
+  ledare/layout/model/tech.rs in its place.
 
 ## What stays Python
 

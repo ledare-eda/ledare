@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -13,7 +14,8 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 # model/ comes after gds/ alone in the proposal's order (gds, model,
 # devices, statements, rows, subcells, stick, procedural, routing, finish,
 # then draw, fill, extraction, golden, view): every directory below it may
-# depend on it, and gds/, above it, may not, which its visibility says
+# depend on it, and sign-off and Ledare's tests, which the proposal places
+# below the layout, and gds/, above it, may not, which its visibility says
 # (`users`, gds/ negated); and it depends on none of the directories below
 # it, nor on the package root's `Layout` or extension, which
 # `dependencies_test` holds, on a query of its crates' dependencies. So
@@ -26,6 +28,8 @@ package_group(
         "-//ledare/layout/gds/...",
         "//framework_tests/...",
         "//ledare/layout/...",
+        "//ledare/signoff/...",
+        "//ledare/tests/...",
         "//scratch/...",
     ],
 )
@@ -42,12 +46,6 @@ rust_library(
         "cell_library_tests.rs",
     ],
     crate_name = "cell_library",
-    # The matching check's report fingerprints the cells that their blocks'
-    # own tests check, as cell.py did (ledare/signoff/matching/report.rs).
-    visibility = [
-        ":users",
-        "//ledare/signoff/matching:__pkg__",
-    ],
     deps = ["@crates//:sha2"],
 )
 
@@ -72,7 +70,7 @@ rust_library(
         "cell_flat_tests.rs",
     ],
     crate_name = "cell_flat",
-    deps = ["//ledare/layout:geometry_rust"],
+    deps = [":geometry_rust"],
 )
 
 # Placements against the level by level moves of `Transform.checked_rect`,
@@ -101,27 +99,11 @@ rust_library(
         "cell_tree_tests.rs",
     ],
     crate_name = "cell_tree",
-    # Sign-off's records and checks read the cells' message as a tree (15g),
-    # and the checks' tests their fixtures' (//ledare/signoff:
-    # fixture_reading_rust, 15j), and the electromigration check and the
-    # poly checks where their devices' currents enter the cell (16g).
-    visibility = [
-        ":users",
-        "//ledare/signoff:__pkg__",
-        "//ledare/signoff/cells:__pkg__",
-        "//ledare/signoff/drc:__pkg__",
-        "//ledare/signoff/electromigration:__pkg__",
-        "//ledare/signoff/high_voltage_wells:__pkg__",
-        "//ledare/signoff/matching:__pkg__",
-        "//ledare/signoff/poly_currents:__pkg__",
-        "//ledare/signoff/program:__pkg__",
-        "//ledare/signoff/records:__pkg__",
-    ],
     deps = [
         ":cell_flat_rust",
+        ":geometry_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:geometry_rust",
         "@crates//:buffa",
     ],
 )
@@ -296,14 +278,7 @@ rust_library(
         "meeting_tests.rs",
     ],
     crate_name = "meeting",
-    # Sign-off's crates too, which the proposal places below the layout and
-    # which read the sweep (`resistor_routing`, `u_shaped_diffusion`,
-    # `guard_rings`, `contact_coverage`, `matched_cuts`, `source_taps`).
-    visibility = [
-        ":users",
-        "//ledare/signoff:__subpackages__",
-    ],
-    deps = ["//ledare/layout:geometry_rust"],
+    deps = [":geometry_rust"],
 )
 
 # The sweep's pairs against every pair checked by hand, and its steps,
@@ -411,16 +386,10 @@ rust_library(
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
-    # Sign-off, which the proposal places below the layout, reads it in the
-    # records' check alone, so it alone of model/'s targets is visible there.
-    visibility = [
-        ":users",
-        "//ledare/signoff/records:__pkg__",
-    ],
     deps = [
+        ":geometry_rust",
         ":meeting_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
+        ":tech_rust",
     ],
 )
 
@@ -457,14 +426,7 @@ rust_library(
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
-    # Sign-off, which the proposal places below the layout, reads it in the
-    # matched and redundant cuts' checks, so it is visible there too.
-    visibility = [
-        ":users",
-        "//ledare/signoff/matched_cuts:__pkg__",
-        "//ledare/signoff/redundant_cuts:__pkg__",
-    ],
-    deps = ["//ledare/layout:geometry_rust"],
+    deps = [":geometry_rust"],
 )
 
 # redundant_cuts_test.py's connections, by sky130A's via1, and what the
@@ -495,7 +457,7 @@ rust_library(
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
-    deps = ["//ledare/layout:geometry_rust"],
+    deps = [":geometry_rust"],
 )
 
 # corner_cases.py's cases at sky130A's m1, with their kinds as
@@ -534,8 +496,8 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:spacing_rust",
-        "//ledare/layout:tech_rust",
+        ":spacing_rust",
+        ":tech_rust",
     ],
 )
 
@@ -558,7 +520,7 @@ rust_test(
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = [
-        "//ledare/layout:geometry_rust",
+        ":geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
@@ -607,9 +569,9 @@ rust_library(
     crate_name = "cell_gds",
     deps = [
         ":outlines_rust",
+        ":tech_rust",
         "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:tech_rust",
         "//ledare/layout/gds",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -632,6 +594,120 @@ rust_test(
     data = ["//ledare/pdk:sky130A_descriptor_binpb"],
     env = {"SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)"},
     deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The rules, `Tech` of tech.py, in Rust, from the PDK's descriptor
+# (proposals/done/rows_in_rust.md, step 5): the crate `tech`, which tech.py,
+# at the package root, calls through ledare.layout._core.
+rust_library(
+    name = "tech_rust",
+    srcs = [
+        "tech.rs",
+        "tech_tests.rs",
+    ],
+    crate_name = "tech",
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        # The electromigration figures, quantities: `_core` links a copy of
+        # the crate `quantity`, as the rows' extension links copies of
+        # `_core`'s crates (decisions/pdks_and_tools.md, "Ledare's Rust
+        # reaches Python through PyO3 extensions, ...").
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# What tech_test.py, which tests the rules through tech.py, can't reach:
+# Python's formats and divisions, exact comparisons, tied entries and the
+# order of the well spaces asked, on each PDK's descriptor.
+rust_test(
+    name = "tech_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":tech_rust",
+    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    env = {
+        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        for pdk in PDKS
+    },
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# Geometry's algorithms over many rectangles, of geometry.py, in Rust
+# (proposals/done/rows_in_rust.md, step 6): the crate `geometry`, which
+# geometry.py calls through ledare.layout._core.
+rust_library(
+    name = "geometry_rust",
+    srcs = [
+        "geometry.rs",
+        "geometry_tests.rs",
+    ],
+    crate_name = "geometry",
+    # Overflow checks, as the devices' drawing reads its arithmetic of one
+    # rectangle: a length past 64 bits panics rather than wraps. `Rect`'s
+    # methods check their own (`in_64_bits`), as a crate that calls them
+    # compiles them with its own flags.
+    rustc_flags = ["-Coverflow-checks=on"],
+    # Python's formats and divisions, for a rectangle's words in um.
+    deps = ["//ledare:python_format_rust"],
+)
+
+# What geometry_test.py can't reach: `encloses`' doubled midpoints against
+# Python's floats, the orders that Python's answers keep, how far `covered`
+# reads, and lengths at the ends of 64 bits.
+rust_test(
+    name = "geometry_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":geometry_rust",
+)
+
+# The spacing, of spacing.py, in Rust (proposals/done/rows_in_rust.md, step 6):
+# the crate `spacing`, on the rules of the crate `tech`, which spacing.py
+# calls through ledare.layout._core with the rules that its `Tech` holds.
+rust_library(
+    name = "spacing_rust",
+    srcs = [
+        "spacing.rs",
+        "spacing_tests.rs",
+    ],
+    crate_name = "spacing",
+    deps = [
+        ":geometry_rust",
+        ":tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# What spacing_test.py and the spacing's callers' tests can't reach: the
+# rules read both ways, the orders and words of Python's answers, and
+# lengths past 64 bits, on sky130A's descriptor and changes of it.
+rust_test(
+    name = "spacing_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":spacing_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # Every dependency of model/'s crates and their tests, each a rule of this

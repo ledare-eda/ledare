@@ -87,7 +87,7 @@ rust_library(
         "shapes_tests.rs",
     ],
     crate_name = "shapes",
-    deps = ["//ledare/layout:geometry_rust"],
+    deps = ["//ledare/layout/model:geometry_rust"],
 )
 
 # Two shapes that differ only in their source equal and hashing alike, and a
@@ -117,8 +117,8 @@ rust_library(
         ":exact_rust",
         ":shapes_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
     ],
 )
 
@@ -161,7 +161,7 @@ rust_library(
         ":exact_rust",
         ":shapes_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/rows:placed_rust",
     ],
@@ -259,7 +259,7 @@ rust_library(
         ":results_rust",
         ":shapes_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/statements:statements_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -302,8 +302,8 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:geometry_rust",
         "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/rows:placed_rust",

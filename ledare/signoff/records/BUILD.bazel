@@ -15,11 +15,11 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
         "//ledare/layout/finish:relaxed_fill_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:end_pads_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:boxes_rust",
         "//ledare/signoff:report_rust_proto",

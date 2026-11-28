@@ -23,7 +23,7 @@ rust_library(
     # 64 reaches, panics rather than wraps.
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/routing/lowering/values:exact_rust",
     ],
 )
@@ -64,7 +64,7 @@ rust_library(
     crate_root = "spacings.rs",
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:exact_rust",
         "//ledare/layout/routing/lowering/values:placing_rust",
@@ -91,7 +91,7 @@ rust_test(
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = [
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
@@ -114,10 +114,10 @@ rust_library(
     crate_name = "via_choices",
     crate_root = "via_choices.rs",
     deps = [
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/model:cut_connections_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:exact_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
@@ -167,10 +167,10 @@ rust_library(
         ":spacings_rust",
         ":via_choices_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:spacing_rust",
-        "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:exact_rust",
         "//ledare/layout/routing/lowering/values:placing_rust",
@@ -229,7 +229,7 @@ rust_library(
     # Overflow checks (rust.bzl): a length past 64 bits panics rather than
     # wraps.
     deps = [
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/routing/lowering/values:exact_rust",
     ],
 )

@@ -153,7 +153,7 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(
             forbidden(
                 [
-                    "//ledare/layout:geometry_rust",
+                    "//ledare/layout/model:geometry_rust",
                     f"{lowering}:lowering_rust_proto",
                     f"{lowering}:lowering_py_pb2",
                     f"{lowering}:proto_diagnostics_review_rust",

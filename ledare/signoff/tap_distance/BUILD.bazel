@@ -19,7 +19,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/rows/taps:taps_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
@@ -97,7 +97,7 @@ rust_test(
     args = ["--test-threads=1"],
     data = [":fixtures"],
     deps = [
-        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/rows/taps:taps_rust",
         "//ledare/signoff:fixture_reading_rust",
         "//ledare/signoff:report_rust_proto",

@@ -162,7 +162,7 @@ class DependenciesTest(unittest.TestCase):
         self.assertEqual(
             below(
                 [
-                    "//ledare/layout:geometry_rust",
+                    "//ledare/layout/model:geometry_rust",
                     "//ledare/layout/rows:placed_rust",
                     "//ledare/layout/fill:fill_exclusion",
                     "//ledare/view/layout/gds:page",
