@@ -939,14 +939,357 @@ spec(
         assert!(path_crosses_collection("dnl_magnitude", "dnl_magnitude"));
         assert!(path_crosses_collection("outputs.low", "outputs"));
         assert!(path_crosses_collection("outputs.high", "outputs"));
+        assert!(path_crosses_collection("outputs.settling[1]", "outputs"));
         assert!(path_crosses_collection(
             "nested.outputs.low",
             "nested.outputs"
         ));
+        assert!(path_crosses_collection(
+            "nested.outputs.settling[0]",
+            "nested.outputs"
+        ));
         assert!(!path_crosses_collection("outputs_alt.low", "outputs"));
+        assert!(!path_crosses_collection(
+            "outputs_alt.settling[1]",
+            "outputs"
+        ));
         assert!(!path_crosses_collection("nested.outputs.low", "outputs"));
         assert!(!path_crosses_collection("outputs.low", "alt_outputs"));
         assert!(!path_crosses_collection("outputs.low", ""));
+    }
+
+    #[test]
+    fn indexed_member_lines_resolve_limits_markers_collections_and_dimensions() {
+        use buffa::Message;
+        use figure_rust_proto::ledare::measurements::Curve;
+        use measurement_rust_proto::ledare::{Condition, Limit, Measurement, limit};
+        use spec_fixtures::protocol::response::Outcome;
+        use spec_fixtures::protocol::{Response, Responses};
+        use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
+
+        let spec: &'static str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "range": test(
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(gain.linearity[0], q("0.05 1"), label = "code0_error"),
+                at_most(gain.outputs["outa"].low, q("0.6 V"), label = "outa_low"),
+                at_most(
+                    each({
+                        "first": gain.outputs["outa"].settling[1],
+                        "second": gain.outputs["outb"].settling[1],
+                    }),
+                    q("80 ns"),
+                    label = "settling_fine_{}",
+                ),
+                at_most(
+                    each({
+                        "a": gain.outputs["outa"].settling[0],
+                        "b": abs(gain.outputs["outb"].settling[0]),
+                    }),
+                    q("40 ns"),
+                    label = "mixed_{}",
+                ),
+                at_most(abs(gain.linearity[0]), q("0.05 1"), label = "abs_code0"),
+                at_most(gain.linearity[-1], q("0.05 1"), label = "last_code"),
+                at_least(
+                    gain.outputs["outa"].power_gain[1],
+                    q("10 dB"),
+                    label = "power_gain_second",
+                ),
+            ],
+        ),
+    },
+)
+"#;
+        let row = |label: &str, value: f64, unit: &str, hi: f64| Measurement {
+            test: "test_range".into(),
+            label: label.into(),
+            condition: MessageField::some(Condition {
+                corner: "tt".into(),
+                temperature: MessageField::some(crate::testing::q(27.0, "degC")),
+                vdd: MessageField::some(crate::testing::q(1.8, "V")),
+                ..Default::default()
+            }),
+            value,
+            unit: unit.into(),
+            limit: MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(hi)),
+                ..Default::default()
+            }),
+            passed: value <= hi,
+            margin: hi - value,
+            no_relative_margin: true,
+            quantity: true,
+            ..Default::default()
+        };
+        let power_gain_row = Measurement {
+            test: "test_range".into(),
+            label: "power_gain_second".into(),
+            condition: MessageField::some(Condition {
+                corner: "tt".into(),
+                temperature: MessageField::some(crate::testing::q(27.0, "degC")),
+                vdd: MessageField::some(crate::testing::q(1.8, "V")),
+                ..Default::default()
+            }),
+            value: 13.0,
+            unit: "dB".into(),
+            limit: MessageField::some(Limit {
+                kind: Some(limit::Kind::AtLeast(10.0)),
+                ..Default::default()
+            }),
+            passed: true,
+            margin: 3.0,
+            no_relative_margin: true,
+            quantity: true,
+            ..Default::default()
+        };
+        let measurements = vec![
+            row("code0_error", 0.012, "1", 0.05),
+            row("outa_low", 0.25, "V", 0.6),
+            row("settling_fine_first", 32e-9, "s", 80e-9),
+            row("settling_fine_second", 45e-9, "s", 80e-9),
+            row("mixed_a", 15e-9, "s", 40e-9),
+            row("mixed_b", 18e-9, "s", 40e-9),
+            row("abs_code0", 0.012, "1", 0.05),
+            row("last_code", 0.008, "1", 0.05),
+            power_gain_row,
+        ];
+        let summaries: Vec<_> = measurements
+            .iter()
+            .map(|m| ExpectationSummary {
+                test: "test_range".into(),
+                label: m.label.clone(),
+                passed: true,
+                evaluations: 1,
+                worst: MessageField::some(m.clone()),
+                ..Default::default()
+            })
+            .collect();
+        let report = SpecReport {
+            block: "//test:amp".into(),
+            pdk: "test".into(),
+            module: "amp_0".into(),
+            netlist: EnumValue::from(crate::testing::Netlist::SCHEMATIC),
+            expectations: summaries,
+            measurements,
+            ..Default::default()
+        };
+        let shown = Figure {
+            panels: vec![
+                Panel {
+                    x: MessageField::some(Axis {
+                        label: "time".into(),
+                        unit: "ns".into(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "output voltage".into(),
+                        unit: "V".into(),
+                        ..Default::default()
+                    }),
+                    curves: vec![
+                        Curve {
+                            name: "outa".into(),
+                            x: vec![0.0, 15.0, 32.0, 100.0],
+                            y: vec![0.25, 0.25, 0.25, 0.25],
+                            collection: "outputs".into(),
+                            key: Some("outa".into()),
+                            ..Default::default()
+                        },
+                        Curve {
+                            name: "outb".into(),
+                            x: vec![0.0, 18.0, 45.0, 100.0],
+                            y: vec![0.30, 0.30, 0.30, 0.30],
+                            collection: "outputs".into(),
+                            key: Some("outb".into()),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                Panel {
+                    x: MessageField::some(Axis {
+                        label: "code".into(),
+                        unit: "1".into(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "error".into(),
+                        unit: "1".into(),
+                        ..Default::default()
+                    }),
+                    curves: vec![Curve {
+                        name: "error".into(),
+                        x: vec![0.0, 1.0],
+                        y: vec![0.012, 0.008],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            fields: vec![
+                FieldPlace {
+                    field: "outputs.settling[0]".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::X),
+                    ..Default::default()
+                },
+                FieldPlace {
+                    field: "outputs.settling[1]".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::X),
+                    ..Default::default()
+                },
+                FieldPlace {
+                    field: "outputs.low".into(),
+                    panel: 0,
+                    axis: EnumValue::from(Side::Y),
+                    ..Default::default()
+                },
+                FieldPlace {
+                    field: "linearity".into(),
+                    panel: 1,
+                    axis: EnumValue::from(Side::Y),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let figures = Responses {
+            responses: vec![Response {
+                id: "range/0/gain/0".into(),
+                outcome: Some(Outcome::Figure(Box::new(shown))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let check = crate::results::Check {
+            reports: vec![report],
+            extracted: crate::testing::extracted(vec![(
+                "range/0/gain/0",
+                crate::testing::probe_result_with_span_fields(
+                    30.0,
+                    1.0,
+                    &[0.012, 0.008],
+                    &[
+                        ("outa", 0.25, 3.1, &[15e-9, 32e-9], &[10.0, 20.0]),
+                        ("outb", 0.30, 3.0, &[18e-9, 45e-9], &[10.0, 15.0]),
+                    ],
+                    &[],
+                ),
+            )]),
+            pool: None,
+            figures: vec![figures.encode_to_vec()],
+            block_under_test: None,
+        };
+        let view = crate::testing::made_of(spec, Some(check), None).expect("view");
+        let lines = &view.schematic.as_option().expect("schematic").lines;
+        // Verify judged_dimension resolves an indexed power-ratio field
+        // (`outputs.power_gain[1]`, W/W): 3 dB of a W/W power ratio gives
+        // tightness 10^(3/10) - 1 ≈ 0.9953, whereas falling back to None ->
+        // V/V gives 10^(3/20) - 1 ≈ 0.4125.
+        let power_gain = lines
+            .iter()
+            .find(|l| l.label == "power_gain_second")
+            .expect("power_gain_second");
+        assert!(power_gain.by_margin);
+        assert_eq!(power_gain.unit, "dB");
+        let power_cell = &power_gain.cells[0];
+        assert!(power_cell.ranked && power_cell.from_decibels);
+        let expected_power_tightness = 10f64.powf(3.0 / 10.0) - 1.0;
+        assert!(
+            (power_cell.tightness - expected_power_tightness).abs() < 1e-12,
+            "expected W/W tightness {expected_power_tightness}, got {}",
+            power_cell.tightness
+        );
+
+        let page = crate::html::render(&view, &crate::html::Options::default(), true, "results");
+        let slice = |label: &str| {
+            let start = page.find(&format!("\"l\":\"{label}\"")).expect(label);
+            let rest = &page[start..];
+            let end = rest
+                .find("},{\"t\":")
+                .or_else(|| rest.find("],\"smp\":"))
+                .unwrap();
+            &rest[..end]
+        };
+        // Bare indexed member: bf, mk="0", fl on panel 1 y.
+        let code0 = slice("code0_error");
+        assert!(code0.contains("\"bf\":[\"gain\",\"linearity\"]"), "{code0}");
+        assert!(code0.contains("\"mk\":\"0\""), "{code0}");
+        assert!(
+            code0.contains(
+                "\"fl\":{\"m\":\"gain\",\"f\":\"linearity\",\"at\":[[[1,\"y\",null,0.05]]]}"
+            ),
+            "{code0}"
+        );
+        // Bare map-keyed member: bf, mk="outa", mc="outputs", fl on panel 0 y.
+        let outa_low = slice("outa_low");
+        assert!(
+            outa_low.contains("\"bf\":[\"gain\",\"outputs.low\"]"),
+            "{outa_low}"
+        );
+        assert!(outa_low.contains("\"mk\":\"outa\""), "{outa_low}");
+        assert!(outa_low.contains("\"mc\":\"outputs\""), "{outa_low}");
+        assert!(
+            outa_low.contains(
+                "\"fl\":{\"m\":\"gain\",\"f\":\"outputs.low\",\"at\":[[[0,\"y\",null,0.6]]]}"
+            ),
+            "{outa_low}"
+        );
+        // each({...}) dict where dict keys ("first", "second") differ from the
+        // map keys ("outa", "outb"): mk carries the result's map key, not the
+        // dict key, and fl converts 80 ns into panel 0's ns unit.
+        let fine_a = slice("settling_fine_first");
+        assert!(
+            fine_a.contains("\"bf\":[\"gain\",\"outputs.settling[1]\"]"),
+            "{fine_a}"
+        );
+        assert!(fine_a.contains("\"mk\":\"outa\""), "{fine_a}");
+        assert!(fine_a.contains("\"mc\":\"outputs\""), "{fine_a}");
+        assert!(
+            fine_a.contains(
+                "\"fl\":{\"m\":\"gain\",\"f\":\"outputs.settling[1]\",\"at\":[[[0,\"x\",null,80]]]}"
+            ),
+            "{fine_a}"
+        );
+        let fine_b = slice("settling_fine_second");
+        assert!(
+            fine_b.contains("\"bf\":[\"gain\",\"outputs.settling[1]\"]"),
+            "{fine_b}"
+        );
+        assert!(fine_b.contains("\"mk\":\"outb\""), "{fine_b}");
+        assert!(fine_b.contains("\"mc\":\"outputs\""), "{fine_b}");
+        // Mixed each({...}) dict: the resolving entry gets its limit, while the
+        // abs(...) entry gets neither bf nor fl.
+        let mixed_a = slice("mixed_a");
+        assert!(
+            mixed_a.contains("\"bf\":[\"gain\",\"outputs.settling[0]\"]"),
+            "{mixed_a}"
+        );
+        assert!(mixed_a.contains("\"mk\":\"outa\""), "{mixed_a}");
+        assert!(
+            mixed_a.contains(
+                "\"fl\":{\"m\":\"gain\",\"f\":\"outputs.settling[0]\",\"at\":[[[0,\"x\",null,40]]]}"
+            ),
+            "{mixed_a}"
+        );
+        let mixed_b = slice("mixed_b");
+        assert!(!mixed_b.contains("\"bf\":"), "{mixed_b}");
+        assert!(!mixed_b.contains("\"fl\":"), "{mixed_b}");
+        // abs(...) and negative index stay without limit.
+        for no_limit in ["abs_code0", "last_code"] {
+            let line = slice(no_limit);
+            assert!(!line.contains("\"bf\":"), "{no_limit}: {line}");
+            assert!(!line.contains("\"fl\":"), "{no_limit}: {line}");
+        }
     }
 
     #[test]

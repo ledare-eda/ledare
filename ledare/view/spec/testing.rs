@@ -486,6 +486,50 @@ pub(crate) fn probe_result_with_collections(
     outputs: &[(&str, f64, f64)],
     alt_outputs: &[(&str, f64, f64)],
 ) -> spec_fixtures::protocol::response::Outcome {
+    let with_settling: Vec<(&str, f64, f64, &[f64])> = outputs
+        .iter()
+        .map(|&(n, lo, hi)| (n, lo, hi, &[][..]))
+        .collect();
+    let alt_with_settling: Vec<(&str, f64, f64, &[f64])> = alt_outputs
+        .iter()
+        .map(|&(n, lo, hi)| (n, lo, hi, &[][..]))
+        .collect();
+    probe_result_with_settling(gain, high, linearity, &with_settling, &alt_with_settling)
+}
+
+/// One `ProbeSpan` entry for test fixtures: `(name, low_v, high_v, settling_s,
+/// power_gain_w_per_w)`.
+pub(crate) type SpanSpec<'a> = (&'a str, f64, f64, &'a [f64], &'a [f64]);
+
+/// Like `probe_result_with_collections`, with optional `settling` times (in s)
+/// on each `ProbeSpan` for testing indexed repeated fields after a map.
+pub(crate) fn probe_result_with_settling(
+    gain: f64,
+    high: f64,
+    linearity: &[f64],
+    outputs: &[(&str, f64, f64, &[f64])],
+    alt_outputs: &[(&str, f64, f64, &[f64])],
+) -> spec_fixtures::protocol::response::Outcome {
+    let with_power: Vec<SpanSpec<'_>> = outputs
+        .iter()
+        .map(|&(n, lo, hi, s)| (n, lo, hi, s, &[][..]))
+        .collect();
+    let alt_with_power: Vec<SpanSpec<'_>> = alt_outputs
+        .iter()
+        .map(|&(n, lo, hi, s)| (n, lo, hi, s, &[][..]))
+        .collect();
+    probe_result_with_span_fields(gain, high, linearity, &with_power, &alt_with_power)
+}
+
+/// Like `probe_result_with_settling`, also carrying optional `power_gain`
+/// ratios (in W/W) on each `ProbeSpan`.
+pub(crate) fn probe_result_with_span_fields(
+    gain: f64,
+    high: f64,
+    linearity: &[f64],
+    outputs: &[SpanSpec<'_>],
+    alt_outputs: &[SpanSpec<'_>],
+) -> spec_fixtures::protocol::response::Outcome {
     let descriptors = descriptors();
     let pool = Arc::new(DescriptorPool::new(descriptors).expect("a pool"));
     let mut fields = vec![
@@ -498,20 +542,34 @@ pub(crate) fn probe_result_with_collections(
             Field::List(linearity.iter().map(|v| quantity(&pool, *v, "1")).collect()),
         ));
     }
-    let build_spans = |entries: &[(&str, f64, f64)]| {
+    let build_spans = |entries: &[SpanSpec<'_>]| {
         let mut map = buffa_descriptor::reflect::MapValue::new();
-        for &(name, low, high) in entries {
+        for &(name, low, high, settling, power_gain) in entries {
             let mut span =
                 DynamicMessage::new_by_name(pool.clone(), "ledare.bench_view_test.ProbeSpan")
                     .expect("ProbeSpan");
-            let span_bytes = message(
-                &pool,
-                "ledare.bench_view_test.ProbeSpan",
-                vec![
-                    ("low", quantity(&pool, low, "V")),
-                    ("high", quantity(&pool, high, "V")),
-                ],
-            );
+            let mut span_fields = vec![
+                ("low", quantity(&pool, low, "V")),
+                ("high", quantity(&pool, high, "V")),
+            ];
+            if !settling.is_empty() {
+                span_fields.push((
+                    "settling",
+                    Field::List(settling.iter().map(|t| quantity(&pool, *t, "s")).collect()),
+                ));
+            }
+            if !power_gain.is_empty() {
+                span_fields.push((
+                    "power_gain",
+                    Field::List(
+                        power_gain
+                            .iter()
+                            .map(|p| quantity(&pool, *p, "W/W"))
+                            .collect(),
+                    ),
+                ));
+            }
+            let span_bytes = message(&pool, "ledare.bench_view_test.ProbeSpan", span_fields);
             span.merge(&span_bytes).expect("span bytes");
             map.insert(
                 buffa_descriptor::reflect::MapKey::String(name.to_string()),

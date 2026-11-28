@@ -286,19 +286,24 @@ markers, each a point with a short label and, where it shows one, the result's
 field, whose value the view writes in its own number format; and its reference
 lines. `place(field, panel, side)` says that a field path of the result — a
 singular quantity, a repeated quantity or string-keyed map of quantities, or a
-dot-separated path crossing at most one repeated message or string-keyed map of
-messages to a singular quantity (`outputs.low`) — is a value of that panel's
-axis: where a spec's expectation judges that path bare (`curve.low`) or across a
-collection or list slice (`each(curve.outputs.low)`,
+dot-separated path crossing at most one unindexed collection (repeated message
+or string-keyed map of messages) with optional constant non-negative decimal
+indices `[n]` on unnamed repeated fields after that collection (`outputs.low`,
+`outputs.settling[1]`, `outputs.absolute_error[0]`) — is a value of that panel's
+axis: where a spec's expectation judges that path bare (`curve.low`), by one
+constant member (`response.absolute_error[0]`, `response.outputs["outa"].low`,
+`response.outputs["outa"].settling[1]`, standalone or inside `each({...})`), or
+across a collection or list slice (`each(curve.outputs.low)`,
 `every(weights.dnl_magnitude[1:])`), the view draws the expectation's limit on
 the axis. For a path crossing a collection, a marker names its member with `key`
-(the map key, including an empty string, or the repeated field's decimal index
-in the whole list, as the runner keys its lines), and the view draws that marker
-only when the line (or, for `every(...)`, the condition's judged cell) judging
-that member is open, so many members on one panel do not clutter it. A curve may
-likewise carry `collection` (the path up to and including the result's
-collection, as `outputs` or `dnl_magnitude`) together with `key` (both validated
-by `figure.check` against the result): when the open line or `every(...)` cell
+(the map key, including an empty string, a repeated named message's `name`
+field, or an unnamed repeated field's decimal index in the whole list, as the
+runner keys its lines), and the view draws that marker only when the line (or,
+for `every(...)`, the condition's judged cell) judging that member is open, so
+many members on one panel do not clutter it. A curve may likewise carry
+`collection` (the path up to and including the result's free collection, as
+`outputs` or `dnl_magnitude`) together with `key` (both validated by
+`figure.check` against the result): when the open line or `every(...)` cell
 judges a path crossing that collection for a member, the view draws that
 member's curve as chosen (with hover readout priority, wherever it stands among
 the panel's curves), every other curve on that panel in the quiet plain look,
@@ -308,9 +313,15 @@ readout and a note under the figure says so. A line of another collection leaves
 the panel as an unkeyed panel. Arrange the axes so that a field lies on one, as
 LoopGain draws its phase above −180°, so that its phase margin is a value of its
 y axis. The program holds the figure to the result (`figure.check`): each path
-that it places or a marker shows resolves through at most one collection to a
-set quantity (non-empty when placed, with every member set, and an existing
-member key on a collection marker) whose unit converts to its axis's, each keyed
+that it places or a marker shows resolves through at most one unindexed
+collection (with optional constant non-negative indices on unnamed repeated
+fields after it, never before it or on a singular, map, or named-list field) to
+a set quantity (non-empty when placed, with every member set for an unindexed
+path, or for an indexed path at least one member holding the indexed element and
+every present element set — skipping members where the indexed element is absent
+due to a shorter list or an unset intermediate message before the last index;
+and an existing member key and every field and indexed element along the path
+present on a collection marker) whose unit converts to its axis's, each keyed
 curve names both a collection of the result and an existing key of it, and each
 field marker's coordinate on a placed axis (or explicit `value` when unplaced)
 agrees with the result's quantity within float round-trip tolerance

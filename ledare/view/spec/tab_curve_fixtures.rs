@@ -115,6 +115,23 @@ fn probe_outcome(
     outputs: &[(&str, f64, f64)],
     alt_outputs: &[(&str, f64, f64)],
 ) -> Outcome {
+    let with_settling: Vec<(&str, f64, f64, &[f64])> = outputs
+        .iter()
+        .map(|&(n, lo, hi)| (n, lo, hi, &[][..]))
+        .collect();
+    let alt_with_settling: Vec<(&str, f64, f64, &[f64])> = alt_outputs
+        .iter()
+        .map(|&(n, lo, hi)| (n, lo, hi, &[][..]))
+        .collect();
+    probe_outcome_with_settling(pool, linearity, &with_settling, &alt_with_settling)
+}
+
+fn probe_outcome_with_settling(
+    pool: &Arc<DescriptorPool>,
+    linearity: &[f64],
+    outputs: &[(&str, f64, f64, &[f64])],
+    alt_outputs: &[(&str, f64, f64, &[f64])],
+) -> Outcome {
     let mut fields = vec![
         ("gain", quantity(pool, 30.0, "V/V")),
         ("high", quantity(pool, 1.0, "V")),
@@ -125,20 +142,23 @@ fn probe_outcome(
             Field::List(linearity.iter().map(|v| quantity(pool, *v, "1")).collect()),
         ));
     }
-    let build_spans = |entries: &[(&str, f64, f64)]| {
+    let build_spans = |entries: &[(&str, f64, f64, &[f64])]| {
         let mut map = MapValue::new();
-        for &(name, low, high) in entries {
+        for &(name, low, high, settling) in entries {
             let mut span =
                 DynamicMessage::new_by_name(pool.clone(), "ledare.bench_view_test.ProbeSpan")
                     .expect("ProbeSpan");
-            let span_bytes = message(
-                pool,
-                "ledare.bench_view_test.ProbeSpan",
-                vec![
-                    ("low", quantity(pool, low, "V")),
-                    ("high", quantity(pool, high, "V")),
-                ],
-            );
+            let mut span_fields = vec![
+                ("low", quantity(pool, low, "V")),
+                ("high", quantity(pool, high, "V")),
+            ];
+            if !settling.is_empty() {
+                span_fields.push((
+                    "settling",
+                    Field::List(settling.iter().map(|t| quantity(pool, *t, "s")).collect()),
+                ));
+            }
+            let span_bytes = message(pool, "ledare.bench_view_test.ProbeSpan", span_fields);
             span.merge(&span_bytes).expect("span bytes");
             map.insert(MapKey::String(name.to_string()), Field::Message(span));
         }
@@ -2191,6 +2211,410 @@ spec(
     render(&built, &Options::default(), true, "results")
 }
 
+/// Fixture 9: bare indexed members (`gain.linearity[0]`), bare map-keyed
+/// members (`gain.outputs["outa"].low`), `each({...})` over map-key-then-index
+/// (`outputs["outa"].settling[1]`), mixed-place and mixed-expression
+/// `each({...})` dicts, an unwrapped unmeasured `each({...})` placeholder, and
+/// non-resolving expressions (`abs(...)`, negative index).
+fn fixture_indexed_members(descriptors: &FileDescriptorSet, pool: &Arc<DescriptorPool>) -> String {
+    const SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "range": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(gain.linearity[0], q("0.05 1"), label = "code0_error"),
+                at_most(gain.outputs["outa"].low, q("0.6 V"), label = "outa_low"),
+                at_most(
+                    each({
+                        "outa": gain.outputs["outa"].settling[1],
+                        "outb": gain.outputs["outb"].settling[1],
+                    }),
+                    q("80 ns"),
+                    label = "settling_fine_{}",
+                ),
+                at_most(
+                    each({
+                        "a": gain.outputs["outa"].settling[0],
+                        "b": gain.outputs["outb"].settling[1],
+                    }),
+                    q("50 ns"),
+                    label = "mixed_places_{}",
+                ),
+                at_most(
+                    each({
+                        "ok": gain.outputs["outa"].settling[0],
+                        "expr": abs(gain.outputs["outb"].settling[0]),
+                    }),
+                    q("40 ns"),
+                    label = "partial_expr_{}",
+                ),
+                at_most(
+                    each({
+                        "a": gain.outputs["outa"].settling[0],
+                        "b": gain.outputs["outb"].settling[1],
+                    }),
+                    q("45 ns"),
+                    label = "unmeasured_{}",
+                ),
+                at_most(abs(gain.linearity[0]), q("0.05 1"), label = "abs_code0"),
+                at_most(gain.linearity[-1], q("0.05 1"), label = "last_code"),
+            ],
+        ),
+    },
+)
+"#;
+    struct Cond {
+        corner: &'static str,
+        linearity: [f64; 3],
+        outa_low: f64,
+        outb_low: f64,
+        outa_settle: [f64; 2],
+        outb_settle: [f64; 2],
+    }
+    let stage = |netlist: Netlist, conds: &[Cond; 2]| -> Check {
+        let mut rows = Vec::new();
+        let mut extracted_responses = Vec::new();
+        let mut figure_responses = Vec::new();
+        for (i, c) in conds.iter().enumerate() {
+            let id = format!("range/{i}/gain/0");
+            rows.push(measurement(
+                c.corner,
+                "code0_error",
+                c.linearity[0],
+                "1",
+                limit::Kind::AtMost(0.05),
+                0.05 - c.linearity[0],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "outa_low",
+                c.outa_low,
+                "V",
+                limit::Kind::AtMost(0.6),
+                0.6 - c.outa_low,
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "settling_fine_outa",
+                c.outa_settle[1],
+                "s",
+                limit::Kind::AtMost(80e-9),
+                80e-9 - c.outa_settle[1],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "settling_fine_outb",
+                c.outb_settle[1],
+                "s",
+                limit::Kind::AtMost(80e-9),
+                80e-9 - c.outb_settle[1],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "mixed_places_a",
+                c.outa_settle[0],
+                "s",
+                limit::Kind::AtMost(50e-9),
+                50e-9 - c.outa_settle[0],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "mixed_places_b",
+                c.outb_settle[1],
+                "s",
+                limit::Kind::AtMost(50e-9),
+                50e-9 - c.outb_settle[1],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "partial_expr_ok",
+                c.outa_settle[0],
+                "s",
+                limit::Kind::AtMost(40e-9),
+                40e-9 - c.outa_settle[0],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "partial_expr_expr",
+                c.outb_settle[0],
+                "s",
+                limit::Kind::AtMost(40e-9),
+                40e-9 - c.outb_settle[0],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "abs_code0",
+                c.linearity[0],
+                "1",
+                limit::Kind::AtMost(0.05),
+                0.05 - c.linearity[0],
+                None,
+            ));
+            rows.push(measurement(
+                c.corner,
+                "last_code",
+                c.linearity[2],
+                "1",
+                limit::Kind::AtMost(0.05),
+                0.05 - c.linearity[2],
+                None,
+            ));
+            extracted_responses.push(Response {
+                id: id.clone(),
+                outcome: Some(probe_outcome_with_settling(
+                    pool,
+                    &c.linearity,
+                    &[
+                        ("outa", c.outa_low, 3.0, &c.outa_settle),
+                        ("outb", c.outb_low, 3.0, &c.outb_settle),
+                    ],
+                    &[],
+                )),
+                ..Default::default()
+            });
+            let fig = Figure {
+                panels: vec![
+                    Panel {
+                        x: MessageField::some(axis("time", "ns")),
+                        y: MessageField::some(axis("output voltage", "V")),
+                        curves: vec![
+                            Curve {
+                                name: "outa".into(),
+                                x: vec![0.0, 50.0, 100.0],
+                                y: vec![c.outa_low, 1.0, 1.0],
+                                collection: "outputs".into(),
+                                key: Some("outa".into()),
+                                ..Default::default()
+                            },
+                            Curve {
+                                name: "outb".into(),
+                                x: vec![0.0, 50.0, 100.0],
+                                y: vec![c.outb_low, 0.8, 0.8],
+                                collection: "outputs".into(),
+                                key: Some("outb".into()),
+                                ..Default::default()
+                            },
+                        ],
+                        markers: vec![
+                            Marker {
+                                x: c.outa_settle[0] * 1e9,
+                                y: 1.0,
+                                label: "outa 1%".into(),
+                                field: "outputs.settling[0]".into(),
+                                key: Some("outa".into()),
+                                ..Default::default()
+                            },
+                            Marker {
+                                x: c.outb_settle[0] * 1e9,
+                                y: 0.8,
+                                label: "outb 1%".into(),
+                                field: "outputs.settling[0]".into(),
+                                key: Some("outb".into()),
+                                ..Default::default()
+                            },
+                            Marker {
+                                x: c.outa_settle[1] * 1e9,
+                                y: 1.0,
+                                label: "outa 0.2%".into(),
+                                field: "outputs.settling[1]".into(),
+                                key: Some("outa".into()),
+                                ..Default::default()
+                            },
+                            Marker {
+                                x: c.outb_settle[1] * 1e9,
+                                y: 0.8,
+                                label: "outb 0.2%".into(),
+                                field: "outputs.settling[1]".into(),
+                                key: Some("outb".into()),
+                                ..Default::default()
+                            },
+                            Marker {
+                                x: 0.0,
+                                y: c.outa_low,
+                                label: "outa low".into(),
+                                field: "outputs.low".into(),
+                                key: Some("outa".into()),
+                                ..Default::default()
+                            },
+                            Marker {
+                                x: 0.0,
+                                y: c.outb_low,
+                                label: "outb low".into(),
+                                field: "outputs.low".into(),
+                                key: Some("outb".into()),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    Panel {
+                        x: MessageField::some(axis("code", "1")),
+                        y: MessageField::some(axis("|error|", "1")),
+                        curves: vec![Curve {
+                            name: "|error|".into(),
+                            x: vec![0.0, 1.0, 2.0],
+                            y: c.linearity.to_vec(),
+                            kind: EnumValue::from(CurveKind::POINTS),
+                            ..Default::default()
+                        }],
+                        markers: (0..3)
+                            .map(|k| Marker {
+                                x: k as f64,
+                                y: c.linearity[k],
+                                label: format!("code {k}"),
+                                field: "linearity".into(),
+                                key: Some(k.to_string()),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    },
+                    Panel {
+                        x: MessageField::some(axis("step", "1")),
+                        y: MessageField::some(axis("code trace", "1")),
+                        curves: (0..3)
+                            .map(|k| Curve {
+                                name: format!("code {k}"),
+                                x: vec![0.0, 1.0, 2.0],
+                                y: vec![0.0, c.linearity[k], c.linearity[k] * 2.0],
+                                collection: "linearity".into(),
+                                key: Some(k.to_string()),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    },
+                ],
+                caption: "Step settling and code errors.".into(),
+                fields: vec![
+                    FieldPlace {
+                        field: "outputs.settling[0]".into(),
+                        panel: 0,
+                        axis: EnumValue::from(Side::X),
+                        ..Default::default()
+                    },
+                    FieldPlace {
+                        field: "outputs.settling[1]".into(),
+                        panel: 0,
+                        axis: EnumValue::from(Side::X),
+                        ..Default::default()
+                    },
+                    FieldPlace {
+                        field: "outputs.low".into(),
+                        panel: 0,
+                        axis: EnumValue::from(Side::Y),
+                        ..Default::default()
+                    },
+                    FieldPlace {
+                        field: "linearity".into(),
+                        panel: 1,
+                        axis: EnumValue::from(Side::Y),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            figure_responses.push(Response {
+                id,
+                outcome: Some(Outcome::Figure(Box::new(fig))),
+                ..Default::default()
+            });
+        }
+        let report = summarize(
+            netlist,
+            rows,
+            &[
+                "code0_error",
+                "outa_low",
+                "settling_fine_outa",
+                "settling_fine_outb",
+                "mixed_places_a",
+                "mixed_places_b",
+                "partial_expr_ok",
+                "partial_expr_expr",
+                "abs_code0",
+                "last_code",
+            ],
+        );
+        Check {
+            reports: vec![report],
+            extracted: Responses {
+                responses: extracted_responses,
+                ..Default::default()
+            }
+            .encode_to_vec(),
+            pool: None,
+            figures: vec![
+                Responses {
+                    responses: figure_responses,
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            ],
+            block_under_test: None,
+        }
+    };
+    let before = stage(
+        Netlist::SCHEMATIC,
+        &[
+            Cond {
+                corner: "tt",
+                linearity: [0.012, 0.020, 0.008],
+                outa_low: 0.25,
+                outb_low: 0.30,
+                outa_settle: [15e-9, 32e-9],
+                outb_settle: [18e-9, 45e-9],
+            },
+            Cond {
+                corner: "ss",
+                linearity: [0.014, 0.022, 0.009],
+                outa_low: 0.27,
+                outb_low: 0.32,
+                outa_settle: [17e-9, 36e-9],
+                outb_settle: [20e-9, 49e-9],
+            },
+        ],
+    );
+    let after = stage(
+        Netlist::EXTRACTED,
+        &[
+            Cond {
+                corner: "tt",
+                linearity: [0.015, 0.025, 0.010],
+                outa_low: 0.28,
+                outb_low: 0.33,
+                outa_settle: [16e-9, 35e-9],
+                outb_settle: [19e-9, 48e-9],
+            },
+            Cond {
+                corner: "ss",
+                linearity: [0.018, 0.028, 0.011],
+                outa_low: 0.30,
+                outb_low: 0.35,
+                outa_settle: [18e-9, 39e-9],
+                outb_settle: [22e-9, 52e-9],
+            },
+        ],
+    );
+    let built = build_view(descriptors, pool, SPEC, Some(before), Some(after));
+    render(&built, &Options::default(), true, "results")
+}
+
 fn main() -> ExitCode {
     let flag = |name: &str| {
         std::env::args()
@@ -2207,6 +2631,7 @@ fn main() -> ExitCode {
         Some(multi_missing_member),
         Some(stride_pins),
         Some(data_extras),
+        Some(indexed_members),
     ) = (
         flag("--descriptors="),
         flag("--keyed-and-sliced="),
@@ -2217,12 +2642,13 @@ fn main() -> ExitCode {
         flag("--multi-missing-member="),
         flag("--stride-pins="),
         flag("--data-extras="),
+        flag("--indexed-members="),
     )
     else {
         eprintln!(
             "tab_curve_fixtures: --descriptors, --keyed-and-sliced, --background-first, \
              --missing-member, --two-collections, --partial-missing-member, \
-             --multi-missing-member, --stride-pins and --data-extras are required"
+             --multi-missing-member, --stride-pins, --data-extras and --indexed-members are required"
         );
         return ExitCode::FAILURE;
     };
@@ -2268,6 +2694,10 @@ fn main() -> ExitCode {
         (
             PathBuf::from(data_extras),
             fixture_data_extras(&descriptors, &pool),
+        ),
+        (
+            PathBuf::from(indexed_members),
+            fixture_indexed_members(&descriptors, &pool),
         ),
     ];
     for (path, html) in outputs {

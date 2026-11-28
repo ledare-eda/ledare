@@ -12,6 +12,10 @@ message Span {
   ledare.Quantity high = 2 [(ledare.dimension) = "V"];
   repeated ledare.Quantity samples = 3 [(ledare.dimension) = "V"];
   string note = 4;
+  repeated Span steps = 5;
+  map<string, ledare.Quantity> sub = 6 [(ledare.dimension) = "V"];
+  Span detail = 7;
+  repeated NamedGroup named_groups = 8;
 }
 
 message Nested {
@@ -23,10 +27,17 @@ message Group {
   repeated ledare.Quantity items = 1 [(ledare.dimension) = "A"];
 }
 
+message NamedGroup {
+  string name = 1;
+  ledare.Quantity level = 2 [(ledare.dimension) = "V"];
+  repeated ledare.Quantity samples = 3 [(ledare.dimension) = "V"];
+}
+
 message NestedResult {
   map<string, Span> outputs = 1;
   Nested nested = 2;
   repeated Group groups = 3;
   map<int32, Span> by_code = 4;
   map<string, Span> alt_outputs = 5;
+  repeated NamedGroup named_groups = 6;
 }

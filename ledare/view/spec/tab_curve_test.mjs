@@ -1319,6 +1319,74 @@ test("a dropped figure whose axis does not match the fallback figure draws no li
   const [gain] = figureTab(root).querySelectorAll("svg.plot");
   assert.equal(gain.querySelectorAll("line.lim").length, 0);
   assert.equal(gain.querySelectorAll("rect.zonef").length, 0);
+  const caption = figureTab(root).querySelector(
+    "details.howread .fcap",
+  ).textContent;
+  assert.ok(
+    caption.includes(
+      "No limit of this line is drawn: this condition's figure does not place gain on these axes.",
+    ),
+    caption,
+  );
+});
+
+test("a dropped figure whose own field place is absent explains why no limit is drawn", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const after = withFigures(CURVES.results.x, 0.97);
+  delete after.fg.calls["response/2/gain"];
+  // Condition 2's dropped figure did not place `gain` at all (so `fl.at[2]`
+  // is empty), while condition 0's kept fallback figure does place `gain`.
+  after.lines = after.lines.map((l) =>
+    l.l === "gain"
+      ? {
+          ...l,
+          fl: {
+            ...l.fl,
+            at: l.fl.at.map((entry, idx) => (idx === 2 ? [] : entry)),
+          },
+        }
+      : l,
+  );
+  data.results.x = after;
+  const dom = await load(specView("a", "response/gain@2", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const [gain] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(gain.querySelectorAll("line.lim").length, 0);
+  assert.equal(gain.querySelectorAll("rect.zonef").length, 0);
+  const caption = figureTab(root).querySelector(
+    "details.howread .fcap",
+  ).textContent;
+  assert.ok(
+    caption.includes(
+      "No limit of this line is drawn: this condition's figure does not place gain on these axes.",
+    ),
+    caption,
+  );
+});
+
+test("a marker with an infinite explicit value keeps it in its label instead of falling back to coordinates", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const after = withFigures(CURVES.results.x, 0.97);
+  // Unplaced explicit-value markers carrying non-finite values serialized as
+  // strings by `figures.rs` (including a keyed collection marker).
+  after.fg.calls["response/1/gain"].f = [];
+  after.fg.calls["response/1/gain"].p[0].m = [
+    [1e3, 30, "outa 0.2%", "outputs.settling[1]", "inf", "s", "outa"],
+    [1e4, 25, "floor", "floor", "\u2212inf", "V"],
+  ];
+  after.lines = after.lines.map((l) =>
+    l.l === "gain"
+      ? { ...l, fl: undefined, bf: ["gain", "outputs.settling[1]"], mk: "outa" }
+      : l,
+  );
+  data.results.x = after;
+  const dom = await load(specView("a", "response/gain@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const desc = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(desc.panels[0].markers, (m) => m.label),
+    ["outa 0.2% inf s", "floor \u2212inf V"],
+  );
 });
 
 // Extracts the embedded page JSON written by Rust (`html::render`) from a
@@ -1878,4 +1946,187 @@ test("Rust-encoded shared-stride curves merge marker pins in order and read out 
   const pts2 = desc.panels[2].series.find((s) => s.role === "chosen");
   assert.equal(pts2.kind, "points");
   assert.deepEqual(Array.from(pts2.x), [1, 2, 3]);
+});
+
+test("bare indexed, map-keyed, and each({...}) map-then-index lines draw limits, markers, and keyed curves", async () => {
+  const data = rustFixtureData("tab_curve_indexed_members.html");
+  const midX = 76 + (470 - 76 - 12) / 2;
+
+  // 1. Bare indexed member `gain.linearity[0]` on discrete points panel 1 and
+  // keyed curves panel 2: draws own limit on panel 1 y, rings only code 0's
+  // marker, highlights code 0 on panel 2, and leaves panel 0 unkeyed.
+  const dom = await load(specView("a", "range/code0_error@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab0 = figureTab(root);
+  const [a0, a1, a2] = tab0.querySelectorAll("svg.plot");
+  const desc0 = descriptionOf(tab0.querySelector(".lv-figure"));
+  assert.equal(a0.querySelectorAll("polyline.main").length, 2);
+  assert.equal(a0.querySelectorAll("polyline.cor").length, 0);
+  assert.deepEqual(
+    Array.from(
+      desc0.panels[1].lines.filter((l) => l.role === "limit"),
+      (l) => [l.axis, l.at, l.label, l.forbidden, l.below],
+    ),
+    [["y", 0.05, "limit ≤ 0.05", "upper", false]],
+  );
+  assert.deepEqual(
+    Array.from(desc0.panels[1].markers, (m) => [m.label, !!m.ring]),
+    [["code 0 0.015", true]],
+  );
+  assert.equal(a1.querySelectorAll("circle.mk.ring").length, 1);
+  assert.equal(a2.querySelectorAll("polyline.main").length, 1);
+  assert.equal(a2.querySelectorAll("polyline.cor").length, 2);
+  assert.equal(a2.querySelectorAll("polyline.fam").length, 1);
+  assert.equal(a2.querySelectorAll("polyline.oth").length, 1);
+  assert.deepEqual(
+    Array.from(
+      desc0.panels[2].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    ["code 0"],
+  );
+  assert.equal(desc0.caption.text, "Step settling and code errors.");
+
+  // 2. Bare map-keyed member `gain.outputs["outa"].low`: draws own limit on
+  // panel 0 y, shows only outa's low marker, highlights outa curve and reads
+  // out outa on hover.
+  await click(dom, cells(row(root, "range/outa_low"))[0]);
+  const tabLow = figureTab(root);
+  const [l0] = tabLow.querySelectorAll("svg.plot");
+  const descLow = descriptionOf(tabLow.querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(
+      descLow.panels[0].lines.filter((l) => l.role === "limit"),
+      (l) => [l.axis, l.at, l.forbidden],
+    ),
+    [["y", 0.6, "upper"]],
+  );
+  assert.deepEqual(
+    Array.from(descLow.panels[0].markers, (m) => m.label),
+    ["outa low 300 mV"],
+  );
+  assert.equal(l0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(l0.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(l0.querySelectorAll("polyline.fam").length, 1);
+  assert.equal(l0.querySelectorAll("polyline.oth").length, 1);
+  assert.equal(await hoverPlot(dom, root, l0, midX), "50 ns: 1 V");
+  assert.equal(descLow.caption.text, "Step settling and code errors.");
+
+  // 3. `each({...})` over map-key-then-index `outputs["outa"].settling[1]`:
+  // draws own limit at 80 ns on panel 0 x, collapses sibling `settling_fine_outb`
+  // into own (no duplicate sibling at 80 ns), shows only outa's 0.2% marker,
+  // and highlights outa's curve.
+  await click(dom, cells(row(root, "range/settling_fine_outa"))[0]);
+  const tabFine = figureTab(root);
+  const [f0] = tabFine.querySelectorAll("svg.plot");
+  const descFine = descriptionOf(tabFine.querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(
+      descFine.panels[0].lines.filter((l) => l.role === "limit"),
+      (l) => [l.axis, l.at, l.forbidden],
+    ),
+    [["x", 80, "upper"]],
+  );
+  assert.equal(
+    descFine.panels[0].lines.filter((l) => l.role === "sibling" && l.at === 80)
+      .length,
+    0,
+  );
+  assert.deepEqual(
+    Array.from(descFine.panels[0].markers, (m) => m.label),
+    ["outa 0.2% 39 ns"],
+  );
+  assert.equal(f0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(f0.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(await hoverPlot(dom, root, f0, midX), "50 ns: 1 V");
+  assert.equal(descFine.caption.text, "Step settling and code errors.");
+
+  // 4. `each({...})` dict whose entries target different placed fields
+  // (`outputs.settling[0]` vs `outputs.settling[1]`): each entry gets its own
+  // limit and judged member, and they do not collapse into one sibling.
+  await click(dom, cells(row(root, "range/mixed_places_a"))[0]);
+  const tabMixA = figureTab(root);
+  const descMixA = descriptionOf(tabMixA.querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(
+      descMixA.panels[0].lines.filter((l) => l.role === "limit"),
+      (l) => [l.axis, l.at],
+    ),
+    [["x", 50]],
+  );
+  assert.ok(
+    descMixA.panels[0].lines.some(
+      (l) => l.role === "sibling" && l.label === "mixed_places_b ≤ 50 ns",
+    ),
+    JSON.stringify(descMixA.panels[0].lines),
+  );
+  assert.deepEqual(
+    Array.from(descMixA.panels[0].markers, (m) => m.label),
+    ["outa 1% 18 ns"],
+  );
+  await click(dom, cells(row(root, "range/mixed_places_b"))[0]);
+  const tabMixB = figureTab(root);
+  const [mb0] = tabMixB.querySelectorAll("svg.plot");
+  const descMixB = descriptionOf(tabMixB.querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(descMixB.panels[0].markers, (m) => m.label),
+    ["outb 0.2% 52 ns"],
+  );
+  assert.equal(await hoverPlot(dom, root, mb0, midX), "50 ns: 800 mV");
+
+  // 5. `each({...})` dict mixing a resolving entry and an `abs(...)` entry:
+  // the resolving entry draws its limit; the expression entry draws none and
+  // says why in the caption.
+  await click(dom, cells(row(root, "range/partial_expr_ok"))[0]);
+  const descPartOk = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(
+      descPartOk.panels[0].lines.filter((l) => l.role === "limit"),
+      (l) => [l.axis, l.at],
+    ),
+    [["x", 40]],
+  );
+  await click(dom, cells(row(root, "range/partial_expr_expr"))[0]);
+  const descPartExpr = descriptionOf(
+    figureTab(root).querySelector(".lv-figure"),
+  );
+  assert.equal(
+    descPartExpr.panels
+      .flatMap((p) => p.lines)
+      .filter((l) => l.role === "limit").length,
+    0,
+  );
+  assert.match(
+    descPartExpr.caption.text,
+    /No limit of this line is drawn: it judges abs\(gain\.outputs\["outb"\]\.settling\[0\]\), not one field that the figure places\./,
+  );
+
+  // 6. Bare `abs(...)` and negative index stay without a limit and say so
+  // truthfully; an unwrapped unmeasured `each({...})` placeholder encodes no
+  // `bf`, `mk`, or `fl`.
+  for (const [key, pattern] of [
+    [
+      "range/abs_code0",
+      /No limit of this line is drawn: it judges abs\(gain\.linearity\[0\]\), not one field that the figure places\./,
+    ],
+    [
+      "range/last_code",
+      /No limit of this line is drawn: it judges gain\.linearity\[-1\], not one field that the figure places\./,
+    ],
+  ]) {
+    await click(dom, cells(row(root, key))[0]);
+    const descNone = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+    assert.equal(
+      descNone.panels.flatMap((p) => p.lines).filter((l) => l.role === "limit")
+        .length,
+      0,
+      key,
+    );
+    assert.match(descNone.caption.text, pattern, key);
+  }
+  const unmeasured = data.results.x.lines.find((l) => l.l === "unmeasured_{}");
+  assert.ok(unmeasured);
+  assert.equal(unmeasured.bf, undefined);
+  assert.equal(unmeasured.mk, undefined);
+  assert.equal(unmeasured.fl, undefined);
 });

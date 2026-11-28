@@ -15,7 +15,13 @@ from ledare.spec.measurements.comparator_cycles_pb2 import (
     ComparatorCyclesResult,
 )
 from ledare.spec.measurements.figure_pb2 import CurveKind, Side
-from ledare.spec.measurements.figure_test_pb2 import Group, Nested, NestedResult, Span
+from ledare.spec.measurements.figure_test_pb2 import (
+    Group,
+    NamedGroup,
+    Nested,
+    NestedResult,
+    Span,
+)
 from ledare.spec.measurements.operating_point_pb2 import OperatingPointResult
 from ledare.spec.measurements.output_noise_pb2 import OutputNoiseResult
 from ledare.spec.measurements.switched_capacitor_step_pb2 import (
@@ -1029,6 +1035,505 @@ class CheckTest(unittest.TestCase):
                         cycles,
                         "ComparatorCycles",
                     )
+
+    def test_indexed_repeated_fields_after_a_free_collection(self) -> None:
+        # Map of messages with repeated quantities (one member holding two,
+        # another holding none), nested map, repeated message with repeated
+        # quantities, and nested indexed repeated messages.
+        nested = NestedResult(
+            outputs={
+                "outa": Span(
+                    low=Quantity(value=0.25, unit="V"),
+                    samples=[
+                        Quantity(value=0.5, unit="V"),
+                        Quantity(value=0.75, unit="V"),
+                    ],
+                    steps=[
+                        Span(
+                            low=Quantity(value=0.1, unit="V"),
+                            samples=[
+                                Quantity(value=0.2, unit="V"),
+                                Quantity(value=0.3, unit="V"),
+                            ],
+                        )
+                    ],
+                    detail=Span(samples=[Quantity(value=0.4, unit="V")]),
+                ),
+                # An output with no fractional figures leaves its repeated
+                # fields empty while other outputs hold them.
+                "outb": Span(low=Quantity(value=0.3, unit="V")),
+            },
+            nested=Nested(
+                outputs={
+                    "outc": Span(samples=[Quantity(value=0.6, unit="V")]),
+                }
+            ),
+            groups=[
+                Group(items=[Quantity(value=1e-6, unit="A")]),
+                Group(items=[]),
+            ],
+        )
+        shown = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("sample", "mV"),
+                    figure.axis("current", "uA"),
+                    [
+                        figure.curve(
+                            "outa",
+                            [0.0, 800.0],
+                            [1.0, 1.0],
+                            collection="outputs",
+                            key="outa",
+                        )
+                    ],
+                    markers=[
+                        figure.marker(
+                            500.0, 1.0, "s0", "outputs.samples[0]", key="outa"
+                        ),
+                        figure.marker(
+                            750.0, 1.0, "s1", "outputs.samples[1]", key="outa"
+                        ),
+                        figure.marker(
+                            100.0,
+                            1.0,
+                            "step0",
+                            "outputs.steps[0].low",
+                            key="outa",
+                        ),
+                        figure.marker(
+                            300.0,
+                            1.0,
+                            "step0 s1",
+                            "outputs.steps[0].samples[1]",
+                            value=Quantity(value=300.0, unit="mV"),
+                            key="outa",
+                        ),
+                        figure.marker(
+                            400.0, 1.0, "det0", "outputs.detail.samples[0]", key="outa"
+                        ),
+                        figure.marker(
+                            600.0, 1.0, "outc", "nested.outputs.samples[0]", key="outc"
+                        ),
+                        figure.marker(0.0, 1.0, "g0", "groups.items[0]", key="0"),
+                    ],
+                )
+            ],
+            "Indexed members after a collection.",
+            [
+                figure.place("outputs.samples[0]", 0, "x"),
+                figure.place("outputs.samples[1]", 0, "x"),
+                figure.place("outputs.steps[0].low", 0, "x"),
+                figure.place("outputs.detail.samples[0]", 0, "x"),
+                figure.place("nested.outputs.samples[0]", 0, "x"),
+                figure.place("groups.items[0]", 0, "y"),
+            ],
+        )
+        figure.check(shown, nested, "Nested")
+
+    def test_invalid_indexed_paths_are_refused(self) -> None:
+        nested = NestedResult(
+            outputs={
+                "outa": Span(
+                    low=Quantity(value=0.25, unit="V"),
+                    samples=[Quantity(value=0.5, unit="V")],
+                    note="ok",
+                    steps=[
+                        Span(
+                            low=Quantity(value=0.1, unit="V"),
+                            samples=[Quantity(value=0.2, unit="V")],
+                        )
+                    ],
+                    sub={"k": Quantity(value=0.4, unit="V")},
+                ),
+                "outb": Span(low=Quantity(value=0.3, unit="V")),
+            },
+            nested=Nested(gain=Quantity(value=0.98, unit="V/V")),
+            groups=[Group(items=[Quantity(value=1e-6, unit="A")])],
+        )
+        noise = OutputNoiseResult(
+            output_density=[Quantity(value=1e-8, unit="V/Hz^(1/2)")]
+        )
+
+        def panel_with(
+            *,
+            places: Sequence[figure.FieldPlace] = (),
+            markers: Sequence[figure.Marker] = (),
+            x_unit: str = "V",
+        ) -> figure.Figure:
+            return figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("x", x_unit),
+                        figure.axis("y", "1"),
+                        [],
+                        markers=list(markers),
+                    )
+                ],
+                "Check.",
+                list(places),
+            )
+
+        # Two free collections, indexing before a collection, indexing a
+        # singular or map field, and non-canonical indices are refused.
+        for bad_path, regex in (
+            ("outputs.samples", "more than one collection"),
+            ("outputs.steps[0].samples", "more than one collection"),
+            ("outputs.sub", "more than one collection"),
+            ("groups.items", "more than one collection"),
+            ("groups[0].items[0]", "before any collection"),
+            ("outputs.low[0]", "no repeated field"),
+            ("outputs[0].low", "no repeated field"),
+            ("outputs.sub[0]", "no repeated field"),
+            ("nested.gain[0]", "no repeated field"),
+            ("outputs.note[0]", "no quantity"),
+            ("outputs.steps[0]", "no quantity"),
+            ("outputs.samples[-1]", "non-negative decimal integer"),
+            ("outputs.samples[00]", "non-negative decimal integer"),
+            ("outputs.samples[01]", "non-negative decimal integer"),
+            ("outputs.samples[abc]", "non-negative decimal integer"),
+            ("outputs.samples[1:]", "non-negative decimal integer"),
+            ("outputs.samples[]", "non-negative decimal integer"),
+            ("outputs.samples[0][1]", "non-negative decimal integer"),
+            ("outputs.samples[0]x", "non-negative decimal integer"),
+            ("outputs.samples]", "non-negative decimal integer"),
+            ("[0]", "non-negative decimal integer"),
+        ):
+            with self.subTest(bad_path=bad_path):
+                with self.assertRaisesRegex(ValueError, regex):
+                    figure.check(
+                        panel_with(places=[figure.place(bad_path, 0, "x")]),
+                        nested,
+                        "Nested",
+                    )
+
+        # Indexing a top-level repeated quantity before any collection is refused.
+        with self.assertRaisesRegex(ValueError, "before any collection"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("output_density[0]", 0, "x")],
+                    x_unit="V/Hz^(1/2)",
+                ),
+                noise,
+                "OutputNoise",
+            )
+
+        # Out-of-range index held by no member of the free collection is refused.
+        with self.assertRaisesRegex(ValueError, "no member of its result holds"):
+            figure.check(
+                panel_with(places=[figure.place("outputs.samples[1]", 0, "x")]),
+                nested,
+                "Nested",
+            )
+
+        # Unset quantity at a present indexed element is refused.
+        with self.assertRaisesRegex(ValueError, "unset quantity"):
+            unset_sample = NestedResult(
+                outputs={"outa": Span(samples=[Quantity()])},
+            )
+            figure.check(
+                panel_with(places=[figure.place("outputs.samples[0]", 0, "x")]),
+                unset_sample,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "unset quantity"):
+            unset_after_index = NestedResult(
+                outputs={"outa": Span(steps=[Span()])},
+            )
+            figure.check(
+                panel_with(places=[figure.place("outputs.steps[0].low", 0, "x")]),
+                unset_after_index,
+                "Nested",
+            )
+
+        # Incompatible axis unit on a present indexed element is refused.
+        with self.assertRaisesRegex(ValueError, "on an axis in A"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.samples[0]", 0, "x")], x_unit="A"
+                ),
+                nested,
+                "Nested",
+            )
+
+        # Marker naming a member whose indexed list is shorter, or a missing
+        # member, or omitting key, or disagreeing in coordinate, is refused.
+        with self.assertRaisesRegex(ValueError, "out of 0"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.samples[0]", 0, "x")],
+                    markers=[
+                        figure.marker(0.5, 0.0, "m", "outputs.samples[0]", key="outb")
+                    ],
+                ),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "doesn't have"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.samples[0]", 0, "x")],
+                    markers=[
+                        figure.marker(0.5, 0.0, "m", "outputs.samples[0]", key="outz")
+                    ],
+                ),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "with no key"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.samples[0]", 0, "x")],
+                    markers=[figure.marker(0.5, 0.0, "m", "outputs.samples[0]")],
+                ),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(
+            ValueError, r"marks 'outputs\.samples\[0\]'\['outa'\] at 0\.9 V, not 0\.5 V"
+        ):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.samples[0]", 0, "x")],
+                    markers=[
+                        figure.marker(0.9, 0.0, "m", "outputs.samples[0]", key="outa")
+                    ],
+                ),
+                nested,
+                "Nested",
+            )
+
+    def test_named_repeated_message_keys_by_name_not_position(self) -> None:
+        # A repeated message whose element carries a singular `string name`
+        # field is keyed by `name` (as the spec language resolves `groups["0"]`
+        # and keys `each`/`every`), not by decimal list position.
+        nested = NestedResult(
+            named_groups=[
+                NamedGroup(
+                    name="other",
+                    level=Quantity(value=0.2, unit="V"),
+                    samples=[Quantity(value=0.1, unit="V")],
+                ),
+                NamedGroup(
+                    name="0",
+                    level=Quantity(value=0.8, unit="V"),
+                    samples=[Quantity(value=0.9, unit="V")],
+                ),
+            ],
+            outputs={
+                "outa": Span(
+                    named_groups=[
+                        NamedGroup(name="g0", level=Quantity(value=0.5, unit="V"))
+                    ]
+                )
+            },
+        )
+        # Key "0" resolves to the element named "0" (0.8 V), and key "other"
+        # resolves to the element named "other" (0.2 V), on markers and curves.
+        shown = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("level", "V"),
+                    figure.axis("sample", "V"),
+                    [
+                        figure.curve(
+                            "other",
+                            [0.0, 1.0],
+                            [0.2, 0.2],
+                            collection="named_groups",
+                            key="other",
+                        ),
+                        figure.curve(
+                            "0",
+                            [0.0, 1.0],
+                            [0.8, 0.8],
+                            collection="named_groups",
+                            key="0",
+                        ),
+                    ],
+                    markers=[
+                        figure.marker(
+                            0.2, 0.1, "other", "named_groups.level", key="other"
+                        ),
+                        figure.marker(0.8, 0.9, "zero", "named_groups.level", key="0"),
+                        figure.marker(
+                            0.8, 0.9, "zero s0", "named_groups.samples[0]", key="0"
+                        ),
+                    ],
+                )
+            ],
+            "Named repeated elements.",
+            [
+                figure.place("named_groups.level", 0, "x"),
+                figure.place("named_groups.samples[0]", 0, "y"),
+            ],
+        )
+        figure.check(shown, nested, "Nested")
+
+        # Key "0" must NOT match position 0's value (0.2 V).
+        with self.assertRaisesRegex(
+            ValueError, r"marks 'named_groups\.level'\['0'\] at 0\.2 V, not 0\.8 V"
+        ):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("level", "V"),
+                            figure.axis("y", "1"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.2, 0.0, "wrong", "named_groups.level", key="0"
+                                )
+                            ],
+                        )
+                    ],
+                    "Wrong position.",
+                    [figure.place("named_groups.level", 0, "x")],
+                ),
+                nested,
+                "Nested",
+            )
+
+        # Missing name on marker or curve is refused.
+        with self.assertRaisesRegex(ValueError, "doesn't have"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("level", "V"),
+                            figure.axis("y", "1"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.8, 0.0, "missing", "named_groups.level", key="1"
+                                )
+                            ],
+                        )
+                    ],
+                    "Missing.",
+                    [figure.place("named_groups.level", 0, "x")],
+                ),
+                nested,
+                "Nested",
+            )
+
+        # Duplicate names for the requested key are refused.
+        dup = NestedResult(
+            named_groups=[
+                NamedGroup(name="0", level=Quantity(value=0.2, unit="V")),
+                NamedGroup(name="0", level=Quantity(value=0.8, unit="V")),
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, "matches 2 elements"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("level", "V"),
+                            figure.axis("y", "1"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.8, 0.0, "dup", "named_groups.level", key="0"
+                                )
+                            ],
+                        )
+                    ],
+                    "Dup.",
+                    [figure.place("named_groups.level", 0, "x")],
+                ),
+                dup,
+                "Nested",
+            )
+
+        # Positional index `[0]` on a named list after a collection is refused
+        # (named lists are selected by name, never by integer position).
+        with self.assertRaisesRegex(ValueError, "named list"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("level", "V"),
+                            figure.axis("y", "1"),
+                            [],
+                        )
+                    ],
+                    "Indexed named list.",
+                    [figure.place("outputs.named_groups[0].level", 0, "x")],
+                ),
+                nested,
+                "Nested",
+            )
+
+    def test_absent_indexed_element_through_unset_intermediate_message(self) -> None:
+        # Place `outputs.steps[0].detail.samples[0]`: `outa` has the sample;
+        # `outb` has `steps[0]` with `detail` unset. The place skips `outb`
+        # because the indexed element is absent, while a marker naming `outb`
+        # is still refused.
+        nested = NestedResult(
+            outputs={
+                "outa": Span(
+                    steps=[
+                        Span(
+                            detail=Span(
+                                samples=[Quantity(value=0.25, unit="V")],
+                            )
+                        )
+                    ]
+                ),
+                "outb": Span(steps=[Span()]),
+            }
+        )
+        figure.check(
+            figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("sample", "V"),
+                        figure.axis("y", "1"),
+                        [],
+                        markers=[
+                            figure.marker(
+                                0.25,
+                                0.0,
+                                "outa",
+                                "outputs.steps[0].detail.samples[0]",
+                                key="outa",
+                            )
+                        ],
+                    )
+                ],
+                "Skip absent indexed element.",
+                [figure.place("outputs.steps[0].detail.samples[0]", 0, "x")],
+            ),
+            nested,
+            "Nested",
+        )
+        with self.assertRaisesRegex(ValueError, "leaves unset"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("sample", "V"),
+                            figure.axis("y", "1"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.25,
+                                    0.0,
+                                    "outb",
+                                    "outputs.steps[0].detail.samples[0]",
+                                    key="outb",
+                                )
+                            ],
+                        )
+                    ],
+                    "Marker on absent element.",
+                    [figure.place("outputs.steps[0].detail.samples[0]", 0, "x")],
+                ),
+                nested,
+                "Nested",
+            )
 
 
 if __name__ == "__main__":

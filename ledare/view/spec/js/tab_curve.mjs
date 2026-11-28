@@ -8,7 +8,7 @@
 // tests.
 
 import { figure } from "../../common/figure/js/figure.mjs";
-import { eng, unprefixed } from "../../common/js/format.mjs";
+import { eng, unprefixed, withUnit } from "../../common/js/format.mjs";
 import { spanOf } from "../../common/figure/js/plot.mjs";
 import { STAGES, data, lineOf } from "./context.mjs";
 import {
@@ -68,14 +68,14 @@ function scaledAcross(panel, scale) {
   };
 }
 
-// The lines of the row's test whose expectation judges a field (bare, or
-// across a collection with `each(...)` or `every(...)`) that `measure`'s
-// figure places: of each place of its field on the chosen condition's
-// figure, its panel and axis and its limit there in that axis's unit
-// (results_html.rs, `field_limits`), and whether it is the row's own.
-// Multiple lines from one `each(...)` expectation that share the exact
-// same bounds on one axis collapse into one entry (the row's own where it
-// is among them, else one sibling labelled by the expectation or field).
+// The lines of the row's test whose expectation judges a field (bare, by one
+// constant member of a collection, or across a collection with `each(...)`
+// or `every(...)`) that `measure`'s figure places: of each place of its field
+// on the chosen condition's figure, its panel and axis and its limit there in
+// that axis's unit (results_html.rs, `field_limits`), and whether it is the
+// row's own. Multiple lines from one `each(...)` expectation that share the
+// exact same bounds on one axis collapse into one entry (the row's own where
+// it is among them, else one sibling labelled by the expectation or field).
 // Exported for its tests.
 export function fieldLimits(row, measure, pick) {
   const raw = [];
@@ -151,12 +151,25 @@ export function fieldLimits(row, measure, pick) {
 
 const hasMarkerKey = (mk) => mk.length > 6 && typeof mk[6] === "string";
 
+// Format an explicit marker value: finite numbers in engineering form,
+// non-finite values as the page's display word ("inf", "−inf", "NaN") with
+// their unit.
+const markerValue = (v, unit) =>
+  typeof v === "string"
+    ? withUnit(v, unit)
+    : Number.isFinite(v)
+      ? eng(v, unit)
+      : withUnit(
+          v === Infinity ? "inf" : v === -Infinity ? "\u2212inf" : "NaN",
+          unit,
+        );
+
 // The figure that a measure's type shows at the chosen condition and stage: its
 // panels, the chosen condition's curves highlighted, its markers and its
 // references; the line's other conditions' faint, the other check's
-// dashed; and the limits of the lines that judge its fields bare, or
-// across a placed collection with `each(...)` or `every(...)`, the row's
-// own emphasized.
+// dashed; and the limits of the lines that judge its fields bare, by one
+// constant member, or across a placed collection with `each(...)` or
+// `every(...)`, the row's own emphasized.
 function figureOf(row, measure, pick) {
   const box = [];
   const n = row.c.cells.length;
@@ -234,6 +247,7 @@ function figureOf(row, measure, pick) {
     (mk[3] === openFieldName && openKey !== null && mk[6] === openKey);
   const anyPoints = chosen.p.some((p) => p.c.some((c) => c[2] === "p"));
   let keyedPanels = 0;
+  let ownLimitDrawn = false;
   const missingPanels = [];
   const panels = chosen.p.map((panel, k) => {
     const faint = [];
@@ -316,6 +330,7 @@ function figureOf(row, measure, pick) {
         [limit.hi === null ? null : limit.hi * scale, "≤", false],
       ]) {
         if (bound === null) continue;
+        if (limit.own) ownLimitDrawn = true;
         lines.push({
           axis: limit.side,
           at: bound,
@@ -362,7 +377,7 @@ function figureOf(row, measure, pick) {
           (value !== null
             ? " " + eng(value, unit)
             : mk.length > 4 && mk[4] !== null
-              ? " " + eng(mk[4], mk[5])
+              ? " " + markerValue(mk[4], mk[5])
               : " " + eng(mk[0], panel.x[1]) + ": " + eng(mk[1], panel.y[1])),
       };
     });
@@ -468,7 +483,7 @@ function figureOf(row, measure, pick) {
         : null,
       caption: captionOf([
         chosen.cap,
-        gap(row, measure, chosen, pick),
+        gap(row, measure, chosen, pick, own, ownLimitDrawn),
         leftOut
           ? leftOut +
             (leftOut === 1 ? " curve" : " curves") +
@@ -548,30 +563,48 @@ function keptWords(row, kept, faint = true) {
 }
 
 // What a figure leaves out of a line that reads it, in one plain
-// sentence: where the line judges a field that the figure places on no
-// axis, or an expression of more than one field, whose limit the figure
-// can't draw; null where it places the line's field.
-function gap(row, measure, figure, pick) {
+// sentence: where this line's limit was not drawn on the shown figure
+// (unplaced field, dropped figure whose field does not land on these axes, or
+// expression of fields); null where the limit was drawn or none applies.
+function gap(row, measure, figure, pick, own, drawn) {
+  if (drawn) return null;
   const stageLine = lineOf(R.stage, row.key);
   const line = stageLine || lineOf(other(), row.key);
   const bare = line && (line.bf || (line.fl ? [line.fl.m, line.fl.f] : null));
   if (bare && bare[0] !== measure) return null;
   if (bare) {
-    if (figure.f.some((f) => f[0] === bare[1])) return null;
     const cell = stageLine && stageLine.c ? stageLine.c[pick] : null;
+    const hasBounds = !!(
+      cell &&
+      cell.e === undefined &&
+      (cell.lo !== null || cell.hi !== null)
+    );
+    const placedOnShown = figure.f.some((f) => f[0] === bare[1]);
+    if (placedOnShown) {
+      if (!hasBounds) return null;
+      return !own
+        ? "No limit of this line is drawn: this condition's figure does not place " +
+            bare[1] +
+            " on these axes."
+        : "No limit of this line is drawn: this figure does not place " +
+            bare[1] +
+            " on an axis matching the limit.";
+    }
     const key =
       typeof line.mk === "string"
         ? line.mk
         : cell && typeof cell.ek === "string"
           ? cell.ek
           : null;
-    const marked = figure.p.some((p) =>
-      p.m.some(
-        (m) =>
-          m[3] === bare[1] &&
-          (!hasMarkerKey(m) || (key !== null && m[6] === key)),
-      ),
-    );
+    const marked =
+      own &&
+      figure.p.some((p) =>
+        p.m.some(
+          (m) =>
+            m[3] === bare[1] &&
+            (!hasMarkerKey(m) || (key !== null && m[6] === key)),
+        ),
+      );
     return marked
       ? "The figure marks " +
           bare[1] +
