@@ -246,7 +246,16 @@ fn fragment_and_page_embed_chrome_full_static_fallback_json_and_alpine_once() {
     let parsed: serde_json::Value = serde_json::from_str(raw_json).unwrap();
     assert_eq!(parsed["badge"], "demo \u{b7} sky130A");
     assert_eq!(parsed["has_estimates"], true);
-    assert_eq!(parsed["has_own_transients"], false);
+    assert!(
+        parsed.get("has_own_transients").is_none(),
+        "false page flags omitted from JSON"
+    );
+    for unread in ["block", "block_label", "pdk", "probe_group"] {
+        assert!(
+            parsed.get(unread).is_none(),
+            "unread PageModel key {unread:?} must not be serialized"
+        );
+    }
     assert_eq!(parsed["tabs"].as_array().unwrap().len(), 1);
     assert_eq!(parsed["parts"][1]["rows"].as_array().unwrap().len(), 1);
     assert_eq!(parsed["parts"][1]["rows"][0]["folded"], true);
@@ -336,12 +345,9 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
     assert_eq!(parsed["tabs"][1]["id"], "layout");
     assert_eq!(parsed["tabs"][1]["label"], "On the layout");
     assert_eq!(parsed["layout_groups"]["count_text"], "1 item");
-    assert_eq!(
-        parsed["layout_groups"]["shortfalls"]
-            .as_array()
-            .unwrap()
-            .len(),
-        0
+    assert!(
+        parsed["layout_groups"].get("shortfalls").is_none(),
+        "empty shortfalls vector omitted from JSON"
     );
     assert_eq!(
         parsed["layout_groups"]["within"].as_array().unwrap().len(),
@@ -357,11 +363,16 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
         parsed["parts"][p_idx]["rows"][r_idx]["check"],
         "Electromigration"
     );
-    assert_eq!(
-        parsed["parts"][p_idx]["rows"][r_idx]["items"][i_idx]["item"],
-        "vss: m1"
+    let item_json = &parsed["parts"][p_idx]["rows"][r_idx]["items"][i_idx];
+    assert_eq!(item_json["item"], "vss: m1");
+    assert!(
+        item_json.get("places").is_none(),
+        "ItemModel.places must not be serialized alongside places_first/places_rest"
     );
-    assert_eq!(parsed["layout_unplaced"]["total"], 1);
+    assert!(
+        parsed["layout_unplaced"].get("total").is_none(),
+        "unread UnplacedSummaryModel.total must not be serialized"
+    );
     assert_eq!(
         parsed["layout_unplaced"]["heading"],
         "No placed item falls short; 1 finding has no place in the data"

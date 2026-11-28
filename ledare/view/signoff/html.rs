@@ -493,14 +493,14 @@ fn live_row() -> Markup {
                     div.words-line x-bind:data-tip="entry.row.summary_plain" {
                         template x-if="entry.row.summary_over_count > 0" {
                             span.share-over {
-                                b x-bind:class="{ bad: entry.row.summary_unaccepted_count > 0, warn: entry.row.summary_unaccepted_count === 0 }"
+                                b x-bind:class="{ bad: entry.row.summary_unaccepted_count > 0, warn: !(entry.row.summary_unaccepted_count > 0) }"
                                     x-text="entry.row.summary_over_text" {}
                             }
                         }
-                        template x-if="entry.row.summary_over_count > 0 && entry.row.summary_words.length > 0" {
+                        template x-if="entry.row.summary_over_count > 0 && entry.row.summary_words?.length > 0" {
                             span.dim { " \u{b7} " }
                         }
-                        template x-if="entry.row.summary_words.length > 0" {
+                        template x-if="entry.row.summary_words?.length > 0" {
                             span x-effect="mountRich($el, entry.row.summary_words)" {}
                         }
                     }
@@ -539,14 +539,14 @@ fn live_detail() -> Markup {
                                 span.deck-title x-text="dl.check" {}
                                 code.dim x-text="dl.deck_guideline" {}
                             }
-                            template x-if="dl.notes.length > 0" {
+                            template x-if="dl.notes?.length > 0" {
                                 div.deck-notes {
                                     template x-for="(n, ni) in dl.notes" x-bind:key="ni" {
                                         span.deck-note x-effect="mountRich($el, n)" {}
                                     }
                                 }
                             }
-                            template x-if="dl.by.length > 0" {
+                            template x-if="dl.by?.length > 0" {
                                 div.dim.deck-by x-effect="mountRich($el, dl.by)" {}
                             }
                         }
@@ -558,15 +558,15 @@ fn live_detail() -> Markup {
                     div.claim {
                         span {
                             span x-bind:class="entry.row.rate_class" x-text="entry.row.rating" {}
-                            template x-if="entry.row.resting_inline.length > 0" {
+                            template x-if="entry.row.resting_inline?.length > 0" {
                                 span.dim x-effect="mountRich($el, entry.row.resting_inline)" {}
                             }
                         }
                         span.chip x-text="entry.row.basis" {}
-                        template x-if="entry.row.checked_by && entry.row.checked_by.kind" {
+                        template x-if="entry.row.checked_by?.kind" {
                             span.chip x-text="entry.row.checked_by.kind" {}
                         }
-                        template x-if="entry.row.checked_by && entry.row.checked_by.purposes.length > 0" {
+                        template x-if="entry.row.checked_by?.purposes?.length > 0" {
                             span.chips {
                                 template x-for="(p, pi) in entry.row.checked_by.purposes" x-bind:key="pi" {
                                     span.chip x-text="p.label" {}
@@ -574,7 +574,7 @@ fn live_detail() -> Markup {
                             }
                         }
                     }
-                    template x-if="entry.row.rests_on.length > 1" {
+                    template x-if="entry.row.rests_on?.length > 1" {
                         div.dsec {
                             h5 { "What it rests on" }
                             ul.plain {
@@ -584,10 +584,10 @@ fn live_detail() -> Markup {
                             }
                         }
                     }
-                    template x-if="entry.row.unjoined_result.length > 0" {
+                    template x-if="entry.row.unjoined_result?.length > 0" {
                         p.dpara x-effect="mountRich($el, entry.row.unjoined_result)" {}
                     }
-                    template x-if="entry.row.failures.length > 0" {
+                    template x-if="entry.row.failures?.length > 0" {
                         div.dsec.failbox {
                             h5 { "Fails" }
                             ul.plain {
@@ -597,14 +597,14 @@ fn live_detail() -> Markup {
                             }
                         }
                     }
-                    template x-if="entry.row.unfinishing.length > 0" {
+                    template x-if="entry.row.unfinishing?.length > 0" {
                         div.dsec.unfin {
                             template x-for="(u, ui) in entry.row.unfinishing" x-bind:key="ui" {
                                 p.dpara x-effect="mountRich($el, u)" {}
                             }
                         }
                     }
-                    template x-if="entry.row.notes.length > 0" {
+                    template x-if="entry.row.notes?.length > 0" {
                         div.dsec.notes-sec {
                             h5 { "Notes" }
                             ul.plain {
@@ -614,7 +614,7 @@ fn live_detail() -> Markup {
                             }
                         }
                     }
-                    template x-if="entry.row.acceptances.length > 0" {
+                    template x-if="entry.row.acceptances?.length > 0" {
                         div.dsec {
                             h5 { "The block accepts" }
                             div.acc {
@@ -626,7 +626,7 @@ fn live_detail() -> Markup {
                                         template x-if="!a.counted" {
                                             div.acc-row {
                                                 div.items {
-                                                    template x-for="(it, ii) in a.items" x-bind:key="ii" {
+                                                    template x-for="(it, ii) in (a.items || [])" x-bind:key="ii" {
                                                         span.acc-item {
                                                             code x-text="it.item" {}
                                                             template x-if="it.note_text" {
@@ -643,7 +643,7 @@ fn live_detail() -> Markup {
                             }
                         }
                     }
-                    template x-if="entry.row.left_out.length > 0" {
+                    template x-if="entry.row.left_out?.length > 0" {
                         div.dsec {
                             h5 { "Left out" }
                             ul.plain {
@@ -658,7 +658,7 @@ fn live_detail() -> Markup {
                             }
                         }
                     }
-                    template x-if="entry.row.items.length > 0" {
+                    template x-if="entry.row.items?.length > 0" {
                         div.dsec {
                             h5 x-text="entry.row.items_heading" {}
                             div.items-wrap {
@@ -667,27 +667,27 @@ fn live_detail() -> Markup {
                             template x-if="pickedItem(entry.row)" {
                                 (live_item_readout())
                             }
-                            template x-if="entry.row.items.length > 8" {
+                            template x-if="entry.row.items?.length > 8" {
                                 button.show-all type="button" data-toggle="all"
                                     x-text="moreItemsLabel(entry.row)"
                                     x-on:click="onToggleAll($event)" {}
                             }
                         }
                     }
-                    template x-if="entry.row.by.length > 0 || (entry.row.checked_by && (entry.row.checked_by.chips.length > 0 || entry.row.checked_by.estimates.length > 0))" {
+                    template x-if="entry.row.by?.length > 0 || entry.row.checked_by?.chips?.length > 0 || entry.row.checked_by?.estimates?.length > 0" {
                         div.dsec {
                             h5 { "What checked it" }
-                            template x-if="entry.row.by.length > 0" {
+                            template x-if="entry.row.by?.length > 0" {
                                 p.dpara x-effect="mountRich($el, entry.row.by)" {}
                             }
-                            template x-if="entry.row.checked_by && entry.row.checked_by.chips.length > 0" {
+                            template x-if="entry.row.checked_by?.chips?.length > 0" {
                                 div.cb-chips {
                                     template x-for="(chip, ci) in entry.row.checked_by.chips" x-bind:key="ci" {
                                         span.chip x-text="chip" {}
                                     }
                                 }
                             }
-                            template x-if="entry.row.checked_by && entry.row.checked_by.estimates.length > 0" {
+                            template x-if="entry.row.checked_by?.estimates?.length > 0" {
                                 div.cb-meta {
                                     ul.plain.est-list {
                                         template x-for="(e, ei) in entry.row.checked_by.estimates" x-bind:key="ei" {
@@ -842,35 +842,39 @@ fn live_item_readout() -> Markup {
                 }
             }
             template x-if="pickedItem(entry.row).places_first" {
-                div.ir-line.ir-places-wrap {
-                    div.ir-places {
-                        span.dim {
-                            span x-text="pickedItem(entry.row).places_label" {}
-                            span x-text="pickedItem(entry.row).places_first" {}
-                            template x-if="showRestPlaces(pickedItem(entry.row))" {
-                                span.ir-places-rest x-text="pickedItem(entry.row).places_rest" {}
-                            }
+                div.ir-line.ir-places {
+                    div.ir-places-head.dim {
+                        span x-text="pickedItem(entry.row).places_label" {}
+                        span x-text="pickedItem(entry.row).places_first" {}
+                    }
+                    template x-if="pickedItem(entry.row).places_more_count > 0" {
+                        div.ir-places-more-row {
+                            button.f-more.ir-places-more type="button"
+                                data-toggle="places-all"
+                                x-bind:aria-expanded="placesExpandedAttr()"
+                                x-text="placesToggleLabel(pickedItem(entry.row))"
+                                x-on:click="onTogglePlaces(pickedItem(entry.row), $event)" {}
                         }
-                        template x-if="pickedItem(entry.row).places_more_count > 0" {
-                            span.ir-places-toggle {
-                                " "
-                                button.f-more.ir-places-more type="button"
-                                    data-toggle="places-all"
-                                    x-bind:aria-expanded="placesExpandedAttr()"
-                                    x-text="placesToggleLabel(pickedItem(entry.row))"
-                                    x-on:click="onTogglePlaces(pickedItem(entry.row), $event)" {}
+                    }
+                    template x-if="pickedItem(entry.row).places_more_count > 0" {
+                        div.ir-places-wrap {
+                            template x-if="showRestPlaces(pickedItem(entry.row))" {
+                                div.ir-places-rest.dim x-text="pickedItem(entry.row).places_rest" {}
                             }
                         }
                     }
+                    template x-if="pickedItem(entry.row).places_cap_text" {
+                        div.ir-places-cap.dim x-text="pickedItem(entry.row).places_cap_text" {}
+                    }
                 }
             }
-            template x-if="pickedItem(entry.row).unchecked_text.length > 0" {
+            template x-if="pickedItem(entry.row).unchecked_text?.length > 0" {
                 div.ir-line x-effect="mountRich($el, pickedItem(entry.row).unchecked_text)" {}
             }
-            template x-if="pickedItem(entry.row).detail.length > 0" {
+            template x-if="pickedItem(entry.row).detail?.length > 0" {
                 div.ir-line x-effect="mountRich($el, pickedItem(entry.row).detail)" {}
             }
-            template x-if="!pickedItem(entry.row).held && !pickedItem(entry.row).whole_text && pickedItem(entry.row).unchecked_text.length === 0 && pickedItem(entry.row).detail.length === 0 && pickedItem(entry.row).note_text.length > 0" {
+            template x-if="!pickedItem(entry.row).held && !pickedItem(entry.row).whole_text && !pickedItem(entry.row).unchecked_text?.length && !pickedItem(entry.row).detail?.length && pickedItem(entry.row).note_text?.length > 0" {
                 div.ir-line x-effect="mountRich($el, pickedItem(entry.row).note_text)" {}
             }
             template x-if="pickedItem(entry.row).estimate_line" {
@@ -888,7 +892,7 @@ fn live_item_readout() -> Markup {
                     template x-if="pickedItem(entry.row).bound_words" {
                         span.chip.ir-bound x-text="pickedItem(entry.row).bound_words" {}
                     }
-                    template x-if="pickedItem(entry.row).accepted_reason.length > 0" {
+                    template x-if="pickedItem(entry.row).accepted_reason?.length > 0" {
                         span.ir-why x-effect="mountRich($el, pickedItem(entry.row).accepted_reason)" {}
                     }
                 }
@@ -921,11 +925,14 @@ fn live_layout_group(section: &str) -> Markup {
                     div.f-gshort x-bind:class="grp.shortfall_class"
                         x-text="grp.shortfall_text" {}
                 }
+                template x-if="grp.summary_text" {
+                    div.f-gshort.dim x-text="grp.summary_text" {}
+                }
             }
             div.f-list-wrap {
                 div.f-list {
                     template x-for="f in visibleGroupItems(grp)" x-bind:key="f.id" {
-                        div.f-entry x-bind:class="{ pick: isFindingPicked(f.id), 'over-bad': f.over && !f.accepted_flag, 'over-warn': f.over && f.accepted_flag }" {
+                        div.f-entry x-bind:class="{ pick: isFindingPicked(f.id), 'over-bad': f.over && !f.accepted_flag, 'over-warn': f.over && f.accepted_flag, 'f-folded': f.folded }" {
                             button.f-btn type="button"
                                 x-bind:data-finding-id="f.id"
                                 x-bind:class="{ pick: isFindingPicked(f.id), over: f.over }"
@@ -940,6 +947,11 @@ fn live_layout_group(section: &str) -> Markup {
                                         }
                                         template x-if="f.layer_tag" {
                                             span.dim.f-layer x-text="f.layer_tag" {}
+                                        }
+                                        template x-if="f.folded && f.count_text" {
+                                            span.dim.f-fold-count
+                                                x-bind:data-tip="f.count_tip"
+                                                x-text="f.count_text" {}
                                         }
                                     }
                                     template x-if="f.held && f.share_text" {
@@ -960,6 +972,11 @@ fn live_layout_group(section: &str) -> Markup {
                                         x-bind:data-tip="f.context_text"
                                         x-text="f.context_text" {}
                                 }
+                                template x-if="f.places_cap_short" {
+                                    div.dim.f-cap
+                                        x-bind:data-tip="f.places_cap_text"
+                                        x-text="f.places_cap_short" {}
+                                }
                             }
                             template x-if="isFindingPicked(f.id)" {
                                 div.f-picked-meta {
@@ -970,6 +987,73 @@ fn live_layout_group(section: &str) -> Markup {
                                         button.go-line type="button" data-action="open-line"
                                             x-on:click="openFindingLine(f, $event)" {
                                             "Open its line"
+                                        }
+                                    }
+                                }
+                            }
+                            template x-if="f.folded" {
+                                div.f-fold-row {
+                                    button.f-more.f-fold-toggle type="button"
+                                        data-toggle="fold-items"
+                                        x-bind:data-fold-id="f.id"
+                                        x-bind:aria-expanded="foldExpandedAttr(f.id)"
+                                        x-text="foldToggleLabel(f)"
+                                        x-on:click="onToggleFold(f, $event)" {}
+                                }
+                            }
+                            template x-if="f.folded" {
+                                div.f-fold-wrap {
+                                    template x-if="isFoldMounted(f.id)" {
+                                        div.f-fold-list {
+                                            template x-for="m in f.members" x-bind:key="m.id" {
+                                                div.f-entry.f-fold-child
+                                                    x-bind:class="{ pick: isFindingPicked(m.id) }" {
+                                                    button.f-btn type="button"
+                                                        x-bind:data-finding-id="m.id"
+                                                        x-bind:class="{ pick: isFindingPicked(m.id) }"
+                                                        x-bind:aria-pressed="findingPressed(m.id)"
+                                                        x-bind:tabindex="findingTabIndex(m.id)"
+                                                        x-on:click="toggleFinding(m)" {
+                                                        div.f-head {
+                                                            span.f-title {
+                                                                code.f-name x-text="m.item" {}
+                                                                template x-if="m.quantity_label" {
+                                                                    span.dim.f-qty x-text="m.quantity_label" {}
+                                                                }
+                                                                template x-if="m.layer_tag" {
+                                                                    span.dim.f-layer x-text="m.layer_tag" {}
+                                                                }
+                                                            }
+                                                            template x-if="m.held && m.share_text" {
+                                                                b.f-share x-text="m.share_text" {}
+                                                            }
+                                                        }
+                                                        template x-if="m.context_text" {
+                                                            div.dim.f-where
+                                                                x-bind:data-tip="m.context_text"
+                                                                x-text="m.context_text" {}
+                                                        }
+                                                        template x-if="m.places_cap_short" {
+                                                            div.dim.f-cap
+                                                                x-bind:data-tip="m.places_cap_text"
+                                                                x-text="m.places_cap_short" {}
+                                                        }
+                                                    }
+                                                    template x-if="isFindingPicked(m.id)" {
+                                                        div.f-picked-meta {
+                                                            template x-if="pickedMissing" {
+                                                                div.f-missing role="status" x-text="pickedMissing" {}
+                                                            }
+                                                            div.f-actions {
+                                                                button.go-line type="button" data-action="open-line"
+                                                                    x-on:click="openFindingLine(m, $event)" {
+                                                                    "Open its line"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1050,7 +1134,7 @@ fn live_layout_tab() -> Markup {
                                                 path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
                                             }
                                             span.title { "The rest" }
-                                            span.count x-text="withinItemCount" {}
+                                            span.count x-text="withinCountText" {}
                                         }
                                         div.f-within-body {
                                             template x-for="grp in layoutWithin" x-bind:key="grp.key" {

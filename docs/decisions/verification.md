@@ -5697,7 +5697,9 @@ The user's decisions of 2026-11-28, each proposed to them from the reviews of
 the tab and agreed ("basically all of these sound worth doing"):
 
 - the layout tab's list says where its shortfalls are accepted, as the Lines tab
-  does ("2 fall short (all accepted)");
+  does ("2 fall short (all accepted)"): on its top line, and on a group's header
+  only where the page's shortfalls aren't all alike in that (asked the same day,
+  as every header repeated the top line where a page accepts them all);
 - its closed section is named for what it holds, which is also the placed items
   held to no figure: "The rest" (the name is the page's, not the user's);
 - a line's rating above that section's items is in the quiet ink, as a red "Not
@@ -5706,7 +5708,13 @@ the tab and agreed ("basically all of these sound worth doing"):
   sentence;
 - the embedded layout view gives the canvas the room of what the page already
   shows or that is mostly empty: its title badge, and its inspector's height
-  beyond two lines or its content's.
+  beyond two lines or its content's;
+- in "The rest", entries that read alike are one row with their number, as a
+  check that compares each finger of a device gave thousands that read the same
+  (3,971 of one line on one block, 77 rows folded);
+- an item's places fold only where that hides two or more, with the control on a
+  row of its own; a capped item says how many places its record has in all;
+- the page's data holds what the page reads, and no more.
 
 The page's own rules:
 
@@ -5740,30 +5748,55 @@ The page's own rules:
   with their number and a link to the line; then, closed, "The rest", the other
   placed items, those within their figures and those held to none, with their
   number, in the form of the Lines tab's closed panel; a line's rating above
-  them is in the quiet ink, as none of them falls short. The list's top line and
-  each group's header of the first section count the shortfalls and say how many
-  of them the block accepts, in the Lines tab's words and by its function, of
-  the placed items alone. Where items are placed and none falls short, the list
-  says so in one sentence with the findings that have no place. A line with both
-  kinds is in both sections. Which section an item is in is its own (`over`),
-  not its line's rating: an accepted shortfall of a line that is OK is in the
-  first, and what passes of a line that is Not OK in the second. No entry is one
-  whose places give the layout view nothing to show; one whose places name what
-  the layout doesn't have (a net on a layer that it doesn't filter, a cell that
+  them is in the quiet ink, as none of them falls short. The list's top line
+  counts the placed shortfalls and says how many of them the block accepts, in
+  the Lines tab's words and by its function, of the placed items alone; a
+  group's header of the first section counts its own, and says how many of those
+  are accepted only where the page's placed shortfalls are mixed, some accepted
+  and some not: then every header says it, so that none says less than is true,
+  and where they are all accepted, or none, the top line has said it and the
+  headers' ink (amber, red) still does. In "The rest", the entries of a group
+  that read alike (the same name, quantity, context line and layer, both held to
+  a figure or neither, and the same words of capped places: everything that an
+  entry shows but its share and the tag that tells such entries apart by place;
+  not the item's detail, which the list doesn't show) are one row with their
+  number and the largest share among them; picking it lights them all, as one
+  focus, and it opens in place to its entries, each with its own share and,
+  where their places differ, the tag that tells them apart. A group's first
+  eight are rows, and its header says both where they differ ("3,971 items in 77
+  rows"). The first section doesn't fold: its entries are few, and each one
+  matters. The fold is of what the page shows, by the entries' own words; it
+  knows no check. Where items are placed and none falls short, the list says so
+  in one sentence with the findings that have no place. A line with both kinds
+  is in both sections. Which section an item is in is its own (`over`), not its
+  line's rating: an accepted shortfall of a line that is OK is in the first, and
+  what passes of a line that is Not OK in the second. No entry is one whose
+  places give the layout view nothing to show; one whose places name what the
+  layout doesn't have (a net on a layer that it doesn't filter, a cell that
   isn't placed, as a deck's marker in a variant of a cell) highlights nothing
   and says so. An entry opens its line on the other tab, and an item there with
   a place shows itself on the layout, opening the closed section where it is in
   it. A pick is cleared as the layout view clears a host's focus, by Escape or
-  by selecting in it, by closing the section that holds it, and by showing its
-  group's first eight again where it is past them.
+  by selecting in it, by closing the section or the folded row that holds it,
+  and by showing its group's first eight again, where that hides it.
 - **An item's places, three and how many more:** an item's box on the Lines tab
   shows its first three places, as the data orders them, and behind the page's
   "and N more" control the rest, closed again when another item is picked; an
-  item with three or fewer reads whole. A statement of single cuts has a box for
+  item with four or fewer reads whole, as a control that hid one place would be
+  as wide as the place. The control is on a row of its own under the places, so
+  that it stays where it is when the rest opens. Where the data says that an
+  item's record has more places than it carries (`Item.places_in_all`), the box
+  says so beside them ("the data carries only the first 100 of 1,234 places"),
+  in words that can't be read as places hidden on the page, and the layout
+  list's entry says how many it lights. A statement of single cuts has a box for
   each cut and a failing deck rule up to a hundred (`RULE_PLACES`), which
   printed whole were the wall of text that the user asked the page not to be
   (above). The view's program words the places, the count and the control; the
   highlight on the layout takes every place, shown or not.
+- **The page's data is what the page reads:** a field of the view's model that
+  no template or script reads isn't written into the page, nor a value that is
+  empty or its default; the program keeps them for itself. A page of thousands
+  of items was a third lighter for it.
 - **Attention first:** within a part, by rating (Not OK, Not followed,
   Unchecked, Unsupported, OK), then by the largest share among the line's items
   held to a figure, an infinite one first, the lines with no such item after,

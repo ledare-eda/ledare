@@ -846,6 +846,26 @@ table.items .it-note-clamp {
   font-size: 11px;
 }
 
+.item-readout .ir-places-more-row {
+  margin-top: 2px;
+}
+
+.item-readout .ir-places-wrap {
+  min-width: 0;
+}
+
+.item-readout .ir-places-rest {
+  margin-top: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--lv-border-subtle);
+}
+
+.item-readout .ir-places-cap {
+  margin-top: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .item-readout button.f-more {
   font-size: inherit;
   line-height: inherit;
@@ -1347,10 +1367,46 @@ code.f-name {
 }
 
 .f-qty,
-.f-layer {
+.f-layer,
+.f-fold-count {
   font-size: 10.5px;
   line-height: 14px;
   overflow-wrap: anywhere;
+}
+
+.f-fold-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.f-fold-row {
+  padding: 0 8px 5px;
+}
+
+.f-fold-wrap {
+  min-width: 0;
+}
+
+.f-fold-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 4px 10px;
+  border-left: 1px solid var(--lv-border-subtle);
+}
+
+.f-fold-child > button.f-btn {
+  padding: 4px 8px 4px 7px;
+}
+
+.f-fold-child > .f-picked-meta {
+  padding: 0 8px 5px 7px;
+}
+
+.f-cap {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .f-share {

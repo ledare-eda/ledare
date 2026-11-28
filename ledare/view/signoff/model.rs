@@ -308,12 +308,27 @@ pub struct FocusSpec {
     pub reveal: bool,
 }
 
-/// Pointer to one placed item inside `PageModel.parts[part_index].rows[row_index].items`,
-/// carrying only what the "On the layout" list itself adds (order and
-/// per-group disambiguating tags) without copying `ItemModel`'s fields.
+/// Pointer to one member inside a folded layout entry in "The rest", carrying
+/// only its item index and per-fold disambiguating place tag without copying
+/// `ItemModel`'s fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct LayoutEntryRef {
+pub struct LayoutFoldMemberRef {
     /// Index of this item inside `RowModel.items`.
+    pub item_index: usize,
+    /// Compact place location distinguishing members of this fold whose places
+    /// differ.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place_tag: String,
+}
+
+/// Pointer to one placed entry inside `PageModel.parts[part_index].rows[row_index].items`,
+/// carrying only what the "On the layout" list itself adds (order, per-group
+/// disambiguating tags, and in "The rest" folding of entries that read alike)
+/// without copying `ItemModel`'s fields.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LayoutEntryRef {
+    /// Index of this item inside `RowModel.items` (for a folded entry, the
+    /// representative item with the largest share).
     pub item_index: usize,
     /// Place's own layer shown beside the name when entries of one group would
     /// otherwise read alike (omitted if empty or equal to item or quantity).
@@ -321,36 +336,88 @@ pub struct LayoutEntryRef {
     pub layer_tag: String,
     /// Compact place location shown when entries of one group still read alike
     /// after name, quantity, layer, share, acceptance, and context while their
-    /// places differ.
+    /// places differ. Always empty on a folded entry (whose members carry their
+    /// own `place_tag`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place_tag: String,
+    /// Folded members when two or more entries in "The rest" read alike, in
+    /// share-descending order. Empty for single entries and always empty in
+    /// `shortfalls`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<LayoutFoldMemberRef>,
+    /// Fold count badge (`"× 12"`), present only when `items` is non-empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub count_text: String,
+    /// Fold count hover tip (`"12 entries that read alike"`), present only when
+    /// `items` is non-empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub count_tip: String,
+    /// Fold open-control label (`"show 12 entries"`), present only when `items`
+    /// is non-empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub open_label: String,
+    /// Fold close-control label (`"hide"`), present only when `items` is
+    /// non-empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub close_label: String,
+    /// Union `FocusSpec` across all folded members' `Place`s, built by
+    /// [`focus_from_places`]. Present only when `items` is non-empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub union_focus: Option<FocusSpec>,
 }
+
+/// Number of top-level entries shown in a layout tab group before its
+/// `"all N"` truncation control.
+pub const INITIAL_LAYOUT_GROUP_SHOWN: usize = 8;
 
 /// One line's group of placed items inside a section of the "On the layout"
 /// tab, ordered in the Lines tab's attention order (Rules before Guidelines)
 /// and pointing into `PageModel.parts` rather than copying row or item fields.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LayoutGroupModel {
     /// Index of the owning part inside `PageModel.parts`.
     pub part_index: usize,
     /// Index of the owning row inside `PageModel.parts[part_index].rows`.
     pub row_index: usize,
+    /// Total placed items represented by this group (summing folded members,
+    /// never rows).
+    pub item_count: usize,
     /// Number of listed items in this group that fall short (`over == true`).
+    #[serde(skip_serializing)]
     pub over_count: usize,
     /// Number of listed shortfall items accepted by the block (`over && !accepted_by.is_empty()`).
+    #[serde(skip_serializing)]
     pub over_accepted_count: usize,
     /// Number of listed shortfall items not accepted by the block.
+    #[serde(skip_serializing)]
     pub over_unaccepted_count: usize,
-    /// Shortfall count (with acceptance wording via [`format_shortfalls`]) over
-    /// the line's placed items when this group holds shortfalls
-    /// (`"3 of 12 fall short (1 accepted)"`, `"1 of 64 falls short (accepted)"`,
-    /// `"1 of 64 falls short"`, or `""` when `over_count == 0`).
+    /// Shortfall count (with acceptance wording via
+    /// [`format_layout_group_shortfalls`]) over the line's placed items when
+    /// this group holds shortfalls (`"1 of 64 falls short"` when every placed
+    /// shortfall on the page shares the same acceptance status; `"1 of 64 falls
+    /// short (accepted)"`, `"3 of 12 fall short (1 accepted)"`, `"2 of 2 fall
+    /// short (none accepted)"` on a mixed page; or `""` when `over_count == 0`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub shortfall_text: String,
     /// Tone class for `shortfall_text` (`"bad"`, `"warn"`, or `""`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub shortfall_class: String,
-    /// Placed items in this section for this line: in `shortfalls`, unaccepted
-    /// before accepted; within each bucket by share descending, unheld last,
-    /// ties in data order.
+    /// Quiet item-and-row count shown in the header of a "The rest" group where
+    /// like entries folded (`"3,971 items in 77 rows"`), or `""` when unfolded.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub summary_text: String,
+    /// Group expansion toggle label when closed (`"all 77 rows"` when folded,
+    /// `"all 9"` when unfolded; empty when `items.len() <= INITIAL_LAYOUT_GROUP_SHOWN`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub more_label: String,
+    /// Group expansion toggle label when open (`"first 8 rows"` when folded,
+    /// `"first 8"` when unfolded; empty when `items.len() <= INITIAL_LAYOUT_GROUP_SHOWN`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub less_label: String,
+    /// Placed entries (single or folded in "The rest") in this section for this
+    /// line: in `shortfalls`, unaccepted before accepted; within each bucket by
+    /// share descending (for a fold, its largest share), unheld last, ties in
+    /// data order.
     pub items: Vec<LayoutEntryRef>,
 }
 
@@ -360,15 +427,22 @@ pub struct LayoutGroupModel {
 /// Each section groups its items by line in attention order (Rules before
 /// Guidelines) and omits empty groups; a line with both kinds appears in both
 /// sections.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
 pub struct LayoutGroupsModel {
     /// Precomputed top-line summary for the list header (e.g.
     /// `"237 items · 2 fall short (all accepted)"`, `"3 items"`, `"0 items"`),
     /// composed by [`format_shortfalls`] over the placed items shown in the list.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub count_text: String,
+    /// Formatted total count of placed items in "The rest" (e.g. `"4,547"`),
+    /// for its disclosure badge.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub within_count_text: String,
     /// Placed items that fall short (`Item.over == true`), grouped by line.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shortfalls: Vec<LayoutGroupModel>,
     /// Remaining placed items (`Item.over == false`, "The rest"), grouped by line.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub within: Vec<LayoutGroupModel>,
 }
 
@@ -382,13 +456,13 @@ impl LayoutGroupsModel {
     /// Number of placed shortfall items (`over == true`).
     #[must_use]
     pub fn shortfall_count(&self) -> usize {
-        self.shortfalls.iter().map(|g| g.items.len()).sum()
+        self.shortfalls.iter().map(|g| g.item_count).sum()
     }
 
     /// Number of placed items in "The rest" (`over == false`).
     #[must_use]
     pub fn within_count(&self) -> usize {
-        self.within.iter().map(|g| g.items.len()).sum()
+        self.within.iter().map(|g| g.item_count).sum()
     }
 }
 
@@ -409,6 +483,7 @@ pub struct UnplacedLineModel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UnplacedSummaryModel {
     /// Total unplaced findings across all lines.
+    #[serde(skip_serializing)]
     pub total: usize,
     /// Summary lead text (`"1 finding has no place in the data"`,
     /// `"{total} findings have no place in the data"`, or prefixed with
@@ -423,33 +498,42 @@ pub struct UnplacedSummaryModel {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PageModel {
     /// Short block name for badges and headings (e.g. `"miller_ota"`).
+    #[serde(skip_serializing)]
     pub block: String,
     /// Canonical Bazel block label from `SignoffTable.block`.
+    #[serde(skip_serializing)]
     pub block_label: String,
     /// Selected PDK name (e.g. `"sky130A"`).
+    #[serde(skip_serializing)]
     pub pdk: String,
     /// Top-bar pill (`"<block> · <pdk>"`).
     pub badge: String,
     /// Accessible label for the root container.
     pub label: String,
     /// Cross-probing group identifier (`"<block_label>@<pdk>"`).
+    #[serde(skip_serializing)]
     pub probe_group: String,
     /// Whether the page embeds the block's layout view fragment (`On the layout` tab).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_layout: bool,
     /// Whether any line on the page carries the estimate / own-figure mark
     /// (`≈`), derived from the same line flags that draw the mark.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_estimates: bool,
     /// Whether any line on the page holds transients to the block's own figure
     /// (`Line.own_transients`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_own_transients: bool,
     /// Strip legend entries drawn by the shared strip widget inside the live
     /// legend disclosure panel.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub legend_strips: Vec<LegendStripModel>,
     /// Available view tabs; the tab switcher renders only when `tabs.len() > 1`.
     pub tabs: Vec<TabModel>,
     /// Rules and Guidelines parts in table order.
     pub parts: Vec<PartModel>,
     /// Omissions (`LeftOut` sentences) carried by lines rated `OK`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left_out_ok: Vec<LeftOutOkModel>,
     /// Placed items split into shortfalls (`over == true`) and the rest
     /// (`over == false`), each grouped by line in attention order (Rules
@@ -471,6 +555,7 @@ pub struct PartModel {
     /// `"Rules"` or `"Guidelines"`.
     pub title: String,
     /// Part summary counts from `Part.summary`.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub summary: String,
     /// Rows in table order (with quiet guideline-deck OK lines folded when >= 2).
     pub rows: Vec<RowModel>,
@@ -485,35 +570,49 @@ pub struct PartModel {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ShareSummary {
     /// Largest finite `Item.ratio` among `held: true` items, or `None` when infinite.
+    #[serde(skip_serializing)]
     pub max_share: Option<f64>,
     /// Whether any `held: true` item has an infinite ratio.
+    #[serde(skip_serializing)]
     pub infinite: bool,
     /// Formatted worst share to two significant figures (e.g. `"0.89"`, `"1.2"`, `"∞"`).
+    #[serde(skip_serializing)]
     pub max_share_text: String,
     /// Number of items with `held: true`.
+    #[serde(skip_serializing)]
     pub held_count: usize,
     /// Formatted item count (`"1 item"`, `"64 items"`, or `"26 held of 45"`).
+    #[serde(skip_serializing)]
     pub items_text: String,
     /// Number of items with `over: true` across the whole line.
+    #[serde(skip_serializing)]
     pub over_count: usize,
     /// Number of `over: true` items accepted by the block (`!accepted_by.is_empty()`).
+    #[serde(skip_serializing)]
     pub over_accepted_count: usize,
     /// Number of `over: true` items NOT accepted by the block.
+    #[serde(skip_serializing)]
     pub over_unaccepted_count: usize,
     /// Formatted shortfall + acceptance summary (`""`, `"1 falls short (accepted)"`,
     /// `"2 fall short (all accepted)"`, `"3 fall short (1 accepted)"`, etc.).
+    #[serde(skip_serializing)]
     pub over_text: String,
     /// Explanation of held items past 1 that do not fall short (held to the
     /// block's own figure or within analysis tolerance), or `""`.
+    #[serde(skip_serializing)]
     pub past_one_text: String,
     /// Combined caption rendered under the strip (`over_text` and/or
     /// `past_one_text`), or `""` when no held item sits past 1.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub caption_text: String,
     /// Tone class for `caption_text` (`"bad"`, `"warn"`, `"dim"`, or `""`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub caption_class: String,
     /// Number of items accepted by the block (`!accepted_by.is_empty()`).
+    #[serde(skip_serializing)]
     pub accepted_count: usize,
     /// Total items on the line (`Line.items.len()`).
+    #[serde(skip_serializing)]
     pub item_count: usize,
     /// Plain-data description for the shared strip widget in the Share column.
     pub strip: StripDescription,
@@ -528,17 +627,22 @@ pub struct WorstModel {
     /// Worst held item share formatted by [`format_ratio`].
     pub ratio_words: String,
     /// First item attaining the worst share (the marked `.w` dot's item).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub first_item: String,
     /// Number of other items named by the line's `Worst` sentence when it
     /// includes `first_item` (`0` when the line has no `Worst` sentence or
     /// `first_item` is not among `Worst.items`).
+    #[serde(skip_serializing_if = "is_zero")]
     pub more_count: usize,
     /// Formatted additional-item count (`""` or `"+N"`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub more_text: String,
     /// Hover tooltip on `"+N"` stating the count, `Worst.ratio_words`, and
     /// other named items in the table's terms.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub more_tip: String,
     /// `first_item` followed by any other items named in `Worst.items`.
+    #[serde(skip_serializing)]
     pub items: Vec<String>,
 }
 
@@ -548,10 +652,13 @@ pub struct RestingModel {
     /// Clause wording (`Resting.words`).
     pub words: RichText,
     /// Structured kind label.
+    #[serde(skip_serializing)]
     pub kind: String,
     /// Subset of the line that it holds (`Resting.holds`).
+    #[serde(skip_serializing)]
     pub holds: String,
     /// Estimate identifier when applicable (`Resting.estimate`).
+    #[serde(skip_serializing)]
     pub estimate: String,
 }
 
@@ -559,17 +666,23 @@ pub struct RestingModel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AcceptanceModel {
     /// Display label for `Acceptance.statement`.
+    #[serde(skip_serializing)]
     pub statement: String,
     /// Full composed sentence wording (`Sentence.words`), rendered directly for
     /// counted acceptances (`outcome`, `pad_blocker`, etc.) that name no items.
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub words: RichText,
     /// Block's stated reason (`Acceptance.why`).
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub why: RichText,
     /// Count covered where no items are named (`Acceptance.count`).
+    #[serde(skip_serializing)]
     pub count: i64,
     /// True when the acceptance counts items rather than naming them (`items.is_empty()`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub counted: bool,
     /// Accepted items with their bounds and details.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<AcceptedItemModel>,
 }
 
@@ -579,16 +692,22 @@ pub struct AcceptedItemModel {
     /// Accepted item name.
     pub item: String,
     /// Human-readable bound (`AcceptedItem.bound_words`).
+    #[serde(skip_serializing)]
     pub bound_words: String,
     /// Extra detail (`AcceptedItem.detail`).
+    #[serde(skip_serializing)]
     pub detail: String,
     /// Single-cut count where present (`AcceptedItem.cuts`).
+    #[serde(skip_serializing)]
     pub cuts: i64,
     /// Placed block path where present (`AcceptedItem.path`).
+    #[serde(skip_serializing)]
     pub path: String,
     /// Per-item reason when distinct from `Acceptance.why`.
+    #[serde(skip_serializing)]
     pub why: String,
     /// Precomputed secondary annotation text shown after `item`.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub note_text: String,
 }
 
@@ -598,10 +717,13 @@ pub struct LeftOutModel {
     /// Composed sentence wording (`Sentence.words`).
     pub words: RichText,
     /// Named omitted items/quantities (`LeftOut.what`).
+    #[serde(skip_serializing)]
     pub what: Vec<String>,
     /// Omission reason (`LeftOut.why`).
+    #[serde(skip_serializing)]
     pub why: String,
     /// Human-readable source of the omission (`"PDK"`, `"from check"`, `"spec"`, `"block"`, `"Ledare"`, or `""`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub whose: String,
 }
 
@@ -610,9 +732,27 @@ fn is_zero(count: &usize) -> bool {
     *count == 0
 }
 
+/// Whether `ItemModel.share_text` carries no held share (empty or the unheld
+/// em-dash placeholder, which no live script or template reads).
+fn is_unheld_share_text(text: &str) -> bool {
+    text.is_empty() || text == "\u{2014}"
+}
+
+/// Whether `CheckedByModel` carries no field read by the live page.
+fn is_checked_by_empty(cb: &Option<CheckedByModel>) -> bool {
+    cb.as_ref().is_none_or(|c| {
+        c.kind.is_empty() && c.purposes.is_empty() && c.chips.is_empty() && c.estimates.is_empty()
+    })
+}
+
 /// Number of places shown in an item's readout box before folding the rest
 /// behind `"and N more"`.
 pub const INITIAL_PLACES_SHOWN: usize = 3;
+
+/// Minimum number of places that folding must hide: an item with 4 places
+/// shows all 4 rather than spending a row on `"and 1 more"`; folding starts
+/// at `INITIAL_PLACES_SHOWN + MIN_PLACES_HIDDEN` (5 places: 3 shown, 2 hidden).
+pub const MIN_PLACES_HIDDEN: usize = 2;
 
 /// One item in a line's detail table (`Item`), sorted worst-first.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -620,27 +760,35 @@ pub struct ItemModel {
     /// Item identifier (`Item.item`).
     pub item: String,
     /// Measured quantity or figure (`Item.quantity`).
+    #[serde(skip_serializing)]
     pub quantity: String,
     /// Display-table label for `Item.quantity` (shown in the picked readout).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub quantity_label: String,
     /// Raw item role (`Item.role`).
+    #[serde(skip_serializing)]
     pub role: String,
     /// Display-table label for `Item.role` (shown as `kind` in the picked readout).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub role_label: String,
-    /// Plainly formatted layout/circuit locations (`Item.places`), kept whole.
+    /// Plainly formatted layout/circuit locations (`Item.places`), kept whole
+    /// in Rust for model tests and composing `places_first`/`places_rest` (not
+    /// serialized to live JSON, which reads `places_first` and `places_rest`).
+    #[serde(skip_serializing)]
     pub places: Vec<String>,
     /// Readout prefix for `places` (`""`, `"place: "`, or `"places: "`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub places_label: String,
-    /// First up to [`INITIAL_PLACES_SHOWN`] formatted places joined by `"; "`.
+    /// First up to [`INITIAL_PLACES_SHOWN`] formatted places joined by `"; "`
+    /// (or all places when fewer than [`MIN_PLACES_HIDDEN`] would be hidden).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub places_first: String,
-    /// Remaining formatted places past [`INITIAL_PLACES_SHOWN`], prefixed with
-    /// `"; "` so appending to `places_first` reproduces `places.join("; ")`,
-    /// or `""` when `places.len() <= INITIAL_PLACES_SHOWN`.
+    /// Remaining formatted places past [`INITIAL_PLACES_SHOWN`] joined by `"; "`
+    /// (rendered in its own block below the toggle control), or `""` when fewer
+    /// than [`MIN_PLACES_HIDDEN`] places would be hidden.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub places_rest: String,
-    /// Number of places hidden behind the toggle (`0` when `places.len() <= INITIAL_PLACES_SHOWN`).
+    /// Number of places hidden behind the toggle (`0` when `places.len() < INITIAL_PLACES_SHOWN + MIN_PLACES_HIDDEN`).
     #[serde(skip_serializing_if = "is_zero")]
     pub places_more_count: usize,
     /// Toggle button label when closed (`"and N more"`, or `""` when `places_more_count == 0`).
@@ -649,20 +797,35 @@ pub struct ItemModel {
     /// Toggle button label when open (`"the first 3"`, or `""` when `places_more_count == 0`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub places_less_label: String,
+    /// Readout note shown when `Item.places_in_all` exceeds `Item.places.len()`
+    /// (`"the data carries only the first 100 of 1,234 places"`), or `""` when
+    /// all places are carried.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_cap_text: String,
+    /// Compact note shown on the layout tab's entry when `Item.places_in_all`
+    /// exceeds `Item.places.len()` (`"lights the first 100 of 1,234 places"`),
+    /// or `""` when all places are carried.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_cap_short: String,
     /// Layout focus spec built from `Item.places` alone when the page embeds a
     /// layout fragment (`None` when the item has no highlightable place or the
     /// block has no layout).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<FocusSpec>,
     /// Whether a figure holds this item (`Item.held`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
     /// Whether this item falls short (`Item.over`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub over: bool,
     /// Whether the figure is a minimum (`Item.least`).
+    #[serde(skip_serializing)]
     pub least: bool,
     /// Finite share (`Item.ratio`) when `held` and finite.
+    #[serde(skip_serializing)]
     pub share: Option<f64>,
     /// Whether `held` and `Item.ratio` is infinite.
+    #[serde(skip_serializing)]
     pub infinite: bool,
     /// Raw non-NaN share (including `±∞`) kept internally for strip construction.
     #[serde(skip_serializing)]
@@ -678,58 +841,80 @@ pub struct ItemModel {
     /// for disambiguating otherwise identical entries within one layout group.
     #[serde(skip_serializing)]
     pub(crate) place_coord: String,
+    /// Raw proto `Place`s kept internally when `has_layout` is true so folded
+    /// entries in "The rest" can build their union `FocusSpec` through
+    /// [`focus_from_places`].
+    #[serde(skip_serializing)]
+    pub(crate) raw_places: Vec<Place>,
     /// Formatted share text (`"0.89"`, `"∞"`, or `"—"` when unheld).
+    #[serde(skip_serializing_if = "is_unheld_share_text")]
     pub share_text: String,
     /// Single-dot strip description on the shared `[0, 1.5]` scale for held items.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strip: Option<StripDescription>,
     /// Numeric value vs limit with display unit for `held: true` items ONLY;
     /// always empty for unheld items so prose never enters a numeric column.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub value_limit_text: String,
     /// Exact integer value with display unit from `Item.whole` for `held: false`
     /// items (e.g. a gap's exact width in nm, never rounded through `f64`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub whole_text: String,
     /// Unchecked reason (`"unchecked: ..."`) when `Item.unchecked` is set, shown
     /// in full in the picked readout even when `detail` is also present.
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub unchecked_text: RichText,
     /// Wrapping prose (`unchecked: ...`, exact `whole` + `detail`, or `detail`)
     /// for `held: false` items; empty for held items (which show `detail` in
     /// the picked readout).
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub note_text: RichText,
     /// Plain-text form of `note_text` for hover tooltips on clamped unheld cells.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub note_plain: String,
     /// Formatted context where worst (statement cell, state, condition, time).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub where_text: String,
     /// Additional item detail words (`Item.detail`) shown in the item readout.
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub detail: RichText,
     /// Whether accepted by the block (`!accepted_by.is_empty()` per C1 contract).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub accepted_flag: bool,
     /// Raw statement word (`Item.accepted_by`).
+    #[serde(skip_serializing)]
     pub accepted_by: String,
     /// Human-readable acceptance label via [`display_statement`].
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub accepted_label: String,
     /// Name by which the acceptance lists this item when distinct from `item`.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub accepted_as: String,
     /// Acceptance reason linked via `Item.acceptance` sentence index, falling
     /// back to `Item.accepted` when no acceptance sentence exists.
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub accepted_reason: RichText,
     /// Plain tooltip text for the accepted chip.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub accepted_tip: String,
     /// What `at_most` bounds (`"ratio"`, `"count"`, `"unread"`, or `""` when unset).
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing)]
     pub bound: String,
     /// Finite accepted bound (`Item.at_most`) when set.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing)]
     pub at_most: Option<f64>,
     /// Bound in its acceptance's own words, as the item carries them
     /// (`Item.bound_words`), or `""` when none is stated.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub bound_words: String,
     /// What a `Bound::COUNT` bound counts (`Item.counts`), or `""` else.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing)]
     pub counts: String,
     /// Estimate name holding this item, if any.
+    #[serde(skip_serializing)]
     pub estimate: String,
     /// Formatted estimate line (`""` or `"Estimate: <name>"`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub estimate_line: String,
 }
 
@@ -737,8 +922,10 @@ pub struct ItemModel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PurposeModel {
     /// Purpose text (`Purpose.words`).
+    #[serde(skip_serializing)]
     pub words: String,
     /// Whether attributed to the DRC package's reading.
+    #[serde(skip_serializing)]
     pub package_reading: bool,
     /// Precomputed chip text (`"for <words>"` plus attribution when present).
     pub label: String,
@@ -750,22 +937,31 @@ pub struct EstimateModel {
     /// Estimate identifier.
     pub estimate: String,
     /// Subset held by this estimate.
+    #[serde(skip_serializing)]
     pub holds: String,
     /// How the block took the estimate (`"held as Ledare's estimate"`, `"declined by block"`, `"overridden by block"`, `""`).
+    #[serde(skip_serializing)]
     pub taken: String,
     /// Firmness words.
+    #[serde(skip_serializing)]
     pub firmness: String,
     /// Basis words.
+    #[serde(skip_serializing)]
     pub basis: String,
     /// Source words.
+    #[serde(skip_serializing)]
     pub source: String,
     /// What the PDK omits.
+    #[serde(skip_serializing)]
     pub missing: String,
     /// Block's reason for declining or overriding.
+    #[serde(skip_serializing)]
     pub why: String,
     /// Formatted comparison of Ledare's vs block's figures, when present.
+    #[serde(skip_serializing)]
     pub figures_text: String,
     /// Precomputed summary line following the estimate name.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub summary_text: String,
 }
 
@@ -773,17 +969,22 @@ pub struct EstimateModel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CheckedByModel {
     /// Kind of figures (`CheckedBy.kind`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub kind: String,
     /// Guideline purposes (`CheckedBy.purposes`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub purposes: Vec<PurposeModel>,
     /// Fallback metadata chips shown ONLY when `Line.by` is empty (so chips
     /// never repeat what `by` already states, while lines with empty `by` —
     /// such as an opted-out, unsupported, or inactive `Drops` line carrying
     /// `CheckedBy.groups` — keep their structured metadata).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub chips: Vec<String>,
     /// Held estimates (`CheckedBy.estimates`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub estimates: Vec<EstimateModel>,
     /// Circuit inventory summary (`CheckedBy.inventory`).
+    #[serde(skip_serializing)]
     pub inventory: String,
 }
 
@@ -795,10 +996,13 @@ pub struct FoldedDeckLine {
     /// Check title (`Line.check`).
     pub check: String,
     /// Published deck guideline ID (`CheckedBy.deck_guideline`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub deck_guideline: String,
     /// "What checked it" text (`Line.by`).
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub by: RichText,
     /// Note sentences carried by the line (e.g. `"No findings"`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<RichText>,
     /// Full composed `Line.result` for the static no-JS fallback (not serialized to live JSON).
     #[serde(skip_serializing)]
@@ -811,6 +1015,7 @@ pub struct RowModel {
     /// Unique stable row key within the page.
     pub id: String,
     /// True for the folded row summarizing quiet OK guideline-deck lines.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub folded: bool,
     /// Check name shown in the Check column.
     pub check: String,
@@ -819,30 +1024,42 @@ pub struct RowModel {
     /// Rating words (`"OK"`, `"Not OK"`, `"Not followed"`, `"Unchecked"`, `"Unsupported"`, or `"{n} OK"`).
     pub rating: String,
     /// CSS modifier class (`"ok"`, `"notok"`, `"notf"`, `"unch"`, `"unsup"`).
+    #[serde(skip_serializing)]
     pub rating_class: String,
     /// Precomputed class attribute for the rating span (`"rate ok"`, `"rate notok"`, ...).
     pub rate_class: String,
     /// Whether the row carries the estimate / own-figure mark (`≈`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub estimate_mark: bool,
     /// Hover tooltip for the estimate / own-figure mark.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub estimate_title: String,
     /// "Held to" cell text (`"≤ 6 µm"`, `"≥ 3 %"`, or `""`) from `Sentence.of::Worst`.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub held_to: String,
     /// Held-item share summary (present when at least one item has `held: true`).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub share: Option<ShareSummary>,
     /// Shortfall + acceptance text when `share` is `None` and `over_count > 0`.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub summary_over_text: String,
     /// Count of `over: true` items when `share` is `None`.
+    #[serde(skip_serializing_if = "is_zero")]
     pub summary_over_count: usize,
     /// Count of unaccepted `over: true` items when `share` is `None`.
+    #[serde(skip_serializing_if = "is_zero")]
     pub summary_unaccepted_count: usize,
     /// Structural summary text for the Share cell when `share` is `None`.
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub summary_words: RichText,
     /// Plain summary text (backticks stripped) for tooltips when `share` is `None`.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub summary_plain: String,
     /// Worst held item summary for the Worst column (single share direction).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub worst: Option<WorstModel>,
     /// Composed resting string (`Line.resting`).
+    #[serde(skip_serializing)]
     pub resting: String,
     /// Parsed `Line.resting` for the static no-JS fallback (not serialized to live JSON).
     #[serde(skip_serializing)]
@@ -851,32 +1068,46 @@ pub struct RowModel {
     #[serde(skip_serializing)]
     pub result_rich: RichText,
     /// Inline resting clause (`", <resting>"`) when `rests_on.len() <= 1`, else `""`.
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub resting_inline: RichText,
     /// Structured resting clauses (`Line.rests_on`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rests_on: Vec<RestingModel>,
     /// Raw `Line.result` when `Line.joined` is false (e.g. opted-out checks).
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub unjoined_result: RichText,
     /// Problems from `Failure` sentences.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failures: Vec<RichText>,
     /// Sentence texts from `Unfinishing` sentences.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unfinishing: Vec<RichText>,
     /// Sentence texts from `Note`, `EstimateNote`, and tolerance-within `Worst` sentences.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<RichText>,
     /// Structured acceptances (`Acceptance` sentences).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acceptances: Vec<AcceptanceModel>,
     /// Structured omissions (`LeftOut` sentences).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left_out: Vec<LeftOutModel>,
     /// All items on the line, sorted worst-first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ItemModel>,
     /// Whether any item on the line has `held: true` (selects held vs unheld-only table columns).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_held_items: bool,
     /// Precomputed items section heading (`"Items (N)"` or `"Items (N; M held)"`).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub items_heading: String,
     /// Composed "What checked it" text (`Line.by`).
+    #[serde(skip_serializing_if = "RichText::is_empty")]
     pub by: RichText,
     /// Structured `CheckedBy` metadata, if present.
+    #[serde(skip_serializing_if = "is_checked_by_empty")]
     pub checked_by: Option<CheckedByModel>,
     /// Member lines when `folded` is true.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deck_lines: Vec<FoldedDeckLine>,
 }
 
@@ -1052,6 +1283,28 @@ pub fn build_with_layout(
     })
 }
 
+/// Formats a non-negative integer count with thousands commas (`0` -> `"0"`,
+/// `999` -> `"999"`, `1234` -> `"1,234"`, `3971` -> `"3,971"`).
+#[must_use]
+pub fn format_count(n: u64) -> String {
+    let digits = n.to_string();
+    if digits.len() <= 3 {
+        return digits;
+    }
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    let first = digits.len() % 3;
+    if first > 0 {
+        out.push_str(&digits[..first]);
+    }
+    for (idx, chunk) in digits.as_bytes()[first..].chunks(3).enumerate() {
+        if first > 0 || idx > 0 {
+            out.push(',');
+        }
+        out.push_str(std::str::from_utf8(chunk).expect("ASCII digits"));
+    }
+    out
+}
+
 fn layout_item_bucket(it: &ItemModel) -> u8 {
     if !it.over {
         2
@@ -1062,12 +1315,52 @@ fn layout_item_bucket(it: &ItemModel) -> u8 {
     }
 }
 
+/// Computes per-index disambiguating place tags for a bucket of colliding
+/// entries: empty when all share identical formatted `places`; otherwise compact
+/// coordinates when distinct and non-empty for every pair with distinct places,
+/// falling back to the full formatted `places` joined by `"; "`.
+fn disambiguate_bucket_places(placed: &[(usize, &ItemModel)], indices: &[usize]) -> Vec<String> {
+    let mut tags = vec![String::new(); indices.len()];
+    if indices.len() < 2 {
+        return tags;
+    }
+    let first_places = &placed[indices[0]].1.places;
+    if indices.iter().all(|&j| &placed[j].1.places == first_places) {
+        return tags;
+    }
+    let mut coord_to_places: HashMap<&str, &[String]> = HashMap::new();
+    let mut compact_ok = true;
+    for &j in indices {
+        let coord = placed[j].1.place_coord.as_str();
+        if coord.is_empty() {
+            compact_ok = false;
+            break;
+        }
+        let pl = placed[j].1.places.as_slice();
+        if let Some(&prev_pl) = coord_to_places.get(coord) {
+            if prev_pl != pl {
+                compact_ok = false;
+                break;
+            }
+        } else {
+            coord_to_places.insert(coord, pl);
+        }
+    }
+    for (pos, &j) in indices.iter().enumerate() {
+        tags[pos] = if compact_ok {
+            placed[j].1.place_coord.clone()
+        } else {
+            placed[j].1.places.join("; ")
+        };
+    }
+    tags
+}
+
 fn build_layout_group(
     part_index: usize,
     row_index: usize,
     mut placed: Vec<(usize, &ItemModel)>,
-    total_placed: usize,
-    line_placed_accepted: usize,
+    fold_alike: bool,
 ) -> LayoutGroupModel {
     placed.sort_by(|(_, a), (_, b)| {
         layout_item_bucket(a)
@@ -1076,95 +1369,11 @@ fn build_layout_group(
             .then_with(|| a.data_index.cmp(&b.data_index))
     });
 
-    // Two-pass per-group disambiguation from the data alone (no family
-    // knowledge):
-    // 1. Where entries in the group still share the same visible text
-    //    after `item`, `quantity_label`, `where_text`, share, and
-    //    acceptance chip, show each entry's place layer beside the name
-    //    (when distinct from `item` and `quantity_label`, whole-field).
-    // 2. Where entries STILL read identically while their `places`
-    //    differ, append a compact place location (falling back to full
-    //    formatted places if compact coords still collide).
-    fn base_key(it: &ItemModel) -> [&str; 5] {
-        [
-            it.item.as_str(),
-            it.quantity_label.as_str(),
-            it.where_text.as_str(),
-            if it.held { it.share_text.as_str() } else { "" },
-            if it.over && it.accepted_flag {
-                it.accepted_label.as_str()
-            } else {
-                ""
-            },
-        ]
-    }
-    let mut base_counts: HashMap<[&str; 5], usize> = HashMap::new();
-    for (_, it) in &placed {
-        *base_counts.entry(base_key(it)).or_insert(0) += 1;
-    }
-    let mut layer_tags = vec![String::new(); placed.len()];
-    for (i, (_, it)) in placed.iter().enumerate() {
-        if base_counts[&base_key(it)] > 1
-            && !it.place_layer.is_empty()
-            && it.place_layer != it.item
-            && it.place_layer != it.quantity_label
-        {
-            layer_tags[i] = it.place_layer.clone();
-        }
-    }
-    let mut ext_buckets: HashMap<[&str; 6], Vec<usize>> = HashMap::new();
-    for (i, (_, it)) in placed.iter().enumerate() {
-        let bk = base_key(it);
-        ext_buckets
-            .entry([bk[0], bk[1], bk[2], bk[3], bk[4], layer_tags[i].as_str()])
-            .or_default()
-            .push(i);
-    }
-    let mut place_tags = vec![String::new(); placed.len()];
-    for indices in ext_buckets.values() {
-        if indices.len() < 2 {
-            continue;
-        }
-        let first_places = &placed[indices[0]].1.places;
-        if indices.iter().all(|&j| &placed[j].1.places == first_places) {
-            continue;
-        }
-        // Use compact coordinates when every pair with distinct places
-        // gets a distinct non-empty coordinate tag; else fall back to
-        // the full formatted `places` so no two entries with distinct
-        // places read identically.
-        let mut coord_to_places: HashMap<&str, &[String]> = HashMap::new();
-        let mut compact_ok = true;
-        for &j in indices {
-            let coord = placed[j].1.place_coord.as_str();
-            if coord.is_empty() {
-                compact_ok = false;
-                break;
-            }
-            let pl = placed[j].1.places.as_slice();
-            if let Some(&prev_pl) = coord_to_places.get(coord) {
-                if prev_pl != pl {
-                    compact_ok = false;
-                    break;
-                }
-            } else {
-                coord_to_places.insert(coord, pl);
-            }
-        }
-        for &j in indices {
-            place_tags[j] = if compact_ok {
-                placed[j].1.place_coord.clone()
-            } else {
-                placed[j].1.places.join("; ")
-            };
-        }
-    }
-
+    let item_count = placed.len();
     let mut over_count = 0usize;
     let mut over_accepted_count = 0usize;
     let mut over_unaccepted_count = 0usize;
-    let mut items = Vec::with_capacity(placed.len());
-    for (i, (item_index, it)) in placed.into_iter().enumerate() {
+    for (_, it) in &placed {
         if it.over {
             over_count += 1;
             if it.accepted_flag {
@@ -1173,18 +1382,208 @@ fn build_layout_group(
                 over_unaccepted_count += 1;
             }
         }
-        items.push(LayoutEntryRef {
-            item_index,
-            layer_tag: std::mem::take(&mut layer_tags[i]),
-            place_tag: std::mem::take(&mut place_tags[i]),
-        });
     }
-    let shortfall_text = format_shortfalls(
-        over_count,
-        over_accepted_count,
-        line_placed_accepted,
-        Some(total_placed),
-    );
+
+    let items: Vec<LayoutEntryRef> = if fold_alike {
+        // Within "The rest", entries that read alike fold into one entry
+        // showing their count and largest share, opening in place to its
+        // members, each with its share and, where their places differ, the
+        // tag that tells them apart. "Alike" is by the key below.
+        // What an entry shows but its share and its place tag: its name, its
+        // quantity, its context line, whether it is held to a figure (an
+        // entry held to one shows a share, another none), its acceptance
+        // where it shows one, and the words of its capped places.
+        fn fold_base_key(it: &ItemModel) -> [&str; 6] {
+            [
+                it.item.as_str(),
+                it.quantity_label.as_str(),
+                it.where_text.as_str(),
+                if it.held { "held" } else { "" },
+                if it.over && it.accepted_flag {
+                    it.accepted_label.as_str()
+                } else {
+                    ""
+                },
+                it.places_cap_short.as_str(),
+            ]
+        }
+        let mut base_counts: HashMap<[&str; 6], usize> = HashMap::new();
+        for (_, it) in &placed {
+            *base_counts.entry(fold_base_key(it)).or_insert(0) += 1;
+        }
+        let mut layer_tags = vec![String::new(); placed.len()];
+        for (i, (_, it)) in placed.iter().enumerate() {
+            if base_counts[&fold_base_key(it)] > 1
+                && !it.place_layer.is_empty()
+                && it.place_layer != it.item
+                && it.place_layer != it.quantity_label
+            {
+                layer_tags[i] = it.place_layer.clone();
+            }
+        }
+        let mut bucket_order: Vec<[String; 7]> = Vec::new();
+        let mut buckets: HashMap<[String; 7], Vec<usize>> = HashMap::new();
+        for (i, (_, it)) in placed.iter().enumerate() {
+            let bk = fold_base_key(it);
+            let key = [
+                bk[0].to_owned(),
+                bk[1].to_owned(),
+                bk[2].to_owned(),
+                bk[3].to_owned(),
+                bk[4].to_owned(),
+                bk[5].to_owned(),
+                layer_tags[i].clone(),
+            ];
+            let entry = buckets.entry(key.clone()).or_insert_with(|| {
+                bucket_order.push(key);
+                Vec::new()
+            });
+            entry.push(i);
+        }
+        let mut out = Vec::with_capacity(bucket_order.len());
+        for key in bucket_order {
+            let indices = &buckets[&key];
+            if indices.len() == 1 {
+                let i = indices[0];
+                out.push(LayoutEntryRef {
+                    item_index: placed[i].0,
+                    layer_tag: layer_tags[i].clone(),
+                    place_tag: String::new(),
+                    items: Vec::new(),
+                    count_text: String::new(),
+                    count_tip: String::new(),
+                    open_label: String::new(),
+                    close_label: String::new(),
+                    union_focus: None,
+                });
+            } else {
+                let place_tags = disambiguate_bucket_places(&placed, indices);
+                let members: Vec<LayoutFoldMemberRef> = indices
+                    .iter()
+                    .zip(place_tags)
+                    .map(|(&j, place_tag)| LayoutFoldMemberRef {
+                        item_index: placed[j].0,
+                        place_tag,
+                    })
+                    .collect();
+                let all_places: Vec<Place> = indices
+                    .iter()
+                    .flat_map(|&j| placed[j].1.raw_places.iter().cloned())
+                    .collect();
+                let union_focus = focus_from_places(&all_places);
+                let rep_i = indices[0];
+                let count_s = format_count(indices.len() as u64);
+                out.push(LayoutEntryRef {
+                    item_index: placed[rep_i].0,
+                    layer_tag: layer_tags[rep_i].clone(),
+                    place_tag: String::new(),
+                    items: members,
+                    count_text: format!("\u{d7} {count_s}"),
+                    count_tip: format!("{count_s} entries that read alike"),
+                    open_label: format!("show {count_s} entries"),
+                    close_label: "hide".to_owned(),
+                    union_focus,
+                });
+            }
+        }
+        out
+    } else {
+        // Two-pass per-group disambiguation for shortfalls (no folding):
+        // 1. Where entries in the group still share the same visible text
+        //    after `item`, `quantity_label`, `where_text`, share, and
+        //    acceptance chip, show each entry's place layer beside the name
+        //    (when distinct from `item` and `quantity_label`, whole-field).
+        // 2. Where entries STILL read identically while their `places`
+        //    differ, append a compact place location (falling back to full
+        //    formatted places if compact coords still collide).
+        fn base_key(it: &ItemModel) -> [&str; 5] {
+            [
+                it.item.as_str(),
+                it.quantity_label.as_str(),
+                it.where_text.as_str(),
+                if it.held { it.share_text.as_str() } else { "" },
+                if it.over && it.accepted_flag {
+                    it.accepted_label.as_str()
+                } else {
+                    ""
+                },
+            ]
+        }
+        let mut base_counts: HashMap<[&str; 5], usize> = HashMap::new();
+        for (_, it) in &placed {
+            *base_counts.entry(base_key(it)).or_insert(0) += 1;
+        }
+        let mut layer_tags = vec![String::new(); placed.len()];
+        for (i, (_, it)) in placed.iter().enumerate() {
+            if base_counts[&base_key(it)] > 1
+                && !it.place_layer.is_empty()
+                && it.place_layer != it.item
+                && it.place_layer != it.quantity_label
+            {
+                layer_tags[i] = it.place_layer.clone();
+            }
+        }
+        let mut ext_buckets: HashMap<[&str; 6], Vec<usize>> = HashMap::new();
+        for (i, (_, it)) in placed.iter().enumerate() {
+            let bk = base_key(it);
+            ext_buckets
+                .entry([bk[0], bk[1], bk[2], bk[3], bk[4], layer_tags[i].as_str()])
+                .or_default()
+                .push(i);
+        }
+        let mut place_tags = vec![String::new(); placed.len()];
+        for indices in ext_buckets.values() {
+            let tags = disambiguate_bucket_places(&placed, indices);
+            for (&j, tag) in indices.iter().zip(tags) {
+                place_tags[j] = tag;
+            }
+        }
+        placed
+            .into_iter()
+            .enumerate()
+            .map(|(i, (item_index, _))| LayoutEntryRef {
+                item_index,
+                layer_tag: std::mem::take(&mut layer_tags[i]),
+                place_tag: std::mem::take(&mut place_tags[i]),
+                items: Vec::new(),
+                count_text: String::new(),
+                count_tip: String::new(),
+                open_label: String::new(),
+                close_label: String::new(),
+                union_focus: None,
+            })
+            .collect()
+    };
+
+    let row_count = items.len();
+    let has_folds = item_count > row_count;
+    let summary_text = if has_folds {
+        let rows_word = if row_count == 1 { "row" } else { "rows" };
+        format!(
+            "{} items in {} {rows_word}",
+            format_count(item_count as u64),
+            format_count(row_count as u64),
+        )
+    } else {
+        String::new()
+    };
+    let (more_label, less_label) = if row_count > INITIAL_LAYOUT_GROUP_SHOWN {
+        let rows_s = format_count(row_count as u64);
+        if has_folds {
+            (
+                format!("all {rows_s} rows"),
+                format!("first {INITIAL_LAYOUT_GROUP_SHOWN} rows"),
+            )
+        } else {
+            (
+                format!("all {rows_s}"),
+                format!("first {INITIAL_LAYOUT_GROUP_SHOWN}"),
+            )
+        }
+    } else {
+        (String::new(), String::new())
+    };
+
     let shortfall_class = if over_unaccepted_count > 0 {
         "bad".to_owned()
     } else if over_count > 0 {
@@ -1195,17 +1594,23 @@ fn build_layout_group(
     LayoutGroupModel {
         part_index,
         row_index,
+        item_count,
         over_count,
         over_accepted_count,
         over_unaccepted_count,
-        shortfall_text,
+        // Populated in `build_layout_tab` once page-wide shortfall counts are
+        // known so uniform pages state acceptance once on the top line.
+        shortfall_text: String::new(),
         shortfall_class,
+        summary_text,
+        more_label,
+        less_label,
         items,
     }
 }
 
 fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedSummaryModel>) {
-    let mut shortfalls = Vec::new();
+    let mut shortfalls: Vec<(LayoutGroupModel, usize)> = Vec::new();
     let mut within = Vec::new();
     let mut unplaced_lines = Vec::new();
     let mut unplaced_total = 0usize;
@@ -1261,33 +1666,41 @@ fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedS
             total_placed_all += total_placed;
             total_placed_accepted_all += line_placed_accepted;
             if !placed_over.is_empty() {
-                let grp = build_layout_group(
-                    part_index,
-                    row_index,
-                    placed_over,
-                    total_placed,
-                    line_placed_accepted,
-                );
+                let grp = build_layout_group(part_index, row_index, placed_over, false);
                 total_over_all += grp.over_count;
                 total_over_accepted_all += grp.over_accepted_count;
-                shortfalls.push(grp);
+                shortfalls.push((grp, total_placed));
             }
             if !placed_within.is_empty() {
                 within.push(build_layout_group(
                     part_index,
                     row_index,
                     placed_within,
-                    total_placed,
-                    line_placed_accepted,
+                    true,
                 ));
             }
         }
     }
 
+    let shortfalls: Vec<LayoutGroupModel> = shortfalls
+        .into_iter()
+        .map(|(mut grp, group_total_placed)| {
+            grp.shortfall_text = format_layout_group_shortfalls(
+                grp.over_count,
+                grp.over_accepted_count,
+                group_total_placed,
+                total_over_all,
+                total_over_accepted_all,
+                total_placed_accepted_all,
+            );
+            grp
+        })
+        .collect();
+
     let items_label = if total_placed_all == 1 {
         "1 item".to_owned()
     } else {
-        format!("{total_placed_all} items")
+        format!("{} items", format_count(total_placed_all as u64))
     };
     let short_label = format_shortfalls(
         total_over_all,
@@ -1300,12 +1713,21 @@ fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedS
     } else {
         format!("{items_label} \u{b7} {short_label}")
     };
+    let within_total: usize = within.iter().map(|g| g.item_count).sum();
+    let within_count_text = if within_total > 0 {
+        format_count(within_total as u64)
+    } else {
+        String::new()
+    };
 
     let unplaced = if unplaced_total > 0 {
         let base = if unplaced_total == 1 {
             "1 finding has no place in the data".to_owned()
         } else {
-            format!("{unplaced_total} findings have no place in the data")
+            format!(
+                "{} findings have no place in the data",
+                format_count(unplaced_total as u64),
+            )
         };
         let heading = if shortfalls.is_empty() && !within.is_empty() {
             format!("No placed item falls short; {base}")
@@ -1324,6 +1746,7 @@ fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedS
     (
         LayoutGroupsModel {
             count_text,
+            within_count_text,
             shortfalls,
             within,
         },
@@ -1684,6 +2107,23 @@ fn unique_id(base: String, seen: &mut HashSet<String>) -> String {
     }
 }
 
+/// Formats the count lead of a shortfall phrase without an acceptance
+/// qualifier (`"1 falls short"`, `"1 of 64 falls short"`, `"3 fall short"`,
+/// `"3 of 12 fall short"`).
+fn format_shortfall_lead(over_count: usize, of_total: Option<usize>) -> String {
+    match (over_count, of_total) {
+        (0, _) => String::new(),
+        (1, Some(total)) => format!("1 of {} falls short", format_count(total as u64)),
+        (1, None) => "1 falls short".to_owned(),
+        (n, Some(total)) => format!(
+            "{} of {} fall short",
+            format_count(n as u64),
+            format_count(total as u64),
+        ),
+        (n, None) => format!("{} fall short", format_count(n as u64)),
+    }
+}
+
 fn format_shortfalls(
     over_count: usize,
     over_accepted_count: usize,
@@ -1693,12 +2133,7 @@ fn format_shortfalls(
     if over_count == 0 {
         return String::new();
     }
-    let lead = match (over_count, of_total) {
-        (1, Some(total)) => format!("1 of {total} falls short"),
-        (1, None) => "1 falls short".to_owned(),
-        (n, Some(total)) => format!("{n} of {total} fall short"),
-        (n, None) => format!("{n} fall short"),
-    };
+    let lead = format_shortfall_lead(over_count, of_total);
     match over_count {
         1 => {
             if over_accepted_count >= 1 {
@@ -1719,9 +2154,57 @@ fn format_shortfalls(
                     format!("{lead} (none accepted)")
                 }
             } else {
-                format!("{lead} ({over_accepted_count} accepted)")
+                format!(
+                    "{lead} ({} accepted)",
+                    format_count(over_accepted_count as u64)
+                )
             }
         }
+    }
+}
+
+/// Formats one shortfall group's header on the "On the layout" tab, stating
+/// acceptance only where the page's placed shortfalls are mixed
+/// (`0 < page_over_accepted < page_over`), purely by counts:
+///
+/// - Uniform all-accepted page (`page_over_accepted == page_over`): the top
+///   line already says `(accepted)` or `(all accepted)` for every shortfall
+///   in the list, so each group header omits the qualifier (`"1 of 64 falls
+///   short"`, `"2 of 2 fall short"`) while keeping its `"warn"` tone.
+/// - Uniform none-accepted page (`page_over_accepted == 0`): the top line
+///   already states that no shortfall is accepted (bare when no placed item
+///   is accepted, or `(not accepted)` / `(none accepted)` when an accepted
+///   non-shortfall item exists in "The rest"), so each group header omits the
+///   qualifier while keeping its `"bad"` tone.
+/// - Mixed page (`0 < page_over_accepted < page_over`): the top line says
+///   `(K accepted)` and groups differ from the page as a whole, so every
+///   group header states its own acceptance via [`format_shortfalls`] using
+///   `page_placed_accepted` (`> 0`): `(accepted)` / `(all accepted)` when all
+///   of the group's shortfalls are accepted (`"warn"`), `(A accepted)` when
+///   some are (`"bad"`), and `(not accepted)` / `(none accepted)` when none
+///   are (`"bad"`). Thus a bare header always means "same acceptance status
+///   as the top line", and no header ever says less than is true.
+fn format_layout_group_shortfalls(
+    group_over: usize,
+    group_over_accepted: usize,
+    group_total_placed: usize,
+    page_over: usize,
+    page_over_accepted: usize,
+    page_placed_accepted: usize,
+) -> String {
+    if group_over == 0 {
+        return String::new();
+    }
+    let page_mixed = page_over_accepted > 0 && page_over_accepted < page_over;
+    if page_mixed {
+        format_shortfalls(
+            group_over,
+            group_over_accepted,
+            page_placed_accepted,
+            Some(group_total_placed),
+        )
+    } else {
+        format_shortfall_lead(group_over, Some(group_total_placed))
     }
 }
 
@@ -2636,15 +3119,16 @@ fn build_item(
         .map(format_place)
         .filter(|s| !s.is_empty())
         .collect();
-    let places_readout = compose_places_readout(&places);
-    let (focus, place_layer, place_coord) = if has_layout {
+    let places_readout = compose_places_readout(&places, item.places.len(), item.places_in_all);
+    let (focus, place_layer, place_coord, raw_places) = if has_layout {
         (
             focus_from_places(&item.places),
             single_place_layer(&item.places),
             compact_places_coord(&item.places),
+            item.places.clone(),
         )
     } else {
-        (None, String::new(), String::new())
+        (None, String::new(), String::new(), Vec::new())
     };
 
     // Per the C1 contract, find an item's acceptance strictly by its
@@ -2736,6 +3220,8 @@ fn build_item(
         places_more_count: places_readout.more_count,
         places_more_label: places_readout.more_label,
         places_less_label: places_readout.less_label,
+        places_cap_text: places_readout.cap_text,
+        places_cap_short: places_readout.cap_short,
         focus,
         held: item.held,
         over: item.over,
@@ -2746,6 +3232,7 @@ fn build_item(
         data_index,
         place_layer,
         place_coord,
+        raw_places,
         share_text,
         strip: None,
         value_limit_text,
@@ -2875,11 +3362,32 @@ struct PlacesReadout {
     more_count: usize,
     more_label: String,
     less_label: String,
+    cap_text: String,
+    cap_short: String,
 }
 
-/// Composes the item readout box's places text and fold labels so the page's
-/// script only displays and toggles them without counting or wording.
-fn compose_places_readout(places: &[String]) -> PlacesReadout {
+/// Composes the item readout box's places text, fold labels, and capped-places
+/// wording (from `Item.places.len()` and `Item.places_in_all` alone, never
+/// from violation counts in prose) so the page's script only displays and
+/// toggles them without counting or wording. Folds only when at least
+/// [`MIN_PLACES_HIDDEN`] places would be hidden (5+ places); an item with 4
+/// places shows all 4 with no control.
+fn compose_places_readout(
+    places: &[String],
+    carried_places: usize,
+    places_in_all: u64,
+) -> PlacesReadout {
+    let carried = u64::try_from(carried_places).unwrap_or(u64::MAX);
+    let (cap_text, cap_short) = if carried > 0 && places_in_all > carried {
+        let shown_s = format_count(carried);
+        let total_s = format_count(places_in_all);
+        (
+            format!("the data carries only the first {shown_s} of {total_s} places"),
+            format!("lights the first {shown_s} of {total_s} places"),
+        )
+    } else {
+        (String::new(), String::new())
+    };
     if places.is_empty() {
         return PlacesReadout {
             label: String::new(),
@@ -2888,6 +3396,8 @@ fn compose_places_readout(places: &[String]) -> PlacesReadout {
             more_count: 0,
             more_label: String::new(),
             less_label: String::new(),
+            cap_text,
+            cap_short,
         };
     }
     let label = if places.len() == 1 {
@@ -2895,25 +3405,30 @@ fn compose_places_readout(places: &[String]) -> PlacesReadout {
     } else {
         "places: ".to_owned()
     };
-    let shown = places.len().min(INITIAL_PLACES_SHOWN);
-    let first = places[..shown].join("; ");
-    let more_count = places.len().saturating_sub(shown);
-    let (rest, more_label, less_label) = if more_count > 0 {
-        (
-            format!("; {}", places[shown..].join("; ")),
-            format!("and {more_count} more"),
-            format!("the first {INITIAL_PLACES_SHOWN}"),
-        )
+    if places.len() >= INITIAL_PLACES_SHOWN + MIN_PLACES_HIDDEN {
+        let first = places[..INITIAL_PLACES_SHOWN].join("; ");
+        let more_count = places.len() - INITIAL_PLACES_SHOWN;
+        PlacesReadout {
+            label,
+            first,
+            rest: places[INITIAL_PLACES_SHOWN..].join("; "),
+            more_count,
+            more_label: format!("and {} more", format_count(more_count as u64)),
+            less_label: format!("the first {INITIAL_PLACES_SHOWN}"),
+            cap_text,
+            cap_short,
+        }
     } else {
-        (String::new(), String::new(), String::new())
-    };
-    PlacesReadout {
-        label,
-        first,
-        rest,
-        more_count,
-        more_label,
-        less_label,
+        PlacesReadout {
+            label,
+            first: places.join("; "),
+            rest: String::new(),
+            more_count: 0,
+            more_label: String::new(),
+            less_label: String::new(),
+            cap_text,
+            cap_short,
+        }
     }
 }
 

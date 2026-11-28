@@ -3060,8 +3060,9 @@ fn layout_tab_shortfall_acceptance_wording_and_joined_unplaced_heading() {
         build_with_layout(&tbl, &tbl.processes[0], None, true).unwrap()
     };
 
-    // 1. One placed shortfall, accepted (plus one unplaced unaccepted shortfall
-    //    that must not affect the placed list's acceptance counts).
+    // 1. Uniform all-accepted page with 1 placed shortfall (plus one unplaced
+    //    unaccepted shortfall that must not affect placed counts): top line
+    //    carries `(accepted)`, group header omits the repetition and keeps `warn`.
     let m1 = run(vec![make_line(
         "l1",
         "Line 1",
@@ -3075,58 +3076,69 @@ fn layout_tab_shortfall_acceptance_wording_and_joined_unplaced_heading() {
     )]);
     let lg1 = m1.layout_groups.as_ref().unwrap();
     assert_eq!(lg1.count_text, "1 item \u{b7} 1 falls short (accepted)");
-    assert_eq!(
-        lg1.shortfalls[0].shortfall_text,
-        "1 of 1 falls short (accepted)"
-    );
+    assert_eq!(lg1.shortfalls[0].shortfall_text, "1 of 1 falls short");
     assert_eq!(lg1.shortfalls[0].shortfall_class, "warn");
     assert_eq!(
         m1.layout_unplaced.as_ref().unwrap().heading,
         "1 finding has no place in the data"
     );
 
-    // 2. Two placed shortfalls, all accepted -> "(all accepted)".
-    let m2 = run(vec![make_line(
-        "l2",
-        "Line 2",
-        Basis::RULE,
-        Rating::NOT_OK,
-        vec![
-            mk("M1", true, "known_violation", Some("M1")),
-            mk("M2", true, "known_violation", Some("M2")),
-        ],
-        vec![],
-    )]);
+    // 2. Uniform all-accepted page with multiple shortfall groups (1-item and
+    //    2-item groups): top line carries `(all accepted)`, neither group repeats it.
+    let m2 = run(vec![
+        make_line(
+            "l2a",
+            "Line 2a",
+            Basis::RULE,
+            Rating::NOT_OK,
+            vec![
+                mk("M1", true, "known_violation", Some("M1")),
+                mk("M2", false, "", Some("M2")),
+            ],
+            vec![],
+        ),
+        make_line(
+            "l2b",
+            "Line 2b",
+            Basis::RULE,
+            Rating::NOT_OK,
+            vec![
+                mk("M3", true, "known_violation", Some("M3")),
+                mk("M4", true, "known_violation", Some("M4")),
+                mk("M5", false, "", Some("M5")),
+            ],
+            vec![],
+        ),
+    ]);
     let lg2 = m2.layout_groups.as_ref().unwrap();
-    assert_eq!(lg2.count_text, "2 items \u{b7} 2 fall short (all accepted)");
-    assert_eq!(
-        lg2.shortfalls[0].shortfall_text,
-        "2 of 2 fall short (all accepted)"
-    );
+    assert_eq!(lg2.count_text, "5 items \u{b7} 3 fall short (all accepted)");
+    assert_eq!(lg2.shortfalls[0].shortfall_text, "1 of 2 falls short");
+    assert_eq!(lg2.shortfalls[0].shortfall_class, "warn");
+    assert_eq!(lg2.shortfalls[1].shortfall_text, "2 of 3 fall short");
+    assert_eq!(lg2.shortfalls[1].shortfall_class, "warn");
 
-    // 3. Three placed shortfalls, 1 accepted -> "(1 accepted)".
-    let m3 = run(vec![make_line(
-        "l3",
-        "Line 3",
+    // 3. Uniform none-accepted page with no accepted placed items: bare top
+    //    line and bare group header in `bad`.
+    let m3_none = run(vec![make_line(
+        "l3n",
+        "Line 3n",
         Basis::RULE,
         Rating::NOT_OK,
         vec![
-            mk("M1", true, "known_violation", Some("M1")),
+            mk("M1", true, "", Some("M1")),
             mk("M2", true, "", Some("M2")),
-            mk("M3", true, "", Some("M3")),
-            mk("M4", false, "", Some("M4")),
+            mk("M3", false, "", Some("M3")),
         ],
         vec![],
     )]);
-    let lg3 = m3.layout_groups.as_ref().unwrap();
-    assert_eq!(lg3.count_text, "4 items \u{b7} 3 fall short (1 accepted)");
-    assert_eq!(
-        lg3.shortfalls[0].shortfall_text,
-        "3 of 4 fall short (1 accepted)"
-    );
+    let lg3_none = m3_none.layout_groups.as_ref().unwrap();
+    assert_eq!(lg3_none.count_text, "3 items \u{b7} 2 fall short");
+    assert_eq!(lg3_none.shortfalls[0].shortfall_text, "2 of 3 fall short");
+    assert_eq!(lg3_none.shortfalls[0].shortfall_class, "bad");
 
-    // 4. Unaccepted shortfalls alongside an accepted non-shortfall -> "(not accepted)"
-    //    for 1 and "(none accepted)" for > 1 (same function as Lines tab).
+    // 4. Uniform none-accepted page alongside an accepted non-shortfall in
+    //    "The rest": top line says `(not accepted)` / `(none accepted)` once;
+    //    group headers stay bare (`bad`) rather than repeating it.
     let m4 = run(vec![make_line(
         "l4",
         "Line 4",
@@ -3143,10 +3155,8 @@ fn layout_tab_shortfall_acceptance_wording_and_joined_unplaced_heading() {
         lg4.count_text,
         "2 items \u{b7} 1 falls short (not accepted)"
     );
-    assert_eq!(
-        lg4.shortfalls[0].shortfall_text,
-        "1 of 2 falls short (not accepted)"
-    );
+    assert_eq!(lg4.shortfalls[0].shortfall_text, "1 of 2 falls short");
+    assert_eq!(lg4.shortfalls[0].shortfall_class, "bad");
 
     let m5 = run(vec![make_line(
         "l5",
@@ -3165,10 +3175,106 @@ fn layout_tab_shortfall_acceptance_wording_and_joined_unplaced_heading() {
         lg5.count_text,
         "3 items \u{b7} 2 fall short (none accepted)"
     );
+    assert_eq!(lg5.shortfalls[0].shortfall_text, "2 of 3 fall short");
+    assert_eq!(lg5.shortfalls[0].shortfall_class, "bad");
+
+    // 5. Mixed page (`0 < P_acc < P_over`): top line says `(4 accepted)` and
+    //    every shortfall group qualifies its own acceptance — covering all five
+    //    mixed-page group cases: 1 accepted, all accepted (>=2), partial, 1 not
+    //    accepted, and >=2 none accepted.
+    let m_mixed = run(vec![
+        make_line(
+            "m_one_acc",
+            "One accepted",
+            Basis::RULE,
+            Rating::NOT_OK,
+            vec![
+                mk("A1", true, "known_violation", Some("A1")),
+                mk("A2", false, "", Some("A2")),
+            ],
+            vec![],
+        ),
+        make_line(
+            "m_all_acc",
+            "All accepted",
+            Basis::RULE,
+            Rating::NOT_OK,
+            vec![
+                mk("B1", true, "known_violation", Some("B1")),
+                mk("B2", true, "known_violation", Some("B2")),
+                mk("B3", false, "", Some("B3")),
+            ],
+            vec![],
+        ),
+        make_line(
+            "m_partial",
+            "Partial",
+            Basis::RULE,
+            Rating::NOT_OK,
+            vec![
+                mk("C1", true, "known_violation", Some("C1")),
+                mk("C2", true, "", Some("C2")),
+                mk("C3", true, "", Some("C3")),
+                mk("C4", false, "", Some("C4")),
+            ],
+            vec![],
+        ),
+        make_line(
+            "m_one_unacc",
+            "One unaccepted",
+            Basis::RULE,
+            Rating::NOT_OK,
+            vec![
+                mk("D1", true, "", Some("D1")),
+                mk("D2", false, "", Some("D2")),
+            ],
+            vec![],
+        ),
+        make_line(
+            "m_none_acc",
+            "None accepted",
+            Basis::RULE,
+            Rating::NOT_OK,
+            vec![
+                mk("E1", true, "", Some("E1")),
+                mk("E2", true, "", Some("E2")),
+            ],
+            vec![],
+        ),
+    ]);
+    let lgm = m_mixed.layout_groups.as_ref().unwrap();
+    assert_eq!(lgm.count_text, "13 items \u{b7} 9 fall short (4 accepted)");
+    let by_check = |name: &str| {
+        lgm.shortfalls
+            .iter()
+            .find(|g| m_mixed.parts[g.part_index].rows[g.row_index].check == name)
+            .unwrap()
+    };
     assert_eq!(
-        lg5.shortfalls[0].shortfall_text,
-        "2 of 3 fall short (none accepted)"
+        by_check("One accepted").shortfall_text,
+        "1 of 2 falls short (accepted)"
     );
+    assert_eq!(by_check("One accepted").shortfall_class, "warn");
+    assert_eq!(
+        by_check("All accepted").shortfall_text,
+        "2 of 3 fall short (all accepted)"
+    );
+    assert_eq!(by_check("All accepted").shortfall_class, "warn");
+    assert_eq!(
+        by_check("Partial").shortfall_text,
+        "3 of 4 fall short (1 accepted)"
+    );
+    assert_eq!(by_check("Partial").shortfall_class, "bad");
+    assert_eq!(
+        by_check("One unaccepted").shortfall_text,
+        "1 of 2 falls short (not accepted)"
+    );
+    assert_eq!(by_check("One unaccepted").shortfall_class, "bad");
+    assert_eq!(
+        by_check("None accepted").shortfall_text,
+        "2 of 2 fall short (none accepted)"
+    );
+    assert_eq!(by_check("None accepted").shortfall_class, "bad");
 
     // 5. Zero placed shortfalls + placed passing items + 1 or N unplaced findings ->
     //    joined single sentence.
@@ -3821,6 +3927,7 @@ fn item_places_readout_folds_past_three_with_singular_and_plural_labels() {
             make_item("one", 1),
             make_item("three", 3),
             make_item("four", 4),
+            make_item("five", 5),
             make_item("thirteen", 13),
         ],
         vec![],
@@ -3841,7 +3948,7 @@ fn item_places_readout_folds_past_three_with_singular_and_plural_labels() {
 
     let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
     let items = &model.parts[0].rows[0].items;
-    assert_eq!(items.len(), 5);
+    assert_eq!(items.len(), 6);
 
     // 0 places
     let zero = &items[0];
@@ -3865,7 +3972,7 @@ fn item_places_readout_folds_past_three_with_singular_and_plural_labels() {
     assert_eq!(one.places_more_label, "");
     assert_eq!(one.places_less_label, "");
 
-    // 3 places (exact threshold: no toggle, reads verbatim)
+    // 3 places (no toggle, reads verbatim)
     let three = &items[2];
     assert_eq!(three.item, "three");
     assert_eq!(three.places.len(), 3);
@@ -3879,35 +3986,35 @@ fn item_places_readout_folds_past_three_with_singular_and_plural_labels() {
     assert_eq!(three.places_more_label, "");
     assert_eq!(three.places_less_label, "");
 
-    // 4 places (singular "and 1 more")
+    // 4 places (hiding 1 is not worth a control: shows all 4 verbatim, no button)
     let four = &items[3];
     assert_eq!(four.item, "four");
     assert_eq!(four.places.len(), 4);
     assert_eq!(four.places_label, "places: ");
-    assert_eq!(four.places_first, four.places[..3].join("; "));
-    assert_eq!(four.places_rest, "; (1500, 100) to (1700, 300) nm");
-    assert_eq!(
-        format!("{}{}", four.places_first, four.places_rest),
-        four.places.join("; ")
-    );
-    assert_eq!(four.places_more_count, 1);
-    assert_eq!(four.places_more_label, "and 1 more");
-    assert_eq!(four.places_less_label, "the first 3");
+    assert_eq!(four.places_first, four.places.join("; "));
+    assert_eq!(four.places_rest, "");
+    assert_eq!(four.places_more_count, 0);
+    assert_eq!(four.places_more_label, "");
+    assert_eq!(four.places_less_label, "");
+
+    // 5 places (minimum fold threshold: shows 3 and "and 2 more")
+    let five = &items[4];
+    assert_eq!(five.item, "five");
+    assert_eq!(five.places.len(), 5);
+    assert_eq!(five.places_label, "places: ");
+    assert_eq!(five.places_first, five.places[..3].join("; "));
+    assert_eq!(five.places_rest, five.places[3..].join("; "));
+    assert_eq!(five.places_more_count, 2);
+    assert_eq!(five.places_more_label, "and 2 more");
+    assert_eq!(five.places_less_label, "the first 3");
 
     // 13 places ("and 10 more", focus keeps all 13 boxes)
-    let thirteen = &items[4];
+    let thirteen = &items[5];
     assert_eq!(thirteen.item, "thirteen");
     assert_eq!(thirteen.places.len(), 13);
     assert_eq!(thirteen.places_label, "places: ");
     assert_eq!(thirteen.places_first, thirteen.places[..3].join("; "));
-    assert_eq!(
-        thirteen.places_rest,
-        format!("; {}", thirteen.places[3..].join("; "))
-    );
-    assert_eq!(
-        format!("{}{}", thirteen.places_first, thirteen.places_rest),
-        thirteen.places.join("; ")
-    );
+    assert_eq!(thirteen.places_rest, thirteen.places[3..].join("; "));
     assert_eq!(thirteen.places_more_count, 10);
     assert_eq!(thirteen.places_more_label, "and 10 more");
     assert_eq!(thirteen.places_less_label, "the first 3");
@@ -3920,4 +4027,755 @@ fn item_places_readout_folds_past_three_with_singular_and_plural_labels() {
             .len(),
         13
     );
+}
+
+/// Entries of "The rest" fold only where they show the same: two of one
+/// name whose context lines differ (another state) stay two rows, and so
+/// do one that is held to a figure, which shows a share, and one that
+/// isn't, which shows none.
+#[test]
+fn layout_within_keeps_apart_entries_that_show_differently() {
+    let dev = |name: &str| {
+        vec![Place {
+            devices: vec![name.to_owned()],
+            ..Place::default()
+        }]
+    };
+    let item = |state: &str, held: bool| Item {
+        item: "RZ".to_owned(),
+        quantity: "current".to_owned(),
+        state: state.to_owned(),
+        held,
+        value: 0.2,
+        limit: if held { 1.0 } else { 0.0 },
+        ratio: if held { 0.2 } else { 0.0 },
+        over: false,
+        places: dev("RZ"),
+        ..Item::default()
+    };
+    let line = make_line(
+        "resistor_currents",
+        "Resistor currents",
+        Basis::RULE,
+        Rating::OK,
+        vec![
+            item("cycling", true),
+            item("idle", true),
+            item("idle", true),
+            item("idle", false),
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let lg = model.layout_groups.as_ref().expect("layout_groups");
+    let group = &lg.within[0];
+    let row = &model.parts[group.part_index].rows[group.row_index];
+    // "cycling" alone; the two held "idle" as one row; the unheld "idle" alone.
+    assert_eq!(group.item_count, 4);
+    let rows: Vec<(String, bool, usize)> = group
+        .items
+        .iter()
+        .map(|e| {
+            let it = &row.items[e.item_index];
+            (it.where_text.clone(), it.held, e.items.len())
+        })
+        .collect();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert!(rows.contains(&("cycling".to_owned(), true, 0)), "{rows:?}");
+    assert!(rows.contains(&("idle".to_owned(), true, 2)), "{rows:?}");
+    assert!(rows.contains(&("idle".to_owned(), false, 0)), "{rows:?}");
+}
+
+#[test]
+fn layout_within_folds_like_entries_with_union_focus_and_keeps_shortfalls_unfolded() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as ProtoBox;
+
+    let box_place = |net: &str, layer: &str, x0: i64, y0: i64, x1: i64, y1: i64| {
+        vec![Place {
+            nets: vec![net.to_owned()],
+            layer: layer.to_owned(),
+            box_nm: MessageField::some(ProtoBox {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..ProtoBox::default()
+            }),
+            ..Place::default()
+        }]
+    };
+    let dev_place = |devs: &[&str], nets: &[&str]| {
+        vec![Place {
+            devices: devs.iter().map(|s| (*s).to_owned()).collect(),
+            nets: nets.iter().map(|s| (*s).to_owned()).collect(),
+            ..Place::default()
+        }]
+    };
+
+    // Shortfalls line with 2 entries reading alike -> must NOT fold.
+    let short_line = make_line(
+        "g13",
+        "Relaxed metal line width",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            Item {
+                item: "vdd".to_owned(),
+                quantity: "m1".to_owned(),
+                held: true,
+                value: 1.2,
+                limit: 1.0,
+                ratio: 1.2,
+                over: true,
+                places: box_place("vdd", "m1", 0, 0, 100, 100),
+                ..Item::default()
+            },
+            Item {
+                item: "vdd".to_owned(),
+                quantity: "m1".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("vdd", "m1", 200, 0, 300, 100),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+
+    // Passing line with:
+    // - 3 entries reading alike (different shares 0.90, 0.40, 0.70, different devices/nets) -> fold × 3, rep is 0.90, union focus merges all 3, place tags set.
+    // - 2 entries reading alike with IDENTICAL places -> fold × 2, place tags empty.
+    // - 2 entries sharing name "bus" with empty quantity, differing by layer m1 vs m2 -> stay separate via layer_tag!
+    // - 7 more distinct entries so total rows = 11 > 8 ("all 11 rows" / "first 8 rows", "14 items in 11 rows").
+    let mut within_items = vec![
+        Item {
+            item: "pair R".to_owned(),
+            quantity: "mirror image".to_owned(),
+            held: true,
+            value: 0.4,
+            limit: 1.0,
+            ratio: 0.4,
+            over: false,
+            places: dev_place(&["M1"], &["n1"]),
+            ..Item::default()
+        },
+        Item {
+            item: "pair R".to_owned(),
+            quantity: "mirror image".to_owned(),
+            held: true,
+            value: 0.9,
+            limit: 1.0,
+            ratio: 0.9,
+            over: false,
+            places: dev_place(&["M2"], &["n2"]),
+            ..Item::default()
+        },
+        Item {
+            item: "pair R".to_owned(),
+            quantity: "mirror image".to_owned(),
+            held: true,
+            value: 0.7,
+            limit: 1.0,
+            ratio: 0.7,
+            over: false,
+            places: dev_place(&["M3"], &["n1"]),
+            ..Item::default()
+        },
+        // Identical places -> fold × 2 with empty place_tag
+        Item {
+            item: "same place".to_owned(),
+            quantity: "mirror image".to_owned(),
+            held: true,
+            value: 0.85,
+            limit: 1.0,
+            ratio: 0.85,
+            over: false,
+            places: dev_place(&["M9"], &["p1"]),
+            ..Item::default()
+        },
+        Item {
+            item: "same place".to_owned(),
+            quantity: "mirror image".to_owned(),
+            held: true,
+            value: 0.15,
+            limit: 1.0,
+            ratio: 0.15,
+            over: false,
+            places: dev_place(&["M9"], &["p1"]),
+            ..Item::default()
+        },
+        // Same name, distinct layers -> layer_tag tells them apart, so do NOT fold together
+        Item {
+            item: "bus".to_owned(),
+            held: true,
+            value: 0.8,
+            limit: 1.0,
+            ratio: 0.8,
+            over: false,
+            places: box_place("bus", "m1", 0, 0, 50, 50),
+            ..Item::default()
+        },
+        Item {
+            item: "bus".to_owned(),
+            held: true,
+            value: 0.6,
+            limit: 1.0,
+            ratio: 0.6,
+            over: false,
+            places: box_place("bus", "m2", 0, 0, 50, 50),
+            ..Item::default()
+        },
+    ];
+    for i in 0..7 {
+        within_items.push(Item {
+            item: format!("single_{i}"),
+            held: true,
+            value: 0.5 - f64::from(i) * 0.05,
+            limit: 1.0,
+            ratio: 0.5 - f64::from(i) * 0.05,
+            over: false,
+            places: dev_place(&[&format!("S{i}")], &[]),
+            ..Item::default()
+        });
+    }
+    let within_line = make_line(
+        "sym",
+        "Symmetry",
+        Basis::RULE,
+        Rating::OK,
+        within_items,
+        vec![],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![within_line],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![short_line],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let lg = model.layout_groups.as_ref().expect("layout_groups");
+    assert_eq!(lg.shortfall_count(), 2);
+    assert_eq!(lg.within_count(), 14);
+    assert_eq!(lg.within_count_text, "14");
+    assert_eq!(lg.total_items(), 16);
+
+    // Shortfalls never fold.
+    let sg = &lg.shortfalls[0];
+    assert_eq!(sg.item_count, 2);
+    assert_eq!(sg.items.len(), 2);
+    assert_eq!(sg.summary_text, "");
+    assert!(sg.items.iter().all(|e| e.items.is_empty()));
+
+    // Within folds 14 items into 11 rows.
+    let wg = &lg.within[0];
+    let wrow = &model.parts[wg.part_index].rows[wg.row_index];
+    assert_eq!(wg.item_count, 14);
+    assert_eq!(wg.items.len(), 11);
+    assert_eq!(wg.summary_text, "14 items in 11 rows");
+    assert_eq!(wg.more_label, "all 11 rows");
+    assert_eq!(wg.less_label, "first 8 rows");
+
+    // First row is "pair R" folded × 3, representative is the largest share (0.90).
+    let f0 = &wg.items[0];
+    assert_eq!(wrow.items[f0.item_index].item, "pair R");
+    assert_eq!(wrow.items[f0.item_index].share_text, "0.90");
+    assert_eq!(f0.count_text, "\u{d7} 3");
+    assert_eq!(f0.count_tip, "3 entries that read alike");
+    assert_eq!(f0.open_label, "show 3 entries");
+    assert_eq!(f0.close_label, "hide");
+    assert_eq!(f0.items.len(), 3);
+    assert_eq!(wrow.items[f0.items[0].item_index].share_text, "0.90");
+    assert_eq!(wrow.items[f0.items[1].item_index].share_text, "0.70");
+    assert_eq!(wrow.items[f0.items[2].item_index].share_text, "0.40");
+    assert_eq!(f0.items[0].place_tag, "M2");
+    assert_eq!(f0.items[1].place_tag, "M3");
+    assert_eq!(f0.items[2].place_tag, "M1");
+    let uf0 = f0.union_focus.as_ref().expect("union_focus present");
+    assert_eq!(uf0.devices, vec!["M2", "M3", "M1"]);
+    assert_eq!(uf0.nets, vec!["n2", "n1"]);
+
+    // Second row is "same place" folded × 2, identical places -> empty place_tag.
+    let f1 = &wg.items[1];
+    assert_eq!(wrow.items[f1.item_index].item, "same place");
+    assert_eq!(wrow.items[f1.item_index].share_text, "0.85");
+    assert_eq!(f1.items.len(), 2);
+    assert_eq!(f1.items[0].place_tag, "");
+    assert_eq!(f1.items[1].place_tag, "");
+
+    // "bus" on m1 and "bus" on m2 stay two unfolded rows with layer_tag.
+    let bus_rows: Vec<_> = wg
+        .items
+        .iter()
+        .filter(|e| wrow.items[e.item_index].item == "bus")
+        .collect();
+    assert_eq!(bus_rows.len(), 2);
+    assert!(bus_rows.iter().all(|e| e.items.is_empty()));
+    assert_eq!(bus_rows[0].layer_tag, "m1");
+    assert_eq!(bus_rows[1].layer_tag, "m2");
+
+    // Thousands formatting helper.
+    assert_eq!(format_count(0), "0");
+    assert_eq!(format_count(999), "999");
+    assert_eq!(format_count(1000), "1,000");
+    assert_eq!(format_count(3971), "3,971");
+    assert_eq!(format_count(1_234_567), "1,234,567");
+}
+
+#[test]
+fn serialized_json_omits_unread_and_default_fields() {
+    use signoff_table_rust_proto::ledare::signoff::table::{
+        Acceptance, AcceptedItem, Bound, CheckedBy, HeldEstimate, LeftOut, Purpose, Resting,
+        Sentence, held_estimate, left_out, resting, sentence,
+    };
+
+    let line = Line {
+        key: "em".to_owned(),
+        check: "Electromigration".to_owned(),
+        basis: Basis::RULE.into(),
+        rating: Rating::NOT_OK.into(),
+        resting: "against Ledare's rough estimate".to_owned(),
+        rests_on: vec![Resting {
+            words: "against Ledare's rough estimate".to_owned(),
+            kind: resting::Kind::AGAINST_ESTIMATE.into(),
+            holds: "m1".to_owned(),
+            estimate: "em_m1".to_owned(),
+            ..Resting::default()
+        }],
+        against_estimate: true,
+        rests_on_figure: true,
+        joined: true,
+        by: "Current density check".to_owned(),
+        sentences: vec![
+            Sentence {
+                words: "Worst 1.2 of its figure, `vdd: m1`".to_owned(),
+                of: Some(sentence::Of::Worst(Box::new(
+                    signoff_table_rust_proto::ledare::signoff::table::Worst {
+                        ratio_words: "1.2 of its figure".to_owned(),
+                        items: vec!["vdd: m1".to_owned()],
+                        ..Default::default()
+                    },
+                ))),
+                ..Sentence::default()
+            },
+            Sentence {
+                words: "Block accepts `vdd: m1`: power rail".to_owned(),
+                of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                    statement: "known_violation".to_owned(),
+                    why: "power rail".to_owned(),
+                    count: 1,
+                    items: vec![AcceptedItem {
+                        item: "vdd: m1".to_owned(),
+                        bound_words: "at most 1.5 of figure".to_owned(),
+                        detail: "m1".to_owned(),
+                        cuts: 1,
+                        path: "X1".to_owned(),
+                        why: "wide rail".to_owned(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Sentence::default()
+            },
+            Sentence {
+                words: "`vss` left out: tie-off".to_owned(),
+                of: Some(sentence::Of::LeftOut(Box::new(LeftOut {
+                    what: vec!["vss".to_owned()],
+                    why: "tie-off".to_owned(),
+                    whose: left_out::Whose::BLOCK.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        checked_by: MessageField::some(CheckedBy {
+            kind: "foundry".to_owned(),
+            inventory: "12 wires".to_owned(),
+            purposes: vec![Purpose {
+                words: "reliability".to_owned(),
+                package_reading: true,
+                ..Default::default()
+            }],
+            estimates: vec![HeldEstimate {
+                estimate: "em_m1".to_owned(),
+                holds: "m1".to_owned(),
+                taken: held_estimate::Taken::AS_LEDARES.into(),
+                firmness: "rough".to_owned(),
+                basis: "literature".to_owned(),
+                source: "handbook".to_owned(),
+                missing: "PDK omits".to_owned(),
+                why: "conservative".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        items: vec![
+            Item {
+                item: "vdd: m1".to_owned(),
+                quantity: "current density".to_owned(),
+                role: "worst".to_owned(),
+                held: true,
+                over: true,
+                least: false,
+                value: 1.2,
+                limit: 1.0,
+                ratio: 1.2,
+                unit: "mA/um".to_owned(),
+                accepted_by: "known_violation".to_owned(),
+                acceptance: Some(1),
+                bound: Bound::RATIO.into(),
+                at_most: Some(1.5),
+                bound_words: "at most 1.5 of figure".to_owned(),
+                counts: "wires".to_owned(),
+                estimate: "em_m1".to_owned(),
+                places: vec![Place {
+                    nets: vec!["vdd".to_owned()],
+                    layer: "m1".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            Item {
+                item: "unplaced: m2".to_owned(),
+                held: false,
+                over: true,
+                detail: "no place".to_owned(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    // Rust model still keeps internal / Rust-read fields intact.
+    assert_eq!(model.pdk, "sky130A");
+    assert_eq!(model.parts[0].rows[0].items[0].places.len(), 1);
+    assert_eq!(model.parts[0].rows[0].items[0].bound, "ratio");
+    assert_eq!(model.layout_unplaced.as_ref().unwrap().total, 1);
+
+    let json = serde_json::to_value(&model).expect("serialize PageModel");
+
+    // Unread PageModel fields omitted.
+    for k in [
+        "block",
+        "block_label",
+        "pdk",
+        "probe_group",
+        "has_own_transients",
+        "left_out_ok",
+    ] {
+        assert!(json.get(k).is_none(), "PageModel.{k} must not serialize");
+    }
+
+    let row = &json["parts"][0]["rows"][0];
+    for k in [
+        "rating_class",
+        "resting",
+        "folded",
+        "held_to",
+        "summary_over_count",
+        "summary_unaccepted_count",
+        "summary_over_text",
+        "summary_words",
+        "summary_plain",
+        "unjoined_result",
+        "failures",
+        "unfinishing",
+        "notes",
+        "deck_lines",
+    ] {
+        assert!(row.get(k).is_none(), "RowModel.{k} must not serialize");
+    }
+
+    // ShareSummary keeps only caption_text, caption_class (when non-empty), and strip.
+    let share = &row["share"];
+    for k in [
+        "max_share",
+        "infinite",
+        "max_share_text",
+        "held_count",
+        "items_text",
+        "over_count",
+        "over_accepted_count",
+        "over_unaccepted_count",
+        "over_text",
+        "past_one_text",
+        "accepted_count",
+        "item_count",
+    ] {
+        assert!(
+            share.get(k).is_none(),
+            "ShareSummary.{k} must not serialize"
+        );
+    }
+    assert!(share["strip"].is_object());
+
+    // WorstModel omits `items` and zero/empty more_* fields.
+    let worst = &row["worst"];
+    for k in ["items", "more_count", "more_text", "more_tip"] {
+        assert!(worst.get(k).is_none(), "WorstModel.{k} must not serialize");
+    }
+
+    // RestingModel keeps only `words`.
+    for k in ["kind", "holds", "estimate"] {
+        assert!(
+            row["rests_on"][0].get(k).is_none(),
+            "RestingModel.{k} must not serialize"
+        );
+    }
+
+    // AcceptanceModel and AcceptedItemModel keep only rendered fields.
+    for k in ["statement", "count", "counted"] {
+        assert!(
+            row["acceptances"][0].get(k).is_none(),
+            "AcceptanceModel.{k} must not serialize"
+        );
+    }
+    for k in ["bound_words", "detail", "cuts", "path", "why"] {
+        assert!(
+            row["acceptances"][0]["items"][0].get(k).is_none(),
+            "AcceptedItemModel.{k} must not serialize"
+        );
+    }
+
+    // LeftOutModel keeps only `words` and `whose`.
+    for k in ["what", "why"] {
+        assert!(
+            row["left_out"][0].get(k).is_none(),
+            "LeftOutModel.{k} must not serialize"
+        );
+    }
+
+    // CheckedByModel / PurposeModel / EstimateModel omit unread fields.
+    assert!(row["checked_by"].get("inventory").is_none());
+    assert!(row["checked_by"].get("chips").is_none());
+    for k in ["words", "package_reading"] {
+        assert!(row["checked_by"]["purposes"][0].get(k).is_none());
+    }
+    for k in [
+        "holds",
+        "taken",
+        "firmness",
+        "basis",
+        "source",
+        "missing",
+        "why",
+        "figures_text",
+    ] {
+        assert!(row["checked_by"]["estimates"][0].get(k).is_none());
+    }
+
+    // ItemModel omits every unread field (`places`, `quantity`, `role`, `least`,
+    // `share`, `infinite`, `accepted_by`, `bound`, `at_most`, `counts`, `estimate`)
+    // as well as default/empty values (`share_text: "—"` on unheld items, `false` flags).
+    let held_item = &row["items"][0];
+    for k in [
+        "places",
+        "quantity",
+        "role",
+        "least",
+        "share",
+        "infinite",
+        "accepted_by",
+        "bound",
+        "at_most",
+        "counts",
+        "estimate",
+        "whole_text",
+        "unchecked_text",
+        "note_text",
+        "note_plain",
+        "where_text",
+        "detail",
+        "accepted_as",
+    ] {
+        assert!(
+            held_item.get(k).is_none(),
+            "ItemModel.{k} must not serialize"
+        );
+    }
+    assert_eq!(
+        held_item["places_first"].as_str(),
+        Some("net vdd, layer m1")
+    );
+
+    let unheld_item = &row["items"][1];
+    for k in [
+        "held",
+        "share_text",
+        "value_limit_text",
+        "accepted_flag",
+        "strip",
+        "focus",
+    ] {
+        assert!(
+            unheld_item.get(k).is_none(),
+            "unheld ItemModel.{k} must not serialize"
+        );
+    }
+
+    // LayoutGroupModel and UnplacedSummaryModel omit unread counts.
+    let sgrp = &json["layout_groups"]["shortfalls"][0];
+    for k in ["over_count", "over_accepted_count", "over_unaccepted_count"] {
+        assert!(
+            sgrp.get(k).is_none(),
+            "LayoutGroupModel.{k} must not serialize"
+        );
+    }
+    assert!(json["layout_groups"].get("within").is_none());
+    assert!(json["layout_unplaced"].get("total").is_none());
+}
+
+#[test]
+fn capped_places_in_all_words_item_box_and_layout_entry_without_family_rules() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as BoxNm;
+
+    let make_boxes = |n: usize| -> Vec<Place> {
+        (0..n)
+            .map(|i| {
+                let x = i64::try_from(i).unwrap() * 100;
+                Place {
+                    box_nm: MessageField::some(BoxNm {
+                        x0: x,
+                        y0: 0,
+                        x1: x + 50,
+                        y1: 50,
+                        ..BoxNm::default()
+                    }),
+                    ..Place::default()
+                }
+            })
+            .collect()
+    };
+
+    let line = make_line(
+        "deck_rule",
+        "Antenna",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            // Capped: 100 carried of 1,234 in all.
+            Item {
+                item: ".met1.1".to_owned(),
+                role: "rule".to_owned(),
+                over: true,
+                places: make_boxes(100),
+                places_in_all: 1234,
+                ..Item::default()
+            },
+            // Uncapped (`places_in_all == 0`): no cap wording serialized.
+            Item {
+                item: ".met2.1".to_owned(),
+                role: "rule".to_owned(),
+                over: true,
+                places: make_boxes(5),
+                places_in_all: 0,
+                ..Item::default()
+            },
+            // Equal (`places_in_all == places.len()`): treated as uncapped.
+            Item {
+                item: ".met3.1".to_owned(),
+                role: "rule".to_owned(),
+                over: true,
+                places: make_boxes(5),
+                places_in_all: 5,
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let items = &model.parts[0].rows[0].items;
+    let capped = &items[0];
+    assert_eq!(capped.places.len(), 100);
+    assert_eq!(capped.places_more_count, 97);
+    assert_eq!(capped.places_more_label, "and 97 more");
+    assert_eq!(capped.places_less_label, "the first 3");
+    assert_eq!(
+        capped.places_cap_text,
+        "the data carries only the first 100 of 1,234 places"
+    );
+    assert_eq!(
+        capped.places_cap_short,
+        "lights the first 100 of 1,234 places"
+    );
+    assert_eq!(capped.focus.as_ref().unwrap().boxes.len(), 100);
+
+    // Uncapped and equal items emit no cap strings and omit the keys in JSON.
+    for other in [&items[1], &items[2]] {
+        assert_eq!(other.places_cap_text, "");
+        assert_eq!(other.places_cap_short, "");
+    }
+    let json = serde_json::to_value(&model).expect("serialize");
+    let j_items = json["parts"][0]["rows"][0]["items"].as_array().unwrap();
+    assert_eq!(
+        j_items[0]["places_cap_text"].as_str(),
+        Some("the data carries only the first 100 of 1,234 places")
+    );
+    assert_eq!(
+        j_items[0]["places_cap_short"].as_str(),
+        Some("lights the first 100 of 1,234 places")
+    );
+    assert!(j_items[1].get("places_cap_text").is_none());
+    assert!(j_items[1].get("places_cap_short").is_none());
+    assert!(j_items[2].get("places_cap_text").is_none());
+    assert!(j_items[2].get("places_cap_short").is_none());
 }

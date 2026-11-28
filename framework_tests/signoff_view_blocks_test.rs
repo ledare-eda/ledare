@@ -56,7 +56,10 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
         json["badge"].as_str(),
         Some(format!("inverter \u{b7} {pdk}").as_str())
     );
-    assert_eq!(json["pdk"].as_str(), Some(pdk));
+    assert!(
+        json.get("pdk").is_none(),
+        "unread PageModel.pdk must not be serialized"
+    );
     assert_eq!(json["has_layout"].as_bool(), Some(true));
     assert_eq!(json["tabs"].as_array().map(Vec::len), Some(2));
     assert_eq!(json["tabs"][1]["id"].as_str(), Some("layout"));
@@ -72,12 +75,16 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
             .is_some_and(|s| !s.is_empty()),
         "{pdk}: layout_groups.count_text present"
     );
-    let shortfalls = layout_groups["shortfalls"]
-        .as_array()
-        .expect("layout_groups.shortfalls array present");
-    let within = layout_groups["within"]
-        .as_array()
-        .expect("layout_groups.within array present");
+    let shortfalls = layout_groups
+        .get("shortfalls")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let within = layout_groups
+        .get("within")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     assert!(
         !shortfalls.is_empty() || !within.is_empty(),
         "{pdk}: inverter has placed items in layout_groups"
@@ -94,27 +101,74 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
             let row_items = row["items"].as_array().expect("row items");
             let items = grp["items"].as_array().expect("group items array");
             assert!(!items.is_empty(), "{pdk} {section}: empty layout group");
+            let mut group_leaf_count = 0usize;
             for entry in items {
                 assert!(
                     entry.get("focus").is_none() && entry.get("item").is_none(),
                     "{pdk} {section}: layout_groups entry must be a pointer without copied item fields"
                 );
-                let i_idx =
-                    usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
-                assert!(
-                    seen_refs.insert((p_idx, r_idx, i_idx)),
-                    "{pdk}: placed item ({p_idx}, {r_idx}, {i_idx}) listed twice"
-                );
-                assert!(
-                    row_items[i_idx]["focus"].is_object(),
-                    "{pdk} {section}: every listed layout item has a non-null focus spec"
-                );
-                assert_eq!(
-                    row_items[i_idx]["over"].as_bool(),
-                    Some(expect_over),
-                    "{pdk} {section}: item over flag must match section"
-                );
+                if let Some(members) = entry.get("items").and_then(Value::as_array) {
+                    assert_eq!(section, "within", "{pdk}: only 'The rest' entries may fold");
+                    assert!(
+                        members.len() >= 2,
+                        "{pdk} {section}: folded entry must hold >= 2 members"
+                    );
+                    assert!(
+                        entry["union_focus"].is_object(),
+                        "{pdk} {section}: folded entry must carry union_focus"
+                    );
+                    assert_eq!(
+                        entry["item_index"].as_u64(),
+                        members[0]["item_index"].as_u64(),
+                        "{pdk} {section}: folded entry representative must be first member"
+                    );
+                    for m in members {
+                        assert!(
+                            m.get("focus").is_none() && m.get("item").is_none(),
+                            "{pdk} {section}: folded member must be a pointer without copied item fields"
+                        );
+                        let i_idx =
+                            usize::try_from(m["item_index"].as_u64().expect("member item_index"))
+                                .unwrap();
+                        assert!(
+                            seen_refs.insert((p_idx, r_idx, i_idx)),
+                            "{pdk}: placed item ({p_idx}, {r_idx}, {i_idx}) listed twice"
+                        );
+                        assert!(
+                            row_items[i_idx]["focus"].is_object(),
+                            "{pdk} {section}: every listed layout item has a non-null focus spec"
+                        );
+                        assert_eq!(
+                            row_items[i_idx]["over"].as_bool().unwrap_or(false),
+                            expect_over,
+                            "{pdk} {section}: item over flag must match section"
+                        );
+                        group_leaf_count += 1;
+                    }
+                } else {
+                    let i_idx =
+                        usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
+                    assert!(
+                        seen_refs.insert((p_idx, r_idx, i_idx)),
+                        "{pdk}: placed item ({p_idx}, {r_idx}, {i_idx}) listed twice"
+                    );
+                    assert!(
+                        row_items[i_idx]["focus"].is_object(),
+                        "{pdk} {section}: every listed layout item has a non-null focus spec"
+                    );
+                    assert_eq!(
+                        row_items[i_idx]["over"].as_bool().unwrap_or(false),
+                        expect_over,
+                        "{pdk} {section}: item over flag must match section"
+                    );
+                    group_leaf_count += 1;
+                }
             }
+            assert_eq!(
+                grp["item_count"].as_u64(),
+                Some(group_leaf_count as u64),
+                "{pdk} {section}: group item_count must match total placed items"
+            );
         }
     }
 
@@ -138,20 +192,43 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
                     "static fallback missing check {check:?} on {pdk}"
                 );
                 // Share and Worst must agree on the single share direction.
-                if let Some(share) = row["share"].as_object() {
-                    let max_s = share["max_share_text"].as_str().unwrap();
-                    assert_eq!(
-                        row["worst"]["ratio_words"].as_str(),
-                        Some(max_s),
-                        "{pdk} {check:?}: share and worst must use one direction"
+                if let Some(share) = row.get("share").and_then(Value::as_object) {
+                    assert!(
+                        !share.contains_key("max_share_text"),
+                        "{pdk} {check:?}: unread ShareSummary.max_share_text must not serialize"
+                    );
+                    let worst_words = row["worst"]["ratio_words"].as_str().unwrap();
+                    let worst_dot = share["strip"]["dots"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|d| d["worst"].as_bool() == Some(true))
+                        .expect("strip has worst dot");
+                    assert!(
+                        worst_dot["tip"]
+                            .as_str()
+                            .is_some_and(|t| t.ends_with(worst_words)),
+                        "{pdk} {check:?}: share strip worst dot {:?} and worst {worst_words:?} must use one direction",
+                        worst_dot["tip"]
                     );
                 }
-                // Unheld items never populate numeric value_limit_text.
-                for item in row["items"].as_array().expect("items") {
-                    if item["held"].as_bool() == Some(false) {
+                // Unheld items never populate numeric value_limit_text, and unread `places` is absent.
+                for item in row
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[])
+                {
+                    assert!(
+                        item.get("places").is_none(),
+                        "{pdk} {check:?}: unread ItemModel.places must not serialize"
+                    );
+                    if !item["held"].as_bool().unwrap_or(false) {
                         assert_eq!(
-                            item["value_limit_text"].as_str(),
-                            Some(""),
+                            item.get("value_limit_text")
+                                .and_then(Value::as_str)
+                                .unwrap_or(""),
+                            "",
                             "{pdk} {check:?}: unheld prose in numeric column"
                         );
                     }
@@ -177,14 +254,13 @@ fn inverter_sky130a_and_gf180mcud_signoff_views_render_cleanly() {
         .expect("Hot carriers row");
     assert!(
         hc["acceptances"].as_array().unwrap().iter().any(|a| {
-            a["items"].as_array().unwrap().iter().any(|it| {
-                it["bound_words"]
-                    .as_str()
-                    .unwrap_or("")
-                    .starts_with("at most ")
-            })
+            a["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|it| it["note_text"].as_str().unwrap_or("").contains("at most "))
         }),
-        "Hot carriers acceptance sentences should expose bound_words"
+        "Hot carriers acceptance sentences should expose bound_words in note_text"
     );
     assert!(
         hc["items"]
@@ -192,7 +268,7 @@ fn inverter_sky130a_and_gf180mcud_signoff_views_render_cleanly() {
             .unwrap()
             .iter()
             .any(|i| i["accepted_flag"].as_bool() == Some(true)
-                && i.get("bound").and_then(Value::as_str) == Some("ratio")
+                && i.get("bound").is_none()
                 && i["bound_words"]
                     .as_str()
                     .unwrap_or("")

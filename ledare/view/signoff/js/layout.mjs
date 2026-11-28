@@ -11,7 +11,9 @@ import { INITIAL_ITEMS_SHOWN } from "./state.mjs";
 // Resolves one section's pointer-based `LayoutGroupModel[]` against
 // `PageModel.parts` into view groups referencing each `RowModel` and
 // `ItemModel` directly. Each group carries a section-scoped `key` so a line
-// appearing in both sections expands and collapses independently.
+// appearing in both sections expands and collapses independently. Folded
+// entries in "The rest" carry `folded: true`, their union `focus`, and
+// resolved `members` pointing into the same `RowModel.items`.
 export function resolveLayoutGroups(parts, rawGroups, section = "") {
   const out = [];
   for (const grp of rawGroups || []) {
@@ -20,22 +22,22 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
     if (!row) continue;
     const rowItems = Array.isArray(row.items) ? row.items : [];
     const items = [];
-    for (const ref of grp.items || []) {
-      const it = rowItems[ref.item_index];
-      if (!it || !it.focus) continue;
+    let resolvedItemCount = 0;
+    const resolveLeaf = (it, itemIndex, layerTag, placeTag, foldId = null) => {
       const whereText = it.where_text || "";
-      const placeTag = ref.place_tag || "";
       const contextText =
         whereText && placeTag
           ? `${whereText} \u00b7 ${placeTag}`
           : whereText || placeTag;
-      items.push({
-        id: `${row.id}:${ref.item_index}`,
+      return {
+        id: `${row.id}:${itemIndex}`,
+        folded: false,
+        fold_id: foldId,
         row_id: row.id,
-        item_index: ref.item_index,
+        item_index: itemIndex,
         item: it.item,
         quantity_label: it.quantity_label || "",
-        layer_tag: ref.layer_tag || "",
+        layer_tag: layerTag,
         place_tag: placeTag,
         context_text: contextText,
         held: Boolean(it.held),
@@ -44,24 +46,84 @@ export function resolveLayoutGroups(parts, rawGroups, section = "") {
         accepted_flag: Boolean(it.accepted_flag),
         accepted_label: it.accepted_label || "",
         accepted_tip: it.accepted_tip || "",
-        places: Array.isArray(it.places) ? it.places : [],
+        places_cap_short: it.places_cap_short || "",
+        places_cap_text: it.places_cap_text || "",
         focus: it.focus,
-      });
+      };
+    };
+    for (const ref of grp.items || []) {
+      const rep = rowItems[ref.item_index];
+      if (!rep || !rep.focus) continue;
+      const layerTag = ref.layer_tag || "";
+      if (Array.isArray(ref.items) && ref.items.length > 0) {
+        const foldId = `fold:${row.id}:${ref.item_index}`;
+        const members = [];
+        for (const mref of ref.items) {
+          const mit = rowItems[mref.item_index];
+          if (!mit || !mit.focus) continue;
+          members.push(
+            resolveLeaf(
+              mit,
+              mref.item_index,
+              layerTag,
+              mref.place_tag || "",
+              foldId,
+            ),
+          );
+        }
+        if (members.length === 0) continue;
+        resolvedItemCount += members.length;
+        items.push({
+          id: foldId,
+          folded: true,
+          fold_id: null,
+          row_id: row.id,
+          item_index: ref.item_index,
+          item: rep.item,
+          quantity_label: rep.quantity_label || "",
+          layer_tag: layerTag,
+          place_tag: "",
+          context_text: rep.where_text || "",
+          held: Boolean(rep.held),
+          share_text: rep.held ? rep.share_text : "",
+          over: Boolean(rep.over),
+          accepted_flag: Boolean(rep.accepted_flag),
+          accepted_label: rep.accepted_label || "",
+          accepted_tip: rep.accepted_tip || "",
+          places_cap_short: rep.places_cap_short || "",
+          places_cap_text: rep.places_cap_text || "",
+          count: members.length,
+          count_text: ref.count_text || "",
+          count_tip: ref.count_tip || "",
+          open_label: ref.open_label || "",
+          close_label: ref.close_label || "",
+          focus: ref.union_focus || rep.focus,
+          members,
+        });
+      } else {
+        resolvedItemCount += 1;
+        items.push(
+          resolveLeaf(rep, ref.item_index, layerTag, ref.place_tag || ""),
+        );
+      }
     }
     if (items.length === 0) continue;
     out.push({
       key: section ? `${section}:${row.id}` : row.id,
       section,
       row_id: row.id,
-      basis: row.basis,
       check: row.check,
       rating: row.rating,
       rate_class: row.rate_class,
-      over_count: grp.over_count,
-      over_accepted_count: grp.over_accepted_count,
-      over_unaccepted_count: grp.over_unaccepted_count,
+      item_count:
+        Number.isInteger(grp.item_count) && grp.item_count > 0
+          ? grp.item_count
+          : resolvedItemCount,
       shortfall_text: grp.shortfall_text || "",
       shortfall_class: grp.shortfall_class || "",
+      summary_text: grp.summary_text || "",
+      more_label: grp.more_label || "",
+      less_label: grp.less_label || "",
       items,
     });
   }
@@ -116,23 +178,30 @@ export function resolveLayoutUnplaced(parts, rawUnplaced) {
   }
   if (lines.length === 0) return null;
   return {
-    total: rawUnplaced.total,
     heading: rawUnplaced.heading,
     lines,
   };
 }
 
-// Counts total placed items across all layout groups.
+// Counts total placed items across all layout groups (counting every item
+// inside folded entries, not just folded rows).
 export function countLayoutItems(groups) {
   let total = 0;
   for (const grp of groups || []) {
-    total += Array.isArray(grp.items) ? grp.items.length : 0;
+    if (Number.isInteger(grp.item_count)) {
+      total += grp.item_count;
+    } else if (Array.isArray(grp.items)) {
+      for (const it of grp.items) {
+        total +=
+          it && it.folded && Array.isArray(it.members) ? it.members.length : 1;
+      }
+    }
   }
   return total;
 }
 
-// Returns the items currently shown for one group (first `limit` items unless
-// expanded).
+// Returns the top-level entries currently shown for one group (first `limit`
+// rows unless expanded).
 export function visibleItemsOf(
   group,
   expandedGroups,
@@ -148,31 +217,55 @@ export function visibleItemsOf(
   return items.slice(0, limit);
 }
 
-// Ordered list of item ids currently visible in the layout tab's list, for
-// roving-tabindex keyboard motion.
+// Ordered list of entry ids currently visible in the layout tab's list
+// (including members of open folded entries in place), for roving-tabindex
+// keyboard motion.
 export function orderedVisibleIds(
   groups,
   expandedGroups,
   limit = INITIAL_ITEMS_SHOWN,
+  expandedFolds = null,
 ) {
   const ids = [];
   for (const grp of groups || []) {
     for (const it of visibleItemsOf(grp, expandedGroups, limit)) {
       ids.push(it.id);
+      if (
+        it.folded &&
+        expandedFolds &&
+        expandedFolds[it.id] &&
+        Array.isArray(it.members)
+      ) {
+        for (const m of it.members) {
+          ids.push(m.id);
+        }
+      }
     }
   }
   return ids;
 }
 
-// Looks up an item entry by its stable id (`"<row_id>:<item_index>"`),
-// returning `{ group, item, pos }` where `pos` is its index inside `group.items`.
+// Looks up an entry by its stable id (`"<row_id>:<item_index>"` or
+// `"fold:<row_id>:<item_index>"`), searching top-level entries and folded
+// members. Returns `{ group, item, pos, fold }` where `pos` is the top-level
+// row index inside `group.items` and `fold` is the enclosing folded entry (or
+// `null` for top-level entries).
 export function findLayoutItem(groups, id) {
   if (!id) return null;
   for (const group of groups || []) {
     const items = Array.isArray(group.items) ? group.items : [];
     for (let pos = 0; pos < items.length; pos++) {
-      if (items[pos] && items[pos].id === id) {
-        return { group, item: items[pos], pos };
+      const entry = items[pos];
+      if (!entry) continue;
+      if (entry.id === id) {
+        return { group, item: entry, pos, fold: null };
+      }
+      if (entry.folded && Array.isArray(entry.members)) {
+        for (const m of entry.members) {
+          if (m && m.id === id) {
+            return { group, item: m, pos, fold: entry };
+          }
+        }
       }
     }
   }
@@ -180,7 +273,7 @@ export function findLayoutItem(groups, id) {
 }
 
 // Looks up an item entry across both sections, returning
-// `{ section: "shortfalls" | "within", group, item, pos }` or `null`.
+// `{ section: "shortfalls" | "within", group, item, pos, fold }` or `null`.
 export function findLayoutItemInSections(shortfalls, within, id) {
   const inShort = findLayoutItem(shortfalls, id);
   if (inShort) return { section: "shortfalls", ...inShort };
@@ -189,20 +282,24 @@ export function findLayoutItemInSections(shortfalls, within, id) {
   return null;
 }
 
-// Returns the item id that owns `tabindex="0"` in the roving-tabindex list
-// across the currently visible groups.
+// Returns the entry id that owns `tabindex="0"` in the roving-tabindex list
+// across the currently visible groups and open folds.
 export function activeFindingTabId(
   groups,
   expandedGroups,
   findingFocus,
   limit = INITIAL_ITEMS_SHOWN,
+  expandedFolds = null,
 ) {
   if (findingFocus) {
     const found = findLayoutItem(groups, findingFocus);
     if (
       found &&
       (found.pos < limit ||
-        Boolean(expandedGroups && expandedGroups[groupExpandKey(found.group)]))
+        Boolean(
+          expandedGroups && expandedGroups[groupExpandKey(found.group)],
+        )) &&
+      (!found.fold || Boolean(expandedFolds && expandedFolds[found.fold.id]))
     ) {
       return findingFocus;
     }
@@ -215,12 +312,15 @@ export function activeFindingTabId(
   return null;
 }
 
-// Label for a group's truncation toggle: `"all N"`, or `"first 8"` when
-// expanded. A group's items are all of one kind, those that fall short or
-// those that don't, so the label counts no shortfalls among the hidden.
+// Label for a group's truncation toggle, reading the model's precomputed
+// wording (`"all 77 rows"` / `"first 8 rows"` when folded, `"all N"` /
+// `"first 8"` when unfolded) with a fallback for bare group objects.
 export function groupMoreLabel(group, expanded, limit = INITIAL_ITEMS_SHOWN) {
+  if (expanded) {
+    return (group && group.less_label) || `first ${limit}`;
+  }
+  if (group && group.more_label) return group.more_label;
   const items = group && Array.isArray(group.items) ? group.items : [];
-  if (expanded) return `first ${limit}`;
   return `all ${items.length}`;
 }
 
@@ -244,6 +344,8 @@ export function describeMissing(result, item) {
   const shownLayer =
     typeof shown.layer === "string" && shown.layer ? shown.layer : null;
 
+  const plural = Boolean(item.folded);
+  const poss = plural ? "their" : "its";
   const notes = [];
 
   if (missingDevices.length > 0) {
@@ -262,10 +364,14 @@ export function describeMissing(result, item) {
     }
     for (const [top, list] of insideShown) {
       if (list.length === 1) {
-        notes.push(`its device is inside ${top}: ${top} is shown`);
+        notes.push(
+          plural
+            ? `their device (${list[0]}) is inside ${top}: ${top} is shown`
+            : `its device is inside ${top}: ${top} is shown`,
+        );
       } else {
         notes.push(
-          `its devices (${list.join(", ")}) are inside ${top}: ${top} is shown`,
+          `${poss} devices (${list.join(", ")}) are inside ${top}: ${top} is shown`,
         );
       }
     }
@@ -296,10 +402,10 @@ export function describeMissing(result, item) {
           ? `: ${top} is shown`
           : ": child nets aren't addressable";
         if (list.length === 1) {
-          notes.push(`its net (${list[0]}) is inside ${top}${suffix}`);
+          notes.push(`${poss} net (${list[0]}) is inside ${top}${suffix}`);
         } else {
           notes.push(
-            `its nets (${list.join(", ")}) are inside ${top}${suffix}`,
+            `${poss} nets (${list.join(", ")}) are inside ${top}${suffix}`,
           );
         }
       }
@@ -309,10 +415,14 @@ export function describeMissing(result, item) {
       if (layerName) {
         if (missingLayer) layerExplained = true;
         if (topNets.length === 1) {
-          notes.push(`its net can't be highlighted on layer ${layerName}`);
+          notes.push(
+            plural || shownNets.length > 0
+              ? `net ${topNets[0]} can't be highlighted on layer ${layerName}`
+              : `its net can't be highlighted on layer ${layerName}`,
+          );
         } else {
           notes.push(
-            `its nets (${topNets.join(", ")}) can't be highlighted on layer ${layerName}`,
+            `${poss} nets (${topNets.join(", ")}) can't be highlighted on layer ${layerName}`,
           );
         }
       } else if (topNets.length === 1) {
@@ -340,7 +450,7 @@ export function describeMissing(result, item) {
   if (missingCells.length === 1) {
     notes.push(
       missingBoxes.length > 0
-        ? `its boxes in cell ${missingCells[0]} lie outside the layout`
+        ? `${poss} boxes in cell ${missingCells[0]} lie outside the layout`
         : `cell ${missingCells[0]} isn't placed in the layout`,
     );
   } else if (missingCells.length > 1) {
@@ -359,7 +469,11 @@ export function describeMissing(result, item) {
   }
 
   if (missingPoints.length === 1) {
-    notes.push("its point lies outside the layout");
+    notes.push(
+      plural || (shown.points || 0) > 0
+        ? "1 point lies outside the layout"
+        : "its point lies outside the layout",
+    );
   } else if (missingPoints.length > 1) {
     notes.push(`${missingPoints.length} points lie outside the layout`);
   }
