@@ -1156,14 +1156,20 @@ py_test(
     ],
 )
 
-# Magic and netgen, which LVS's program runs without gdstk, numpy or the
-# check of the net names, which the extraction with parasitics brings
-# (`:extraction`).
+# eda.py's ToolError, which the programs that run the tools write their
+# failures in, for signoff/programs.py to raise again (eda.py's docstring).
 py_library(
     name = "eda",
     srcs = ["eda.py"],
+)
+
+# Batch Magic for the tests that run its scripts themselves.
+py_library(
+    name = "magic_testing",
+    testonly = True,
+    srcs = ["magic_testing.py"],
     deps = [
-        "//ledare/circuit:external_spice",
+        ":eda",
         "//ledare/pdk",
         "@rules_python//python/runfiles",
     ],
@@ -1199,14 +1205,6 @@ rust_test(
     crate = ":eda_rust",
 )
 
-# Floating conductors taken out of an extracted netlist exactly
-# (floating.py).
-py_library(
-    name = "floating",
-    srcs = ["floating.py"],
-    deps = ["//ledare/circuit:external_spice"],
-)
-
 # Two wires with the PDK's fill squares between them, extracted as blocks
 # are, the fill floating, grounded and absent: three of Magic's
 # extractions, small.
@@ -1234,37 +1232,6 @@ py_library(
     for pdk in ("gf180mcuD", "sky130A")
 ]
 
-# Small: 20 random networks of up to 36 nodes.
-py_test(
-    name = "floating_test",
-    size = "small",
-    srcs = ["floating_test.py"],
-    deps = [
-        ":floating",
-        "//ledare/circuit:external_spice",
-        "@pypi//numpy",
-    ],
-)
-
-py_library(
-    name = "extraction",
-    srcs = ["extraction.py"],
-    deps = [
-        ":eda",
-        ":extracted_marks",
-        ":floating",
-        ":names",
-        ":turned",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout/fill:fill_cells",
-        "//ledare/pdk",
-        "//ledare/quantity",
-        "@pypi//gdstk",
-    ],
-)
-
 # The program run by Magic on a layout of a wire, of a relative working
 # directory. Small: one extraction of a wire, Magic's two runs.
 py_test(
@@ -1283,102 +1250,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "@pypi//gdstk",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# The parity of the diffusions' figures in Rust
-# (//ledare/layout/extraction:diffusion_probe) with extraction.py's
-# `_diffusions`, transistor by transistor, each to its last bit, which the
-# aspect runs on every block's extraction (diffusion_parity.bzl), by hand, as
-# a gate of an MR that changes either, not by every build.
-py_library(
-    name = "diffusion_parity",
-    srcs = ["diffusion_parity.py"],
-    data = [
-        "//ledare/layout/extraction:diffusion_probe",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-    deps = [
-        ":eda",
-        ":extracted_marks",
-        ":extraction",
-        "//ledare/pdk",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_binary(
-    name = "diffusion_parity_program",
-    srcs = ["diffusion_parity.py"],
-    main = "diffusion_parity.py",
-    deps = [":diffusion_parity"],
-)
-
-# Small: each fixture of a few shapes figured by both.
-py_test(
-    name = "diffusion_parity_test",
-    size = "small",
-    srcs = ["diffusion_parity_test.py"],
-    deps = [
-        ":diffusion_parity",
-        ":extraction",
-        "//ledare/pdk",
-        "@pypi//gdstk",
-    ],
-)
-
-# The parity of the extraction's flattening in Rust
-# (//ledare/layout/extraction) with extraction.py's `_flat`, both ways,
-# which the test runs on fixtures and the aspect on every block's filled GDS
-# (flat_parity.bzl). The aspect is applied by hand, as a gate of an MR that
-# changes either, not by every build: it took 30 s over the 217 at 7 jobs.
-py_library(
-    name = "flat_parity",
-    srcs = ["flat_parity.py"],
-    data = [
-        "//ledare/layout/extraction:flat_probe",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-    deps = [
-        ":eda",
-        ":extraction",
-        "//ledare/pdk",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_binary(
-    name = "flat_parity_program",
-    srcs = ["flat_parity.py"],
-    main = "flat_parity.py",
-    deps = [":flat_parity"],
-)
-
-# Small: each case flattens a fixture of a few cells four times.
-py_test(
-    name = "flat_parity_test",
-    size = "small",
-    srcs = ["flat_parity_test.py"],
-    deps = [
-        ":flat_parity",
-        "//ledare/pdk",
-        "@pypi//gdstk",
-    ],
-)
-
-py_test(
-    name = "extraction_test",
-    size = "small",
-    srcs = ["extraction_test.py"],
-    deps = [
-        ":extraction",
-        ":names",
-        "//ledare/circuit:external_spice",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "@pypi//gdstk",
     ],
 )
 
@@ -1493,19 +1364,6 @@ py_test(
 )
 
 py_test(
-    name = "eda_test",
-    size = "small",
-    srcs = ["eda_test.py"],
-    deps = [
-        ":eda",
-        "//ledare/circuit:external_spice",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-py_test(
     name = "names_test",
     size = "small",
     srcs = ["names_test.py"],
@@ -1538,22 +1396,6 @@ py_test(
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-    ],
-)
-
-py_binary(
-    name = "extract",
-    srcs = ["extract.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":eda",
-        ":extraction",
-        ":reported_dummies",
-        ":turned",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_verification",
-        "//ledare/pdk:sky130A_verification",
     ],
 )
 
@@ -1686,7 +1528,6 @@ _NOT_EXTRACT = [
 ]
 
 _NOT_LVS = _NOT_EXTRACT + [
-    "ledare/layout/extraction.py",
     "ledare/schematic/schematic.py",
 ]
 
@@ -1738,11 +1579,9 @@ no_dependency_test(
         "@pypi//gdstk",
         "@pypi//numpy",
     ],
-    # Since verified.py runs the extraction's program, extract.py's own
-    # program is what carries extraction.py and gdstk, and numpy with it,
-    # until step 11d-2 deletes them.
+    # gds.py's library carries gdstk, and numpy with it.
     programs = [
-        ":extract",
+        ":gds",
         ":verified",
         "//drc:coverage_lib",
     ],
@@ -2718,11 +2557,11 @@ _EXTRACTION_RULE_SOURCES = {
         main = "extraction_rules_test.py",
         deps = [
             ":cells",
-            ":eda",
             ":extraction_check",
             ":extraction_rules_py_pb2",
             ":gds",
             ":layout",
+            ":magic_testing",
             ":names",
             "//ledare/circuit",
             "//ledare/circuit:external_spice",
@@ -2754,7 +2593,7 @@ _EXTRACTION_RULE_SOURCES = {
         data = ["//tools/magic"],
         main = "magic_coupling_test.py",
         deps = [
-            ":eda",
+            ":magic_testing",
             ":names",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk,
@@ -2803,11 +2642,11 @@ _CHECK_ROWS = [
         deps = [
             ":cell_py_pb2",
             ":cells",
-            ":eda",
             ":extracted",
             ":extracted_marks",
             ":extraction_check",
             ":gds",
+            ":magic_testing",
             ":names",
             ":places",
             "//drc:check",
@@ -2897,73 +2736,15 @@ py_test(
     ],
 )
 
-# The messages of extraction/python_cases.proto, built from its descriptor
-# set, and what records the Python's cases of it: the extraction's tests and
-# the parities' fixtures run with the functions that the Rust ports wrapped
-# (record_python_cases.py's docstring), until step 11d-2b deletes them.
-py_library(
-    name = "python_cases",
-    testonly = True,
-    srcs = ["python_cases.py"],
-    data = ["//ledare/layout/extraction:python_cases_proto"],
-    deps = [
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_binary(
-    name = "record_python_cases",
-    testonly = True,
-    srcs = [
-        "diffusion_parity_test.py",
-        "extraction_test.py",
-        "flat_parity_test.py",
-        "floating_test.py",
-        "record_python_cases.py",
-    ],
-    main = "record_python_cases.py",
-    deps = [
-        ":diffusion_parity",
-        ":extraction",
-        ":flat_parity",
-        ":floating",
-        ":names",
-        ":python_cases",
-        "//ledare/circuit:external_spice",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//tools/python:protobuf",
-        "@pypi//gdstk",
-        "@pypi//numpy",
-    ],
-)
-
-# The recorded cases replayed through the live Python, with python_cases_
-# tests.rs holding the Rust to them: Python and Rust agree on every one.
+# extracted_marks.py's readers held to what the extraction writes in Rust,
+# field for field, with no binding.
 py_test(
-    name = "python_cases_test",
+    name = "extracted_marks_rust_test",
     size = "small",
-    srcs = [
-        "flat_parity_test.py",
-        "python_cases_test.py",
-    ],
-    data = [
-        "//ledare/layout/extraction:testdata/python_cases.txtpb",
-        "//ledare/layout/extraction:testdata/python_strips.binpb",
-    ],
-    main = "python_cases_test.py",
+    srcs = ["extracted_marks_rust_test.py"],
+    data = ["//ledare/layout/extraction:marks_lines"],
     deps = [
-        ":extraction",
-        ":flat_parity",
-        ":floating",
-        ":python_cases",
-        "//ledare/circuit:external_spice",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-        "@pypi//gdstk",
+        ":extracted_marks",
         "@rules_python//python/runfiles",
     ],
 )

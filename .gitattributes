@@ -3,7 +3,7 @@
 *_golden.txtpb rules-lint-ignored
 
 # The Python extraction's recorded cases keep a case a line for review, as
-# ledare/layout/record_python_cases.py writes them.
+# they were recorded (the file's header says where and how).
 ledare/layout/extraction/testdata/python_cases.txtpb rules-lint-ignored
 
 # DRC coverage documents are generated and checked against their generator.

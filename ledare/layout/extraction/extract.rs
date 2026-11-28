@@ -555,7 +555,7 @@ pub fn extract_parasitics(
         return Err(Stop::Tool(words));
     }
     let points: String = (found.iter())
-        .map(|(name, x, y)| format!("{}{name} at {x} {y}\n", marks::DEVICE))
+        .map(|(name, x, y)| marks::device_line(name, *x, *y))
         .collect();
     let names_dir = workdir.join("names");
     let labelled = flattened(gds, &names_dir, true, pdk)?;
@@ -630,8 +630,8 @@ pub fn extract_parasitics(
     let (stated, opened) = stated_exclusions(&bytes, pdk)?;
     let own = marks::own_fill_line(taken.nodes, stated, &opened);
     let written = format!(
-        "{}{gds_hash}\n{problem}{points}{estimated}{own}{}",
-        marks::EXTRACTED_FROM,
+        "{}{problem}{points}{estimated}{own}{}",
+        marks::extracted_from_line(&gds_hash),
         spice.text()
     );
     eda::write_text(&netlist, &written)?;

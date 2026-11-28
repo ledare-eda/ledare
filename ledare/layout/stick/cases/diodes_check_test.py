@@ -27,7 +27,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import external_spice
-from ledare.layout import dummies, eda, extracted_marks, extraction_check, gds, names
+from ledare.layout import dummies, extracted_marks, extraction_check, gds, names
 from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
@@ -104,7 +104,11 @@ class DiodesCheckTest(unittest.TestCase):
         check compares them, and that the check refuses it with each
         diode's two swapped (the reviewer's swapped-terminal case)."""
         vocabulary = external_spice.vocabulary(pdk.descriptor)
-        cells = eda.extracted_cells(pdk)
+        cells = {
+            c.extracted_cell: c.cell
+            for c in pdk.descriptor.capacitor_classes
+            if c.extracted_cell
+        }
         parsed = external_spice.parse(block.name, spice, vocabulary)
         names.check(parsed, block.package, cells)
         diodes = names.diode_cells(block.package)

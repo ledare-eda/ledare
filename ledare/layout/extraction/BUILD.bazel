@@ -88,20 +88,6 @@ rust_test(
     ],
 )
 
-# The flat copy of a GDS, as the crate writes it, for the parity with
-# `_flat` (ledare/layout/flat_parity.py).
-rust_binary(
-    name = "flat_probe",
-    srcs = ["flat_probe.rs"],
-    deps = [
-        ":extraction",
-        "//ledare/layout:eda_rust",
-        "//ledare/layout/gds",
-        "//ledare/pdk:pdk_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
 # The extraction's program, which the layout's extraction action runs, and
 # a sweep and the tests as a process (ledare/layout/extraction_check.py). It
 # carries every PDK's Magic files and descriptor's file, as LVS's program
@@ -128,8 +114,9 @@ rust_test(
     crate = ":extract_program",
 )
 
-# Each transistor's diffusion, as the crate figures it, for the parity with
-# `_diffusions` (ledare/layout/diffusion_parity.py).
+# Each transistor's diffusion of a layout, as the crate figures it, for the
+# test that holds it to the fingers' SA and SB
+# (//ledare/layout:extraction_fingers_test).
 rust_binary(
     name = "diffusion_probe",
     srcs = ["diffusion_probe.rs"],
@@ -143,9 +130,9 @@ rust_binary(
 )
 
 # What extraction.py and floating.py gave of each input that their tests
-# and the parities' fixtures fed them, recorded from the live Python
-# (ledare/layout/record_python_cases.py), which the crate's tests hold the
-# Rust to after step 11d-2b deletes the Python (python_cases_tests.rs).
+# and the parities' fixtures fed them, recorded from the live Python before
+# step 11d-2b deleted it (testdata/python_cases.txtpb's header says where
+# and how), which the crate's tests hold the Rust to (python_cases_tests.rs).
 proto_library(
     name = "python_cases_proto",
     testonly = True,
@@ -158,15 +145,6 @@ buffa_rust_library(
     proto = ":python_cases_proto",
 )
 
-# For the replay through the live Python (//ledare/layout:python_cases_test).
-exports_files(
-    [
-        "testdata/python_cases.txtpb",
-        "testdata/python_strips.binpb",
-    ],
-    visibility = ["//ledare/layout:__pkg__"],
-)
-
 binary_proto(
     name = "python_cases",
     testonly = True,
@@ -174,4 +152,14 @@ binary_proto(
     out = "python_cases.binpb",
     message = "ledare.layout.extraction.PythonCases",
     proto = ":python_cases_proto",
+)
+
+# An extracted netlist's marks as the extraction writes them, of the fields
+# given, for the test that holds extracted_marks.py's readers to read them
+# back (//ledare/layout:extracted_marks_rust_test).
+rust_binary(
+    name = "marks_lines",
+    testonly = True,
+    srcs = ["marks_lines.rs"],
+    deps = [":extraction"],
 )

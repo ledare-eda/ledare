@@ -902,27 +902,21 @@ no_dependency_test(
 no_dependency_test(
     name = "extracted_marks_imports_test",
     size = "small",
-    forbidden = [
-        "ledare/layout/eda.py",
-        "ledare/layout/extraction.py",
-    ],
+    forbidden = ["ledare/layout/eda.py"],
     programs = [
         "//ledare/layout:extracted",
         "//ledare/layout:places",
         "//ledare/spec/dut",
     ],
-    why = "Readers of extracted netlist marks may not depend on eda.py or extraction.py, so that an edit of how DRC, LVS or extraction runs reruns no spec check's block under test (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
+    why = "Readers of extracted netlist marks may not depend on eda.py, the tools' error, so that an edit of how DRC, LVS or extraction runs reruns no spec check's block under test (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
 )
 
 no_dependency_test(
     name = "extracted_marks_imports_found_test",
     size = "small",
     expected = True,
-    forbidden = [
-        "ledare/layout/eda.py",
-        "ledare/layout/extraction.py",
-    ],
-    programs = ["//ledare/layout:extract"],
+    forbidden = ["ledare/layout/eda.py"],
+    programs = ["//ledare/signoff/lvs:lvs_check"],
 )
 
 # That block code's libraries (//ledare/spec, //ledare/layout) carry

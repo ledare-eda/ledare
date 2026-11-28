@@ -1,15 +1,13 @@
-//! Each transistor's diffusion, as the crate figures it (diffusions.rs),
-//! for the parity with extraction.py's `_diffusions`
-//! (ledare/layout/diffusion_parity.py) and the test that holds it to the
-//! fingers' SA and SB (ledare/layout/extraction_fingers_test.py):
+//! Each transistor's diffusion of a layout, as the crate figures it
+//! (diffusions.rs), for the test that holds it to the fingers' SA and SB
+//! (ledare/layout/extraction_fingers_test.py), whose layouts Magic doesn't
+//! extract:
 //!
-//!     diffusion_probe (--flat=<flat.gds> | --layout=<gds>)
-//!         --descriptor=<pdk.binpb> --points=<file> --out=<file>
+//!     diffusion_probe --layout=<gds> --descriptor=<pdk.binpb>
+//!         --points=<file> --out=<file>
 //!
-//! `--flat` is a flat copy of a layout, as the extraction writes one;
-//! `--layout` a layout, which the probe flattens itself, without the nets'
-//! labels or the fill's layers, as extraction.py's `_flat` did of
-//! `nets=False`.
+//! The probe flattens `--layout` itself, without the nets' labels or the
+//! fill's layers, as the extraction's flat copy for Magic is but its fill.
 //!
 //! `--points` holds a transistor a line, its name and its point, `<name> <x>
 //! <y>`, in nm; `--out` gets a transistor a line, `<name> <nrd> <nrs> <sa>
@@ -46,13 +44,10 @@ fn arguments(
         let name = String::from_utf8_lossy(name).into_owned();
         found.insert(name, std::ffi::OsStr::from_bytes(&value[1..]).to_owned());
     }
-    for name in ["descriptor", "points", "out"] {
+    for name in ["layout", "descriptor", "points", "out"] {
         if !found.contains_key(name) {
             return Err(format!("the following argument is required: --{name}"));
         }
-    }
-    if found.contains_key("flat") == found.contains_key("layout") {
-        return Err("one of the arguments --flat --layout is required".to_string());
     }
     Ok(found)
 }
@@ -63,19 +58,15 @@ fn run() -> Result<(), String> {
         std::fs::read(&given[name]).map_err(|e| format!("{}: {e}", given[name].to_string_lossy()))
     };
     let pdk = Pdk::decode_from_slice(&read("descriptor")?).map_err(|e| e.to_string())?;
-    let library = if given.contains_key("flat") {
-        gds::read(&read("flat")?).map_err(|e| e.to_string())?
-    } else {
-        let name = given["layout"].to_string_lossy();
-        extraction::flat::flat(
-            &read("layout")?,
-            &name,
-            false,
-            &Default::default(),
-            &Default::default(),
-        )
-        .map_err(|e| e.to_string())?
-    };
+    let name = given["layout"].to_string_lossy();
+    let library = extraction::flat::flat(
+        &read("layout")?,
+        &name,
+        false,
+        &Default::default(),
+        &Default::default(),
+    )
+    .map_err(|e| e.to_string())?;
     let points_text = String::from_utf8(read("points")?).map_err(|e| e.to_string())?;
     let mut points = Vec::new();
     for line in points_text.lines().filter(|line| !line.is_empty()) {
@@ -91,12 +82,7 @@ fn run() -> Result<(), String> {
         Failure::Raised(class, words) => format!("{class}: {words}"),
     };
     let layers = diffusions::diffusion_layers(&pdk).map_err(failed)?;
-    let source = given
-        .get("flat")
-        .or_else(|| given.get("layout"))
-        .expect("one of them");
-    let shapes =
-        diffusions::shapes(&library, &layers, &source.to_string_lossy()).map_err(failed)?;
+    let shapes = diffusions::shapes(&library, &layers, &name).map_err(failed)?;
     let found = diffusions::diffusions(&shapes, &points).map_err(failed)?;
     let mut written = String::new();
     for (name, d) in found {

@@ -13,7 +13,6 @@ visibility(USERS)
 MEASURING = [
     "ledare/layout/eda.py",
     "ledare/signoff/electromigration/check.py",
-    "ledare/layout/extraction.py",
     "ledare/signoff/symmetry/mirror.py",
     "ledare/sim/simulator.py",
     "ledare/spec/spec.py",

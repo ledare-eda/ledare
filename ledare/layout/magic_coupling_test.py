@@ -20,7 +20,7 @@ from unittest import mock
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.layout import eda, names
+from ledare.layout import magic_testing, names
 from ledare.pdk import pdk as pdk_lib
 
 
@@ -103,7 +103,7 @@ def check_fixture(magic: Path, pdk: pdk_lib.Pdk, output: Path, *, array: bool) -
                 f"Use a new output directory; {directory} already exists"
             )
         script = (
-            eda.load_top_cell(layout)
+            magic_testing.load_top_cell(layout)
             + """
 extract do capacitance
 extract do coupling
@@ -121,9 +121,9 @@ ext2spice -o hierarchical.spice
 """
         )
         # One run_magic call == one new subprocess; never reuse a loaded
-        # database or files from an earlier run. eda itself enforces TZ=UTC.
+        # database or files from an earlier run. magic_testing itself enforces TZ=UTC.
         with mock.patch.dict(os.environ, {"TZ": zone}):
-            eda.run_magic(magic, pdk, script, directory, parasitics=True)
+            magic_testing.run_magic(magic, pdk, script, directory, parasitics=True)
         current = {
             str(path.relative_to(directory)): path.read_bytes()
             for path in directory.rglob("*")

@@ -1448,13 +1448,13 @@ whatever their turn. So:
   cards in no order that follows them, but each device stands at a corner of its
   plate in both of the cell's files, the .res.ext file giving there the nodes
   that its card is on and the .ext file the width and length that Magic read,
-  which its card writes (extraction.py's `_plate_points`). A card is the device
-  on its nodes of its width and length; two that share both are cards that
-  differ in nothing but their names, either of which stands for either plate.
-  The extraction swaps the width and length of those on a plate that stands
-  turned back to the schematic's (`intended`), so that the model reads each
-  capacitor as its schematic states it, and refuses a capacitor that it finds no
-  plate of where one stands turned, as it then can't tell which.
+  which its card writes (extraction/readers.rs's `plate_points`). A card is the
+  device on its nodes of its width and length; two that share both are cards
+  that differ in nothing but their names, either of which stands for either
+  plate. The extraction swaps the width and length of those on a plate that
+  stands turned back to the schematic's (`intended`), so that the model reads
+  each capacitor as its schematic states it, and refuses a capacitor that it
+  finds no plate of where one stands turned, as it then can't tell which.
 
 turned.py's functions are the crate `turned` (devices/turned.rs), which
 turned.py calls through `_core`, and the crate `dummies` swaps by its `swap`.

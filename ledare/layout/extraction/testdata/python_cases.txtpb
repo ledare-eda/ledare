@@ -6,7 +6,8 @@
 # strips' 3,206 calls; the crate's python_cases_tests.rs holds the Rust to
 # every case. Recorded from the Python of main edb42b9aa, the last that
 # changed extraction.py (99f20ae85) and floating.py (c1832f693), by
-# ledare/layout/record_python_cases.py, as its docstring says:
+# ledare/layout/record_python_cases.py of main's ef49e2b48 (!1528), the last
+# commit that holds it, as its docstring says:
 #
 #     bazel run //ledare/layout:record_python_cases -- \
 #         $PWD/ledare/layout/extraction/testdata
@@ -22,8 +23,9 @@
 #   which python_cases_tests.rs builds again of the same records.
 # - Each GDS's BGNLIB and BGNSTR dates are 2000-01-01, and its path is
 #   under /tmp/fixture, so that a recording writes the same bytes.
-# - python_cases_test replays every case through the live Python, until
-#   step 11d-2b deletes it with the Python and the recorder.
+# - It can't be recorded again: python_cases_test, which replayed every case
+#   through the live Python and held its answers to these, was deleted with
+#   the Python and the recorder at step 11d-2b (proposals/layout_in_rust.md).
 
 diffusions { origin { test: "ledare.layout.extraction_test.DiffusionLengthsTest.test_a_butted_tap" } layers { name: "diff" polygons { x: [-285.0, 435.0, 435.0, -285.0] y: [0.0, 0.0, 1000.0, 1000.0] } } layers { name: "poly" polygons { x: [0.0, 150.0, 150.0, 0.0] y: [-130.0, -130.0, 1130.0, 1130.0] } } layers { name: "contact" polygons { x: [-225.0, -55.0, -55.0, -225.0] y: [40.0, 40.0, 210.0, 210.0] } polygons { x: [-225.0, -55.0, -55.0, -225.0] y: [380.0, 380.0, 550.0, 550.0] } polygons { x: [-225.0, -55.0, -55.0, -225.0] y: [720.0, 720.0, 890.0, 890.0] } polygons { x: [205.0, 375.0, 375.0, 205.0] y: [40.0, 40.0, 210.0, 210.0] } polygons { x: [205.0, 375.0, 375.0, 205.0] y: [380.0, 380.0, 550.0, 550.0] } polygons { x: [205.0, 375.0, 375.0, 205.0] y: [720.0, 720.0, 890.0, 890.0] } } layers { name: "tap" polygons { x: [-585.0, -285.0, -285.0, -585.0] y: [0.0, 0.0, 1000.0, 1000.0] } } transistors { name: "X0" } figures { name: "X0" nrd: 0.059504678362573095 nrs: 0.059504678362573095 sa_nm: 585 sb_nm: 285 estimated: true beyond: 0.004504678362573095 } }
 diffusions { origin { test: "ledare.layout.extraction_test.DiffusionLengthsTest.test_a_butted_tap" } layers { name: "diff" polygons { x: [-285.0, 435.0, 435.0, -285.0] y: [0.0, 0.0, 1000.0, 1000.0] } } layers { name: "poly" polygons { x: [0.0, 150.0, 150.0, 0.0] y: [-130.0, -130.0, 1130.0, 1130.0] } } layers { name: "contact" polygons { x: [-225.0, -55.0, -55.0, -225.0] y: [40.0, 40.0, 210.0, 210.0] } polygons { x: [-225.0, -55.0, -55.0, -225.0] y: [380.0, 380.0, 550.0, 550.0] } polygons { x: [-225.0, -55.0, -55.0, -225.0] y: [720.0, 720.0, 890.0, 890.0] } polygons { x: [205.0, 375.0, 375.0, 205.0] y: [40.0, 40.0, 210.0, 210.0] } polygons { x: [205.0, 375.0, 375.0, 205.0] y: [380.0, 380.0, 550.0, 550.0] } polygons { x: [205.0, 375.0, 375.0, 205.0] y: [720.0, 720.0, 890.0, 890.0] } } layers { name: "tap" polygons { x: [-885.0, -585.0, -585.0, -885.0] y: [0.0, 0.0, 1000.0, 1000.0] } } transistors { name: "X0" } figures { name: "X0" nrd: 0.059504678362573095 nrs: 0.059504678362573095 sa_nm: 285 sb_nm: 285 estimated: true beyond: 0.004504678362573095 } }

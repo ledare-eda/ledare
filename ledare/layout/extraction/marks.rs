@@ -46,3 +46,17 @@ pub fn estimated_squares_line(estimated: usize, total: usize, ohms: f64) -> Stri
         python_format::format_general(ohms, 6)
     )
 }
+
+/// The first line of an extracted netlist, of the GDS's SHA-256, `sha`, in
+/// hex (extracted_marks.py's `extracted_from` reads it).
+#[must_use]
+pub fn extracted_from_line(sha: &str) -> String {
+    format!("{EXTRACTED_FROM}{sha}\n")
+}
+
+/// The line of a transistor's point, `name` at `(x, y)` in nm
+/// (extracted_marks.py's `device_points` reads it).
+#[must_use]
+pub fn device_line(name: &str, x: i64, y: i64) -> String {
+    format!("{DEVICE}{name} at {x} {y}\n")
+}

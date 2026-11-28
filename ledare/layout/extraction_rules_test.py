@@ -28,10 +28,10 @@ from python.runfiles import runfiles
 
 from ledare.circuit import devices, external_spice
 from ledare.layout import (
-    eda,
     extraction_check,
     extraction_rules_pb2,
     gds,
+    magic_testing,
     names,
 )
 from ledare.layout.cell import Cell
@@ -453,14 +453,16 @@ class _Fixtures:
         # float scaling too. GDS import then keeps the physical geometry.
         script = (
             ("scalegrid 1 2\n" if scale_grid else "")
-            + eda.load_top_cell(path)
+            + magic_testing.load_top_cell(path)
             + (
                 "extract do capacitance\nextract do coupling\n"
                 "extract do corners\nextract all\n"
             )
         )
-        lines = eda.run_magic(self.magic, self.pdk, script, workdir, parasitics=True)
-        cell = eda.loaded_cell(lines, path)
+        lines = magic_testing.run_magic(
+            self.magic, self.pdk, script, workdir, parasitics=True
+        )
+        cell = magic_testing.loaded_cell(lines, path)
         coupling = 0.0
         for line in (workdir / f"{cell}.ext").read_text().splitlines():
             words = line.split()

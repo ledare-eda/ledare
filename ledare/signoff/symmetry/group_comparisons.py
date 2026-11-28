@@ -25,7 +25,6 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import eda
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.symmetry import mirror, symmetry_program, symmetry_report_pb2
 from ledare.signoff.symmetry.symmetry_readings import Units
@@ -89,6 +88,17 @@ class Group:
     level: str
     rules: list[Rule]
     not_checked: str
+
+
+def _extracted_cells(pdk: pdk_lib.Pdk) -> dict[str, str]:
+    """The cells that Magic extracts devices of `pdk` as, where they differ
+    from the schematic's (`CapacitorClass.extracted_cell`), and the
+    schematic's."""
+    return {
+        capacitor.extracted_cell: capacitor.cell
+        for capacitor in pdk.descriptor.capacitor_classes
+        if capacitor.extracted_cell
+    }
 
 
 def _unhexed(text: str) -> str:
@@ -226,7 +236,7 @@ def _lines(
                 program,
                 str(written),
                 str(circuit),
-                *(f"{k}={v}" for k, v in eda.extracted_cells(pdk).items()),
+                *(f"{k}={v}" for k, v in _extracted_cells(pdk).items()),
                 *extra,
             ],
             capture_output=True,

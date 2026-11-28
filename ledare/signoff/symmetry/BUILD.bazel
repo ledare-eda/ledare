@@ -244,7 +244,6 @@ py_library(
         ":symmetry_readings",
         ":symmetry_report_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:eda",
         "//ledare/pdk",
         "//ledare/spec",
         "@rules_python//python/runfiles",
