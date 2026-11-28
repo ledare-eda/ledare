@@ -24,12 +24,13 @@ use std::process::ExitCode;
 use buffa::Message;
 use cell_rust_proto::ledare::{Rect, Shape};
 use drc_proto::drc::{Place as DrcPlace, Rect as DrcRect, Rule, Violation};
-use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, GuidelineOrigin};
+use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule, GuidelineOrigin};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry};
 use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
 };
+use pdk_rust_proto::ledare::DeckRules;
 use pdk_rust_proto::ledare::voltage_figures::Kind as VoltageKind;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use report_rust_proto::ledare::{
@@ -37,10 +38,12 @@ use report_rust_proto::ledare::{
 };
 use resistor_currents_report_rust_proto::ledare::{ResistorCurrentFinding, ResistorCurrentsReport};
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
-use signoff_rust_proto::ledare::{ContactCoverage, LeftOut as PdkLeftOut, Omission, Signoff};
+use signoff_rust_proto::ledare::{
+    ContactCoverage, Hazard, LeftOut as PdkLeftOut, Omission, Signoff, hazard,
+};
 use signoff_table::arguments::{Block, Estimate};
 use signoff_table::deck_guidelines::{Package, package_guidelines};
-use signoff_table::drc::drc_line;
+use signoff_table::drc::{deck_line, drc_line, drc_verdict};
 use signoff_table::gate::consistent;
 use signoff_table::inputs::Listed;
 use signoff_table::lines::{Slot, as_guideline};
@@ -55,7 +58,9 @@ use signoff_table::table::process_table;
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 use signoff_view::html::Options;
-use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
+use symmetry_report_rust_proto::ledare::{
+    GroupParasitics, MirrorComparison, ParasiticRule, SymmetryReport,
+};
 use voltages_report_rust_proto::ledare::{TimePast, VoltageCause, VoltageFinding, VoltagesReport};
 
 const PDK: &str = "sky130A";
@@ -122,6 +127,16 @@ fn fixture_listed() -> Listed {
 
 fn fixture_answers() -> Signoff {
     Signoff {
+        antenna: Hazard {
+            answer: Some(hazard::Answer::Deck(Box::new(DeckRules {
+                deck: catalogue::OWN.into(),
+                rules: vec![".met1.1".into()],
+                ..DeckRules::default()
+            }))),
+            source: "SkyWater antenna rules".into(),
+            ..Hazard::default()
+        }
+        .into(),
         left_out: PdkLeftOut {
             drc: vec![Omission {
                 what: "Density".into(),
@@ -144,25 +159,79 @@ fn fixture_answers() -> Signoff {
     }
 }
 
-fn fixture_drc_line(
+fn fixture_drc_and_antenna_lines(
     answers: &Signoff,
     listed: &Listed,
-) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+) -> (
+    signoff_table_rust_proto::ledare::signoff::table::Line,
+    signoff_table_rust_proto::ledare::signoff::table::Line,
+) {
+    // Keep DRC clean (OK, carrying Density in left_out_ok) while the antenna
+    // deck's `.met1.1` rule reports 1,234 boxed places so `deck_line` caps
+    // `Item.places` to RULE_PLACES (100) and sets `Item.places_in_all = 1234`,
+    // passing `gate::consistent`.
+    let places: Vec<DrcPlace> = (0..1234i64)
+        .map(|i| DrcPlace {
+            cell: "fixture".into(),
+            rect: DrcRect {
+                x0: i * 100,
+                y0: 0,
+                x1: i * 100 + 50,
+                y1: 50,
+                ..DrcRect::default()
+            }
+            .into(),
+            ..DrcPlace::default()
+        })
+        .collect();
     let report = DrcReport {
         cell: "fixture".into(),
         pdk: PDK.into(),
-        decks: vec![DrcDeck {
-            kind: catalogue::KLAYOUT_DRC.into(),
-            deck: "sky130A_mr.drc".into(),
-            options: vec!["feol=true".into(), "beol=true".into()],
-            ..DrcDeck::default()
-        }],
+        violations: 1234,
+        decks: vec![
+            DrcDeck {
+                kind: catalogue::KLAYOUT_DRC.into(),
+                deck: "sky130A_mr.drc".into(),
+                options: vec!["feol=true".into(), "beol=true".into()],
+                ..DrcDeck::default()
+            },
+            DrcDeck {
+                kind: catalogue::OWN.into(),
+                deck: "own.drc".into(),
+                violations: 1234,
+                rules: vec![DrcRule {
+                    name: ".met1.1".into(),
+                    description: "met1 antenna area ratio".into(),
+                    violations: 1234,
+                    places,
+                    ..DrcRule::default()
+                }],
+                ..DrcDeck::default()
+            },
+        ],
         ..DrcReport::default()
     };
     let cat_bytes = answers.encode_to_vec();
     let cat = catalogue::read(&cat_bytes).expect("catalogue");
     let decked = catalogue::decked(&cat);
-    drc_line(&report, &decked, answers, listed, &[]).expect("drc_line")
+    let hazards = catalogue::hazards(&cat);
+    let antenna_answer = hazards
+        .iter()
+        .find(|(h, _)| *h == "antenna")
+        .and_then(|(_, a)| a.as_ref())
+        .expect("fixture answers antenna");
+    let verdict = drc_verdict(&report, &decked, listed, &[]).expect("drc_verdict");
+    let drc = drc_line(&report, &decked, answers, listed, &verdict).expect("drc_line");
+    let antenna = deck_line(
+        "antenna",
+        antenna_answer,
+        &report,
+        &decked,
+        listed,
+        &verdict,
+    )
+    .expect("antenna");
+    (drc, antenna)
 }
 
 fn fixture_matching_line(
@@ -201,13 +270,121 @@ fn fixture_matching_line(
     matching_line(&report, listed, block, &[]).expect("matching_line")
 }
 
-fn fixture_drops_line(listed: &Listed) -> signoff_table_rust_proto::ledare::signoff::table::Line {
-    // Opted-out Drops line (`Line.by` empty, `CheckedBy.groups` non-empty),
-    // driving `entry.row.checked_by.chips.length > 0` in the live template.
+fn fixture_symmetry_lines(
+    listed: &Listed,
+) -> (
+    signoff_table_rust_proto::ledare::signoff::table::Line,
+    signoff_table_rust_proto::ledare::signoff::table::Line,
+) {
+    // Passing Symmetry line with 12 comparisons that fold in "The rest" into
+    // 9 rows (row 0 folds 3 like entries with distinct shares & places for
+    // union focus; rows 1..7 are singletons; row 8 past the first 8 folds 2
+    // like entries with distinct places for deep "Show on the layout" testing),
+    // alongside an opted-out Drops line (`Line.by` empty, `CheckedBy.groups`
+    // non-empty) driving `entry.row.checked_by.chips.length > 0`.
+    let cmp = |qty: &str,
+               mirror: &str,
+               value: f64,
+               mirror_value: f64,
+               limit: f64,
+               devs: &[&str],
+               nets: &[&str],
+               mdevs: &[&str],
+               mnets: &[&str]| MirrorComparison {
+        quantity: qty.into(),
+        mirror: mirror.into(),
+        value,
+        mirror_value,
+        unit: "ohm".into(),
+        limit,
+        devices: devs.iter().map(|s| (*s).to_owned()).collect(),
+        nets: nets.iter().map(|s| (*s).to_owned()).collect(),
+        mirror_devices: mdevs.iter().map(|s| (*s).to_owned()).collect(),
+        mirror_nets: mnets.iter().map(|s| (*s).to_owned()).collect(),
+        ..MirrorComparison::default()
+    };
+    let mut comparisons = vec![
+        // Row 0 (folded × 3, shares 0.80, 0.50, 0.20, distinct places -> union focus merges devices & nets).
+        cmp(
+            "resistance on f1 between M1.d and M3.d",
+            "resistance on f2 between M2.d and M4.d",
+            1.8,
+            1.0,
+            1.0,
+            &["M1", "M3"],
+            &["f1"],
+            &["M2", "M4"],
+            &["f2"],
+        ),
+        cmp(
+            "resistance on f1 between M1.d and M3.d",
+            "resistance on f3 between M2.d and M6.d",
+            1.5,
+            1.0,
+            1.0,
+            &["M1", "M3"],
+            &["f1"],
+            &["M2", "M6"],
+            &["f3"],
+        ),
+        cmp(
+            "resistance on f1 between M1.d and M3.d",
+            "resistance on f2 between M2.d and M4.d",
+            1.2,
+            1.0,
+            1.0,
+            &["M1", "M3"],
+            &["f1"],
+            &["M2", "M4"],
+            &["f2"],
+        ),
+    ];
+    // Rows 1..7 (7 singletons at shares 0.70 down to 0.25).
+    for (idx, diff) in [0.70, 0.65, 0.60, 0.55, 0.45, 0.35, 0.25]
+        .iter()
+        .enumerate()
+    {
+        let n = idx + 1;
+        comparisons.push(cmp(
+            &format!("resistance on n{n} between M1.g and M1.g"),
+            &format!("resistance on p{n} between M2.g and M2.g"),
+            1.0 + diff,
+            1.0,
+            1.0,
+            &["M1"],
+            &[&format!("n{n}")],
+            &["M2"],
+            &[&format!("p{n}")],
+        ));
+    }
+    // Row 8 (past the first 8, folded × 2 at shares 0.15 and 0.05 with distinct places).
+    comparisons.push(cmp(
+        "resistance on tail between M0.d and M1.s",
+        "resistance on tail between M0.d and M2.s",
+        1.15,
+        1.0,
+        1.0,
+        &["M0", "M1"],
+        &["tail"],
+        &["M0", "M2"],
+        &["tail"],
+    ));
+    comparisons.push(cmp(
+        "resistance on tail between M0.d and M1.s",
+        "resistance on tail_b between M0.d and M2.s",
+        1.05,
+        1.0,
+        1.0,
+        &["M0", "M1"],
+        &["tail"],
+        &["M0", "M2"],
+        &["tail_b"],
+    ));
     let report = SymmetryReport {
         cell: "fixture".into(),
         pdk: PDK.into(),
         no_operating_point: "clocked".into(),
+        comparisons,
         groups: vec![
             GroupParasitics {
                 group: "M1/M2".into(),
@@ -232,8 +409,7 @@ fn fixture_drops_line(listed: &Listed) -> signoff_table_rust_proto::ledare::sign
         ],
         ..SymmetryReport::default()
     };
-    let (_, drops) = symmetry_lines(&report, listed).expect("symmetry_lines");
-    drops
+    symmetry_lines(&report, listed).expect("symmetry_lines")
 }
 
 fn fixture_tap_distance_line(
@@ -789,10 +965,14 @@ fn fixture_table() -> SignoffTable {
     let listed = fixture_listed();
     let answers = fixture_answers();
 
+    let (drc, antenna) = fixture_drc_and_antenna_lines(&answers, &listed);
+    let (symmetry, drops) = fixture_symmetry_lines(&listed);
     let mut slots = vec![
-        Slot::line(fixture_drc_line(&answers, &listed)),
+        Slot::line(drc),
+        Slot::line(antenna),
         Slot::line(fixture_matching_line(&listed, &block)),
-        Slot::line(fixture_drops_line(&listed)),
+        Slot::line(symmetry),
+        Slot::line(drops),
         Slot::line(fixture_tap_distance_line(&listed, &block)),
     ];
     for line in fixture_voltages_lines(&listed, &block) {

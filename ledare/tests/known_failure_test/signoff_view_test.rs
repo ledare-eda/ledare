@@ -104,18 +104,18 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
 
     if held_items.is_empty() {
         assert!(
-            row["share"].is_null(),
+            row.get("share").is_none(),
             "{pdk} {:?}: unexpected share",
             line.check
         );
         assert!(
-            row["worst"].is_null(),
+            row.get("worst").is_none(),
             "{pdk} {:?}: unexpected worst",
             line.check
         );
         assert_eq!(
-            row["summary_over_count"].as_u64(),
-            Some(over_count as u64),
+            row["summary_over_count"].as_u64().unwrap_or(0),
+            over_count as u64,
             "{pdk} {:?}: summary_over_count",
             line.check
         );
@@ -140,11 +140,24 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
             }
         }
         let expected_share = format_ratio(best_ratio, best_over);
-        assert_eq!(
-            row["share"]["max_share_text"].as_str(),
-            Some(expected_share.as_str()),
-            "{pdk} {:?}: share max_share_text",
+        assert!(
+            row["share"].get("max_share_text").is_none(),
+            "{pdk} {:?}: unread ShareSummary.max_share_text must not serialize",
             line.check
+        );
+        let worst_dot = row["share"]["strip"]["dots"]
+            .as_array()
+            .expect("strip dots")
+            .iter()
+            .find(|d| d["worst"].as_bool() == Some(true))
+            .expect("worst dot on row strip");
+        assert!(
+            worst_dot["tip"]
+                .as_str()
+                .is_some_and(|t| t.ends_with(expected_share.as_str())),
+            "{pdk} {:?}: share strip worst dot {:?} must match {expected_share:?}",
+            line.check,
+            worst_dot["tip"]
         );
         assert_eq!(
             row["worst"]["ratio_words"].as_str(),
@@ -153,8 +166,8 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
             line.check
         );
         assert_eq!(
-            row["worst"]["first_item"].as_str(),
-            Some(best_item),
+            row["worst"]["first_item"].as_str().unwrap_or(""),
+            best_item,
             "{pdk} {:?}: worst first_item",
             line.check
         );
@@ -185,14 +198,14 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
             String::new()
         };
         assert_eq!(
-            row["worst"]["more_count"].as_u64(),
-            Some(expected_more as u64),
+            row["worst"]["more_count"].as_u64().unwrap_or(0),
+            expected_more as u64,
             "{pdk} {:?}: worst more_count must match Worst.items minus shown item",
             line.check
         );
         assert_eq!(
-            row["worst"]["more_text"].as_str(),
-            Some(expected_more_text.as_str()),
+            row["worst"]["more_text"].as_str().unwrap_or(""),
+            expected_more_text.as_str(),
             "{pdk} {:?}: worst more_text",
             line.check
         );
@@ -217,23 +230,17 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
             );
         } else {
             assert_eq!(
-                row["worst"]["more_tip"].as_str(),
-                Some(""),
+                row["worst"]["more_tip"].as_str().unwrap_or(""),
+                "",
                 "{pdk} {:?}: unexpected more_tip",
                 line.check
             );
         }
 
-        assert_eq!(
-            row["share"]["over_count"].as_u64(),
-            Some(over_count as u64),
-            "{pdk} {:?}: over_count",
-            line.check
-        );
-        assert_eq!(
-            row["share"]["over_accepted_count"].as_u64(),
-            Some(over_accepted as u64),
-            "{pdk} {:?}: over_accepted_count",
+        assert!(
+            row["share"].get("over_count").is_none()
+                && row["share"].get("over_accepted_count").is_none(),
+            "{pdk} {:?}: unread ShareSummary counts must not serialize",
             line.check
         );
 
@@ -336,11 +343,35 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
         }
     }
 
-    let row_items = row["items"].as_array().expect("items array");
+    let row_items = row
+        .get("items")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     assert_eq!(
         row_items.len(),
         findings.len(),
         "{pdk} {:?}: item count",
+        line.check
+    );
+    let row_over = row_items
+        .iter()
+        .filter(|i| i["over"].as_bool().unwrap_or(false))
+        .count();
+    let row_over_accepted = row_items
+        .iter()
+        .filter(|i| {
+            i["over"].as_bool().unwrap_or(false) && i["accepted_flag"].as_bool().unwrap_or(false)
+        })
+        .count();
+    assert_eq!(
+        row_over, over_count,
+        "{pdk} {:?}: item over count",
+        line.check
+    );
+    assert_eq!(
+        row_over_accepted, over_accepted,
+        "{pdk} {:?}: item over_accepted count",
         line.check
     );
     let data_accepted = findings
@@ -368,7 +399,7 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
         .map(|i| {
             (
                 i["item"].as_str().expect("item name"),
-                i["bound_words"].as_str().expect("bound_words"),
+                i["bound_words"].as_str().unwrap_or(""),
             )
         })
         .collect();
@@ -379,39 +410,42 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
         "{pdk} {:?}: each item's bound words are the data's",
         line.check
     );
-    let data_ratio_bounds = findings
+    let data_held_ratio_bounds = findings
         .iter()
         .filter(|i| {
-            i.bound.as_known() == Some(Bound::RATIO) && i.at_most.is_some_and(f64::is_finite)
+            i.held
+                && !i.ratio.is_nan()
+                && i.bound.as_known() == Some(Bound::RATIO)
+                && i.at_most.is_some_and(f64::is_finite)
         })
         .count();
-    let row_ratio_bounds = row_items
-        .iter()
-        .filter(|i| i.get("bound").and_then(Value::as_str) == Some("ratio"))
-        .count();
-    assert_eq!(
-        row_ratio_bounds, data_ratio_bounds,
-        "{pdk} {:?}: ratio bound count",
-        line.check
-    );
-    let data_count_bounds = findings
-        .iter()
-        .filter(|i| i.bound.as_known() == Some(Bound::COUNT))
-        .count();
-    let row_count_bounds = row_items
-        .iter()
-        .filter(|i| i.get("bound").and_then(Value::as_str) == Some("count"))
-        .count();
-    assert_eq!(
-        row_count_bounds, data_count_bounds,
-        "{pdk} {:?}: count bound count",
-        line.check
-    );
+    let mut marked_items = 0usize;
     for it in row_items {
-        if it["held"].as_bool() == Some(false) {
+        for unread in [
+            "places",
+            "quantity",
+            "role",
+            "least",
+            "share",
+            "infinite",
+            "accepted_by",
+            "bound",
+            "at_most",
+            "counts",
+            "estimate",
+        ] {
+            assert!(
+                it.get(unread).is_none(),
+                "{pdk} {:?}: unread ItemModel.{unread} must not serialize",
+                line.check
+            );
+        }
+        if !it["held"].as_bool().unwrap_or(false) {
             assert_eq!(
-                it["value_limit_text"].as_str(),
-                Some(""),
+                it.get("value_limit_text")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+                "",
                 "{pdk} {:?}: unheld item must not populate numeric value_limit_text",
                 line.check
             );
@@ -421,17 +455,19 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
                 .and_then(Value::as_array)
                 .map(Vec::len)
                 .unwrap_or(0);
-            let expect_mark = it.get("bound").and_then(Value::as_str) == Some("ratio")
-                && it.get("at_most").and_then(Value::as_f64).is_some();
-            assert_eq!(
-                imarks,
-                usize::from(expect_mark),
-                "{pdk} {:?}: item strip mark count mismatch for {:?}",
-                line.check,
-                it["item"]
+            assert!(
+                imarks <= 1,
+                "{pdk} {:?}: item strip has at most one mark",
+                line.check
             );
+            marked_items += imarks;
         }
     }
+    assert_eq!(
+        marked_items, data_held_ratio_bounds,
+        "{pdk} {:?}: item strip mark total mismatch",
+        line.check
+    );
 
     // Where `Line.by` is empty and `CheckedBy` carries structured metadata
     // (e.g. an opted-out or inactive `Drops` line carrying `groups` with their
@@ -469,12 +505,16 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
                 }
             }
         }
-        let actual_chips: Vec<&str> = row["checked_by"]["chips"]
-            .as_array()
-            .expect("checked_by.chips array")
-            .iter()
-            .map(|v| v.as_str().expect("chip string"))
-            .collect();
+        let actual_chips: Vec<&str> = row
+            .get("checked_by")
+            .and_then(|c| c.get("chips"))
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .map(|v| v.as_str().expect("chip string"))
+                    .collect()
+            })
+            .unwrap_or_default();
         let expected_refs: Vec<&str> = expected_chips.iter().map(String::as_str).collect();
         assert_eq!(
             actual_chips, expected_refs,
@@ -555,8 +595,17 @@ fn assert_fixture_view(
         .unwrap_or_else(|| panic!("process {pdk} in data"));
 
     let json = extract_json(&html);
-    assert_eq!(json["pdk"].as_str(), Some(pdk));
-    assert_eq!(json["has_layout"].as_bool(), Some(has_layout));
+    assert!(
+        json.get("pdk").is_none(),
+        "unread PageModel.pdk must not serialize"
+    );
+    assert!(
+        json["badge"]
+            .as_str()
+            .is_some_and(|b| b.ends_with(&format!("\u{b7} {pdk}"))),
+        "{pdk}: badge names process"
+    );
+    assert_eq!(json["has_layout"].as_bool().unwrap_or(false), has_layout);
     assert_eq!(
         json["tabs"].as_array().map(Vec::len),
         Some(if has_layout { 2 } else { 1 })
@@ -908,103 +957,186 @@ fn assert_fixture_view(
                     usize::try_from(actual["row_index"].as_u64().expect("row_index")).unwrap();
                 let row = &json_parts[p_idx]["rows"][r_idx];
                 assert_eq!(row["check"].as_str(), Some(*exp_check));
-                assert_eq!(
-                    actual["over_count"].as_u64(),
-                    Some(*exp_over as u64),
-                    "{pdk} {section_name} {exp_check:?}: over_count mismatch"
+                assert!(
+                    actual.get("over_count").is_none()
+                        && actual.get("over_accepted_count").is_none()
+                        && actual.get("over_unaccepted_count").is_none(),
+                    "{pdk} {section_name} {exp_check:?}: unread LayoutGroupModel counts must not serialize"
                 );
+                let exp_shortfall_text = if expected_placed_over_acc > 0
+                    && expected_placed_over_acc < expected_placed_over
+                {
+                    expected_shortfall_words(
+                        *exp_over,
+                        *exp_over_acc,
+                        expected_placed_acc,
+                        Some(*exp_total_placed),
+                    )
+                } else if *exp_over == 0 {
+                    String::new()
+                } else if *exp_over == 1 {
+                    format!("1 of {} falls short", *exp_total_placed)
+                } else {
+                    format!("{} of {} fall short", *exp_over, *exp_total_placed)
+                };
+                let _ = exp_line_acc;
                 assert_eq!(
-                    actual["over_accepted_count"].as_u64(),
-                    Some(*exp_over_acc as u64),
-                    "{pdk} {section_name} {exp_check:?}: over_accepted_count mismatch"
-                );
-                let exp_shortfall_text = expected_shortfall_words(
-                    *exp_over,
-                    *exp_over_acc,
-                    *exp_line_acc,
-                    Some(*exp_total_placed),
-                );
-                assert_eq!(
-                    actual["shortfall_text"].as_str(),
-                    Some(exp_shortfall_text.as_str()),
+                    actual["shortfall_text"].as_str().unwrap_or(""),
+                    exp_shortfall_text.as_str(),
                     "{pdk} {section_name} {exp_check:?}: shortfall_text mismatch"
                 );
                 let row_id = row["id"].as_str().expect("row id");
                 let row_items = row["items"].as_array().expect("row items");
                 let actual_entries = actual["items"].as_array().expect("items array");
                 assert_eq!(
-                    actual_entries.len(),
-                    exp_items.len(),
-                    "{pdk} {section_name} {exp_check:?}: placed item count mismatch"
+                    actual["item_count"].as_u64(),
+                    Some(exp_items.len() as u64),
+                    "{pdk} {section_name} {exp_check:?}: placed item_count mismatch"
                 );
-                // Also assert Point 1 invariant: within one group, no two entries
-                // read identically unless their `places` are identical too.
-                let mut display_to_places: std::collections::HashMap<String, Vec<String>> =
-                    std::collections::HashMap::new();
-                for (entry, (exp_name, exp_focus)) in actual_entries.iter().zip(exp_items.iter()) {
+                // Flatten folded entries in "within" into leaf refs while
+                // verifying pointer-only structure and no folding in shortfalls.
+                let mut leaf_refs: Vec<(usize, &str, &str)> = Vec::new();
+                for entry in actual_entries {
                     assert!(
                         entry.get("focus").is_none() && entry.get("item").is_none(),
                         "{pdk} {section_name} {exp_check:?}: layout_groups entry must be a pointer without copied item fields"
                     );
-                    let i_idx =
-                        usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
+                    let layer_tag = entry.get("layer_tag").and_then(Value::as_str).unwrap_or("");
+                    if let Some(members) = entry.get("items").and_then(Value::as_array) {
+                        assert_eq!(
+                            section_name, "within",
+                            "{pdk} {exp_check:?}: shortfalls must never fold"
+                        );
+                        assert!(
+                            members.len() >= 2,
+                            "{pdk} {exp_check:?}: folded entry must hold >= 2 members"
+                        );
+                        assert!(
+                            entry["union_focus"].is_object(),
+                            "{pdk} {exp_check:?}: folded entry must carry union_focus"
+                        );
+                        assert_eq!(
+                            entry["item_index"].as_u64(),
+                            members[0]["item_index"].as_u64(),
+                            "{pdk} {exp_check:?}: folded representative must be first member"
+                        );
+                        for m in members {
+                            assert!(
+                                m.get("focus").is_none() && m.get("item").is_none(),
+                                "{pdk} {section_name} {exp_check:?}: folded member must be a pointer without copied item fields"
+                            );
+                            let i_idx = usize::try_from(
+                                m["item_index"].as_u64().expect("member item_index"),
+                            )
+                            .unwrap();
+                            let place_tag =
+                                m.get("place_tag").and_then(Value::as_str).unwrap_or("");
+                            leaf_refs.push((i_idx, layer_tag, place_tag));
+                        }
+                    } else {
+                        let i_idx =
+                            usize::try_from(entry["item_index"].as_u64().expect("item_index"))
+                                .unwrap();
+                        let place_tag =
+                            entry.get("place_tag").and_then(Value::as_str).unwrap_or("");
+                        leaf_refs.push((i_idx, layer_tag, place_tag));
+                    }
+                }
+                assert_eq!(
+                    leaf_refs.len(),
+                    exp_items.len(),
+                    "{pdk} {section_name} {exp_check:?}: flattened leaf count mismatch"
+                );
+                // Within shortfalls, order matches `exp_items` directly; within
+                // "The rest", folding groups equal-reading entries at their first
+                // appearance, so compare as multisets of `(item, focus)` and still
+                // hold the per-group disambiguation invariant.
+                let mut display_to_places: std::collections::HashMap<String, String> =
+                    std::collections::HashMap::new();
+                let mut actual_pairs: Vec<(&str, Value)> = Vec::with_capacity(leaf_refs.len());
+                for (i_idx, layer_tag, place_tag) in leaf_refs {
                     let id = format!("{row_id}:{i_idx}");
                     assert!(
                         seen_ids.insert(id.clone()),
                         "{pdk}: duplicate layout item id {id:?}"
                     );
                     let item_val = &row_items[i_idx];
-                    assert_eq!(item_val["item"].as_str(), Some(*exp_name));
                     assert_eq!(
-                        item_val["over"].as_bool(),
-                        Some(expect_over),
-                        "{pdk} {section_name} {exp_check:?} {exp_name:?}: section membership mismatch"
+                        item_val["over"].as_bool().unwrap_or(false),
+                        expect_over,
+                        "{pdk} {section_name} {exp_check:?}: section membership mismatch"
                     );
                     let actual_focus = item_val
                         .get("focus")
                         .expect("every listed layout item has non-null focus");
                     assert!(
                         actual_focus.is_object(),
-                        "{pdk} {section_name} {exp_check:?} {exp_name:?}: focus must be an object"
+                        "{pdk} {section_name} {exp_check:?}: focus must be an object"
                     );
-                    assert!(
-                        json_eq_numeric(actual_focus, exp_focus),
-                        "{pdk} {section_name} {exp_check:?} {exp_name:?}: focus spec mismatch against Item.places\n  actual: {actual_focus}\n  expected: {exp_focus}"
-                    );
+                    actual_pairs.push((
+                        item_val["item"].as_str().expect("item name"),
+                        actual_focus.clone(),
+                    ));
                     let key = format!(
                         "{}|{}|{}|{}|{}|{}|{}",
                         item_val["item"].as_str().unwrap_or(""),
                         item_val["quantity_label"].as_str().unwrap_or(""),
-                        entry["layer_tag"].as_str().unwrap_or(""),
-                        if item_val["held"].as_bool() == Some(true) {
+                        layer_tag,
+                        if item_val["held"].as_bool().unwrap_or(false) {
                             item_val["share_text"].as_str().unwrap_or("")
                         } else {
                             ""
                         },
-                        if item_val["over"].as_bool() == Some(true)
-                            && item_val["accepted_flag"].as_bool() == Some(true)
+                        if item_val["over"].as_bool().unwrap_or(false)
+                            && item_val["accepted_flag"].as_bool().unwrap_or(false)
                         {
                             item_val["accepted_label"].as_str().unwrap_or("")
                         } else {
                             ""
                         },
                         item_val["where_text"].as_str().unwrap_or(""),
-                        entry["place_tag"].as_str().unwrap_or(""),
+                        place_tag,
                     );
-                    let places_vec: Vec<String> = item_val["places"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|v| v.as_str().unwrap().to_owned())
-                        .collect();
+                    let pf = item_val["places_first"].as_str().unwrap_or("");
+                    let pr = item_val["places_rest"].as_str().unwrap_or("");
+                    let places_text = if pr.is_empty() {
+                        pf.to_owned()
+                    } else {
+                        format!("{pf}; {pr}")
+                    };
                     if let Some(prev) = display_to_places.get(&key) {
                         assert_eq!(
-                            prev, &places_vec,
+                            prev, &places_text,
                             "{pdk} {section_name} {exp_check:?}: two entries read identically ({key:?}) despite distinct places"
                         );
                     } else {
-                        display_to_places.insert(key, places_vec);
+                        display_to_places.insert(key, places_text);
                     }
+                }
+                if section_name == "shortfalls" {
+                    for ((act_name, act_focus), (exp_name, exp_focus)) in
+                        actual_pairs.iter().zip(exp_items.iter())
+                    {
+                        assert_eq!(act_name, exp_name);
+                        assert!(
+                            json_eq_numeric(act_focus, exp_focus),
+                            "{pdk} {section_name} {exp_check:?} {exp_name:?}: focus spec mismatch\n  actual: {act_focus}\n  expected: {exp_focus}"
+                        );
+                    }
+                } else {
+                    let mut remaining: Vec<(&str, &Value)> =
+                        exp_items.iter().map(|(n, f)| (*n, f)).collect();
+                    for (act_name, act_focus) in &actual_pairs {
+                        let pos = remaining
+                            .iter()
+                            .position(|(en, ef)| en == act_name && json_eq_numeric(act_focus, ef));
+                        assert!(
+                            pos.is_some(),
+                            "{pdk} {section_name} {exp_check:?}: unexpected leaf ({act_name:?}, {act_focus})"
+                        );
+                        remaining.remove(pos.unwrap());
+                    }
+                    assert!(remaining.is_empty());
                 }
             }
         }
@@ -1018,9 +1150,18 @@ fn assert_fixture_view(
             let unplaced = json
                 .get("layout_unplaced")
                 .expect("layout_unplaced present when findings lack places");
+            assert!(
+                unplaced.get("total").is_none(),
+                "{pdk}: unread layout_unplaced.total must not serialize"
+            );
+            let actual_total: usize = unplaced["lines"]
+                .as_array()
+                .expect("unplaced lines")
+                .iter()
+                .map(|l| usize::try_from(l["count"].as_u64().unwrap()).unwrap())
+                .sum();
             assert_eq!(
-                unplaced["total"].as_u64(),
-                Some(expected_unplaced_total as u64),
+                actual_total, expected_unplaced_total,
                 "{pdk}: unplaced total mismatch"
             );
             let exp_unplaced_base = if expected_unplaced_total == 1 {
@@ -1452,13 +1593,12 @@ fn rendered_focus_specs_match_hand_written_proto_expectations_for_every_place_sh
             .len(),
         9
     );
-    assert!(
-        json["layout_groups"]["within"]
-            .as_array()
-            .unwrap()
-            .is_empty()
+    assert!(json["layout_groups"].get("within").is_none());
+    assert!(json["layout_unplaced"].get("total").is_none());
+    assert_eq!(
+        json["layout_unplaced"]["lines"][0]["count"].as_u64(),
+        Some(2)
     );
-    assert_eq!(json["layout_unplaced"]["total"].as_u64(), Some(2));
 }
 
 #[test]

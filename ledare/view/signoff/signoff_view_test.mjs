@@ -411,6 +411,7 @@ test("order toggle switches between Table order and Attention first without erro
   assert.deepEqual(rowNames(sr), [
     "Voltages: gate and channel",
     "Voltages: supply",
+    "Antenna",
     "Gaps held equal",
     "Drops",
     "Poly currents",
@@ -418,6 +419,7 @@ test("order toggle switches between Table order and Attention first without erro
     "Voltages: transients",
     "Voltages: junctions",
     "Tap distance",
+    "Symmetry",
     "Resistor currents",
     "DRC",
     "Matching",
@@ -431,7 +433,9 @@ test("order toggle switches between Table order and Attention first without erro
   await tick(dom);
   assert.deepEqual(rowNames(sr), [
     "DRC",
+    "Antenna",
     "Matching",
+    "Symmetry",
     "Drops",
     "Tap distance",
     "Voltages: supply",
@@ -985,8 +989,8 @@ test("row left bar follows real DOM focus on closed rows and stays while open", 
 
   // 4. Focus a closed row (as Tab does), verify the VERY FIRST ArrowDown
   //    advances to the second row (not staying on row 0), then blur away.
-  const matchBtn = sr.querySelector(
-    'tr.row[data-row="rule:matching"] button.disc',
+  const antennaBtn = sr.querySelector(
+    'tr.row[data-row="rule:antenna"] button.disc',
   );
   drcBtn.focus();
   await tick(dom);
@@ -1001,7 +1005,7 @@ test("row left bar follows real DOM focus on closed rows and stays while open", 
   await tick(dom);
   assert.equal(
     sr.activeElement,
-    matchBtn,
+    antennaBtn,
     "first ArrowDown after tabbing onto row 0 moves to row 1",
   );
   orderBtn.focus();
@@ -1018,7 +1022,7 @@ test("first ArrowDown right after tabbing onto row 0 at load moves immediately t
   const sr = shadowOf(dom);
   const row0Btn = sr.querySelector('tr.row[data-row="rule:drc"] button.disc');
   const row1Btn = sr.querySelector(
-    'tr.row[data-row="rule:matching"] button.disc',
+    'tr.row[data-row="rule:antenna"] button.disc',
   );
   assert.equal(row0Btn.getAttribute("tabindex"), "0");
   // Tab onto row 0 directly from initial load (`this.focus` starts null).
@@ -1415,12 +1419,13 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
 
   // Top line counts all placed items across both sections and shortfalls with
   // acceptance wording composed in the model (same function as the Lines tab):
-  // 2 accepted in Voltages: gate and channel + 2 accepted in Route end pads +
-  // 3 accepted in Redundant cuts + 2 unaccepted in Gaps held equal =
-  // 9 fall short (7 accepted).
+  // 2 accepted in Voltages: gate and channel + 1 unaccepted in Antenna +
+  // 2 unaccepted in Gaps held equal + 3 accepted in Redundant cuts +
+  // 2 accepted in Route end pads = 10 fall short (7 accepted), plus 35 items
+  // in "The rest" = 45 items.
   assert.equal(
     sr.querySelector(".fp-count").textContent,
-    "32 items \u00b7 9 fall short (7 accepted)",
+    "45 items \u00b7 10 fall short (7 accepted)",
   );
 
   const shortfallGroupEls = Array.from(
@@ -1435,6 +1440,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   );
   assert.deepEqual(shortfallTitles, [
     "Voltages: gate and channel",
+    "Antenna",
     "Gaps held equal",
     "Redundant cuts",
     "Route end pads",
@@ -1465,7 +1471,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     withinDet.querySelector("summary .title").textContent,
     "The rest",
   );
-  assert.equal(withinDet.querySelector("summary .count").textContent, "23");
+  assert.equal(withinDet.querySelector("summary .count").textContent, "35");
   assert.ok(
     (unplacedBox.compareDocumentPosition(withinDet) &
       dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !==
@@ -1505,7 +1511,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   assert.ok(gapsGroup, "Gaps held equal shortfall group rendered");
   assert.equal(
     gapsGroup.querySelector(".f-gshort").textContent,
-    "2 of 2 fall short",
+    "2 of 2 fall short (none accepted)",
   );
   const padsTexts = Array.from(padsGroup.querySelectorAll("button.f-btn")).map(
     (b) => b.textContent.trim(),
@@ -1597,7 +1603,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   const withinBtnsClosed = Array.from(
     withinDet.querySelectorAll("button.f-btn"),
   );
-  assert.equal(shortBtns.length, 9);
+  assert.equal(shortBtns.length, 10);
   assert.equal(
     allBtnsClosed.filter((b) => b.getAttribute("tabindex") === "0").length,
     1,
@@ -2547,7 +2553,7 @@ test("layout.mjs groupMoreLabel names the group's count, or its first eight", as
   );
 });
 
-test("item readout folds places past three behind 'and N more' / 'the first 3', tracks aria-expanded, forgets state on pick change, omits button for <= 3, animates with shared fold, and highlights every place on layout", async () => {
+test("item readout folds places only when >= 2 would be hidden (5+), puts toggle on its own row before the rest, tracks aria-expanded, forgets state on pick change, omits button for <= 4, animates with shared fold, and highlights every place on layout", async () => {
   // 1. Default (reduced motion) interaction on PAGE_HTML: 5, 4, and 3 places.
   {
     const { dom, problems } = await loadHtml(PAGE_HTML);
@@ -2558,30 +2564,39 @@ test("item readout folds places past three behind 'and N more' / 'the first 3', 
     const rows = detail.querySelectorAll("table.items tbody tr.item-row");
     assert.equal(rows.length, 3);
 
-    // 5-place item (`vss: via1`): shows first 3 places and `"and 2 more"` button.
+    // 5-place item (`vss: via1`): shows first 3 places, then `"and 2 more"` on
+    // its own row directly under `.ir-places-head`, ahead of `.ir-places-wrap`.
     rows[0].click();
     await tick(dom);
     const readout = () => openDetail(sr).querySelector(".item-readout");
+    const placesBlock = () => readout().querySelector(".ir-places");
+    const placesHead = () => readout().querySelector(".ir-places-head");
+    const moreRow = () => readout().querySelector(".ir-places-more-row");
     const placesWrap = () => readout().querySelector(".ir-places-wrap");
     const toggleBtn = () =>
       readout().querySelector('button[data-toggle="places-all"]');
 
-    assert.ok(placesWrap(), "places line rendered");
+    assert.ok(placesBlock(), "places block rendered");
+    assert.equal(
+      placesHead().textContent,
+      "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm",
+    );
+    assert.ok(moreRow(), "toggle sits on its own row under shown places");
+    assert.equal(moreRow().parentElement, placesBlock());
+    assert.equal(toggleBtn().parentElement, moreRow());
     assert.ok(
-      placesWrap().textContent.includes(
-        "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm and 2 more",
-      ),
-      placesWrap().textContent,
+      moreRow().compareDocumentPosition(placesWrap()) &
+        dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
+      "rest slides open below the control row so control top never moves",
     );
     assert.ok(
-      !placesWrap().textContent.includes("(2500, 2000)"),
+      !placesBlock().textContent.includes("(2500, 2000)"),
       "4th place hidden while closed",
     );
     assert.ok(
-      !placesWrap().textContent.includes("(3000, 2000)"),
+      !placesBlock().textContent.includes("(3000, 2000)"),
       "5th place hidden while closed",
     );
-    assert.ok(toggleBtn(), "toggle button rendered for > 3 places");
     assert.ok(
       toggleBtn().classList.contains("f-more"),
       "reuses f-more button style",
@@ -2603,16 +2618,15 @@ test("item readout folds places past three behind 'and N more' / 'the first 3', 
       assert.ok(openDetail(sr), `row stays open on ${key}`);
     }
 
-    // Clicking opens all 5 places in place and flips button + aria-expanded.
+    // Clicking opens remaining 2 places inside `.ir-places-wrap` below the
+    // control row and flips button + aria-expanded.
     toggleBtn().click();
     await tick(dom);
     assert.equal(toggleBtn().getAttribute("aria-expanded"), "true");
     assert.equal(toggleBtn().textContent, "the first 3");
-    assert.ok(
-      placesWrap().textContent.includes(
-        "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm; (2500, 2000) to (2700, 2200) nm; (3000, 2000) to (3200, 2200) nm the first 3",
-      ),
-      placesWrap().textContent,
+    assert.equal(
+      placesWrap().querySelector(".ir-places-rest").textContent,
+      "(2500, 2000) to (2700, 2200) nm; (3000, 2000) to (3200, 2200) nm",
     );
 
     // Clicking again closes back to the first 3 places.
@@ -2620,40 +2634,47 @@ test("item readout folds places past three behind 'and N more' / 'the first 3', 
     await tick(dom);
     assert.equal(toggleBtn().getAttribute("aria-expanded"), "false");
     assert.equal(toggleBtn().textContent, "and 2 more");
-    assert.ok(!placesWrap().textContent.includes("(2500, 2000)"));
+    assert.equal(placesWrap().querySelector(".ir-places-rest"), null);
 
-    // Open again, then pick the 4-place item (`nb: via1`): expanded state is
-    // forgotten and singular `"and 1 more"` appears.
+    // Open again, then pick the 4-place item (`nb: via1`): shows all 4 places
+    // verbatim with NO toggle button (hiding 1 is never folded), and picking
+    // back the 5-place item resets expanded state.
     toggleBtn().click();
     await tick(dom);
     assert.equal(toggleBtn().getAttribute("aria-expanded"), "true");
     rows[1].click();
     await tick(dom);
-    assert.ok(toggleBtn(), "4-place item has toggle button");
+    assert.equal(toggleBtn(), null, "4-place item shows no toggle button");
+    assert.equal(moreRow(), null, "4-place item omits control row");
+    assert.equal(
+      placesHead().textContent,
+      "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm; (2500, 2000) to (2700, 2200) nm",
+    );
+
+    // Switching back to the 5-place item starts closed again.
+    rows[0].click();
+    await tick(dom);
     assert.equal(toggleBtn().getAttribute("aria-expanded"), "false");
-    assert.equal(toggleBtn().textContent, "and 1 more");
-    assert.ok(!placesWrap().textContent.includes("(2500, 2000)"));
+    assert.equal(toggleBtn().textContent, "and 2 more");
+
+    // Unpicking and re-picking the 5-place item also forgets open state.
     toggleBtn().click();
     await tick(dom);
     assert.equal(toggleBtn().getAttribute("aria-expanded"), "true");
-    assert.equal(toggleBtn().textContent, "the first 3");
-    assert.ok(placesWrap().textContent.includes("(2500, 2000)"));
-
-    // Unpicking and re-picking the same item also forgets open state.
-    rows[1].click();
+    rows[0].click();
     await tick(dom);
     assert.equal(readout(), null);
-    rows[1].click();
+    rows[0].click();
     await tick(dom);
     assert.equal(toggleBtn().getAttribute("aria-expanded"), "false");
-    assert.equal(toggleBtn().textContent, "and 1 more");
+    assert.equal(toggleBtn().textContent, "and 2 more");
 
     // 3-place item (`clk: via1`): shows all 3 places verbatim, no toggle button.
     rows[2].click();
     await tick(dom);
     assert.equal(toggleBtn(), null, "item with 3 places shows no button");
     assert.equal(
-      placesWrap().textContent,
+      placesHead().textContent,
       "places: (1000, 2000) to (1200, 2200) nm; (1500, 2000) to (1700, 2200) nm; (2000, 2000) to (2200, 2200) nm",
     );
 
@@ -2674,8 +2695,9 @@ test("item readout folds places past three behind 'and N more' / 'the first 3', 
     openDetail(sr).querySelector("table.items tbody tr.item-row").click();
     await tick(dom);
 
-    const wrap = openDetail(sr).querySelector(".item-readout .ir-places-wrap");
-    const btn = wrap.querySelector('button[data-toggle="places-all"]');
+    const block = openDetail(sr).querySelector(".item-readout .ir-places");
+    const wrap = block.querySelector(":scope > .ir-places-wrap");
+    const btn = block.querySelector('button[data-toggle="places-all"]');
     btn.click();
     await tick(dom);
     assert.equal(btn.getAttribute("aria-expanded"), "true");
@@ -2719,8 +2741,9 @@ test("item readout folds places past three behind 'and N more' / 'the first 3', 
     await tick(dom);
     openDetail(sr).querySelector("table.items tbody tr.item-row").click();
     await tick(dom);
-    const wrap = openDetail(sr).querySelector(".item-readout .ir-places-wrap");
-    const btn = wrap.querySelector('button[data-toggle="places-all"]');
+    const block = openDetail(sr).querySelector(".item-readout .ir-places");
+    const wrap = block.querySelector(":scope > .ir-places-wrap");
+    const btn = block.querySelector('button[data-toggle="places-all"]');
     btn.click();
     await tick(dom);
     assert.equal(wrap.style.transition, "");
@@ -2764,4 +2787,432 @@ test("item readout folds places past three behind 'and N more' / 'the first 3', 
     assertCleanConsole(problems);
     dom.window.close();
   }
+});
+
+test("layout tab The rest folds like entries with count, largest share, union focus, in-place fold toggle, deep Show on the layout, keyboard order, and collapse cleanup", async () => {
+  const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
+    motion: "reduce",
+  });
+  const host = dom.window.document.getElementById("fixture-signoff");
+  const layoutHost = host.querySelector(":scope > .layout-embed .layout-view");
+  const sr = shadowOf(dom);
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+
+  sr.querySelector('button[data-tab="layout"]').click();
+  await tick(dom);
+
+  // Shortfalls ("Route end pads") never fold even though both entries share name.
+  const padsGroup = sr.querySelector(
+    '.f-group[data-section="shortfalls"][data-row="guideline:DMF.5"]',
+  );
+  assert.equal(padsGroup.querySelectorAll(".f-entry.f-folded").length, 0);
+  assert.equal(padsGroup.querySelectorAll("button.f-btn").length, 2);
+
+  // Open "The rest" -> Symmetry shows "12 items in 9 rows", first 8 rows, and "all 9 rows".
+  const withinDet = sr.querySelector("details.f-within.inspector");
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+
+  const symGrp = withinDet.querySelector(
+    '.f-group[data-section="within"][data-row="rule:symmetry"]',
+  );
+  assert.ok(symGrp, "Symmetry group rendered in The rest");
+  assert.equal(
+    symGrp.querySelector(".f-gshort.dim").textContent,
+    "12 items in 9 rows",
+  );
+  const symTopEntries = () =>
+    Array.from(symGrp.querySelectorAll(".f-list > .f-entry"));
+  assert.equal(symTopEntries().length, 8, "first 8 counts folded rows");
+  const symMoreBtn = symGrp.querySelector('button[data-toggle="group-all"]');
+  assert.equal(symMoreBtn.textContent, "all 9 rows");
+
+  // Row 0 is the folded × 3 entry with largest share 0.80 and tip.
+  const fold0 = symTopEntries()[0];
+  assert.ok(fold0.classList.contains("f-folded"));
+  const countSpan = fold0.querySelector(".f-fold-count");
+  assert.equal(countSpan.textContent, "\u00d7 3");
+  assert.equal(countSpan.getAttribute("data-tip"), "3 entries that read alike");
+  assert.equal(fold0.querySelector(".f-share").textContent, "0.80");
+  const foldBtn = fold0.querySelector(":scope > button.f-btn");
+  const toggleBtn = fold0.querySelector('button[data-toggle="fold-items"]');
+  assert.equal(toggleBtn.textContent, "show 3 entries");
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+  assert.equal(fold0.querySelectorAll(".f-fold-child").length, 0);
+
+  // Picking the folded entry highlights the union of all 3 members' places.
+  foldBtn.click();
+  await tick(dom);
+  assert.equal(foldBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(layoutHost._layoutView.calls.length, 1);
+  assert.deepEqual(plain(layoutHost._layoutView.calls[0].devices), [
+    "M1",
+    "M3",
+    "M2",
+    "M4",
+    "M6",
+  ]);
+  assert.deepEqual(plain(layoutHost._layoutView.calls[0].nets), [
+    "f1",
+    "f2",
+    "f3",
+  ]);
+
+  // Opening the folded entry in place mounts its 3 children with place tags.
+  toggleBtn.click();
+  await tick(dom);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+  assert.equal(toggleBtn.textContent, "hide");
+  const children = Array.from(fold0.querySelectorAll(".f-fold-child"));
+  assert.equal(children.length, 3);
+  assert.equal(children[0].querySelector(".f-share").textContent, "0.80");
+  assert.equal(children[1].querySelector(".f-share").textContent, "0.50");
+  assert.equal(children[2].querySelector(".f-share").textContent, "0.20");
+  assert.ok(
+    children[1].querySelector(".f-where").textContent.includes("M6"),
+    "member with distinct place carries place_tag",
+  );
+
+  // Keyboard ArrowDown steps from folded entry -> child 0 -> child 1 -> child 2 -> row 1.
+  foldBtn.focus();
+  await tick(dom);
+  const press = (el, key) => {
+    el.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  };
+  press(foldBtn, "ArrowDown");
+  await tick(dom);
+  const c0Btn = children[0].querySelector("button.f-btn");
+  assert.equal(sr.activeElement, c0Btn);
+  press(c0Btn, "ArrowDown");
+  await tick(dom);
+  const c1Btn = children[1].querySelector("button.f-btn");
+  assert.equal(sr.activeElement, c1Btn);
+
+  // Pick child 1, check individual focus, and clear with Escape.
+  press(c1Btn, "Enter");
+  await tick(dom);
+  assert.equal(c1Btn.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).devices), [
+    "M1",
+    "M3",
+    "M2",
+    "M6",
+  ]);
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).nets), [
+    "f1",
+    "f3",
+  ]);
+  press(c1Btn, "Escape");
+  await tick(dom);
+  assert.equal(c1Btn.getAttribute("aria-pressed"), "false");
+  assert.equal(sr.activeElement, c1Btn);
+
+  // Expand group to "all 9 rows", then collapse back to "first 8 rows": open
+  // folded entry closes automatically.
+  symMoreBtn.click();
+  await tick(dom);
+  assert.equal(symTopEntries().length, 9);
+  assert.equal(symMoreBtn.textContent, "first 8 rows");
+  symMoreBtn.click();
+  await tick(dom);
+  assert.equal(symTopEntries().length, 8);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+  assert.equal(fold0.querySelectorAll(".f-fold-child").length, 0);
+
+  // Closing "The rest" also closes any open folded entry inside it.
+  toggleBtn.click();
+  await tick(dom);
+  assert.equal(fold0.querySelectorAll(".f-fold-child").length, 3);
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+  assert.equal(withinDet.open, false);
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+  assert.equal(fold0.querySelectorAll(".f-fold-child").length, 0);
+
+  // Close "The rest", jump to Lines tab, pick item index 11 (2nd child of
+  // row 8's folded entry past the first 8 in Symmetry), and click "Show on the
+  // layout": opens "The rest", expands Symmetry to all 9 rows, opens row 8's
+  // folded entry, picks child 11, and focuses it.
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+  sr.querySelector('button[data-tab="lines"]').click();
+  await tick(dom);
+  sr.querySelector('tr.row[data-row="rule:symmetry"]').click();
+  await tick(dom);
+  sr.querySelector('button[data-toggle="all"]').click();
+  await tick(dom);
+  sr.querySelector('tr.item-row[data-item-index="11"]').click();
+  await tick(dom);
+  sr.querySelector('button[data-action="show-on-layout"]').click();
+  await tick(dom);
+  assert.equal(withinDet.open, true);
+  assert.equal(symTopEntries().length, 9);
+  const deepBtn = symGrp.querySelector(
+    'button.f-btn[data-finding-id="rule:symmetry:11"]',
+  );
+  assert.ok(deepBtn, "child inside folded entry past 8 mounted and picked");
+  assert.equal(deepBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(sr.activeElement, deepBtn);
+  assert.deepEqual(plain(layoutHost._layoutView.calls.at(-1).nets), [
+    "tail",
+    "tail_b",
+  ]);
+
+  // "Open its line" from inside the opened folded entry jumps back to item 11.
+  symGrp.querySelector('button[data-action="open-line"]').click();
+  await tick(dom);
+  assert.ok(
+    sr
+      .querySelector('tr.item-row[data-item-index="11"]')
+      .classList.contains("pick"),
+  );
+
+  // Folded entry `describeMissing` words missing targets for the whole ("their").
+  const { describeMissing } = await import("./js/layout.mjs");
+  assert.equal(
+    describeMissing(
+      {
+        shown: { devices: ["X1"], nets: ["f1"], points: 1, boxes: 0 },
+        missing: {
+          devices: ["X1:M3"],
+          nets: ["f2"],
+          layer: "m1",
+          cells: [],
+          boxes: [],
+          points: [[50000, 50000]],
+        },
+      },
+      {
+        folded: true,
+        focus: { devices: ["X1:M3"], nets: ["f1", "f2"], layer: "m1" },
+      },
+    ),
+    "their device (X1:M3) is inside X1: X1 is shown; net f2 can't be highlighted on layer m1; 1 point lies outside the layout",
+  );
+
+  assertCleanConsole(problems);
+  dom.window.close();
+});
+
+test("inline JSON omits unread fields and empty defaults across both pages without breaking live rendering", async () => {
+  const extract = (html) => {
+    const marker = '<script type="application/json">';
+    const start = html.indexOf(marker) + marker.length;
+    const end = html.indexOf("</script>", start);
+    return JSON.parse(html.slice(start, end));
+  };
+  for (const [label, html] of [
+    ["single-tab", PAGE_HTML],
+    ["two-tab", TWO_TABS_HTML],
+  ]) {
+    const data = extract(html);
+    for (const k of ["block", "block_label", "pdk", "probe_group"]) {
+      assert.equal(data[k], undefined, `${label}: PageModel.${k} omitted`);
+    }
+    if (data.layout_unplaced) {
+      assert.equal(
+        data.layout_unplaced.total,
+        undefined,
+        `${label}: UnplacedSummaryModel.total omitted`,
+      );
+    }
+    for (const sec of ["shortfalls", "within"]) {
+      for (const grp of (data.layout_groups && data.layout_groups[sec]) || []) {
+        for (const k of [
+          "over_count",
+          "over_accepted_count",
+          "over_unaccepted_count",
+        ]) {
+          assert.equal(
+            grp[k],
+            undefined,
+            `${label}: LayoutGroupModel.${k} omitted`,
+          );
+        }
+      }
+    }
+    for (const part of data.parts) {
+      for (const row of part.rows) {
+        for (const k of ["rating_class", "resting"]) {
+          assert.equal(row[k], undefined, `${label}: RowModel.${k} omitted`);
+        }
+        if (row.share) {
+          for (const k of [
+            "max_share",
+            "infinite",
+            "max_share_text",
+            "held_count",
+            "items_text",
+            "over_count",
+            "over_accepted_count",
+            "over_unaccepted_count",
+            "over_text",
+            "past_one_text",
+            "accepted_count",
+            "item_count",
+          ]) {
+            assert.equal(
+              row.share[k],
+              undefined,
+              `${label}: ShareSummary.${k} omitted`,
+            );
+          }
+        }
+        if (row.worst) {
+          assert.equal(row.worst.items, undefined);
+        }
+        for (const r of row.rests_on || []) {
+          for (const k of ["kind", "holds", "estimate"]) {
+            assert.equal(r[k], undefined);
+          }
+        }
+        for (const a of row.acceptances || []) {
+          assert.equal(a.statement, undefined);
+          assert.equal(a.count, undefined);
+          for (const it of a.items || []) {
+            for (const k of ["bound_words", "detail", "cuts", "path", "why"]) {
+              assert.equal(it[k], undefined);
+            }
+          }
+        }
+        for (const lo of row.left_out || []) {
+          assert.equal(lo.what, undefined);
+          assert.equal(lo.why, undefined);
+        }
+        if (row.checked_by) {
+          assert.equal(row.checked_by.inventory, undefined);
+          for (const p of row.checked_by.purposes || []) {
+            assert.equal(p.words, undefined);
+            assert.equal(p.package_reading, undefined);
+          }
+          for (const e of row.checked_by.estimates || []) {
+            for (const k of [
+              "holds",
+              "taken",
+              "firmness",
+              "basis",
+              "source",
+              "missing",
+              "why",
+              "figures_text",
+            ]) {
+              assert.equal(e[k], undefined);
+            }
+          }
+        }
+        for (const it of row.items || []) {
+          for (const k of [
+            "places",
+            "quantity",
+            "role",
+            "least",
+            "share",
+            "infinite",
+            "accepted_by",
+            "bound",
+            "at_most",
+            "counts",
+            "estimate",
+          ]) {
+            assert.equal(it[k], undefined, `${label}: ItemModel.${k} omitted`);
+          }
+          if (!it.held) {
+            assert.equal(it.share_text, undefined);
+            assert.equal(it.value_limit_text, undefined);
+          }
+        }
+      }
+    }
+  }
+
+  // Resolved layout entries no longer carry dead `places`, `basis`, `over_*`, or `total`.
+  const { resolveLayoutSections, resolveLayoutUnplaced } =
+    await import("./js/layout.mjs");
+  const two = extract(TWO_TABS_HTML);
+  const resolved = resolveLayoutSections(two.parts, two.layout_groups);
+  const g0 = resolved.shortfalls[0];
+  assert.equal("basis" in g0, false);
+  assert.equal("over_count" in g0, false);
+  assert.equal("places" in g0.items[0], false);
+  const unp = resolveLayoutUnplaced(two.parts, two.layout_unplaced);
+  assert.equal("total" in unp, false);
+});
+
+test("capped places_in_all item names the first 100 of 1,234 places in the item readout (closed and opened) and on the layout tab entry", async () => {
+  const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
+    motion: "reduce",
+  });
+  const host = dom.window.document.getElementById("fixture-signoff");
+  const layoutHost = host.querySelector(":scope > .layout-embed .layout-view");
+  const sr = shadowOf(dom);
+
+  // 1. Lines tab: open Antenna -> pick `.met1.1` (100 of 1,234 places).
+  sr.querySelector('tr.row[data-row="rule:antenna"]').click();
+  await tick(dom);
+  const detail = openDetail(sr);
+  detail.querySelector("table.items tbody tr.item-row").click();
+  await tick(dom);
+  const readout = () => openDetail(sr).querySelector(".item-readout");
+  const btn = () => readout().querySelector('button[data-toggle="places-all"]');
+  const cap = () => readout().querySelector(".ir-places-cap");
+  assert.equal(btn().textContent, "and 97 more");
+  assert.equal(btn().getAttribute("aria-expanded"), "false");
+  assert.equal(
+    cap().textContent,
+    "the data carries only the first 100 of 1,234 places",
+  );
+  assert.equal(readout().querySelector(".ir-places-rest"), null);
+
+  // Open the 97 remaining carried places: button flips to `"the first 3"` and
+  // all 100 carried boxes appear ahead of the cap note.
+  btn().click();
+  await tick(dom);
+  assert.equal(btn().textContent, "the first 3");
+  assert.equal(btn().getAttribute("aria-expanded"), "true");
+  const rest = readout().querySelector(".ir-places-rest");
+  assert.ok(rest && rest.textContent.includes("(9900, 0) to (9950, 50) nm"));
+  assert.ok(
+    rest.compareDocumentPosition(cap()) &
+      dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
+    "cap note sits directly after the opened 100 places",
+  );
+  assert.equal(
+    cap().textContent,
+    "the data carries only the first 100 of 1,234 places",
+  );
+
+  // 2. Layout tab: Antenna shortfall group header says `(not accepted)` on the
+  //    mixed page, its entry shows `"lights the first 100 of 1,234 places"`,
+  //    and picking it passes all 100 carried boxes to layoutView.focus.
+  sr.querySelector('button[data-tab="layout"]').click();
+  await tick(dom);
+  const antGrp = sr.querySelector(
+    '.f-group[data-section="shortfalls"][data-row="rule:antenna"]',
+  );
+  assert.ok(antGrp, "Antenna shortfall group rendered");
+  assert.equal(
+    antGrp.querySelector(".f-gshort").textContent,
+    "1 of 1 falls short (not accepted)",
+  );
+  const antCap = antGrp.querySelector(".f-cap");
+  assert.ok(antCap, "layout entry renders capped-places note");
+  assert.equal(antCap.textContent, "lights the first 100 of 1,234 places");
+  assert.equal(
+    antCap.getAttribute("data-tip"),
+    "the data carries only the first 100 of 1,234 places",
+  );
+  antGrp.querySelector("button.f-btn").click();
+  await tick(dom);
+  assert.equal(layoutHost._layoutView.calls.at(-1).boxes.length, 100);
+
+  assertCleanConsole(problems);
+  dom.window.close();
 });

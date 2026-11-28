@@ -21,6 +21,8 @@ export function initialState(data) {
     layoutVisited: firstTab === "layout",
     withinOpen: false,
     expandedGroups: {},
+    expandedFolds: {},
+    closingFolds: {},
     pickedFinding: null,
     findingFocus: null,
     pickedMissing: "",

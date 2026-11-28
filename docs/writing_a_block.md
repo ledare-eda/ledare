@@ -2739,11 +2739,14 @@ line in attention order, Rules before Guidelines, empty groups omitted): placed
 items that fall short open first, followed directly by a single quiet summary of
 any findings that have no place in the data (joined into one sentence with "No
 placed item falls short" when nothing placed falls short), and the rest of the
-placed items closed behind a "The rest" disclosure below. Picking an item
-highlights its places in the layout view and reports anything the layout view
-could not show, and one-click controls jump between an item (or an unplaced line
-in the summary) and its line on the Lines tab (opening the closed section and
-expanding its group when needed).
+placed items closed behind a "The rest" disclosure below, where entries within a
+group that read alike fold into one entry with their count (showing the largest
+share, lighting the union of their places when picked, and opening in place to
+each entry). Picking an item highlights its places in the layout view and
+reports anything the layout view could not show, and one-click controls jump
+between an item (or an unplaced line in the summary) and its line on the Lines
+tab (opening the closed section, expanding its group, and opening a folded entry
+when needed).
 
 ## Rendering the tables
 

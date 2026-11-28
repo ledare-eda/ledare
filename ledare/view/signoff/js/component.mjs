@@ -263,6 +263,9 @@ export function signoffComponent(data, sr, layoutView = null) {
     ? resolveLayoutUnplaced(parts, data.layout_unplaced)
     : null;
   const withinItemCount = countLayoutItems(layoutWithin);
+  const withinCountText =
+    (hasLayout && data.layout_groups && data.layout_groups.within_count_text) ||
+    String(withinItemCount);
   const layoutCountText =
     (hasLayout && data.layout_groups && data.layout_groups.count_text) || "";
   const firstIds = orderedRowIds(parts, init.order);
@@ -360,6 +363,8 @@ export function signoffComponent(data, sr, layoutView = null) {
     layoutVisited: init.layoutVisited,
     withinOpen: init.withinOpen,
     expandedGroups: init.expandedGroups,
+    expandedFolds: init.expandedFolds,
+    closingFolds: init.closingFolds,
     pickedFinding: init.pickedFinding,
     findingFocus: init.findingFocus,
     pickedMissing: init.pickedMissing,
@@ -376,6 +381,7 @@ export function signoffComponent(data, sr, layoutView = null) {
     layoutShortfalls,
     layoutWithin,
     withinItemCount,
+    withinCountText,
     layoutCountText,
     layoutUnplaced,
 
@@ -794,25 +800,28 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (event) event.stopPropagation();
       if (!item || !item.places_more_count) return;
       const win = getWin();
-      const wrap =
+      const block =
         event && event.target && typeof event.target.closest === "function"
-          ? event.target.closest(".ir-places-wrap")
+          ? event.target.closest(".ir-places")
           : null;
+      const wrap = block
+        ? block.querySelector(":scope > .ir-places-wrap")
+        : null;
       if (!wrap || prefersReducedMotion(win)) {
         this.placesAll = !this.placesAll;
         this.placesClosing = false;
         return;
       }
+      if (wrap._stopHeightAnim) wrap._stopHeightAnim();
       const from = wrap.getBoundingClientRect().height;
       if (!this.placesAll) {
-        if (wrap._stopHeightAnim) wrap._stopHeightAnim();
         this.placesClosing = false;
         wrap.style.overflow = "clip";
         wrap.style.height = `${from}px`;
         this.placesAll = true;
         const measureAndGrow = () => {
-          const inner = wrap.querySelector(".ir-places");
-          const to = inner ? inner.getBoundingClientRect().height : from;
+          const rest = wrap.querySelector(":scope > .ir-places-rest");
+          const to = rest ? rest.getBoundingClientRect().height : from;
           animateHeightTo(wrap, from, to, { win });
         };
         if (typeof this.$nextTick === "function") {
@@ -821,25 +830,9 @@ export function signoffComponent(data, sr, layoutView = null) {
           measureAndGrow();
         }
       } else {
-        if (wrap._stopHeightAnim) wrap._stopHeightAnim();
-        const inner = wrap.querySelector(".ir-places");
-        const rest = inner ? inner.querySelector(".ir-places-rest") : null;
-        const btn = inner ? inner.querySelector("button.ir-places-more") : null;
-        let to = from;
-        if (inner) {
-          const prevRestDisplay = rest ? rest.style.display : "";
-          const prevBtnText = btn ? btn.textContent : "";
-          if (rest) rest.style.display = "none";
-          if (btn && item.places_more_label) {
-            btn.textContent = item.places_more_label;
-          }
-          to = inner.getBoundingClientRect().height;
-          if (rest) rest.style.display = prevRestDisplay;
-          if (btn) btn.textContent = prevBtnText;
-        }
         this.placesClosing = true;
         this.placesAll = false;
-        animateHeightTo(wrap, from, to, {
+        animateHeightTo(wrap, from, 0, {
           win,
           onFinish: () => {
             this.placesClosing = false;
@@ -901,6 +894,7 @@ export function signoffComponent(data, sr, layoutView = null) {
     onWithinToggle(open) {
       this.withinOpen = Boolean(open);
       if (!open) {
+        this.closeAllFolds();
         if (
           this.pickedFinding !== null &&
           findLayoutItem(this.layoutWithin, this.pickedFinding)
@@ -913,6 +907,155 @@ export function signoffComponent(data, sr, layoutView = null) {
         ) {
           this.findingFocus = null;
         }
+      }
+    },
+
+    isFoldExpanded(foldId) {
+      return Boolean(this.expandedFolds && this.expandedFolds[foldId]);
+    },
+
+    isFoldMounted(foldId) {
+      return Boolean(
+        (this.expandedFolds && this.expandedFolds[foldId]) ||
+        (this.closingFolds && this.closingFolds[foldId]),
+      );
+    },
+
+    foldExpandedAttr(foldId) {
+      return String(this.isFoldExpanded(foldId));
+    },
+
+    foldToggleLabel(fold) {
+      if (!fold) return "";
+      return this.isFoldExpanded(fold.id) ? fold.close_label : fold.open_label;
+    },
+
+    stopFoldWrapAnimations(container) {
+      if (!container) return;
+      for (const wrap of container.querySelectorAll(".f-fold-wrap")) {
+        if (wrap._stopHeightAnim) wrap._stopHeightAnim();
+        wrap.style.transition = "";
+        wrap.style.height = "";
+        wrap.style.overflow = "";
+      }
+    },
+
+    closeAllFolds() {
+      this.expandedFolds = {};
+      this.closingFolds = {};
+      this.stopFoldWrapAnimations(withinDetailsOf(sr));
+    },
+
+    closeFoldsForGroup(grp) {
+      if (!grp || !Array.isArray(grp.items)) return;
+      const toRemove = new Set();
+      for (const entry of grp.items) {
+        if (entry && entry.folded) toRemove.add(entry.id);
+      }
+      if (toRemove.size === 0) return;
+      const nextExpanded = { ...this.expandedFolds };
+      const nextClosing = { ...this.closingFolds };
+      let changedExpanded = false;
+      let changedClosing = false;
+      for (const id of toRemove) {
+        if (nextExpanded[id]) {
+          delete nextExpanded[id];
+          changedExpanded = true;
+        }
+        if (nextClosing[id]) {
+          delete nextClosing[id];
+          changedClosing = true;
+        }
+      }
+      if (changedExpanded) this.expandedFolds = nextExpanded;
+      if (changedClosing) this.closingFolds = nextClosing;
+      if (sr) {
+        for (const el of sr.querySelectorAll(".f-group")) {
+          if (
+            el.dataset.section === grp.section &&
+            el.dataset.row === grp.row_id
+          ) {
+            this.stopFoldWrapAnimations(el);
+          }
+        }
+      }
+    },
+
+    onToggleFold(fold, event) {
+      if (event) event.stopPropagation();
+      if (!fold || !fold.folded) return;
+      const foldId = fold.id;
+      const win = getWin();
+      const entryEl =
+        event && event.target && typeof event.target.closest === "function"
+          ? event.target.closest(".f-entry.f-folded")
+          : null;
+      const wrap = entryEl
+        ? entryEl.querySelector(":scope > .f-fold-wrap")
+        : null;
+      const open = this.isFoldExpanded(foldId);
+      const clearClosedMemberState = () => {
+        if (this.pickedFinding !== null) {
+          const picked = findLayoutItem(this.layoutWithin, this.pickedFinding);
+          if (picked && picked.fold && picked.fold.id === foldId) {
+            this.clearFinding();
+          }
+        }
+        if (this.findingFocus !== null) {
+          const focused = findLayoutItem(this.layoutWithin, this.findingFocus);
+          if (focused && focused.fold && focused.fold.id === foldId) {
+            this.findingFocus = foldId;
+          }
+        }
+      };
+      if (!wrap || prefersReducedMotion(win)) {
+        const next = { ...this.expandedFolds };
+        const nextClosing = { ...this.closingFolds };
+        delete nextClosing[foldId];
+        this.closingFolds = nextClosing;
+        if (open) {
+          delete next[foldId];
+          this.expandedFolds = next;
+          clearClosedMemberState();
+        } else {
+          next[foldId] = true;
+          this.expandedFolds = next;
+        }
+        return;
+      }
+      if (wrap._stopHeightAnim) wrap._stopHeightAnim();
+      const from = wrap.getBoundingClientRect().height;
+      if (!open) {
+        const nextClosing = { ...this.closingFolds };
+        delete nextClosing[foldId];
+        this.closingFolds = nextClosing;
+        wrap.style.overflow = "clip";
+        wrap.style.height = `${from}px`;
+        this.expandedFolds = { ...this.expandedFolds, [foldId]: true };
+        const measureAndGrow = () => {
+          const list = wrap.querySelector(":scope > .f-fold-list");
+          const to = list ? list.getBoundingClientRect().height : from;
+          animateHeightTo(wrap, from, to, { win });
+        };
+        if (typeof this.$nextTick === "function") {
+          this.$nextTick(measureAndGrow);
+        } else {
+          measureAndGrow();
+        }
+      } else {
+        const nextExpanded = { ...this.expandedFolds };
+        delete nextExpanded[foldId];
+        this.closingFolds = { ...this.closingFolds, [foldId]: true };
+        this.expandedFolds = nextExpanded;
+        clearClosedMemberState();
+        animateHeightTo(wrap, from, 0, {
+          win,
+          onFinish: () => {
+            const nc = { ...this.closingFolds };
+            delete nc[foldId];
+            this.closingFolds = nc;
+          },
+        });
       }
     },
 
@@ -944,6 +1087,7 @@ export function signoffComponent(data, sr, layoutView = null) {
       const wrap = groupEl ? groupEl.querySelector(".f-list-wrap") : null;
       const expanded = this.isGroupExpanded(groupKey);
       const clearHiddenState = () => {
+        this.closeFoldsForGroup(grp);
         if (this.pickedFinding !== null) {
           const picked = findLayoutItemInSections(
             this.layoutShortfalls,
@@ -953,7 +1097,7 @@ export function signoffComponent(data, sr, layoutView = null) {
           if (
             picked &&
             groupExpandKey(picked.group) === groupKey &&
-            picked.pos >= INITIAL_ITEMS_SHOWN
+            (picked.pos >= INITIAL_ITEMS_SHOWN || picked.fold !== null)
           ) {
             this.clearFinding();
           }
@@ -967,7 +1111,7 @@ export function signoffComponent(data, sr, layoutView = null) {
           if (
             focused &&
             groupExpandKey(focused.group) === groupKey &&
-            focused.pos >= INITIAL_ITEMS_SHOWN
+            (focused.pos >= INITIAL_ITEMS_SHOWN || focused.fold !== null)
           ) {
             this.findingFocus = null;
           }
@@ -996,14 +1140,22 @@ export function signoffComponent(data, sr, layoutView = null) {
       } else {
         const list = wrap.querySelector(".f-list");
         const entries = list ? list.querySelectorAll(":scope > .f-entry") : [];
-        const lastKept =
-          entries[Math.min(INITIAL_ITEMS_SHOWN, entries.length) - 1];
+        const keptCount = Math.min(INITIAL_ITEMS_SHOWN, entries.length);
+        const lastKept = entries[keptCount - 1];
+        // Subtract any open folded sub-lists within the kept first 8 entries
+        // since collapsing the group also closes its open folded entries.
+        let openFoldsHeight = 0;
+        for (let i = 0; i < keptCount; i++) {
+          const fw = entries[i].querySelector(":scope > .f-fold-wrap");
+          if (fw) openFoldsHeight += fw.getBoundingClientRect().height;
+        }
         const to =
           list && lastKept
             ? Math.max(
                 0,
                 lastKept.getBoundingClientRect().bottom -
-                  list.getBoundingClientRect().top,
+                  list.getBoundingClientRect().top -
+                  openFoldsHeight,
               )
             : 0;
         animateHeightTo(wrap, from, to, {
@@ -1104,6 +1256,7 @@ export function signoffComponent(data, sr, layoutView = null) {
         this.expandedGroups,
         this.findingFocus,
         INITIAL_ITEMS_SHOWN,
+        this.expandedFolds,
       );
       return active === id ? 0 : -1;
     },
@@ -1118,7 +1271,7 @@ export function signoffComponent(data, sr, layoutView = null) {
         id,
       );
       if (!found) return;
-      const { section, group, item, pos } = found;
+      const { section, group, item, pos, fold } = found;
       const needWithin = section === "within";
       const groupKey = groupExpandKey(group);
       this.layoutVisited = true;
@@ -1129,6 +1282,15 @@ export function signoffComponent(data, sr, layoutView = null) {
         this.expandedGroups = {
           ...this.expandedGroups,
           [groupKey]: true,
+        };
+      }
+      if (fold && !this.isFoldExpanded(fold.id)) {
+        const nextClosing = { ...this.closingFolds };
+        delete nextClosing[fold.id];
+        this.closingFolds = nextClosing;
+        this.expandedFolds = {
+          ...this.expandedFolds,
+          [fold.id]: true,
         };
       }
       this.pickedFinding = item.id;
@@ -1267,6 +1429,7 @@ export function signoffComponent(data, sr, layoutView = null) {
           groups,
           this.expandedGroups,
           INITIAL_ITEMS_SHOWN,
+          this.expandedFolds,
         );
         if (ids.length === 0) return;
         const btn =
