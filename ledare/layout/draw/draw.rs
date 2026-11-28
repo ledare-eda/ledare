@@ -122,9 +122,17 @@ fn main() -> ExitCode {
         path: inputs.source.path().as_os_str(),
         script: matches!(inputs.source, Source::Script(_)),
     };
-    let lowered = match draw_lowering::lowered(&mut drawing, &inputs, &expanded, &said) {
+    let lowered = match draw_lowering::lowered(
+        &mut drawing,
+        &inputs,
+        &expanded,
+        &said,
+        &limit_flags(&arguments),
+    ) {
         Ok(lowered) => lowered,
-        Err(failure) => return failed(&arguments, failure),
+        Err(refusal) => {
+            return failed_with(&arguments, refusal.failure, refusal.lowering.as_deref());
+        }
     };
     let applied = draw_lowering::applied::applied(
         &mut drawing,
@@ -286,13 +294,39 @@ fn written(path: &OsStr, bytes: &[u8]) -> ExitCode {
     }
 }
 
+/// The flags of the lowering's limits that the program was given
+/// (`draw_arguments::LIMITS`), each as `--name=value`, in their order, which
+/// each request's run passes on: none of a build's.
+fn limit_flags(arguments: &Arguments) -> Vec<OsString> {
+    draw_arguments::LIMITS
+        .iter()
+        .filter_map(|flag| {
+            let value = arguments.get(flag)?;
+            let mut word = OsString::from(format!("{flag}="));
+            word.push(value);
+            Some(word)
+        })
+        .collect()
+}
+
 /// `failure` printed as the Python's step printed it, and its status.
 fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
+    failed_with(arguments, failure, None)
+}
+
+/// `failure` printed as the Python's step printed it, and its status; its
+/// record, where a caller asks for it, with what the words of the
+/// lowering's own refusal were made from, `lowering`, where it is one.
+fn failed_with(
+    arguments: &Arguments,
+    failure: Failure,
+    lowering: Option<&draw_lowering::LoweringRefusal>,
+) -> ExitCode {
     // Each part of it apart, for a caller in a tool's process, which names
     // the file (`--failure`, draw_failure.proto): a failure to write it said,
     // and the failure's own words printed all the same.
     if let Some(path) = arguments.get("--failure")
-        && let Err(error) = std::fs::write(path, failure_record(&failure).encode_to_vec())
+        && let Err(error) = std::fs::write(path, failure_record(&failure, lowering).encode_to_vec())
     {
         eprintln!("draw: {}: {error}", printed_os(path));
     }
@@ -319,8 +353,34 @@ fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
 /// `failure`'s record, each part apart (draw_failure.proto): a refusal's
 /// and a SystemExit's words, and a raised error's class, what it failed
 /// of, its words and an OSError's errno, strerror and filename; of an error
-/// that no part names, its words whole, of no class.
-fn failure_record(failure: &Failure) -> DrawFailure {
+/// that no part names, its words whole, of no class; and of the lowering's
+/// own refusal, what its words were made from (`lowering`).
+fn failure_record(
+    failure: &Failure,
+    lowering: Option<&draw_lowering::LoweringRefusal>,
+) -> DrawFailure {
+    let mut record = failure_parts(failure);
+    if let Some(lowering) = lowering {
+        use draw_failure_rust_proto::ledare::__buffa::oneof::draw_failure::RoomFound;
+        record.lowering = lowering
+            .failure
+            .clone()
+            .map_or_else(MessageField::none, MessageField::some);
+        record.limits = lowering
+            .limits
+            .clone()
+            .map_or_else(MessageField::none, MessageField::some);
+        record.room_found = lowering.room.clone().map(|room| match room {
+            draw_lowering::RoomRecord::Found(room) => RoomFound::Room(room),
+            draw_lowering::RoomRecord::None => RoomFound::NoRoom(true),
+            draw_lowering::RoomRecord::Unfound(why) => RoomFound::RoomUnfound(why),
+        });
+    }
+    record
+}
+
+/// `failure`'s own parts (`failure_record`).
+fn failure_parts(failure: &Failure) -> DrawFailure {
     use buffa::EnumValue;
     let (kind, words) = match failure {
         Failure::Exit(words) => (Kind::EXIT, words.clone()),

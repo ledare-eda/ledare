@@ -25,6 +25,7 @@ from google.protobuf.message import Message
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout, Stated
+from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import message_of
 from ledare.layout.statements_pb2 import Statements
@@ -95,6 +96,7 @@ def drawn_with_test_edits(
     pdk: Pdk,
     edits: TestEdits,
     children: ChildCells | None = None,
+    limits: Limits | None = None,
 ) -> diagram.DrawnLayout:
     """`drawer`'s layout at `parameters` on `pdk`, given `children`, drawn
     as `DiagramLayout.drawn` draws one without subcells, by the build's
@@ -102,9 +104,10 @@ def drawn_with_test_edits(
     it wrote, with `edits` (`TestEdits`): the declarations edited after the
     front end wrote them, before the rows are placed in the process and
     the drawing program is given them, and the statements before the
-    `Expanded`'s. A LayoutError, as `drawn`'s, of a fixture's edited layout,
-    of children missing and of a drawer with no drawing program, and of
-    subcells (`no_subcells`)."""
+    `Expanded`'s; its lowering at `limits`, a build's where None
+    (`diagram.limit_words`). A LayoutError, as `drawn`'s, of a fixture's
+    edited layout, of children missing and of a drawer with no drawing
+    program, and of subcells (`no_subcells`)."""
     programs, stick = drawer.programs, drawer.diagram
     if drawer.edited:
         raise LayoutError(diagram.edited_refusal(stick.block, pdk.name))
@@ -179,6 +182,7 @@ def drawn_with_test_edits(
                 f"--expanded={expanded}",
                 *diagram.block_outputs(drawn),
                 *child_words,
+                *diagram.limit_words(limits),
             ],
         )
         return diagram.read_drawn(drawn, block, layout, native, expanded, [])

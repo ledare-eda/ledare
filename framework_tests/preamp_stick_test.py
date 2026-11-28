@@ -204,12 +204,11 @@ class PreampGapsTest(unittest.TestCase):
                     for a, b, n in zip(bands, bands[1:], given)
                 )
                 pinned = _changed("    statements = [\n", "    statements = [\n" + gaps)
-                # The Python's drawing step, by name, whose ConstraintError
-                # holds its room, which the program's refusal says in words
-                # alone, until "The tests of the Python drawing's own state"
-                # moves it (proposals/layout_in_rust.md).
-                with self.assertRaises(ConstraintError) as caught:
-                    _layout(pinned).drawn_by_python(params(), pdks.load(_PDK))
+                # The drawing program's refusal, whose record holds the
+                # lowering's conflict and the room that its words say, each
+                # apart (draw_failure.proto).
+                with self.assertRaises(diagram.DrawingRefused) as caught:
+                    _layout(pinned).drawn(params(), pdks.load(_PDK))
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
                 self.assertEqual(
@@ -219,7 +218,9 @@ class PreampGapsTest(unittest.TestCase):
                 # the ground tap's rail among them, which only the order
                 # completion names, at its band's definition.
                 said = str(caught.exception)
-                conflict = caught.exception.conflict
+                lowering = caught.exception.lowering
+                assert isinstance(lowering, ConstraintError)
+                conflict = lowering.conflict
                 assert conflict is not None
                 named = {n for row in conflict.rows for n in row.names}
                 self.assertIn("native.vss.rail", named)
@@ -269,10 +270,10 @@ class PreampGapsTest(unittest.TestCase):
             "        exact_gap(load, quad1, 0),\n        least_gap(quad1, quad2, 0),\n"
         )
         pinned = _changed("    statements = [\n", "    statements = [\n" + stated)
-        # By the Python's drawing step, by name, for its ConstraintError's
-        # room, as above.
-        with self.assertRaises(ConstraintError) as caught:
-            _layout(pinned).drawn_by_python(params(), pdks.load(_PDK))
+        # The drawing program's refusal, with the room that its record
+        # holds, as above.
+        with self.assertRaises(diagram.DrawingRefused) as caught:
+            _layout(pinned).drawn(params(), pdks.load(_PDK))
         room = caught.exception.room
         assert room is not None and room.gaps is not None
         gaps = {(g.upper, g.lower): g for g in room.gaps}

@@ -10,7 +10,12 @@ same order, but for the files that they name, which each draws in a
 directory of its own; and the block's cells that the drawer drew held to
 the build's, byte for byte, and the cell that it gives (`__call__`) the
 build's cells. So the line that a drawer writes in Python can't drift from
-layout.bzl's (proposals/layout_in_rust.md, step 7c-1).
+layout.bzl's (proposals/layout_in_rust.md, step 7c-1). And no line of the
+build's, the block's own drawing's or a subcell's of any level, gives the
+drawing program its flags of the lowering's limits, which a tool or a test
+gives it (stick/diagram.py's `limit_words`), so that a build's lowering is
+at a build's limits (decisions/routing.md, "Budget the metric solve's work
+in CP-SAT's deterministic time and its conflicts, ...").
 
     drawer_lines <the layout's drawing_lines manifest> \\
         <its layout_reference> <its cells>
@@ -31,7 +36,8 @@ from ledare.layout import cell_pb2, references
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import drawing_lines
 from ledare.layout.procedural.script_layout import ScriptLayout
-from ledare.layout.stick.diagram import DiagramLayout
+from ledare.layout.routing.lowering.results import Limits
+from ledare.layout.stick.diagram import DiagramLayout, limit_words
 from ledare.pdk import pdk as pdk_lib
 
 # The test's arguments: the layout's drawing lines' manifest, its reference's
@@ -173,7 +179,28 @@ def children_given(line: list[str]) -> ChildCells:
     return ChildCells(found)
 
 
+# The drawing program's flags of the lowering's limits, each of those that a
+# drawer gives it (`limit_words`, the workers where not one).
+_LIMITS = tuple(w.partition("=")[0] for w in limit_words(Limits(1.0, 1, 1.0, 2)))
+
+
 class DrawerLinesTest(unittest.TestCase):
+    def test_no_drawing_of_the_build_is_given_the_lowerings_limits(self) -> None:
+        # Every line of the layout's drawings, the block's own and each
+        # subcell's of each level, as its actions ran them: none names one
+        # of the flags, as `--name` or `--name=value`.
+        found = runfiles.Create()
+        assert found is not None
+        manifest = Path(found.Rlocation(_ARGUMENTS[0]) or _ARGUMENTS[0])
+        built = drawing_lines.lines_of(manifest, found)
+        self.assertEqual(len(_LIMITS), 4)
+        # The block's own line at least; each subcell's of a layout that has
+        # subcells, as cut_nested's and drawn_nested's have.
+        self.assertTrue(built and built[0], "the block's own drawing's line")
+        for line in built:
+            given = [w for w in line if w.partition("=")[0] in _LIMITS]
+            self.assertEqual(given, [], line)
+
     def test_each_drawing_is_given_the_builds_line(self) -> None:
         found = runfiles.Create()
         assert found is not None

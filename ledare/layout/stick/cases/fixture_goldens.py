@@ -41,6 +41,7 @@ from ledare.layout.abutment import SIDES
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
+from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.renaming import Drawn
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
@@ -348,13 +349,23 @@ class Fixture:
         pdk = self.pdk(pdk_name)
         return self.layout().drawn(self.on(pdk_name), pdk)
 
-    def edited(self, pdk_name: str, edits: TestEdits) -> diagram.DrawnLayout:
+    def edited(
+        self,
+        pdk_name: str,
+        edits: TestEdits,
+        on: pdk_lib.Pdk | None = None,
+        limits: Limits | None = None,
+    ) -> diagram.DrawnLayout:
         """The case drawn on ``pdk_name`` as `drawn` draws it, with ``edits``
         of the program's data between the steps: its rows' gaps pinned in
         their declarations, or statements before its `Expanded`'s
-        (stick/edited_steps.py)."""
-        pdk = self.pdk(pdk_name)
-        return drawn_with_test_edits(self.layout(), self.on(pdk_name), pdk, edits)
+        (stick/edited_steps.py); on ``on``, a PDK of that name with a rule
+        changed, where given, and its lowering at ``limits``, a tool's,
+        where given."""
+        pdk = on or self.pdk(pdk_name)
+        return drawn_with_test_edits(
+            self.layout(), self.on(pdk_name), pdk, edits, limits=limits
+        )
 
     def drawn_by_python(self, pdk_name: str) -> Layout:
         """The case drawn on ``pdk_name`` by the Python's drawing step, its

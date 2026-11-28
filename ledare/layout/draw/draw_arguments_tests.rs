@@ -115,3 +115,80 @@ fn a_missing_flag_and_a_subcells_block_file_are_refused_in_their_words() {
     );
     assert_eq!(written_alone(&parse(&line(&[])).expect("parsed")), Ok(()));
 }
+
+fn exit(argv: Vec<OsString>) -> String {
+    match parse(&argv) {
+        Err(Refused::Exit(words)) => words,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_lowerings_limits_are_taken_as_the_lowering_takes_them() {
+    // Each whole, as `--name=value` or `--name value`, as the lowering's
+    // program takes it, the last of none repeated.
+    let found = parse(&line(&[
+        "--work-limit=2.5",
+        "--conflict-limit",
+        "50000",
+        "--budget=1e2",
+        "--workers=4",
+    ]))
+    .expect("parsed");
+    assert_eq!(found.get("--work-limit"), Some(OsStr::new("2.5")));
+    assert_eq!(found.get("--conflict-limit"), Some(OsStr::new("50000")));
+    assert_eq!(found.get("--budget"), Some(OsStr::new("1e2")));
+    assert_eq!(found.get("--workers"), Some(OsStr::new("4")));
+    // None given: a build's, as no flag is passed on.
+    for flag in LIMITS {
+        assert_eq!(parse(&line(&[])).expect("parsed").get(flag), None, "{flag}");
+    }
+}
+
+#[test]
+fn a_limit_that_the_lowering_wouldnt_take_is_refused_in_the_programs_words() {
+    let double = "a positive, finite double";
+    let long = format!("a whole number from 1 to {}", i64::MAX);
+    let int = format!("a whole number from 1 to {}", i32::MAX);
+    for (given, takes) in [
+        ("--work-limit=0", double),
+        ("--work-limit=-1", double),
+        ("--work-limit=ten", double),
+        ("--work-limit=inf", double),
+        ("--budget=0.0", double),
+        ("--budget=nan", double),
+        ("--conflict-limit=0", long.as_str()),
+        ("--conflict-limit=2.5", long.as_str()),
+        ("--conflict-limit=many", long.as_str()),
+        ("--workers=0", int.as_str()),
+        ("--workers=-2", int.as_str()),
+        ("--workers=4294967296", int.as_str()),
+    ] {
+        let (flag, value) = given.split_once('=').expect("a flag and its value");
+        assert_eq!(
+            exit(line(&[given])),
+            format!("draw: {flag}='{value}': the lowering takes {takes}"),
+            "{given}"
+        );
+    }
+}
+
+#[test]
+fn a_limit_given_twice_is_refused_in_the_programs_words() {
+    for flag in LIMITS {
+        // Each form, and both, as the parser would take the last.
+        for given in [
+            vec![format!("{flag}=1"), format!("{flag}=2")],
+            vec![flag.to_string(), "1".to_string(), format!("{flag}=2")],
+        ] {
+            let given: Vec<&str> = given.iter().map(String::as_str).collect();
+            assert_eq!(
+                exit(line(&given)),
+                format!(
+                    "draw: {flag} is given 2 times: each of the lowering's limits is given once"
+                ),
+                "{given:?}"
+            );
+        }
+    }
+}
