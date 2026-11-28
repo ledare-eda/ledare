@@ -1,4 +1,4 @@
-//! The files of the tests of a layout's checks (report_files.py;
+//! The files of the tests of a layout's checks (as report_files.py read them;
 //! proposals/layout_in_rust.md, step 16i-10): the reports that their actions
 //! wrote and the files that their arguments name, by their paths in the
 //! runfiles (`runfile`); where a test writes what it read, for people
@@ -7,12 +7,12 @@
 //! cell (`unnamed`). What their files' lookups raise is Python's class and
 //! words (`Raised`), the runfiles found as rules_python's library finds
 //! them and a temporary directory made as `tempfile` makes one, by
-//! python_runfiles.rs's ports of them. The tests' two programs, reading.py's and
-//! answers_reading.py's, use it, and neither contains the other
-//! (decisions/verification.md, "The tests of a layout's checks whose
-//! verdicts read the PDK's sign-off answers have a program of their own,
-//! ..."); its binding, `ledare.signoff._report_files`, report_files.py
-//! gives until the tests' programs are Rust (16i-15).
+//! python_runfiles.rs's ports of them. The tests' two programs, the reading
+//! program (signoff/reading_tests) and the answers program, use it, and
+//! neither contains the other (decisions/verification.md, "The tests of a
+//! layout's checks whose verdicts read the PDK's sign-off answers have a
+//! program of their own, ..."); its binding went with report_files.py, which
+//! gave it (16i-15k).
 //!
 //! A report is written by the descriptors of its own message, which its
 //! caller gives, the Python's of its message's files, a program's of those

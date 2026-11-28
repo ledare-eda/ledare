@@ -226,20 +226,6 @@ py_test(
     ],
 )
 
-# What a block lists for a check, from its extracted `CheckExceptions`
-# binaries, and its estimates and transient figures (listing.bzl checks the
-# latter).
-py_library(
-    name = "listing",
-    srcs = ["listing.py"],
-    tags = ["judges"],
-    deps = [
-        ":listing_extension",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # What a block lists for its checks, as a test reads it, in Rust: the crate
 # `listing` (listing.rs), a judge's (proposals/layout_in_rust.md, step 16i).
 rust_library(
@@ -267,17 +253,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":listing_rust",
-)
-
-# The crate's binding for listing.py, `ledare._listing`, until the tests'
-# program is Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "listing_extension",
-    srcs = ["listing_extension.rs"],
-    module = "_listing",
-    tags = ["judges"],
-    visibility = ["//visibility:private"],
-    deps = [":listing_rust"],
 )
 
 # A Python str as the crates read it, its code points, its text and its
@@ -447,16 +422,12 @@ rust_test(
 judging_libraries(
     name = "judges",
     judges = [
-        ":listing",
-        ":listing_extension",
         ":listing_rust",
         "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:argument_files_rust",
         "//ledare/signoff:catalogue_rust",
         "//ledare/signoff:layout_reading_rust",
         "//ledare/signoff:pool_reading_rust",
-        "//ledare/signoff:report_files",
-        "//ledare/signoff:report_files_extension",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff:report_goldens",
         "//ledare/signoff/answers_tests:answers_program_rust",
@@ -475,18 +446,6 @@ judging_libraries(
         "//ledare/spec:reading",
         "//ledare/spec:reading_extension",
         "//ledare/spec:reading_rust",
-    ],
-)
-
-py_test(
-    name = "listing_test",
-    size = "small",
-    srcs = ["listing_test.py"],
-    deps = [
-        ":exceptions_py_pb2",
-        ":listing",
-        ":listing_extension",
-        "//tools/python:protobuf",
     ],
 )
 

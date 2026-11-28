@@ -83,21 +83,6 @@ rust_test(
     crate = ":answers_reading_rust",
 )
 
-# The files of the tests of a layout's checks, which both of their programs
-# read and write.
-py_library(
-    name = "report_files",
-    srcs = ["report_files.py"],
-    tags = ["judges"],
-    deps = [
-        ":report_files_extension",
-        "//ledare:descriptor_set",
-        "//ledare:listing",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The tests' files in Rust, the crate `report_files` (report_files.rs), a
 # report written as text by its own descriptors, by the spec runner's
 # writer (proposals/layout_in_rust.md, step 16i-10).
@@ -116,23 +101,6 @@ rust_library(
         "//ledare/spec:reports_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
-    ],
-)
-
-# A report's text against Python's protobuf, on reports of every kind
-# that the tests read; what isn't a generated message refused.
-py_test(
-    name = "report_files_test",
-    size = "small",
-    srcs = ["report_files_test.py"],
-    deps = [
-        ":report_files",
-        ":report_py_pb2",
-        ":verification_py_pb2",
-        "//ledare:parameters_py_pb2",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -155,6 +123,62 @@ descriptor_set(
     ],
 )
 
+# The reports that report_files_test.py wrote, each one's bytes and text as
+# Python's protobuf gives them, written at build time by CPython with
+# protobuf's own serializer and `text_format` (report_text_cases.py), for
+# `report_files_rust_test` alone, so that the crate's text is held to
+# Python's without stored text or any binding.
+proto_library(
+    name = "report_text_cases_proto",
+    testonly = True,
+    srcs = ["report_text_cases.proto"],
+    visibility = ["//visibility:private"],
+)
+
+py_proto_library(
+    name = "report_text_cases_py_pb2",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":report_text_cases_proto"],
+)
+
+buffa_rust_library(
+    name = "report_text_cases_rust_proto",
+    testonly = True,
+    proto = ":report_text_cases_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_binary(
+    name = "report_text_cases_gen",
+    testonly = True,
+    srcs = ["report_text_cases.py"],
+    main = "report_text_cases.py",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":report_py_pb2",
+        ":report_text_cases_py_pb2",
+        ":verification_py_pb2",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+genrule(
+    name = "report_text_cases",
+    testonly = True,
+    outs = ["fixtures/report_text_cases.binpb"],
+    cmd = "$(execpath :report_text_cases_gen) $@",
+    tools = [":report_text_cases_gen"],
+    visibility = ["//visibility:private"],
+)
+
+no_judging_test(
+    name = "report_text_cases_judging_imports_test",
+    size = "small",
+    actions = [":report_text_cases"],
+)
+
 rust_test(
     name = "report_files_rust_test",
     size = "small",
@@ -162,21 +186,15 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":report_files_rust",
-    data = [":report_files_test_descriptors"],
+    data = [
+        ":report_files_test_descriptors",
+        ":report_text_cases",
+    ],
     env = {
         "REPORT_FILES_TEST_DESCRIPTORS": "$(rootpath :report_files_test_descriptors)",
+        "REPORT_TEXT_CASES": "$(rootpath :report_text_cases)",
     },
-)
-
-# The crate's binding for report_files.py, until the tests' programs are
-# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "report_files_extension",
-    srcs = ["report_files_extension.rs"],
-    module = "_report_files",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [":report_files_rust"],
+    deps = [":report_text_cases_rust_proto"],
 )
 
 # That the voltage check's program, which reads no sign-off answer, carries

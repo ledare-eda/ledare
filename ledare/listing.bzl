@@ -1182,7 +1182,7 @@ def estimate_reason_arguments(declined_estimates, estimate_overrides, pdks, read
       estimates: `ESTIMATES`, which a test of this replaces with its own.
 
     Returns:
-      A list of arguments, which ledare/listing.py's `declined` and
+      A list of arguments, which ledare/listing.rs's `declined` and
       `overridden` read.
     """
     return [
@@ -1217,7 +1217,7 @@ def estimate_figure_arguments(estimate_overrides, pdks, reads = None, estimates 
       estimates: `ESTIMATES`, which a test of this replaces with its own.
 
     Returns:
-      A list of arguments, which ledare/listing.py's `figures` reads.
+      A list of arguments, which ledare/listing.rs's `figures` reads.
     """
     found = []
     for pdk in pdks:
@@ -1268,7 +1268,7 @@ def transient_figure_problems(name, processes, transient_figures, layout = True)
     whose figure the block gives its own in place of Ledare's estimate of
     (`estimate_overrides`) the figure doesn't hold, which the voltage test
     tells, as the action measured its time past the estimate's figure
-    (signoff/voltages/voltages_reading.py's `hold`); that a figure
+    (signoff/voltages/voltages_reading.rs's `hold`); that a figure
     holds an item,
     which the test refuses where none meets it, only the report can tell.
 
@@ -1319,7 +1319,7 @@ def transient_figure_arguments(transient_figures, pdks):
 
     `--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>` for each class on
     each of `pdks` that the block gives its own figure for, in the order of
-    the classes' names, which ledare/listing.py's `transient_figures`
+    the classes' names, which ledare/listing.rs's `transient_figures`
     reads. They reach the voltage test, the block's sweep, the sign-off
     table and the sign-off view's manual data action alone, never the
     check's action, which measures each finding's peak and time past the

@@ -91,7 +91,7 @@ def dependency_test_bzl_test_suite(name):
     # entry of this package (`:listing_rust`, the crate `listing`, and its
     # source `listing.rs`) and clean code (`:importing`). The crate stays as
     # long as the tests' programs link it; listing.py, the entry until 16i-15k,
-    # goes with its binding. Not a fixture-only judge added to the inventory,
+    # went with its binding. Not a fixture-only judge added to the inventory,
     # which would put a test's scaffolding among the libraries that hold
     # judging code; nor a judge of another package, such as
     # //ledare/spec:reading, whose source these targets would name across

@@ -1832,12 +1832,12 @@ Each MR's hand-in bar, for its review's findings:
       and overrides, the sweep's figures and the children test's opt-outs, so
       that listing.py's binding has no caller left but the readers that 16i-15
       deletes (the choice of 2026-11-27: the callers take the program's mode,
-      not a binding of their own). 16i-15, the judges' bindings deleted, in two
-      parts (planned on 2026-11-27): first, before the sign-off table's last MR
-      deletes table.py, which imports reading.py, answers_reading.py and every
-      `*_reading.py`, every other caller moved off them; then the deletions.
-      15a, done: holding.py, its binding and its test, which nothing else
-      called. 15b, done: the sweep's counts of the symmetry and matching
+      not a binding of their own). 16i-15, done: the judges' bindings deleted,
+      in two parts (planned on 2026-11-27): first, before the sign-off table's
+      last MR deletes table.py, which imports reading.py, answers_reading.py and
+      every `*_reading.py`, every other caller moved off them; then the
+      deletions. 15a, done: holding.py, its binding and its test, which nothing
+      else called. 15b, done: the sweep's counts of the symmetry and matching
       reports, `measured_rules` and `shortfalls`, by the tests' program's
       `counts` mode, and of the sign-off report, `falls_short`, by a `counts`
       mode of the answers program's own, so that the reading program carries
@@ -1892,9 +1892,13 @@ Each MR's hand-in bar, for its review's findings:
       verdicts' words and marks, and of the matching rules' copy,
       matching_rules.rs, its rules, levels met and names held to
       matching_rules.py, which the check's program keeps, through a probe of the
-      crate's, matching_rules_probe.rs); 15k, last, listing.py and
-      report_files.py and theirs. Each MR's gates: every check test's verdict
-      and words the same, the tables the same, and of 15b a sweep's columns.
+      crate's, matching_rules_probe.rs); 15k, done, last: listing.py and
+      report_files.py and theirs, after their tests' cases that no Rust test
+      held moved to the crates' tests (the estimates', the transient figures',
+      the listings' and the children's reading, and the eight reports' text,
+      held to Python's protobuf's of the reports' own schemas). Each MR's gates:
+      every check test's verdict and words the same, the tables the same, and of
+      15b a sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
@@ -2747,9 +2751,7 @@ is an MR of its own, at the point that it names.
   reports' schemas, signoff/voltages/voltages_report.proto and
   signoff/table/signoff_table.proto, which name voltages_reading.py's and
   resistor_currents_reading.py's functions, each carried by its check's or the
-  table's actions, or spec.py by every spec's. ledare/listing.bzl's (line 1271,
-  voltages_reading.py's `hold`), which five tests carry as data, goes in 15k's
-  deletion, which edits listing.bzl anyway.
+  table's actions, or spec.py by every spec's.
 
 - **The reading program's `Report:` line** (16i-15d's review): it prints its
   path by Rust's `Path::display()`, which writes U+FFFD for a byte that isn't

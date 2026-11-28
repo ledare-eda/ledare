@@ -6,6 +6,8 @@
 
 use std::ffi::OsString;
 
+use report_text_cases_rust_proto::ledare::ReportTextCases;
+
 use super::*;
 use buffa::Message;
 use buffa_descriptor::generated::descriptor::{
@@ -571,7 +573,7 @@ fn a_report_is_read_to_upb_s_depth() {
 }
 
 // The cases that report_files_test.py held through the binding, each as it
-// held it, moved here before 16i-15k's second MR deletes the binding.
+// held it, moved here before 16i-15k's second MR deleted the binding.
 
 /// The descriptors of the eight reports that the tests read, as data.
 fn report_descriptors() -> Vec<u8> {
@@ -657,4 +659,91 @@ fn a_report_s_unknown_fields_are_left_out_of_its_text() {
         text(&descriptors, name, &bytes),
         Ok("cell: \"inv\"\n".to_string())
     );
+}
+
+/// The field `number` of `payload`, length-delimited.
+fn delimited(number: u64, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = varint((number << 3) | 2);
+    bytes.extend(varint(payload.len() as u64));
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
+/// The field `number` of the double `value`.
+fn double(number: u64, value: f64) -> Vec<u8> {
+    let mut bytes = varint((number << 3) | 1);
+    bytes.extend(value.to_le_bytes());
+    bytes
+}
+
+/// The reports that report_files_test.py wrote, each one's bytes and text
+/// as CPython's protobuf gave them at build time (report_text_cases.py).
+fn report_text_cases() -> ReportTextCases {
+    let path = std::env::var("REPORT_TEXT_CASES").expect("the reports' text cases");
+    ReportTextCases::decode_from_slice(&std::fs::read(path).expect("the text cases read"))
+        .expect("the text cases decode")
+}
+
+/// report_files_test.py's reports, by the reports' own descriptors, each
+/// written whole as Python's protobuf's `text_format.MessageToString`
+/// writes it, of the bytes that protobuf's serializer writes of it, both as
+/// report_text_cases.py gives them: a nested electromigration report at its
+/// fields' edges, a net's amperes of -0.0, its layer's known why of a
+/// non-ASCII letter, quotes and a newline and its at_most NaN, the layer's
+/// worst wire of an infinite current and a judged one of 0.0 set, which its
+/// presence writes, and an over wire's shapes, one of a NUL and U+2028; a
+/// voltage report of its cell; a sign-off report whose checked hazard holds
+/// a tab; and an empty LVS report. The fields here build each report's
+/// bytes, which are the generator's, so that the case is what it says.
+#[test]
+fn the_python_s_reports_are_written_as_python_writes_them() {
+    let worst = [double(1, f64::INFINITY), double(19, 0.0)].concat();
+    let over = [
+        delimited(12, b"(0, 0)-(1, 1) um"),
+        delimited(12, "\0\u{2028}".as_bytes()),
+    ]
+    .concat();
+    let layer = [
+        delimited(1, b"m1"),
+        delimited(2, &worst),
+        delimited(3, &over),
+        delimited(4, "\u{e9} \"quoted\"\n".as_bytes()),
+        double(5, f64::from_bits(0x7ff8_0000_0000_0000)),
+    ]
+    .concat();
+    let net = [delimited(1, b"vdd"), double(2, -0.0), delimited(3, &layer)].concat();
+    let built = [
+        (
+            "ledare.ElectromigrationReport",
+            [
+                delimited(1, b"inv"),
+                delimited(2, b"gf180mcuD"),
+                delimited(8, &net),
+            ]
+            .concat(),
+        ),
+        ("ledare.VoltagesReport", delimited(1, b"inv")),
+        (
+            "ledare.SignoffReport",
+            [delimited(1, b"inv"), delimited(7, b"a\tb")].concat(),
+        ),
+        ("ledare.LvsReport", Vec::new()),
+    ];
+    let cases = report_text_cases().cases;
+    assert_eq!(
+        cases
+            .iter()
+            .map(|case| case.name.as_str())
+            .collect::<Vec<_>>(),
+        built.iter().map(|(name, _)| *name).collect::<Vec<_>>()
+    );
+    let descriptors = report_descriptors();
+    for (case, (name, bytes)) in cases.iter().zip(built) {
+        assert_eq!(bytes, case.report, "{name}");
+        assert_eq!(
+            text(&descriptors, name, &bytes),
+            Ok(case.text.clone()),
+            "{name}"
+        );
+    }
 }
