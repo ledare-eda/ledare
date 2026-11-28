@@ -43,10 +43,12 @@ the checks.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import TypeVar, cast
+
+from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
@@ -54,6 +56,11 @@ from ledare.layout.cell import Pin, Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
+from ledare.parameters_pb2 import EdgePin
+from ledare.parameters_pb2 import (
+    NoMatchedEnclosures as ParametersNoMatchedEnclosures,
+)
+from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 
 
 @dataclass(frozen=True)
@@ -1198,3 +1205,95 @@ def least_spaces(
     Ledare's relaxed space ...")."""
     on, metals = relaxation_scope(nets, layers)
     return _written(LeastSpaces(on, metals, why))
+
+
+def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
+    """The statements of nets that keep single cuts that `params`, a
+    block's parameters, hold in their one top-level repeated
+    `ledare.SingleCuts` field, for `Layout.state`, as a procedural layout's
+    host states them before its script runs (procedural/host.rs), and which
+    a stick diagram's drawing refuses, as the diagram states its own: none
+    where the message has no such field or leaves it empty. A LayoutError
+    for a message with two such fields, or a statement that names no net,
+    gives no reason or names a via twice."""
+    name = _stated_field(
+        params,
+        ParametersSingleCuts,
+        lambda count, fields: (
+            f"the parameters have {count} fields of single cuts "
+            f"({fields}): a block states them in one top-level "
+            "repeated ledare.SingleCuts field"
+        ),
+    )
+    return tuple(
+        single_cuts(tuple(stated.nets), at=tuple(stated.at), why=stated.why)
+        for stated in (getattr(params, name) if name is not None else ())
+    )
+
+
+def parameters_pins_field(params: Message, drawer: str) -> str | None:
+    """The name of the one top-level repeated `ledare.EdgePin` field of
+    `params`, a block's parameters, in which they state where the block's
+    pins stand, which a stick diagram's and a procedural layout's steps find
+    by its type alike: None where the message has none. A LayoutError,
+    naming `drawer`, what draws the block, for a message with two such
+    fields or more, rather than one of them read and the others
+    ignored."""
+    return _stated_field(
+        params,
+        EdgePin,
+        lambda count, fields: (
+            f"{drawer}: the parameters have {count} fields of stated "
+            f"pins ({fields}): a block states where its pins stand "
+            "in one top-level repeated ledare.EdgePin field"
+        ),
+    )
+
+
+def parameters_no_matched_enclosures(
+    params: Message,
+) -> tuple[NoMatchedEnclosures, ...]:
+    """The statements of matched devices whose cuts keep their layers' own
+    least enclosures that `params`, a block's parameters, hold in their one
+    top-level repeated `ledare.NoMatchedEnclosures` field, for `Layout.state`,
+    as a stick diagram's drawing states them before it places its rows, and
+    a procedural layout's host before its script runs: none where the
+    message has no such field or leaves it empty. A LayoutError for a
+    message with two such fields, or a statement that gives no reason."""
+    name = _stated_field(
+        params,
+        ParametersNoMatchedEnclosures,
+        lambda count, fields: (
+            f"the parameters have {count} fields of matched devices' least enclosures "
+            f"({fields}): a block states them in one top-level "
+            "repeated ledare.NoMatchedEnclosures field"
+        ),
+    )
+    return tuple(
+        no_matched_enclosures(tuple(stated.devices), why=stated.why)
+        for stated in (getattr(params, name) if name is not None else ())
+    )
+
+
+def _stated_field(
+    params: Message, message: type[Message], refusal: Callable[[int, str], str]
+) -> str | None:
+    """The name of the one top-level repeated field of `message`'s type in
+    `params`'s message type, by which a block's parameters state what the
+    framework finds by its type, never by a field's name: None where it
+    has none. A LayoutError for two such fields or more, whose message is
+    `refusal` of their number and their names, joined by commas, in the
+    order of their declaration."""
+    descriptor = params.DESCRIPTOR
+    wanted = message.DESCRIPTOR
+    assert descriptor is not None and wanted is not None
+    names = [
+        field.name
+        for field in descriptor.fields
+        if field.is_repeated
+        and field.message_type is not None
+        and field.message_type.full_name == wanted.full_name
+    ]
+    if len(names) > 1:
+        raise LayoutError(refusal(len(names), ", ".join(names)))
+    return names[0] if names else None

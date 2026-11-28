@@ -18,7 +18,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.layout import references
-from ledare.layout.layout import LayoutError
+from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
 from ledare.sweep import sweep, sweep_pb2
 from ledare.tests.known_failure_test.unfinished_pb2 import UnfinishedParameters

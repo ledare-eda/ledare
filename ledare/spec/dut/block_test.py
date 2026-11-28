@@ -8,13 +8,16 @@ first asked for and once, also by tests at many conditions at once
 
 from __future__ import annotations
 
+import threading
 import unittest
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import TypeVar
 from unittest import mock
 
-from ledare.layout import child_cells
-from ledare.layout.inverter_case import draw_inverter
-from ledare.layout.layout import Cell, Layout
+from ledare.layout import cell_pb2, child_cells
+from ledare.layout.cell import Cell
+from ledare.layout.geometry import Rect
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
@@ -30,6 +33,55 @@ from ledare.schematic.schematic import (
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import block
 
+T = TypeVar("T")
+
+
+class _Contended:
+    """Holds the first draw or read in flight while all `workers` callers
+    enter the cached getter, so an unsynchronized `_once` reliably races."""
+
+    def __init__(self, workers: int) -> None:
+        self._start = threading.Barrier(workers)
+        self._calling = [threading.Event() for _ in range(workers)]
+        self._entered = threading.Event()
+        self._raced = threading.Event()
+        self._release = threading.Event()
+        self._lock = threading.Lock()
+        self._in_flight = 0
+
+    def hold(self) -> None:
+        """Blocks inside the cached producer until all workers have entered
+        the getter and either waited on `_once`'s lock or raced in."""
+        with self._lock:
+            self._in_flight += 1
+            if self._in_flight == 1:
+                self._entered.set()
+            else:
+                self._raced.set()
+        self._release.wait(timeout=5)
+
+    def run(self, getter: Callable[[], T]) -> list[T]:
+        count = len(self._calling)
+
+        def worker(index: int) -> T:
+            self._start.wait(timeout=5)
+            self._calling[index].set()
+            return getter()
+
+        with ThreadPoolExecutor(max_workers=count) as workers:
+            futures = [workers.submit(worker, i) for i in range(count)]
+            try:
+                assert self._entered.wait(timeout=5), "producer never entered"
+                for event in self._calling:
+                    assert event.wait(timeout=5), "worker never reached getter"
+                # Keep the first producer in flight while the other callers
+                # contend on `_once`'s lock; an unsynchronized `_once` lets
+                # another caller into `hold` and sets `_raced` at once.
+                self._raced.wait(timeout=0.1)
+            finally:
+                self._release.set()
+            return [future.result() for future in futures]
+
 
 @generator(
     parameters=NoParameters, ports=[inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -42,12 +94,13 @@ def inverter(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 
 class _CountingLayout:
-    """The inverter's layout, its rows routed from a picture
-    (`draw_inverter`), a drawer of the test's own (`child_cells.Drawer`)
-    that caches nothing and counts the cells asked of it."""
+    """A fake drawer (`child_cells.Drawer`) for `inverter` that builds a
+    `Cell` directly, caches nothing, and counts the cells asked of it."""
 
-    def __init__(self) -> None:
+    def __init__(self, gate: _Contended | None = None) -> None:
         self.calls = 0
+        self._lock = threading.Lock()
+        self._gate = gate
 
     @property
     def name(self) -> str:
@@ -63,8 +116,18 @@ class _CountingLayout:
         pdk: pdk_lib.Pdk,
         children: child_cells.ChildCells | None = None,
     ) -> Cell:
-        self.calls += 1
-        return self._layout(parameters, pdk, children).cell
+        with self._lock:
+            self.calls += 1
+        if self._gate is not None:
+            self._gate.hold()
+        cell = Cell(inverter(parameters, pdk).module.name)
+        cell.add("m1", Rect(0, 0, 2000, 3000), "y")
+        cell.pin("a", "m1", Rect(0, 0, 500, 500))
+        cell.pin("y", "m1", Rect(1500, 0, 2000, 500))
+        cell.pin("vdd", "m1", Rect(0, 2500, 2000, 3000))
+        cell.pin("vss", "m1", Rect(0, 0, 2000, 500))
+        cell.freeze()
+        return cell
 
     def draw(
         self,
@@ -72,21 +135,9 @@ class _CountingLayout:
         pdk: pdk_lib.Pdk,
         children: child_cells.ChildCells | None = None,
     ) -> child_cells.Drawing:
-        """Never called: the fake draws its cell alone (`__call__`), with the
-        Python `Layout`'s own API, as the tests' own fixtures write their
-        shapes (proposals/layout_in_rust.md, Decided 5), until step 17."""
+        """Never called: `drawn_cell` and `read_cell` exercise `__call__`
+        alone."""
         raise NotImplementedError("a fake drawer draws its cell alone")
-
-    def _layout(
-        self,
-        parameters: NoParameters,
-        pdk: pdk_lib.Pdk,
-        children: child_cells.ChildCells | None = None,
-    ) -> Layout:
-        layout = Layout(inverter(parameters, pdk), pdk, children)
-        draw_inverter(layout)
-        layout.finish()
-        return layout
 
 
 def _raising(error: BaseException) -> block.Case:
@@ -125,14 +176,15 @@ class LayoutTest(unittest.TestCase):
         self.pdk = pdk_lib.load("sky130A")
 
     def test_the_layout_is_drawn_when_asked_for_and_once(self) -> None:
-        counting = _CountingLayout()
+        gate = _Contended(9)
+        counting = _CountingLayout(gate)
         size = block.layout_size(block.drawn_cell(counting, NoParameters(), self.pdk))
         assert size is not None
         # Nothing asks for it: it isn't drawn.
         self.assertEqual(counting.calls, 0)
-        # Nine conditions at once ask for it: it is drawn once.
-        with ThreadPoolExecutor(max_workers=9) as workers:
-            sizes = list(workers.map(lambda _: size(), range(9)))
+        # Nine conditions at once ask for it while the first draw stays in
+        # flight: it is drawn once.
+        sizes = gate.run(size)
         self.assertEqual(counting.calls, 1)
         box = _CountingLayout()(NoParameters(), self.pdk).bbox
         self.assertEqual(
@@ -148,13 +200,19 @@ class LayoutTest(unittest.TestCase):
 
     def test_the_cells_read_are_made_when_asked_for_and_once(self) -> None:
         library = _CountingLayout()(NoParameters(), self.pdk).library(self.pdk.name)
+        gate = _Contended(9)
+        real_from_library = block.from_library
+
+        def held_from_library(given: cell_pb2.Library) -> Cell:
+            gate.hold()
+            return real_from_library(given)
+
         with mock.patch.object(
-            block, "from_library", side_effect=block.from_library
+            block, "from_library", side_effect=held_from_library
         ) as made:
             cell = block.read_cell(library)
             self.assertEqual(made.call_count, 0)
-            with ThreadPoolExecutor(max_workers=9) as workers:
-                cells = list(workers.map(lambda _: cell(), range(9)))
+            cells = gate.run(cell)
             self.assertEqual(made.call_count, 1)
         self.assertTrue(all(found is cells[0] for found in cells))
 

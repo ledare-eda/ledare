@@ -46,6 +46,7 @@ from ledare.layout import (
     switch_case,
 )
 from ledare.layout import fingers as fingers_lib
+from ledare.layout import layout as layout_lib
 from ledare.layout import subcells as subcells_lib
 from ledare.layout.cell import (
     AllowUnrelatedStatement,
@@ -2357,6 +2358,48 @@ class ComparedFlattenTest(unittest.TestCase):
                 setattr(below, record, list(getattr(top, record)))
             for instance in top.instances:
                 below.place(instance.name, instance.cell).transform = instance.transform
+
+    def test_drawings_groups_by_scope_and_placed_subcells_without_blocks(self) -> None:
+        self.assertIs(layout_lib._drawings, subcells_lib.drawings)
+        self.assertEqual(subcells_lib.drawings(Cell("empty")), [[]])
+
+        top = Cell("top")
+        own = Shape("m1", Rect(0, 0, 100, 100), "a")
+        flattened = Shape("m1", Rect(200, 0, 300, 100), "b", scope="flat")
+        top.shapes = [own, flattened]
+
+        sub_b = Cell("sub_b")
+        sub_b.subcell = True
+        sub_b_own = Shape("m1", Rect(0, 0, 50, 50), "c")
+        sub_b_nested = Shape("m1", Rect(10, 10, 60, 60), "d", scope="inner")
+        sub_b.shapes = [sub_b_own, sub_b_nested]
+        sub_b.freeze()
+
+        sub_a = Cell("sub_a")
+        sub_a.subcell = True
+        sub_a_own = Shape("m1", Rect(0, 0, 40, 40), "e")
+        sub_a.shapes = [sub_a_own]
+        sub_a.freeze()
+
+        block = Cell("child_block")
+        block.add("m1", Rect(0, 0, 80, 80), "f")
+        block.freeze()
+
+        # Place sub_b before sub_a to verify path-sorted order, plus a non-subcell block.
+        top.place("z_sub", sub_b).move(1000, 0)
+        top.place("a_sub", sub_a).move(500, 0)
+        top.place("X1", block).move(2000, 0)
+
+        self.assertEqual(
+            subcells_lib.drawings(top),
+            [
+                [own],
+                [flattened],
+                [sub_a_own.transformed(Transform(500, 0))],
+                [sub_b_own.transformed(Transform(1000, 0))],
+                [sub_b_nested.transformed(Transform(1000, 0))],
+            ],
+        )
 
 
 def _outcome(call: Callable[[], object]) -> object:
