@@ -25,8 +25,9 @@ message Figure {
   // "unity_gain_frequency is where the loop gain crosses 0 dB."
   string caption = 3;
   // Where fields of the result lie, by which the view draws a line's limit
-  // on a field that it judges bare, or across a collection (or a slice of
-  // one) with `each(...)` or `every(...)`.
+  // on a field that it judges bare, by one constant member of a collection,
+  // or across a collection (or a slice of one) with `each(...)` or
+  // `every(...)`.
   repeated FieldPlace fields = 4;
 }
 
@@ -67,13 +68,14 @@ message Curve {
   // point unthinned.
   CurveKind kind = 4;
   // The member of `collection` that this curve belongs to: a map's key
-  // (including "") or a repeated field's decimal index, as `Marker.key`
-  // names it; unset when the curve belongs to no single member. Must be set
-  // together with `collection`. When the open line or `every(...)` cell
-  // judges a path crossing `collection` for that member, the view draws that
-  // member's curve as chosen (with hover readout priority), other curves on
-  // that panel in the quiet plain look, and filters other conditions' and
-  // the other stage's curves to that member.
+  // (including ""), a repeated named message's `name` field, or an unnamed
+  // repeated field's decimal index, as `Marker.key` names it; unset when the
+  // curve belongs to no single member. Must be set together with `collection`.
+  // When the open line or `every(...)` cell judges that member of a path
+  // crossing `collection`, the view draws that member's curve as chosen (with
+  // hover readout priority), other curves on that panel in the quiet plain
+  // look, and filters other conditions' and the other stage's curves to that
+  // member.
   optional string key = 5;
   // The collection path in the result that `key` belongs to, in the form of
   // `FieldPlace.field` up to and including the collection (`outputs`,
@@ -90,21 +92,25 @@ message Marker {
   double y = 2;
   string label = 3;
   // The result's field path whose value it shows, "unity_gain_frequency",
-  // "linearity", or "outputs.low" (a dot-separated path of field names with
-  // at most one collection along it), which the view writes in its own
-  // number format; empty where it shows none.
+  // "linearity", "outputs.low", or "outputs.settling[1]" (a dot-separated
+  // path of field names with at most one unindexed collection along it, and
+  // optional constant decimal indices `[n]` on repeated fields after that
+  // collection), which the view writes in its own number format; empty where
+  // it shows none.
   string field = 4;
   // That field's value, in `unit`, where it is no position on the panel's
   // axes, as a slew rate on a figure of an output against time; the view
   // writes it in its own number format, and draws no limit of it.
   optional double value = 5;
   string unit = 6;
-  // The member of a collection along `field` that it shows: a map's key,
-  // "dnl_3_4" or "outa" (or "" for an empty map key), or a repeated field's
-  // index as a decimal string, "0", in the form the runner uses for a line's
-  // key; unset where `field` crosses no collection. Explicit presence
-  // distinguishes an empty map key from none. The view draws a member's
-  // marker only for the line (or `every(...)` cell) that judges that member.
+  // The member of the unindexed collection along `field` that it shows: a
+  // map's key, "dnl_3_4" or "outa" (or "" for an empty map key), a repeated
+  // named message's `name` field (where the element message carries a
+  // singular `string name` field), or an unnamed repeated field's index as a
+  // decimal string, "0", in the form the runner uses for a line's key; unset
+  // where `field` crosses no collection. Explicit presence distinguishes an
+  // empty key from none. The view draws a member's marker only for the line
+  // (or `every(...)` cell) that judges that member.
   optional string key = 7;
 }
 
@@ -125,11 +131,14 @@ enum Side {
 
 // A field path of the result as a position on an axis: a dot-separated path
 // of proto field names resolving to a `ledare.Quantity`, crossing at most one
-// collection (a repeated field or a string-keyed map of quantities or
-// messages) along the path, whose value (or every member's value), converted
-// to the axis's unit, is a value of that axis of that panel.
+// unindexed collection (a repeated field or a string-keyed map of quantities
+// or messages) along the path, with optional constant decimal indices `[n]`
+// on unnamed repeated fields after that collection, whose value (or every
+// present member's value), converted to the axis's unit, is a value of that
+// axis of that panel.
 message FieldPlace {
-  // Its path in the result, "high", "linearity", or "outputs.low".
+  // Its path in the result, "high", "linearity", "outputs.low", or
+  // "outputs.settling[1]".
   string field = 1;
   // Its panel's index.
   uint32 panel = 2;

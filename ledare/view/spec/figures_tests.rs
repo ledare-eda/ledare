@@ -991,6 +991,59 @@ fn a_collection_member_marker_keeps_its_key_as_the_seventh_entry() {
 }
 
 #[test]
+fn marker_with_infinite_explicit_value_survives_to_page_json() {
+    let mut shown = figure(0);
+    shown.panels[0].markers = vec![
+        Marker {
+            x: 39.0,
+            y: 1.0,
+            label: "settled".to_string(),
+            field: "settling".to_string(),
+            value: Some(f64::INFINITY),
+            unit: "s".to_string(),
+            ..Default::default()
+        },
+        Marker {
+            x: 39.0,
+            y: 1.0,
+            label: "outa 0.2%".to_string(),
+            field: "outputs.settling[1]".to_string(),
+            value: Some(f64::INFINITY),
+            unit: "s".to_string(),
+            key: Some("outa".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: 10.0,
+            y: 0.5,
+            label: "floor".to_string(),
+            field: "floor".to_string(),
+            value: Some(f64::NEG_INFINITY),
+            unit: "V".to_string(),
+            ..Default::default()
+        },
+    ];
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "step".to_string(),
+            condition: 0,
+            measure: "response".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert!(
+        out.contains(
+            "\"m\":[[39,1,\"settled\",\"settling\",\"inf\",\"s\"],[39,1,\"outa 0.2%\",\"outputs.settling[1]\",\"inf\",\"s\",\"outa\"],[10,0.5,\"floor\",\"floor\",\"−inf\",\"V\"]]"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
 fn dropped_figure_places_are_shared_by_panel_and_axis() {
     let placed = |condition: u32, unit: &str| proto::CallFigurePlaces {
         test: "transfer".to_string(),
@@ -2506,4 +2559,88 @@ fn keyed_curves_pin_only_their_own_members_and_unkeyed_markers() {
     assert!(!has_f32(&dx_b, ua) && !has_f32(&dx_b, ualt));
     assert!(has_f32(&dx_alt, ualt) && has_f32(&dx_alt, uunkeyed));
     assert!(!has_f32(&dx_alt, ua) && !has_f32(&dx_alt, ub));
+}
+
+#[test]
+fn keyed_curve_pins_markers_on_indexed_paths_after_its_collection() {
+    let x: Vec<f64> = (0..401).map(|i| f64::from(i) * 100.0 / 400.0).collect();
+    let y: Vec<f64> = x.iter().map(|&v| (-v / 20.0).exp()).collect();
+    let stride = stride_indices(401, 120);
+    let dropped: Vec<usize> = (10..390).filter(|i| !stride.contains(i)).collect();
+    let (ia, ib) = (dropped[0], dropped[20]);
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "step".to_string(),
+            condition: 0,
+            measure: "response".to_string(),
+            figure: MessageField::some(Figure {
+                panels: vec![Panel {
+                    x: MessageField::some(Axis {
+                        label: "time".to_string(),
+                        unit: "ns".to_string(),
+                        ..Default::default()
+                    }),
+                    y: MessageField::some(Axis {
+                        label: "error".to_string(),
+                        unit: "%".to_string(),
+                        ..Default::default()
+                    }),
+                    curves: vec![
+                        Curve {
+                            name: "outa".to_string(),
+                            x: x.clone(),
+                            y: y.clone(),
+                            collection: "outputs".to_string(),
+                            key: Some("outa".to_string()),
+                            ..Default::default()
+                        },
+                        Curve {
+                            name: "outb".to_string(),
+                            x: x.clone(),
+                            y: y.clone(),
+                            collection: "outputs".to_string(),
+                            key: Some("outb".to_string()),
+                            ..Default::default()
+                        },
+                    ],
+                    markers: vec![
+                        Marker {
+                            x: x[ia],
+                            y: y[ia],
+                            label: "0.2%".to_string(),
+                            field: "outputs.settling[1]".to_string(),
+                            key: Some("outa".to_string()),
+                            ..Default::default()
+                        },
+                        Marker {
+                            x: x[ib],
+                            y: y[ib],
+                            label: "0.2%".to_string(),
+                            field: "outputs.settling[1]".to_string(),
+                            key: Some("outb".to_string()),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    let extra_xs = |name: &str| -> Vec<f64> {
+        let (_, ex, _, _) = parse_and_decode_curve(&out, name);
+        let Some(b64) = ex else {
+            return Vec::new();
+        };
+        decode_base64(&b64)
+            .chunks_exact(18)
+            .map(|c| f64::from_le_bytes(c[2..10].try_into().unwrap()))
+            .collect()
+    };
+    assert_eq!(extra_xs("outa"), vec![x[ia]]);
+    assert_eq!(extra_xs("outb"), vec![x[ib]]);
 }

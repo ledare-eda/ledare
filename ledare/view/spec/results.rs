@@ -1266,10 +1266,13 @@ impl Filler<'_> {
     }
 
     /// The dimension of the field path that the line of `test` that `found` is
-    /// of judges directly, `measure.path`, `each(measure.path)` or
-    /// `every(measure.path)` (crossing at most one collection, with any slice
-    /// stripped), as its type's result declares it, of the result that one of
-    /// the test's calls gave; none of another expectation.
+    /// of judges directly, `measure.path`, a constant indexed or keyed member
+    /// (`measure.f[0]`, `measure.outputs["outa"].settling[1]`),
+    /// `each(measure.path)` or `every(measure.path)` (crossing at most one
+    /// unindexed collection, with any slice stripped and optional constant
+    /// indices `[n]` on repeated fields after it), as its type's result
+    /// declares it, of the result that one of the test's calls gave; none of
+    /// another expectation.
     fn judged_dimension(
         &self,
         test: &proto::Test,
@@ -1291,22 +1294,51 @@ impl Filler<'_> {
         let mut segments = field.split('.').peekable();
         let mut seen_collection = false;
         while let Some(segment) = segments.next() {
-            let descriptor = current.field_by_name(segment)?;
+            let (name, indexed) = match segment.split_once('[') {
+                Some((name, rest)) => {
+                    let raw = rest.strip_suffix(']')?;
+                    if raw.is_empty()
+                        || !raw.bytes().all(|b| b.is_ascii_digit())
+                        || (raw.len() > 1 && raw.starts_with('0'))
+                    {
+                        return None;
+                    }
+                    (name, true)
+                }
+                None => (segment, false),
+            };
+            let descriptor = current.field_by_name(name)?;
             let last = segments.peek().is_none();
             match spec_format::field_type(&self.loaded.pool, descriptor) {
-                spec_format::FieldType::Quantity(dimension) if last => return dimension,
+                spec_format::FieldType::Quantity(dimension) if last && !indexed => {
+                    return dimension;
+                }
                 spec_format::FieldType::QuantityList(dimension)
-                | spec_format::FieldType::QuantityMap(dimension)
-                    if last && !seen_collection =>
+                    if last && (indexed == seen_collection) =>
                 {
                     return dimension;
                 }
-                spec_format::FieldType::Message(name) if !last => {
+                spec_format::FieldType::QuantityMap(dimension)
+                    if last && !indexed && !seen_collection =>
+                {
+                    return dimension;
+                }
+                spec_format::FieldType::Message(name) if !last && !indexed => {
                     current = self.loaded.pool.message_by_name(&name)?;
                 }
                 spec_format::FieldType::MessageList(name)
-                | spec_format::FieldType::MessageMap(name)
-                    if !last && !seen_collection =>
+                    if !last
+                        && if spec_format::named_elements(&self.loaded.pool, descriptor).is_some() {
+                            !indexed && !seen_collection
+                        } else {
+                            indexed == seen_collection
+                        } =>
+                {
+                    seen_collection = true;
+                    current = self.loaded.pool.message_by_name(&name)?;
+                }
+                spec_format::FieldType::MessageMap(name)
+                    if !last && !indexed && !seen_collection =>
                 {
                     seen_collection = true;
                     current = self.loaded.pool.message_by_name(&name)?;

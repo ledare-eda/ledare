@@ -1680,76 +1680,96 @@ given what `extract` was and the result that it gave (figure.proto,
 measurement_type.py's `Shows`): its curves, its result's fields as markers and
 as places on its axes, its reference lines, and one sentence of how the result
 is read; a spec view's own actions call it, and the view draws a spec line's
-limit on a figure only where the line's expectation judges a placed field bare
-or across a placed collection with `each(...)` or `every(...)`.** A type knows
-how its value is read off its simulations, which neither the view nor the spec
-does, so it states it, sharing its computation with `extract` so that what it
-shows is what was judged; the spec knows the limit, so the view adds it, of a
-bare field path (`loop.unity_gain_frequency`), or of `each(measure.path)` or
-`every(measure.path)` over a placed collection — a repeated quantity, a
-string-keyed map of quantities, or a dotted path crossing at most one repeated
-message or string-keyed map of messages to a singular quantity (`outputs.low`,
-`cycles.decision_time`), including a list slice
-(`every(weights.dnl_magnitude[1:])`) matched to the unsliced placed path — and
-of no expression of fields, as `each(3 * sigma(...))`, or single-element
-subscript, which is no placed collection. A `FieldPlace` names the path once
-without a member key or slice (every member of that collection shares the axis);
-a `Marker` adds an optional `key` with explicit presence (the map key, including
-an empty string, or the repeated index in the whole list as a decimal string,
+limit on a figure only where the line's expectation judges a placed field bare,
+by one constant member of a collection, or across a placed collection with
+`each(...)` or `every(...)`.** A type knows how its value is read off its
+simulations, which neither the view nor the spec does, so it states it, sharing
+its computation with `extract` so that what it shows is what was judged; the
+spec knows the limit, so the view adds it, of a bare field path
+(`loop.unity_gain_frequency`), of one constant member of a placed collection
+(`response.absolute_error[0]`, `response.outputs["outa"].low`,
+`response.outputs["outa"].settling[1]`, whether standalone or an entry of
+`each({...})`, taking the expression's constant key or non-negative index as the
+judged member), or of `each(measure.path)` or `every(measure.path)` over a
+placed collection — a repeated quantity, a string-keyed map of quantities, or a
+dotted path crossing at most one unindexed collection (repeated message or
+string-keyed map of messages) with optional constant non-negative decimal
+indices `[n]` on unnamed repeated fields after that collection (`outputs.low`,
+`cycles.decision_time`, `outputs.settling[1]`, `outputs.absolute_error[0]`),
+including a list slice (`every(weights.dnl_magnitude[1:])`) matched to the
+unsliced placed path — and of no expression of fields, as `abs(...)` or
+`each(3 * sigma(...))`, nor of negative indices or unwrapped `each({...})`. A
+`FieldPlace` names the path once without the free collection's member key or
+slice (every member of that collection shares the axis; an index `[n]` is
+allowed only on unnamed repeated fields after the free collection, never before
+it or on a singular, map, or named-list field); a `Marker` adds an optional
+`key` with explicit presence (the map key, including an empty string, a repeated
+named message's `name` field where its message carries a singular `string name`,
+or an unnamed repeated field's index in the whole list as a decimal string,
 matching `proto::Line.key` and `proto::Cell.every_key`), which the view draws
-only when the line (`each(...)`) or condition (`every(...)`) judging that member
-is open so that many members on one panel do not clutter it. A `Curve` may
-likewise bind itself to a collection member with both `collection` (the result
-path up to and including the collection, implicit presence so unkeyed curves add
-no wire bytes) and optional `key` (whose collection and member `figure.check`
-verifies directly against the result, refusing either without the other): when
-the open line or `every(...)` cell judges a path crossing `collection` (matched
-in Rust when writing the page's data, never by string surgery in the script),
-the view draws that member's curve as chosen with hover readout priority
-wherever it stands among the panel's curves, every other curve on that panel in
-the quiet plain role (no new ink), and filters other conditions' faint curves
-and the other stage's dashed curve to that member; where a keyed panel lacks a
-curve for the judged member, all curves stay quiet with no readout and a note
-under the figure says so, and a line of another collection leaves the panel as
-unkeyed. `figure.check` holds every field path (at most one collection,
-non-empty when placed, every member set and convertible to the axis's unit) and
-every field marker (singular or keyed) to the result's quantity on its placed
-axis or explicit `value` within float round-trip tolerance
+only when the line (`each(...)` or a constant-member line) or condition
+(`every(...)`) judging that member is open so that many members on one panel do
+not clutter it. A `Curve` may likewise bind itself to a collection member with
+both `collection` (the result path up to and including the free collection,
+implicit presence so unkeyed curves add no wire bytes) and optional `key` (whose
+collection and member `figure.check` verifies directly against the result,
+refusing either without the other): when the open line or `every(...)` cell
+judges a path crossing `collection` for that member (matched in Rust when
+writing the page's data, never by string surgery in the script), the view draws
+that member's curve as chosen with hover readout priority wherever it stands
+among the panel's curves, every other curve on that panel in the quiet plain
+role (no new ink), and filters other conditions' faint curves and the other
+stage's dashed curve to that member; where a keyed panel lacks a curve for the
+judged member, all curves stay quiet with no readout and a note under the figure
+says so, and a line of another collection leaves the panel as unkeyed.
+`figure.check` holds every field path (at most one unindexed collection, with
+optional constant non-negative decimal indices on unnamed repeated fields after
+it; non-empty when placed, every member set for an unindexed path, or for an
+indexed path at least one member holding the indexed element and every present
+element set — skipping members where the indexed element is absent because its
+repeated field is shorter or an intermediate message before the last index is
+unset — and convertible to the axis's unit) and every field marker (singular or
+keyed, requiring its named member and every field and indexed element along its
+path to exist and be set) to the result's quantity on its placed axis or
+explicit `value` within float round-trip tolerance
 (`rel_tol=1e-9, abs_tol=1e-15`), and refuses one on a panel that places its
 field on no axis and gives no value. Sibling limits from multiple lines of one
-`each(...)` expectation that share identical bounds on one axis collapse into
-one sibling line. The call is the protocol's `Show`, beside plan, advance and
-extract, made by the view's rule (`_view_figures`) from the pool's last plan,
-first round, results and extractions, of a type whose description says that it
-shows, so that building a check runs nothing more and no simulation reruns; a
-type without `show` describes itself as before. A curve's `kind` (`CurveKind`:
-line by default, `POINTS` for discrete samples) lets a figure draw discrete
-measurements such as a DAC's codes or a capacitor array's weights without
-segments suggesting values between them, while keeping line curves' serialized
-bytes unchanged when unset; discrete point series are never thinned by the view
-(so a type uses `POINTS` only for series few enough to read as points). A figure
-places every quantity (singular or collection) of its type's result on an axis,
-or its type's test lists it, with why, as a rate that is no position on a figure
-against time, which a marker gives as its value instead (`Marker.value`), or an
-input-referred noise of a figure of the output's; and where a line judges a
-field that its figure doesn't place, or an expression of fields, the page says
-so in a sentence under the figure, so that a sibling's limit is never the only
-limit on it unexplained (the Miller OTA's unity-gain and phase-margin lines
-showed only `dc_gain`'s). _Rejected:_ the figure in `extract`'s result (every
-report and sign-off check would rerun at each change of a figure, and carry its
-curves); the view reading the curves by each type's name (the type's knowledge
-in the view, twice); a show call in the pool (a check would run it whether a
-view is built or not); limits drawn on expressions of fields (a statistic's
-bound is no point of the figure); a rate's limit drawn as a slope (a slope's
-angle reads as no value); a separate `Points` message beside `Curve` (duplicates
-coordinates and forces every consumer to encode, thin and merge two parallel
-lists); per-member keys on `FieldPlace` (unneeded when all members share one
-axis and would repeat the same place once per code); drawing every collection
-member's marker at once (clutters a panel with 8 or 13 overlapping labels);
-arbitrary multi-collection paths in `FieldPlace` (two collections cannot be
-keyed by one string); slices in `FieldPlace` (the collection is one whole axis,
-and the runner keys sliced elements by their whole-list indices); per-member ink
-colours for sibling curves (duplicates roles and breaks the figure's palette).
+`each(...)` expectation that share identical bounds on one field and axis
+collapse into one sibling line. The call is the protocol's `Show`, beside plan,
+advance and extract, made by the view's rule (`_view_figures`) from the pool's
+last plan, first round, results and extractions, of a type whose description
+says that it shows, so that building a check runs nothing more and no simulation
+reruns; a type without `show` describes itself as before. A curve's `kind`
+(`CurveKind`: line by default, `POINTS` for discrete samples) lets a figure draw
+discrete measurements such as a DAC's codes or a capacitor array's weights
+without segments suggesting values between them, while keeping line curves'
+serialized bytes unchanged when unset; discrete point series are never thinned
+by the view (so a type uses `POINTS` only for series few enough to read as
+points). A figure places every quantity (singular or collection) of its type's
+result on an axis, or its type's test lists it, with why, as a rate that is no
+position on a figure against time, which a marker gives as its value instead
+(`Marker.value`), or an input-referred noise of a figure of the output's; and
+where a line judges a field that its figure doesn't place, or an expression of
+fields, the page says so in a sentence under the figure, so that a sibling's
+limit is never the only limit on it unexplained (the Miller OTA's unity-gain and
+phase-margin lines showed only `dc_gain`'s). _Rejected:_ the figure in
+`extract`'s result (every report and sign-off check would rerun at each change
+of a figure, and carry its curves); the view reading the curves by each type's
+name (the type's knowledge in the view, twice); a show call in the pool (a check
+would run it whether a view is built or not); limits drawn on expressions of
+fields (a statistic's bound is no point of the figure); a rate's limit drawn as
+a slope (a slope's angle reads as no value); a separate `Points` message beside
+`Curve` (duplicates coordinates and forces every consumer to encode, thin and
+merge two parallel lists); per-member keys or indices before a collection on
+`FieldPlace` (unneeded when all members share one axis and would make a single
+collection's placed path ambiguous); drawing every collection member's marker at
+once (clutters a panel with 8 or 13 overlapping labels); two free collections in
+`FieldPlace` such as unindexed `outputs.settling` (two free collections cannot
+be keyed by one `Marker.key` or `Curve.key` string, and different indices of a
+repeated list such as 1% and 0.2% settling carry distinct limits); slices in
+`FieldPlace` (the collection is one whole axis, and the runner keys sliced
+elements by their whole-list indices); per-member ink colours for sibling curves
+(duplicates roles and breaks the figure's palette).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -3776,11 +3796,13 @@ page is requested).
 budget, each limit, reference line and marker on the axes of the panel that it
 is drawn in.** A line's "Curve" tab shows the figure that the line's type shows
 of each condition (see "A measurement type shows the figure that it judges,
-..."), with the line's limit where it judges a placed field path bare or across
-a placed collection (or a list slice of one) with `each(...)` or `every(...)`
-(drawing a collection member's marker only when that member's line, or for
-`every(...)` the condition's judged member, is open; and where a panel's curves
-carry `Curve.collection` and `Curve.key` matching the open line's collection and
+..."), with the line's limit where it judges a placed field path bare, by one
+constant member of a collection (`response.absolute_error[0]`,
+`response.outputs["outa"].settling[1]`), or across a placed collection (or a
+list slice of one) with `each(...)` or `every(...)` (drawing a collection
+member's marker only when that member's line, or for `every(...)` the
+condition's judged member, is open; and where a panel's curves carry
+`Curve.collection` and `Curve.key` matching the open line's collection and
 member, drawing that member's curve as chosen with hover readout priority, other
 curves on that panel in the quiet plain role, and other conditions' and the
 other stage's curves filtered to that member, or leaving all quiet with no

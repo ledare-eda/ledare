@@ -783,13 +783,16 @@ pub(crate) fn field_limits(
 }
 
 /// How an expectation judges a single field path of one measure: bare
-/// (`measure.path`), per member (`each(measure.path)`), or across every
-/// member (`every(measure.path)`), with any single list slice (`[start:stop]`)
-/// inside `each(...)` or `every(...)` stripped so the path matches the
-/// collection's `FieldPlace`.
+/// (`measure.path`), one constant member of a collection (`measure.f[0]`,
+/// `measure.outputs["outa"].low`, `measure.outputs["outa"].settling[1]`), per
+/// member (`each(measure.path)`), or across every member
+/// (`every(measure.path)`), with any single list slice (`[start:stop]`) inside
+/// `each(...)` or `every(...)` stripped so the path matches the collection's
+/// `FieldPlace`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JudgedField<'a> {
     Bare(&'a str, String),
+    Member(&'a str, String, String),
     Each(&'a str, String),
     Every(&'a str, String),
 }
@@ -797,88 +800,167 @@ pub(crate) enum JudgedField<'a> {
 impl<'a> JudgedField<'a> {
     pub(crate) fn pair(&self) -> (&'a str, &str) {
         match self {
-            Self::Bare(m, f) | Self::Each(m, f) | Self::Every(m, f) => (m, f.as_str()),
+            Self::Bare(m, f) | Self::Member(m, f, _) | Self::Each(m, f) | Self::Every(m, f) => {
+                (m, f.as_str())
+            }
         }
     }
 }
 
-/// Whether `text` is a slice bound expression `start:stop` without a step,
-/// matching `spec_format::expression::subscript_part`: each side empty or an
-/// optional `-` followed by ASCII digits.
-fn is_slice(text: &str) -> bool {
-    let Some((start, stop)) = text.split_once(':') else {
-        return false;
-    };
-    if stop.contains(':') {
-        return false;
-    }
-    let bound = |side: &str| {
-        let s = side.trim();
-        if s.is_empty() {
-            return true;
-        }
-        let digits = s.strip_prefix('-').unwrap_or(s);
-        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
-    };
-    bound(start) && bound(stop)
+fn is_word(w: &str) -> bool {
+    !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-fn measure_field<'a>(
-    expectation: &'a proto::Expectation,
-    text: &'a str,
-    allow_slice: bool,
-) -> Option<(&'a str, String)> {
-    let (measure, rest) = text.split_once('.')?;
-    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    if !word(measure) || !expectation.measures.iter().any(|m| m == measure) {
+fn parse_path_parts(text: &str) -> Option<Vec<String>> {
+    let converted = spec_format::tree(
+        &spec_format::model::Expression {
+            text: text.to_string(),
+            ..Default::default()
+        },
+        true,
+    )
+    .ok()?;
+    if !converted.statistics.is_empty() {
         return None;
     }
-    let mut parts: Vec<&str> = Vec::new();
-    let mut sliced = false;
-    for segment in rest.split('.') {
-        if let Some((name, bracket)) = segment.split_once('[') {
-            if !allow_slice || sliced || !word(name) {
+    match &converted.tree.node {
+        quantity::evaluator::Node::Name(parts) => Some(parts.clone()),
+        _ => None,
+    }
+}
+
+fn measure_of<'a>(expectation: &'a proto::Expectation, root: &str) -> Option<&'a str> {
+    expectation
+        .measures
+        .iter()
+        .find(|m| m.as_str() == root)
+        .map(String::as_str)
+}
+
+/// A bare field path or a single constant member of one collection: the first
+/// constant map key or non-negative integer index selects the free
+/// collection's member (`JudgedField::Member`); any later non-negative integer
+/// index stays on its repeated field segment (`outputs.settling[1]`).
+fn bare_or_member_field<'a>(
+    expectation: &'a proto::Expectation,
+    text: &str,
+) -> Option<JudgedField<'a>> {
+    let parts = parse_path_parts(text)?;
+    let measure = measure_of(expectation, parts.first()?.as_str())?;
+    if parts.len() < 2 {
+        return None;
+    }
+    let mut segments: Vec<String> = Vec::new();
+    let mut member_key: Option<String> = None;
+    let mut just_named = false;
+    for part in &parts[1..] {
+        if spec_format::slice_of(part).is_some() {
+            return None;
+        }
+        if let Some(key) = spec_format::key_of(part) {
+            if !just_named || member_key.is_some() {
                 return None;
             }
-            let inner = bracket.strip_suffix(']')?;
-            if !is_slice(inner) {
+            member_key = Some(key.to_string());
+            just_named = false;
+        } else if let Some(index) = spec_format::index_of(part) {
+            if !just_named || index < 0 {
+                return None;
+            }
+            if member_key.is_none() {
+                member_key = Some(index.to_string());
+            } else {
+                let last = segments.last_mut()?;
+                let _ = write!(last, "[{index}]");
+            }
+            just_named = false;
+        } else {
+            if !is_word(part) {
+                return None;
+            }
+            segments.push(part.clone());
+            just_named = true;
+        }
+    }
+    if segments.is_empty() {
+        return None;
+    }
+    let field = segments.join(".");
+    match member_key {
+        Some(key) => Some(JudgedField::Member(measure, field, key)),
+        None => Some(JudgedField::Bare(measure, field)),
+    }
+}
+
+/// The measure and field path inside `each(...)` or `every(...)`, stripping at
+/// most one slice `[start:stop]` and keeping constant non-negative indices
+/// `[n]` on repeated fields after an earlier collection segment.
+fn collection_field<'a>(
+    expectation: &'a proto::Expectation,
+    text: &str,
+) -> Option<(&'a str, String)> {
+    let parts = parse_path_parts(text)?;
+    let measure = measure_of(expectation, parts.first()?.as_str())?;
+    if parts.len() < 2 {
+        return None;
+    }
+    let mut segments: Vec<String> = Vec::new();
+    let mut sliced = false;
+    let mut indexed = false;
+    let mut just_named = false;
+    for part in &parts[1..] {
+        if spec_format::slice_of(part).is_some() {
+            if !just_named || sliced || indexed {
                 return None;
             }
             sliced = true;
-            parts.push(name);
-        } else {
-            if !word(segment) {
+            just_named = false;
+        } else if let Some(index) = spec_format::index_of(part) {
+            if !just_named || index < 0 || segments.len() < 2 {
                 return None;
             }
-            parts.push(segment);
+            let last = segments.last_mut()?;
+            let _ = write!(last, "[{index}]");
+            indexed = true;
+            just_named = false;
+        } else if spec_format::key_of(part).is_some() {
+            return None;
+        } else {
+            if !is_word(part) {
+                return None;
+            }
+            segments.push(part.clone());
+            just_named = true;
         }
     }
-    (!parts.is_empty()).then(|| (measure, parts.join(".")))
+    (!segments.is_empty()).then(|| (measure, segments.join(".")))
 }
 
 /// The measure and field path that an expectation judges directly: bare
-/// `measure.path`, `each(measure.path)` or `every(measure.path)` (with an
-/// optional single slice `[start:stop]` stripped from `each`/`every`); none
-/// of any expression of fields, such as `each(3 * sigma(curves.linearity))`,
-/// or of a single-element subscript such as `step.outputs["outa"].settling[0]`.
+/// `measure.path`, one constant member of a collection (`measure.f[0]`,
+/// `measure.outputs["outa"].settling[1]`), `each(measure.path)` or
+/// `every(measure.path)` (with an optional single slice `[start:stop]`
+/// stripped from `each`/`every` and optional constant non-negative indices
+/// after the collection); none of any expression of fields, such as
+/// `each(3 * sigma(curves.linearity))` or `abs(measure.f[0])`, or of negative
+/// indices.
 pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedField<'_>> {
     let text = expectation.value.trim();
     if let Some(inner) = text
         .strip_prefix("each(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
-        let (measure, field) = measure_field(expectation, inner.trim(), true)?;
+        let (measure, field) = collection_field(expectation, inner.trim())?;
         return Some(JudgedField::Each(measure, field));
     }
     if let Some(inner) = text
         .strip_prefix("every(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
-        let (measure, field) = measure_field(expectation, inner.trim(), true)?;
+        let (measure, field) = collection_field(expectation, inner.trim())?;
         return Some(JudgedField::Every(measure, field));
     }
-    let (measure, field) = measure_field(expectation, text, false)?;
-    Some(JudgedField::Bare(measure, field))
+    bare_or_member_field(expectation, text)
 }
 
 /// The keyed-curve collections carried by each `(test, measure)`'s figures
@@ -1131,12 +1213,15 @@ fn line_json(
     if let Some(found) = judged.as_ref() {
         let (measure, field) = found.pair();
         let _ = write!(out, ",\"bf\":[{},{}]", js(measure), js(field));
-        if matches!(found, JudgedField::Each(..))
-            && let Some(key) = &line.key
-        {
+        let member_key = match found {
+            JudgedField::Member(_, _, key) => Some(key.as_str()),
+            JudgedField::Each(..) => line.key.as_deref(),
+            JudgedField::Bare(..) | JudgedField::Every(..) => None,
+        };
+        if let Some(key) = member_key {
             let _ = write!(out, ",\"mk\":{}", js(key));
         }
-        if matches!(found, JudgedField::Each(..) | JudgedField::Every(..))
+        if !matches!(found, JudgedField::Bare(..))
             && let Some(collection) = matched_collection(collections, &line.test, measure, field)
         {
             let _ = write!(out, ",\"mc\":{}", js(collection));

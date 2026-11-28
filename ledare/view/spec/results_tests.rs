@@ -2718,8 +2718,82 @@ mod reading {
             judged_field(&exp("each(cycles.cycles[1:-1].energy)", &["cycles"])),
             Some(JudgedField::Each("cycles", "cycles.energy".into()))
         );
-        // Expressions, bare slices, single-element indexing, stepped slices,
-        // double slices, malformed paths, unknown measures and layout hooks are refused.
+        assert_eq!(
+            judged_field(&exp("each(curve.outputs.settling[1])", &["curve"])),
+            Some(JudgedField::Each("curve", "outputs.settling[1]".into()))
+        );
+        assert_eq!(
+            judged_field(&exp("every(cycles.cycles[1:].samples[0])", &["cycles"])),
+            Some(JudgedField::Every("cycles", "cycles.samples[0]".into()))
+        );
+        // Constant single-member subscripts: bare index, map key, map key then
+        // index, list index then index, empty map key, and dot inside map key.
+        assert_eq!(
+            judged_field(&exp("curve.a[0]", &["curve"])),
+            Some(JudgedField::Member("curve", "a".into(), "0".into()))
+        );
+        assert_eq!(
+            judged_field(&exp("cycles.cycles[2].decision_time", &["cycles"])),
+            Some(JudgedField::Member(
+                "cycles",
+                "cycles.decision_time".into(),
+                "2".into()
+            ))
+        );
+        assert_eq!(
+            judged_field(&exp("curve.outputs[\"outa\"].low", &["curve"])),
+            Some(JudgedField::Member(
+                "curve",
+                "outputs.low".into(),
+                "outa".into()
+            ))
+        );
+        assert_eq!(
+            judged_field(&exp("curve.outputs[\"\"].low", &["curve"])),
+            Some(JudgedField::Member(
+                "curve",
+                "outputs.low".into(),
+                "".into()
+            ))
+        );
+        assert_eq!(
+            judged_field(&exp("curve.outputs[\"a.b\"].low", &["curve"])),
+            Some(JudgedField::Member(
+                "curve",
+                "outputs.low".into(),
+                "a.b".into()
+            ))
+        );
+        assert_eq!(
+            judged_field(&exp("curve.outputs[\"outa\"].settling[1]", &["curve"])),
+            Some(JudgedField::Member(
+                "curve",
+                "outputs.settling[1]".into(),
+                "outa".into()
+            ))
+        );
+        assert_eq!(
+            judged_field(&exp(
+                "curve.nested.outputs[\"outa\"].steps[0].samples[1]",
+                &["curve"]
+            )),
+            Some(JudgedField::Member(
+                "curve",
+                "nested.outputs.steps[0].samples[1]".into(),
+                "outa".into()
+            ))
+        );
+        assert_eq!(
+            judged_field(&exp("groups.groups[0].items[1]", &["groups"])),
+            Some(JudgedField::Member(
+                "groups",
+                "groups.items[1]".into(),
+                "0".into()
+            ))
+        );
+        // Expressions, bare slices, negative indices, two map keys, unwrapped
+        // dicts, stepped slices, double slices, malformed paths, unknown
+        // measures and layout hooks are refused.
         for bad in [
             "each(3 * sigma(curves.linearity))",
             "each(threshold_sensitivity(cases.linearity))",
@@ -2727,10 +2801,21 @@ mod reading {
             "each(curve.a) + each(curve.b)",
             "each(curve.a[0])",
             "each(curve.outputs[\"outa\"].low)",
-            "curve.a[0]",
+            "each({\"a\": curve.outputs[\"outa\"].low, \"b\": curve.outputs[\"outb\"].high})",
+            "abs(curve.a[0])",
+            "2 * curve.outputs[\"outa\"].settling[1]",
+            "curve.a[-1]",
+            "curve.outputs[\"outa\"].settling[-1]",
+            "curve.outputs[\"outa\"].sub[\"k\"]",
+            "curve.outputs[\"outa\"][0]",
+            "curve.a[0][1]",
+            "curve[0]",
+            "curve[\"outa\"]",
             "weights.dnl_magnitude[1:]",
             "every(weights.dnl_magnitude[1:10:2])",
             "each(curve.a[1:].b[2:])",
+            "each(curve.outputs.steps[0].items[1:])",
+            "each(curve.outputs.settling[-1])",
             "each(curve.a[1:]x)",
             "each(curve..a)",
             "each(curve.a.)",

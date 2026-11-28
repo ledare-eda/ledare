@@ -44,6 +44,17 @@ fn num(value: f64) -> String {
     }
 }
 
+/// An explicit marker value in the page's JSON: a JSON number where finite,
+/// else the display word (`"inf"`, `"−inf"`, `"NaN"`) so it survives JSON and
+/// stays distinct from `null` (no explicit value).
+fn marker_value(value: f64) -> String {
+    if value.is_finite() {
+        format!("{value}")
+    } else {
+        js(&display::number(&display::significant(value)))
+    }
+}
+
 fn side(side: &buffa::EnumValue<Side>) -> &'static str {
     match side.as_known() {
         Some(Side::X) => "x",
@@ -829,10 +840,12 @@ pub fn json(figures: &[proto::CallFigure], dropped: &[proto::CallFigurePlaces], 
                 .map(|m| {
                     let extra = match (m.value, m.key.as_deref()) {
                         (None, None) => String::new(),
-                        (Some(v), None) => format!(",{},{}", num(v), js(&display::unit(&m.unit))),
+                        (Some(v), None) => {
+                            format!(",{},{}", marker_value(v), js(&display::unit(&m.unit)))
+                        }
                         (None, Some(k)) => format!(",null,\"\",{}", js(k)),
                         (Some(v), Some(k)) => {
-                            format!(",{},{}", num(v), js(&display::unit(&m.unit)))
+                            format!(",{},{}", marker_value(v), js(&display::unit(&m.unit)))
                                 + &format!(",{}", js(k))
                         }
                     };

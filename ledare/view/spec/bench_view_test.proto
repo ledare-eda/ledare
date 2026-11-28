@@ -28,6 +28,8 @@ message ProbeParameters {
 message ProbeSpan {
   ledare.Quantity low = 1 [(ledare.dimension) = "V"];
   ledare.Quantity high = 2 [(ledare.dimension) = "V"];
+  repeated ledare.Quantity settling = 3 [(ledare.dimension) = "s"];
+  repeated ledare.Quantity power_gain = 4 [(ledare.dimension) = "W/W"];
 }
 
 message ProbeResult {
