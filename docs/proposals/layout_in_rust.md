@@ -2232,16 +2232,23 @@ Each MR's hand-in bar, for its review's findings:
       `test_four_small_arrays_report_the_selection_that_parts_them`,
       `test_a_stated_paired_array_order_survives_replay_once_and_keeps_its_gap`).
       As of a merge with step 8d (`DrawnLayout.native_rows` removed, zero
-      `DrawnLayout.native_rows` readers remaining anywhere), what remains in
-      `ledare/layout/stick/cases` still reading Python `Layout.native_rows` /
-      `case_drawing` / `lowered.py` is: `case_drawing.py` (and
-      `case_drawing_test.py`), `script_rows.py`, `requests_test.py`'s
-      `RowsOfTest` (testing `lowered.rows_of`), `passives_test.py`'s 3
-      non-lowering drawing tests, `frames_test.py`'s 14 remaining tests,
-      `room_test.py`'s 11 remaining Python-`Layout` / `lowered`-mocking tests,
-      `orders_test.py`, `messages_test.py`, `diagram_choices_test.py`, and
-      `rings_opening_test.py` (plus `widths_test.py`'s unused
-      `Layout, NativeRows` import).
+      `DrawnLayout.native_rows` readers remaining anywhere), MR 3a moved
+      `passives_test.py` (3/3), `diagram_choices_test.py` (4/4), and
+      `orders_test.py`'s 4 non-mocking tests onto the drawing program (their
+      only remaining path to `//ledare/layout:layout` runs through the harness
+      in `diagram.py` and `edited_steps.py`, which step 8d removes). What
+      remains in `ledare/layout/stick/cases` still reading Python
+      `Layout.native_rows` / `case_drawing` / `lowered.py` is: `case_drawing.py`
+      (and `case_drawing_test.py`), `script_rows.py`, `requests_test.py`'s
+      `RowsOfTest` (testing `lowered.rows_of`), `frames_test.py`'s 14 remaining
+      tests, `room_test.py`'s 11 remaining Python-`Layout` / `lowered`-mocking
+      tests, `orders_test.py`'s 4 `lowered.lower`-mocking tests (before deleting
+      them, add program-side tests for two behaviours not yet covered by
+      `draw_test`, which already covers the located conflicts, the room request
+      and the lead: a first request's `Unproven` exits without another request,
+      and a successful latch drawing reports the same nonempty completed-order
+      set it applied), `messages_test.py`, `rings_opening_test.py`, and
+      `widths_test.py`'s `placed()` helper.
     - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
       fixture generators, deletion of `diagrams.py`, and `subcells`):**
       `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared

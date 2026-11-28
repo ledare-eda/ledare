@@ -11,6 +11,7 @@ from ledare.layout.stick.cases.fixture_goldens import (
     GUARDED,
     PDKS,
     Fixture,
+    case,
     entries,
     fixtures,
     listed_points,
@@ -135,6 +136,16 @@ class FixtureGoldensTest(unittest.TestCase):
     def test_a_typo_in_the_family_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "unknown stick case family"):
             list(fixtures("dummy"))
+
+    def test_case_and_with_diagram_select_and_replace_the_diagram(self) -> None:
+        found = case("resistors", "chain")
+        self.assertEqual(found.diagram, "resistors_chain.stk")
+        other = found.with_diagram("other.stk")
+        self.assertEqual(other.name, "chain (other.stk)")
+        self.assertEqual(other.diagram, "other.stk")
+        self.assertEqual(other.schematic, found.schematic)
+        self.assertEqual(other.parameters, found.parameters)
+        self.assertEqual(other.pdks, found.pdks)
 
 
 class ListedPointsTest(unittest.TestCase):

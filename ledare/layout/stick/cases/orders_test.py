@@ -9,6 +9,12 @@ joins have no order, so that their tracks stand nearer than their pads on
 the column's layer would let them; and a column lands on its contacts
 through a run whose metal meets its layer's least area.
 
+The cases that draw the latch and inspect what it drew or its refusal draw
+it by the drawing program (`Fixture.drawn`, `Fixture.edited`, `TestEdits`).
+The four tests that patch `lowered.lower` to hold Python `diagram.draw`'s
+single-lower and error-locating paths stay on `case_drawing` until step 17
+deletes Python `diagram.draw` and `lowered.py`.
+
 Usage: orders_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
     --stick-check=<rlocation> --pdk-descriptors=<rlocation>
@@ -16,7 +22,6 @@ Usage: orders_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
 
 from __future__ import annotations
 
-import re
 import sys
 import unittest
 from collections import Counter
@@ -25,14 +30,16 @@ from unittest import mock
 
 from ledare.layout.geometry import Rect, union_area
 from ledare.layout.layout import Ordered, order
-from ledare.layout.routing import Lack, Unproven, lowered
+from ledare.layout.routing import Lack, Unproven, graph_messages, lowered
 from ledare.layout.routing import graph as core
 from ledare.layout.routing.lowering.failures import Unseparated
 from ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Room, Row
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.statements_messages import message_of
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.case_drawing import Change, Drawing, drawn
+from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from tools.python import sharded_unittest
 
@@ -42,8 +49,30 @@ _RELATIONS = {"left_to_right": "left of", "bottom_to_top": "below"}
 
 
 def _latch(change: Change | None = None) -> Drawing:
-    """The latch drawn on gf180mcuD, its expansion as ``change`` changes it."""
+    """The latch drawn on gf180mcuD by the Python drawing step, for the
+    `lowered.lower`-mocking tests kept until step 17 deletes `lowered.py`."""
     return drawn("crossings", "latch", "gf180mcuD", change=change)
+
+
+def _program(
+    change: Change | None = None, pdk: str = "gf180mcuD"
+) -> diagram.DrawnLayout:
+    """The latch drawn on ``pdk`` by the drawing program, its expansion as
+    ``change`` changes it."""
+    fixture = fixture_goldens.case("crossings", "latch")
+    if change is None:
+        return fixture.drawn(pdk)
+
+    def expanded(found: expansion_pb2.Expanded) -> expansion_pb2.Expanded:
+        change(found)
+        return found
+
+    return fixture.edited(pdk, TestEdits(expanded=expanded))
+
+
+def _points(drawing: diagram.DrawnLayout) -> dict[str, tuple[int, int]]:
+    """Where the lowering put each of the graph's points, by name."""
+    return {name: (x, y) for name, x, y in drawing.lowered.points}
 
 
 def _stating(*stated: Ordered) -> Change:
@@ -88,6 +117,48 @@ _COMPLETED = SpatialOrder(
 )
 
 
+# Exact located refusal raised when stating the reverse of the latch's first
+# solved order on gf180mcuD.
+_REVERSED_ORDER_REFUSAL = (
+    "contradictory geometry constraints: these 3 can't all hold, as they add "
+    "up to 0 >= 2.97 um:\n"
+    "  left_of(vdd, qb_pin): row.vdd (crossings_latch.stk:24:17) left of "
+    "qb_pin/high-top (crossings_latch.stk:15:17): qb_pin@high.x >= 1.125 um\n"
+    "  orders[0]: high.qb/qb_step-qb_pin (crossings_latch.stk:20:56) left of "
+    "q_pin@high (crossings_latch.stk:20:41) on m2, keeping the room of "
+    "qb_pin@high's end pad on m2, which no_end_pads('qb', layers='m2', "
+    "at='qb_pin@high', why=...) would release, 0.31 um apart on m2 by "
+    "Ledare's relaxed space, which least_spaces(...) would let stand at the "
+    "least: q_pin@high.x >= qb_pin@high.x + 0.72 um\n"
+    "  left_of(q_pin, vdd): q_pin/high-top (crossings_latch.stk:9:17) left of "
+    "row.vdd (crossings_latch.stk:24:17): q_pin@high.x <= -1.125 um\n"
+    "Where the diagram writes them:\n"
+    "crossings_latch.stk:24:17: row.vdd: the bound of `vdd`, as the rows "
+    "place it\n"
+    '                vdd := rail("vdd", vdd_pin),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:15:17: qb_pin/high-top: a piece of `qb_pin`\n"
+    '                qb_pin := column("qb", to = ["top", "bottom"], '
+    'pin = "top"),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:20:56: high.qb/qb_step-qb_pin: a piece of the wire "
+    'of "qb" on `high`\n'
+    '                high := track(wire("q", q_pin, end()), wire("qb", '
+    "qb_step, qb_pin)),\n"
+    "                                                       "
+    "^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:20:41: q_pin@high: the via where `q_pin` joins the "
+    'wire of "q" on `high`\n'
+    '                high := track(wire("q", q_pin, end()), wire("qb", '
+    "qb_step, qb_pin)),\n"
+    "                                        ^^^^^\n"
+    "crossings_latch.stk:9:17: q_pin/high-top: a piece of `q_pin`\n"
+    '                q_pin := column("q", to = ["top", "bottom"], '
+    'pin = "top"),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+)
+
+
 class OrderOptionsTest(unittest.TestCase):
     """Of two objects that the proof lacks apart, the lowering's solve takes
     one relation, and the drawing step lowers once: a stated order takes
@@ -113,10 +184,10 @@ class OrderOptionsTest(unittest.TestCase):
         # relation. Stated, the same draws the same, the solve holding it
         # at its side among the open orders; the reverse, which the contacts
         # rule out here, is refused, the conflict naming it.
-        first = _latch()
+        first = _program()
         taken = next(o for o in first.lowered.orders if o.layers)
         pair = set(taken.items)
-        again = _latch(_stating(_stated(taken)))
+        again = _program(_stating(_stated(taken)))
         self.assertEqual(
             [o for o in again.lowered.orders if set(o.items) == pair],
             [o for o in first.lowered.orders if set(o.items) == pair],
@@ -125,10 +196,10 @@ class OrderOptionsTest(unittest.TestCase):
         relation = _RELATIONS[taken.direction]
         low, high = taken.items
         other = order(high, low, relation, layers=taken.layers)
-        with self.assertRaisesRegex(
-            ConstraintError, f"{re.escape(high)} .* {relation}"
-        ):
-            _latch(_stating(other))
+        with self.assertRaises(diagram.DrawingRefused) as caught:
+            _program(_stating(other))
+        self.assertIsInstance(caught.exception.lowering, ConstraintError)
+        self.assertEqual(str(caught.exception), _REVERSED_ORDER_REFUSAL)
 
     def test_a_stated_order_of_another_scope_stands_on_its_own(self) -> None:
         # An order that the solve took on several layers, stated on fewer,
@@ -137,7 +208,7 @@ class OrderOptionsTest(unittest.TestCase):
         # beside it on the statement's, never forcing the pair's choice on
         # layers that it doesn't name, nor kept apart on fewer than it
         # names.
-        first = _latch()
+        first = _program()
         taken = next(o for o in first.lowered.orders if len(o.layers) > 1)
         pair = set(taken.items)
 
@@ -150,7 +221,7 @@ class OrderOptionsTest(unittest.TestCase):
 
         for layers in (taken.layers[:1], (*taken.layers, "m4"), ()):
             with self.subTest(layers=layers):
-                again = _latch(_stating(_stated(taken, layers)))
+                again = _program(_stating(_stated(taken, layers)))
                 self.assertEqual(
                     scoped(again.lowered.orders),
                     scoped(first.lowered.orders)
@@ -222,18 +293,19 @@ class ColumnTest(unittest.TestCase):
         # pads, so no order keeps them apart, and the tracks stand nearer
         # than two m3 pads a space apart: qb's left column's vias at the
         # latch's two tracks, as its mirror image, q's right column's.
-        drawing = _latch()
-        vias = {n.name for n in drawing.graph.nodes if isinstance(n, core.Via)}
+        drawing = _program()
+        graph = graph_messages.graph_of_message(drawing.expanded.graph)
+        vias = {n.name for n in graph.nodes if isinstance(n, core.Via)}
         joined = [
             (s.start, s.end)
-            for s in drawing.graph.segments
+            for s in graph.segments
             if s.layer == "m3" and s.start in vias and s.end in vias
         ]
         self.assertTrue(joined)
-        ordered = {frozenset(o.items) for o in drawing.graph.orders}
+        ordered = {frozenset(o.items) for o in graph.orders}
         self.assertFalse(ordered & {frozenset(j) for j in joined})
-        at = drawing.points()
-        tech = drawing.layout.tech
+        at = _points(drawing)
+        tech = drawing.tech
         for column in ("qb_left", "q_right"):
             with self.subTest(column=column):
                 low, high = f"{column}@t_low", f"{column}@t_high"
@@ -268,14 +340,15 @@ class PadsTest(unittest.TestCase):
         # separation would change.
         for pdk, beside in (("gf180mcuD", 440), ("sky130A", None)):
             with self.subTest(pdk=pdk):
-                drawing = drawn("crossings", "latch", pdk)
-                at = drawing.points()
-                tech = drawing.layout.tech
+                drawing = _program(pdk=pdk)
+                graph = graph_messages.graph_of_message(drawing.expanded.graph)
+                at = _points(drawing)
+                tech = drawing.tech
                 for row in ("pmos", "nmos"):
                     column, image = f"q_pin@t_{row}", f"qb_pin@t_{row}"
                     (contact,) = [
                         n.name
-                        for n in drawing.graph.nodes
+                        for n in graph.nodes
                         if n.name.startswith(f"t_{row}.q/{row}.q.sd.")
                         and n.name.endswith(".via")
                     ]
