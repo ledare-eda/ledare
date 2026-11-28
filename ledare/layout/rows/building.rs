@@ -17,12 +17,13 @@
 //! that the Python building that this replaced made them, its divisions rounded down as Python's `//`
 //! rounds, and its errors its words.
 
+use std::collections::BTreeSet;
+
 use devices::mos::{self, Dummy, Group, RowOptions, TapOptions, Terminal};
 use devices::{Rect, Shape, ceil, floor, primitives};
 use tech::{LeastRows, Tech};
 
 use crate::planning::{MosRow, Row};
-use crate::text::set_order;
 use crate::{Error, Result, difference, strictly, sum};
 
 /// How far from the axis the straps of a mirrored row's halves keep, where
@@ -77,14 +78,32 @@ fn unique(shapes: Vec<Shape>) -> Vec<Shape> {
         .collect()
 }
 
-/// What a row asks of its widths besides its groups: the groups' widths
-/// in the order in which Python's set of them iterates, which says the
-/// first too narrow for its contacts (`RowOptions::widths`), of a row's
+/// What a row asks of its widths besides its groups: the groups' sorted
+/// unique widths, which says the narrowest first when checking whether a
+/// finger width fits its contacts (`RowOptions::widths`), of a row's
 /// groups and of its images.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Widths {
     pub groups: Vec<i64>,
     pub images: Vec<i64>,
+}
+
+impl Widths {
+    /// The sorted unique finger widths of `row`'s groups and of its images.
+    pub fn of(row: &MosRow) -> Self {
+        let sorted = |groups: &[Group]| -> Vec<i64> {
+            groups
+                .iter()
+                .map(|g| g.width)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        };
+        Self {
+            groups: sorted(&row.groups),
+            images: sorted(&row.images),
+        }
+    }
 }
 
 /// Each of `rows` drawn in its own coordinates: transistor rows centred on
@@ -385,14 +404,13 @@ pub fn facing(rows: &[Row], drawn: usize) -> Result<Vec<bool>> {
 }
 
 /// The transistor row of `row`, a plan that a cell records, drawn again as
-/// the rows draw it ([`build_mos`]), of its widths in the order of Python's
-/// sets of them, as the placement draws a row (`text::set_order`), its heads
-/// on the nets of `single` one cut, turned over where its sources and
-/// drains face down ([`turned`]), and moved so that its diffusion's lower
-/// left corner stands at (`x0`, `y0`) ([`checked_shifted`], refused where an
-/// edge would pass 64 bits): as sign-off's check of
-/// a source's distance to its taps draws again a row that a cell records
-/// (ledare/signoff/source_taps/source_taps.py).
+/// the rows draw it ([`build_mos`]), of its sorted unique widths
+/// ([`Widths::of`]), its heads on the nets of `single` one cut, turned
+/// over where its sources and drains face down ([`turned`]), and moved so
+/// that its diffusion's lower left corner stands at (`x0`, `y0`)
+/// ([`checked_shifted`], refused where an edge would pass 64 bits): as
+/// sign-off's check of a source's distance to its taps draws again a row
+/// that a cell records (ledare/signoff/source_taps/source_taps.py).
 pub fn redrawn(
     tech: &Tech,
     least: LeastRows,
@@ -400,10 +418,7 @@ pub fn redrawn(
     single: &[String],
     (x0, y0): (i64, i64),
 ) -> Result<mos::Row> {
-    let widths = Widths {
-        groups: set_order(row.groups.iter().map(|g| g.width)),
-        images: set_order(row.images.iter().map(|g| g.width)),
-    };
+    let widths = Widths::of(row);
     let mut built = build_mos(tech, least, row, single, &widths)?;
     if !row.up {
         built = turned(&built)?;

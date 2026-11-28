@@ -7633,6 +7633,18 @@ a PMOS's, outside one an NMOS's.
   check of its own (its findings could be listed and accepted, where the rules
   ask the rings and a block meets them by its statements); the width from the
   rows' statement (a ring drawn over or broken by hand would pass).
+- **A run of diffusion on both sides of an n-well's edge is held as both
+  polarities, each side's rectangles to its own region's taps (decided in 19a's
+  review, 2026-11-28, pending the user's audit).** `near_taps` took a run's
+  polarity from its first rectangle's midpoint, so its verdict on a run whose
+  rectangles' midpoints fall on both sides of the edge depended on their order.
+  Held as both, the run reports whenever either side lacks its tap, whatever the
+  order. No block has such a run: GF180MCU's DF.4c flags diffusion that
+  straddles an n-well's edge, and the buck stage's runs each stand on one side.
+  latchup_tests.rs holds both orders of such a run under either mark and both.
+  *Rejected:* the first rectangle's polarity in a fixed order (a shorter, wider
+  rectangle on the other side sorts first as easily); the side of the run's most
+  rectangles (a side outvoted would go unheld).
 
 ## The U-shaped diffusion
 

@@ -28,9 +28,9 @@ of strs, `layer` a str, `native` None or the rows' `NativeRows`, its rows'
 and rings' records of the rows' own classes, and `figures` the PDK's
 `SecondRing`. Anything else is a TypeError that names its type. Names are
 valid Unicode text. A list's or a tuple's stated name stands as often as it
-is there, as the Python's sorted loops met it, a set's once. Where the
-Python read a set of rectangles in its order, the crate reads them in the
-order that CPython's set iterated them, as its `set_order` holds. Lengths
+is there, as the Python's sorted loops met it, a set's once. Sets of
+rectangles are ordered deterministically by `(y0, x0, y1, x1)` (lower left
+corner first, then upper right). Lengths
 and areas are read in 128 bits, where Python's ints were exact: a second
 ring of nothing to bound is `Rect.bounding`'s ValueError, a hole's edge past
 64 bits `Rect`'s OverflowError, and an area past 128 bits `union_area`'s,

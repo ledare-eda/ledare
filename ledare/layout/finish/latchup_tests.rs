@@ -2,7 +2,7 @@
 //! gf180mcuD's and sky130A's rows, each answer what the Python gave on the
 //! same shapes, MOSFETs and rows before its port: the marks of a stated
 //! device's mirrored run, of none, and of runs whose diffusion ties at its
-//! corners, which a set ordered; the rows that no ring surrounds; the second
+//! lower left corners, ordered by `(y0, x0, y1, x1)`; the rows that no ring surrounds; the second
 //! ring drawn, short of its figures, missing, and of a device split across
 //! two rows; and the tap distance near a marked NMOS with a tap on one side
 //! and both, its figure unset, and with diffusion tied at its corners. Each
@@ -3165,6 +3165,12 @@ const SHAPES_15: &[Drawn] = &[
     ("diff", 0, 0, 10, 10, "n"),
     ("diff", 0, 0, 25, 11, "n"),
 ];
+const SHAPES_16: &[Drawn] = &[
+    ("mark", 20, 1, 21, 2, ""),
+    ("nwell", 0, 0, 6, 6, ""),
+    ("diff", 0, 0, 10, 10, "n"),
+    ("diff", 0, 0, 25, 11, "n"),
+];
 
 const CASES: &[Case] = &[
     Case {
@@ -3684,12 +3690,6 @@ const CASES: &[Case] = &[
             Rect {
                 x0: -980,
                 y0: 3935,
-                x1: -540,
-                y1: 4935,
-            },
-            Rect {
-                x0: -980,
-                y0: 3935,
                 x1: -570,
                 y1: 4905,
             },
@@ -3704,6 +3704,18 @@ const CASES: &[Case] = &[
                 y0: 3935,
                 x1: -550,
                 y1: 4925,
+            },
+            Rect {
+                x0: -980,
+                y0: 3935,
+                x1: -540,
+                y1: 4935,
+            },
+            Rect {
+                x0: -540,
+                y0: 3935,
+                x1: -290,
+                y1: 4905,
             },
             Rect {
                 x0: -540,
@@ -3724,9 +3736,9 @@ const CASES: &[Case] = &[
                 y1: 4935,
             },
             Rect {
-                x0: -540,
+                x0: -260,
                 y0: 3935,
-                x1: -290,
+                x1: 230,
                 y1: 4905,
             },
             Rect {
@@ -3746,12 +3758,6 @@ const CASES: &[Case] = &[
                 y0: 3935,
                 x1: 260,
                 y1: 4935,
-            },
-            Rect {
-                x0: -260,
-                y0: 3935,
-                x1: 230,
-                y1: 4905,
             },
             Rect {
                 x0: 260,
@@ -3780,12 +3786,6 @@ const CASES: &[Case] = &[
             Rect {
                 x0: 540,
                 y0: 3935,
-                x1: 980,
-                y1: 4935,
-            },
-            Rect {
-                x0: 540,
-                y0: 3935,
                 x1: 950,
                 y1: 4905,
             },
@@ -3800,6 +3800,12 @@ const CASES: &[Case] = &[
                 y0: 3935,
                 x1: 970,
                 y1: 4925,
+            },
+            Rect {
+                x0: 540,
+                y0: 3935,
+                x1: 980,
+                y1: 4935,
             },
         ])),
     },
@@ -4368,12 +4374,6 @@ const CASES: &[Case] = &[
             Rect {
                 x0: -195,
                 y0: 3630,
-                x1: 195,
-                y1: 4630,
-            },
-            Rect {
-                x0: -195,
-                y0: 3630,
                 x1: 165,
                 y1: 4600,
             },
@@ -4388,6 +4388,12 @@ const CASES: &[Case] = &[
                 y0: 3630,
                 x1: 185,
                 y1: 4620,
+            },
+            Rect {
+                x0: -195,
+                y0: 3630,
+                x1: 195,
+                y1: 4630,
             },
             Rect {
                 x0: 195,
@@ -6089,8 +6095,136 @@ const CASES: &[Case] = &[
         layer: "mark",
         native: None,
         figures: "08987510d00f199a9999999999a93f220508e80710012a0508e8071001323d47463138304d43552064657369676e206d616e75616c2c2074686520492f4f206c617463682d75702072756c65732028494f2e3120746f20494f2e3429",
+        // Mixed-midpoint run ((0, 0, 10, 10) inside nwell, (0, 0, 25, 11) outside):
+        // checked as both polarities, so the substrate side reports near the marked PMOS.
         expected: Ok(Answer::Problems(&[
             "the diffusion on n from (0, 0) to (0.025, 0.011) um, within 1 um of a marked PMOS's diffusion, is inf um at its furthest point from the contacts of its substrate's nearest tap, where GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4) ask at most 0.001 um: draw its row between two tap rows of its substrate's taps, a tap on each side of its fingers, or its fingers narrower",
         ])),
     },
+    Case {
+        name: "tie_polarity_nmos_mark",
+        check: "near_taps",
+        shapes: SHAPES_16,
+        mosfets: &[],
+        stated: &[],
+        layer: "mark",
+        native: None,
+        figures: "08987510d00f199a9999999999a93f220508e80710012a0508e8071001323d47463138304d43552064657369676e206d616e75616c2c2074686520492f4f206c617463682d75702072756c65732028494f2e3120746f20494f2e3429",
+        // Same mixed-midpoint run near a marked NMOS outside nwell: the n-well side reports.
+        expected: Ok(Answer::Problems(&[
+            "the diffusion on n from (0, 0) to (0.025, 0.011) um, within 1 um of a marked NMOS's diffusion, is inf um at its furthest point from the contacts of its n-well's nearest tap, where GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4) ask at most 0.001 um: draw its row between two tap rows of its n-well's taps, a tap on each side of its fingers, or its fingers narrower",
+        ])),
+    },
 ];
+
+#[test]
+fn sorted_set_orders_by_y0_x0_y1_x1() {
+    let r = Rect::new;
+    let given = [
+        r(0, 0, 60, 20),
+        r(0, 0, 50, 20),
+        r(0, 0, 100, 10),
+        r(10, 0, 20, 5),
+        r(0, -10, 5, 0),
+        r(0, 0, 100, 10),
+    ];
+    assert_eq!(
+        sorted_set(given),
+        vec![
+            r(0, -10, 5, 0),
+            r(0, 0, 100, 10),
+            r(0, 0, 50, 20),
+            r(0, 0, 60, 20),
+            r(10, 0, 20, 5),
+        ]
+    );
+}
+
+#[test]
+fn mixed_run_verdict_is_order_free() {
+    let figures = SecondRing::decode_from_slice(&unhex(
+        "08987510d00f199a9999999999a93f220508e80710012a0508e8071001323d47463138304d43552064657369676e206d616e75616c2c2074686520492f4f206c617463682d75702072756c65732028494f2e3120746f20494f2e3429",
+    ))
+    .expect("figures");
+    let shape = |layer: &'static str, x0, y0, x1, y1, net: &'static str| Shape {
+        layer,
+        rect: Rect::new(x0, y0, x1, y1),
+        net,
+    };
+    let well = shape("nwell", 0, 0, 6, 6, "");
+    let pmos_mark = shape("mark", 1, 1, 2, 2, "");
+    let nmos_mark = shape("mark", 20, 1, 21, 2, "");
+    // Under (y0, x0, y1, x1), `in_well_first` puts the in-well rectangle first
+    // (10x10 before 25x11), whereas `substrate_first` swaps their heights so the
+    // shorter, wider outside-well rectangle (25x10) precedes the in-well one (10x11).
+    let in_well_first = [
+        shape("diff", 0, 0, 10, 10, "n"),
+        shape("diff", 0, 0, 25, 11, "n"),
+    ];
+    let substrate_first = [
+        shape("diff", 0, 0, 25, 10, "n"),
+        shape("diff", 0, 0, 10, 11, "n"),
+    ];
+    let expected_pmos = "the diffusion on n from (0, 0) to (0.025, 0.011) um, within 1 um of a marked PMOS's diffusion, is inf um at its furthest point from the contacts of its substrate's nearest tap, where GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4) ask at most 0.001 um: draw its row between two tap rows of its substrate's taps, a tap on each side of its fingers, or its fingers narrower";
+    let expected_nmos = "the diffusion on n from (0, 0) to (0.025, 0.011) um, within 1 um of a marked NMOS's diffusion, is inf um at its furthest point from the contacts of its n-well's nearest tap, where GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4) ask at most 0.001 um: draw its row between two tap rows of its n-well's taps, a tap on each side of its fingers, or its fingers narrower";
+
+    for (label, pair) in [
+        ("in_well_first", in_well_first),
+        ("substrate_first", substrate_first),
+    ] {
+        let with_pmos = [pmos_mark, well, pair[0], pair[1]];
+        assert_eq!(
+            near_taps(&with_pmos, "mark", &figures),
+            vec![expected_pmos],
+            "{label}: marked PMOS"
+        );
+        let with_nmos = [nmos_mark, well, pair[0], pair[1]];
+        assert_eq!(
+            near_taps(&with_nmos, "mark", &figures),
+            vec![expected_nmos],
+            "{label}: marked NMOS"
+        );
+        let with_both = [pmos_mark, nmos_mark, well, pair[0], pair[1]];
+        assert_eq!(
+            near_taps(&with_both, "mark", &figures),
+            vec![expected_nmos, expected_pmos],
+            "{label}: both marks"
+        );
+    }
+
+    // Each side of a mixed-midpoint run is measured against its own region's taps:
+    // tapping only the n-well silences only the n-well diagnostic, and tapping only
+    // the substrate silences only the substrate diagnostic.
+    let split_well = shape("nwell", 0, 0, 10, 10, "");
+    let base_split = [
+        pmos_mark,
+        nmos_mark,
+        split_well,
+        shape("diff", 0, 0, 10, 10, "n"),
+        shape("diff", 10, 0, 25, 10, "n"),
+    ];
+    let mut with_well_tap = base_split.to_vec();
+    with_well_tap.extend([
+        shape("nplus", 0, 0, 10, 10, ""),
+        shape("tap", 0, 0, 10, 10, ""),
+        shape("contact", 0, 0, 10, 10, ""),
+    ]);
+    assert_eq!(
+        near_taps(&with_well_tap, "mark", &figures),
+        vec![
+            "the diffusion on n from (0, 0) to (0.025, 0.01) um, within 1 um of a marked PMOS's diffusion, is inf um at its furthest point from the contacts of its substrate's nearest tap, where GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4) ask at most 0.001 um: draw its row between two tap rows of its substrate's taps, a tap on each side of its fingers, or its fingers narrower"
+        ]
+    );
+    let mut with_sub_tap = base_split.to_vec();
+    with_sub_tap.extend([
+        shape("pplus", 10, 0, 25, 10, ""),
+        shape("tap", 10, 0, 25, 10, ""),
+        shape("contact", 10, 0, 25, 10, ""),
+    ]);
+    assert_eq!(
+        near_taps(&with_sub_tap, "mark", &figures),
+        vec![
+            "the diffusion on n from (0, 0) to (0.025, 0.01) um, within 1 um of a marked NMOS's diffusion, is inf um at its furthest point from the contacts of its n-well's nearest tap, where GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4) ask at most 0.001 um: draw its row between two tap rows of its n-well's taps, a tap on each side of its fingers, or its fingers narrower"
+        ]
+    );
+}

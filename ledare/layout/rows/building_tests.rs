@@ -13,7 +13,6 @@ use crate::fixtures::{
     tech, varied, with_layer,
 };
 use crate::planning::{TapRow, group};
-use crate::text::set_order;
 
 fn key(d: &str, cell: &str, polarity: i64, width: i64) -> DummyKey {
     (
@@ -134,14 +133,10 @@ fn mos_row(groups: Vec<Group>, images: Option<Vec<Group>>, marks: &[&str]) -> Mo
     }
 }
 
-/// The widths of `row`'s groups and of its images, each in the order in
-/// which Python's set of them iterates, as the placement gives them
-/// (`text::set_order`).
+/// The sorted unique widths of `row`'s groups and of its images, as the
+/// placement gives them ([`Widths::of`]).
 fn widths(row: &MosRow) -> Widths {
-    Widths {
-        groups: set_order(row.groups.iter().map(|g| g.width)),
-        images: set_order(row.images.iter().map(|g| g.width)),
-    }
+    Widths::of(row)
 }
 
 /// `row` built as the placement builds it, no head
@@ -1203,4 +1198,44 @@ fn a_row_shifted_past_64_bits_is_refused_by_each_edge() {
             "{what}"
         );
     }
+}
+
+#[test]
+fn widths_of_orders_unique_widths_ascending() {
+    let tech = tech("gf180mcuD");
+    let sized = |device: &str, width: i64| {
+        let mut g = nfet(&tech, device, ("s", "d", "g"), 1, 0);
+        g.width = width;
+        g
+    };
+    let row = mos_row(
+        vec![
+            sized("A", 1500),
+            sized("B", 500),
+            sized("C", 1500),
+            sized("D", 1000),
+        ],
+        Some(vec![sized("E", 2000), sized("F", 500), sized("G", 2000)]),
+        &[],
+    );
+    assert_eq!(
+        Widths::of(&row),
+        Widths {
+            groups: vec![500, 1000, 1500],
+            images: vec![500, 2000],
+        }
+    );
+    // Two widths both too narrow for contacts: regardless of group order,
+    // building checks sorted unique widths and refuses the narrowest first.
+    let ab = mos_row(vec![sized("A", 200), sized("B", 100)], None, &[]);
+    let ba = mos_row(vec![sized("B", 100), sized("A", 200)], None, &[]);
+    let err_ab = build(&tech, &ab).unwrap_err();
+    let err_ba = build(&tech, &ba).unwrap_err();
+    assert_eq!(err_ab, err_ba);
+    assert_eq!(
+        err_ab,
+        Error::Devices(devices::Error::Mos(
+            "fingers 100 nm wide are too narrow for contacts on gf180mcuD (at least 360 nm)".into()
+        ))
+    );
 }

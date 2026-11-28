@@ -1373,15 +1373,13 @@ queue does; and the whole nm that the rows take of a distance is its floor. The
 rows' words are Python's too: the crate writes a str as Python's repr does,
 splits a row's string at `str.split`'s whitespace and reads a frame's name by
 `\w` as Python's regular expressions do, by tables of the hermetic interpreter's
-Unicode that placement_extension_test holds to it over every character; and
-where Python's placement iterated a set of ints, a row's widths, whose order
-says the first too narrow for its contacts, the crate takes the order of
-CPython's set (`text::set_order`, its hashes, probes and growth), which
-placement_extension_test holds to the interpreter's sets. *Rejected:*
-`math.hypot` and `np.hypot` (libm's and Python's own algorithms, which round
-otherwise); `** 0.5` (libm's pow, which needn't round correctly); `Fraction` (no
-such type in Rust's standard library); `np.argpartition` (its ties fall as its
-algorithm leaves them).
+Unicode that placement_extension_test holds to it over every character; and a
+row's widths are checked as sorted unique widths (`building::Widths::of`), so
+that the narrowest too-narrow width is reported first deterministically.
+*Rejected:* `math.hypot` and `np.hypot` (libm's and Python's own algorithms,
+which round otherwise); `** 0.5` (libm's pow, which needn't round correctly);
+`Fraction` (no such type in Rust's standard library); `np.argpartition` (its
+ties fall as its algorithm leaves them).
 
 **The placement moves no row or frame further than 2^53 nm from its origin, and
 refuses a gap or a rail that would, so that its sums of a declaration's lengths

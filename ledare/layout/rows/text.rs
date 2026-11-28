@@ -267,17 +267,6 @@ pub fn split(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The order in which Python's set of the ints `values`, added in their
-/// order, iterates, as the hermetic interpreter's set does (CPython 3.12's
-/// setobject.c): each int's hash, its slot in the table by linear probes
-/// and perturbation, the table growing to four times what it holds once
-/// three fifths of it are full, and its slots in order (the crate
-/// `python_hash`'s `set_order`, each int by its hash); placement_extension_test
-/// holds it to the interpreter's sets.
-pub fn set_order(values: impl IntoIterator<Item = i64>) -> Vec<i64> {
-    python_hash::set_order(values.into_iter().map(|v| (python_hash::int(v), v)))
-}
-
 /// Whether `c` is a word's character to Python's regular expressions, `\w`
 /// of a str's pattern: a letter, a digit, a number of another kind, or `_`
 /// (`str.isalnum`, and `_`).
