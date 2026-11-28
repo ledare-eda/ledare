@@ -483,6 +483,7 @@ py_test(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/schematic:testing",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff:finish_placed",
         "//ledare/signoff:placed_rows",
         "//ledare/signoff:programs",

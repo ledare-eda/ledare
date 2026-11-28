@@ -29,14 +29,8 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
-from ledare.schematic.schematic import (
-    GROUND,
-    Block,
-    Netlist,
-    generator,
-    ground,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.signoff import pool, pool_program, pool_readings, programs
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
@@ -91,11 +85,14 @@ def _read(
     )
 
 
-@generator(parameters=units_pb2.Length, ports=[supply("vdd"), ground("vss")])
-def load(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def load(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """A poly resistor of the least width, `p` long, from vdd to vss."""
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.length_nm(p))
-    netlist.add("R1", resistor, a="vdd", b="vss", body="vss")
+    del pdk
+    return f"""
+        ports([supply("vdd"), ground("vss")])
+        resistor("R1", "poly_high", a = "vdd", b = "vss", body = "vss", l = {units.length_nm(p)})
+    """
 
 
 def _biased(dut: Block, condition: Condition) -> Block:

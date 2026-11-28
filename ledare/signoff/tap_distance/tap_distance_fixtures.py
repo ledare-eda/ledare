@@ -28,29 +28,22 @@ from ledare.layout.cell import Cell
 from ledare.layout.rows.taps.tap_distance_testing import at_tap_distance
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.schematic.schematic import (
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block
 from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter with an NMOS `p` wide and a PMOS twice as wide."""
-    core = pdk.device_class("core")
-    w, l = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * w, l=l), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=w, l=l), d="y", g="a", s="vss", b="vss")
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * width}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+    """
 
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:

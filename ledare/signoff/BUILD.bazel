@@ -1714,6 +1714,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
     ],
 )
@@ -1735,6 +1736,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/spec",
     ],
@@ -1788,6 +1790,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 
@@ -2061,6 +2064,7 @@ py_library(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
     ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
 )
 

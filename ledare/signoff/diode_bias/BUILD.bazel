@@ -159,8 +159,7 @@ py_library(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/pdk",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 

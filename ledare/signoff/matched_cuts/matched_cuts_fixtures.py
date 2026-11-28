@@ -54,7 +54,8 @@ from ledare.schematic.intents import (
     minimal_match,
     moderate_match,
 )
-from ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block, Netlist, inp, out
 from ledare.signoff import finish_placed, fixture_files
 from ledare.signoff.fixture_files import Fixture
 
@@ -217,17 +218,16 @@ def _drawn(
     return drawing.finish()
 
 
-_PAIR_PORTS = [inp("g1"), inp("g2"), out("d1"), out("d2"), ground("b")]
-
-
-@generator(parameters=units_pb2.Length, ports=_PAIR_PORTS)
-def pair_block(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def pair_block(p: units_pb2.Length, pdk: Pdk) -> str:
     """A moderately matched pair of NMOS, M1 and M2."""
-    core = pdk.device_class("core")
-    length = 2 * core.min_length_nm
-    for name, d in (("M1", "d1"), ("M2", "d2")):
-        netlist.add(name, core.nmos(w=1000, l=length), d=d, g="g" + d[1], s="b", b="b")
-    netlist.add_intents(*moderate_match(("M1", "M2")))
+    length = 2 * pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("g1"), inp("g2"), out("d1"), out("d2"), ground("b")])
+    nmos("M1", "core", d = "d1", g = "g1", s = "b", b = "b", w = 1000, l = {length})
+    nmos("M2", "core", d = "d2", g = "g2", s = "b", b = "b", w = 1000, l = {length})
+    intents([moderate_match(["M1", "M2"])])
+    """
 
 
 def pair_cell(p: units_pb2.Length, pdk: Pdk, declined: bool = False) -> Cell:
@@ -267,24 +267,27 @@ def pair_cell(p: units_pb2.Length, pdk: Pdk, declined: bool = False) -> Cell:
     return drawing.finish()
 
 
-_TWO_PAIRS_PORTS = [
-    *(inp(f"g{i}") for i in range(1, 5)),
-    *(out(f"d{i}") for i in range(1, 5)),
-    ground("b"),
-]
-
 # Each child's nets in the parent that places two (`two_pairs_block`).
 _TWO_PAIRS = {
     "X1": {"g1": "g1", "g2": "g2", "d1": "d1", "d2": "d2", "b": "b"},
     "X2": {"g1": "g3", "g2": "g4", "d1": "d3", "d2": "d4", "b": "b"},
 }
 
-
-@generator(parameters=units_pb2.Length, ports=_TWO_PAIRS_PORTS)
-def two_pairs_block(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """The pair placed twice, as X1 and X2."""
-    for name, nets in _TWO_PAIRS.items():
-        netlist.add(name, pair_block(p, pdk), **nets)
+two_pairs_block = schematic_script(
+    "two_pairs_block",
+    """
+    ports([
+        inp("g1"), inp("g2"), inp("g3"), inp("g4"),
+        out("d1"), out("d2"), out("d3"), out("d4"),
+        ground("b"),
+    ])
+    instance("X1", child("pair"), g1 = "g1", g2 = "g2", d1 = "d1", d2 = "d2", b = "b")
+    instance("X2", child("pair"), g1 = "g3", g2 = "g4", d1 = "d3", d2 = "d4", b = "b")
+    """,
+    parameters=units_pb2.Length,
+    children={"pair": pair_block},
+    module=__name__,
+)
 
 
 def two_pairs_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:
@@ -320,10 +323,16 @@ def two_pairs_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:
     return drawing.finish()
 
 
-@generator(parameters=units_pb2.Length, ports=_PAIR_PORTS)
-def parent_block(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """The pair placed as X1."""
-    netlist.add("X1", pair_block(p, pdk), g1="g1", g2="g2", d1="d1", d2="d2", b="b")
+parent_block = schematic_script(
+    "parent_block",
+    """
+    ports([inp("g1"), inp("g2"), out("d1"), out("d2"), ground("b")])
+    instance("X1", child("pair"), g1 = "g1", g2 = "g2", d1 = "d1", d2 = "d2", b = "b")
+    """,
+    parameters=units_pb2.Length,
+    children={"pair": pair_block},
+    module=__name__,
+)
 
 
 def parent_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:

@@ -46,16 +46,15 @@ from ledare.schematic.intents import (
     moderate_match,
     precise_match,
 )
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Generator,
     Netlist,
     bias,
-    generator,
     ground,
     inout,
     inp,
-    no_connect,
     out,
 )
 from ledare.schematic.testing import fragment
@@ -2281,10 +2280,22 @@ class PlacedTest(unittest.TestCase):
         )
 
 
-@generator(parameters=NoParameters, ports=_PAIR_PORTS)
-def routed(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """The pair, precise, of 4 fingers each."""
-    _add_pair(pdk, netlist, 4, "precise")
+# The pair, precise, of 4 fingers each.
+routed = schematic_script(
+    "routed",
+    """
+    ports([inp("inp"), inp("inn"), out("outn"), out("outp"), bias("bias"), ground("vss")])
+    nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
+    nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
+    nmos("M0", "core", d = "tail", g = "bias", s = "vss", b = "vss", w = 4000, l = 500, fingers = 4)
+    intents([
+        symmetric("M1", "M2"),
+        parasitic_symmetry(),
+        precise_match(["M1", "M2"]),
+    ])
+    """,
+    module=__name__,
+)
 
 
 # PLAIN's rows routed, from their diagram (ledare/signoff/testdata/
@@ -2323,14 +2334,25 @@ def _export(cell: Cell, placed: Instance, *nets: str) -> None:
             cell.pin(pin.net, pin.layer, pin.rect)
 
 
-@generator(parameters=NoParameters, ports=_PAIR_PORTS)
-def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """The routed pair, placed, its ports the holder's."""
-    netlist.add(
+# The routed pair, placed, its ports the holder's.
+holder = schematic_script(
+    "holder",
+    """
+    ports([inp("inp"), inp("inn"), out("outn"), out("outp"), bias("bias"), ground("vss")])
+    instance(
         "X1",
-        routed(NoParameters(), pdk),
-        **{port.name: port.name for port in _PAIR_PORTS},
+        child("routed"),
+        inp = "inp",
+        inn = "inn",
+        outn = "outn",
+        outp = "outp",
+        bias = "bias",
+        vss = "vss",
     )
+    """,
+    children={"routed": routed},
+    module=__name__,
+)
 
 
 # The routed pair placed, its pins the holder's, from the holder's diagram
@@ -2338,24 +2360,27 @@ def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 holder_layout = placed_rows.layout(holder, "matching_holder.stk")
 
 
-@generator(
-    parameters=NoParameters,
-    ports=[bias("bias"), inp("inp"), inp("inn"), ground("vss")],
-)
-def biased(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """The routed pair, placed, its bias the port of the block that places
-    it, and its inputs and ground the block's ports too, on its pins; its
-    outputs left open."""
-    netlist.add(
+# The routed pair, placed, its bias the port of the block that places it, and
+# its inputs and ground the block's ports too, on its pins; its outputs left
+# open.
+biased = schematic_script(
+    "biased",
+    """
+    ports([bias("bias"), inp("inp"), inp("inn"), ground("vss")])
+    instance(
         "X1",
-        routed(NoParameters(), pdk),
-        **{
-            port.name: no_connect(port.name)
-            if port.name in ("outp", "outn")
-            else port.name
-            for port in _PAIR_PORTS
-        },
+        child("routed"),
+        inp = "inp",
+        inn = "inn",
+        outn = no_connect("outn"),
+        outp = no_connect("outp"),
+        bias = "bias",
+        vss = "vss",
     )
+    """,
+    children={"routed": routed},
+    module=__name__,
+)
 
 
 # --- Whose code a placed module is -------------------------------------------

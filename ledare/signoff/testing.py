@@ -14,16 +14,8 @@ from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import Lifetime
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
-from ledare.schematic.schematic import (
-    GROUND,
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
@@ -35,19 +27,18 @@ from ledare.spec.spec import Spec
 LOAD_LENGTH_UM = 10
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def loaded(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def loaded(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An NMOS `p` wide, of the least length, its drain on y, which R1, a
     poly resistor of the least width, `LOAD_LENGTH_UM` long, pulls to
     vdd."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=units.length_nm(p), l=core.min_length_nm)
-    netlist.add("MN", nmos, d="y", g="a", s="vss", b="vss")
-    load = pdk.resistor_class("poly_high").resistor(l=units.um(LOAD_LENGTH_UM))
-    netlist.add("R1", load, a="vdd", b="y", body="vss")
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+        resistor("R1", "poly_high", a = "vdd", b = "y", body = "vss", l = {LOAD_LENGTH_UM * 1000})
+    """
 
 
 def _midway(dut: Block, condition: Condition) -> Block:

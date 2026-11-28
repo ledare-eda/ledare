@@ -43,7 +43,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import Quantity
-from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.signoff import fixture_files, pool_readings, recordings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
@@ -65,17 +65,17 @@ _CHECK = "resistor_currents"
 _TARGET = "//t"
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def unloaded(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def unloaded(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter whose NMOS is `p` wide and its PMOS twice as wide, of no
     resistor, as the electromigration check's inverter."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * width}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+    """
 
 
 def _made_up(
