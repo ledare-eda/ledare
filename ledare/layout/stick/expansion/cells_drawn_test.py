@@ -1,17 +1,19 @@
-"""A row of cells' statements drawn by the drawing step, `diagram.draw`,
-on gf180mcuD, each diagram's rows declared by `stick_declarations`, placed
-by `place_rows` with the children's cells, expanded by `stick_expand` and
-drawn in a `Layout` of its block given those cells, as the build's steps
-draw a parent:
-
-the DAC of the rows' fixtures (rows/testdata/cells_circuit.txtpb's `dac`: a
-comparator XC, latch.txtpb's cell, over two arrays XP and XN, half.txtpb's,
-mirror images): its two `meet`s checked on the drawn cell, a crossed one
-refused at its place, leaving the layout exactly as it was given, and a
-meet's half deciding which of a net's pins on
-both halves it checks; and its arrays, given areas that they state
-fill-sensitive, kept from the fill together, the parent's exclusion
-spanning the gap between them.
+"""A row of cells' statements drawn by the Python's drawing step,
+`diagram.draw`, on gf180mcuD, each diagram's rows declared by
+`stick_declarations`, placed by `place_rows` with the children's cells,
+expanded by `stick_expand` and drawn in a `Layout` of its block given those
+cells, as the build's steps drew a parent, of what only the Python's step
+holds: the DAC of the rows' fixtures (rows/testdata/cells_circuit.txtpb's
+`dac`: a comparator XC, latch.txtpb's cell, over two arrays XP and XN,
+half.txtpb's, mirror images), a crossed `meet` refused, leaving the layout
+exactly as it was given (`Layout.transaction`); and its arrays, given areas
+that they state fill-sensitive, grouped, placed again alike by the drawing
+step, by the snapshot that a lowering reads and in the layout. What the
+drawing draws of them, the meets checked on the drawn cell and the arrays'
+exclusion over the gap between them, draw/'s drawers_test holds of the
+drawing program (`CellsDrawnTest`; proposals/layout_in_rust.md, "The tests
+of the Python drawing's own state"), as this package may not depend on it;
+the meets' necks, draw/applied_tests.rs.
 
 The fixture's cells are pins and the metal that they block, with no
 devices, so where a case is drawn to its end, `finish`, which holds every
@@ -31,23 +33,17 @@ import unittest
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
-from typing import cast
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_state, statements_pb2
-from ledare.layout.cell import Pin, Shape
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.fill import fill_exclusion
-from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 
@@ -312,106 +308,13 @@ def _dac(*, clean: bool = False) -> tuple[Block, list[cell_pb2.Library]]:
     return block, libraries
 
 
-class _Drawn:
-    """What `diagram.met` reads of a drawn layout, given: its rows' pins by
-    name, its shapes on its nets, and gf180mcuD's rules."""
-
-    def __init__(self, pins: dict[str, Pin], shapes: list[Shape]) -> None:
-        self.native_rows = SimpleNamespace(pins=pins)
-        self.tech = Tech(pdk_lib.load(PDK))
-        self._shapes = shapes
-
-    def flat_shapes(self) -> list[Shape]:
-        return self._shapes
-
-
-class NeckTest(unittest.TestCase):
-    def _met(self, shapes: list[Shape]) -> None:
-        """`diagram.met` of a meet of topp's pins on m3, a comparator's over
-        an array's, each from x = 200 to 300 nm, meeting at y = 1000, the
-        drawn cell's metal `shapes`."""
-        expanded = expansion_pb2.Expanded()
-        meet = expanded.meets.add(
-            net="topp", name="meet(topp)", start=0, end=4, a=["c.inp"], b=["a.top"]
-        )
-        assert meet.name
-        pins = {
-            "c.inp": Pin("topp", "m3", Rect(200, 1000, 300, 1400)),
-            "a.top": Pin("topp", "m3", Rect(200, 600, 300, 1000)),
-        }
-        with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / "diagram.stk"
-            path.write_text("meet\n")
-            stick = diagram.Diagram(
-                path, Path(_file("--descriptors")), (PDK,), "fixture"
-            )
-            diagram.met(cast(Layout, _Drawn(pins, shapes)), expanded, stick)
-
-    def test_met_reads_the_nets_merged_metal_across_the_seam(self) -> None:
-        # A route of topp 1.1 um wide across the seam, over the pins, and a
-        # pad of it ending at the seam from below within the route, under
-        # one starting there above, 100 nm of edge between them: the merged
-        # metal crosses the seam 1.1 um wide, and the pads add no neck.
-        m3 = lambda x0, y0, x1, y1, net="topp": Shape("m3", Rect(x0, y0, x1, y1), net)  # noqa: E731
-        self._met(
-            [
-                m3(-400, 500, 700, 1500),
-                m3(200, 800, 300, 1000),
-                m3(150, 1000, 350, 1100),
-                # Another net's bar across the seam beside it is no metal
-                # of the meet's.
-                m3(900, 900, 1000, 1100, "x"),
-            ]
-        )
-        # Two bars offset so that they share the pins' 100 nm, below from
-        # -700 and above to 1200: a neck under M3.1's 280 nm, which another
-        # net's bar across the seam beside it, read as the meet's metal,
-        # would hide.
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"fixture: diagram\.stk:1:1: meet\(topp\): its pins' metal joins in a "
-            r"neck in the drawn cell: c\.inp and a\.top meet on m3 only from x = 200 "
-            r"to 300 nm at y = 1000 nm, 100 nm, under its least width of 280 nm",
-        ):
-            self._met(
-                [
-                    m3(-700, 600, 300, 1000),
-                    m3(200, 1000, 1200, 1400),
-                    m3(300, 900, 600, 1100, "x"),
-                ]
-            )
-
-    def test_metal_that_meets_across_a_seam_under_the_width_is_a_neck(self) -> None:
-        # The drawing step's check of a meet's join (`diagram.necks`): an m3
-        # bar below the seam from 0 to 1000 nm and one above it from 900 to
-        # 1900 share 100 nm, under gf180mcuD's M3.1 of 280; sharing 280, or
-        # more over two bars below that meet edge to edge, none.
-        def bars(*rects: tuple[int, int, int, int]) -> list[Rect]:
-            return [Rect(*r) for r in rects]
-
-        self.assertEqual(
-            diagram.necks(bars((0, 0, 1000, 400), (900, 400, 1900, 800)), 400, 280),
-            [(900, 1000)],
-        )
-        self.assertEqual(
-            diagram.necks(bars((0, 0, 1000, 400), (720, 400, 1720, 800)), 400, 280),
-            [],
-        )
-        self.assertEqual(
-            diagram.necks(
-                bars((0, 0, 200, 400), (200, 0, 500, 400), (0, 400, 500, 800)), 400, 280
-            ),
-            [],
-        )
-
-
 class DacTest(unittest.TestCase):
-    def test_its_meets_are_checked_on_the_drawn_cell(self) -> None:
+    def test_a_refused_meet_leaves_the_layout_as_it_was_given(self) -> None:
+        # A meet whose pins don't touch, the comparator's topp input over
+        # the right array's top plate, is refused at its place; draw/'s
+        # drawers_test holds the drawing program to the same.
         block, libraries = _dac(clean=True)
         found = chain(_DAC, block, libraries)
-        drawn(_DAC, block, libraries, found)
-        # A meet whose pins don't touch, the comparator's topp input over
-        # the right array's top plate, is refused at its place.
         crossed = expansion_pb2.Expanded()
         crossed.CopyFrom(found.expanded)
         crossed.meets[0].b[:] = ["arrays.XN.top"]
@@ -430,32 +333,7 @@ class DacTest(unittest.TestCase):
         ((layout, before),) = given
         self.assertEqual(layout_state.state(layout), before)
 
-    def test_a_meets_half_chooses_the_pins_that_it_checks(self) -> None:
-        # vss is a pin of both arrays: a meet of the left half's checks the
-        # left array's alone, which touches none of the comparator's, as it
-        # stands at the arrays' bottom; the right array's is never named.
-        block, libraries = _dac()
-        expand = _with(
-            _DAC,
-            'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
-        )
-        found = chain(_DAC, block, libraries, expand=expand)
-        vss = found.expanded.meets[2]
-        self.assertEqual(
-            (list(vss.a), list(vss.b)), (["comparator.XC.vss"], ["arrays.XP.vss"])
-        )
-        with self.assertRaises(LayoutError) as refused:
-            drawn(expand, block, libraries, found)
-        said = str(refused.exception)
-        self.assertIn(
-            f"diagram.stk:{_MEET_LINE + 3}:9: "
-            'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
-            said,
-        )
-        self.assertIn("arrays.XP.vss touches no pin of the other set", said)
-        self.assertNotIn("XN", said)
-
-    def test_its_arrays_are_kept_from_the_fill_together(self) -> None:
+    def test_its_grouped_arrays_are_placed_again_alike(self) -> None:
         # Each array states its box fill-sensitive (PMNDMY), as an array of
         # capacitors states its own, and draws NDMY over it, the diffusion
         # fill's exclusion, which keeps 20 um from another's (DE.4): the two
@@ -507,20 +385,8 @@ class DacTest(unittest.TestCase):
         except LayoutError:
             pass
         self.assertNotEqual(other, found.rows)
-        layout = drawn(text, block, libraries, found)
-        rules = pdk_lib.load(PDK).descriptor.layout
-        areas = [
-            a
-            for i in layout.cell.instances
-            if i.name in ("XP", "XN")
-            for a in fill_exclusion.stated_areas(i, rules)
-        ]
-        self.assertEqual(len(areas), 2)
-        span = Rect.bounding(areas)
-        for layer in ("ndmy", "pmndmy"):
-            with self.subTest(layer=layer):
-                own = [s.rect for s in layout.cell.shapes if s.layer == layer]
-                self.assertEqual(own, [span])
+        # The arrays' exclusion drawn over the gap between them, which
+        # draw/'s drawers_test holds of the drawing program's drawing.
 
 
 def main() -> None:

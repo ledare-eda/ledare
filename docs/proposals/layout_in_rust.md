@@ -2268,6 +2268,29 @@ is an MR of its own, at the point that it names.
       widths and the rows' gaps edited between the steps (`Fixture.edited`),
       each case's assertions read of what the program wrote (the cell,
       `--drawn`'s shapes and runs, the rows drawn on) or of its refusal.
+    - **Done, the expansion's drawings:** what stick/expansion's tests drew by
+      the Python's drawing step moved to draw/'s drawers_test, as the package
+      may not depend on the program ("Its rules", 4; strap_pins_drawn's and
+      pass_through_drawn's way at 7c-2b), their fixtures in `drawn_fixtures`,
+      drawn by the program, edited between the steps where a case changes its
+      `Expanded` or its declarations (`TestEdits`): cells_drawn's DAC, its meets
+      checked on the drawn cell, a crossed one refused at its place, a meet's
+      half choosing its pins, and its arrays' exclusion over the gap between
+      them; meets' drawn cell; strap_wide_drawn's two straps, whose test goes;
+      and strap_span_drawn's pins between landings, with the parents that land
+      on them, at the order completion's own rule. NeckTest of cells_drawn,
+      `met`'s and `necks`' cases, moved to draw/ applied_tests.rs, a test
+      source, so no program's bytes change. What stays on the Python:
+      cells_drawn's transaction (a refused meet leaves the layout as given) and
+      its arrays placed again alike, which go with diagram_test's transaction
+      cases in the MR that deletes the Python's drawing step; strap_span_drawn's
+      order completion's rule reversed, which the program takes no input of,
+      until step 17, with framework_tests' proof_soundness_test; and
+      subcells_rows' `finish` of the block
+      (`test_the_subcell_is_drawn_as_its_cell_and_placed_again`), whose point is
+      a subcell built by hand, which the program would refuse: it draws every
+      subcell itself, and refuses this one, its unit's X1/n left floating,
+      before the block; it goes with lowered.py at step 17.
   - **draw_test, as recorded expectations**, once the Python drawing goes:
     draw_test holds the program to draw/draw_reference.py, stick_layout.py's
     draw step, which 8b moved there for it, case by case through the whole

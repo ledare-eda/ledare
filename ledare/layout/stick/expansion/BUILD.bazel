@@ -210,8 +210,10 @@ descriptor_set(
 )
 
 # The fixtures that draw/'s drawers_test draws by the drawing program in its
-# process, on blocks of its own: straps that are pins, and a column that
-# passes a net through, with its pin and without.
+# process, on blocks of its own: straps that are pins, a column that passes
+# a net through, with its pin and without, a strap at the wide metal's width
+# and one under it, pins between columns landed among bracketed sets, with
+# the parents that land on them, and the DAC's diagram of meets.
 filegroup(
     name = "drawn_fixtures",
     testonly = True,
@@ -219,6 +221,13 @@ filegroup(
         "fixtures/pass_through_drawn.stk",
         "fixtures/pass_through_unpinned.stk",
         "fixtures/strap_pins_drawn.stk",
+        "fixtures/strap_span_drawn.stk",
+        "fixtures/strap_span_parent.stk",
+        "fixtures/strap_wide_2990.stk",
+        "fixtures/strap_wide_3000.stk",
+        "fixtures/wire_pin_drawn.stk",
+        "fixtures/wire_pin_parent.stk",
+        "testdata/meets.stk",
     ],
     visibility = ["//ledare/layout/draw:__pkg__"],
 )
@@ -954,49 +963,14 @@ py_test(
     ],
 )
 
-# A ground strap on m2 at sky130A's wide metal's width, 3000 nm, and one
-# just under it, 2990 nm, each under another net's wire that the solve pulls
-# down to it, drawn to `Layout.finish` in the test's process
-# (strap_wide_drawn_test.py): the wide space, 280 nm, and m2's least, 140 nm.
-# Small: two drawings of two transistors.
-py_test(
-    name = "strap_wide_drawn_test",
-    size = "small",
-    srcs = ["strap_wide_drawn_test.py"],
-    args = [
-        "--stick_declarations=$(rlocationpath :stick_declarations)",
-        "--stick_expand=$(rlocationpath :stick_expand)",
-        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--wide=$(rlocationpath fixtures/strap_wide_3000.stk)",
-        "--narrower=$(rlocationpath fixtures/strap_wide_2990.stk)",
-    ],
-    data = [
-        "fixtures/strap_wide_2990.stk",
-        "fixtures/strap_wide_3000.stk",
-        ":expansion_test_descriptors",
-        ":stick_declarations",
-        ":stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # A strap's pin between columns landed among bracketed sets, the run's own
 # piece, 3 um wide by the strap's own `width`,
 # drawn to `Layout.finish` in the test's process, and a parent that lands a
-# wire on it, on gf180mcuD and sky130A, each with the order completion's
-# rule and with it reversed (strap_span_drawn_test.py). Small: eight
-# drawings of two resistors and a cell.
+# wire on it, on gf180mcuD and sky130A, with the order completion's rule
+# reversed, on the Python's lowering, which the drawing program takes no
+# input of; at the rule itself, draw/'s drawers_test draws them by the
+# program (strap_span_drawn_test.py). Small: four drawings of two
+# resistors and a cell.
 py_test(
     name = "strap_span_drawn_test",
     size = "small",

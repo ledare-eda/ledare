@@ -1,7 +1,7 @@
 //! The program's cell writes over its cells file's `Geometry` message, by
 //! `CellWrites`' contract, in `apply`'s steps' order, the first that fails
 //! stopping the rest (moved from apply_tests.rs with the writes); and the
-//! necks that `met` finds.
+//! meets that `met` checks, and the necks that it finds.
 
 use super::*;
 use cell_rust_proto::ledare::{Placement, Rect as RectMessage};
@@ -337,6 +337,165 @@ fn the_stretches_shared_are_those_of_every_pair_that_overlaps() {
     }
     expected.sort_unstable();
     assert_eq!(necks(&rects, 0, 280), expected);
+}
+
+/// `met` of a meet of topp's pins on m3, a comparator's over an array's,
+/// each from x = 200 to 300 nm, meeting at y = 1000, the meet the whole of
+/// the diagram's text, "meet", of the block "fixture", on sky130A's rules,
+/// whose m3 is at least 300 nm wide: the drawn cell's metal `shapes`, each
+/// a bar on m3 from x to x and y to y, of its net (stick/expansion's
+/// NeckTest's `_met`, moved here with the drawing step).
+fn met_of(shapes: &[(i64, i64, i64, i64, &str)]) -> Result<(), Failure> {
+    use buffa_descriptor::DescriptorPool;
+    use buffa_descriptor::generated::descriptor::{
+        DescriptorProto, FileDescriptorProto, FileDescriptorSet,
+    };
+    use buffa_descriptor::reflect::DynamicMessage;
+    use expansion_rust_proto::ledare::stick::Meeting;
+    use placed_rust_proto::ledare::rows::Pin as RowPin;
+    let bar = |&(x0, y0, x1, y1, net): &(i64, i64, i64, i64, &str)| Shape {
+        layer: "m3".into(),
+        net: net.into(),
+        rect: RectMessage {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let directory = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into);
+    let path = directory.join("met_diagram.stk");
+    std::fs::write(&path, "meet\n").expect("the diagram is written");
+    let pool = DescriptorPool::new(FileDescriptorSet {
+        file: vec![FileDescriptorProto {
+            name: Some("t.proto".into()),
+            package: Some("t".into()),
+            syntax: Some("proto3".into()),
+            message_type: vec![DescriptorProto {
+                name: Some("P".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("the parameters' descriptors");
+    let inputs = Inputs {
+        source: draw_inputs::Source::Diagram(path.clone()),
+        part: None,
+        message: "t.P".into(),
+        parameters: DynamicMessage::new_by_name(std::sync::Arc::new(pool), "t.P")
+            .expect("the parameters' message"),
+        tech: tech::Tech::new(descriptor("sky130A")).expect("it has layout rules"),
+        package: Default::default(),
+        children: child_cells::Children::new(Vec::new()),
+        subcells: Vec::new(),
+        declarations: Default::default(),
+        statements: Default::default(),
+    };
+    let mut drawing = Drawing::default();
+    drawing.cell.shapes = shapes.iter().map(bar).collect();
+    let rows = Rows {
+        pins: [
+            ("c.inp", (200, 1000, 300, 1400, "topp")),
+            ("a.top", (200, 600, 300, 1000, "topp")),
+        ]
+        .iter()
+        .map(|(name, pin)| RowPin {
+            name: (*name).into(),
+            shape: bar(pin).into(),
+            ..Default::default()
+        })
+        .collect(),
+        ..Default::default()
+    };
+    let expanded = Expanded {
+        meets: vec![Meeting {
+            name: "meet(topp)".into(),
+            net: "topp".into(),
+            a: vec!["c.inp".into()],
+            b: vec!["a.top".into()],
+            start: 0,
+            end: 4,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let said = Said {
+        block: "fixture",
+        name: "diagram.stk",
+        path: path.as_os_str(),
+        script: false,
+    };
+    met(&drawing, &inputs, &expanded, &said, &rows)
+}
+
+#[test]
+fn met_reads_the_nets_merged_metal_across_the_seam() {
+    // A route of topp 1.1 um wide across the seam, over the pins, and a
+    // pad of it ending at the seam from below within the route, under one
+    // starting there above, 100 nm of edge between them: the merged metal
+    // crosses the seam 1.1 um wide, and the pads add no neck. Another
+    // net's bar across the seam beside it is no metal of the meet's.
+    assert_eq!(
+        met_of(&[
+            (-400, 500, 700, 1500, "topp"),
+            (200, 800, 300, 1000, "topp"),
+            (150, 1000, 350, 1100, "topp"),
+            (900, 900, 1000, 1100, "x"),
+        ]),
+        Ok(())
+    );
+    // Two bars offset so that they share the pins' 100 nm, below from -700
+    // and above to 1200: a neck under met3.1's 300 nm, which another net's
+    // bar across the seam beside it, read as the meet's metal, would hide,
+    // so that `met` hands `necks` the meet's net's metal alone.
+    assert_eq!(
+        met_of(&[
+            (-700, 600, 300, 1000, "topp"),
+            (200, 1000, 1200, 1400, "topp"),
+            (300, 900, 600, 1100, "x"),
+        ]),
+        Err(Failure::Refused(
+            "fixture: diagram.stk:1:1: meet(topp): its pins' metal joins in a neck in the \
+             drawn cell: c.inp and a.top meet on m3 only from x = 200 to 300 nm at y = 1000 \
+             nm, 100 nm, under its least width of 300 nm"
+                .into()
+        ))
+    );
+}
+
+#[test]
+fn metal_that_meets_across_a_seam_under_the_width_is_a_neck() {
+    // NeckTest's own cases of `necks`: an m3 bar below the seam from 0 to
+    // 1000 nm and one above it from 900 to 1900 share 100 nm, under
+    // gf180mcuD's M3.1 of 280; sharing 280, or more over two bars below
+    // that meet edge to edge, none.
+    let bars = |rects: &[(i64, i64, i64, i64)]| -> Vec<Rect> {
+        rects
+            .iter()
+            .map(|&(x0, y0, x1, y1)| Rect::new(x0, y0, x1, y1))
+            .collect()
+    };
+    assert_eq!(
+        necks(&bars(&[(0, 0, 1000, 400), (900, 400, 1900, 800)]), 400, 280),
+        [(900, 1000)]
+    );
+    assert_eq!(
+        necks(&bars(&[(0, 0, 1000, 400), (720, 400, 1720, 800)]), 400, 280),
+        []
+    );
+    assert_eq!(
+        necks(
+            &bars(&[(0, 0, 200, 400), (200, 0, 500, 400), (0, 400, 500, 800)]),
+            400,
+            280
+        ),
+        []
+    );
 }
 
 #[test]
