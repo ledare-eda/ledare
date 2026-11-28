@@ -2,7 +2,8 @@
 # proto-message: ledare.routing.PinsCases
 #
 # Choices reported by the base lowering and the pins that routing/pins.py's
-# `pinning` makes of them for the four StatedBackTest cases (five fixtures).
+# `pinning` makes of them for the StatedBackTest cases: Stick's four (five
+# fixtures) and routing/lowering's requests_test.py's six (seven).
 # Regenerate end to end with:
 #   bazel run //ledare/layout/draw/lowering_cases:update_pins_cases
 
@@ -8674,4 +8675,242 @@ cases {
     }
   }
   gaps { nm: 500 nm: 500 }
+}
+cases {
+  name: "requests_vias_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "v"
+      vias { via: "v" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "v"
+    }
+    rooms {
+      choice: "u"
+      vias { via: "u" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "u"
+    }
+    gaps {
+      upper: "upper"
+      lower: "lower"
+      nm: 3570
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "lower"
+      lower: "vss"
+      nm: 205
+      stated { nm: 0 }
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "v" along: Y } }
+    statements { two_cuts { at: "u" along: Y } }
+  }
+  orders {}
+  sides {}
+  gaps { nm: 3570 nm: 205 }
+}
+cases {
+  name: "requests_stacked_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "v"
+      vias { via: "v" net: "x" cuts: "via1" cuts: "via2" }
+      way: Y
+      mode: AUTO
+      free: "v"
+    }
+    rooms {
+      choice: "u"
+      vias { via: "u" net: "x" cuts: "via1" cuts: "via2" }
+      way: Y
+      mode: AUTO
+      free: "u"
+    }
+    gaps {
+      upper: "upper"
+      lower: "lower"
+      nm: 3570
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "lower"
+      lower: "vss"
+      nm: 205
+      stated { nm: 0 }
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "v" along: Y } }
+    statements { two_cuts { at: "u" along: Y } }
+  }
+  orders {}
+  sides {}
+  gaps { nm: 3570 nm: 205 }
+}
+cases {
+  name: "requests_stated_room_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "u"
+      vias { via: "u" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "u"
+    }
+    rooms {
+      choice: "v"
+      vias { via: "v" net: "x" cuts: "via1" }
+      way: ONE_CUT
+      mode: STATED
+      free: "v"
+      stated: true
+    }
+    gaps {
+      upper: "upper"
+      lower: "lower"
+      nm: 3570
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "lower"
+      lower: "vss"
+      nm: 205
+      stated { nm: 0 }
+    }
+  }
+  rooms { statements { two_cuts { at: "u" along: Y } } }
+  orders {}
+  sides {}
+  gaps { nm: 3570 nm: 205 }
+}
+cases {
+  name: "requests_two_choices_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "u"
+      vias { via: "u" net: "x" cuts: "via1" }
+      vias { via: "v" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "u"
+    }
+    gaps {
+      upper: "upper"
+      lower: "lower"
+      nm: 3570
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "lower"
+      lower: "vss"
+      nm: 205
+      stated { nm: 0 }
+    }
+  }
+  rooms { statements { two_cuts { at: "u" at: "v" along: Y } } }
+  orders {}
+  sides {}
+  gaps { nm: 3570 nm: 205 }
+}
+cases {
+  name: "requests_narrowed_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "v"
+      vias { via: "v" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "v"
+    }
+    rooms {
+      choice: "u"
+      vias { via: "u" net: "x" cuts: "via1" }
+      way: X
+      mode: STATED
+      free: "u"
+    }
+    gaps {
+      upper: "upper"
+      lower: "lower"
+      nm: 3570
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "lower"
+      lower: "vss"
+      nm: 205
+      stated { nm: 0 }
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "v" along: Y } }
+    statements { two_cuts { at: "u" along: X } }
+  }
+  orders {}
+  sides {}
+  gaps { nm: 3570 nm: 205 }
+}
+cases {
+  name: "requests_frames_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    gaps {
+      upper: "left"
+      lower: "lt"
+      frame: "one"
+      nm: 160
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "right"
+      lower: "rt"
+      frame: "two"
+      nm: 160
+      stated { at_least: 0 }
+    }
+    frame_gaps {
+      left: "one"
+      right: "two"
+      nm: 4010
+      stated { at_least: 0 }
+    }
+  }
+  rooms {}
+  orders {}
+  sides {}
+  gaps { frame: "one" nm: 160 }
+  gaps { frame: "two" nm: 160 }
+  frame_gaps: 4010
+}
+cases {
+  name: "requests_matched_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    gaps {
+      upper: "pair"
+      lower: "vss"
+      nm: 3720
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "vss"
+      lower: "lower"
+      nm: 1000
+      stated { nm: 1000 }
+    }
+  }
+  rooms {}
+  orders {}
+  sides {}
+  gaps { nm: 3720 nm: 1000 }
 }

@@ -39,9 +39,10 @@ use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing as graph;
 use lowering_cases::{Given, Kind, first, result_of};
 use lowering_rust_proto::ledare::lowering;
-use pins_cases_rust_proto::ledare::routing::{PinsCase, PinsCases};
+use pins_cases_rust_proto::ledare::routing::PinsCase;
 use placed_rust_proto::ledare::rows::gap;
 use placement_rust_proto::ledare::rows::{Declarations, Placed, StatedGap, stated_gap};
+use rows_cases::declared::pin_declarations;
 use statements_rust_proto::ledare::{Statement, Statements};
 use stick_failures::Source;
 use tech::Tech;
@@ -163,18 +164,6 @@ pub fn any_free(placed: &Placed) -> bool {
         .iter()
         .chain(&rows.frame_gaps)
         .any(|g| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
-}
-
-/// Loads one recorded `PinsCase` from `//ledare/layout/routing:pins_cases_binpb`
-/// (shared with `//ledare/layout/routing:pins_cases_test`, so Rust states back
-/// `pins.py`'s recorded pins without copying `pins.py`).
-pub fn load_pins_case(name: &str) -> PinsCase {
-    let bytes = std::fs::read(runfile("PINS_CASES")).expect("pins_cases.binpb");
-    let all = PinsCases::decode_from_slice(&bytes).expect("PinsCases decode");
-    all.cases
-        .into_iter()
-        .find(|c| c.name == name)
-        .unwrap_or_else(|| panic!("PinsCase {name:?} not found in pins_cases.binpb"))
 }
 
 /// A runfile resolved via the environment variable `var` (`$(rlocationpath ...)`).
@@ -880,33 +869,6 @@ impl StickPrepared {
         }
         prep.state(&statements);
         prep
-    }
-}
-
-/// Replaces every gap in `declared` with pinned `Nm` gaps (clearing `source`).
-fn pin_declarations(
-    declared: &mut Declarations,
-    row_gaps_by_frame: &[Vec<i64>],
-    frame_gaps_nm: &[i64],
-) {
-    assert_eq!(declared.frames.len(), row_gaps_by_frame.len());
-    for (frame, gaps) in declared.frames.iter_mut().zip(row_gaps_by_frame) {
-        frame.gaps = gaps
-            .iter()
-            .map(|&nm| StatedGap {
-                gap: Some(stated_gap::Gap::Nm(nm)),
-                ..Default::default()
-            })
-            .collect();
-    }
-    if declared.frames.len() > 1 {
-        declared.gaps = frame_gaps_nm
-            .iter()
-            .map(|&nm| StatedGap {
-                gap: Some(stated_gap::Gap::Nm(nm)),
-                ..Default::default()
-            })
-            .collect();
     }
 }
 

@@ -70,6 +70,25 @@ pub fn exact(nm: i64) -> StatedGap {
     }
 }
 
+/// `declared` with every gap pinned, its `source` cleared: each frame's
+/// gaps between its rows at `row_gaps_by_frame`'s, frame by frame, and
+/// where frames stand side by side the gaps between them at
+/// `frame_gaps_nm`, each a number of nm, as request_checks.py's
+/// `stated_back` places the rows again at a report's gaps.
+pub fn pin_declarations(
+    declared: &mut Declarations,
+    row_gaps_by_frame: &[Vec<i64>],
+    frame_gaps_nm: &[i64],
+) {
+    assert_eq!(declared.frames.len(), row_gaps_by_frame.len());
+    for (frame, gaps) in declared.frames.iter_mut().zip(row_gaps_by_frame) {
+        frame.gaps = gaps_of(gaps);
+    }
+    if declared.frames.len() > 1 {
+        declared.gaps = gaps_of(frame_gaps_nm);
+    }
+}
+
 /// `rows`, from the top down, as one frame of the rows' declarations,
 /// `gaps` apart, each as stated, a number of nm or at least one
 /// (case_drawing.py's `declarations`).

@@ -1,12 +1,12 @@
 """What the lowering's request tests check of a lowering's arguments, for
 routing/lowering's requests_test and the cases' (ledare/layout/stick/cases),
 which lowers Ledare's cases on Stick: a lowering's arguments as `lower`
-takes them (`Lowering`), its report of its open choices stated back
-(`stated_back`), and the checks that a report stated back draws the same
-(`StatedBackChecks`), and of the program's paths through its messages alone
-(`ProgramChecks`). That a first request's decision, built again field by
-field, draws what `lower` draws is the drawing's lowering cases'
-(draw/lowering_cases/requests_tests.rs, decisions.rs)."""
+takes them (`Lowering`), the program's paths through its messages alone
+(`ProgramChecks`), and the lowering's rows (`RowsOfChecks`). That a first
+request's decision, built again field by field, draws what `lower` draws,
+and that a lowering's report of its open choices stated back draws the
+same, are the drawing's lowering cases' (draw/lowering_cases/
+requests_tests.rs, decisions.rs, stated_tests.rs)."""
 
 from __future__ import annotations
 
@@ -14,26 +14,21 @@ import dataclasses
 import os
 import subprocess
 import unittest
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from types import MappingProxyType
 
 from python.runfiles import runfiles
 
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Frame, Layout, NativeRows, Snapshot
+from ledare.layout.layout import Layout, NativeRows, Snapshot
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
-from ledare.layout.routing.lowered import DrawnGraph, objects_of
+from ledare.layout.routing.lowered import objects_of
 from ledare.layout.routing.lowering import Object, lowering_pb2, messages
 from ledare.layout.routing.lowering.metric import Room
 from ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
-from ledare.layout.routing.lowering.results import (
-    Choices,
-    Decision,
-    Drawn,
-)
-from ledare.layout.routing.pins import pinning
+from ledare.layout.routing.lowering.results import Decision, Drawn
 
 
 @dataclasses.dataclass(frozen=True)
@@ -53,112 +48,13 @@ def on(
     return Lowering(layout.snapshot(), graph, pins, objects_of(native))
 
 
-# The reason of a statement of single cuts that pins rooms of one cut that
-# the solve took (`stated_back`).
-TAKEN = "the solve's choice"
-
-
-def stated_back(
-    given: Lowering,
-    choices: Choices,
-    pins_of: Callable[[NativeRows], Mapping[str, Shape]] | None = None,
-) -> Lowering:
-    """``given`` with ``choices``, what a lowering of it reported, stated
-    back by the statements that lowering.md gives for each kind ("The
-    lowering's choices and their statements"), as `pinning` makes them, a
-    client's library apart from the lowering: each gap between the native
-    rows, and between frames side by side, pinned at its nm, the rows placed
-    again there as `place_rows` and `place_frames` place them, with the pins
-    that ``pins_of`` gives of the rows placed so, where None the rows' own
-    as they place them and the others as they stand, and their objects;
-    each room that no statement gave, `two_cuts` at its vias along its way,
-    or at one cut `single_cuts` at its vias, on their nets; each open order
-    that no statement gave, `order`, as reported; and each side that the
-    solve chose, `side` (pins.py's `pinning`)."""
-    pinned = pinning(choices, why=TAKEN)
-    snapshot, pins, objects = given.snapshot, given.pins, given.objects
-    native = snapshot.native_rows
-    if native is not None:
-        if native.frames:
-            declared = {r.declaration.name: r.declaration for r in native.rows}
-            frames = [
-                Frame(
-                    f.name,
-                    tuple(declared[name] for name in f.rows),
-                    pinned.gaps.get(f.name, ()),
-                )
-                for f in native.frames
-            ]
-            assert native.align is not None
-            placed = snapshot.again.placed_at(
-                frames=frames,
-                gaps=pinned.frame_gaps,
-                align=native.align,
-                rail_widths=native.rail_widths,
-            )
-        else:
-            placed = snapshot.again.placed_at(
-                rows=[r.declaration for r in native.rows],
-                gaps=pinned.gaps.get("", ()),
-                rail_widths=native.rail_widths,
-            )
-        snapshot = snapshot._moved(placed)
-        if pins_of is None:
-            pins = {n: placed.pins.get(n, shape) for n, shape in pins.items()}
-        else:
-            pins = pins_of(placed)
-        objects = objects_of(placed)
-    return Lowering(snapshot.state(*pinned.statements), given.graph, pins, objects)
-
-
-class StatedBackChecks(unittest.TestCase):
-    """A lowering's report of its open choices, stated back, draws the
-    same."""
-
-    def assert_stated_back(
-        self,
-        given: Lowering,
-        pins_of: Callable[[NativeRows], Mapping[str, Shape]] | None = None,
-    ) -> tuple[DrawnGraph, DrawnGraph]:
-        """``given``'s lowering and its report stated back: the same points
-        and shapes; each gap pinned at its nm; each room at its way, every
-        one stated; the same orders, each open one stated; and no side left
-        to the solve, each stated, which leaves its pads no side to choose.
-        It gives the two drawings, derived and stated."""
-        derived = lowered.lower(given.snapshot, given.graph, given.pins, given.objects)
-        again = stated_back(given, derived.choices, pins_of)
-        stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
-        self.assertEqual(stated.points, derived.points)
-        self.assertEqual(stated.shapes, derived.shapes)
-        taken, pinned = derived.choices, stated.choices
-        self.assertEqual(
-            [(g.upper, g.lower, g.frame, g.nm, g.stated) for g in pinned.gaps],
-            [(g.upper, g.lower, g.frame, g.nm, g.nm) for g in taken.gaps],
-        )
-        self.assertEqual(
-            [(g.left, g.right, g.nm, g.stated) for g in pinned.frame_gaps],
-            [(g.left, g.right, g.nm, g.nm) for g in taken.frame_gaps],
-        )
-
-        def ways(choices: Choices) -> dict[str, str]:
-            return {v.via: r.way for r in choices.rooms for v in r.vias}
-
-        self.assertEqual(ways(pinned), ways(taken))
-        self.assertEqual({r.mode for r in pinned.rooms} - {"stated"}, set())
-        self.assertEqual(
-            [o.order for o in pinned.orders], [o.order for o in taken.orders]
-        )
-        self.assertEqual(
-            [o.stated for o in pinned.orders],
-            [o.stated or o.open for o in taken.orders],
-        )
-        self.assertEqual(pinned.sides, ())
-        return derived, stated
-
-
 class ProgramChecks(unittest.TestCase):
     """The program's paths through its public messages alone: the :lower
-    target, run as a process of its own."""
+    target, run as a process of its own. The tests that ran them are the
+    drawing's lowering cases' now (paths_tests.rs, stick_requests_tests.rs);
+    this stays for the recorder of the Stick cases' requests
+    (//framework_tests:stick_paths_requests_record), which runs them on it,
+    and goes with it in step 17."""
 
     def program(
         self, entry: str, request: Request | Drawing | RoomRequest

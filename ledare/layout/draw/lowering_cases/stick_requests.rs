@@ -13,15 +13,14 @@ use placement_rust_proto::ledare::rows::Placed;
 use statements_rust_proto::ledare::{Ordered, Sided, Statement, ordered, statement};
 
 use rows_cases::decisions::rebuilt_decision;
+use rows_cases::stated::load_pins_case;
 
 use crate::stick_frames_rooms::no_end_pads_message;
 use crate::stick_schematics::{
     CaseSpec, dummy_switches_stepped, frames_top, landings_track, widths_neighbours, widths_square,
     widths_square_small, widths_stacked_pads,
 };
-use crate::{
-    StickPrepared, WorkDir, at_gaps, decided_pair_recorded, drawing, load_pins_case, room,
-};
+use crate::{StickPrepared, WorkDir, at_gaps, decided_pair_recorded, drawing, room};
 
 macro_rules! id {
     ($class:literal, $name:literal) => {

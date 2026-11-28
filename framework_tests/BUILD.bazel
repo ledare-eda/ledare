@@ -1077,6 +1077,29 @@ py_binary(
     ],
 )
 
+# The lowering requests of routing/lowering's requests_test.py's PathsTest,
+# its program's direct requests (`ProgramChecks.program`) with
+# `lowered.result_of`'s, each test run as the base's module wrote it, on
+# the base's checks, each given by its path, composing with a base
+# recording for `//ledare/layout/draw/lowering_cases:rows_cases_parity`.
+# Its deps are what the base's two modules import. Manual; step 17 deletes
+# it with `lowering_requests_record`.
+py_binary(
+    name = "routing_paths_requests_record",
+    testonly = True,
+    srcs = ["routing_paths_requests_record.py"],
+    data = ["//ledare/layout/routing/lowering/program:lower"],
+    tags = ["manual"],
+    deps = [
+        "//ledare/layout/routing:pins",
+        "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/routing/lowering:recording",
+        "//ledare/layout/routing/lowering:request_checks",
+        "//ledare/layout/routing/lowering:tests",
+    ],
+)
+
 # Rows with derived gaps draw the cells that they draw stated
 # (decisions/routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
