@@ -74,13 +74,6 @@ mod _placement {
         python_format::repr(text)
     }
 
-    /// Whether `text` is a word of letters, digits or `_`, as Python's
-    /// regular expressions read `\w`, one character at least.
-    #[pyfunction]
-    fn words(text: &str) -> bool {
-        !text.is_empty() && text.chars().all(rows::text::is_word)
-    }
-
     /// `text`'s words, as Python's `text.split()` gives them.
     #[pyfunction]
     fn split(text: &str) -> Vec<&str> {

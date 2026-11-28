@@ -2,10 +2,9 @@
 (placement_extension.rs), imported as a layout's program would import it,
 beside the layout's core (ledare.layout._core): names cross it both ways;
 and the crate reads Python's text as the hermetic interpreter does, its
-repr, its whitespace and its regular expressions' words, over every
-character, so that an upgrade of either that changes one fails here."""
+repr and its whitespace, over every character, so that an upgrade of
+either that changes one fails here."""
 
-import re
 import sys
 import unittest
 
@@ -53,16 +52,6 @@ class TextTest(unittest.TestCase):
         wrong = [c for c in self.characters() if _placement.repr(c) != repr(c)]
         self.assertEqual(wrong, [])
         self.assertEqual(_placement.repr('it\'s "µ"\n'), repr('it\'s "µ"\n'))
-
-    def test_words_are_pythons(self) -> None:
-        word = re.compile(r"\w")
-        wrong = [
-            c
-            for c in self.characters()
-            if _placement.words(c) != bool(word.fullmatch(c))
-        ]
-        self.assertEqual(wrong, [])
-        self.assertFalse(_placement.words(""))
 
     def test_whitespace_is_pythons(self) -> None:
         wrong = [

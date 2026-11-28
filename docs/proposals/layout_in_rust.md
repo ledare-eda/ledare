@@ -3104,6 +3104,13 @@ Each MR's hand-in bar, for its review's findings:
       `stick_failures.rs` to 19c-4; extended the native-Rust-programs decision
       entry in `docs/decisions/layout_library.md`.
 
+    - **Done in `19c-2` (rows' `WORD` table dropped):** replaced the 748-range
+      CPython 3.12 Unicode 15.0.0 `\w` table in `ledare/layout/rows/text.rs`
+      with `char::is_alphanumeric() || '_'`, removed `_placement.words` and
+      `placement_extension_test.py`'s `test_words_are_pythons`, updated
+      `declarations_tests.rs` and `text_tests.rs`, and updated
+      `docs/decisions/rows.md`.
+
 ### Follow-ups
 
 What the port found that its gates leave as they are, as each step's outputs are
