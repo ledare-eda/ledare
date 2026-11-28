@@ -758,8 +758,8 @@ fn pins_at(
 
 /// The statements that the expansion states, stated as `Layout.state`
 /// states them on the placed rows, refused in its check's words. Those that
-/// change the nets whose rows' heads keep single cuts would place the rows
-/// again, which the program doesn't yet.
+/// change the nets whose rows' heads keep single cuts place the rows again
+/// (`replaced`), rolling back the statements added if that fails.
 fn state(
     drawing: &mut Drawing,
     inputs: &Inputs,
@@ -798,6 +798,7 @@ fn state(
         Err(raised) => return Err(raised_failure(&module.name, raised)),
     };
     let changed = statements::single_nets(&now) != single;
+    let before_len = drawing.statements.len();
     for statement in now.into_iter().skip(count) {
         let key = draw_rows::key_of(&statement);
         drawing.statements.push(Record {
@@ -807,7 +808,10 @@ fn state(
     }
     if changed {
         // The rows' heads on the stated nets keep one cut.
-        replaced(drawing, inputs, module)?;
+        if let Err(failure) = replaced(drawing, inputs, module) {
+            drawing.statements.truncate(before_len);
+            return Err(failure.into());
+        }
     }
     Ok(())
 }

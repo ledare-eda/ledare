@@ -1,11 +1,12 @@
 """Tests the Python `Layout` API (call-site attribution, read-once finish
-collections, child lookup, transactions, snapshots, and stated-value fields)
-plus the remaining domain checks not yet moved to Rust (G13 finish outcomes,
-least-space and equal-gap records, single-cuts and no-matched-enclosures
-statements, and native-row dummy checks after geometry edits). A finished cell
-of transistors is an inverter drawn as `inverter_case.draw_inverter` draws it:
-its rows a stick diagram of rows alone (testdata/inverter_rows.stk), routed
-from its graph kept as text."""
+collections, add/pin/statement constructor validation, child lookup,
+transactions, snapshots, native-row Python API, and stated-value fields; kept
+until Python `Layout` is deleted). All domain checks live in
+`//ledare/layout:pairs_test`, `//ledare/layout/draw:draw_layout_finish_test`,
+and `//ledare/layout/draw:draw_layout_rules_test`. A finished cell of
+transistors is an inverter drawn as `inverter_case.draw_inverter` draws it: its
+rows a stick diagram of rows alone (testdata/inverter_rows.stk), routed from
+its graph kept as text."""
 
 from __future__ import annotations
 
@@ -13,7 +14,6 @@ import collections
 import dataclasses
 import gc
 import inspect
-import itertools
 import random
 import re
 import sys
@@ -31,17 +31,11 @@ from ledare.layout import (
     subcells,
     techniques,
 )
-from ledare.layout.cell import (
-    GapsAlikeStatement,
-    NamedCut,
-    RelaxationStatement,
-    SingleCutsStatement,
-)
+from ledare.layout.cell import NamedCut
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices, OrderTaken, RoomTaken, RoomVia
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import covered
-from ledare.layout.golden import golden
 from ledare.layout.layout import (
     Cell,
     Layout,
@@ -58,20 +52,14 @@ from ledare.layout.layout import (
     _drawings,
     _stated_field,
     alike,
-    allow_unrelated_conductors,
     frame,
-    least_enclosures,
-    least_end_caps,
     least_spaces,
     least_widths,
-    no_end_pads,
     no_matched_enclosures,
-    no_notch_fill,
     parameters_no_matched_enclosures,
     parameters_pins_field,
     parameters_single_cuts,
     row,
-    same_metal,
     single_cuts,
     tap,
 )
@@ -84,22 +72,11 @@ from ledare.layout.layout_test_pb2 import (
     Unstated,
 )
 from ledare.layout.routing import graph_texts
-from ledare.layout.rows import testing
-from ledare.layout.rows.matched_cuts_testing import unheld
-from ledare.layout.rows.taps import taps as distance
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.parameters_pb2 import NoParameters
 from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
-from ledare.schematic.intents import (
-    Mirrored,
-    ParasiticSymmetry,
-    Symmetric,
-    minimal_match,
-    moderate_match,
-    precise_match,
-)
+from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
@@ -218,12 +195,6 @@ def inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
     return layout.finish()
 
 
-@schematic_script(parameters=Stated)
-def stated_inverter(p: Stated, pdk: pdk_lib.Pdk) -> str:
-    """The inverter at `p.w`, whose parameters state single cuts too."""
-    return _inverter_script(p.w, pdk)
-
-
 # Two inverters on one input, one 1 um wide and one `p` wide.
 two = schematic_script(
     "two",
@@ -335,51 +306,17 @@ def nfet(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
     """
 
 
-def _differential(
-    pdk: pdk_lib.Pdk,
-    load: bool,
-    pairs: bool,
-    mirrored: bool = False,
-    grouped: bool = False,
-) -> Block:
-    """A differential pair M1, M2 on tail M0, declared a symmetric pair if
-    `pairs`; with a current mirror load M3, M4 if `load`, which makes the
-    circuit asymmetric (M3 is its diode), and with the pair and the load
-    declared mirrored pairs if `mirrored`, or match groups of two if
-    `grouped`."""
+def _differential(pdk: pdk_lib.Pdk) -> Block:
+    """A differential pair M1, M2 on tail M0, declared a symmetric pair."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=1000, l=core.min_length_nm, fingers=2)
     netlist = Netlist()
     netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
     netlist.add("M1", nmos, d="x", g="inp", s="t", b="vss")
     netlist.add("M2", nmos, d="y", g="inn", s="t", b="vss")
-    if load:
-        netlist.add("M3", nmos, d="x", g="x", s="vss", b="vss")
-        netlist.add("M4", nmos, d="y", g="x", s="vss", b="vss")
-    if pairs:
-        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
-    if mirrored:
-        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
-        netlist.add_intents(Mirrored(("M3", "M4")), ParasiticSymmetry())
-    if grouped:
-        netlist.add_intents(
-            *precise_match(
-                (
-                    "M1",
-                    "M2",
-                )
-            )
-        )
-        netlist.add_intents(
-            *moderate_match(
-                (
-                    "M3",
-                    "M4",
-                )
-            )
-        )
-    ports = [inp("inp"), inp("inn"), inp("bias"), out("y"), ground("vss")]
-    return netlist.build("differential", ports + ([] if load else [out("x")]))
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+    ports = [inp("inp"), inp("inn"), inp("bias"), out("y"), ground("vss"), out("x")]
+    return netlist.build("differential", ports)
 
 
 class PairsTest(unittest.TestCase):
@@ -393,7 +330,7 @@ class PairsTest(unittest.TestCase):
     def test_a_problem_names_the_source_and_declaration_of_its_row(self) -> None:
         """The line of code that declared the row, then the row as it was
         declared; and nothing is drawn."""
-        block = _differential(self.pdk, load=False, pairs=True)
+        block = _differential(self.pdk)
         layout = Layout(block, self.pdk)
         line = _line(2)
         rows = (
@@ -473,6 +410,10 @@ class FinishTest(unittest.TestCase):
 
 
 class ShapesTest(unittest.TestCase):
+    """Python `Layout.add` and `Layout.pin` API validation (kept until Python
+    `Layout` is deleted). All domain G13 finish-outcome, least-space, and gate
+    keep-off tests live in `//ledare/layout/draw:draw_layout_rules_test`."""
+
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
         self.layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
@@ -484,367 +425,6 @@ class ShapesTest(unittest.TestCase):
             self.layout.add("m1", Rect(0, 0, 100, 100), "b")
         self.layout.add("nwell", Rect(0, 0, 1000, 1000))
         self.assertEqual(len(self.layout.cell.shapes), 1)
-
-    def test_g13_scope_accepts_poly_pads_but_metal_widths_only(self) -> None:
-        self.layout.state(no_end_pads(layers="poly", why="measured gate load"))
-        with self.assertRaisesRegex(LayoutError, "unknown layers poly"):
-            self.layout.state(least_widths(layers="poly", why="measured gate load"))
-        with self.assertRaisesRegex(LayoutError, "unknown nets"):
-            self.layout.state(least_widths("absent", why="measured load"))
-        with self.assertRaisesRegex(LayoutError, "why"):
-            self.layout.state(no_end_pads("a", why=""))
-        self.layout.state(no_notch_fill("a", layers="poly", why="measured load"))
-        with self.assertRaisesRegex(LayoutError, "why"):
-            self.layout.state(no_notch_fill("y", why=""))
-        self.layout.state(least_end_caps("a", why="measured gate load"))
-        with self.assertRaisesRegex(LayoutError, "why"):
-            self.layout.state(least_end_caps("y", why=""))
-        self.layout.state(least_enclosures("y", layers="m1", why="measured load"))
-        with self.assertRaisesRegex(LayoutError, "unknown layers poly"):
-            self.layout.state(least_enclosures(layers="poly", why="measured load"))
-        self.layout.state(least_spaces("y", layers="m1", why="pinned pins"))
-        with self.assertRaisesRegex(LayoutError, "of no net"):
-            self.layout.state(least_spaces("y", layers="diff", why="pinned rows"))
-        self.layout.state(least_spaces(layers="diff", why="pinned rows"))
-        self.assertEqual(self.layout.tech.least_rows, {"diff"})
-        self.layout.cell.add("m1", Rect(0, 0, 230, 230), "a", cell_pb2.Shape.BLOCK)
-        with self.assertRaisesRegex(LayoutError, "before anything is drawn"):
-            self.layout.state(least_spaces(layers="poly", why="pinned rows"))
-
-    def test_g13_records_the_direction_of_each_of_two_ends(self) -> None:
-        """A generated via1 cut of p where two narrow m1 lines end, one
-        along x and one along y, with no landing of its own to pad them,
-        under an m2 line that leaves it up, and q's m1 crowding both pads
-        out: the pass judges two ends of one cut on m1, and each of its
-        outcomes says its line's direction, which a reader of the outcomes
-        tells them apart by (signoff/records, the crate `signoff_records`),
-        where a cell without
-        subcells records none for a cut's one end on a metal, as on m2."""
-        netlist = Netlist()
-        block = netlist.build(
-            "two_ends", [inout("p", no_connect=True), inout("q", no_connect=True)]
-        )
-        layout = Layout(block, self.pdk)
-        layout.cell.add(
-            "res_mk", Rect(-3000, -3000, 3000, 3000), "", cell_pb2.Shape.BLOCK
-        )
-        layout.cell.add("m1", Rect(-2000, -140, 140, 140), "p", cell_pb2.Shape.BLOCK)
-        layout.cell.add("m1", Rect(-140, -2000, 140, 140), "p", cell_pb2.Shape.BLOCK)
-        layout.cell.pin("p", "m1", Rect(-2000, -140, -1500, 140))
-        layout._add_generated("via1", Rect(-130, -130, 130, 130), "p")
-        layout.cell.add("m2", Rect(-140, -140, 140, 2000), "p", cell_pb2.Shape.BLOCK)
-        layout.cell.add("m1", Rect(260, -2000, 540, 2000), "q", cell_pb2.Shape.BLOCK)
-        layout.cell.add("m1", Rect(-2000, 260, 540, 540), "q", cell_pb2.Shape.BLOCK)
-        layout.cell.pin("q", "m1", Rect(260, -2000, 540, -1500))
-        cell = layout.finish()
-        (cut,) = [s for s in cell.shapes if s.layer == "via1"]
-        ends = [o for o in cell.end_pad_outcomes if o.cut == cut]
-        self.assertEqual(
-            sorted((o.along, o.drawn) for o in ends if o.metal == "m1"),
-            [("x", False), ("y", False)],
-        )
-        self.assertEqual({o.along for o in ends if o.metal == "m2"}, {""})
-
-    def test_g13_direct_via_end_pad_uses_existing_rail(self) -> None:
-        for width, opted, pad_expected in (
-            (500, False, True),
-            (500, True, False),
-            (600, False, False),
-        ):
-            netlist = Netlist()
-            layout = Layout(
-                netlist.build("cut_rail", [inout("p", no_connect=True)]), self.pdk
-            )
-            # A marker, which no rule of these holds, to give the cell its box.
-            layout.cell.add(
-                "res_mk", Rect(-2000, -2000, 2000, 2000), "", cell_pb2.Shape.BLOCK
-            )
-            rail = Rect(-1500, -width // 2, 1500, width // 2)
-            layout.cell.add("m1", rail, "p", cell_pb2.Shape.BLOCK)
-            layout.cell.pin("p", "m1", Rect(-1500, -width // 2, -1000, width // 2))
-            if opted:
-                layout.state(no_end_pads("p", layers="m1", why="measured load"))
-            _via(layout, "p", 1200, 0, "m1", "m2", cuts=2)
-            cell = layout.finish()
-            self.assertTrue(any(s.layer == "via1" for s in cell.shapes))
-            self.assertEqual(
-                any(o.drawn and o.metal == "m1" for o in cell.end_pad_outcomes),
-                pad_expected,
-            )
-            if opted:
-                self.assertTrue(
-                    any(
-                        o.metal == "m1" and o.statement_why == "measured load"
-                        for o in cell.end_pad_outcomes
-                    )
-                )
-
-    def test_g13_fills_the_notch_between_two_pads_unless_declined(self) -> None:
-        """Two vias of p at the ends of two m1 lines, whose pads would stand
-        nearer each other than m1's space: `finish` draws both with p's
-        metal between them, and a `no_notch_fill` statement keeps both out,
-        each outcome with the statement's reason."""
-        for declined in (False, True):
-            netlist = Netlist()
-            layout = Layout(
-                netlist.build("notched_pads", [inout("p", no_connect=True)]), self.pdk
-            )
-            # A marker, which no rule of these holds, to give the cell its box.
-            layout.cell.add(
-                "res_mk", Rect(-3000, -3000, 3000, 3000), "", cell_pb2.Shape.BLOCK
-            )
-            for x in (-290, 290):
-                layout.cell.add(
-                    "m1", Rect(x - 140, -2000, x + 140, 190), "p", cell_pb2.Shape.BLOCK
-                )
-                _via(layout, "p", x, 0, "m1", "m2", landed=("m1", "m2"))
-            layout.cell.add(
-                "m1", Rect(-430, -2000, 430, -1700), "p", cell_pb2.Shape.BLOCK
-            )
-            layout.cell.add(
-                "m2", Rect(-2000, -140, 2000, 140), "p", cell_pb2.Shape.BLOCK
-            )
-            layout.cell.pin("p", "m2", Rect(-2000, -140, -1500, 140))
-            if declined:
-                layout.state(no_notch_fill("p", layers="m1", why="measured load"))
-            cell = layout.finish()
-            m1 = [o for o in cell.end_pad_outcomes if o.metal == "m1"]
-            self.assertEqual(len(m1), 2)
-            self.assertEqual([o.drawn for o in m1], [not declined] * 2)
-            fills = [
-                s
-                for s in cell.shapes
-                if s.layer == "m1" and s.relaxed_strip and s.rect.x0 < 0 < s.rect.x1
-            ]
-            self.assertEqual(len(fills), 0 if declined else 1)
-            if declined:
-                self.assertEqual(
-                    [(o.blocker, o.statement_why) for o in m1],
-                    [("no_notch_fill", "measured load")] * 2,
-                )
-
-    def test_g13_finish_records_only_stated_available_width(self) -> None:
-        for opted in (False, True):
-            netlist = Netlist()
-            layout = Layout(
-                netlist.build("width_rail", [inout("p", no_connect=True)]), self.pdk
-            )
-            # A marker, which no rule of these holds, to give the cell its box.
-            layout.cell.add(
-                "res_mk", Rect(-2000, -3000, 2000, 3000), "", cell_pb2.Shape.BLOCK
-            )
-            line = Rect(-140, -2000, 140, 2000)
-            layout.cell.add("m3", line, "p", cell_pb2.Shape.BLOCK)
-            layout.cell.pin("p", "m3", Rect(-140, -2000, 140, -1500))
-            if opted:
-                layout.state(least_widths("p", layers="m3", why="measured pin load"))
-            cell = layout.finish()
-            self.assertEqual(len(cell.g13_lines), int(opted))
-            self.assertEqual(
-                any(s.relaxed_strip and s.layer == "m3" for s in cell.shapes),
-                not opted,
-            )
-            if opted:
-                self.assertEqual(cell.g13_lines[0].statement, "least_widths")
-                self.assertEqual(cell.g13_lines[0].why, "measured pin load")
-
-    def test_g13_records_the_same_whatever_the_order_of_drawing(self) -> None:
-        """A line of a, which G13 would widen, between two nets' metal that
-        each leave it no room, or two nets' pins where it would widen: in
-        every order of drawing the metal and the pins, G13 names the same
-        of them, and the cell's golden hashes are the same. Named by the
-        first drawn, b's in one order and c's in another, the reason in the
-        cell's G13 outcomes changed its golden hashes, no shape moved."""
-        cases = {
-            "neighbours": (
-                {
-                    "a": Rect(-140, -2000, 140, 2000),
-                    "b": Rect(-850, -2000, -450, 2000),
-                    "c": Rect(450, -2000, 850, 2000),
-                },
-                {
-                    "a": Rect(-140, 1500, 140, 2000),
-                    "b": Rect(-850, 1500, -450, 2000),
-                    "c": Rect(450, 1500, 850, 2000),
-                },
-                "no room: b's m3",
-            ),
-            "pins": (
-                {
-                    "a": Rect(-140, -2000, 140, 2000),
-                    "b": Rect(-560, 0, -150, 2000),
-                    "c": Rect(150, 0, 560, 2000),
-                },
-                {
-                    "a": Rect(-140, -2000, 140, -1500),
-                    "b": Rect(-160, 0, -150, 2000),
-                    "c": Rect(150, 0, 160, 2000),
-                },
-                "no room: b's pin",
-            ),
-        }
-        for case, (metal, pins, reason) in cases.items():
-            hashes: set[str] = set()
-            for order in itertools.permutations("abc"):
-                with self.subTest(case=case, order=order):
-                    netlist = Netlist()
-                    layout = Layout(
-                        netlist.build(
-                            "drawing_order",
-                            [inout(net, no_connect=True) for net in "abc"],
-                        ),
-                        self.pdk,
-                    )
-                    # A marker, which no rule of these holds, to give the
-                    # cell its box.
-                    layout.cell.add(
-                        "res_mk",
-                        Rect(-3000, -3000, 3000, 3000),
-                        "",
-                        cell_pb2.Shape.BLOCK,
-                    )
-                    for net in order:
-                        layout.cell.add("m3", metal[net], net, cell_pb2.Shape.BLOCK)
-                    for net in reversed(order):
-                        layout.cell.pin(net, "m3", pins[net])
-                    cell = layout.finish()
-                    self.assertEqual(
-                        [(o.line.net, o.reason) for o in cell.g13_outcomes],
-                        [("a", reason)],
-                    )
-                    drawn = golden.golden(
-                        golden.drawn("x", golden.cell_drawing(cell, {}, ""))
-                    ).drawn
-                    hashes.add(drawn.sha256 + drawn.other_sha256)
-            self.assertEqual(len(hashes), 1, case)
-
-    def test_the_rows_least_spaces_are_recorded_in_the_cell(self) -> None:
-        """A statement that the rows keep a figure at the PDK's least is in
-        the finished cell, for the sign-off table to name; one of metal
-        isn't."""
-        netlist = Netlist()
-        layout = Layout(
-            netlist.build("pinned_rows", [inout("p", no_connect=True)]), self.pdk
-        )
-        layout.state(least_spaces(layers="diff", why="pinned columns"))
-        layout.state(least_spaces("p", layers="m3", why="pinned pins"))
-        layout.cell.add(
-            "res_mk", Rect(-2000, -3000, 2000, 3000), "", cell_pb2.Shape.BLOCK
-        )
-        layout.cell.add("m3", Rect(-200, -2000, 200, 2000), "p", cell_pb2.Shape.BLOCK)
-        layout.cell.pin("p", "m3", Rect(-200, -2000, 200, -1500))
-        cell = layout.finish()
-        self.assertEqual(
-            cell.least_rows, [RelaxationStatement((), ("diff",), "pinned columns")]
-        )
-
-    def test_g13_statements_of_one_kind_cover_each_line_once(self) -> None:
-        self.layout.state(least_widths("a", layers="m3", why="measured load"))
-        with self.assertRaisesRegex(LayoutError, "covers a's lines on m3 too"):
-            self.layout.state(least_widths(layers="m3", why="measured wiring"))
-        with self.assertRaisesRegex(LayoutError, "covers a's lines on m3 too"):
-            self.layout.state(least_widths(("a", "y"), why="measured wiring"))
-        self.layout.state(least_widths("a", layers="m2", why="measured wiring"))
-        self.layout.state(least_widths("y", layers="m3", why="measured wiring"))
-        self.layout.state(no_end_pads("a", layers="m3", why="measured load"))
-        with self.assertRaisesRegex(LayoutError, "covers a's lines on m3 too"):
-            self.layout.state(no_end_pads(why="measured wiring"))
-
-    def test_g13_opt_out_of_a_paired_net_covers_its_mirror_image(self) -> None:
-        layout = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
-        with self.assertRaisesRegex(
-            LayoutError, "inp's mirror image inn needs the same opt-out"
-        ):
-            layout.state(least_widths("inp", layers="m3", why="measured load"))
-        with self.assertRaisesRegex(
-            LayoutError, "inn's mirror image inp needs the same opt-out"
-        ):
-            layout.state(no_end_pads("inn", why="measured load"))
-        layout.state(least_widths(("inn", "inp"), layers="m3", why="measured load"))
-        layout.state(
-            no_end_pads("inp", why="measured load"),
-            no_end_pads("inn", why="measured load"),
-        )
-
-    def test_g13_pads_no_contact_on_m1_and_judges_each_cut_once(self) -> None:
-        """The inverter's source and drain straps land on their contacts
-        on m1, which DMF.5 doesn't read: no pad there. Each cut's end is
-        judged once, however often the pad loop reads the cuts again."""
-        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-        inverter_case.draw_inverter(layout)
-        cell = layout.finish()
-        self.assertTrue(cell.end_pad_outcomes)
-        self.assertFalse(
-            [
-                o
-                for o in cell.end_pad_outcomes
-                if o.cut.layer == "contact" and o.metal != "poly"
-            ]
-        )
-        judged = [(o.cut, o.metal) for o in cell.end_pad_outcomes]
-        self.assertEqual(len(judged), len(set(judged)))
-
-    def test_g13_keeps_other_nets_off_gates_that_ask_for_no_unrelated_metal(
-        self,
-    ) -> None:
-        """M1 and M2, matched precisely, ask for no unrelated conductors over
-        their gates: G13 adds none but their terminals' nets' there. M3 and
-        M4, matched moderately, and M0, in no group, keep nothing off."""
-        rows = testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", sd="up")
-        layout = Layout(
-            _differential(
-                self.pdk, load=True, pairs=False, mirrored=True, grouped=True
-            ),
-            self.pdk,
-        )
-        layout.place_rows(*rows)
-        kept = layout._kept_off_gates()
-        self.assertEqual(
-            sorted({tuple(sorted(gate.nets)) for gate in kept}),
-            [("inn", "t", "vss", "y"), ("inp", "t", "vss", "x")],
-        )
-        self.assertEqual(len(kept), 4)
-        plain = Layout(
-            _differential(self.pdk, load=True, pairs=False, mirrored=True),
-            self.pdk,
-        )
-        plain.place_rows(*rows)
-        self.assertEqual(plain._kept_off_gates(), [])
-
-    def test_g13_keeps_nothing_off_a_group_that_the_layout_waives_but_same_metal(
-        self,
-    ) -> None:
-        """The layout's own waiver of M1 and M2 names their group whole: G13
-        keeps no net off their gates, as the lowering keeps nothing of its
-        own routing off them. A statement of the same metal of M1 and M2
-        keeps every net off them still, waived or not."""
-        rows = testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", sd="up")
-        block = _differential(
-            self.pdk, load=True, pairs=False, mirrored=True, grouped=True
-        )
-        waiver = allow_unrelated_conductors("M1", "M2", why="the tail's strap")
-
-        def kept(*statements: Any) -> list[tuple[Rect, frozenset[str]]]:
-            layout = Layout(block, self.pdk)
-            layout.place_rows(*rows)
-            layout.state(*statements)
-            return sorted(
-                ((k.rect, k.nets) for k in layout._kept_off_gates()),
-                key=lambda k: (k[0].x0, k[0].y0, sorted(k[1])),
-            )
-
-        held = kept()
-        self.assertEqual(len(held), 4)
-        self.assertEqual(kept(waiver), [])
-        same = same_metal("M1", "M2", coverage="none")
-        self.assertEqual(kept(waiver, same), [(rect, frozenset()) for rect, _ in held])
-        self.assertEqual(
-            kept(same),
-            sorted(
-                [*held, *((rect, frozenset()) for rect, _ in held)],
-                key=lambda k: (k[0].x0, k[0].y0, sorted(k[1])),
-            ),
-        )
 
     def test_pins_are_ports_on_metal(self) -> None:
         with self.assertRaisesRegex(LayoutError, r"inverter_\w+ has no port 'x'"):
@@ -858,10 +438,9 @@ class ShapesTest(unittest.TestCase):
 
 
 class AlikeTest(unittest.TestCase):
-    """Gaps between native rows held equal, a statement by the rows' names
-    (`alike`; decisions/routing.md, "Gaps held equal are a
-    statement by the rows' names, ..."): refused where malformed, or before
-    `place_rows`, and recorded by `finish` with each gap as drawn."""
+    """Python `alike(...)` constructor validation for malformed gaps (kept until
+    Python `Layout` is deleted). Pre-row refusal and finished `gaps_alike` width
+    recording live in `//ledare/layout/draw:draw_layout_rules_test`."""
 
     WHY = "the test's subject"
 
@@ -883,41 +462,6 @@ class AlikeTest(unittest.TestCase):
                     re.escape(f"{gap!r}: name a gap by the row above it and "),
                 ):
                     alike(cast(Any, gap), ("c", "d"), why=self.WHY)
-
-    def test_it_is_refused_before_place_rows(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
-        layout = Layout(inverter(units.um(1), pdk), pdk)
-        with self.assertRaisesRegex(LayoutError, "state techniques after place_rows"):
-            layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=self.WHY))
-
-    def test_finish_records_the_gaps_as_drawn(self) -> None:
-        # The inverter's taps' gaps to its transistor rows, held equal: the
-        # cell records each with its width between the rows' envelopes as
-        # the rows finally stand, placed again where the lowering put them.
-        pdk = pdk_lib.load("gf180mcuD")
-        layout = Layout(inverter(units.um(1), pdk), pdk)
-        inverter_case.place_inverter(layout)
-        layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=self.WHY))
-        layout.leave_open("m3", "m4", why="the test draws no parent over it")
-        graph_texts.drawn(layout, inverter_case.ROUTING)
-        cell = layout.finish()
-        placed = layout.native_rows
-        assert placed is not None
-        rows = {r.declaration.name: r.envelope for r in placed.rows}
-        widths = [
-            rows[upper].y0 - rows[lower].y1
-            for upper, lower in (("vdd", "pmos"), ("nmos", "vss"))
-        ]
-        self.assertEqual(widths[0], widths[1])
-        self.assertEqual(
-            cell.gaps_alike,
-            [
-                GapsAlikeStatement(
-                    (("vdd", "pmos", widths[0]), ("nmos", "vss", widths[1])),
-                    self.WHY,
-                )
-            ],
-        )
 
 
 class StatedValuesTest(unittest.TestCase):
@@ -1127,181 +671,6 @@ class StatedFieldTest(unittest.TestCase):
                     find()
                 self.assertEqual(str(refused.exception), message)
 
-
-class SingleCutsTest(unittest.TestCase):
-    """A block states the nets whose connections keep single cuts
-    (`single_cuts`), before `place_rows` or after it, which places the rows
-    again where they stood with their heads on those nets one cut
-    (`_replaced`); its parameters state them for its procedural layout
-    (`parameters_single_cuts`); and the layout refuses a statement that
-    can't hold, stating none of those that it is given (lowering.md, "Single
-    cuts")."""
-
-    def setUp(self) -> None:
-        # The inverter's picture states no single cuts on sky130A.
-        self.pdk = pdk_lib.load("sky130A")
-
-    def heads(self, layout: Layout) -> list[tuple[str, Rect]]:
-        """The cuts on a, its gates' heads', from poly up to m1."""
-        layers = {c.name for c in layout.tech.stack("poly", "m1")}
-        return sorted(
-            (s.layer, s.rect)
-            for s in layout.cell.shapes
-            if s.layer in layers and s.net == "a"
-        )
-
-    def test_heads_on_a_stated_net_hold_one_cut(self) -> None:
-        heads: dict[str, list[tuple[str, Rect]]] = {}
-        gaps: dict[str, list[int]] = {}
-        for when in ("unstated", "before", "after"):
-            layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-            if when == "before":
-                layout.state(single_cuts("a", why="the test's subject"))
-            native = inverter_case.place_inverter(layout)
-            if when == "after":
-                layout.state(single_cuts("a", why="the test's subject"))
-                native = layout.native_rows
-                assert native is not None
-            heads[when] = self.heads(layout)
-            gaps[when] = [
-                native.rows[i].envelope.y0 - native.rows[j].envelope.y1
-                for i, j in native.adjacent
-            ]
-        self.assertEqual(heads["after"], heads["before"])
-        self.assertLess(len(heads["before"]), len(heads["unstated"]))
-        # Placed again at the gaps at which they stood.
-        self.assertEqual(gaps["after"], gaps["unstated"])
-
-    def test_heads_drawn_again_measure_the_rows_again(self) -> None:
-        # The inverter's gate heads face each other between its rows, which
-        # stand nearer with a's heads at one cut, so that their n-diffusion
-        # stands nearer the n-well at their least: on sky130A's rules varied
-        # to step the latch-up distance from 6 um to 9 um at a space between
-        # the two, a's single cuts stated after the rows, as a layout or a
-        # snapshot states them, draw the heads again, and the rows' reaches
-        # and steps, measured with every gap at its least, are those of the
-        # rows placed with them stated before.
-        def space(pdk: pdk_lib.Pdk, stated: bool) -> float:
-            layout = Layout(inverter(units.um(1), pdk), pdk)
-            if stated:
-                layout.state(single_cuts("a", why="the test's subject"))
-            native = inverter_case.place_inverter(layout)
-            nmos = next(r for r in native.rows if r.declaration.name == "nmos")
-            drawn = distance.Drawing.of(native.shapes)
-            return distance.Distances(drawn).well_space(nmos.active, 50_000)
-
-        two, one = space(self.pdk, False), space(self.pdk, True)
-        self.assertNotEqual(two, one)
-        descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(self.pdk.descriptor)
-        rules = descriptor.signoff.tap_distance.limits.rules
-        del rules[:]
-        rule = rules.add(device_class="core", well_space_within_nm=50_000)
-        rule.steps.add(distance_nm=6000)
-        rule.steps.add(well_space_nm=round((two + one) / 2), distance_nm=9000)
-        pdk = pdk_lib.Pdk(descriptor)
-        fresh = Layout(inverter(units.um(1), pdk), pdk)
-        fresh.state(single_cuts("a", why="the test's subject"))
-        expected = inverter_case.place_inverter(fresh)
-        for how in ("layout", "snapshot"):
-            with self.subTest(how=how):
-                layout = Layout(inverter(units.um(1), pdk), pdk)
-                placed = inverter_case.place_inverter(layout)
-                self.assertNotEqual(placed.stepped, expected.stepped)
-                if how == "layout":
-                    layout.state(single_cuts("a", why="the test's subject"))
-                    again = layout.native_rows
-                else:
-                    snapshot = layout.snapshot()
-                    again = snapshot.state(
-                        single_cuts("a", why="the test's subject")
-                    ).native_rows
-                assert again is not None
-                self.assertEqual(
-                    (again.reaches, again.stepped),
-                    (expected.reaches, expected.stepped),
-                )
-
-    def test_stated_after_other_drawing_is_refused(self) -> None:
-        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-        inverter_case.place_inverter(layout)
-        _via(layout, "a", 0, 0, "m1", "m2")
-        with self.assertRaisesRegex(
-            LayoutError, "state single_cuts before drawing anything but the rows"
-        ):
-            layout.state(single_cuts("a", why="the test's subject"))
-        self.assertEqual(layout.single_cuts(), ())
-
-    def test_statements_that_it_refuses_state_none(self) -> None:
-        layout = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
-        stated = single_cuts("bias", why="the test's subject")
-        layout.state(stated)
-        for statement, message in (
-            (single_cuts("nosuch", why="w"), r"nosuch is not a net of"),
-            (single_cuts(("t", "bias"), why="w"), r"bias already keep single cuts"),
-            (
-                single_cuts("x", why="w"),
-                r"x's image under the schematic's symmetry, y, keeps two cuts",
-            ),
-        ):
-            with self.subTest(str(statement)):
-                with self.assertRaisesRegex(LayoutError, message):
-                    layout.state(single_cuts("vss", why="w"), statement)
-                self.assertEqual(layout.single_cuts(), (stated,))
-        for nets, why, message in (
-            ((), "w", r"name a net, or nets, that keep single cuts"),
-            ("t", " ", r"say why the nets keep single cuts"),
-        ):
-            with self.subTest(nets=nets, why=why):
-                with self.assertRaisesRegex(LayoutError, message):
-                    single_cuts(nets, why=why)
-        # A net and its image together hold.
-        layout.state(single_cuts(("x", "y"), why="the test's subject"))
-
-    def test_statements_at_vias_that_it_refuses_state_none(self) -> None:
-        """Statements that name vias (`at`) may share a net, each with its
-        reason, but not a via, nor a net with a statement of the net whole;
-        and a net stated at vias doesn't need its image stated, as the
-        lowering holds the vias' images (via_choices.rs's `stated_vias`).
-        """
-        layout = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
-        stated = single_cuts("bias", at="v1", why="the test's subject")
-        layout.state(stated)
-        for statement, message in (
-            (
-                single_cuts("bias", why="w"),
-                r"bias would keep single cuts at every connection, by "
-                r"single_cuts\(.bias., why='w'\), and at the vias that "
-                r"single_cuts\(.bias., at=.v1., .*\) names",
-            ),
-            (
-                single_cuts(("t", "bias"), at=("v0", "v1"), why="w"),
-                r"names v1 too",
-            ),
-        ):
-            with self.subTest(str(statement)):
-                with self.assertRaisesRegex(LayoutError, message):
-                    layout.state(single_cuts("vss", why="w"), statement)
-                self.assertEqual(layout.single_cuts(), (stated,))
-        for at, message in (
-            (("v", "v"), r"names v twice"),
-            (("v", " "), r"name each via that keeps one cut \(at=...\)"),
-        ):
-            with self.subTest(at=at):
-                with self.assertRaisesRegex(LayoutError, message):
-                    single_cuts("t", at=at, why="w")
-        other = single_cuts("bias", at="v2", why="another reason")
-        image = single_cuts("x", at="vx", why="w")
-        layout.state(other, image)
-        self.assertEqual(layout.single_cuts(), (stated, other, image))
-        # A net stated whole whose image is stated by its vias.
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"y's image under the schematic's symmetry, x, is stated by its "
-            r"vias: state both whole or both by their vias",
-        ):
-            layout.state(single_cuts("y", why="w"))
-
     def test_parameters_state_their_no_matched_enclosures(self) -> None:
         """A block's parameters' one repeated `ledare.NoMatchedEnclosures` field
         gives its statements, its devices sorted; none where it has no such
@@ -1345,88 +714,6 @@ class SingleCutsTest(unittest.TestCase):
             r"the parameters have 2 fields of single cuts \(first, second\)",
         ):
             parameters_single_cuts(TwiceStated())
-        # A layout that states them before it draws, as a procedural
-        # layout's host does, draws a's heads with fewer cuts.
-        drawn = Layout(stated_inverter(p, self.pdk), self.pdk)
-        drawn.state(*parameters_single_cuts(p))
-        inverter_case.draw_inverter(drawn)
-        drawn.finish()
-        self.assertEqual(drawn.single_cuts(), stated)
-        self.assertEqual(
-            drawn.cell.single_cuts,
-            [SingleCutsStatement(("a",), "the test's subject")],
-        )
-        unstated = Layout(inverter(units.um(1), self.pdk), self.pdk)
-        inverter_case.draw_inverter(unstated)
-        self.assertLess(len(self.heads(drawn)), len(self.heads(unstated)))
-
-
-def _matched_pair(pdk: pdk_lib.Pdk, matched: bool = True) -> Block:
-    """A pair of NMOS, M1 and M2, minimally matched where `matched`, and an
-    unmatched M3 beside them, their sources and bodies on b."""
-    core = pdk.device_class("core")
-    netlist = Netlist()
-    for k in (1, 2, 3):
-        nmos = core.nmos(w=1000, l=2 * core.min_length_nm)
-        netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="b", b="b")
-    if matched:
-        netlist.add_intents(*minimal_match(("M1", "M2")))
-    ports = [inp(f"g{k}") for k in (1, 2, 3)] + [out(f"d{k}") for k in (1, 2, 3)]
-    return netlist.build("pair" if matched else "unmatched", ports)
-
-
-class NoMatchedEnclosuresTest(unittest.TestCase):
-    """What a block can't state of its matched devices' least enclosures
-    (`no_matched_enclosures`), refused through `Layout.state`, which checks
-    a statement by the layout's own validator (state.rs's
-    `no_matched_enclosures_problem`): a matched group named in part, as a
-    group's members' cuts are drawn alike; a device that is no matched one;
-    a statement after the rows, which draw by it; on a PDK that holds no
-    figure for a matched device's cuts, and of a block with no matched
-    device, as it declines nothing there."""
-
-    def setUp(self) -> None:
-        self.pdk = pdk_lib.load("sky130A")
-
-    def test_what_it_can_t_state_is_refused(self) -> None:
-        block = _matched_pair(self.pdk)
-        for devices, wrong in (
-            (("M1",), "names M1 of the matched group M1, M2 but not M2"),
-            (("M3",), "M3 is no matched transistor or resistor"),
-        ):
-            with self.subTest(devices=devices):
-                with self.assertRaisesRegex(LayoutError, wrong):
-                    Layout(block, self.pdk).state(
-                        no_matched_enclosures(devices, why="a test's")
-                    )
-        late = Layout(block, self.pdk)
-        case_drawing.rows(
-            late, "late.stk", text=case_drawing.picture("M1 M2 M3\ntap b", sd="down")
-        )
-        with self.assertRaisesRegex(LayoutError, "before anything is drawn"):
-            late.state(no_matched_enclosures(why="a test's"))
-        held_none = unheld(self.pdk)
-        with self.assertRaisesRegex(LayoutError, "nothing to decline"):
-            Layout(_matched_pair(held_none), held_none).state(
-                no_matched_enclosures(why="a test's")
-            )
-        with self.assertRaisesRegex(
-            LayoutError, "has no matched transistor or resistor"
-        ):
-            Layout(_matched_pair(self.pdk, matched=False), self.pdk).state(
-                no_matched_enclosures(why="a test's")
-            )
-
-    def test_a_statement_of_its_whole_groups_holds(self) -> None:
-        """The same layouts' statements that can hold: the matched group
-        named whole, and every matched device, before anything is drawn."""
-        block = _matched_pair(self.pdk)
-        for devices in (("M1", "M2"), ()):
-            with self.subTest(devices=devices):
-                layout = Layout(block, self.pdk)
-                stated = no_matched_enclosures(devices, why="a test's")
-                layout.state(stated)
-                self.assertEqual(layout.no_matched_enclosures(), (stated,))
 
 
 class HierarchyTest(unittest.TestCase):
@@ -2203,23 +1490,6 @@ class NativeRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "only named row"):
             self.layout.place_rows(cast(Any, "M1"), self.rows[1])
         self.assertFalse(self.layout.cell.shapes)
-
-    def test_native_dummy_check_survives_authored_routing(self) -> None:
-        native = self.layout.place_rows(
-            dataclasses.replace(self.rows[0], dummies=1), self.rows[1]
-        )
-        for net in ("d", "g", "s"):
-            shape = next(s for s in native.shapes if s.layer == "m1" and s.net == net)
-            self.layout.cell.pin(net, shape.layer, shape.rect)
-        # A geometry edit loses one of the promised end fingers. Finish must
-        # still check the declaration, from the drawn shapes.
-        channels = sorted(
-            (s for s in self.layout.cell.shapes if s.layer == "diff" and not s.net),
-            key=lambda s: s.rect.x0,
-        )
-        self.layout.cell.shapes.remove(channels[0])
-        with self.assertRaisesRegex(LayoutError, "dummy|dummies"):
-            self.layout.finish()
 
     def test_block_code_names_the_rows_vocabulary_from_the_layout_module(
         self,
