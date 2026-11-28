@@ -393,13 +393,14 @@ of each module's docstring.
 | `fill/` | its own files; the crate `eda`, from the root, with the next MR that changes the fill (step 9) |
 | `extraction/` | extracted, extracted_marks, extraction_rules (with its proto), parasitics, verified, extraction_check, names; places, beside extracted, its move settled at its port; extraction, extract and floating deleted at 11d-2b |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update |
-| `compat/` | python_hypot, python_text (with python_words), python_hash and mirrored (step 9); core_extension, rust_sources.bzl |
+| `compat/` | python_text (with python_words), python_hash and mirrored (step 9); core_extension, rust_sources.bzl |
 
-python_format, with its float's repr and its printable table, and Python's
-`float` of a str (python_float), with the digit table that python_float reads
-(python_digits, unicode_digits), stand at `//ledare`, below every directory:
-ledare/circuit and sign-off read them as well as the layout, and none of them
-may reach ledare/layout or ledare/signoff.
+python_format, with its float's repr and its printable table, Python's `float`
+of a str (python_float), with the digit table that python_float reads
+(python_digits, unicode_digits), and the portable `hypot` (portable_hypot) stand
+at `//ledare`, below every directory: ledare/circuit, ledare/spec and sign-off
+read them as well as the layout, and none of them may reach ledare/layout,
+ledare/signoff or ledare/spec.
 
 `inspection` (routing/inspection.py, which the double tail's inspection imports)
 stays in `routing/` until its own port settles where it goes.
@@ -3074,6 +3075,19 @@ Each MR's hand-in bar, for its review's findings:
       `third_party/licenses/README.md`; and recorded the native-Rust-programs
       decision in `docs/decisions/layout_library.md` and
       `docs/decisions/verification.md`.
+
+    - **Done in `19b` (`portable_hypot` rehomed):** moved
+      `ledare/layout/compat/python_hypot.rs` to `ledare/portable_hypot.rs`
+      (`//ledare:portable_hypot_rust`, `crate_name = "portable_hypot"`) beside
+      `python_format` and `python_float`, keeping CPython 3.12's algorithm for
+      cross-platform bit-exactness across Linux and macOS rather than for Python
+      compatibility. Moved `hypot_cpython.{py,txt}` to `ledare/testdata/` so
+      `//ledare:portable_hypot_rust_test` directly verifies the 600+ bit-exact
+      vectors alongside `//ledare/spec:hypot_cpython_test`, updated all four
+      callers (`rows:intervening_rows_rust`,
+      `signoff/electromigration:network_rust`,
+      `signoff/matching:matching_measures_rust`, `spec:expectations_rust`), and
+      added `:portable_hypot_rust` to `//ledare:python_crates_test`.
 
 ### Follow-ups
 

@@ -46,14 +46,15 @@
 //! intervening_rows.py read and wrote it, its sorts stable as Python's are;
 //! a midpoint of a boundary's grid is a float of Python's `/`, compared
 //! with a rectangle's ints exactly, as Python compares an int with a float;
-//! a separation is a float of CPython's `math.hypot` of the two ints, each
+//! a separation is a float of the portable `hypot` (`//ledare:portable_hypot_rust`,
+//! CPython 3.12's algorithm) of the two ints, each
 //! made a float as Python makes one; and the words write a length in um as
 //! Python's format "g" does. A corridor whose edge passes 64 bits is refused
 //! (`Edge`), naming the edge, as Python's `Rect` refuses one.
 
 use geometry::Rect;
+use portable_hypot::hypot;
 use python_format::{format_g, repr, true_divide, true_divide_wide};
-use python_hypot::hypot;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The layers of the cell's diffusion, its transistors' and its taps', the

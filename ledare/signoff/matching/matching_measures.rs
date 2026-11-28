@@ -1949,8 +1949,10 @@ fn well_sum(f: &Finger) -> f64 {
             let px = c.x0 as f64 + (f64::from(i) + 0.5) * width as f64 / 5.0;
             let py = c.y0 as f64 + (f64::from(j) + 0.5) * height as f64 / 5.0;
             for e in &f.wells {
-                let d =
-                    python_hypot::hypot(&[px - clamp(px, e.x0, e.x1), py - clamp(py, e.y0, e.y1)]);
+                let d = portable_hypot::hypot(&[
+                    px - clamp(px, e.x0, e.x1),
+                    py - clamp(py, e.y0, e.y1),
+                ]);
                 if d < WELL_REACH_NM as f64 {
                     total += square(1000.0 / if 1.0 > d { 1.0 } else { d });
                 }

@@ -1,31 +1,13 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
-# The helpers that reproduce Python, its hashes, its hypot and its text, and
+# The helpers that reproduce Python, its hashes and its text, and
 # the registry of the mirrored value types' methods (proposals/
 # layout_in_rust.md, "The directory structure"): crates that a crate at any
 # level of the layout may link, and that judge nothing, emptied as Python
-# goes. The formats and floats that Ledare's other packages read too are
-# //ledare's (python_format, python_float, python_str, python_digits).
+# goes. The formats, floats and portable hypot that Ledare's other packages
+# read too are //ledare's (python_format, python_float, python_str,
+# python_digits, portable_hypot).
 package(default_visibility = ["//ledare:users"])
-
-# A vector's length as CPython's `math.hypot` computes it (python_hypot.rs):
-# a crate of its own, so that only the checks that compute one link it, the
-# intervening rows' and the spec's gradients, and no program that doesn't
-# reruns when it changes.
-rust_library(
-    name = "python_hypot_rust",
-    srcs = ["python_hypot.rs"],
-    crate_name = "python_hypot",
-)
-
-rust_test(
-    name = "python_hypot_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":python_hypot_rust",
-)
 
 # Python's text of a program's arguments and files, as a Rust program that
 # takes the place of a Python one reads and writes them: the crate

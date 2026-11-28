@@ -556,8 +556,8 @@ rust_library(
         ":holds_rust_proto",
         ":measurement_rust_proto",
         ":quantiles_rust_proto",
+        "//ledare:portable_hypot_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout/compat:python_hypot_rust",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
@@ -573,24 +573,17 @@ rust_test(
     crate = ":expectations_rust",
 )
 
-# The core's `hypot` and a sensitivity's worsts against CPython's
+# The core's `hypot` and a sensitivity's worsts against CPython 3.12's
 # `math.hypot`, to the bit, on the random vectors that
-# testdata/hypot_cpython.py wrote once with the repository's interpreter, so
+# //ledare:hypot_cpython wrote once with the repository's interpreter, so
 # that no test needs Python to compare them.
 rust_test(
     name = "hypot_cpython_test",
     size = "small",
     srcs = ["hypot_cpython_test.rs"],
     args = ["--test-threads=1"],
-    compile_data = ["testdata/hypot_cpython.txt"],
+    compile_data = ["//ledare:testdata/hypot_cpython.txt"],
     deps = [":expectations_rust"],
-)
-
-# Writes testdata/hypot_cpython.txt again, as its docstring says how.
-py_binary(
-    name = "hypot_cpython",
-    srcs = ["testdata/hypot_cpython.py"],
-    main = "testdata/hypot_cpython.py",
 )
 
 # ledare.spec._expectations, an extension of its own, which spec.py

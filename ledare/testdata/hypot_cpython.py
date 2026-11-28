@@ -1,6 +1,7 @@
-"""Writes hypot_cpython.txt, CPython's `math.hypot` of random vectors to the
-bit, which hypot_cpython_test holds the expectation core's `hypot`
-(ledare/spec/gradients.rs) and a sensitivity's worsts to, so that no test
+"""Writes hypot_cpython.txt, CPython 3.12's `math.hypot` of random vectors to the
+bit, which `//ledare:portable_hypot_rust_test` and
+`//ledare/spec:hypot_cpython_test` hold `portable_hypot::hypot`
+(ledare/portable_hypot.rs) and a sensitivity's worsts to, so that no test
 needs Python to compare them.
 
 The vectors are of the lengths and magnitudes that a sensitivity's worsts
@@ -12,14 +13,15 @@ the special values. Each line is a vector's coordinates and `math.hypot`'s
 result, each as its IEEE 754 bits in hexadecimal, the result after "=".
 
 Written once with the repository's interpreter, CPython 3.12 (MODULE.bazel's
-`python.toolchain`), whose `math.hypot` the crate ports; rerun it, from the
-repository's root, to write the file again:
+`python.toolchain`), whose `math.hypot` algorithm `portable_hypot` uses for
+cross-platform bit-exactness; rerun it, from the repository's root, to write
+the file again:
 
-    bazel run //ledare/spec:hypot_cpython -- $PWD/ledare/spec/testdata/hypot_cpython.txt
+    bazel run //ledare:hypot_cpython -- $PWD/ledare/testdata/hypot_cpython.txt
 
 The seed is fixed, so that another run of the same interpreter writes the
 same file; a change of interpreter whose `math.hypot` computes otherwise
-changes it, and the crate follows it.
+changes it.
 """
 
 from __future__ import annotations

@@ -1,9 +1,15 @@
-//! A vector's length as CPython 3.12's `math.hypot` computes it, its own
-//! algorithm rather than libm's `hypot`, to the bit: for the Rust that holds
-//! a float to the one that Python computed, the layout's checks' and the
-//! spec framework's alike. A crate of its own, beside `python_format`, so
-//! that only those that compute a length link it, and a change to it reruns
-//! no program that doesn't.
+//! A portable, platform-independent vector norm (`hypot`), computing
+//! identical IEEE-754 bits for every non-NaN result on Linux and macOS (and
+//! any other IEEE-754 target) — and a NaN wherever CPython returns one —
+//! rather than delegating to the host's libm `f64::hypot`, whose rounding
+//! differs across platforms.
+//!
+//! Uses CPython 3.12's `math.hypot` / `vector_norm` algorithm, kept for
+//! cross-platform bit-exactness on non-NaN results rather than for Python
+//! compatibility. A crate of its own at `//ledare`, beside `python_format`
+//! and `python_float`, so that layout, sign-off and spec crates share it
+//! without upward dependencies and a change to it reruns no program that
+//! doesn't link it.
 //!
 //! Derived from CPython 3.12's Modules/mathmodule.c (`math_hypot`,
 //! `vector_norm`), Copyright (c) 2001 Python Software Foundation; All Rights
@@ -41,7 +47,8 @@ fn vector_norm(vec: &mut [f64], max: f64, found_nan: bool) -> f64 {
         return max;
     }
     if found_nan {
-        // CPython's Py_NAN, (double)NAN: the quiet NaN of no payload.
+        // Return a NaN wherever CPython does; Rust does not fix f64::NAN's
+        // sign or payload across versions and targets.
         return f64::NAN;
     }
     if max == 0.0 || vec.len() <= 1 {
@@ -133,5 +140,31 @@ mod tests {
         assert_eq!(frexp_exponent(f64::MIN_POSITIVE / 2.0), -1022);
         assert_eq!(frexp_exponent(f64::from_bits(1)), -1073);
         assert_eq!(frexp_exponent(f64::from_bits(3)), -1072);
+    }
+
+    #[test]
+    fn hypot_matches_cpython_3_12_vectors_to_the_bit() {
+        let cases: Vec<(Vec<f64>, f64)> = include_str!("testdata/hypot_cpython.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .map(|line| {
+                let (coordinates, length) = line.split_once('=').expect("a line's '='");
+                let value = |bits: &str| {
+                    f64::from_bits(u64::from_str_radix(bits, 16).expect("hexadecimal bits"))
+                };
+                (
+                    coordinates.split_whitespace().map(value).collect(),
+                    value(length.trim()),
+                )
+            })
+            .collect();
+        assert!(cases.len() >= 600, "{} vectors", cases.len());
+        for (coordinates, length) in &cases {
+            assert_eq!(
+                hypot(coordinates).to_bits(),
+                length.to_bits(),
+                "{coordinates:?}"
+            );
+        }
     }
 }
