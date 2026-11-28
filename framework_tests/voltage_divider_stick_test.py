@@ -131,14 +131,17 @@ class RowTest(unittest.TestCase):
         for target, pdk in _variants():
             with self.subTest(target=target, pdk=pdk):
                 p = params(target, pdk)
-                native = _drawn(target, pdk).native_rows
+                layout = _drawn(target, pdk)
+                native = layout.rows
                 assert native is not None
                 names = [f"R{k}" for k in range(p.top_units + p.bottom_units)]
-                self.assertEqual(native.strips, {name: 1 for name in names})
+                self.assertEqual(layout.strips, {name: 1 for name in names})
                 (row,) = native.rows
+                terminals = {c.name: c for c in row.contacts if c.kind == "terminal"}
                 over = set()
                 for name in names:
-                    a, b = row.terminal(name, "a"), row.terminal(name, "b")
+                    a = terminals.get(f"{row.name}.{name}.a")
+                    b = terminals.get(f"{row.name}.{name}.b")
                     assert a is not None and b is not None
                     if a.shape.rect.cy < b.shape.rect.cy:
                         over.add(name)

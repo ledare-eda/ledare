@@ -9841,24 +9841,35 @@ which writes the variant's files from the schematic and the parameters, as the
 block's targets write them, and runs the steps, Stick's programs as processes,
 as the actions run them, the drawings among them the drawing program's, a
 process too, on the command lines that the build's actions give it, the rows
-that each is given placed in the process (`drawn_by_program`; `drawer_lines`
-holds a fixture's lines and cells to the build's), so that what it draws is the
-program's, as the build's is: the cell that it gives (`DiagramLayout.__call__`)
-and the drawing read back from what the program wrote (`draw`, `drawn`, a
-`DrawnLayout`); where the program fails, the drawer raises from the record that
-it writes of the failure, each part apart (`--failure`,
-ledare/layout/draw_failure.proto; `run_drawing`), never from its words: a
-refusal as its own LayoutError, `DrawingRefused`, in the same words, whatever
-class the Python raised it of, a ConstraintError or an Unproven among them, with
-what the words of the lowering's own refusal were made from, which the record
-holds apart: the lowering's failure, of plain values, as its result is raised
-again, the limits that the request that failed was solved at, and of a conflict
-between native rows the room that its words asked for, as its request found it,
-or the work limit that finding it met as they asked, which they say in the
-conflict's place, the failure still the conflict, as the Python's
-ConstraintError was (none of another refusal), so that a tool or a test reads
-the room and the conflict as it read the Python's ConstraintError; with every
-failure the program's step that failed, and of a refusal before the files,
+that each is given placed in the process through the rows' extension, by the
+build's rows step itself, the crate that place_rows runs too (`placed_rows`,
+`rows_step`), on the same inputs, no Python `Layout` made, its refusal raised
+from its parts as the Python's `place` raised it, each of its kind, never from
+its words: a DiagramError at the stage `placement` of the rows themselves, a
+LayoutError, or a ValueError's own class; held to place_rows' byte for byte
+(stick/rows_parity.py) and to the rows that the build wrote (the fixtures'
+drawer_rows_build_test) (`drawn_by_program`; `drawer_lines` holds a fixture's
+lines and cells to the build's), so that what it draws is the program's, as the
+build's is: the cell that it gives (`DiagramLayout.__call__`) and the drawing
+read back from what the program wrote (`draw`, `drawn`, a `DrawnLayout`: the
+rows that it drew on, in the lowering's own types, held whole to what the
+program's last request to place them again places (`--placed-again`), or else to
+those that the steps placed, the placement's whole result where the drawer
+placed the rows, and the rules that they were placed by, of the PDK and the
+statements' least spaces, none of it a Python `Layout`'s); where the program
+fails, the drawer raises from the record that it writes of the failure, each
+part apart (`--failure`, ledare/layout/draw_failure.proto; `run_drawing`), never
+from its words: a refusal as its own LayoutError, `DrawingRefused`, in the same
+words, whatever class the Python raised it of, a ConstraintError or an Unproven
+among them, with what the words of the lowering's own refusal were made from,
+which the record holds apart: the lowering's failure, of plain values, as its
+result is raised again, the limits that the request that failed was solved at,
+and of a conflict between native rows the room that its words asked for, as its
+request found it, or the work limit that finding it met as they asked, which
+they say in the conflict's place, the failure still the conflict, as the
+Python's ConstraintError was (none of another refusal), so that a tool or a test
+reads the room and the conflict as it read the Python's ConstraintError; with
+every failure the program's step that failed, and of a refusal before the files,
 `finish`'s among them, that the Python raised as another class than LayoutError
 itself, a ValueError or a subclass, that class, so that the stick harness gives
 each refusal the stage and the kind that it gave the Python's (framework_tests'
@@ -9916,17 +9927,22 @@ arguments found by the layout's generator in the runfiles (!685: a name built
 from a module, and a repository's name written into Ledare's Python); a
 refusal's stage told by running the program again to stop before `finish`
 (`--lowered`; Sol's review of !1517: it lowered twice, and placed a refusal of
-the choices, which `finish` comes before, at `finish`); the tools refusing a
-diagram block (a sweep is how a block's sizes are explored); each tool writing
-the variant's files and running the host itself (three copies of
-`ScriptLayout`'s steps, as the parity, renaming and derived gaps tests had
-them); a tool wrapping the drawing step's `apply_lowering` to keep what it drew
-(a private name of diagram.py's that each such tool would patch alike); a tool's
-process drawing a diagram parent on `Block.of_package` of the variant's circuit,
-as the draw step does (the generator's block places the same blocks, and keeps
-their origins); and the children's cells written to files and read back as
-`--child-cells` (a copy of `child_cells.drawn`'s cells through bytes, which hold
-the same Libraries).
+the choices, which `finish` comes before, at `finish`); the drawer's rows placed
+by running place_rows as a process, its failure recorded for the drawer (each of
+the 55 sites that build a drawer's programs by hand, not from a reference, would
+need its path); a refusal's kind read from its words (the opening of the rows'
+own, which rows_placing writes); the drawer deriving the program's request to
+place the rows again for itself (a copy of draw's); the tools refusing a diagram
+block (a sweep is how a block's sizes are explored); each tool writing the
+variant's files and running the host itself (three copies of `ScriptLayout`'s
+steps, as the parity, renaming and derived gaps tests had them); a tool wrapping
+the drawing step's `apply_lowering` to keep what it drew (a private name of
+diagram.py's that each such tool would patch alike); a tool's process drawing a
+diagram parent on `Block.of_package` of the variant's circuit, as the draw step
+does (the generator's block places the same blocks, and keeps their origins);
+and the children's cells written to files and read back as `--child-cells` (a
+copy of `child_cells.drawn`'s cells through bytes, which hold the same
+Libraries).
 
 **A test that changes what one of a drawing's steps hands the next edits the
 drawing program's data between the drawers' steps, by a testonly library, never

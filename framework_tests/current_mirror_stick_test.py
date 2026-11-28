@@ -160,10 +160,10 @@ class MirrorRowsTest(unittest.TestCase):
             with self.subTest(variant=variant, pdk=pdk):
                 p = params(variant, pdk)
                 layout = _drawn(variant, pdk)
-                native = layout.native_rows
+                native = layout.rows
                 assert native is not None
                 self.assertEqual(
-                    native.fingers,
+                    layout.fingers,
                     {"M1": p.fingers, "M2": p.fingers * p.ratio},
                 )
                 self.assertEqual(
@@ -186,10 +186,15 @@ class MirrorRowsTest(unittest.TestCase):
             for count in (1, 3):
                 with self.subTest(pdk=name, fingers=count):
                     layout = _layout().draw(_sizes(count, 2), pdks.load(name))
-                    native = layout.native_rows
+                    native = layout.rows
                     assert native is not None
-                    devices = native.row(native.rows[0].declaration)
-                    self.assertGreater(len(devices.sources("iin", kind="gate")), 1)
+                    row = native.rows[0]
+                    gates = [
+                        c.name
+                        for c in row.contacts
+                        if c.shape.net == "iin" and c.kind == "gate"
+                    ]
+                    self.assertGreater(len(gates), 1)
 
     def test_unsplittable_output_is_refused_at_the_row(self) -> None:
         # One finger of M2 can't stand at both of its places in M2 M1 M2:

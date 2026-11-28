@@ -176,7 +176,7 @@ fn a_pins_place_is_a_whole_number_of_nm() {
     assert_eq!(pinned(1.5), Ok(()));
     assert_eq!(
         pinned(0.0005),
-        Err(PinsRefused::Refused(
+        Err(PinsRefused::Value(
             "0.0005 um is not a whole number of nanometers".to_string()
         ))
     );
@@ -184,14 +184,15 @@ fn a_pins_place_is_a_whole_number_of_nm() {
     // tie, the even.
     assert_eq!(
         pinned(2f64.powi(-25)),
-        Err(PinsRefused::Refused(
+        Err(PinsRefused::Value(
             "2.9802322387695312e-08 um is not a whole number of nanometers".to_string()
         ))
     );
     // A whole number of nm beyond a 64-bit integer, which Python's ints
     // hold; but not µm whose nm overflow a double, nor infinite µm, of which
     // Python's `round` raised an OverflowError, which ended it; nor NaN, of
-    // which it raised a ValueError.
+    // which it raised a ValueError. Each refusal of a place a bare
+    // ValueError's, as `units.length_nm` raised it, not a LayoutError's.
     assert_eq!(pinned(1e16), Ok(()));
     let infinite = Err(PinsRefused::Raised(
         "OverflowError",
@@ -202,12 +203,12 @@ fn a_pins_place_is_a_whole_number_of_nm() {
     assert_eq!(pinned(f64::NEG_INFINITY), infinite);
     assert_eq!(
         pinned(f64::NAN),
-        Err(PinsRefused::Refused(
+        Err(PinsRefused::Value(
             "cannot convert float NaN to integer".to_string()
         ))
     );
     assert_eq!(
         stated_pins(&parameters("Pinned", &[(1, field(2, &[]))]), BLOCK),
-        Err(PinsRefused::Refused("length is unset".to_string()))
+        Err(PinsRefused::Value("length is unset".to_string()))
     );
 }

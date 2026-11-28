@@ -25,7 +25,7 @@ use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Placement as PlacementMessage, Shape, shape};
 use draw_inputs::{Failure, Inputs, Raised, Source, read_bytes, unread};
 use draw_state::{Held, Key, Named, Native, Own, Record, Rows, StatementKey, Statements};
-use placement_rust_proto::ledare::rows::{Count, Declarations, Placed};
+use placement_rust_proto::ledare::rows::{Count, Declarations, PlaceRequest, Placed};
 use python_text::{path as python_path, printed_os};
 use rows_placing::{Failed, Form, Placement, place, read, unplaced};
 use statements::{Stated, Value};
@@ -67,7 +67,8 @@ pub enum Object {
 /// are given the cell tree's; each lowering's open choices' values, its
 /// `Choices` message's bytes (`Layout.lowered_choices`); and the areas
 /// stated fill-sensitive, each its members and its reason
-/// (`Layout.exclude_fill`).
+/// (`Layout.exclude_fill`); and, where it keeps them, each request that
+/// placed the rows again, in the order sent (`again`).
 #[derive(Debug, Default)]
 pub struct Drawing {
     pub statements: Statements<Object>,
@@ -77,6 +78,13 @@ pub struct Drawing {
     pub cell: Geometry,
     pub choices: Vec<Vec<u8>>,
     pub fill_exclusions: Vec<(Vec<String>, String)>,
+    /// Each request that placed the rows again, in the order sent, where
+    /// the drawing keeps them: None, as made, keeps none and builds no copy
+    /// of one; a caller of the library that reads them sets it to
+    /// `Some(RefCell::default())` before the lowering places them again
+    /// (`lowered`, `place_again_of`). draw sets it for `--placed-again`,
+    /// which writes the last.
+    pub again: Option<std::cell::RefCell<Vec<PlaceRequest>>>,
 }
 
 /// The rows that `inputs` declare placed on a drawing of nothing drawn
@@ -98,7 +106,8 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing,
         .filter(|name| !name.is_empty());
     let refused = |words: &str| Failure::Refused(unplaced(form, block, subcell.as_deref(), words));
     let failure = |failed: Failed| match failed {
-        Failed::Refused(words) => Failure::Refused(words),
+        Failed::Refused(words) | Failed::RefusedAs(_, words) => Failure::Refused(words),
+        Failed::Unplaced(found) => Failure::Refused(found.said()),
         Failed::Unreadable(words) => Failure::Unread(words),
         Failed::Raised(class, words) => {
             Failure::Raised(Box::new(Raised::new(block.as_bytes(), class, words)))

@@ -19,7 +19,7 @@ The test holds that
   there, `m := row(...)` over its lines; a drawing whose lowering leaves
   nothing open, as `held`'s, writes its file empty;
 - the block drawn in the test's process, as a tool draws it level by
-  level (`DiagramLayout`, `drawn_with_subcells`), gives the same choices,
+  level (`DiagramLayout`, `drawn_by_program`), gives the same choices,
   each subcell's, the deepest level first, then the block's
   (`Drawn.choices`), each written as the build writes it
   (`diagram_choices.text_of`) the build's file byte for byte.

@@ -27,9 +27,18 @@ use tech::Tech;
 /// Why the step writes no rows.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failed {
-    /// The rows can't be placed of what the inputs say: the words that
-    /// follow the step's opening (place_rows.rs's `refusal`).
+    /// The rows can't be placed of what the inputs say, as the Python raised
+    /// a LayoutError before it placed them, its parameters' among them: the
+    /// words that follow the step's opening (place_rows.rs's `refusal`).
     Refused(String),
+    /// A refusal of another of the ValueError's classes, as the Python
+    /// raised it before it placed the rows: its class, "ValueError" (a pin's
+    /// place of no whole nm) or "TechError", and its words.
+    RefusedAs(&'static str, String),
+    /// The rows themselves can't be placed, as the Python's `place` raised a
+    /// ValueError there, and said it as the rows that its diagram or script
+    /// declares can't be placed (`unplaced`).
+    Unplaced(Unplaced),
     /// An input that doesn't read, an output that can't be written, or a
     /// fault of Ledare's: none of the diagram's or the parameters'.
     Unreadable(String),
@@ -37,6 +46,50 @@ pub enum Failed {
     /// raised as no refusal, ending in a traceback: the class's name and
     /// its words.
     Raised(&'static str, String),
+}
+
+impl Failed {
+    /// What the step says of a refusal after its opening, in its words:
+    /// the rows' own after their opening (`Unplaced::said`); None of a
+    /// failure that is no refusal.
+    pub fn refusal(&self) -> Option<String> {
+        match self {
+            Failed::Refused(words) | Failed::RefusedAs(_, words) => Some(words.clone()),
+            Failed::Unplaced(found) => Some(found.said()),
+            Failed::Unreadable(_) | Failed::Raised(..) => None,
+        }
+    }
+}
+
+/// The rows that a block's diagram or script declares can't be placed:
+/// what declares them, the block, the subcell whose rows they are, by its
+/// def's or its function's name, none for the block's, and the rows' own
+/// words, as the error that the Python's `place` caught said them.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Unplaced {
+    pub form: Form,
+    pub block: String,
+    pub subcell: Option<String>,
+    pub words: String,
+}
+
+impl Unplaced {
+    /// The words that the step says of it (`unplaced`).
+    pub fn said(&self) -> String {
+        unplaced(self.form, &self.block, self.subcell.as_deref(), &self.words)
+    }
+}
+
+/// The failure of the rows that `form` declares of the block `block`, its
+/// subcell `subcell`'s where they are a subcell's, that can't be placed
+/// for `words` (`Failed::Unplaced`).
+fn unplaced_by(form: Form, block: &str, subcell: Option<&str>, words: &str) -> Failed {
+    Failed::Unplaced(Unplaced {
+        form,
+        block: block.to_string(),
+        subcell: subcell.map(str::to_string),
+        words: words.to_string(),
+    })
 }
 
 /// What the rows are declared by: a stick diagram, whose drawing step
@@ -168,6 +221,7 @@ pub fn read(inputs: &Inputs<'_>) -> Result<Read, Failed> {
     if inputs.part.is_none() {
         stated_pins(parameters, block).map_err(|refused| match refused {
             PinsRefused::Refused(words) => Failed::Refused(words),
+            PinsRefused::Value(words) => Failed::RefusedAs("ValueError", words),
             PinsRefused::Raised(class, words) => Failed::Raised(class, words),
         })?;
     }
@@ -196,14 +250,16 @@ pub fn read(inputs: &Inputs<'_>) -> Result<Read, Failed> {
     // The rest fails as the Python's `place` raised a ValueError there: as
     // the rows that the diagram or the script declares can't be placed.
     let refused = |failed: Failed| match failed {
-        Failed::Refused(words) => Failed::Refused(unplaced(form, block, subcell, &words)),
+        Failed::Refused(words) | Failed::RefusedAs(_, words) => {
+            unplaced_by(form, block, subcell, &words)
+        }
         fault => fault,
     };
     let mut written = Vec::new();
     for statement in &inputs.statements.statements {
         written.push(
             statements::from_message(statement)
-                .map_err(|words| Failed::Refused(unplaced(form, block, subcell, &words)))?,
+                .map_err(|words| unplaced_by(form, block, subcell, &words))?,
         );
     }
     let stated = stating(&layout, stated, written).map_err(refused)?;
@@ -282,11 +338,19 @@ fn stating(
     match statements::stating(layout, before, call) {
         Ok(Ok(stated)) => Ok(stated),
         Ok(Err(words)) => Err(Failed::Refused(words)),
-        // As `Layout.state` raised it and the step says it.
-        Err(raised) => Err(match raised.raising().said() {
-            statements::Said::Refused(words) => Failed::Refused(words),
-            statements::Said::Traceback(class, words) => Failed::Raised(class, words),
-        }),
+        // As `Layout.state` raised it and the step says it, a refusal of
+        // its own class: a ValueError, or the rules' TechError.
+        Err(raised) => {
+            let raising = raised.raising();
+            let class = match &raising {
+                statements::Raising::Rules(error) => error.class().name(),
+                _ => "ValueError",
+            };
+            Err(match raising.said() {
+                statements::Said::Refused(words) => Failed::RefusedAs(class, words),
+                statements::Said::Traceback(class, words) => Failed::Raised(class, words),
+            })
+        }
     }
 }
 
@@ -319,7 +383,7 @@ fn misread(
     match failure {
         rows::native::Failure::Error(rows::Error::Rows(words))
         | rows::native::Failure::Declaration(words) => {
-            Failed::Refused(unplaced(form, block, subcell, &format!("{name}: {words}")))
+            unplaced_by(form, block, subcell, &format!("{name}: {words}"))
         }
         rows::native::Failure::Raised(class, words) => python_error(class, &words),
         fault => Failed::Unreadable(format!(
@@ -343,7 +407,7 @@ fn failed(
     problems: &message::Problems,
     declarations: &Declarations,
 ) -> Failed {
-    let unplaced = |words: &str| Failed::Refused(unplaced(form, block, subcell, words));
+    let unplaced = |words: &str| unplaced_by(form, block, subcell, words);
     if !problems.problems.is_empty() {
         let rendered = rows::messages::rendered(problems, declarations);
         return unplaced(&format!("{name}: {rendered}"));
@@ -407,7 +471,7 @@ fn checked_pairs(
 ) -> Result<(), Failed> {
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
-    let unplaced = |words: &str| Failed::Refused(unplaced(form, block, subcell, words));
+    let unplaced = |words: &str| unplaced_by(form, block, subcell, words);
     match rows_inputs::check_pairs_among(package, module, declarations, subcells) {
         Ok(()) => Ok(()),
         Err(Failure::Rows(words)) => Err(unplaced(&format!("{}: {words}", package.top))),

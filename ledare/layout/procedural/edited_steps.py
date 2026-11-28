@@ -3,7 +3,8 @@
 a test's edits of the files that one step hands the next
 (stick/edited_steps.py's `TestEdits`): the rows' declarations that the host
 wrote, edited, and the rows placed again from them in the process, as
-`placed` places them, since the host placed them at the gaps that the
+the drawing program places them again (diagram.py's `placed_rows`, the
+rows' Rust, no Python `Layout`), since the host placed them at the gaps that the
 script gave; and statements added to the `Expanded` that the drawing
 program states. The host's `Expanded` stays as it wrote it, of the rows at
 the script's gaps, as the derived gaps' test drew the double tail's script,
@@ -23,10 +24,7 @@ from google.protobuf.message import Message
 
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
-from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
-from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.edited_steps import (
     TestEdits,
@@ -48,7 +46,7 @@ def drawn_with_test_edits(
     as `ScriptLayout.drawn` draws one without subcells, by the build's
     steps, the drawing program's drawing among them, and read back from what
     it wrote, with `edits` (`TestEdits`): the host's declarations edited,
-    the rows placed again from them in the process (`placed`) and the
+    the rows placed again from them in the process (`diagram.placed_rows`) and the
     drawing program given both, and the statements before the `Expanded`'s.
     A LayoutError, as `drawn`'s, of a drawer with no drawing program, and of
     subcells (`no_subcells`)."""
@@ -96,16 +94,16 @@ def drawn_with_test_edits(
             ],
         )
         declarations_edited(outputs.declarations, edits)
-        layout = Layout(block, pdk, children, diagram.subcells(parts, level_one))
-        native = script_layout.placed(
-            layout,
-            parameters,
-            Declarations.FromString(outputs.declarations.read_bytes()),
-            Statements.FromString(outputs.statements.read_bytes()),
-            script.block,
-        )
         rows = work / "placed_rows.binpb"
-        rows.write_bytes(diagram.rows_of(native))
+        placed = diagram.placed_rows(
+            script,
+            variant,
+            outputs.declarations,
+            outputs.statements,
+            rows,
+            children,
+            subcells=diagram.subcells(parts, level_one),
+        )
         expanded_edited(outputs.expanded, edits)
         drawn = work / "drawn"
         drawn.mkdir()
@@ -125,5 +123,11 @@ def drawn_with_test_edits(
             ],
         )
         return diagram.read_drawn(
-            drawn, block, layout, native, outputs.expanded, choices=None
+            drawn,
+            block,
+            diagram.drawn_tech(pdk, outputs.statements),
+            rows,
+            placed,
+            outputs.expanded,
+            choices=None,
         )

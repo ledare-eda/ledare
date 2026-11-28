@@ -290,7 +290,8 @@ fn grouped_arrays_are_placed_again_alike() {
     );
 
     // Without the fill group, the arrays' NDMY keeps its space and the meets
-    // can't place them: refused with the exact placement refusal.
+    // can't place them: the rows' own refusal, in the exact placement
+    // refusal's words (`Unplaced::said`).
     let mut ungrouped = declared;
     ungrouped.fill_groups.clear();
     let refused = rows_placing::placement(
@@ -311,10 +312,10 @@ fn grouped_arrays_are_placed_again_alike() {
         },
     )
     .expect_err("ungrouped arrays with NDMY must be refused");
-    let rows_placing::Failed::Refused(words) = refused else {
-        panic!("expected Refused, got {refused:?}");
+    let rows_placing::Failed::Unplaced(found) = refused else {
+        panic!("expected the rows' own refusal, Unplaced, got {refused:?}");
     };
-    assert_eq!(words, UNGROUPED_DAC_REFUSAL);
+    assert_eq!(found.said(), UNGROUPED_DAC_REFUSAL);
 }
 
 #[test]

@@ -955,6 +955,40 @@ py_test(
     ],
 )
 
+# The rows that the block's drawer places in a test's process, through its
+# reference at each variant's parameters, byte for byte the rows that its
+# build's rows step wrote (drawer_rows_build_test.py; `drawn_<pdk>_stick`),
+# on both PDKs: the drawer's path held end to end to the build's. Each
+# drawing stops once its rows are placed. Small: two placements.
+py_test(
+    name = "drawer_rows_build_test",
+    size = "small",
+    srcs = ["drawer_rows_build_test.py"],
+    args = ["$(rlocationpath :drawn_drawn_golden_arguments)"] + [
+        arg
+        for pdk in ("gf180mcuD", "sky130A")
+        for arg in (
+            "--pdk=" + pdk,
+            "$(rlocationpaths :drawn_%s_stick)" % pdk,
+        )
+    ],
+    data = [":drawn_drawn_golden_arguments"] + [
+        ":drawn_%s_stick" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        ":drawn",
+        "//ledare:parameters",
+        "//ledare/layout:references",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:rows_parity",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # A sweep of the block (ledare/sweep), its diagram drawn at widths that no
 # target declares, through layout, DRC, LVS and post-layout simulation of
 # its spec (drawn_sweep_test.py). Medium: two variants, each through

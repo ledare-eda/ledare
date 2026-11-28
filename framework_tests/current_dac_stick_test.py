@@ -111,7 +111,7 @@ def _drawn(name: str) -> diagram.DrawnLayout:
 
 def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between `layout`'s rows, from the top, in nm."""
-    native = layout.native_rows
+    native = layout.rows
     assert native is not None
     return tuple(
         upper.envelope.y0 - lower.envelope.y1
@@ -137,7 +137,7 @@ class DacRowsTest(unittest.TestCase):
         for name in current_dac_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 layout = _drawn(name)
-                native = layout.native_rows
+                native = layout.rows
                 assert native is not None
                 self.assertEqual(sum(d.mosfet.fingers for d in layout.cell.dummies), 12)
                 self.assertFalse(

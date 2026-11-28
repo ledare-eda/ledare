@@ -971,8 +971,9 @@ ledare_block(
 )
 
 # Each block drawn in the test's process, as a sweep draws it, each level's
-# subcells first, the deepest first, and then the block (`ScriptLayout`,
-# `drawn_with_subcells`), at the depth that its reference gives; and its
+# subcells first, the deepest first, and then the block (`ScriptLayout.drawn`,
+# script_layout.py's `drawn_by_program`), at the depth that its reference
+# gives; and its
 # two golden files held alike, its build's and its drawing's in process,
 # as subcell_test's are.
 [

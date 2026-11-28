@@ -105,7 +105,7 @@ def _recorded(
                 "setUpClass": classmethod(setup),
                 "assert_drawn_alike": draw,
                 "pins": pins,
-                "derived": mock.Mock(spec=diagram.DrawnLayout, native_rows=native),
+                "derived": mock.Mock(spec=diagram.DrawnLayout, rows=native),
                 "counts": (groups, order_count, gaps),
             }.items():
                 patches.enter_context(mock.patch.object(cls, name, value, create=True))

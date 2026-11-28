@@ -58,6 +58,7 @@ from ledare.layout.routing.lowered import apply_lowering, lower, objects_of
 from ledare.layout.routing.lowering.failures import Limit, OpenChoices, Spent
 from ledare.layout.routing.lowering.metric import ConstraintError, RowGap, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
+from ledare.layout.routing.lowering.rows import Rows as LoweredRows
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRow
 from ledare.layout.rows.taps import taps as tap_distance
@@ -235,7 +236,7 @@ def _limit(placed: str) -> WorkLimit:
     )
 
 
-def _gaps(native: NativeRows) -> tuple[int, ...]:
+def _gaps(native: NativeRows | LoweredRows) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, as placed."""
     return tuple(
         upper.envelope.y0 - lower.envelope.y1
@@ -776,6 +777,28 @@ class TwoTapRowsTest(unittest.TestCase):
                         )
 
 
+def _rows_of(drawn: diagram.DrawnLayout) -> LoweredRows:
+    """The rows that the drawing program drew `drawn` on, in the lowering's
+    own types (`DrawnLayout.rows`), of a case that places rows."""
+    rows = drawn.rows
+    assert rows is not None, "a case that places rows"
+    return rows
+
+
+def _active(drawn: diagram.DrawnLayout, name: str) -> Rect:
+    """Row ``name``'s active box, its transistors' diffusion, as the drawing
+    program drew it: the box of the drawn cell's diffusion within the row's
+    envelope, where the program drew its rows (`DrawnLayout.rows`)."""
+    (row,) = [r for r in _rows_of(drawn).rows if r.name == name]
+    found = [
+        s.rect
+        for _, s in drawn.cell.flat()
+        if s.layer == "diff" and row.envelope.contains(s.rect)
+    ]
+    assert found, f"{name} draws no diffusion"
+    return Rect.bounding(found)
+
+
 def _alone(native: NativeRows, name: str) -> dict[str, float]:
     """How far row ``name``'s furthest point is from each tap row's contacts
     alone, by the tap row's name, as the rows are placed."""
@@ -820,7 +843,7 @@ class PinnedTest(unittest.TestCase):
             # What it compares is not empty, so that a discovery that lists
             # nothing fails.
             self.assertGreater(derived_gaps.candidates_found(found), 0)
-            solved = _gaps(drawing.native_rows)
+            solved = _gaps(_rows_of(drawing))
             for i in (1, 2):
                 with self.subTest(pdk=name, gap=i):
                     pinned = [*given[:i], solved[i], *given[i + 1 :]]
@@ -844,6 +867,15 @@ class PinnedTest(unittest.TestCase):
                     )
 
 
+@dataclasses.dataclass(frozen=True)
+class _Stood:
+    """The quad's rows as the drawing program drew them, and quad1's
+    n-diffusion where they stand it (`_active`)."""
+
+    rows: LoweredRows
+    quad1: Rect
+
+
 class StepTest(unittest.TestCase):
     """A row's latch-up distance that steps as the rows move apart, a
     choice of the solve's, on the crossings' quad on gf180mcuD, every gap
@@ -851,26 +883,27 @@ class StepTest(unittest.TestCase):
     enough from an n-well: the routing needs quad1 further above the
     ground's tap than 7 um holds it, and no further than 12 um does."""
 
-    def drawn(self, pdk: pdks.Pdk, gaps: Placing = _free(5)) -> NativeRows:
-        """The quad's rows drawn on ``pdk`` at ``gaps``."""
+    def drawn(self, pdk: pdks.Pdk, gaps: Placing = _free(5)) -> _Stood:
+        """The quad's rows drawn on ``pdk`` at ``gaps``, as the drawing
+        program drew them, with quad1's n-diffusion where they stand it."""
         # The rooms of the end pads move what the test measures, which is
         # not their subject (decisions/routing.md, "The lowering keeps the
         # room of the end pad ...").
         quiet = no_end_pads(why="the test's subject isn't the rooms")
-        return _program(
+        drawn = _program(
             "crossings",
             "quad",
             pdk.name,
             change=_stating(quiet),
             placing=gaps,
             on=pdk,
-        ).native_rows
+        )
+        return _Stood(_rows_of(drawn), _active(drawn, "quad1"))
 
-    def space(self, native: NativeRows) -> float:
+    def space(self, stood: _Stood) -> float:
         """How far quad1's n-diffusion stands from an n-well."""
-        quad1 = next(r for r in native.rows if r.declaration.name == "quad1")
-        spaces = tap_distance.Distances(tap_distance.Drawing.of(native.shapes))
-        return spaces.well_space(quad1.active, 50_000)
+        spaces = tap_distance.Distances(tap_distance.Drawing.of(stood.rows.shapes))
+        return spaces.well_space(stood.quad1, 50_000)
 
     def test_the_solve_takes_the_step_that_holds_a_row(self) -> None:
         # Where 7 um holds quad1 nearer the ground's tap than the routing
@@ -879,10 +912,10 @@ class StepTest(unittest.TestCase):
         # step's reach and within the second's, and its n-diffusion at
         # least the step's 1 um from the well.
         native = self.drawn(_stepped(pdks.load("gf180mcuD"), 7000, 12_000, 1000))
-        (stepped,) = [s for s in native.stepped if s.row == "quad1"]
+        (stepped,) = [s for s in native.rows.stepped if s.row == "quad1"]
         low, high = stepped.steps
         self.assertEqual((low.limit, high.limit), (7000, 12_000))
-        at = {r.declaration.name: r.offset for r in native.rows}
+        at = {r.name: r.offset for r in native.rows.rows}
         apart = at["quad1"] - at["vss"]
         self.assertGreater(apart, low.reach.most)
         self.assertLessEqual(apart, high.reach.most)
@@ -893,10 +926,10 @@ class StepTest(unittest.TestCase):
         # than the routing needs, so that quad1's n-diffusion stands 4 um
         # from their n-well.
         base = pdks.load("gf180mcuD")
-        near = _gaps(self.drawn(_stepped(base, 7000, 12_000, 1000)))
+        near = _gaps(self.drawn(_stepped(base, 7000, 12_000, 1000)).rows)
         native = self.drawn(_stepped(base, 7000, 12_000, 4000))
         self.assertGreaterEqual(self.space(native), 4000)
-        self.assertGreater(_gaps(native)[1], near[1])
+        self.assertGreater(_gaps(native.rows)[1], near[1])
 
     def test_a_step_left_alone_keeps_its_space(self) -> None:
         # 12 um from 4 um, and below that 5 um, which doesn't hold quad1
@@ -906,7 +939,7 @@ class StepTest(unittest.TestCase):
         # its space, as a choice's does.
         pdk = _stepped(pdks.load("gf180mcuD"), 5000, 12_000, 4000)
         native = self.drawn(pdk, _free(5, {1: 5000}))
-        (stepped,) = [s for s in native.stepped if s.row == "quad1"]
+        (stepped,) = [s for s in native.rows.stepped if s.row == "quad1"]
         (step,) = stepped.steps
         self.assertEqual(step.limit, 12_000)
         # quad1's n-diffusion, and quad2's, within 4 um of the loads' well at
@@ -924,7 +957,7 @@ class StepTest(unittest.TestCase):
         # from 4 um, nothing holds quad1 where the routing needs it, and the
         # reach refuses it, or the choice of its step.
         base = pdks.load("gf180mcuD")
-        drawn_at = _gaps(self.drawn(_stepped(base, 7000, 12_000, 1000)))[1]
+        drawn_at = _gaps(self.drawn(_stepped(base, 7000, 12_000, 1000)).rows)[1]
 
         def pinned(declared: Declarations) -> None:
             _free(5)(declared)
@@ -961,7 +994,7 @@ class WidenedTest(unittest.TestCase):
         for pdk, least in _AUTO.items():
             with self.subTest(pdk=pdk):
                 layout = _track(pdk, (None, None))
-                native = layout.native_rows
+                native = _rows_of(layout)
                 self.assertEqual(_gaps(native), least)
                 self.assertEqual(layout.lowered.cuts_kept, ())
                 self.assertEqual(native.stated, (auto, auto))

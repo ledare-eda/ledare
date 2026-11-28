@@ -26,7 +26,7 @@ from blocks.current_mirror import current_mirror_parameters
 from blocks.current_mirror.current_mirror import current_mirror
 from blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ledare.layout.cell import Cell
-from ledare.layout.layout import NativeRows
+from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.stick import diagram
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
@@ -109,9 +109,16 @@ def text(files: Files, layer: Literal["m2", "m3"] = "m2") -> str:
 
 @dataclass(frozen=True)
 class Case:
+    """The mirror drawn by the drawing program: its block, its cell, the
+    rows as the program drew them, in the lowering's own types, what it drew
+    of each transistor, its fingers, and the rows' description, as the
+    Drawing holds them."""
+
     block: Block
     cell: Cell
-    native: NativeRows
+    native: Rows
+    fingers: dict[str, int]
+    description: str
 
 
 def build(
@@ -132,5 +139,11 @@ def build(
         diagram.Diagram(path, files.descriptors, tuple(PROCESSES), BLOCK),
         files.programs,
     ).draw(p, pdk)
-    assert drawn.native_rows is not None
-    return Case(drawn.schematic, drawn.cell, drawn.native_rows)
+    assert drawn.rows is not None
+    return Case(
+        drawn.schematic,
+        drawn.cell,
+        drawn.rows,
+        drawn.fingers,
+        drawn.describe(),
+    )

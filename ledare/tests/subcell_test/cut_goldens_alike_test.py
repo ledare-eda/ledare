@@ -5,7 +5,7 @@ of what its layout actions drew, and that of its drawing in the test's
 process, `<block>_drawn_golden.txtpb`, as a sweep draws it, each level's
 subcells first, the deepest first, and then the block (ledare/layout/stick/
 diagram.py and ledare/layout/procedural/script_layout.py,
-`drawn_with_subcells`). Each golden test holds its own drawing to its own
+`drawn_by_program`). Each golden test holds its own drawing to its own
 file, so with this test the three hold the two drawings alike: a change that
 moves one path alone, both files then updated, as `golden_update` updates
 every one, fails here."""

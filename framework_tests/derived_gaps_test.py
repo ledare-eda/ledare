@@ -328,7 +328,8 @@ class DerivedGapsTest(unittest.TestCase):
             f"{target.name} on {target.pdk}: nodes drawn elsewhere than at "
             "their decide passes' points",
         )
-        native = derived.native_rows
+        native = derived.rows
+        assert native is not None
         pins = chosen((derived.lowered.choices,))
         derived_gaps = pinned_gaps(pins, native)
         self.assertTrue(

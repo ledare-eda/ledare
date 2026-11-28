@@ -515,7 +515,12 @@ def program_drawn(
         said = f"{type(refused.lowering).__name__}: {refused}"
         return outcome.failed(stage, _SOURCE_LINE.sub(r"\1", said), refused.lowering)
     found = diagram_lib.read_drawn(
-        written, layout.schematic, layout, native, work / "expanded.binpb"
+        written,
+        layout.schematic,
+        layout.tech,
+        work / "rows.binpb",
+        None,
+        work / "expanded.binpb",
     )
     outcome.layout = found
     outcome.lowered = found.lowered

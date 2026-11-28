@@ -584,7 +584,8 @@ fn stated_pins(inputs: &Inputs, expanded: &Expanded, said: &Said<'_>) -> Result<
     let stated =
         stated_parameters::pins(&inputs.parameters, said.block).map_err(
             |refused| match refused {
-                stated_parameters::PinsRefused::Refused(words) => Failure::Refused(words),
+                stated_parameters::PinsRefused::Refused(words)
+                | stated_parameters::PinsRefused::Value(words) => Failure::Refused(words),
                 stated_parameters::PinsRefused::Raised(class, words) => {
                     raised(said.block, class, words)
                 }
@@ -1238,6 +1239,11 @@ fn place_again(
     request.cells = decoded(&rows_state.libraries)?;
     request.modules = decoded(&rows_state.modules)?;
     request.subcells = decoded(&rows_state.subcells)?;
+    // Kept where the drawing keeps them (`Drawing.again`): for
+    // `--placed-again`, which a drawer places again, or a library caller.
+    if let Some(kept) = &drawing.again {
+        kept.borrow_mut().push(request.clone());
+    }
     let moved = match rows::messages::place(&request).result {
         Some(place_result::Result::Placed(found)) => *found,
         Some(place_result::Result::Problems(problems)) => {

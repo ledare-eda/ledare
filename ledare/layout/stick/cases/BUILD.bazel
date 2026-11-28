@@ -431,6 +431,30 @@ py_test(
     ],
 )
 
+# The cases' rows as a drawer places them in its process, of the rows'
+# extension, held to the build's rows step, place_rows, on the same inputs
+# (rows_parity_test.py; stick/rows_parity.py): every frames case on each
+# PDK, byte for byte, and the dummies' `two` refused in place_rows' words.
+# Each drawing stops once its rows are placed. Small: some ten placements,
+# each run twice, and two runs of place_rows each.
+py_test(
+    name = "rows_parity_test",
+    size = "small",
+    srcs = ["rows_parity_test.py"],
+    args = ["--place-rows=$(rlocationpath //ledare/layout/rows:place_rows)"] + _STICK_ARGS,
+    data = _STICK_DATA + ["//ledare/layout/rows:place_rows"],
+    deps = [
+        ":fixture_goldens",
+        "//ledare/layout/rows/taps:tap_distance_testing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:rows_parity",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The dummy switches' cases on each PDK: `finish`'s checks of dummy switches
 # and the rows' marks, DRC and LVS, their names reversed, and their
 # extraction, each side of the dummy switch a node of its own with its own
@@ -958,6 +982,8 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/routing",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:edited_steps",
@@ -1345,6 +1371,7 @@ py_library(
         "//ledare/layout/stick:choices_testing",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:edited_steps",
+        "//ledare/layout/stick:rows_parity",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",

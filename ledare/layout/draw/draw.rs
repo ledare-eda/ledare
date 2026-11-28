@@ -39,6 +39,15 @@
 //! found and the refusal's words, where the comparison stops the Python
 //! before it writes its files.
 //!
+//! `--placed-again=<path>`, which a drawer in a tool's or a test's process
+//! gives and no build line does, writes the request that placed the rows
+//! that the drawing drew on again, the last that it sent, where its
+//! lowering placed them again (placement.proto's `PlaceRequest`), once
+//! what the lowering drew is applied; nothing where none did. The drawer
+//! places it again through the rows' placement and holds the rows that the
+//! program drew on (`--lowered-rows`) to what it places, whole
+//! (ledare/layout/stick/diagram.py, `read_drawn`).
+//!
 //! A failure is printed as `stick_layout` printed it, exit status 1: a
 //! `SystemExit`'s words alone; a ValueError or a LayoutError after the
 //! banner that names the block, its PDK and what it can't be drawn from;
@@ -102,6 +111,11 @@ fn main() -> ExitCode {
         Ok(drawing) => drawing,
         Err(failure) => return failed(&arguments, Stage::ROWS, failure),
     };
+    // The requests that place the rows again, kept for `--placed-again`
+    // alone, which writes the last.
+    if arguments.get("--placed-again").is_some() {
+        drawing.again = Some(std::cell::RefCell::default());
+    }
     if let Some(path) = arguments.get("--placed") {
         return match placed_of(drawing) {
             Ok(placed) => written(path, &placed.encode_to_vec()),
@@ -158,6 +172,15 @@ fn main() -> ExitCode {
     }
     if let Err(refusal) = draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said) {
         return failed(&arguments, Stage::SAID, refusal);
+    }
+    if let Some(path) = arguments.get("--placed-again")
+        && let Some(kept) = &drawing.again
+        && let Some(last) = kept.borrow().last()
+    {
+        let wrote = written(path, &last.encode_to_vec());
+        if wrote != ExitCode::SUCCESS {
+            return wrote;
+        }
     }
     if let Some(path) = arguments.get("--lowered") {
         return match placed_of(drawing) {
@@ -547,6 +570,8 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
         cell,
         choices,
         fill_exclusions,
+        // The state holds no request: `--placed-again` writes the last.
+        again: _,
     } = drawing;
     fn lowered(objects: &[Object]) -> Vec<&[u8]> {
         objects

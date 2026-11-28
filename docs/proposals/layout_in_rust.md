@@ -960,6 +960,61 @@ These depend on no other step, start at once, and run beside Part A.
        and room_test's case of the banner on a located limit moves to draw_test,
        which holds it alike of a limit met finding the room, as stick/cases may
        not depend on draw/.
+   - **8d, done, the drawers without a Python `Layout`:** `drawn_by_program` and
+     the edited steps (stick/'s and procedural/'s `drawn_with_test_edits`) make
+     no Python `Layout`, so that step 17's tests that draw through
+     `DiagramLayout` or `ScriptLayout` need none at run time.
+     - **One rows step:** the crate `rows_step` (rows/rows_step.rs) is the
+       build's rows step of its inputs as bytes: decoding, the subcells' order
+       and their checks, the placement (`rows_placing::placement`), what it
+       writes, and a failure's parts. place_rows' main reads its files into it,
+       and the rows' extension (`_placement.placed_rows`) gives it a drawer's. A
+       diagram's rows, each subcell's and the block's, are placed so in the
+       drawer's process; a script's are its host's, placed again so of a test's
+       edited declarations.
+     - **Refusals by their kind:** a refusal carries its kind in its type
+       (rows_placing's `Failed::Unplaced`, `Refused` and `RefusedAs`,
+       stated_parameters' `PinsRefused::Value`), which the drawer raises as the
+       Python's `place` raised it, never read from its words: the rows' own a
+       DiagramError at the stage `placement`, of its subcell; a LayoutError; a
+       bare ValueError, as of a pin's place of no whole nm; or the rules'
+       TechError. The PDK's rules that make no `Tech` are rows_step's own
+       (`Failure::Rules`): place_rows says them as an input that doesn't read,
+       as it did, and the drawer raises a TechError's words as the LayoutError
+       that the Python's `Layout` raised of its `Tech`.
+     - **The rows drawn on, whole:** the drawer holds the rows that the program
+       drew on (`--lowered-rows`) to what its last request to place them again
+       places, which the program writes for a drawer and no build line asks for
+       (`--placed-again`), placed again through the rows' extension; else to
+       those that the steps placed. Its rules (`DrawnLayout.tech`) are the PDK's
+       with the least spaces that the statements state (`drawn_tech`).
+     - **`DrawnLayout.native_rows` went:** its readers read the rows that the
+       program drew on, in the lowering's own types (`rows`), the placement's
+       whole result (`placed`: its rings, its rows' boxes) and its counts by
+       kind (`fingers`, `strips`, `plates`, `diodes`).
+     - **Held:** stick/rows_parity.py runs place_rows on the drawer's own inputs
+       and holds the two alike, byte for byte or in place_rows' words, in
+       drawers_test and stick/cases' rows_parity_test, on both PDKs; the
+       fixtures' build tests hold a drawer's rows to the rows files that the
+       build wrote, a subcell's level among them (stick_block_test's and
+       subcell_test's drawer_rows_build_test).
+     - lowered.py's `ProgramError`, which a drawer raises of the program's
+       record, moved to ledare/layout/errors.py.
+     - **What ran again:** the refusals' types changed stated_parameters and
+       rows_placing, which place_rows, draw, script_layout and stick_steps link,
+       and `--placed-again` changed draw, so every action of the drawing chain
+       ran once, its 3318 outputs the same bytes: 146 rows steps
+       (LedareStickRows), 146 declarations and 146 expansions, 152 subcells'
+       levels of depth 1 and 58 of depth 2, 63 scripts' plans and 63 their
+       drawings, and 221 layouts (LedareLayout), and no extraction after them.
+       The spec runner's 476 block descriptions (LedareBlockUnderTest), whose
+       tool carries the changed Python, ran again, their outputs the same bytes,
+       as every plan after them (LedareRunnerPlan) was a cache hit.
+     - **Rejected:** classifying the refusals by their words (rows_placing's
+       opening of the rows' own); the drawer running place_rows as a process
+       (each of the 55 sites that build a drawer's programs by hand would need
+       its path); and the harness deriving draw's request to place the rows
+       again for itself (a copy of draw's, which step 17 forbids).
 
    What waits for "The tests of the Python drawing's own state" (Follow-ups) and
    step 17: diagram.py's and script_layout.py's Python drawing, lowered.py's
@@ -970,11 +1025,9 @@ These depend on no other step, start at once, and run beside Part A.
    the root package's stick-case tests through them, diagram_test's and
    script_test's cache cases, and room_test's `main`. While diagram.py and
    script_layout.py keep their Python drawing, both import layout.py and
-   routing/lowered.py at import time, and `ScriptLayout.draw()` also builds a
-   Python `Layout` (`_core.DrawRows()` and `_core.DrawState()`) and places the
-   rows again at draw time before reading the program's cell, so every test that
-   draws through `DiagramLayout` or `ScriptLayout` still loads and exercises
-   layout.py until that follow-up deletes their Python drawing.
+   routing/lowered.py at import time, so every test that draws through
+   `DiagramLayout` or `ScriptLayout` still loads layout.py until that follow-up
+   deletes their Python drawing; none makes a Python `Layout` at draw time (8d).
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
