@@ -21,8 +21,9 @@ descriptor_set(
 )
 
 # The tests' program of the checks whose verdicts read the PDK's sign-off
-# answers, answers_reading.py's in Rust, the crate `answers_program`
-# (answers.rs; proposals/layout_in_rust.md, step 16i-12), of the tests'
+# answers, the DRC test's and the sign-off test's, the crate
+# `answers_program` (answers.rs; proposals/layout_in_rust.md, steps 16i-12
+# and 16i-15i, which deleted the Python it replaced), of the tests'
 # programs' shared code (`tests_program`, signoff/reading_tests), a judge's,
 # which no action's program may contain.
 rust_library(

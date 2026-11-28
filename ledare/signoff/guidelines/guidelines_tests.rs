@@ -1,6 +1,6 @@
-//! The guidelines' verdict held to guidelines.py's words;
-//! guidelines_test.py holds the binding to them, and the parity probe to
-//! base's.
+//! The guidelines' verdict held to guidelines.py's words, which the parity
+//! probe held to base's; guidelines_test.py held the binding to them until
+//! 16i-15i deleted both.
 
 use cell_rust_proto::ledare::Shape;
 use drc_proto::drc::Rule;

@@ -808,7 +808,7 @@ item's `target` narrows its entry's).
   `electromigration`, the voltage test `voltages`, the symmetry test `symmetry`
   and `drops`, the matching test `matching`, and the children test the parent's
   `electromigration_opt_out`. `listing.py` is in tests' and tables' programs
-  alone (`signoff/answers_reading.py`, `signoff/matching/matching_reading.py`,
+  alone (`signoff/matching/matching_reading.py`,
   `signoff/electromigration/report.py`, `signoff/voltages/voltages_reading.py`,
   `spec/reading.py` and `children.py`; and `//ledare:listing_rust` in
   `//ledare/signoff/table:signoff_data` under the manual-view exemption, "No
@@ -975,31 +975,32 @@ read a descriptor); and no two answers claim one rule (`catalogue.unanswered`).
 An item is a rule as the test prints it: its name in its deck's report, a
 KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as
 Magic names its rules by description alone ("Antenna violation detected at plane
-metal1"). The test (ledare/signoff/answers_reading.py's `drc_problems`, whose
-failures are by the key that they fail, which the sign-off table's lines read
-too) loads the PDK's answers itself, `signoff.load` of the report's PDK, from
-its sign-off file, `//ledare/pdk:<pdk>_signoff`, which the macro makes a
-dependency of it and no action's program has (pdks_and_tools.md, "A sign-off
-answer is in a file that only its readers load, ..."), and gets what the block
-lists for `drc` and for each hazard that `CHECKS` marks `deck`, as every test
-does ("A check's accepted shortfalls and opt-outs live in the target's
-exceptions file; ..."). It is strict both ways: it fails on a rule that fails
-and isn't listed under its key, and, where the block lists it under another,
-says under which; and on a listed one that doesn't fail, which no longer fails
-where its deck lists it among the rules that it checked (a KLayout deck's
-categories, in `drc.lyrdb`), names no rule of the decks where none does and
-every deck that ran names its rules, or either, where Magic's ran, which reports
-only the rules that fail; and on an entry of a hazard that the PDK answers by no
-deck. A listed shortfall of `drc` or of a hazard that a deck answers marks the
-block unfinished ("A block that lists what a foundry or its use rejects is
-unfinished, ..."). The test prints, beside each rule, its key where it is a
-hazard's and why the block accepts it; the report that it writes to its outputs
-isn't marked, as no field of `DrcRule` holds it: one in
-signoff/drc/drc_report.proto would rerun every layout's DRC action ("A report is
-in a file that only its readers load") for a mark that only the test's outputs
-carry. The unfinished block of ledare/tests/known_failure_test lists gf180mcuD's
-`M1.1` and `ANT.16_i_ANT.2` (its reports_test), and check_test holds sky130A's
-antenna to the same. *Rejected:*
+metal1"). The test (the answers program's DRC test,
+signoff/answers_tests/drc.rs, by the crate `answers_reading`'s `drc_problems`,
+whose failures are by the key that they fail, which the sign-off table's lines
+read too) loads the PDK's answers itself, the report's PDK's, from its sign-off
+file, `//ledare/pdk:<pdk>_signoff`, which the macro makes a dependency of it and
+no action's program has (pdks_and_tools.md, "A sign-off answer is in a file that
+only its readers load, ..."), and gets what the block lists for `drc` and for
+each hazard that `CHECKS` marks `deck`, as every test does ("A check's accepted
+shortfalls and opt-outs live in the target's exceptions file; ..."). It is
+strict both ways: it fails on a rule that fails and isn't listed under its key,
+and, where the block lists it under another, says under which; and on a listed
+one that doesn't fail, which no longer fails where its deck lists it among the
+rules that it checked (a KLayout deck's categories, in `drc.lyrdb`), names no
+rule of the decks where none does and every deck that ran names its rules, or
+either, where Magic's ran, which reports only the rules that fail; and on an
+entry of a hazard that the PDK answers by no deck. A listed shortfall of `drc`
+or of a hazard that a deck answers marks the block unfinished ("A block that
+lists what a foundry or its use rejects is unfinished, ..."). The test prints,
+beside each rule, its key where it is a hazard's and why the block accepts it;
+the report that it writes to its outputs isn't marked, as no field of `DrcRule`
+holds it: one in signoff/drc/drc_report.proto would rerun every layout's DRC
+action ("A report is in a file that only its readers load") for a mark that only
+the test's outputs carry. The unfinished block of
+ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
+(its reports_test), and check_test holds sky130A's antenna to the same.
+*Rejected:*
 
 - the split in the action, its report giving each rule's key (the action would
   judge: which key accepts a rule is the listing's matter, "A check's action
@@ -6366,10 +6367,13 @@ sizes, which read the circuit alone, each device whose sizes its class doesn't
 allow ("A device's sizes are held to what its class allows, ..."). Its program
 is Ledare's, the same for every block, with every PDK's descriptor, as DRC's
 package runner carries every PDK's configuration; it holds no judging code, not
-the catalogue that the DRC test judges by: the program's report.rs and
-signoff/catalogue.py both find the hazards through a crate of their own,
-`signoff_hazards`. The test, signoff/answers_reading.py's `signoff`, reads each
-hazard's extracted exceptions binary under its key:
+the catalogue that the DRC test judges by: the program's report.rs finds the
+hazards through a crate of their own, `signoff_hazards`, and the crate
+`catalogue` (signoff/catalogue.rs), which the tests' answers program links,
+finds them as it does, by reflection on the catalogue's descriptors. The test,
+the answers program's sign-off test (signoff/answers_tests/signoff.rs, by the
+crate `answers_reading`'s `signoff_problems`), reads each hazard's extracted
+exceptions binary under its key:
 
 - an item of the tap distance or the well bias is a device as the failure prints
   it, in the form of every item that names a device ("A check's accepted
@@ -6620,13 +6624,12 @@ does, so that every tap counts, its children's too:
 - a region's value is its contacts' area as a percentage of its channels',
   against the figure, which it must exceed, LU.7's "more than 3%": its finding's
   ratio is the figure's to the value (`SignoffFinding.at_least`), above 1 where
-  it falls short, as every figure's is, and at 1 too
-  (signoff/answers_reading.py's `falls_short`), infinite for a region with
-  channels and no tap, and an entry's `at_most` bounds that ratio; the test
-  prints the value's ratio to the figure too, and the sign-off table that one
-  alone ("Worst 1.1 of at least 3 %"), as its ratios are the worst value's to
-  its figure, and an accepted bound as the least of it ("at least 0.89 of the
-  figure");
+  it falls short, as every figure's is, and at 1 too (the crate
+  `answers_reading`'s `falls_short`), infinite for a region with channels and no
+  tap, and an entry's `at_most` bounds that ratio; the test prints the value's
+  ratio to the figure too, and the sign-off table that one alone ("Worst 1.1 of
+  at least 3 %"), as its ratios are the worst value's to its figure, and an
+  accepted bound as the least of it ("at least 0.89 of the figure");
 - an item is a region, "substrate" or an n-well by the first of the devices in
   it in the order of their names' letters and numbers, as the tap distance names
   a device ("n-well of M7", "n-well of XC:M3"), and, where several n-wells'
@@ -6770,7 +6773,7 @@ reads the cell flat:
 
 A statement takes no maximum count: its single cuts are counted where the
 exceptions file's `guideline_decline` accepts them, whose `at_most` the sign-off
-checks' test holds exactly (`signoff_problems`, signoff/answers_reading.py),
+checks' test holds exactly (`signoff_problems`, signoff/answers_reading.rs),
 failing on a stated item that it doesn't list or whose count differs, so that a
 new single cut on a stated net is a change of the exceptions file that review
 reads, and the rendered table shows where the cuts are; a count in the statement

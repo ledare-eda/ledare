@@ -1,26 +1,9 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
-
-py_library(
-    name = "guidelines",
-    srcs = ["guidelines.py"],
-    deps = [
-        ":guidelines_extension",
-        "//drc:report_py_pb2",
-        "//ledare:exceptions_py_pb2",
-        "//ledare:listing",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff/drc:drc_report_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
 
 # The package's guideline findings judged by what a block declines, in Rust,
 # the crate `guidelines` (guidelines.rs), a judge's
@@ -167,39 +150,5 @@ rust_test(
         "//ledare/layout:cell_rust_proto",
         "//ledare/signoff:fixture_reading_rust",
         "//ledare/signoff:report_rust_proto",
-    ],
-)
-
-# The crate's binding for guidelines.py, until the tests' program is Rust
-# (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "guidelines_extension",
-    srcs = ["guidelines_extension.rs"],
-    module = "_guidelines",
-    tags = ["judges"],
-    visibility = [
-        "//ledare:__pkg__",
-        "//ledare/signoff/guidelines:__pkg__",
-    ],
-    deps = [
-        ":guidelines_rust",
-        "@crates//:buffa",
-    ],
-)
-
-py_test(
-    name = "guidelines_test",
-    size = "small",
-    srcs = ["guidelines_test.py"],
-    deps = [
-        ":guidelines",
-        ":guidelines_extension",
-        "//drc:report_py_pb2",
-        "//drc:rules_py_pb2",
-        "//ledare:exceptions_py_pb2",
-        "//ledare:listing",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff/drc:drc_report_py_pb2",
     ],
 )

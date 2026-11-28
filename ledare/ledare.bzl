@@ -4680,7 +4680,7 @@ def _drc_arguments_impl(ctx):
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
 # (`@` and its path in the runfiles; see the tests' answers program,
-# ledare/signoff/answers_tests, and signoff/answers_reading.py): DRC's
+# ledare/signoff/answers_tests): DRC's
 # report and the directory of KLayout's report of where each violation is,
 # from its LedareDrcInfo, with them in its runfiles, and the target's
 # extracted exceptions for `drc`, the hazards that a deck answers on the
@@ -6117,8 +6117,7 @@ def _signoff_arguments_impl(ctx):
 
 # The sign-off test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see the tests' answers program,
-# ledare/signoff/answers_tests, and signoff/answers_reading.py):
-# the report of the sign-off checks' action, and the target's extracted
+# ledare/signoff/answers_tests): the report of the sign-off checks' action, and the target's extracted
 # exceptions for the checks that it runs on the process, from its
 # LedareBlockInfo. With the report and extracted exceptions in its runfiles.
 # The layout (`layout`) gives the process.
