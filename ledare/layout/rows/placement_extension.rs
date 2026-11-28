@@ -87,13 +87,6 @@ mod _placement {
         rows::text::split(text)
     }
 
-    /// The order in which Python's set of the ints `values` iterates, as
-    /// the rows' crate computes it (`rows::text::set_order`).
-    #[pyfunction]
-    fn set_order(values: Vec<i64>) -> Vec<i64> {
-        rows::text::set_order(values)
-    }
-
     /// A value that a check may find of the wrong type, read by a stack of
     /// its own, not by recursion, so that reading a value of any depth costs
     /// the heap alone: one that holds itself, at any depth, or that is

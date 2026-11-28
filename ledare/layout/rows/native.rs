@@ -55,7 +55,7 @@ use crate::instances::{self as cells, Children, Named, Pairs};
 use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
-use crate::text::{Value, set_order, tuple};
+use crate::text::{Value, tuple};
 use crate::{Error, Result, building, mirroring, rings, seams, units};
 
 /// A native row's declaration: transistors or taps, resistors, a
@@ -2620,10 +2620,7 @@ fn place_frame(
         let widths: Vec<building::Widths> = planned
             .iter()
             .filter_map(|r| match r {
-                planning::Row::Mos(r) => Some(building::Widths {
-                    groups: set_order(r.groups.iter().map(|g| g.width)),
-                    images: set_order(r.images.iter().map(|g| g.width)),
-                }),
+                planning::Row::Mos(r) => Some(building::Widths::of(r)),
                 planning::Row::Tap(_) => None,
             })
             .collect();

@@ -624,7 +624,6 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout/compat:python_hash_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/model:geometry_rust",

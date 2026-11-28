@@ -268,65 +268,68 @@ plain data, and naming what the Python named, in its order: what reads a block's
 statement (`FillExclusion`, `written_problem`) or the cell (`bottom_plates`,
 through passive_shapes.py, and `stated_areas`, through `Cell.flat`) stays
 Python, until the port reaches what it reads. Then the forward-biased junctions'
-marks, guard rings and tap distances (the crate `latchup`), whose Python sorted
-sets of rectangles by their lower left corners, so that it orders the rectangles
-tied there as CPython's set iterated them, by the set's table copied
-(`python_hash::set_order`, of any hash). Then the intervening rows (the crate
-`intervening_rows`), of the cell's flat shapes and the descriptor's figures,
-which the Python reads from its message as it did, its regions, boundaries,
-separations and words the Python's to the bit: a boundary's midpoints Python's
-floats, compared with ints exactly, a separation CPython's `math.hypot` (the
-crate `python_hypot`, which the gradients share), and `named`, the caller's
-callable, asked of each channel that a problem names, when the Python asked it,
-and held to give exactly a str. Then the subcells' flatten, its parts of plain
-data in the crate `flatten` of the package `subcells/`, after rows/ in the
-proposal's order: the subcells' order and each instance's place among them, so
-that moving one reads no other; the names of the cell's instances, by which a
-subcell's blocks are placed again without reading every instance before them;
-and the plan of the dummies, of their keys, under the next free name, each key
-protobuf's writing of the dummy's MOSFET with its fingers cleared, made once a
-dummy in subcells.py (`_key`), the Python's own comparison; the extension
-applies them to the cell's own lists (`SubcellsFlattening`), its shapes moved,
-its instances placed again and each subcell's instance removed, an occurrence a
-move, at the end, or, before a subcell that holds the cell's own list of
-instances reads it, every one taken so far, as each `list.remove` left it to the
-reading after; and the records, cell.py's dataclasses, subcells.py moves itself
-until they are Rust's, each list read once and extended, an addition made whole
-first, so that a flatten that raises leaves the cell as the Python's did.
-*Rejected:* the extension moving the records too, driving `dataclasses.replace`
-on cell.py's records (scaffolding that the records' own move would rewrite,
-against the proposal's Decided 6, which keeps a binding to what is needed); the
-key read off the MOSFET's bytes in Rust (protobuf's pure-Python backend keeps a
-noncanonical tag of the fingers' field as an unknown field, which clearing
-leaves and a wire filter would strip). Then G13's finishing (step 4), the room
-first (the crate `relaxed_room`): what stops an addition, with its words
-(`blocker`), how far a shape can stop one (`reach`), the drawn space between two
-nets (`drawn_space`) and a MIM capacitor's bottom plate as its decks grow it
-(`near_plate`, `plate_breaks`), which the passes, Python until each moves, call
-through `_core`, on a `Room` read once and on `_Near`, the crate's index, which
-keeps the Python shapes that it is given and gives them back, so that a pass
-that keys them by identity reads the same; the small helpers that the passes
-share with the crate stay Python with them, until the last moves. Then the width
-pass (the crate `relaxed_widths`: `widen_lines`, `full_width_room`,
-`room_findings`), whose lines are the crate `joined`'s `Shape`, which compares,
-hashes and orders as Python's `Shape` and `_shape_key` do, the copy that
-mirrored_test.py holds, so that the pass adds no copy of either; its candidates
-are drawn lines alone, so no two tie in that order, and a line comes back by its
-place among those given, which the module maps to its own, the strips added to
-the cell by the module. Then the pads' readings (the crate `relaxed_fill`): the
-landings at a cut, what stops a pad and the same-net fill, which the pads'
-rounds, Python still, call; the fill is relaxed strips, which a drawn shape that
-`_shape_key` ties comes before, where Python's set gave the tie in its hash's
-order; a cell's reading of its landings (`Landings`) is a callable dataclass,
-which the crate reads as data, once, and which reads only the shapes of the
-cut's net on the layers that it names, as a cell reads its landings at each cut:
-the one exception to a binding's validating each element that it is given, a
-reading that names no landing layer at a cut reads, and so refuses, no shape.
-Then the end pads' rounds, their finishing on the finished geometry and the
-relaxed enclosures' check (the crate `relaxed_pads`), which read a `Landings`,
-or one of the module's two readings, as data, and call any other reading back,
-as a test passes its own. Then the end caps and the finished cell's spaces (the
-crate `relaxed_caps`), on the rounds' mirror groups, whose spaces' check reads a
+marks, guard rings and tap distances (the crate `latchup`), which orders its
+sets of rectangles deterministically by `(y0, x0, y1, x1)` (lower left corner
+first, then upper right), and in `near_taps` judges a diffusion run whose
+rectangles' midpoints fall on both sides of an n-well edge as both polarities,
+each side's rectangles against its own region's taps, whatever their order
+(verification.md, "A run of diffusion on both sides of an n-well's edge ...").
+Then the intervening rows (the crate `intervening_rows`), of the cell's flat
+shapes and the descriptor's figures, which the Python reads from its message as
+it did, its regions, boundaries, separations and words the Python's to the bit:
+a boundary's midpoints Python's floats, compared with ints exactly, a separation
+CPython's `math.hypot` (the crate `python_hypot`, which the gradients share),
+and `named`, the caller's callable, asked of each channel that a problem names,
+when the Python asked it, and held to give exactly a str. Then the subcells'
+flatten, its parts of plain data in the crate `flatten` of the package
+`subcells/`, after rows/ in the proposal's order: the subcells' order and each
+instance's place among them, so that moving one reads no other; the names of the
+cell's instances, by which a subcell's blocks are placed again without reading
+every instance before them; and the plan of the dummies, of their keys, under
+the next free name, each key protobuf's writing of the dummy's MOSFET with its
+fingers cleared, made once a dummy in subcells.py (`_key`), the Python's own
+comparison; the extension applies them to the cell's own lists
+(`SubcellsFlattening`), its shapes moved, its instances placed again and each
+subcell's instance removed, an occurrence a move, at the end, or, before a
+subcell that holds the cell's own list of instances reads it, every one taken so
+far, as each `list.remove` left it to the reading after; and the records,
+cell.py's dataclasses, subcells.py moves itself until they are Rust's, each list
+read once and extended, an addition made whole first, so that a flatten that
+raises leaves the cell as the Python's did. *Rejected:* the extension moving the
+records too, driving `dataclasses.replace` on cell.py's records (scaffolding
+that the records' own move would rewrite, against the proposal's Decided 6,
+which keeps a binding to what is needed); the key read off the MOSFET's bytes in
+Rust (protobuf's pure-Python backend keeps a noncanonical tag of the fingers'
+field as an unknown field, which clearing leaves and a wire filter would strip).
+Then G13's finishing (step 4), the room first (the crate `relaxed_room`): what
+stops an addition, with its words (`blocker`), how far a shape can stop one
+(`reach`), the drawn space between two nets (`drawn_space`) and a MIM
+capacitor's bottom plate as its decks grow it (`near_plate`, `plate_breaks`),
+which the passes, Python until each moves, call through `_core`, on a `Room`
+read once and on `_Near`, the crate's index, which keeps the Python shapes that
+it is given and gives them back, so that a pass that keys them by identity reads
+the same; the small helpers that the passes share with the crate stay Python
+with them, until the last moves. Then the width pass (the crate
+`relaxed_widths`: `widen_lines`, `full_width_room`, `room_findings`), whose
+lines are the crate `joined`'s `Shape`, which compares, hashes and orders as
+Python's `Shape` and `_shape_key` do, the copy that mirrored_test.py holds, so
+that the pass adds no copy of either; its candidates are drawn lines alone, so
+no two tie in that order, and a line comes back by its place among those given,
+which the module maps to its own, the strips added to the cell by the module.
+Then the pads' readings (the crate `relaxed_fill`): the landings at a cut, what
+stops a pad and the same-net fill, which the pads' rounds, Python still, call;
+the fill is relaxed strips, which a drawn shape that `_shape_key` ties comes
+before, where Python's set gave the tie in its hash's order; a cell's reading of
+its landings (`Landings`) is a callable dataclass, which the crate reads as
+data, once, and which reads only the shapes of the cut's net on the layers that
+it names, as a cell reads its landings at each cut: the one exception to a
+binding's validating each element that it is given, a reading that names no
+landing layer at a cut reads, and so refuses, no shape. Then the end pads'
+rounds, their finishing on the finished geometry and the relaxed enclosures'
+check (the crate `relaxed_pads`), which read a `Landings`, or one of the
+module's two readings, as data, and call any other reading back, as a test
+passes its own. Then the end caps and the finished cell's spaces (the crate
+`relaxed_caps`), on the rounds' mirror groups, whose spaces' check reads a
 placed shape by its place and the object that it is, which Python's `id` named;
 with that, the relaxed rules are Rust, and relaxed_rules.py's Python keeps its
 API, its records and words, the canonical order of what is drawn (`_shape_key`,

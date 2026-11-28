@@ -898,10 +898,7 @@ fn spread(counts: &BTreeMap<String, (i64, i64)>, current: &[Vec<String>]) -> (i6
 /// shapes of diffusion, regions and channels, joined where they touch,
 /// counted apart from what planning says it shares.
 fn runs(tech: &tech::Tech, row: &MosRow) -> usize {
-    let widths = crate::building::Widths {
-        groups: crate::text::set_order(row.groups.iter().map(|g| g.width)),
-        images: crate::text::set_order(row.images.iter().map(|g| g.width)),
-    };
+    let widths = crate::building::Widths::of(row);
     let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
         .expect("the row draws");
     let mut spans: Vec<(i64, i64)> = drawn
@@ -936,10 +933,7 @@ fn same_runs(tech: &tech::Tech, rows: &[MosRow], plain: &[MosRow]) {
 /// region of its diffusion on a net touches both channels, `diff` without a
 /// net.
 fn joined(tech: &tech::Tech, row: &MosRow) -> Vec<bool> {
-    let widths = crate::building::Widths {
-        groups: crate::text::set_order(row.groups.iter().map(|g| g.width)),
-        images: crate::text::set_order(row.images.iter().map(|g| g.width)),
-    };
+    let widths = crate::building::Widths::of(row);
     let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
         .expect("the row draws");
     let mut channels: Vec<geometry::Rect> = drawn

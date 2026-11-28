@@ -3038,6 +3038,17 @@ Each MR's hand-in bar, for its review's findings:
 19. **`compat/` emptied**: the mirrored value types' check, and each helper that
     reproduces Python once no Python value crosses.
 
+    - **Done in `19a` (`set_order` dropped):** removed `python_hash::set_order`
+      from `//ledare/layout/finish:latchup_rust` (now ordering rectangles
+      deterministically by `(y0, x0, y1, x1)` and checking mixed-midpoint runs
+      in `near_taps` as both polarities so their verdict is order-free),
+      `//ledare/layout/rows:rows_rust` (now passing sorted unique widths via
+      `building::Widths::of`), `ledare.layout.rows._placement.set_order` /
+      `SetOrderTest`, and `//ledare/layout/compat:python_hash_rust` (dropping
+      `Objects/setobject.c` from its notice and
+      `third_party/licenses/README.md`). Kept `MODULUS`, `int`, `bool`, and
+      `tuple` in `python_hash_rust` for `core_extension.rs`.
+
 ### Follow-ups
 
 What the port found that its gates leave as they are, as each step's outputs are

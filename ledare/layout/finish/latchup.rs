@@ -15,10 +15,9 @@
 //! to them (`second_rings`), and the tap distance of the other polarity's
 //! diffusion near a marked one, on the assembled cell (`near_taps`).
 //!
-//! The words are latchup.py's, and the orders its: where the Python read
-//! a set of rectangles in its order, sorted by their lower left corners,
-//! the rectangles tied there come in the order that CPython's set iterated
-//! them (the crate `python_hash`'s `set_order`).
+//! The words are latchup.py's: sets of rectangles are ordered
+//! deterministically by `(y0, x0, y1, x1)` (lower left corner first, then
+//! upper right).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -77,22 +76,12 @@ pub enum Refusal {
     Area,
 }
 
-/// Python's `hash` of a `Rect`, its edges' tuple's.
-fn rect_hash(r: &Rect) -> i64 {
-    python_hash::tuple(&[
-        python_hash::int(r.x0),
-        python_hash::int(r.y0),
-        python_hash::int(r.x1),
-        python_hash::int(r.y1),
-    ])
-}
-
-/// Rectangles as Python's `sorted(set(rects), key=lambda r: (r.y0, r.x0))`
-/// gives them: each once, by their lower left corners, those tied there
-/// in the set's order.
+/// `rects` deduplicated and ordered deterministically by `(y0, x0, y1, x1)`
+/// (lower left corner first, then upper right).
 fn sorted_set(rects: impl IntoIterator<Item = Rect>) -> Vec<Rect> {
-    let mut found = python_hash::set_order(rects.into_iter().map(|r| (rect_hash(&r), r)));
-    found.sort_by_key(|r| (r.y0, r.x0));
+    let mut found: Vec<Rect> = rects.into_iter().collect();
+    found.sort_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+    found.dedup();
     found
 }
 
@@ -222,7 +211,7 @@ fn um_float(nm: f64) -> String {
 /// The marker over the runs of diffusion, among a cell's own `shapes`,
 /// that hold the channels of the `stated` devices of `mosfets`: each
 /// diffusion shape that joins such a run, so that the markers' union is
-/// the run's, at zero overlap, by their lower left corners
+/// the run's, at zero overlap, ordered by `(y0, x0, y1, x1)`
 /// (latchup.py's `marks`).
 pub fn marks(
     shapes: &[Shape],
@@ -562,7 +551,11 @@ fn distance(a: &Rect, b: &Rect) -> f64 {
 /// one, each run of the other polarity's diffusion within the near
 /// figure's reach of it, at its furthest point within its distance of its
 /// region's taps' contacts, as the tap distance measures (taps::Distances),
-/// around n-wells (latchup.py's `near_taps`).
+/// around n-wells (latchup.py's `near_taps`). A run whose rectangles'
+/// midpoints fall on both sides of an n-well edge is checked as both
+/// polarities, each side's rectangles against its own region's taps, so
+/// its verdict does not depend on rectangle order (GF180MCU's DF.4c
+/// separately flags well-straddling diffusion as a DRC error).
 pub fn near_taps(shapes: &[Shape], layer: &str, figures: &SecondRing) -> Vec<String> {
     let marked: Vec<Rect> = shapes
         .iter()
@@ -586,8 +579,8 @@ pub fn near_taps(shapes: &[Shape], layer: &str, figures: &SecondRing) -> Vec<Str
     let in_well = |rect: &Rect| distances.region(rect).is_some();
     let diffusion: Vec<&Shape> = shapes.iter().filter(|s| s.layer == "diff").collect();
     let regions: Vec<Rect> = diffusion.iter().map(|s| s.rect).collect();
+    let diffusion_runs = runs(&regions);
     let mut problems = Vec::new();
-    let mut found: HashSet<Vec<Rect>> = HashSet::new();
     for nmos in [true, false] {
         let near = if nmos {
             figures.near_nmos.as_option()
@@ -603,9 +596,8 @@ pub fn near_taps(shapes: &[Shape], layer: &str, figures: &SecondRing) -> Vec<Str
         if reach == 0 || sources.is_empty() {
             continue;
         }
-        for run in runs(&regions) {
-            if found.contains(&run)
-                || in_well(&run[0]) != nmos
+        for run in &diffusion_runs {
+            if !run.iter().any(|p| in_well(p) == nmos)
                 || !run
                     .iter()
                     .any(|p| sources.iter().any(|m| at_most(distance(p, m), within)))
@@ -613,7 +605,7 @@ pub fn near_taps(shapes: &[Shape], layer: &str, figures: &SecondRing) -> Vec<Str
                 continue;
             }
             let mut furthest = f64::NEG_INFINITY;
-            for piece in &run {
+            for piece in run.iter().filter(|p| in_well(p) == nmos) {
                 let d = distances.furthest(piece).distance;
                 if d > furthest {
                     furthest = d;
@@ -650,7 +642,6 @@ pub fn near_taps(shapes: &[Shape], layer: &str, figures: &SecondRing) -> Vec<Str
                 figures.source,
                 um(reach)
             ));
-            found.insert(run);
         }
     }
     problems

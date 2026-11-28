@@ -225,7 +225,6 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout/compat:python_hash_rust",
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
@@ -236,7 +235,7 @@ rust_library(
 
 # The marks, rings and tap distances of latchup_test.py's placements and a
 # few more, as the Python gave them, each MOSFET and figure the Python's
-# own message; the set's order of tied runs, and a missing tap row.
+# own message; tied runs ordered by (y0, x0, y1, x1), and a missing tap row.
 rust_test(
     name = "latchup_rust_test",
     size = "small",

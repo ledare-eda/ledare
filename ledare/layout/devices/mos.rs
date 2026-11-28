@@ -726,8 +726,9 @@ pub struct RowOptions {
     /// The marks between the groups, one fewer than the groups, or none.
     pub marks: Vec<String>,
     pub butted: bool,
-    /// The groups' widths, in the order in which Python's set of them
-    /// iterates, which says the first too narrow for its contacts.
+    /// The groups' unique widths in the order the caller gives them
+    /// (ascending from `rows::building::Widths`), which says the first too
+    /// narrow for its contacts.
     pub widths: Vec<i64>,
 }
 
@@ -1471,8 +1472,8 @@ pub fn mos_row(
 }
 
 /// The top of the heads' contacts, below the diffusion (mos.py's
-/// `_head_contact_top`), over source and drain regions of `widths`, in the
-/// order of Python's set of them.
+/// `_head_contact_top`), over source and drain regions of `widths`, checked
+/// in the order given.
 fn head_contact_top(
     tech: &Tech,
     least: LeastRows,

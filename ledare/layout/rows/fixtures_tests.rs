@@ -33,7 +33,7 @@ use crate::checking::Devices;
 use crate::declarations::{CellRow, Taps, Transistors, parse_row};
 use crate::mirroring::mirror_map;
 use crate::planning::{self, Given, Row};
-use crate::text::{Value, set_order};
+use crate::text::Value;
 
 /// The PDKs that the tests draw on, as rows/testing.py's `PDKS`.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
@@ -719,16 +719,12 @@ pub fn plan(rows: &[CellRow], devices: &Devices) -> Vec<Row> {
 
 /// Each of the `planned` rows drawn in its own coordinates, as the
 /// placement draws them upright with no net of single cuts
-/// (`building::upright`): each transistor row's widths in the order of
-/// Python's sets of them.
+/// (`building::upright`): each transistor row's sorted unique widths.
 pub fn upright(tech: &Tech, planned: &[Row]) -> Vec<mos::Row> {
     let widths: Vec<building::Widths> = planned
         .iter()
         .filter_map(|r| match r {
-            Row::Mos(r) => Some(building::Widths {
-                groups: set_order(r.groups.iter().map(|g| g.width)),
-                images: set_order(r.images.iter().map(|g| g.width)),
-            }),
+            Row::Mos(r) => Some(building::Widths::of(r)),
             Row::Tap(_) => None,
         })
         .collect();
