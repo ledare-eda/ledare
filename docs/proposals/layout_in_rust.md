@@ -2220,17 +2220,22 @@ is an MR of its own, at the point that it names.
   calls, typed as `child_cells.Drawer` asks: they go at step 17 with that
   `Layout`.
 
-- **The subcells' levels without the default shell's environment,** after 8c-2:
-  layout.bzl's template of a level (`_subcell_levels`' `map_directory`) keeps
-  `use_default_shell_env`, in which the Python steps' wrappers found bash, which
-  no step needs since each is a program of Rust's run directly. So an
-  `--action_env` reaches and reruns a level's steps, as it doesn't the block's,
-  and `stick_steps` follows a Python variable that it sets
-  (decisions/routing.md, the entry of a diagram's subcells). The MR drops it and
-  says so in that entry. Its cost: every spawn of every level reruns once, its
-  rows', expansions' and drawings' alike, more than 8c-2's gate ran of them (89
-  spawns of LedareSubcellsLevel1 and 33 of LedareSubcellsLevel2, its rows
-  cached).
+- **`stick_steps`'s Python-environment checks**
+  (`ledare/layout/stick/stick_steps.rs`: `python_text::startup_refusal`,
+  `text_io_refusal`, `PYTHONINTMAXSTRDIGITS`, `PYTHONUNBUFFERED`, and the
+  locale's UTF-8 check): they still run on every call, but no build action
+  passes `stick_steps` an environment any more, so in the build they never
+  refuse, and only a run by hand or a test exercises what they refuse. They go,
+  with their tests in `stick_steps_tests.rs`, in the next MR that edits
+  `stick_steps.rs` anyway, rather than in an MR of their own, because editing
+  `stick_steps.rs` reruns every stick block's declarations and expansion steps:
+  154 `LedareStickDeclarations` and 154 `LedareStickExpand` actions across
+  `//blocks/...` (51), `//ledare/...` (102), and `//framework_tests/...` (1)
+  (192 of each counting `k8-opt-exec` and transition configurations), plus 38
+  stick subcell expansion spawns (28 `LedareSubcellsLevel1`, 10
+  `LedareSubcellsLevel2`) — 346 build actions (422 across all configurations)
+  and 4 direct tests (`stick_steps_rust_test`, `parent_drawn_steps_test`,
+  `cut_diagnostics_test`, `stick_chain_test`).
 
 - **The end pads' room read as G13 reads it,** after step 8, when one program
   draws, so that the layouts that it moves move once. Neither the via rooms nor
