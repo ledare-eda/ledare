@@ -1994,7 +1994,8 @@ def _view_figures(ctx, check, pool):
     reads them, an empty file of a type that doesn't show; and each type's
     program answers its own, which the answering tool doesn't start of an
     empty file (decisions/specs.md, "A measurement type shows the figure
-    that it judges, ...").
+    that it judges, ..."). A spec without measurement types has no figures,
+    so no action is declared and an empty list is returned.
 
     Returns:
       The Files of the types' responses.
