@@ -1,0 +1,234 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/view:bundle.bzl", "view_js_bundle")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# Interactive HTML Parameters & Requirements view
+# (`<name>_<pdk>_parameters_view`): pure-Rust two-stage pipeline. `collect_data`
+# assembles proto descriptors (with `.proto` docstrings via
+# `protoc --include_source_info`), compiled binary parameter and requirement
+# protos (`.binpb`), per-field provenance, variant diffs, and recursive child
+# parameters into binary `ParametersViewData`; `parameters_view` renders a
+# self-contained Declarative Shadow DOM page or composable fragment with
+# optional PDK nominal-supply and schematic enrichment. Invokes no Python
+# interpreter and links no judging crate.
+package(default_visibility = ["//ledare:users"])
+
+proto_library(
+    name = "collect_manifest_proto",
+    srcs = ["collect_manifest.proto"],
+)
+
+buffa_rust_library(
+    name = "collect_manifest_rust_proto",
+    proto = ":collect_manifest_proto",
+)
+
+proto_library(
+    name = "parameters_view_proto",
+    srcs = ["parameters_view.proto"],
+)
+
+py_proto_library(
+    name = "parameters_view_py_pb2",
+    testonly = True,
+    deps = [":parameters_view_proto"],
+)
+
+buffa_rust_library(
+    name = "parameters_view_rust_proto",
+    proto = ":parameters_view_proto",
+)
+
+rust_library(
+    name = "collect_data_library",
+    srcs = [
+        "collect/lib.rs",
+        "collect/origins.rs",
+        "collect/schema.rs",
+        "collect/tests.rs",
+        "collect/textproto.rs",
+        "collect/view.rs",
+    ],
+    crate_name = "parameters_collect",
+    crate_root = "collect/lib.rs",
+    deps = [
+        ":collect_manifest_rust_proto",
+        ":parameters_view_rust_proto",
+        "//ledare/file_format",
+        "//ledare/view/common:view_common",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@view_crates//:serde_json",
+    ],
+)
+
+rust_binary(
+    name = "collect_data",
+    srcs = ["collect_data.rs"],
+    deps = [
+        ":collect_data_library",
+        ":collect_manifest_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "collect_data_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":collect_data_library",
+    data = [
+        "collect_data_test.proto",
+        "//ledare:parameters.proto",
+        "//ledare:units.proto",
+        "//ledare/circuit:circuit.proto",
+        "//ledare/quantity:quantity.proto",
+        "//tools/proto:binary_proto",
+        "@protobuf//:descriptor_proto_srcs",
+        "@protobuf//:protoc",
+    ],
+    env = {
+        "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
+        "CIRCUIT_PROTO": "$(rlocationpath //ledare/circuit:circuit.proto)",
+        "PARAMETERS_PROTO": "$(rlocationpath //ledare:parameters.proto)",
+        "PROTOC_BIN": "$(rlocationpath @protobuf//:protoc)",
+        "QUANTITY_PROTO": "$(rlocationpath //ledare/quantity:quantity.proto)",
+        "TEST_PROTO": "$(rlocationpath collect_data_test.proto)",
+        "UNITS_PROTO": "$(rlocationpath //ledare:units.proto)",
+        "WELL_KNOWN_DESCRIPTOR_PROTO": "$(rlocationpath @protobuf//:descriptor_proto_srcs)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+view_js_bundle(
+    name = "parameters_view_bundle",
+    srcs = [
+        "js/component.mjs",
+        "js/main.mjs",
+        "js/state.mjs",
+    ],
+    out = "parameters_view.bundle.js",
+    entry_point = "js/main.mjs",
+    deps = [
+        "//ledare/view/common:common_js",
+    ],
+)
+
+rust_library(
+    name = "parameters_view_library",
+    srcs = [
+        "enrich.rs",
+        "html.rs",
+        "html_tests.rs",
+        "lib.rs",
+        "model.rs",
+        "model_tests.rs",
+    ],
+    compile_data = [
+        "parameters_view.css",
+        ":parameters_view_bundle",
+    ],
+    crate_name = "parameters_view",
+    rustc_env = {
+        "PARAMETERS_VIEW_SCRIPT": "$(execpath :parameters_view_bundle)",
+    },
+    deps = [
+        ":parameters_view_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/file_format/formulas",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/schematic/format",
+        "//ledare/view/code:code_view_library",
+        "//ledare/view/common:view_common",
+        "//ledare/view/common/fold:view_fold",
+        "@crates//:buffa",
+        "@view_crates//:maud",
+        "@view_crates//:serde",
+    ],
+)
+
+rust_binary(
+    name = "parameters_view",
+    srcs = ["parameters_view.rs"],
+    deps = [
+        ":parameters_view_library",
+        ":parameters_view_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "parameters_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":parameters_view_library",
+    rustc_env = {
+        "PARAMETERS_VIEW_SCRIPT": "$(execpath :parameters_view_bundle)",
+    },
+    deps = [
+        "@view_crates//:serde_json",
+    ],
+)
+
+rust_binary(
+    name = "fixture_page",
+    testonly = True,
+    srcs = ["fixture_page.rs"],
+    deps = [
+        ":parameters_view_library",
+        ":parameters_view_rust_proto",
+    ],
+)
+
+genrule(
+    name = "fixture_pages",
+    testonly = True,
+    outs = [
+        "fixture_page.html",
+        "fixture_fragment.html",
+        "fixture_plain.html",
+    ],
+    cmd = "$(execpath :fixture_page) --page=$(execpath fixture_page.html) --fragment=$(execpath fixture_fragment.html) --plain=$(execpath fixture_plain.html)",
+    tools = [":fixture_page"],
+)
+
+js_library(
+    name = "parameters_view_test_source",
+    testonly = True,
+    srcs = ["parameters_view_test.mjs"],
+    deps = [
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+    ],
+)
+
+js_test(
+    name = "parameters_view_test",
+    size = "small",
+    data = [
+        ":fixture_pages",
+        ":parameters_view_bundle",
+        ":parameters_view_bundle_sources",
+        ":parameters_view_test_source",
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+        "//ledare/view/common:common_js",
+        "//ledare/view/schematic:schematic_view_bundle_sources",
+    ],
+    entry_point = "parameters_view_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)

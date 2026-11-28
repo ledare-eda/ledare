@@ -5,10 +5,14 @@ file, then its dict."""
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from ledare import units
 from ledare.quantity.quantity import value_in
+from ledare.tests.variant_test import sized_pb2
 from ledare.tests.variant_test.elsewhere import sized_wide_parameters
+
+_PACKAGE = Path("ledare/tests/variant_test/elsewhere")
 
 
 class MergeOrderTest(unittest.TestCase):
@@ -27,6 +31,30 @@ class MergeOrderTest(unittest.TestCase):
         # smallest, which the block doesn't state.
         self.assertEqual(value_in(r.max_area, "m^2"), 50e-12)
         self.assertEqual(value_in(r.min_area, "m^2"), 1e-12)
+
+    def test_compiled_binpb_targets(self) -> None:
+        # Partial overlay `.txtpb` files compile via `binary_proto --allow_partial`
+        # even when omitting `LEGACY_REQUIRED` fields (`l`, `max_gate_coupling`).
+        raw_p = sized_pb2.SizedParameters()
+        raw_p.ParseFromString(
+            (_PACKAGE / "sized_wide_gf180mcuD_parameters_file.binpb").read_bytes()
+        )
+        self.assertFalse(raw_p.HasField("l"))
+        self.assertEqual(raw_p.w.um, 2.0)
+        self.assertEqual(raw_p.fingers, 2)
+
+        raw_r = sized_pb2.SizedRequirements()
+        raw_r.ParseFromString(
+            (_PACKAGE / "sized_wide_gf180mcuD_requirements_file.binpb").read_bytes()
+        )
+        self.assertFalse(raw_r.HasField("max_gate_coupling"))
+        self.assertAlmostEqual(raw_r.max_area.value, 60e-12)
+        self.assertAlmostEqual(raw_r.min_area.value, 1e-12)
+
+        merged_r = sized_pb2.SizedRequirements.FromString(
+            (_PACKAGE / "sized_wide_gf180mcuD_requirements.binpb").read_bytes()
+        )
+        self.assertEqual(merged_r, sized_wide_parameters.requirements("gf180mcuD"))
 
 
 if __name__ == "__main__":

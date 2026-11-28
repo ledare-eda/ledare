@@ -3,6 +3,7 @@
 // column of what doesn't parse.
 //
 //   binary_proto --message=<full proto name> --source=<path in diagnostics>
+//       [--allow_partial] [--allow_extensions]
 //       --descriptor_set=<FileDescriptorSet> ... <textproto> <out>
 //
 // The descriptor sets hold the message's file and every file that it
@@ -25,8 +26,10 @@
 //     overflows a float, which the parser writes as infinity;
 //   - a singular field given twice where the parser keeps the last (a field
 //     without presence first given its default);
-//   - an extension, and an Any in its expanded form (`[type/Name] {...}`),
-//     which no compiled message has and these checks don't reach inside;
+//   - an extension (unless `--allow_extensions` is given, in which case the
+//     checks reach inside it), and an Any in its expanded form
+//     (`[type/Name] {...}`), which no compiled message has and these checks
+//     don't reach inside;
 //   - a name that its message reserves, which the parser skips with its
 //     value.
 // It writes a map as protobuf's C++ writes one, each key once and sorted
@@ -47,6 +50,7 @@
 #include <vector>
 
 #include "absl/container/flat_hash_map.h"
+#include "absl/container/flat_hash_set.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
@@ -83,6 +87,8 @@ struct Arguments {
   std::string message;
   std::string source;
   std::vector<std::string> descriptor_sets;
+  bool allow_partial = false;
+  bool allow_extensions = false;
   std::string textproto;
   std::string out;
 };
@@ -98,6 +104,10 @@ absl::StatusOr<Arguments> ParseArguments(int argc, char** argv) {
       arguments.source = std::string(argument);
     } else if (absl::ConsumePrefix(&argument, "--descriptor_set=")) {
       arguments.descriptor_sets.emplace_back(argument);
+    } else if (argument == "--allow_partial") {
+      arguments.allow_partial = true;
+    } else if (argument == "--allow_extensions") {
+      arguments.allow_extensions = true;
     } else if (absl::StartsWith(argument, "--")) {
       return absl::InvalidArgumentError(
           absl::StrCat("unknown option ", argument));
@@ -109,7 +119,8 @@ absl::StatusOr<Arguments> ParseArguments(int argc, char** argv) {
       arguments.descriptor_sets.empty() || positional.size() != 2) {
     return absl::InvalidArgumentError(
         "usage: binary_proto --message=<full name> --source=<path> "
-        "--descriptor_set=<file>... <textproto> <out>");
+        "[--allow_partial] [--allow_extensions] --descriptor_set=<file>... "
+        "<textproto> <out>");
   }
   arguments.textproto = std::move(positional[0]);
   arguments.out = std::move(positional[1]);
@@ -136,38 +147,80 @@ void ForgetReservedNames(DescriptorProto& message) {
   }
 }
 
-// `message` of the shadow pool (`ShadowFile`): each field repeated, so
-// that a field given twice is two values where the parser kept one, and a
-// float a double, so that its value before it was narrowed is there.
-void ShadowMessage(DescriptorProto& message) {
-  message.mutable_options()->clear_map_entry();
+void CollectMessageSets(const DescriptorProto& message,
+                        absl::string_view prefix,
+                        absl::flat_hash_set<std::string>& message_sets) {
+  const std::string full_name = prefix.empty()
+                                    ? message.name()
+                                    : absl::StrCat(prefix, ".", message.name());
+  if (message.has_options() && message.options().message_set_wire_format()) {
+    message_sets.insert(full_name);
+  }
+  for (const DescriptorProto& nested : message.nested_type()) {
+    CollectMessageSets(nested, full_name, message_sets);
+  }
+}
+
+bool IsMessageSetExtension(
+    const FieldDescriptorProto& ext,
+    const absl::flat_hash_set<std::string>& message_sets) {
+  return message_sets.contains(absl::StripPrefix(ext.extendee(), "."));
+}
+
+void ShadowField(FieldDescriptorProto& field) {
+  field.set_label(FieldDescriptorProto::LABEL_REPEATED);
+  field.clear_oneof_index();
+  field.clear_proto3_optional();
+  field.clear_default_value();
+  if (field.has_options() && field.options().has_features()) {
+    field.mutable_options()->mutable_features()->clear_field_presence();
+  }
+  if (field.type() == FieldDescriptorProto::TYPE_FLOAT) {
+    field.set_type(FieldDescriptorProto::TYPE_DOUBLE);
+  }
+}
+
+// `message` of the shadow pool (`ShadowFile`): each declared field and
+// non-MessageSet extension repeated, so that a field given twice is two values
+// where the parser kept one, and a float a double, so that its value before it
+// was narrowed is there. `message_set_wire_format` and extensions of
+// MessageSets stay untouched so `extensions 4 to max` and `[pkg.Type]`
+// text-format spelling remain valid in the shadow pool.
+void ShadowMessage(DescriptorProto& message,
+                   const absl::flat_hash_set<std::string>& message_sets) {
+  if (message.has_options()) {
+    message.mutable_options()->clear_map_entry();
+  }
   message.clear_oneof_decl();
   for (FieldDescriptorProto& field : *message.mutable_field()) {
-    field.set_label(FieldDescriptorProto::LABEL_REPEATED);
-    field.clear_oneof_index();
-    field.clear_proto3_optional();
-    field.clear_default_value();
-    if (field.has_options() && field.options().has_features()) {
-      field.mutable_options()->mutable_features()->clear_field_presence();
-    }
-    if (field.type() == FieldDescriptorProto::TYPE_FLOAT) {
-      field.set_type(FieldDescriptorProto::TYPE_DOUBLE);
+    ShadowField(field);
+  }
+  for (FieldDescriptorProto& ext : *message.mutable_extension()) {
+    if (!IsMessageSetExtension(ext, message_sets)) {
+      ShadowField(ext);
     }
   }
   for (DescriptorProto& nested : *message.mutable_nested_type()) {
-    ShadowMessage(nested);
+    ShadowMessage(nested, message_sets);
   }
 }
 
 // `file` of the shadow pool, which the text is parsed by a second time to
 // see what the first parse kept silently (`CheckShadow`). Any is left as it
 // is, as the parser expands it by its fields.
-FileDescriptorProto ShadowFile(FileDescriptorProto file) {
+FileDescriptorProto ShadowFile(
+    FileDescriptorProto file,
+    const absl::flat_hash_set<std::string>& message_sets) {
   if (file.name() == "google/protobuf/any.proto") {
     return file;
   }
   for (DescriptorProto& message : *file.mutable_message_type()) {
-    ShadowMessage(message);
+    ShadowMessage(message, message_sets);
+  }
+  for (FieldDescriptorProto& ext : *file.mutable_extension()) {
+    if (!IsMessageSetExtension(ext, message_sets)) {
+      ShadowField(ext);
+    }
   }
   return file;
 }
@@ -179,6 +232,8 @@ absl::Status AddDescriptorSets(const std::vector<std::string>& paths,
                                SimpleDescriptorDatabase& database,
                                SimpleDescriptorDatabase& shadow) {
   absl::flat_hash_map<std::string, std::string> added;
+  absl::flat_hash_set<std::string> message_sets;
+  std::vector<std::pair<std::string, FileDescriptorProto>> files;
   for (const std::string& path : paths) {
     absl::StatusOr<std::string> bytes = ReadFile(path);
     if (!bytes.ok()) {
@@ -202,11 +257,20 @@ absl::Status AddDescriptorSets(const std::vector<std::string>& paths,
       }
       for (DescriptorProto& message : *file.mutable_message_type()) {
         ForgetReservedNames(message);
+        CollectMessageSets(message, file.package(), message_sets);
       }
-      if (!database.Add(file) || !shadow.Add(ShadowFile(file))) {
+      if (!database.Add(file)) {
         return absl::InvalidArgumentError(
             absl::StrCat(path, ": can't add ", file.name()));
       }
+      files.emplace_back(path, std::move(file));
+    }
+  }
+  for (auto& [path, file] : files) {
+    const std::string name = file.name();
+    if (!shadow.Add(ShadowFile(std::move(file), message_sets))) {
+      return absl::InvalidArgumentError(
+          absl::StrCat(path, ": can't add ", name));
     }
   }
   return absl::OkStatus();
@@ -409,6 +473,13 @@ bool CheckTokens(const std::string& text, absl::string_view source,
   return true;
 }
 
+std::string FieldDisplayName(const FieldDescriptor* field) {
+  if (field->is_extension()) {
+    return absl::StrCat("[", field->full_name(), "]");
+  }
+  return std::string(field->name());
+}
+
 // Whether each string field's value in `message` is UTF-8, as the format
 // requires, naming the first that isn't, at the position that `tree` gives
 // (the parse's), or at `where` within a map's entry, whose order in the
@@ -439,7 +510,7 @@ bool CheckStrings(const Message& message, const TextFormat::ParseInfoTree* tree,
                 : reflection->GetString(message, field);
         if (!utf8_range::IsStructurallyValid(value)) {
           std::cerr << Where(source, field_line, field_column)
-                    << ": String field \"" << field->name()
+                    << ": String field \"" << FieldDisplayName(field)
                     << "\" holds invalid UTF-8.\n";
           return false;
         }
@@ -490,8 +561,15 @@ TextFormat::ParseLocation ValueLocation(
                                   tokens[at].column != start.column)) {
       ++at;
     }
-    // The name, and a colon.
-    ++at;
+    // The name (a single identifier, or `[full.extension.name]`), and a colon.
+    if (at < tokens.size() && tokens[at].text == "[") {
+      while (at < tokens.size() && tokens[at].text != "]") {
+        ++at;
+      }
+    }
+    if (at < tokens.size()) {
+      ++at;
+    }
     if (at < tokens.size() && tokens[at].text == ":") {
       ++at;
     }
@@ -542,7 +620,8 @@ bool FloatHolds(float value, double read) {
 // (`ShadowFile`), whose places `tree` holds, which `tokens`, the text's,
 // make a value's: no singular field is given twice, which the parser takes
 // for a field without presence whose first value is its default, keeping
-// the last; and no float overflows (`FloatHolds`).
+// the last; and no float overflows (`FloatHolds`). Covers both declared
+// fields and extensions.
 bool CheckShadow(const Message& message, const Message& shadow,
                  const TextFormat::ParseInfoTree* tree,
                  const std::vector<Tokenizer::Token>& tokens,
@@ -550,12 +629,40 @@ bool CheckShadow(const Message& message, const Message& shadow,
   const Reflection* reflection = message.GetReflection();
   const Reflection* shadow_reflection = shadow.GetReflection();
   const google::protobuf::Descriptor* descriptor = message.GetDescriptor();
-  for (int i = 0; i < descriptor->field_count(); ++i) {
-    const FieldDescriptor* field = descriptor->field(i);
-    const FieldDescriptor* shadow_field =
-        shadow.GetDescriptor()->FindFieldByNumber(field->number());
-    if (shadow_field == nullptr || !shadow_field->is_repeated()) {
-      continue;  // Any's, which the shadow leaves as it is.
+  if (descriptor->full_name() == "google.protobuf.Any") {
+    return true;  // Any's, which the shadow leaves as it is.
+  }
+  std::vector<const FieldDescriptor*> shadow_fields;
+  shadow_reflection->ListFields(shadow, &shadow_fields);
+  for (const FieldDescriptor* shadow_field : shadow_fields) {
+    const FieldDescriptor* field =
+        shadow_field->is_extension()
+            ? descriptor->file()->pool()->FindExtensionByNumber(
+                  descriptor, shadow_field->number())
+            : descriptor->FindFieldByNumber(shadow_field->number());
+    if (field == nullptr) {
+      std::cerr << "binary_proto: the shadow parse found unknown field "
+                << shadow_field->full_name() << "\n";
+      return false;
+    }
+    if (!shadow_field->is_repeated()) {
+      // Singular shadow field: a MessageSet extension kept optional to preserve
+      // MessageSet wire format and `[pkg.Type]` text-format spelling. It is
+      // always an explicit-presence message extension, so duplicates are
+      // already refused by Parse; recurse into its nested message so float
+      // overflow and nested duplicates are still checked.
+      if (field->cpp_type() == FieldDescriptor::CPPTYPE_MESSAGE) {
+        const Message& nested = reflection->GetMessage(message, field);
+        const Message& shadow_nested =
+            shadow_reflection->GetMessage(shadow, shadow_field);
+        const TextFormat::ParseInfoTree* nested_tree =
+            tree == nullptr ? nullptr
+                            : tree->GetTreeForNested(shadow_field, -1);
+        if (!CheckShadow(nested, shadow_nested, nested_tree, tokens, source)) {
+          return false;
+        }
+      }
+      continue;
     }
     const int count = shadow_reflection->FieldSize(shadow, shadow_field);
     if (count == 0) {
@@ -566,9 +673,10 @@ bool CheckShadow(const Message& message, const Message& shadow,
       const TextFormat::ParseLocation at =
           tree != nullptr ? tree->GetLocation(shadow_field, 1)
                           : TextFormat::ParseLocation();
-      return Refuse(source, at.line, at.column,
-                    absl::StrCat("Non-repeated field \"", field->name(),
-                                 "\" is specified multiple times."));
+      return Refuse(
+          source, at.line, at.column,
+          absl::StrCat("Non-repeated field \"", FieldDisplayName(field),
+                       "\" is specified multiple times."));
     }
     if (field->is_repeated() &&
         reflection->FieldSize(message, field) != count) {
@@ -590,10 +698,10 @@ bool CheckShadow(const Message& message, const Message& shadow,
           // from their start, which every value of a long file may not.
           const TextFormat::ParseLocation at =
               ValueLocation(tokens, tree, shadow_field, index);
-          return Refuse(
-              source, at.line, at.column,
-              absl::StrCat("The value of float field \"", field->name(),
-                           "\" is beyond a float's range."));
+          return Refuse(source, at.line, at.column,
+                        absl::StrCat("The value of float field \"",
+                                     FieldDisplayName(field),
+                                     "\" is beyond a float's range."));
         }
       } else if (field->cpp_type() == FieldDescriptor::CPPTYPE_MESSAGE) {
         const Message& nested =
@@ -614,14 +722,15 @@ bool CheckShadow(const Message& message, const Message& shadow,
   return true;
 }
 
-// Whether `message`, whose places `tree` holds, sets no extension and holds
-// no Any in its expanded form (`[type/Name] {...}`), which the parse
-// records with no field: no compiled message has either, and the checks
-// after the parse (`CheckStrings`, `CheckShadow`) don't reach inside them.
-// An Any by its fields, `type_url` and `value`, is bytes, and taken.
+// Whether `message`, whose places `tree` holds, sets no extension (unless
+// `allow_extensions` is true) and holds no Any in its expanded form
+// (`[type/Name] {...}`), which the parse records with no field: no compiled
+// message has an expanded Any, and the checks after the parse (`CheckStrings`,
+// `CheckShadow`) don't reach inside one. An Any by its fields, `type_url` and
+// `value`, is bytes, and taken.
 bool CheckConstructs(const Message& message,
                      const TextFormat::ParseInfoTree* tree,
-                     absl::string_view source) {
+                     absl::string_view source, bool allow_extensions) {
   if (tree == nullptr) {
     return true;
   }
@@ -638,7 +747,7 @@ bool CheckConstructs(const Message& message,
   std::vector<const FieldDescriptor*> fields;
   reflection->ListFields(message, &fields);
   for (const FieldDescriptor* field : fields) {
-    if (field->is_extension()) {
+    if (field->is_extension() && !allow_extensions) {
       const TextFormat::ParseLocation at =
           tree->GetLocation(field, field->is_repeated() ? 0 : -1);
       return Refuse(source, at.line, at.column,
@@ -659,7 +768,8 @@ bool CheckConstructs(const Message& message,
           field->is_repeated()
               ? reflection->GetRepeatedMessage(message, field, index)
               : reflection->GetMessage(message, field);
-      if (!CheckConstructs(nested, tree->GetTreeForNested(field, at), source)) {
+      if (!CheckConstructs(nested, tree->GetTreeForNested(field, at), source,
+                           allow_extensions)) {
         return false;
       }
     }
@@ -738,17 +848,20 @@ void CanonicalizeMaps(Message& message) {
 }
 
 // Parses `text` into a new message of `descriptor`'s, its places in `tree`,
-// its errors written as `source`'s; null where it doesn't parse.
+// its errors written as `source`'s; null where it doesn't parse. When
+// `allow_partial` is true, missing required fields are accepted (for partial
+// overlay textprotos).
 std::unique_ptr<Message> Parse(const google::protobuf::Descriptor* descriptor,
                                DynamicMessageFactory& factory,
                                const std::string& text,
                                TextFormat::ParseInfoTree& tree,
-                               absl::string_view source) {
+                               absl::string_view source, bool allow_partial) {
   std::unique_ptr<Message> message(factory.GetPrototype(descriptor)->New());
   Diagnostics diagnostics(source);
   TextFormat::Parser parser;
   parser.RecordErrorsTo(&diagnostics);
   parser.WriteLocationsTo(&tree);
+  parser.AllowPartialMessage(allow_partial);
   if (!parser.ParseFromString(text, message.get())) {
     return nullptr;
   }
@@ -815,15 +928,17 @@ int Compile(const Arguments& arguments) {
   DynamicMessageFactory factory(&pool);
   TextFormat::ParseInfoTree tree;
   std::unique_ptr<Message> message =
-      Parse(descriptor, factory, *text, tree, source);
-  if (message == nullptr || !CheckConstructs(*message, &tree, source) ||
+      Parse(descriptor, factory, *text, tree, source, arguments.allow_partial);
+  if (message == nullptr ||
+      !CheckConstructs(*message, &tree, source, arguments.allow_extensions) ||
       !CheckStrings(*message, &tree, source, -1, 0)) {
     return 1;
   }
   DynamicMessageFactory shadow_factory(&shadow_pool);
   TextFormat::ParseInfoTree shadow_tree;
   std::unique_ptr<Message> shadow =
-      Parse(shadow_descriptor, shadow_factory, *text, shadow_tree, source);
+      Parse(shadow_descriptor, shadow_factory, *text, shadow_tree, source,
+            arguments.allow_partial);
   if (shadow == nullptr) {
     std::cerr << "binary_proto: the shadow of " << arguments.message
               << " doesn't parse the text\n";
@@ -839,7 +954,10 @@ int Compile(const Arguments& arguments) {
     google::protobuf::io::StringOutputStream stream(&bytes);
     google::protobuf::io::CodedOutputStream coded(&stream);
     coded.SetSerializationDeterministic(true);
-    if (!message->SerializeToCodedStream(&coded)) {
+    const bool serialized = arguments.allow_partial
+                                ? message->SerializePartialToCodedStream(&coded)
+                                : message->SerializeToCodedStream(&coded);
+    if (!serialized) {
       std::cerr << "binary_proto: can't serialize " << arguments.message
                 << "\n";
       return 1;

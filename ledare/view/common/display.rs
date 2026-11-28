@@ -18,6 +18,27 @@ pub fn number(text: &str) -> String {
     text.replace('-', "\u{2212}")
 }
 
+/// Formats a `ledare.Length` in whole nm as clean typographic text (`µm` or
+/// `nm`), with a true minus sign (`−`). Magnitudes under `1 µm` given in nm
+/// stay in nm (`−650 nm`); otherwise formatted in micrometres without trailing
+/// zeros (`2 µm`, `0.3 µm`).
+#[must_use]
+pub fn length_nm(nm: i64, given_in_nm: bool) -> String {
+    let sign = if nm < 0 { "\u{2212}" } else { "" };
+    let abs = nm.unsigned_abs();
+    if given_in_nm && abs < 1000 {
+        return format!("{sign}{abs} nm");
+    }
+    let whole_um = abs / 1000;
+    let rem_nm = abs % 1000;
+    if rem_nm == 0 {
+        return format!("{sign}{whole_um} \u{b5}m");
+    }
+    let frac = format!("{rem_nm:03}");
+    let trimmed = frac.trim_end_matches('0');
+    format!("{sign}{whole_um}.{trimmed} \u{b5}m")
+}
+
 /// One unit's spelling for the reader: "uA" as "µA", "um^2" as "µm²",
 /// "V/us" as "V/µs", "deg" as "°", "degC" as "°C"; others as they are.
 pub fn unit(unit: &str) -> String {

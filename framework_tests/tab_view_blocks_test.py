@@ -29,6 +29,7 @@ class TabViewBlocksTest(unittest.TestCase):
 
     def test_composes_real_miller_ota_fragments(self) -> None:
         tab_view = _path(self._paths["tab_view"])
+        parameters = _path(self._paths["parameters"])
         schematic = _path(self._paths["schematic"])
         layout = _path(self._paths["layout"])
         spec = _path(self._paths["spec"])
@@ -37,6 +38,7 @@ class TabViewBlocksTest(unittest.TestCase):
             subprocess.run(
                 [
                     str(tab_view),
+                    f"--tab=Parameters={parameters}",
                     f"--tab=Schematic={schematic}",
                     f"--tab=Layout={layout}",
                     f"--tab=Spec={spec}",
@@ -57,6 +59,7 @@ class TabViewBlocksTest(unittest.TestCase):
         self.assertIn('aria-labelledby="tab-0"', page)
         self.assertIn('<slot name="panel-0"></slot>', page)
         self.assertIn('slot="panel-0" class="tab-pane"', page)
+        self.assertIn('class="ledare-view parameters-view"', page)
         self.assertIn('class="ledare-view schematic-view"', page)
         self.assertIn('class="ledare-view layout-view"', page)
         self.assertIn('class="ledare-view bench-view"', page)
@@ -65,16 +68,18 @@ class TabViewBlocksTest(unittest.TestCase):
         # cross-probing works across tabs (plus the spec view's embedded GDS).
         self.assertGreaterEqual(
             page.count('data-probe-group="//blocks/miller_ota:miller_ota@sky130A"'),
-            3,
+            4,
         )
         # Panels live in light DOM after the tab view's shadow template.
         tab_view_pos = page.index('class="ledare-view tab-view"')
         tpl_end = page.index("</template>", tab_view_pos)
+        parameters_pos = page.index('class="ledare-view parameters-view"')
         schematic_pos = page.index('class="ledare-view schematic-view"')
         layout_pos = page.index('class="ledare-view layout-view"')
         spec_pos = page.index('class="ledare-view bench-view"')
         alpine_pos = page.index("Alpine has already been initialized")
-        self.assertLess(tpl_end, schematic_pos)
+        self.assertLess(tpl_end, parameters_pos)
+        self.assertLess(parameters_pos, schematic_pos)
         self.assertLess(schematic_pos, layout_pos)
         self.assertLess(layout_pos, spec_pos)
         self.assertLess(spec_pos, alpine_pos)

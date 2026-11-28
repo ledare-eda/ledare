@@ -18,6 +18,7 @@ from ledare.tests.variant_test import (
     required_high_parameters,
     sized_long_parameters,
     sized_parameters,
+    sized_pb2,
 )
 
 _PACKAGE = Path("ledare/tests/variant_test")
@@ -49,6 +50,25 @@ class BinaryParametersTest(unittest.TestCase):
                     text.SerializeToString(deterministic=True),
                     _built(name, "parameters.binpb"),
                 )
+
+    def test_requirements_and_raw_file_binaries(self) -> None:
+        for name, library in _TARGETS.items():
+            with self.subTest(target=name):
+                req = library.requirements("gf180mcuD")
+                decoded_req = type(req).FromString(_built(name, "requirements.binpb"))
+                self.assertEqual(req, decoded_req)
+                self.assertEqual(
+                    req.SerializeToString(deterministic=True),
+                    _built(name, "requirements.binpb"),
+                )
+
+        # Raw input `.txtpb` files on a base block compile cleanly to `.binpb`.
+        sized_raw_p = sized_pb2.SizedParameters()
+        sized_raw_p.ParseFromString(_built("sized", "parameters_file.binpb"))
+        self.assertEqual(sized_raw_p, sized_parameters.parameters("gf180mcuD"))
+        sized_raw_r = sized_pb2.SizedRequirements()
+        sized_raw_r.ParseFromString(_built("sized", "requirements_file.binpb"))
+        self.assertEqual(sized_raw_r, sized_parameters.requirements("gf180mcuD"))
 
 
 class SchematicCircuitTest(unittest.TestCase):

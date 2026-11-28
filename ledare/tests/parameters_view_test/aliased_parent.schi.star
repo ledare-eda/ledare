@@ -1,0 +1,7 @@
+"""Fixture parent whose script places a drawn child via an alias without _schematic_views."""
+
+leaf = child("leaf")
+
+ports([inp("vin"), out("vout"), ground("vss")])
+
+instance("X1", leaf, vin = "vin", vout = "vout", vss = "vss")

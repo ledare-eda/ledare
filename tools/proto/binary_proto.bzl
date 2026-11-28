@@ -10,7 +10,7 @@ BINARY_PROTO_COMPILER = attr.label(
     cfg = "exec",
 )
 
-def binary_proto_action(ctx, src, out, message, descriptor_sets):
+def binary_proto_action(ctx, src, out, message, descriptor_sets, allow_partial = False, allow_extensions = False):
     """Compiles `src`, a textproto of `message`, to `out`, its binary bytes.
 
     The action of the rule `binary_proto`, for a rule that derives the
@@ -25,10 +25,20 @@ def binary_proto_action(ctx, src, out, message, descriptor_sets):
       message: The message's full proto name.
       descriptor_sets: A depset of FileDescriptorSet Files that hold the
         message's file and every file that it imports, each once at least.
+      allow_partial: If True, accept messages missing required fields (for
+        partial overlay textprotos such as a variant's or parent block's raw
+        input file). Defaults to False.
+      allow_extensions: If True, accept protobuf extensions (for block
+        parameter/requirement textprotos that use extensions, while keeping all
+        strict checks active inside them). Defaults to False.
     """
     arguments = ctx.actions.args()
     arguments.add("--message=" + message)
     arguments.add("--source=" + src.short_path)
+    if allow_partial:
+        arguments.add("--allow_partial")
+    if allow_extensions:
+        arguments.add("--allow_extensions")
     arguments.add_all(descriptor_sets, format_each = "--descriptor_set=%s")
     arguments.add(src)
     arguments.add(out)
@@ -49,6 +59,8 @@ def _binary_proto_impl(ctx):
         out = out,
         message = ctx.attr.message,
         descriptor_sets = ctx.attr.proto[ProtoInfo].transitive_descriptor_sets,
+        allow_partial = ctx.attr.allow_partial,
+        allow_extensions = ctx.attr.allow_extensions,
     )
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
 
@@ -61,6 +73,8 @@ def _binary_proto_impl(ctx):
 binary_proto = rule(
     implementation = _binary_proto_impl,
     attrs = {
+        "allow_extensions": attr.bool(default = False),
+        "allow_partial": attr.bool(default = False),
         "message": attr.string(mandatory = True),
         "out": attr.string(mandatory = True),
         "proto": attr.label(mandatory = True, providers = [ProtoInfo]),

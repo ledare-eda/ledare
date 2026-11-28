@@ -282,6 +282,56 @@ repeat it, setting globals that the module's own code reads as empty until
 name, written by a binary that imports the block's code (a binary per block, for
 the types that ty infers from the generator and the spec).
 
+**A block's or variant's parameters and requirements view is a manual target per
+process (`<name>_<pdk>_parameters_view`) built in two stages from view-only
+metadata, giving structured treatments to Ledare's built-in types and keeping
+non-view cache keys and judging imports untouched.** `_block` emits a separate
+view-only `_BlockParametersViewInfo` provider (carrying string metadata only,
+adding zero label dependencies to `_block` so existing checks keep their prior
+configured dependency graph), while `_parameters_view` reads the root target's
+automatic binary targets directly and attaches view-only `_proto_sources` and
+`_parameters_view_binaries` aspects that collect transitive `.proto` files and
+compile ancestor/child `.binpb` inputs on demand so the pure-Rust
+`//ledare/view/parameters:collect_data` binary can run
+`protoc --include_source_info` (falling back to `--descriptor_set_in` for
+cross-repository imports) for field and message docstrings, compute per-field
+provenance (`file`, `BUILD`, `variant`, `default`, child target) and
+base-vs-variant diffs from a compiled binary `CollectManifest` and compiled
+`.binpb` parameter/requirement inputs, and write binary `ParametersViewData`
+without invoking a Python interpreter in any view action (`_block_proto_binary`,
+`_parameters_view_binaries`, manifest `binary_proto`, `collect_data`, or
+`parameters_view`), importing block code, or modifying any non-view action's
+inputs (consuming the block's and PDK's existing pre-view `.binpb` producers
+just as `_bench_view`, `_spec_view`, and `_schematic_view` do). A pure-Rust
+binary (`//ledare/view/parameters:parameters_view`) then applies optional
+enrichment from the PDK descriptor (`"core"` class `nominal_supply` voltages on
+`ledare.Lifetime`, matching `ledare/spec/conditions.py`), the elaborated circuit
+protobufs of the root block and its recursive children
+(`<name>_<pdk>_schematic_circuit.binpb`, read from the block's own circuit and
+its existing `LedareBlockInfo.children` / `_BlockCircuitsInfo` without adding
+view-only sibling dependencies to `_block`, for authoritative `Port.edge` and
+device validation), and drawn `.schi` schematics (parsed by
+`schematic_format::read_shape` for MOSFET polarity, part names, and dummy-switch
+`Ratio` parts) and renders a Declarative Shadow DOM standalone page plus a
+composable `fragment` output group (for `//ledare/view/tabs:tab_view`) with
+inline fold drawers matching `spec_view` and `signoff_view`, a `Diff` tab for
+variants, and a `.txtpb` tab of the canonical merged textprotos. Neither program
+links any library tagged `judges`, which every block's
+`name_judging_imports_test` and
+`//ledare/tests/turned_passives_test:views_judging_imports_test` enforce with no
+exemption. *Rejected:* a uniform flat field table (hides Ledare's built-in
+types' structure); putting spec-derived figures in a hero banner or splitting
+requirements into guessed "Conditions" vs "Limits" buckets (blurs the relation
+between the view and the parameter/requirement files it renders); adding
+`--include_source_info` to non-view `proto_library` descriptors or putting raw
+inputs on `LedareBlockInfo` (comment edits or view metadata would invalidate
+simulation, layout, or check actions); static AST analysis of procedural
+`.schi.star` scripts (brittle against arbitrary Starlark control flow when the
+elaborated `ledare.Package` already gives authoritative ports and devices); a
+bottom-docked inspector or floating popover (diverges from `spec_view` and
+`signoff_view`'s inline fold drawers); parsing free-form `.txtpb` comments
+(fragile until needed).
+
 **A .bzl file of blocks' values holds data and simple composition, never sizing
 logic.** A value that several blocks' BUILD files share is a constant of a
 `.bzl` file, which they load: the budget that the SAR ADC gives the blocks
@@ -599,30 +649,36 @@ layout imports); a call in the BUILD file that makes the module, beside the
 blocks (a target that the author states for one case of one kind of file, where
 the macros can find it).
 
-**A block's parameters are written in binary too, and its circuit from its
-schematic alone, each by an action of its own that no check reads.** On each
-process, `name_<pdk>_parameters_binary` writes the message of the textproto
-`name_<pdk>_parameters` as `name_<pdk>_parameters.binpb`, and
-`name_<pdk>_schematic_circuit` the Package that the generator builds from it as
-`name_<pdk>_schematic_circuit.binpb`, for a block and a variant alike, with a
-layout or without one. They are for programs outside Python: Stick's front end
-decodes a variant's parameters by the block's descriptors and parses no text
-format, and its checks read the variant's nets and devices before any layout is
-drawn ([../proposals/done/stick.md](../proposals/done/stick.md)). Each rule
-reads the block's LedareBlockInfo and runs the block's binary,
-`name_parameters_encoder` or `name_circuit_writer`, which import
-`name_schematic_code`, as they draw nothing. A block whose schematic is a file,
-a script or a drawn schematic, has no circuit writer: its circuit is its front
-end's action's and its finish's, which read the parameters in binary and no
-Python of the block's ("A block's schematic is a file or Python's, never both,
-...", above). The binary is written from the built textproto, so the merge stays
-one program, and an edit that writes the same textproto reruns nothing more. The
-schematic's circuit is the same bytes as the layout's,
-`name_<pdk>_circuit.binpb`, in every variant of the seven blocks of Stick's
-fixtures, which their MR compared; the layout's checks keep reading the
-layout's, which its action writes from the schematic that it draws. The
-circuit's action also writes the images of the circuit's nets under the
-schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
+**A block's parameters and requirements are written in binary too, and its
+circuit from its schematic alone, each by an action of its own that no check
+reads.** On each process, `name_<pdk>_parameters_binary` writes the message of
+the textproto `name_<pdk>_parameters` as `name_<pdk>_parameters.binpb`,
+`name_<pdk>_requirements_binary` compiles `name_<pdk>_requirements` as
+`name_<pdk>_requirements.binpb` (via `tools/proto/binary_proto.bzl`, shared by
+the bench, spec, and parameters views), `name_<pdk>_parameters_file_binary` and
+`name_<pdk>_requirements_file_binary` compile raw `parameters_files` and
+`requirements_files` `.txtpb` inputs (with `allow_partial = True`, so comment
+edits produce identical bytes and `parameters_view`'s `collect_data` reads only
+binary protos), and `name_<pdk>_schematic_circuit` writes the Package that the
+generator builds from it as `name_<pdk>_schematic_circuit.binpb`, for a block
+and a variant alike, with a layout or without one. They are for programs outside
+Python: Stick's front end decodes a variant's parameters by the block's
+descriptors and parses no text format, and its checks read the variant's nets
+and devices before any layout is drawn
+([../proposals/done/stick.md](../proposals/done/stick.md)). Each rule reads the
+block's LedareBlockInfo and runs the block's binary, `name_parameters_encoder`
+or `name_circuit_writer`, which import `name_schematic_code`, as they draw
+nothing. A block whose schematic is a file, a script or a drawn schematic, has
+no circuit writer: its circuit is its front end's action's and its finish's,
+which read the parameters in binary and no Python of the block's ("A block's
+schematic is a file or Python's, never both, ...", above). The binary is written
+from the built textproto, so the merge stays one program, and an edit that
+writes the same textproto reruns nothing more. The schematic's circuit is the
+same bytes as the layout's, `name_<pdk>_circuit.binpb`, in every variant of the
+seven blocks of Stick's fixtures, which their MR compared; the layout's checks
+keep reading the layout's, which its action writes from the schematic that it
+draws. The circuit's action also writes the images of the circuit's nets under
+the schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
 (ledare/circuit/net_images.proto), which Stick's checks read: they are
 `symmetry.partial`'s, as `Layout.state` reads them, so that one function defines
 them for the layout and the front end, and where the pairs are no symmetry the

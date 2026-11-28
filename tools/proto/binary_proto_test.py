@@ -37,7 +37,11 @@ from google.protobuf import descriptor, descriptor_pb2, message_factory, text_fo
 from google.protobuf.message import EncodeError, Message
 from python.runfiles import runfiles
 
-from tools.proto import binary_proto_test_editions_pb2, binary_proto_test_pb2
+from tools.proto import (
+    binary_proto_test_editions_pb2,
+    binary_proto_test_messageset_pb2,
+    binary_proto_test_pb2,
+)
 
 _COUNT = int(os.environ.get("BINARY_PROTO_MESSAGES", "1000"))
 
@@ -398,6 +402,8 @@ def _compile(
     descriptor_sets: list[str] | None = None,
     out_name: str = "output.binpb",
     out_is_directory: bool = False,
+    allow_partial: bool = False,
+    allow_extensions: bool = False,
 ) -> _Compiled:
     """The compiler's run on a file of `data`, with the test's descriptor
     sets or `descriptor_sets`, writing `out_name` in a directory of its own,
@@ -413,6 +419,8 @@ def _compile(
                 _COMPILER,
                 "--message=" + message,
                 "--source=" + _SOURCE,
+                *(["--allow_partial"] if allow_partial else []),
+                *(["--allow_extensions"] if allow_extensions else []),
                 *(
                     "--descriptor_set=" + path
                     for path in descriptor_sets or _DESCRIPTOR_SETS
@@ -921,6 +929,285 @@ class BinaryProtoTest(unittest.TestCase):
             f"{_SOURCE}: Message missing required fields: required_double,"
             " required_int\n",
         )
+
+    def test_allow_partial_accepts_missing_required_fields_and_keeps_refusals(
+        self,
+    ) -> None:
+        partial = _compile(
+            b"part {}\nexplicit_int: 0\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+        )
+        self.assertEqual(partial.returncode, 0, partial.stderr)
+        assert partial.out is not None
+        decoded = _Editions()
+        decoded.ParseFromString(partial.out)
+        self.assertTrue(decoded.HasField("part"))
+        self.assertTrue(decoded.HasField("explicit_int"))
+        self.assertEqual(decoded.explicit_int, 0)
+        self.assertFalse(decoded.HasField("required_double"))
+        self.assertFalse(decoded.HasField("required_int"))
+        expected = _Editions(explicit_int=0)
+        expected.part.SetInParent()
+        self.assertEqual(
+            partial.out,
+            expected.SerializePartialToString(deterministic=True),
+        )
+
+        # Comments and field order still produce identical bytes in partial mode.
+        reordered = _compile(
+            b"# comment\nexplicit_int: 0\n# another\npart {}\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+        )
+        self.assertEqual(reordered.returncode, 0, reordered.stderr)
+        self.assertEqual(reordered.out, partial.out)
+
+        # Strict refusals (unknown fields, duplicate fields) still apply.
+        unknown = _compile(
+            b"unknown_field: 1\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+        )
+        self.assertEqual(unknown.returncode, 1)
+        self.assertIn('has no field named "unknown_field"', unknown.stderr)
+
+    def test_allow_extensions_accepts_and_checks_extensions(self) -> None:
+        # Valid scalar, repeated, and nested message extensions compile identically
+        # to Python's deterministic output, including in partial overlay mode.
+        text = (
+            b"[tools.proto.binary_proto_test.extended_float]: 1.5\n"
+            b"[tools.proto.binary_proto_test.extended_floats]: [2.0, -3.5]\n"
+            b"[tools.proto.binary_proto_test.extended_string]: 'ok'\n"
+            b"[tools.proto.binary_proto_test.extended_proto3] {\n"
+            b"  int32_field: 7\n"
+            b"  string_ints { key: 'b' value: 2 }\n"
+            b"  string_ints { key: 'a' value: 1 }\n"
+            b"}\n"
+        )
+        compiled = _compile(
+            text,
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+            allow_extensions=True,
+        )
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        assert compiled.out is not None
+        decoded = _Editions()
+        decoded.ParseFromString(compiled.out)
+        self.assertEqual(
+            decoded.Extensions[binary_proto_test_editions_pb2.extended_float], 1.5
+        )
+        self.assertEqual(
+            list(decoded.Extensions[binary_proto_test_editions_pb2.extended_floats]),
+            [2.0, -3.5],
+        )
+        self.assertEqual(
+            decoded.Extensions[binary_proto_test_editions_pb2.extended_string], "ok"
+        )
+        nested = decoded.Extensions[binary_proto_test_editions_pb2.extended_proto3]
+        self.assertEqual(nested.int32_field, 7)
+        self.assertEqual(dict(nested.string_ints), {"a": 1, "b": 2})
+
+        # Float overflow inside a scalar extension points to the value.
+        overflow = _compile(
+            b"required_double: 1 required_int: 1\n"
+            b"[tools.proto.binary_proto_test.extended_float]: 1e39\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_extensions=True,
+        )
+        self.assertEqual(overflow.returncode, 1)
+        self.assertEqual(
+            overflow.stderr,
+            f"{_SOURCE}:2:49: The value of float field "
+            '"[tools.proto.binary_proto_test.extended_float]" '
+            "is beyond a float's range.\n",
+        )
+
+        # Float overflow inside a repeated extension list points to the bad item.
+        list_overflow = _compile(
+            b"[tools.proto.binary_proto_test.extended_floats]: [1.0, 1e39]\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+            allow_extensions=True,
+        )
+        self.assertEqual(list_overflow.returncode, 1)
+        self.assertEqual(
+            list_overflow.stderr,
+            f"{_SOURCE}:1:56: The value of float field "
+            '"[tools.proto.binary_proto_test.extended_floats]" '
+            "is beyond a float's range.\n",
+        )
+
+        # Invalid UTF-8 inside a string extension is still refused.
+        bad_utf8 = _compile(
+            b"[tools.proto.binary_proto_test.extended_string]: '\\377'\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+            allow_extensions=True,
+        )
+        self.assertEqual(bad_utf8.returncode, 1)
+        self.assertEqual(
+            bad_utf8.stderr,
+            f"{_SOURCE}:1:1: String field "
+            '"[tools.proto.binary_proto_test.extended_string]" '
+            "holds invalid UTF-8.\n",
+        )
+
+        # Duplicate implicit-presence singular field inside an extension message is refused.
+        dup_nested = _compile(
+            b"[tools.proto.binary_proto_test.extended_proto3] {\n"
+            b"  int32_field: 0\n"
+            b"  int32_field: 2\n"
+            b"}\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+            allow_extensions=True,
+        )
+        self.assertEqual(dup_nested.returncode, 1)
+        self.assertEqual(
+            dup_nested.stderr,
+            f'{_SOURCE}:3:3: Non-repeated field "int32_field" '
+            "is specified multiple times.\n",
+        )
+
+        # Expanded Any inside a message extension is still refused.
+        any_in_ext = _compile(
+            b"[tools.proto.binary_proto_test.extended_proto3] {\n"
+            b"  any { [" + _PROTO3_URL.encode() + b"] { int32_field: 1 } }\n"
+            b"}\n",
+            "tools.proto.binary_proto_test.Editions",
+            allow_partial=True,
+            allow_extensions=True,
+        )
+        self.assertEqual(any_in_ext.returncode, 1)
+        self.assertIn("takes no Any in its expanded form", any_in_ext.stderr)
+
+    def test_messageset_schema_and_extensions(self) -> None:
+        # An ordinary message in a file containing a MessageSet with
+        # `extensions 4 to max` compiles cleanly even in default mode.
+        sibling = _compile(
+            b"value: 42\n",
+            "tools.proto.binary_proto_test.MessageSetSibling",
+        )
+        self.assertEqual(sibling.returncode, 0, sibling.stderr)
+        assert sibling.out is not None
+        self.assertEqual(
+            binary_proto_test_messageset_pb2.MessageSetSibling.FromString(
+                sibling.out
+            ).value,
+            42,
+        )
+
+        # Setting a MessageSet extension is still refused in default mode.
+        default_refused = _compile(
+            b"[tools.proto.binary_proto_test.MessageSetItem] { float_field: 1.5 }\n",
+            "tools.proto.binary_proto_test.MessageSetHolder",
+        )
+        self.assertEqual(default_refused.returncode, 1)
+        self.assertIn("takes no extension", default_refused.stderr)
+
+        # Under `--allow_extensions`, MessageSet type-name spelling compiles
+        # cleanly (including extension numbers > 2^29 - 1 and nested maps).
+        compiled = _compile(
+            b"[tools.proto.binary_proto_test.MessageSetItem] {\n"
+            b"  float_field: 1.5\n"
+            b"  string_field: 'ok'\n"
+            b"  proto3_field {\n"
+            b"    int32_field: 9\n"
+            b"    string_ints { key: 'b' value: 2 }\n"
+            b"    string_ints { key: 'a' value: 1 }\n"
+            b"  }\n"
+            b"}\n",
+            "tools.proto.binary_proto_test.MessageSetHolder",
+            allow_extensions=True,
+        )
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        assert compiled.out is not None
+        holder = binary_proto_test_messageset_pb2.MessageSetHolder.FromString(
+            compiled.out
+        )
+        item = holder.Extensions[
+            binary_proto_test_messageset_pb2.MessageSetItem.message_set_extension
+        ]
+        self.assertEqual(item.float_field, 1.5)
+        self.assertEqual(item.string_field, "ok")
+        self.assertEqual(item.proto3_field.int32_field, 9)
+        self.assertEqual(dict(item.proto3_field.string_ints), {"a": 1, "b": 2})
+
+        # Nested MessageSet extension compiles cleanly under `--allow_extensions`.
+        nested_ms = _compile(
+            b"[tools.proto.binary_proto_test.NestedMessageSetItem] { float_field: 2.5 }\n",
+            "tools.proto.binary_proto_test.NestedMessageSetContainer.InnerSet",
+            allow_extensions=True,
+        )
+        self.assertEqual(nested_ms.returncode, 0, nested_ms.stderr)
+        assert nested_ms.out is not None
+        inner = binary_proto_test_messageset_pb2.NestedMessageSetContainer.InnerSet.FromString(
+            nested_ms.out
+        )
+        self.assertEqual(
+            inner.Extensions[
+                binary_proto_test_messageset_pb2.NestedMessageSetItem.message_set_extension
+            ].float_field,
+            2.5,
+        )
+
+        # Float overflow inside a MessageSet extension is refused with exact line:col.
+        ms_overflow = _compile(
+            b"[tools.proto.binary_proto_test.MessageSetItem] {\n"
+            b"  float_field: 1e39\n"
+            b"}\n",
+            "tools.proto.binary_proto_test.MessageSetHolder",
+            allow_extensions=True,
+        )
+        self.assertEqual(ms_overflow.returncode, 1)
+        self.assertEqual(
+            ms_overflow.stderr,
+            f'{_SOURCE}:2:16: The value of float field "float_field" '
+            "is beyond a float's range.\n",
+        )
+
+        # Duplicate implicit-presence field inside a MessageSet extension is refused.
+        ms_dup = _compile(
+            b"[tools.proto.binary_proto_test.MessageSetItem] {\n"
+            b"  proto3_field { int32_field: 0 int32_field: 2 }\n"
+            b"}\n",
+            "tools.proto.binary_proto_test.MessageSetHolder",
+            allow_extensions=True,
+        )
+        self.assertEqual(ms_dup.returncode, 1)
+        self.assertEqual(
+            ms_dup.stderr,
+            f'{_SOURCE}:2:33: Non-repeated field "int32_field" '
+            "is specified multiple times.\n",
+        )
+
+        # Invalid UTF-8 and expanded Any inside a MessageSet extension are refused.
+        ms_utf8 = _compile(
+            b"[tools.proto.binary_proto_test.MessageSetItem] {\n"
+            b"  string_field: '\\377'\n"
+            b"}\n",
+            "tools.proto.binary_proto_test.MessageSetHolder",
+            allow_extensions=True,
+        )
+        self.assertEqual(ms_utf8.returncode, 1)
+        self.assertEqual(
+            ms_utf8.stderr,
+            f'{_SOURCE}:2:3: String field "string_field" holds invalid UTF-8.\n',
+        )
+
+        ms_any = _compile(
+            b"[tools.proto.binary_proto_test.MessageSetItem] {\n"
+            b"  proto3_field { any { ["
+            + _PROTO3_URL.encode()
+            + b"] { int32_field: 1 } } }\n"
+            b"}\n",
+            "tools.proto.binary_proto_test.MessageSetHolder",
+            allow_extensions=True,
+        )
+        self.assertEqual(ms_any.returncode, 1)
+        self.assertIn("takes no Any in its expanded form", ms_any.stderr)
 
     def test_descriptor_sets_that_differ(self) -> None:
         """A file that two descriptor sets define differently is refused;

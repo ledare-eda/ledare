@@ -1,0 +1,46 @@
+// A proto2 MessageSet with `extensions 4 to max` beside an ordinary message,
+// and a nested MessageSet, for testing that `binary_proto`'s shadow pool
+// preserves MessageSet descriptors in default mode and checks inside
+// MessageSet extensions under `--allow_extensions`. For the tests alone.
+
+syntax = "proto2";
+
+package tools.proto.binary_proto_test;
+
+import "tools/proto/binary_proto_test.proto";
+
+message MessageSetHolder {
+  option message_set_wire_format = true;
+
+  extensions 4 to max;
+}
+
+message MessageSetSibling {
+  optional int32 value = 1;
+}
+
+message MessageSetItem {
+  extend MessageSetHolder {
+    optional MessageSetItem message_set_extension = 536870912;
+  }
+
+  optional float float_field = 1;
+  optional string string_field = 2;
+  optional Proto3 proto3_field = 3;
+}
+
+message NestedMessageSetContainer {
+  message InnerSet {
+    option message_set_wire_format = true;
+
+    extensions 4 to max;
+  }
+}
+
+message NestedMessageSetItem {
+  extend NestedMessageSetContainer.InnerSet {
+    optional NestedMessageSetItem message_set_extension = 600000000;
+  }
+
+  optional float float_field = 1;
+}

@@ -1,0 +1,223 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load(":action_inputs_test.bzl", "no_python_binary_proto_test", "no_txtpb_inputs_test")
+
+package(default_testonly = True)
+
+# Local generated proto importing both an unprefixed generated external proto
+# (`fixture/generated.proto`) and a `strip_import_prefix` generated external
+# proto (`stripped.proto`). Generated here so `//ledare/lint:every_proto` does
+# not scan an external-repo import from the source tree.
+genrule(
+    name = "gen_ext_block_proto",
+    outs = ["ext_block.proto"],
+    cmd = """cat > "$@" <<'EOF'
+edition = "2023";
+
+package ledare.tests.parameters_view_test;
+
+import "fixture/generated.proto";
+import "ledare/units.proto";
+import "stripped.proto";
+
+// Fixture parameters importing generated external protos.
+message ExtBlockParameters {
+  // Pull-down transistor width.
+  ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Unprefixed generated external config.
+  ext_fixture.ExtConfig ext = 2;
+  // Stripped-prefix generated external config.
+  ext_stripped.StrippedConfig stripped = 3;
+  // Pull-down transistor channel length.
+  ledare.Length l = 4 [features.field_presence = LEGACY_REQUIRED];
+}
+EOF
+""",
+)
+
+proto_library(
+    name = "ext_block_proto",
+    srcs = [":gen_ext_block_proto"],
+    deps = [
+        "//ledare:units_proto",
+        "@parameters_view_ext_proto_fixture//fixture:generated_proto",
+        "@parameters_view_ext_proto_fixture//prefixed:stripped_proto",
+    ],
+)
+
+py_proto_library(
+    name = "ext_block_py_pb2",
+    deps = [":ext_block_proto"],
+)
+
+ledare_block(
+    name = "ext_block",
+    parameters = {
+        "sky130A": {
+            "ext": {"gain": 4},
+            "l": {"nm": 150},
+            "stripped": {"enabled": True},
+            "wn": {"nm": 1000},
+        },
+    },
+    parameters_type = "ledare.tests.parameters_view_test.ExtBlockParameters",
+    schematic = "ext_block.schi",
+    deps = [":ext_block_py_pb2"],
+)
+
+filegroup(
+    name = "ext_block_sky130A_parameters_view_data",
+    srcs = [":ext_block_sky130A_parameters_view"],
+    output_group = "data",
+)
+
+# Regression fixture: a `.schi.star` parent referencing a drawn child through an
+# alias that forwards only the block, schematic, and schematic circuits (and no
+# `*_schematic_views` sibling). Both ordinary schematic builds and
+# `*_parameters_view` must succeed and enrich the aliased child.
+proto_library(
+    name = "aliased_hierarchy_proto",
+    srcs = ["aliased_hierarchy.proto"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "aliased_hierarchy_py_pb2",
+    deps = [":aliased_hierarchy_proto"],
+)
+
+descriptor_set(
+    name = "aliased_hierarchy_descriptors",
+    deps = [
+        ":aliased_hierarchy_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+ledare_block(
+    name = "aliased_leaf",
+    parameters = {
+        "sky130A": {
+            "input": {
+                "l": {"nm": 500},
+                "w": {"um": 2},
+            },
+            "pins": [
+                {
+                    "at": {"nm": -650},
+                    "port": "vin",
+                },
+            ],
+        },
+    },
+    parameters_type = "ledare.tests.parameters_view_test.AliasedLeafParameters",
+    schematic = "aliased_leaf.schi",
+    spec = spec_of_data(
+        bench = "aliased_leaf.bench",
+        descriptors = ":aliased_hierarchy_descriptors",
+        parameters_type = "ledare.tests.parameters_view_test.AliasedLeafParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "aliased_leaf.spec",
+        types = [],
+    ),
+    deps = [
+        ":aliased_hierarchy_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+alias(
+    name = "leaf_alias",
+    actual = ":aliased_leaf",
+)
+
+alias(
+    name = "leaf_alias_schematic",
+    actual = ":aliased_leaf_schematic",
+)
+
+alias(
+    name = "leaf_alias_schematic_circuits",
+    actual = ":aliased_leaf_schematic_circuits",
+)
+
+ledare_block(
+    name = "aliased_parent",
+    children = {"leaf": ":leaf_alias"},
+    parameters = {"sky130A": {}},
+    parameters_type = "ledare.tests.parameters_view_test.AliasedParentParameters",
+    schematic = "aliased_parent.schi.star",
+    deps = [":aliased_hierarchy_py_pb2"],
+)
+
+ledare_variant(
+    name = "aliased_leaf_wide",
+    block = ":aliased_leaf",
+    has_layout = False,
+    parameters_files = {"sky130A": "aliased_leaf_wide.txtpb"},
+)
+
+filegroup(
+    name = "aliased_leaf_wide_sky130A_parameters_view_data",
+    srcs = [":aliased_leaf_wide_sky130A_parameters_view"],
+    output_group = "data",
+)
+
+no_txtpb_inputs_test(
+    name = "aliased_leaf_wide_no_txtpb_inputs_test",
+    target_under_test = ":aliased_leaf_wide_sky130A_parameters_view",
+)
+
+no_txtpb_inputs_test(
+    name = "aliased_parent_no_txtpb_inputs_test",
+    target_under_test = ":aliased_parent_sky130A_parameters_view",
+)
+
+no_python_binary_proto_test(
+    name = "aliased_leaf_wide_param_file_binary_no_python_test",
+    target_under_test = ":aliased_leaf_wide_sky130A_parameters_file_binary",
+)
+
+no_python_binary_proto_test(
+    name = "aliased_leaf_wide_requirements_binary_no_python_test",
+    target_under_test = ":aliased_leaf_wide_sky130A_requirements_binary",
+)
+
+py_test(
+    name = "parameters_view_ext_proto_test",
+    size = "small",
+    srcs = ["parameters_view_ext_proto_test.py"],
+    data = [
+        ":aliased_leaf_sky130A_requirements_binary",
+        ":aliased_leaf_wide_sky130A_parameters_binary",
+        ":aliased_leaf_wide_sky130A_parameters_file_binary",
+        ":aliased_leaf_wide_sky130A_parameters_view_data",
+        ":aliased_leaf_wide_sky130A_requirements_binary",
+        ":aliased_parent_sky130A_parameters_view",
+        ":aliased_parent_sky130A_schematic_circuit.binpb",
+        ":ext_block_sky130A_parameters_view",
+        ":ext_block_sky130A_parameters_view_data",
+    ],
+    env = {
+        "ALIASED_LEAF_REQ_BIN": "$(rlocationpath :aliased_leaf_sky130A_requirements_binary)",
+        "ALIASED_PARENT_CIRCUIT": "$(rlocationpath :aliased_parent_sky130A_schematic_circuit.binpb)",
+        "ALIASED_PARENT_HTML": "$(rlocationpath :aliased_parent_sky130A_parameters_view)",
+        "ALIASED_WIDE_DATA": "$(rlocationpath :aliased_leaf_wide_sky130A_parameters_view_data)",
+        "ALIASED_WIDE_PARAM_BIN": "$(rlocationpath :aliased_leaf_wide_sky130A_parameters_binary)",
+        "ALIASED_WIDE_PARAM_FILE_BIN": "$(rlocationpath :aliased_leaf_wide_sky130A_parameters_file_binary)",
+        "ALIASED_WIDE_REQ_BIN": "$(rlocationpath :aliased_leaf_wide_sky130A_requirements_binary)",
+        "EXT_VIEW_DATA": "$(rlocationpath :ext_block_sky130A_parameters_view_data)",
+        "EXT_VIEW_HTML": "$(rlocationpath :ext_block_sky130A_parameters_view)",
+    },
+    deps = [
+        ":aliased_hierarchy_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare/view/parameters:parameters_view_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)

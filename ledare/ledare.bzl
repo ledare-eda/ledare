@@ -1,5 +1,6 @@
 """Bazel macros for Ledare blocks."""
 
+load("@protobuf//bazel/common:proto_common.bzl", "proto_common")
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
@@ -746,6 +747,72 @@ _binary_parameters = rule(
     },
 )
 
+_BlockProtoBinaryInfo = provider(
+    doc = "A block or variant `.txtpb` compiled to binary by `binary_proto`.",
+    fields = {
+        "file": "The compiled `.binpb` File.",
+        "source_short_path": "The original `.txtpb` input's `short_path`, for provenance labels without making the `.txtpb` a downstream action input.",
+    },
+)
+
+def _block_proto_binary_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    if ctx.attr.kind == "parameters":
+        if info.script:
+            message = info.script.parameters_type
+            descriptors = info.script.descriptors
+        elif info.spec_data:
+            message = info.spec_data.parameters_type
+            descriptors = info.spec_data.descriptors
+        else:
+            fail("%s: %s has no parameters_type or descriptors" % (ctx.label, info.block))
+        src = ctx.file.src or info.parameters_files[pdk]
+    else:
+        if not info.spec_data:
+            fail("%s: %s has no spec_data, so it has no requirements message" % (ctx.label, info.block))
+        message = info.spec_data.requirements_type
+        descriptors = info.spec_data.descriptors
+        src = ctx.file.src or info.requirements_files[pdk]
+
+    binary_proto_action(
+        ctx,
+        src = src,
+        out = ctx.outputs.out,
+        message = message,
+        descriptor_sets = depset([descriptors]),
+        allow_partial = ctx.attr.allow_partial,
+        allow_extensions = ctx.attr.allow_extensions,
+    )
+    return [
+        DefaultInfo(
+            files = depset([ctx.outputs.out]),
+            data_runfiles = ctx.runfiles(files = [ctx.outputs.out]),
+        ),
+        _BlockProtoBinaryInfo(
+            file = ctx.outputs.out,
+            source_short_path = src.short_path,
+        ),
+    ]
+
+# Compiles a block's or variant's `.txtpb` file (merged requirements, or raw
+# `parameters_files` / `requirements_files` overlay with `allow_partial = True`)
+# to deterministic `.binpb` via `tools/proto/binary_proto.bzl`.
+_block_proto_binary = rule(
+    implementation = _block_proto_binary_impl,
+    attrs = {
+        "allow_extensions": attr.bool(default = True),
+        "allow_partial": attr.bool(default = False),
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "kind": attr.string(mandatory = True, values = ["parameters", "requirements"]),
+        "out": attr.output(mandatory = True),
+        "pdk": attr.string(mandatory = True),
+        "src": attr.label(allow_single_file = [".txtpb"]),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+    },
+)
+
 def _schematic_circuit_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -1086,6 +1153,602 @@ _schematic_view = rule(
     },
 )
 
+_BlockParametersViewInfo = provider(
+    doc = "View-only metadata for `_parameters_view` (carries no target or file dependencies on `_block`).",
+    fields = {
+        "block": "Display block or variant target label, e.g. `//blocks/strongarm:strongarm_four_tracks`.",
+        "children": "Dict from parameter field name to child's `_BlockParametersViewInfo`.",
+        "id": "Repository-qualified canonical Bazel label (`str(ctx.label)`) used as the unique manifest node key.",
+        "name": "Short target name, e.g. `strongarm_four_tracks`.",
+        "parameters_type": "Full proto message name of the block's parameters, or empty string if undeclared.",
+        "raw_parameters_values": "Dict from PDK name to JSON-encoded inline `parameters` dict, if any.",
+        "raw_requirements_values": "Dict from PDK name to JSON-encoded inline `requirements` dict, if any.",
+        "requirements_type": "Full proto message name of the block's requirements, or empty string if the block has no spec.",
+        "variant_of": "The base block or variant's `_BlockParametersViewInfo` for a `ledare_variant`, else None.",
+    },
+)
+
+_RawTxtpbInfo = provider(
+    doc = "The raw source `.txtpb` File of a block's or variant's parameter or requirement rule, if any.",
+    fields = {
+        "file": "The raw `.txtpb` File, or None.",
+    },
+)
+
+_ParametersViewBinariesInfo = provider(
+    doc = "View-only compiled `.binpb` files gathered for `_parameters_view` across ancestors and children without adding dependencies to `_block`.",
+    fields = {
+        "nodes": "Dict from canonical `_block` label id (`str(target.label)`) to a struct of per-PDK compiled `.binpb` files and raw source short paths.",
+    },
+)
+
+def _parameters_view_binaries_impl(target, ctx):
+    if ctx.rule.kind == "genrule":
+        raw_files = [f for f in ctx.rule.files.srcs if f.extension == "txtpb"]
+        return [_RawTxtpbInfo(file = raw_files[0] if raw_files else None)]
+    if ctx.rule.kind in ("_block_parameters", "_variant_requirements"):
+        return [_RawTxtpbInfo(file = ctx.rule.file.file)]
+    if LedareBlockInfo not in target or _BlockParametersViewInfo not in target:
+        return []
+
+    nodes = {}
+    for attr_name in ("deps", "children"):
+        for dep in _attr_targets(ctx.rule.attr, attr_name):
+            if _ParametersViewBinariesInfo in dep:
+                nodes.update(dep[_ParametersViewBinariesInfo].nodes)
+
+    info = target[LedareBlockInfo]
+    pv = target[_BlockParametersViewInfo]
+    p_descriptors = info.script.descriptors if info.script else (info.spec_data.descriptors if info.spec_data else None)
+    r_descriptors = info.spec_data.descriptors if info.spec_data else None
+    prefix = "_pv_bin/%s_" % target.label.name
+
+    parameters_binary = {}
+    requirements_binary = {}
+    raw_parameters_binary = {}
+    raw_parameters_short = {}
+    raw_requirements_binary = {}
+    raw_requirements_short = {}
+
+    if p_descriptors != None and pv.parameters_type:
+        for pdk in info.processes:
+            merged_p = info.parameters_files.get(pdk)
+            if merged_p != None:
+                out_p = ctx.actions.declare_file("%s%s_parameters.binpb" % (prefix, pdk))
+                binary_proto_action(
+                    ctx,
+                    src = merged_p,
+                    out = out_p,
+                    message = pv.parameters_type,
+                    descriptor_sets = depset([p_descriptors]),
+                    allow_extensions = True,
+                )
+                parameters_binary[pdk] = out_p
+            p_dep = ctx.rule.attr.parameters_files.get(pdk)
+            raw_p = p_dep[_RawTxtpbInfo].file if p_dep != None and _RawTxtpbInfo in p_dep else None
+            if raw_p != None:
+                out_raw_p = ctx.actions.declare_file("%s%s_parameters_file.binpb" % (prefix, pdk))
+                binary_proto_action(
+                    ctx,
+                    src = raw_p,
+                    out = out_raw_p,
+                    message = pv.parameters_type,
+                    descriptor_sets = depset([p_descriptors]),
+                    allow_partial = True,
+                    allow_extensions = True,
+                )
+                raw_parameters_binary[pdk] = out_raw_p
+                raw_parameters_short[pdk] = raw_p.short_path
+
+    if r_descriptors != None and pv.requirements_type:
+        for pdk in info.processes:
+            merged_r = info.requirements_files.get(pdk)
+            if merged_r != None:
+                out_r = ctx.actions.declare_file("%s%s_requirements.binpb" % (prefix, pdk))
+                binary_proto_action(
+                    ctx,
+                    src = merged_r,
+                    out = out_r,
+                    message = pv.requirements_type,
+                    descriptor_sets = depset([r_descriptors]),
+                    allow_extensions = True,
+                )
+                requirements_binary[pdk] = out_r
+            r_dep = ctx.rule.attr.requirements_files.get(pdk)
+            raw_r = r_dep[_RawTxtpbInfo].file if r_dep != None and _RawTxtpbInfo in r_dep else None
+            if raw_r != None:
+                out_raw_r = ctx.actions.declare_file("%s%s_requirements_file.binpb" % (prefix, pdk))
+                binary_proto_action(
+                    ctx,
+                    src = raw_r,
+                    out = out_raw_r,
+                    message = pv.requirements_type,
+                    descriptor_sets = depset([r_descriptors]),
+                    allow_partial = True,
+                    allow_extensions = True,
+                )
+                raw_requirements_binary[pdk] = out_raw_r
+                raw_requirements_short[pdk] = raw_r.short_path
+
+    nodes[pv.id] = struct(
+        parameters_binary = parameters_binary,
+        requirements_binary = requirements_binary,
+        raw_parameters_binary = raw_parameters_binary,
+        raw_parameters_short = raw_parameters_short,
+        raw_requirements_binary = raw_requirements_binary,
+        raw_requirements_short = raw_requirements_short,
+    )
+    return [_ParametersViewBinariesInfo(nodes = nodes)]
+
+# View-only aspect attached exclusively to `_parameters_view.block` that
+# compiles ancestor (`variant_of`) and child merged/raw `.txtpb` files to
+# `.binpb` via `binary_proto`, keeping `_block`'s configured dependency graph
+# completely unchanged for ordinary checks.
+_parameters_view_binaries = aspect(
+    implementation = _parameters_view_binaries_impl,
+    attr_aspects = ["deps", "children", "parameters_files", "requirements_files"],
+    attrs = {
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+    },
+)
+
+_ProtoSourcesInfo = provider(
+    doc = "Per-schema protobuf closures gathered for `_parameters_view`, keeping parameter and requirement schemas separate.",
+    fields = {
+        "param_schemas": "Depset of immutable schema structs from `deps` and `children` (never `spec_data`).",
+        "req_schemas": "Depset of immutable schema structs from `spec_data`, `descriptors`, and `deps` (never `children`).",
+    },
+)
+
+def _attr_targets(rule_attr, attr_name):
+    val = getattr(rule_attr, attr_name, None)
+    if val == None:
+        return []
+    if type(val) == "list":
+        return val
+    if type(val) == "dict":
+        return val.values()
+    return [val]
+
+def _proto_sources_impl(target, ctx):
+    if ProtoInfo in target:
+        pi = target[ProtoInfo]
+        schema = struct(
+            proto_paths = tuple(pi.transitive_proto_path.to_list()),
+            sets = tuple(pi.transitive_descriptor_sets.to_list()),
+            sources = tuple(pi.transitive_sources.to_list()),
+        )
+        own = depset([schema])
+        return [_ProtoSourcesInfo(param_schemas = own, req_schemas = own)]
+
+    param_schemas = []
+    req_schemas = []
+    for attr_name in ("deps", "children"):
+        for dep in _attr_targets(ctx.rule.attr, attr_name):
+            if _ProtoSourcesInfo in dep:
+                param_schemas.append(dep[_ProtoSourcesInfo].param_schemas)
+    for attr_name in ("deps", "spec_data", "descriptors"):
+        for dep in _attr_targets(ctx.rule.attr, attr_name):
+            if _ProtoSourcesInfo in dep:
+                req_schemas.append(dep[_ProtoSourcesInfo].req_schemas)
+    return [_ProtoSourcesInfo(
+        param_schemas = depset(transitive = param_schemas),
+        req_schemas = depset(transitive = req_schemas),
+    )]
+
+# View-only aspect collecting per-`proto_library` schema closures (descriptor
+# sets, canonical import roots, and `.proto` sources), kept separated between
+# parameters (`deps` + `children`) and requirements (`spec_data` + `deps`) so
+# independent schemas sharing an import path (e.g. a child's spec-only proto)
+# never shadow each other, without altering any non-view action's inputs or
+# cache keys.
+_proto_sources = aspect(
+    implementation = _proto_sources_impl,
+    attr_aspects = ["deps", "spec_data", "descriptors", "children"],
+)
+
+def _canonical_proto_source(src):
+    """Returns `(import_path, import_root)` for `src` matching Bazel's `proto_library`.
+
+    Uses `proto_common.get_import_path` so local sources, generated sources,
+    external-repository sources (including unprefixed generated external
+    protos), and `_virtual_imports` (`strip_import_prefix` / `import_prefix`)
+    all resolve to the exact import name and `-I` directory that `proto_library`
+    uses.
+    """
+    import_path = proto_common.get_import_path(src)
+    suffix = "/" + import_path
+    if src.path.endswith(suffix):
+        return import_path, src.path[:-len(suffix)]
+    return import_path, "."
+
+def _encode_collect_schemas(raw_schemas, well_known_roots, extra_descriptor_sets, schema_inputs):
+    """Encodes per-`ProtoInfo` schema closures as `CollectSchema` structs."""
+    encoded = []
+    seen_keys = {}
+    covered_sets = {}
+    for s in raw_schemas:
+        roots_map = {r: None for r in well_known_roots}
+        for root_dir in s.proto_paths:
+            roots_map[root_dir or "."] = None
+        proto_files = []
+        seen_imports = {}
+        for src in s.sources:
+            import_path, import_root = _canonical_proto_source(src)
+            if import_path.startswith("google/protobuf/"):
+                continue
+            roots_map[import_root] = None
+            if import_path not in seen_imports:
+                seen_imports[import_path] = True
+                schema_inputs.append(src)
+                proto_files.append(import_path)
+        ds_paths = []
+        for ds in s.sets:
+            schema_inputs.append(ds)
+            ds_paths.append(ds.path)
+            covered_sets[ds.path] = True
+
+        # Match proto_common: list more-specific `-I` directories before shorter
+        # prefixes (e.g. `bazel-out/.../bin/external/ext+` before
+        # `bazel-out/.../bin`) and keep `.` last so shorter roots cannot shadow
+        # canonical repo or virtual-import paths.
+        ordered_roots = sorted(
+            [r for r in roots_map.keys() if r != "."],
+            key = lambda r: (-r.count("/"), -len(r), r),
+        ) + ["."]
+        key = (tuple(ds_paths), tuple(ordered_roots), tuple(proto_files))
+        if key in seen_keys:
+            continue
+        seen_keys[key] = True
+        encoded.append(struct(
+            descriptor_sets = ds_paths,
+            proto_roots = ordered_roots,
+            proto_files = proto_files,
+        ))
+    for ds in extra_descriptor_sets:
+        if ds.path in covered_sets:
+            continue
+        schema_inputs.append(ds)
+        encoded.append(struct(
+            descriptor_sets = [ds.path],
+            proto_roots = sorted(well_known_roots) + ["."],
+            proto_files = [],
+        ))
+    return encoded
+
+def _parameters_view_hierarchy(root_pv, root_info, pdk):
+    """Collects CLI arguments and input files for `_parameters_view`'s child hierarchy on `pdk`.
+
+    Walks `(root_pv, root_info)` breadth-first using `_BlockParametersViewInfo`
+    for canonical module keys (`node.id`) and `LedareBlockInfo.children` for
+    each child's already-built elaborated circuit protobuf (`child.circuits[pdk]`
+    from `_BlockCircuitsInfo`) and drawn `.schi` file (`child.info.script.file`).
+    Emits each distinct child module once (`--module=<id>`) plus each
+    `(parent, field) -> child` edge (`--child` on root, `--module-child` on
+    child modules), without adding any view-only sibling dependencies to `_block`.
+    """
+    if not root_pv.children:
+        return struct(args = [], files = [])
+    root_edges = []
+    seen = {}
+    order = []
+    scripts_by_id = {}
+    circuits_by_id = {}
+    edges_by_id = {}
+
+    # Starlark has no recursion: walk one level of the hierarchy per pass
+    # (root at pass 0, plus up to 100 nested child levels).
+    queue = [(root_pv, root_info, True)]
+    for _ in range(101):
+        if not queue:
+            break
+        next_queue = []
+        for cur_pv, cur_info, is_root in queue:
+            target_edges = root_edges if is_root else edges_by_id[cur_pv.id]
+            flag_prefix = "--child=" if is_root else "--module-child="
+            for field, child_pv in sorted(cur_pv.children.items()):
+                target_edges.append("%s%s=%s" % (flag_prefix, field, child_pv.id))
+                child_struct = cur_info.children.get(field) if cur_info != None else None
+                if child_struct != None:
+                    circ = child_struct.circuits.get(pdk)
+                    if circ != None:
+                        circuits_by_id[child_pv.id] = circ
+                    if child_struct.info.script != None and child_struct.info.script.file.basename.endswith(".schi"):
+                        scripts_by_id[child_pv.id] = child_struct.info.script.file
+                if child_pv.id not in seen:
+                    seen[child_pv.id] = True
+                    order.append(child_pv.id)
+                    edges_by_id[child_pv.id] = []
+                    next_queue.append((child_pv, child_struct.info if child_struct != None else None, False))
+        queue = next_queue
+    if queue:
+        fail("a block's parameters view hierarchy is nested more than 100 deep")
+
+    args = list(root_edges)
+    files = []
+    for mod_id in order:
+        args.append("--module=" + mod_id)
+        circ = circuits_by_id.get(mod_id)
+        if circ != None:
+            args.append("--module-circuit=" + circ.path)
+            files.append(circ)
+        sch = scripts_by_id.get(mod_id)
+        if sch != None:
+            args.append("--module-schematic=" + sch.path)
+            files.append(sch)
+        args.extend(edges_by_id[mod_id])
+    return struct(args = args, files = files)
+
+def _parameters_view_impl(ctx):
+    root = ctx.attr.block[_BlockParametersViewInfo]
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    stem = ctx.label.name
+
+    # Walk variant bases and child blocks iteratively (Starlark has no recursion)
+    # keyed by repository-qualified `node.id` so same-named targets in different
+    # repositories never collide, and gather all compiled binary proto inputs.
+    # Requirements belong only to `root` and its `variant_of` chain; children do
+    # not pull their requirements into a parent's `parameters_view`.
+    if not root.parameters_type:
+        fail("%s: %s has no declared parameters_type" % (ctx.label, root.block))
+    root_chain = {}
+    cur = root
+    for _ in range(100):
+        if cur == None or cur.id in root_chain:
+            break
+        root_chain[cur.id] = True
+        cur = cur.variant_of
+    aspect_nodes = ctx.attr.block[_ParametersViewBinariesInfo].nodes
+    seen = {root.id: True}
+    queue = [root]
+    node_structs = []
+    data_inputs = []
+    for _ in range(100):
+        if not queue:
+            break
+        next_queue = []
+        for node in queue:
+            include_reqs = node.id in root_chain
+            if node.id == root.id:
+                p_bin = ctx.file.parameters_binary
+                r_bin = ctx.file.requirements_binary if include_reqs else None
+                raw_p_info = ctx.attr.raw_parameters_binary[_BlockProtoBinaryInfo] if ctx.attr.raw_parameters_binary else None
+                raw_p_bin = raw_p_info.file if raw_p_info else None
+                raw_p_short = raw_p_info.source_short_path if raw_p_info else None
+                raw_r_info = ctx.attr.raw_requirements_binary[_BlockProtoBinaryInfo] if include_reqs and ctx.attr.raw_requirements_binary else None
+                raw_r_bin = raw_r_info.file if raw_r_info else None
+                raw_r_short = raw_r_info.source_short_path if raw_r_info else None
+            else:
+                node_bins = aspect_nodes.get(node.id)
+                if node_bins == None:
+                    fail("%s: missing compiled binary inputs for %s" % (ctx.label, node.block))
+                p_bin = node_bins.parameters_binary.get(pdk)
+                r_bin = node_bins.requirements_binary.get(pdk) if include_reqs else None
+                raw_p_bin = node_bins.raw_parameters_binary.get(pdk)
+                raw_p_short = node_bins.raw_parameters_short.get(pdk)
+                raw_r_bin = node_bins.raw_requirements_binary.get(pdk) if include_reqs else None
+                raw_r_short = node_bins.raw_requirements_short.get(pdk) if include_reqs else None
+            if p_bin == None:
+                fail("%s: %s has no binary parameters on %s" % (ctx.label, node.block, pdk))
+            raw_p_vals = node.raw_parameters_values.get(pdk)
+            raw_r_vals = node.raw_requirements_values.get(pdk) if include_reqs else None
+
+            data_inputs.append(p_bin)
+            if r_bin != None:
+                data_inputs.append(r_bin)
+            if raw_p_bin != None:
+                data_inputs.append(raw_p_bin)
+            if raw_r_bin != None:
+                data_inputs.append(raw_r_bin)
+
+            node_fields = {
+                "block": node.block,
+                "id": node.id,
+                "name": node.name,
+                "parameters_binary": p_bin.path,
+            }
+            if node.parameters_type:
+                node_fields["parameters_type"] = node.parameters_type
+            if r_bin != None:
+                node_fields["requirements_binary"] = r_bin.path
+            if include_reqs and node.requirements_type:
+                node_fields["requirements_type"] = node.requirements_type
+            if raw_p_bin != None:
+                node_fields["raw_parameters_binary"] = raw_p_bin.path
+                node_fields["raw_parameters_short"] = raw_p_short or raw_p_bin.short_path
+            if raw_p_vals and raw_p_vals != "{}":
+                node_fields["raw_parameters_json"] = raw_p_vals
+            if raw_r_bin != None:
+                node_fields["raw_requirements_binary"] = raw_r_bin.path
+                node_fields["raw_requirements_short"] = raw_r_short or raw_r_bin.short_path
+            if raw_r_vals and raw_r_vals != "{}":
+                node_fields["raw_requirements_json"] = raw_r_vals
+            if node.variant_of != None:
+                node_fields["variant_of"] = node.variant_of.id
+            if node.children:
+                node_fields["children"] = [
+                    struct(field = field, block = ch.id)
+                    for field, ch in sorted(node.children.items())
+                ]
+            node_structs.append(struct(**node_fields))
+
+            if node.variant_of != None and node.variant_of.id not in seen:
+                seen[node.variant_of.id] = True
+                next_queue.append(node.variant_of)
+            for _, ch in sorted(node.children.items()):
+                if ch.id not in seen:
+                    seen[ch.id] = True
+                    next_queue.append(ch)
+        queue = next_queue
+    if queue:
+        fail("%s: block hierarchy is nested more than 100 deep" % ctx.label)
+
+    # Preserve each `proto_library`'s own descriptor sets, `-I` roots, and
+    # `.proto` import paths, separated between parameter schemas (`deps` +
+    # `children`) and requirement schemas (`spec_data` + `deps`), so independent
+    # schemas sharing an import path never shadow one another.
+    proto_info = ctx.attr.block[_ProtoSourcesInfo]
+    well_known = ctx.files._well_known
+    well_known_roots_map = {}
+    for f in well_known:
+        if "/google/protobuf/" in f.path:
+            well_known_roots_map[f.path[:f.path.index("/google/protobuf/")]] = None
+    well_known_roots = sorted(well_known_roots_map.keys())
+    extra_req_sets = [info.spec_data.descriptors] if (info.spec_data != None and info.spec_data.descriptors != None) else []
+    schema_inputs = []
+    parameter_schemas = _encode_collect_schemas(
+        proto_info.param_schemas.to_list(),
+        well_known_roots,
+        [],
+        schema_inputs,
+    )
+    requirement_schemas = _encode_collect_schemas(
+        proto_info.req_schemas.to_list(),
+        well_known_roots,
+        extra_req_sets,
+        schema_inputs,
+    )
+
+    manifest_txtpb = ctx.actions.declare_file(stem + "_manifest.txtpb")
+    manifest_struct = struct(
+        root = root.id,
+        pdk = pdk,
+        nodes = node_structs,
+        parameter_schemas = parameter_schemas,
+        requirement_schemas = requirement_schemas,
+    )
+    ctx.actions.write(
+        output = manifest_txtpb,
+        content = (
+            "# proto-file: ledare/view/parameters/collect_manifest.proto\n" +
+            "# proto-message: ledare.view.parameters.CollectManifest\n\n" +
+            proto.encode_text(manifest_struct)
+        ),
+    )
+    manifest_binpb = ctx.actions.declare_file(stem + "_manifest.binpb")
+    binary_proto_action(
+        ctx,
+        src = manifest_txtpb,
+        out = manifest_binpb,
+        message = "ledare.view.parameters.CollectManifest",
+        descriptor_sets = ctx.attr._collect_manifest_proto[ProtoInfo].transitive_descriptor_sets,
+    )
+
+    data_file = ctx.actions.declare_file(stem + "_data.binpb")
+    data_args = [
+        "--manifest=" + manifest_binpb.path,
+        "--out=" + data_file.path,
+        "--protoc=" + ctx.executable._protoc.path,
+    ]
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._collect_data[DefaultInfo].files_to_run,
+        args = data_args,
+        inputs = depset([manifest_binpb] + data_inputs + schema_inputs + well_known).to_list(),
+        tools = [ctx.attr._protoc[DefaultInfo].files_to_run],
+        outputs = [data_file],
+        mnemonic = "LedareParametersViewData",
+        progress_message = "Collecting parameters view data of %{label}",
+    )
+
+    # Pass the elaborated root circuit protobuf, drawn root `.schi` (if any),
+    # and the child hierarchy's already-built elaborated circuits and drawn
+    # `.schi` files (from `LedareBlockInfo.children` + `_BlockParametersViewInfo`).
+    probe_group = "%s@%s" % (root.block, pdk) if pdk else root.block
+    hierarchy = _parameters_view_hierarchy(root, info, pdk)
+    render_args = [
+        "--data=" + data_file.path,
+        "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+        "--probe-group=" + probe_group,
+    ]
+    render_inputs = [data_file, ctx.file.pdk_descriptor]
+    if ctx.attr.circuit != None:
+        circ_file = ctx.attr.circuit[_SchematicCircuitInfo].circuit
+        render_args.append("--circuit=" + circ_file.path)
+        render_inputs.append(circ_file)
+    if info.script != None and info.script.file.basename.endswith(".schi"):
+        render_args.append("--schematic=" + info.script.file.path)
+        render_inputs.append(info.script.file)
+    render_args.extend(hierarchy.args)
+    render_inputs.extend(hierarchy.files)
+    render_inputs = depset(render_inputs).to_list()
+
+    page = ctx.actions.declare_file(stem + ".html")
+    fragment = ctx.actions.declare_file(stem + "_fragment.html")
+    for out, extra, mnemonic in [
+        (page, [], "LedareParametersView"),
+        (fragment, ["--fragment"], "LedareParametersViewFragment"),
+    ]:
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._parameters_view[DefaultInfo].files_to_run,
+            args = render_args + extra + ["--output=" + out.path],
+            inputs = render_inputs,
+            outputs = [out],
+            mnemonic = mnemonic,
+            progress_message = "Rendering parameters view of %{label}" + (" as a fragment" if extra else ""),
+        )
+    return [
+        DefaultInfo(files = depset([page]), data_runfiles = ctx.runfiles(files = [page])),
+        OutputGroupInfo(
+            data = depset([data_file]),
+            fragment = depset([fragment]),
+        ),
+    ]
+
+# Manual view target (`name_<pdk>_parameters_view`) for any block or variant:
+# an interactive HTML page of its effective parameters and requirements
+# (`name_<pdk>_parameters_view.html`), plus its composable fragment in the
+# `fragment` output group (`name_<pdk>_parameters_view_fragment.html`) and
+# binary `ParametersViewData` in `data`. Works on every block and variant
+# (with or without layout, spec, or drawn schematic) and links no judging
+# library.
+_parameters_view = rule(
+    implementation = _parameters_view_impl,
+    attrs = {
+        "block": attr.label(
+            mandatory = True,
+            providers = [LedareBlockInfo, _BlockParametersViewInfo],
+            aspects = [_proto_sources, _parameters_view_binaries],
+        ),
+        "circuit": attr.label(providers = [_SchematicCircuitInfo]),
+        "parameters_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        "pdk": attr.string(mandatory = True),
+        "pdk_descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        "raw_parameters_binary": attr.label(providers = [_BlockProtoBinaryInfo]),
+        "raw_requirements_binary": attr.label(providers = [_BlockProtoBinaryInfo]),
+        "requirements_binary": attr.label(allow_single_file = [".binpb"]),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        "_collect_data": attr.label(
+            default = "//ledare/view/parameters:collect_data",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_collect_manifest_proto": attr.label(
+            default = "//ledare/view/parameters:collect_manifest_proto",
+            providers = [ProtoInfo],
+        ),
+        "_parameters_view": attr.label(
+            default = "//ledare/view/parameters:parameters_view",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_protoc": attr.label(
+            default = "@protobuf//:protoc",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_well_known": attr.label_list(
+            default = [
+                "@protobuf//:descriptor_proto_srcs",
+                "@protobuf//:well_known_type_protos",
+            ],
+            allow_files = [".proto"],
+        ),
+    },
+)
+
 _BenchScenesInfo = provider(
     doc = "The directory of resolved `Scene` protos (`<fixture>.scene.binpb`) for a block's bench fixtures on one PDK.",
     fields = {
@@ -1186,18 +1849,9 @@ def _bench_view_impl(ctx):
     circ = ctx.attr.circuit[_SchematicCircuitInfo]
     scenes = ctx.attr.scenes[_BenchScenesInfo]
 
-    # Its requirements in binary, the merged ones that its spec checks read
-    # (`name_<pdk>_requirements.txtpb`), compiled as `binary_proto` compiles
-    # a textproto, by the descriptors of the block's messages, which hold
-    # its requirements' message, as its spec of data names it.
-    requirements = ctx.actions.declare_file(ctx.label.name + "_requirements.binpb")
-    binary_proto_action(
-        ctx,
-        src = ctx.file.requirements,
-        out = requirements,
-        message = data.requirements_type,
-        descriptor_sets = depset([data.descriptors]),
-    )
+    # Its requirements in binary, compiled from `name_<pdk>_requirements` by
+    # `name_<pdk>_requirements_binary` (`binary_proto`).
+    requirements = ctx.file.requirements_binary
     out = ctx.outputs
     block = ctx.label.name.removesuffix(ctx.attr.suffix).removesuffix("_" + pdk)
     checked = _view_checks(ctx)
@@ -1438,9 +2092,8 @@ _VIEW_ATTRS = {
     "parameters_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     "pdk": attr.string(mandatory = True),
     "pdk_descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-    # The block's built requirements on the process, which its spec checks
-    # read, `name_<pdk>_requirements`.
-    "requirements": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
+    # The block's compiled requirements on the process, `name_<pdk>_requirements_binary`.
+    "requirements_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     "scenes": attr.label(mandatory = True, providers = [_BenchScenesInfo]),
     # What the target's name ends with after the process, which the view's
     # block is named without.
@@ -1451,7 +2104,6 @@ _VIEW_ATTRS = {
         executable = True,
         cfg = "exec",
     ),
-    "_binary_proto_compiler": BINARY_PROTO_COMPILER,
 }
 
 _bench_view = rule(
@@ -1486,6 +2138,7 @@ _spec_view = rule(
             executable = True,
             cfg = "exec",
         ),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_figure_requests": attr.label(
             default = "//ledare/view/spec:figure_requests",
             executable = True,
@@ -1522,7 +2175,7 @@ def _view_attributes(name, block, pdk, kind):
         parameters_binary = ":" + prefix + "_parameters_binary",
         pdk = pdk,
         pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
-        requirements = ":" + prefix + "_requirements",
+        requirements_binary = ":" + prefix + "_requirements_binary",
         scenes = ":" + prefix + "_bench_scenes",
         summary = prefix + "_" + kind + "_summary.txt",
         tags = ["manual"],
@@ -1889,6 +2542,23 @@ def _block_impl(ctx):
         transient_figures = {pdk: json.decode(figures) for pdk, figures in ctx.attr.transient_figures.items()},
     ))
     providers.append(_BlockViewChildrenInfo(children = view_children))
+    params_view_variant_of = code[_BlockParametersViewInfo] if base and _BlockParametersViewInfo in code else None
+    params_view_children = params_view_variant_of.children if params_view_variant_of else {
+        field: target[_BlockParametersViewInfo]
+        for field, target in ctx.attr.children.items()
+        if _BlockParametersViewInfo in target
+    }
+    providers.append(_BlockParametersViewInfo(
+        id = str(ctx.label),
+        block = ctx.attr.block,
+        name = ctx.attr.block.rpartition(":")[2] or ctx.attr.block,
+        variant_of = params_view_variant_of,
+        children = params_view_children,
+        parameters_type = params_view_variant_of.parameters_type if params_view_variant_of else (ctx.attr.parameters_type or (shared.spec_data.parameters_type if shared.spec_data else "")),
+        requirements_type = params_view_variant_of.requirements_type if params_view_variant_of else (shared.spec_data.requirements_type if shared.spec_data else ""),
+        raw_parameters_values = dict(ctx.attr.raw_parameters_values),
+        raw_requirements_values = dict(ctx.attr.raw_requirements_values),
+    ))
     return providers
 
 # A block's `name` (or `name_library`, for an unfinished block or one
@@ -1971,6 +2641,10 @@ _block = rule(
         # alone, which its LedareBlockInfo names.
         "process_library": attr.label(providers = [PyInfo]),
         "processes": attr.string_list(mandatory = True),
+        # View-only inline BUILD values for `_BlockParametersViewInfo` (strings
+        # only, adding no label dependencies to `_block`).
+        "raw_parameters_values": attr.string_dict(),
+        "raw_requirements_values": attr.string_dict(),
         # Without a spec, none: a block may lack one, and then has no
         # requirements.
         "requirements_checker": attr.label(cfg = "exec", executable = True),
@@ -3094,6 +3768,9 @@ def ledare_block(
       requirements message that the spec declares, or, for a block without
       either, from none, which only a spec of `NoRequirements` accepts (see
       ledare/requirements.py).
+    * `name_<pdk>_requirements_binary`: for each PDK (when the block has a
+      spec), the same merged requirements compiled to deterministic binary,
+      `name_<pdk>_requirements.binpb`, via `tools/proto/binary_proto.bzl`.
     * `name_<pdk>_parameters`: for each PDK, the block's parameters, as
       its targets use them: the file of `parameters_files` with its values
       of `parameters` merged over it, and a parent's children's filled in,
@@ -3107,6 +3784,15 @@ def ledare_block(
       them by the block's descriptors and parses no text format, as
       Stick's front end (docs/proposals/done/stick.md). No check
       reads it.
+    * `name_<pdk>_parameters_file_binary` and
+      `name_<pdk>_requirements_file_binary`: for each PDK that provides a
+      raw `parameters_files` or `requirements_files` `.txtpb` input (and a
+      declared `parameters_type` or `spec`), that raw `.txtpb` input
+      compiled to deterministic binary (`name_<pdk>_parameters_file.binpb`,
+      `name_<pdk>_requirements_file.binpb`) via `tools/proto/binary_proto.bzl`
+      with `allow_partial = True`, so comment-only edits produce identical
+      bytes and downstream tools (such as `name_<pdk>_parameters_view`) read
+      only binary protos.
     * `name_<pdk>_schematic_circuit`: for each PDK, the block's circuit
       from its schematic alone, `name_<pdk>_schematic_circuit.binpb` (a
       binary Package), which `name_circuit_writer` builds from the
@@ -3915,6 +4601,7 @@ def ledare_block(
 
     # Each PDK's parameters, which every target of the block uses, and its
     # tests and binaries read through `name_parameters`.
+    raw_parameters_files = {pdk: f for pdk, f in parameters_files.items() if f}
     code = ":" + name + "_code"
     parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, has_layout)
 
@@ -4084,6 +4771,8 @@ def ledare_block(
             visibility = ["//visibility:private"],
         )
 
+    raw_requirements_files = {pdk: f for pdk, f in requirements_files.items() if f}
+
     # The block: its code, and what its checks are built from.
     _block(
         name = library,
@@ -4110,6 +4799,8 @@ def ledare_block(
         processes = processes,
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
+        raw_parameters_values = {pdk: json.encode(vals) for pdk, vals in parameters.items()},
+        raw_requirements_values = {pdk: json.encode(vals) for pdk, vals in requirements.items()},
         exceptions = ":" + name + "_exceptions" if exceptions != None else None,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
@@ -4162,6 +4853,9 @@ def ledare_block(
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
         schematic_render = bool(schematic),
+        parameters_view = bool(schematic or data),
+        raw_parameters_files = raw_parameters_files,
+        raw_requirements_files = raw_requirements_files,
     )
 
     # The circuit that a schematic file's generated module builds from the
@@ -4284,8 +4978,10 @@ def ledare_variant(
     Its targets are its block's, with the same names, made from the
     variant's `name` as `ledare_block` makes a block's from its own
     (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
-    `name_<pdk>_parameters_binary`, `name_<pdk>_schematic_circuit`,
-    `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
+    `name_<pdk>_parameters_binary`, `name_<pdk>_parameters_file_binary`,
+    `name_<pdk>_schematic_circuit`, `name_<pdk>_requirements`,
+    `name_<pdk>_requirements_binary`, `name_<pdk>_requirements_file_binary`,
+    `name_parameters`, `name_<pdk>_children`,
     `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view` and
     `name_qualification_table`, which render its tables and sign-off view,
     and `name_sweep`, with `name_measurement_types`, its block's, and
@@ -4428,6 +5124,8 @@ def ledare_variant(
     # which its checks read, and its tests and binaries through
     # `name_parameters`.
     built = {"parameters": {}, "requirements": {}}
+    raw_parameters_files = {pdk: f for pdk, f in parameters_files.items() if f}
+    raw_requirements_files = {pdk: f for pdk, f in requirements_files.items() if f}
     for pdk in processes:
         source = "//%s:%s on %s" % (package, name, pdk)
         target = name + "_" + pdk + "_parameters"
@@ -4441,6 +5139,7 @@ def ledare_variant(
             source = source,
         )
         built["parameters"][pdk] = ":" + target
+
         target = name + "_" + pdk + "_requirements"
         _variant_requirements(
             name = target,
@@ -4462,6 +5161,8 @@ def ledare_variant(
         processes = processes,
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
+        raw_parameters_values = {pdk: json.encode(vals) for pdk, vals in parameters.items()},
+        raw_requirements_values = {pdk: json.encode(vals) for pdk, vals in requirements.items()},
         exceptions = ":" + name + "_exceptions" if exceptions != None else None,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
@@ -4503,6 +5204,8 @@ def ledare_variant(
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
         schematic_render = True,
+        raw_parameters_files = raw_parameters_files,
+        raw_requirements_files = raw_requirements_files,
     )
 
 def _requirements(name, spec, processes, requirements_files, requirements, spec_files = [], spec_deps = []):
@@ -4617,7 +5320,7 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
             ] + (["--file=$(execpath " + file + ")"] if file else [])),
             tools = [":" + tool],
         )
-        built[pdk] = ":" + out
+        built[pdk] = ":" + target
     return built
 
 def _quoted(text):
@@ -6912,7 +7615,10 @@ def _block_checks(
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
-        schematic_render = False):
+        schematic_render = False,
+        parameters_view = True,
+        raw_parameters_files = {},
+        raw_requirements_files = {}):
     """Every check of a block, its sweep and its parameters library.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -6974,6 +7680,15 @@ def _block_checks(
         targets on each process (true for schematic file blocks, `.schi`
         and `.schi.star`, and variants; the view fails analysis for a
         script's).
+      parameters_view: Whether to declare the manual
+        `<name>_<pdk>_parameters_view` target on each process (true for every
+        block with a schematic file or `spec`, and every variant).
+      raw_parameters_files: Dict from PDK name to the target's own raw
+        `parameters_files` `.txtpb` label, if any, compiled to
+        `<name>_<pdk>_parameters_file_binary` for `_parameters_view`.
+      raw_requirements_files: Dict from PDK name to the target's own raw
+        `requirements_files` `.txtpb` label, if any, compiled to
+        `<name>_<pdk>_requirements_file_binary` for `_parameters_view`.
     """
 
     _package_check_suites()
@@ -7048,9 +7763,10 @@ def _block_checks(
         spec_libraries = spec_libraries,
     )
 
-    # Its parameters in binary and its circuit from its schematic alone, on
-    # each process, which no check reads: for programs outside Python, as
-    # Stick's front end (docs/proposals/done/stick.md, steps 3 and 4).
+    # Its parameters and requirements in binary (plus compiled raw input
+    # `.txtpb` files), its circuit from its schematic alone, and its views on
+    # each process, declared beside `_block` so non-view checks keep their
+    # prior configured dependency graph.
     for pdk in processes:
         _binary_parameters(
             name = name + "_" + pdk + "_parameters_binary",
@@ -7059,6 +7775,40 @@ def _block_checks(
             out = name + "_" + pdk + "_parameters.binpb",
             visibility = visibility,
         )
+        if parameters_view and pdk in raw_parameters_files:
+            _block_proto_binary(
+                name = name + "_" + pdk + "_parameters_file_binary",
+                allow_extensions = True,
+                allow_partial = True,
+                block = block,
+                kind = "parameters",
+                out = name + "_" + pdk + "_parameters_file.binpb",
+                pdk = pdk,
+                src = raw_parameters_files[pdk],
+                visibility = visibility,
+            )
+        if spec:
+            _block_proto_binary(
+                name = name + "_" + pdk + "_requirements_binary",
+                allow_extensions = True,
+                block = block,
+                kind = "requirements",
+                out = name + "_" + pdk + "_requirements.binpb",
+                pdk = pdk,
+                visibility = visibility,
+            )
+            if pdk in raw_requirements_files:
+                _block_proto_binary(
+                    name = name + "_" + pdk + "_requirements_file_binary",
+                    allow_extensions = True,
+                    allow_partial = True,
+                    block = block,
+                    kind = "requirements",
+                    out = name + "_" + pdk + "_requirements_file.binpb",
+                    pdk = pdk,
+                    src = raw_requirements_files[pdk],
+                    visibility = visibility,
+                )
         _schematic_circuit(
             name = name + "_" + pdk + "_schematic_circuit",
             block = block,
@@ -7071,6 +7821,20 @@ def _block_checks(
             pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
             visibility = visibility,
         )
+        if parameters_view:
+            _parameters_view(
+                name = name + "_" + pdk + "_parameters_view",
+                block = block,
+                circuit = ":" + name + "_" + pdk + "_schematic_circuit",
+                parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
+                pdk = pdk,
+                pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+                raw_parameters_binary = ":" + name + "_" + pdk + "_parameters_file_binary" if pdk in raw_parameters_files else None,
+                raw_requirements_binary = ":" + name + "_" + pdk + "_requirements_file_binary" if spec and pdk in raw_requirements_files else None,
+                requirements_binary = ":" + name + "_" + pdk + "_requirements_binary" if spec else None,
+                tags = ["manual"],
+                visibility = visibility,
+            )
         if schematic_render:
             _schematic_render(
                 name = name + "_" + pdk + "_schematic_render",
@@ -7109,7 +7873,7 @@ def _block_checks(
                 parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
                 pdk = pdk,
                 pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
-                requirements = ":" + name + "_" + pdk + "_requirements",
+                requirements_binary = ":" + name + "_" + pdk + "_requirements_binary",
                 scenes = ":" + name + "_" + pdk + "_bench_scenes",
                 suffix = "_bench_view",
                 summary = name + "_" + pdk + "_bench_view_summary.txt",
@@ -7385,7 +8149,7 @@ def _block_checks(
         actions = sorted(signoff_reports.values()) + [
             ":%s_%s_%s" % (name, pdk, target)
             for pdk in processes
-            for target in ["schematic_circuit", "parameters_binary"] + (["render", "gds_view", "view"] if layout else []) + (["bench_render"] if spec else [])
+            for target in ["schematic_circuit", "parameters_binary"] + (["parameters_view"] if parameters_view else []) + (["render", "gds_view", "view"] if layout else []) + (["requirements_binary", "bench_render"] if spec else [])
         ],
     )
 

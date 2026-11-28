@@ -1,0 +1,77 @@
+// Internal manifest format passed from Bazel's `_parameters_view` rule to
+// `collect_data` as compiled binary protobuf (`_manifest.binpb`).
+
+syntax = "proto3";
+
+package ledare.view.parameters;
+
+// One self-consistent protobuf schema closure (from one Bazel `proto_library`
+// target's transitive dependency graph, or a standalone descriptor set),
+// preserving its own descriptor sets, `-I` import roots, and `.proto` import
+// paths so independent schemas sharing an import path never shadow each other.
+message CollectSchema {
+  repeated string descriptor_sets = 1;
+  repeated string proto_roots = 2;
+  repeated string proto_files = 3;
+}
+
+// Node graph of a block or variant, its variant bases, and its recursive
+// children on one PDK.
+message CollectManifest {
+  // Root node key (`CollectNode.id`, or `CollectNode.block` if `id` is empty).
+  string root = 1;
+  // Process name, e.g. "sky130A".
+  string pdk = 2;
+  // All reachable nodes (root, variant bases, and recursive children).
+  repeated CollectNode nodes = 3;
+  // Parameter schema closures gathered from the block's `deps` and `children`
+  // (excluding children's specs).
+  repeated CollectSchema parameter_schemas = 4;
+  // Requirement schema closures gathered from the root block's `spec_data` and
+  // `deps` (excluding children).
+  repeated CollectSchema requirement_schemas = 5;
+}
+
+// One child block parameter edge (`field_name -> child node key`).
+message CollectChildRef {
+  string field = 1;
+  string block = 2;
+}
+
+// Per-target compiled binary proto paths and inline BUILD overrides for
+// provenance and diffs.
+message CollectNode {
+  // Display target label, e.g. "//blocks/strongarm:strongarm".
+  string block = 1;
+  string name = 2;
+  // Compiled binary merged parameters (`.binpb`) and its full proto name.
+  string parameters_binary = 3;
+  string parameters_type = 16;
+  // Compiled binary merged requirements (`.binpb`) and its full proto name.
+  string requirements_binary = 4;
+  string requirements_type = 17;
+  // Compiled binary raw `parameters_files` input (`.binpb`) and its original
+  // `.txtpb` short path for provenance labels.
+  string raw_parameters_binary = 5;
+  string raw_parameters_short = 6;
+  // Explicit dotted field paths (used by tests or callers without inline JSON).
+  repeated string raw_parameter_paths = 7;
+  // Compiled binary raw `requirements_files` input (`.binpb`) and its original
+  // `.txtpb` short path for provenance labels.
+  string raw_requirements_binary = 8;
+  string raw_requirements_short = 9;
+  // Explicit dotted requirement field paths.
+  repeated string raw_requirement_paths = 10;
+  // Base node key (`CollectNode.id`, or `CollectNode.block`) for a variant.
+  string variant_of = 11;
+  // Child block parameter edges sorted by field name.
+  repeated CollectChildRef children = 12;
+  // Repository-qualified canonical Bazel label used as the unique node key so
+  // same-named targets in different repositories never collide.
+  string id = 13;
+  // Verbatim JSON-encoded Starlark inline `parameters` dict from `_block`,
+  // walked against the protobuf schema in `collect_data` with no node cap.
+  string raw_parameters_json = 14;
+  // Verbatim JSON-encoded Starlark inline `requirements` dict from `_block`.
+  string raw_requirements_json = 15;
+}

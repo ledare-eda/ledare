@@ -17,6 +17,7 @@ cc_binary(
     srcs = ["binary_proto.cc"],
     deps = [
         "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
@@ -31,6 +32,7 @@ proto_library(
     srcs = [
         "binary_proto_test.proto",
         "binary_proto_test_editions.proto",
+        "binary_proto_test_messageset.proto",
     ],
     visibility = ["//visibility:private"],
     deps = [
@@ -59,10 +61,10 @@ binary_proto(
 # A proto_library's default output is the descriptor set of its own files;
 # the test passes any.proto's and struct.proto's beside it, as the rule
 # passes the transitive sets. 1,200 random messages, each a run of the
-# compiler, take about 25 s.
+# compiler, take about 25 s on Linux and ~70 s on macOS under darwin-sandbox.
 py_test(
     name = "binary_proto_test",
-    size = "small",
+    size = "medium",
     srcs = ["binary_proto_test.py"],
     data = [
         "testdata/example.txtpb",

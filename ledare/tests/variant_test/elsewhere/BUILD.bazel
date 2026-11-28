@@ -32,10 +32,16 @@ py_test(
     name = "sized_wide_test",
     size = "small",
     srcs = ["sized_wide_test.py"],
+    data = [
+        ":sized_wide_gf180mcuD_parameters_file_binary",
+        ":sized_wide_gf180mcuD_requirements_binary",
+        ":sized_wide_gf180mcuD_requirements_file_binary",
+    ],
     deps = [
         ":sized_wide_parameters",
         "//ledare:units",
         "//ledare/quantity",
+        "//ledare/tests/variant_test:sized_py_pb2",
     ],
 )
 

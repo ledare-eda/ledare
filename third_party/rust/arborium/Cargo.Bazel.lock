@@ -1,5 +1,5 @@
 {
-  "checksum": "4ba4d9e2afa9d1ef66756f1841676c703aa880e3ccecb67f43c1e75b663dc010",
+  "checksum": "64a9ab63959815b48a4b7e58ce95169779fba7bac5c3dbb727148e904bcb441c",
   "crates": {
     "aho-corasick 1.1.5": {
       "name": "aho-corasick",
@@ -104,7 +104,8 @@
             "lang-jsdoc",
             "lang-python",
             "lang-rust",
-            "lang-starlark"
+            "lang-starlark",
+            "lang-textproto"
           ],
           "selects": {}
         },
@@ -137,6 +138,10 @@
             {
               "id": "arborium-starlark 2.18.2",
               "target": "arborium_starlark"
+            },
+            {
+              "id": "arborium-textproto 2.18.2",
+              "target": "arborium_textproto"
             },
             {
               "id": "arborium-theme 2.18.2",
@@ -1036,6 +1041,120 @@
       "license": "MIT",
       "license_ids": [
         "MIT"
+      ],
+      "license_file": null
+    },
+    "arborium-textproto 2.18.2": {
+      "name": "arborium-textproto",
+      "version": "2.18.2",
+      "package_url": "https://github.com/bearcove/arborium",
+      "repository": {
+        "Http": {
+          "url": "https://static.crates.io/crates/arborium-textproto/2.18.2/download",
+          "sha256": "8f7b98a535209bd3cf24d9ac54162390269ae52dcbd05ef8beef954aa30bf40d",
+          "patch_args": [
+            "-p1"
+          ],
+          "patches": [
+            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "arborium_textproto",
+            "crate_root": "src/lib.rs",
+            "srcs": {
+              "allow_empty": true,
+              "include": [
+                "**/*.rs"
+              ]
+            }
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs",
+            "srcs": {
+              "allow_empty": true,
+              "include": [
+                "**/*.rs"
+              ]
+            }
+          }
+        }
+      ],
+      "library_target_name": "arborium_textproto",
+      "common_attrs": {
+        "compile_data_glob": [
+          "**"
+        ],
+        "deps": {
+          "common": [
+            {
+              "id": "tree-sitter-language 0.1.9",
+              "target": "tree_sitter_language"
+            }
+          ],
+          "selects": {
+            "cfg(target_family = \"wasm\")": [
+              {
+                "id": "arborium-sysroot 2.18.2",
+                "target": "arborium_sysroot"
+              }
+            ]
+          }
+        },
+        "extra_deps": {
+          "common": [
+            ":build_script_build"
+          ],
+          "selects": {}
+        },
+        "edition": "2024",
+        "version": "2.18.2"
+      },
+      "build_script_attrs": {
+        "compile_data_glob": [
+          "**"
+        ],
+        "compile_data_glob_excludes": [
+          "**/*.rs"
+        ],
+        "data_glob": [
+          "**"
+        ],
+        "deps": {
+          "common": [
+            {
+              "id": "cc 1.11.3",
+              "target": "cc"
+            }
+          ],
+          "selects": {}
+        },
+        "link_deps": {
+          "common": [
+            {
+              "id": "tree-sitter-language 0.1.9",
+              "target": "tree_sitter_language"
+            }
+          ],
+          "selects": {
+            "cfg(target_family = \"wasm\")": [
+              {
+                "id": "arborium-sysroot 2.18.2",
+                "target": "arborium_sysroot"
+              }
+            ]
+          }
+        }
+      },
+      "license": "ISC",
+      "license_ids": [
+        "ISC"
       ],
       "license_file": null
     },

@@ -1,0 +1,19 @@
+schematic(
+    ports = [
+        inp("vin", edge = "bottom", at = (4, 14)),
+        out("vout", edge = "top", at = (10, 6)),
+        ground("vss"),
+    ],
+    parts = {
+        "M1": nmos("core", size = p().input, at = (10, 14)),
+    },
+    wires = [
+        wire("vin", [port("vin"), "M1.g"]),
+        wire("vout", ["M1.d", port("vout")]),
+    ],
+    labels = [
+        label("vss", at = "M1.s"),
+        label("vss", at = "M1.b"),
+    ],
+    doc = "Minimal drawn child block used behind an alias without a _schematic_views sibling.",
+)

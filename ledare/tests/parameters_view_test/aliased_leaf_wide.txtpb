@@ -1,0 +1,10 @@
+# proto-file: ledare/tests/parameters_view_test/aliased_hierarchy.proto
+# proto-message: ledare.tests.parameters_view_test.AliasedLeafParameters
+
+# Partial overlay for `aliased_leaf_wide` omitting `LEGACY_REQUIRED` `input`
+# and setting a protobuf extension.
+pins {
+  port: "vin"
+  at { nm: -400 }
+}
+[ledare.tests.parameters_view_test.layout_variant_tag]: 7

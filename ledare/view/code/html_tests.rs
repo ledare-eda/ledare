@@ -2,15 +2,20 @@
 //! stylesheet safety, theme variable inheritance, rendering options, newline
 //! and gutter separation, NUL sanitization, and standalone pages.
 
-use super::{CSS, Options, default_id, digest, page, valid_id};
+use super::{CSS, Options, SYNTAX_CSS, default_id, digest, page, valid_id};
 use crate::highlight::Format;
 use crate::{Inputs, render};
 
 #[test]
 fn css_holds_no_closing_style_tag_or_external_assets() {
-    assert!(!CSS.to_ascii_lowercase().contains("</style"));
-    for forbidden in [" src=", " href=", "@import", "url(", "<script", "vh"] {
-        assert!(!CSS.contains(forbidden), "unexpected `{forbidden}` in CSS");
+    for sheet in [SYNTAX_CSS, CSS] {
+        assert!(!sheet.to_ascii_lowercase().contains("</style"));
+        for forbidden in [" src=", " href=", "@import", "url(", "<script", "vh"] {
+            assert!(
+                !sheet.contains(forbidden),
+                "unexpected `{forbidden}` in CSS"
+            );
+        }
     }
 }
 
