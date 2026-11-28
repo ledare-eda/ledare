@@ -33,15 +33,11 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Netlist,
-    generator,
-    ground,
     inout,
-    inp,
-    out,
-    supply,
 )
 from ledare.schematic.testing import fragment
 from ledare.tests.chain_fixture import testing as shared_chain
@@ -1034,24 +1030,17 @@ class ErrorTest(unittest.TestCase):
 
 # --- Blocks placed mirrored and turned --------------------------------------
 
-_STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
-
-@generator(parameters=NoParameters, ports=_STAGE_PORTS)
-def stage(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script
+def stage(p: NoParameters, pdk: Pdk) -> str:
     """An inverter whose NMOS has two fingers, a source on each side."""
-    core = pdk.device_class("core")
-    netlist.add(
-        "MP", core.pmos(w=2000, l=core.min_length_nm), d="y", g="a", s="vdd", b="vdd"
-    )
-    netlist.add(
-        "MN",
-        core.nmos(w=2000, l=core.min_length_nm, fingers=2),
-        d="y",
-        g="a",
-        s="vss",
-        b="vss",
-    )
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 2000, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = 2000, l = {length}, fingers = 2)
+    """
 
 
 def _stage_cell(pdk: Pdk) -> Cell:
@@ -1080,12 +1069,17 @@ _ORIENTATIONS = {
 }
 
 
-@generator(parameters=NoParameters, ports=_STAGE_PORTS)
-def stages(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """The stage five times, which `_placed` places turned."""
-    block = stage(NoParameters(), pdk)
-    for name in _ORIENTATIONS:
-        netlist.add(name, block, a="a", y="y", vdd="vdd", vss="vss")
+# The stage five times, which `_placed` places turned.
+stages = schematic_script(
+    "stages",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    for name in ("X1", "X2", "X3", "X4", "X5"):
+        instance(name, child("stage"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    children={"stage": stage},
+    module=__name__,
+)
 
 
 def _side(finger: Finger, transform: Transform) -> Side | None:

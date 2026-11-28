@@ -31,16 +31,8 @@ from ledare.layout.stick.cases.rings import ring_nmos
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.schematic.intents import ForwardBiased
-from ledare.schematic.schematic import (
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Netlist
 
 
 def _devices(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -481,17 +473,17 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(raised.exception.args, ("nowhere",))
 
 
-_RINGED = [supply("vdd"), inout("g"), ground("vss")]
-
-
-@generator(parameters=units_pb2.Length, ports=_RINGED)
-def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """The rings' NMOS, doubly ringed: an NMOS of two fingers 1 um
     wide, its drain on vdd stated forward-biased."""
-    core = pdk.device_class("core")
-    m1 = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
-    netlist.add("M1", m1, d="vdd", g="g", s="vss", b="vss")
-    netlist.add_intents(ForwardBiased("M1", "d", "a test's"))
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([supply("vdd"), inout("g"), ground("vss")])
+        nmos("M1", "core", d = "vdd", g = "g", s = "vss", b = "vss", w = 2000, l = {length}, fingers = 2)
+        intents([forward_biased("M1", "d", why = "a test's")])
+    """
 
 
 def marked_layout() -> DiagramLayout:
@@ -500,19 +492,19 @@ def marked_layout() -> DiagramLayout:
     return case_drawing.layout(marked, "rings_nmos_double.stk")
 
 
-_INVERTER = [inp("a"), out("y"), supply("vdd"), ground("vss")]
-
-
-@generator(parameters=units_pb2.Length, ports=_INVERTER)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter, its PMOS of one finger 1.46 um wide, its tap row above it
     alone: as the inverter's diagram draws it, the PMOS's furthest point
     stands 2.471 um from its tap, as inverter_case's PMOS of 2 um did, past
     IO.1 (b)'s 2 um by as much."""
-    core = pdk.device_class("core")
-    length = core.min_length_nm
-    netlist.add("MP", core.pmos(w=1460, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=1000, l=length), d="y", g="a", s="vss", b="vss")
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 1460, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = 1000, l = {length})
+    """
 
 
 def inverter_layout() -> DiagramLayout:
@@ -520,11 +512,18 @@ def inverter_layout() -> DiagramLayout:
     return case_drawing.layout(inverter, "inverter.stk")
 
 
-@generator(parameters=units_pb2.Length, ports=[*_RINGED, inp("a"), out("y")])
-def children(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The marked NMOS and the inverter, each a child."""
-    netlist.add("X1", marked(p, pdk), vdd="vdd", g="g", vss="vss")
-    netlist.add("X2", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
+# The marked NMOS and the inverter, each a child.
+children = schematic_script(
+    "children",
+    """
+    ports([supply("vdd"), inout("g"), ground("vss"), inp("a"), out("y")])
+    instance("X1", child("marked"), vdd = "vdd", g = "g", vss = "vss")
+    instance("X2", child("inv"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    parameters=units_pb2.Length,
+    children={"marked": marked, "inv": inverter},
+    module=__name__,
+)
 
 
 def children_layout() -> DiagramLayout:
@@ -534,14 +533,17 @@ def children_layout() -> DiagramLayout:
     return case_drawing.layout(children, "latchup_children.stk")
 
 
-@generator(parameters=units_pb2.Length, ports=[*_RINGED, inp("a"), out("y")])
-def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length, children={"inv": inverter})
+def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """The marked NMOS the parent's own, the inverter its child."""
-    core = pdk.device_class("core")
-    m1 = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
-    netlist.add("M1", m1, d="vdd", g="g", s="vss", b="vss")
-    netlist.add_intents(ForwardBiased("M1", "d", "a test's"))
-    netlist.add("X2", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([supply("vdd"), inout("g"), ground("vss"), inp("a"), out("y")])
+        nmos("M1", "core", d = "vdd", g = "g", s = "vss", b = "vss", w = 2000, l = {length}, fingers = 2)
+        instance("X2", child("inv"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+        intents([forward_biased("M1", "d", why = "a test's")])
+    """
 
 
 def beside_layout() -> DiagramLayout:

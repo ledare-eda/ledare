@@ -27,7 +27,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain import chain
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
@@ -35,9 +35,6 @@ from ledare.tests.chain_fixture.chain_fixture_pb2 import (
     StageParameters,
 )
 from ledare.tests.chain_fixture.stage import stage
-
-_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
-_CHAIN_PORTS = [inp("a"), out("y"), ground("vss")]
 
 # The shared chain's diagram and its stage's.
 chain_layout = testing.chain_layout()
@@ -67,17 +64,29 @@ def _chain(first: float, second: float, pdk: pdk_lib.Pdk) -> ChainParameters:
     return ChainParameters(first=_w(first, pdk), second=_w(second, pdk))
 
 
-@generator(parameters=ChainParameters, ports=_CHAIN_PORTS)
-def chains(p: ChainParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The chain at `p`: a block of blocks of blocks."""
-    netlist.add("X1", chain(p, pdk), a="a", y="y", vss="vss")
+# The chain at `p`: a block of blocks of blocks.
+chains = schematic_script(
+    "chains",
+    """
+    ports([inp("a"), out("y"), ground("vss")])
+    instance("X1", child("chain"), a = "a", y = "y", vss = "vss")
+    """,
+    parameters=ChainParameters,
+    children={"chain": chain},
+    module=__name__,
+)
 
-
-@generator(parameters=StageParameters, ports=_CHAIN_PORTS)
-def alone(p: StageParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The stage at `p`, placed alone: no field of its parameters holds
-    a child's."""
-    netlist.add("X1", stage(p, pdk), a="a", y="y", vss="vss")
+# The stage at `p`, placed alone: no field of its parameters holds a child's.
+alone = schematic_script(
+    "alone",
+    """
+    ports([inp("a"), out("y"), ground("vss")])
+    instance("X1", child("stage"), a = "a", y = "y", vss = "vss")
+    """,
+    parameters=StageParameters,
+    children={"stage": stage},
+    module=__name__,
+)
 
 
 @functools.cache
@@ -88,13 +97,16 @@ def chains_layout() -> DiagramLayout:
     return case_drawing.layout(chains, "placed_child.stk")
 
 
-@generator(parameters=Styled, ports=_PORTS)
-def styled(p: Styled, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=Styled)
+def styled(p: Styled, pdk: pdk_lib.Pdk) -> str:
     """The inverter, `p.width` wide; `p.stage` is its layout's alone."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p.width), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+    del p
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 2 * p().width, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = p().width, l = {length})
+    """
 
 
 @functools.cache
@@ -105,11 +117,18 @@ def styled_layout() -> DiagramLayout:
     return case_drawing.layout(styled, "child_cells_styled.stk")
 
 
-@generator(parameters=Styles, ports=_PORTS)
-def second_style(p: Styles, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The inverter of `p.second`; `first`, declared beside it, is placed by
-    nothing."""
-    netlist.add("X1", styled(p.second, pdk), a="a", y="y", vdd="vdd", vss="vss")
+# The inverter of `p.second`; `first`, declared beside it, is placed by
+# nothing.
+second_style = schematic_script(
+    "second_style",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("second"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    parameters=Styles,
+    children={"second": styled},
+    module=__name__,
+)
 
 
 def _sources(cells: ChildCells) -> dict[int, str]:

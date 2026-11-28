@@ -24,12 +24,11 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Edge,
-    Netlist,
     PortSpec,
-    generator,
     ground,
     inp,
     out,
@@ -53,24 +52,34 @@ def _ports(a: Edge | None = None, y: Edge | None = None) -> list[PortSpec]:
     return [inp("a", edge=a), out("y", edge=y), supply("vdd"), ground("vss")]
 
 
-def _inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    core = pdk.device_class("core")
-    w, l = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * w, l=l), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=w, l=l), d="y", g="a", s="vss", b="vss")
+def _inverter_script(
+    p: units_pb2.Length,
+    pdk: pdk_lib.Pdk,
+    a: Edge | None = None,
+    y: Edge | None = None,
+) -> str:
+    w = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    a_edge = f', edge = "{a}"' if a is not None else ""
+    y_edge = f', edge = "{y}"' if y is not None else ""
+    return f"""
+        ports([inp("a"{a_edge}), out("y"{y_edge}), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * w}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {w}, l = {length})
+    """
 
 
-@generator(parameters=units_pb2.Length, ports=_ports(a="bottom", y="top"))
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter whose parent joins its input at its bottom edge and its
     output at its top."""
-    _inverter(p, pdk, netlist)
+    return _inverter_script(p, pdk, a="bottom", y="top")
 
 
-@generator(parameters=units_pb2.Length, ports=_ports())
-def anywhere(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def anywhere(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """The inverter, whose parent joins its ports anywhere."""
-    _inverter(p, pdk, netlist)
+    return _inverter_script(p, pdk)
 
 
 def _script_parameters(pdk_name: str) -> layout_test_pb2.Stated:

@@ -85,11 +85,11 @@ from ledare.layout.rows.declarations_pb2 import DeclaredRow
 from ledare.layout.stick.cases import case_drawing, fixture_goldens, script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Generator,
     Netlist,
-    generator,
     inout,
     out,
 )
@@ -252,11 +252,15 @@ class _Chain:
             _add(layout, "m2", Rect(x0, lower.y0, x1, upper.y1), "mid")
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
-def capacitor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def capacitor(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """A MIM capacitor `p` wide and long."""
-    part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
-    netlist.add("C", part, a="top", b="bottom")
+    del pdk
+    side = units.length_nm(p)
+    return f"""
+        ports([inout("top"), inout("bottom")])
+        capacitor("C", "mim", a = "top", b = "bottom", w = {side}, l = {side})
+    """
 
 
 class _CapacitorRow:
@@ -328,16 +332,20 @@ class _CapacitorRow:
         return layout
 
 
-@generator(
+@schematic_script(
     parameters=units_pb2.Length,
-    ports=[inout("top"), inout("bottom"), inout("ca"), inout("cb")],
+    children={"cap": lambda _p, pdk: capacitor(units.um(6), pdk)},
 )
-def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """The capacitor 6 um wide as X2, and a MIM capacitor C1 `p` wide and
     long, of the block's own."""
-    netlist.add("X2", capacitor(units.um(6), pdk), top="top", bottom="bottom")
-    part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
-    netlist.add("C1", part, a="ca", b="cb")
+    del pdk
+    side = units.length_nm(p)
+    return f"""
+        ports([inout("top"), inout("bottom"), inout("ca"), inout("cb")])
+        instance("X2", child("cap"), top = "top", bottom = "bottom")
+        capacitor("C1", "mim", a = "ca", b = "cb", w = {side}, l = {side})
+    """
 
 
 def _pinned(layout: Layout, rows: NativeRows, contacts: dict[str, str]) -> None:
@@ -1579,11 +1587,15 @@ class FlattenedDummiesTest(unittest.TestCase):
         self.assertEqual(self._recognised(top), ["dummy1"] * 3)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("ca"), inout("cb")])
-def mim(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def mim(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """A MIM capacitor C1 `p` wide and long."""
-    part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
-    netlist.add("C1", part, a="ca", b="cb")
+    del pdk
+    side = units.length_nm(p)
+    return f"""
+        ports([inout("ca"), inout("cb")])
+        capacitor("C1", "mim", a = "ca", b = "cb", w = {side}, l = {side})
+    """
 
 
 class DrawnTest(unittest.TestCase):

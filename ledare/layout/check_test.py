@@ -50,11 +50,11 @@ from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic import parts
-from ledare.schematic.intents import ParasiticSymmetry, Symmetric, moderate_match
+from ledare.schematic.intents import ParasiticSymmetry, Symmetric
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Netlist,
-    generator,
     ground,
     inout,
     inp,
@@ -171,22 +171,18 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
     )
 
 
-@generator(parameters=NoParameters, ports=[inout("iin"), inout("iout"), ground("vss")])
-def grouped_mirror(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A 1 : 2 current mirror of 2 x 1 um fingers, the diode M1 on iin, its
-    members a moderate group, as the current mirror block's."""
-    core = pdk.device_class("core")
-    for name, drain, multiplier in (("M1", "iin", 1), ("M2", "iout", 2)):
-        nmos = core.nmos(w=units.um(4), l=units.um(1), fingers=2, multiplier=multiplier)
-        netlist.add(name, nmos, d=drain, g="iin", s="vss", b="vss")
-    netlist.add_intents(
-        *moderate_match(
-            (
-                "M1",
-                "M2",
-            )
-        )
-    )
+# A 1 : 2 current mirror of 2 x 1 um fingers, the diode M1 on iin, its
+# members a moderate group, as the current mirror block's.
+grouped_mirror = schematic_script(
+    "grouped_mirror",
+    """
+    ports([inout("iin"), inout("iout"), ground("vss")])
+    nmos("M1", "core", d = "iin", g = "iin", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2, multiplier = 1)
+    nmos("M2", "core", d = "iout", g = "iin", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2, multiplier = 2)
+    intents([moderate_match(["M1", "M2"])])
+    """,
+    module=__name__,
+)
 
 
 def _mirror_bench(dut: Block, condition: Condition) -> Block:
@@ -336,12 +332,15 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
         return from_library(cell_pb2.Library.FromString(fin_cells.read_bytes()))
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
-def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """A transistor `p` wide, whose cell a test places twice, dirtied."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=p, l=2 * core.min_length_nm)
-    netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
+    w = units.length_nm(p)
+    length = 2 * pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inout("d"), inp("g"), ground("s")])
+        nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {w}, l = {length})
+    """
 
 
 def transistor_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
