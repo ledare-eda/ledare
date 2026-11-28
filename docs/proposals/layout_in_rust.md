@@ -2182,7 +2182,13 @@ Each MR's hand-in bar, for its review's findings:
     `test_what_the_lowering_makes_of_an_order_of_the_tracks_metal_alone`), whose
     graphs either place fixed `BLOCK` columns with a single channel order that
     the script host refuses or omit/reverse orders that the script host refuses
-    before lowering. Where each kind lives:
+    before lowering. Those five moved in 17h, deleted: draw/lowering_cases/
+    capacitor_units.rs, their row placed from the script's declaration, each
+    lowered by the drawing's own lowering and applied, the drawn cell written as
+    a GDS by the layout's own writer, the Python's bytes, and checked by the DRC
+    package's program, with a parity gate of its own, `:capacitor_units_parity`,
+    and a recorder of its own, `rows_capacitor_units_requests_record`. Where
+    each kind lives:
 
     - a request written by hand, or a layout of no rows:
       routing/lowering/cases/, the lowering's package's `cases_test`, of the
@@ -2207,8 +2213,11 @@ Each MR's hand-in bar, for its review's findings:
     run at 17g's head, given its base's requests_test.py and request_checks.py
     by their paths, and the lowering's gate's 36 those of `ac2eeca8e`'s. Of a
     later base's alone, such as `787f8d263`'s, the gate finds the cases whose
-    tests had gone unrecorded, and ends 1. Recorded requests are not checked in
-    in their place: a recording of the package's tests, its rules cleared, is
+    tests had gone unrecorded, and ends 1. Since 17h, each gate's program also
+    names the tests that it ports, whole modules and classes or tests by their
+    ids, and the gate ends 1 where a recorded entry of one is no case, so that a
+    case left out of its `cases` fails it too. Recorded requests are not checked
+    in in their place: a recording of the package's tests, its rules cleared, is
     about 1.5 million lines of text, a MIM row's request alone 15,000, its
     placed shapes and the rows' copies of them, which no reader could review nor
     regenerate once the Python is gone. 16i-17a, done: the requests written by

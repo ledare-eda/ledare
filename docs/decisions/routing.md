@@ -10884,23 +10884,23 @@ stands within the plate's space, as the proposal's first probe's did. The
 lowering takes a pad and the plate that its stub joins as one conductor, and its
 last proof keeps no space between a route's shape and a netless bound that the
 shape overlaps (routing/lowering/passes/proofs.rs), so the order is what holds
-the pad; the probe on a placed row (rows/capacitor_units_check_test.py) found
-that the lowering completed that order itself where none or one of the tracks'
-metal alone held it, on those graphs alone, as it completes any object's space,
-and refused one pinned too near. Fixtures: //ledare/tests/capacitor_units_test's
-two bits of an array and its units 5 um by 8 um turned a quarter, through DRC,
-LVS and the matching test on both PDKs, beside the turned rows unalike, which
-the rows refuse. *Rejected:* a diagram's word now (no block needs a fixed array,
-and the words are Stick's front end's and expansion's); the stub's check in the
-lowering, its proof holding a pad off its own plate (the lowering takes the two
-as one conductor, and a request names no foot); an access or a collector from a
-foot (its via is the lowering's to place, at no thing that an order names before
-the run); an order that reaches the via through other things (above), and the
-chain of its neighbours checked pair by pair and metal by metal to hold the
-plate's space (the neighbours are simpler, and no fixture needs a chain); every
-unit of a capacitor in one `exclude_fill` row by row, as two statements (a
-capacitor is one member of one statement, which `Layout.exclude_fill` takes
-whole).
+the pad; the probe on a placed row
+(draw/lowering_cases/capacitor_units_tests.rs) found that the lowering completed
+that order itself where none or one of the tracks' metal alone held it, on those
+graphs alone, as it completes any object's space, and refused one pinned too
+near. Fixtures: //ledare/tests/capacitor_units_test's two bits of an array and
+its units 5 um by 8 um turned a quarter, through DRC, LVS and the matching test
+on both PDKs, beside the turned rows unalike, which the rows refuse. *Rejected:*
+a diagram's word now (no block needs a fixed array, and the words are Stick's
+front end's and expansion's); the stub's check in the lowering, its proof
+holding a pad off its own plate (the lowering takes the two as one conductor,
+and a request names no foot); an access or a collector from a foot (its via is
+the lowering's to place, at no thing that an order names before the run); an
+order that reaches the via through other things (above), and the chain of its
+neighbours checked pair by pair and metal by metal to hold the plate's space
+(the neighbours are simpler, and no fixture needs a chain); every unit of a
+capacitor in one `exclude_fill` row by row, as two statements (a capacitor is
+one member of one statement, which `Layout.exclude_fill` takes whole).
 
 **A block's procedural layout is drawn by two build actions, for each drawing
 after the host's plan, the block's own and each subcell's: the host's,

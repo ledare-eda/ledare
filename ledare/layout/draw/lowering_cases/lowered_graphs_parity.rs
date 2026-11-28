@@ -6,11 +6,14 @@
 
 use std::process::ExitCode;
 
+/// The tests that it ports: the module's, each of its tests a case.
+const PORTED: &[&str] = &["ledare.layout.routing.lowered_graphs_test"];
+
 fn main() -> ExitCode {
     let cases = lowered_graphs_cases::cases();
     let named: Vec<(&str, Vec<_>)> = cases
         .iter()
         .map(|(name, requests)| (name.as_str(), requests.clone()))
         .collect();
-    lowering_cases::gate::run("lowered_graphs_parity", &named)
+    lowering_cases::gate::run("lowered_graphs_parity", PORTED, &named)
 }

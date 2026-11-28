@@ -947,3 +947,83 @@ rust_binary(
         "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )
+
+# rows/capacitor_units_check_test.py's tests, built in Rust
+# (capacitor_units.rs): their requests on each PDK, in the order that their
+# Python tests made them, of the same inputs, on a row of capacitor units
+# placed from its declaration, each lowered by the drawing's own lowering and
+# applied, and the drawn cell written as a GDS for the DRC package's program.
+# A test's library of its own beside rows_cases, whose helpers it uses.
+rust_library(
+    name = "capacitor_units_cases",
+    testonly = True,
+    srcs = ["capacitor_units.rs"],
+    crate_root = "capacitor_units.rs",
+    deps = [
+        ":rows_cases",
+        "//drc:report_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/draw:draw_rows_rust",
+        "//ledare/layout/model:cell_gds_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/statements:statements_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "//ledare/signoff/drc:adapter_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# Each case lowered by the drawing's own lowering and applied, held to what
+# its Python test held of the pads, to the refusal's words whole and to no
+# order found stated, and the drawn cell checked by the DRC package's
+# program, as the Python's `_drc` checked it. Medium: as
+# the Python's targets on each PDK, its eight DRC runs of the PDKs' decks, each
+# a few seconds, and as many lowerings.
+rust_test(
+    name = "capacitor_units_test",
+    size = "medium",
+    srcs = ["capacitor_units_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "capacitor_units_tests.rs",
+    data = _DATA + _PROGRAM_DATA + ["//drc:check"],
+    env = _ENV | _PROGRAM_ENV | {
+        "DRC_CHECK": "$(rlocationpath //drc:check)",
+    },
+    deps = [
+        ":capacitor_units_cases",
+        ":rows_cases",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Their parity gate: each case's requests on each PDK held byte for byte to
+# those that its Python test made, as
+# //framework_tests:rows_capacitor_units_requests_record recorded them at a
+# base (routing/lowering/cases/gate.rs says how). Manual: it reads a
+# recording that no build makes. Step 17 deletes it with the recorder.
+rust_binary(
+    name = "capacitor_units_parity",
+    testonly = True,
+    srcs = ["capacitor_units_parity.rs"],
+    data = _DATA + _PROGRAM_DATA,
+    env = _ENV | _PROGRAM_ENV,
+    tags = ["manual"],
+    deps = [
+        ":capacitor_units_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)

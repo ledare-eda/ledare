@@ -5,6 +5,15 @@
 
 use std::process::ExitCode;
 
+/// The tests that it ports: the class's, each of its tests that lowers a
+/// case. Its sixth, of a native binding's window, lowers nothing, and has
+/// no recorded entry.
+const PORTED: &[&str] = &["ledare.layout.routing.native_access_test.NativeAccessTest"];
+
 fn main() -> ExitCode {
-    lowering_cases::gate::run("native_access_parity", &native_access_cases::cases())
+    lowering_cases::gate::run(
+        "native_access_parity",
+        PORTED,
+        &native_access_cases::cases(),
+    )
 }

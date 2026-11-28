@@ -326,46 +326,47 @@ stand where the decks' plate ends or beyond, so a pad that an order holds the
 bound's space beyond the bound stands the space from the decks' plate, whatever
 its net, which the lowering, taking a pad and its plate as one conductor, proves
 nothing of (proposals/done/expressivity_gaps.md, R66). The probe on a placed row
-(rows/capacitor_units_check_test.py) draws a channel of two nets' tracks between
-shields below the row, clean on both PDKs, and on gf180mcuD the shortest leg
-with its pad at the bound's space, of units upright and of units 5 um by 8 um
-turned a quarter, clean too, where the proposal's probe found MIMTM.1 with a leg
-40 nm shorter; of the misses that a script's host is to refuse, the lowering
-refuses a track ordered above a legs-down row's bound, and on the probe's graphs
-completes the order of a pad below the bound itself where no order, or one of
-the tracks' metal alone, holds it, as of any route's shape and an object that
-the proof doesn't take as one conductor (docs/lowering.md, "Orders, withins and
-correspondences"). That holds of those graphs alone: one pinned too near was
-refused, and the final proof keeps no space between a route's shape and a
-netless bound that it overlaps (routing/lowering/passes/proofs.rs), so a
-script's host still refuses a stub whose via no order holds off its row's bound
-(step 3). `turned` turns a capacitor's units, each about its own centre, 90, 180
-or 270 (the user's decision of 2026-11-23, where the proposal recommended
-waiting for a block with units that aren't square): its top plate, cuts, markers
-and bottom plate turn, and its leg doesn't, leaving on the row's side from the
-edge that then faces it, centred under the unit, as long as upright, as the
-plate encloses the top plate alike on every side; the pitch and the row's height
-follow the units as drawn, a row's units are of one extent as drawn or the
-placement refuses the row, naming two, and a capacitor that isn't square has its
-units turned a quarter in every row of units or in none, as LVS compares one
-width and one length for all of a capacitor's units, which the placement refuses
-otherwise, naming two rows. A unit turned a quarter is recorded in the cell with
-its top plate (`Cell.turned`), as a turned row of a capacitor's is, so that LVS
-compares a reference with its width and length swapped (layout_library.md, "A
-cell records each MIM capacitor and resistor that it turns a quarter, ...").
-*Rejected:* the bottom plate as terminal b, as `passives::capacitor_unit` gives
-it (the lowering stood a via on the plate or against it, which gf180mcuD's DRC
-refused 24 times, R66); a long leg whose foot is a landing the plate's space
-clear of the plate (nothing held a pad within a foot, and a via at the foot
-stood its pad within the space); a leg as short as its width on every PDK (on
-gf180mcuD the bound would end 40 nm or more short of the decks' plate, and a pad
-at the bound's space would be within the decks' plate's); a unit drawn as a
-capacitor of one multiplier, its bottom plate's cuts beside the top plate (both
-terminals on the metal above, the tracks' metal, the top metal on gf180mcuD, so
-a bottom plate's wire couldn't pass under another net's track); several names in
-a row of a capacitor's pattern (`capacitors("CC")` draws all of CC on one bottom
-plate, so a pattern of one name would mean two drawings); a unit per device in
-the schematic (the schematic would follow the layout and simulate more devices);
+(draw/lowering_cases/capacitor_units_tests.rs) draws a channel of two nets'
+tracks between shields below the row, clean on both PDKs, and on gf180mcuD the
+shortest leg with its pad at the bound's space, of units upright and of units 5
+um by 8 um turned a quarter, clean too, where the proposal's probe found MIMTM.1
+with a leg 40 nm shorter; of the misses that a script's host is to refuse, the
+lowering refuses a track ordered above a legs-down row's bound, and on the
+probe's graphs completes the order of a pad below the bound itself where no
+order, or one of the tracks' metal alone, holds it, as of any route's shape and
+an object that the proof doesn't take as one conductor (docs/lowering.md,
+"Orders, withins and correspondences"). That holds of those graphs alone: one
+pinned too near was refused, and the final proof keeps no space between a
+route's shape and a netless bound that it overlaps
+(routing/lowering/passes/proofs.rs), so a script's host still refuses a stub
+whose via no order holds off its row's bound (step 3). `turned` turns a
+capacitor's units, each about its own centre, 90, 180 or 270 (the user's
+decision of 2026-11-23, where the proposal recommended waiting for a block with
+units that aren't square): its top plate, cuts, markers and bottom plate turn,
+and its leg doesn't, leaving on the row's side from the edge that then faces it,
+centred under the unit, as long as upright, as the plate encloses the top plate
+alike on every side; the pitch and the row's height follow the units as drawn, a
+row's units are of one extent as drawn or the placement refuses the row, naming
+two, and a capacitor that isn't square has its units turned a quarter in every
+row of units or in none, as LVS compares one width and one length for all of a
+capacitor's units, which the placement refuses otherwise, naming two rows. A
+unit turned a quarter is recorded in the cell with its top plate
+(`Cell.turned`), as a turned row of a capacitor's is, so that LVS compares a
+reference with its width and length swapped (layout_library.md, "A cell records
+each MIM capacitor and resistor that it turns a quarter, ..."). *Rejected:* the
+bottom plate as terminal b, as `passives::capacitor_unit` gives it (the lowering
+stood a via on the plate or against it, which gf180mcuD's DRC refused 24 times,
+R66); a long leg whose foot is a landing the plate's space clear of the plate
+(nothing held a pad within a foot, and a via at the foot stood its pad within
+the space); a leg as short as its width on every PDK (on gf180mcuD the bound
+would end 40 nm or more short of the decks' plate, and a pad at the bound's
+space would be within the decks' plate's); a unit drawn as a capacitor of one
+multiplier, its bottom plate's cuts beside the top plate (both terminals on the
+metal above, the tracks' metal, the top metal on gf180mcuD, so a bottom plate's
+wire couldn't pass under another net's track); several names in a row of a
+capacitor's pattern (`capacitors("CC")` draws all of CC on one bottom plate, so
+a pattern of one name would mean two drawings); a unit per device in the
+schematic (the schematic would follow the layout and simulate more devices);
 merging the units' fill exclusions in the rows (`finish` would hold an exclusion
 that no statement gives a reason for, which DE.1 asks; a script states one over
 the units, step 3); a leg that turns with its unit (it would leave sideways,
