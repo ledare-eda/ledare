@@ -2930,14 +2930,19 @@ that a group in one row passes along y. A value is in its rule's own terms:
 micrometres for distances, percent of a mean or of the gate area, a fraction of
 the group's extent for interdigitation, a number of fingers for dummies and gate
 direction. A sweep's `match` column counts the rules that the groups fall short
-of (sweeps.md). *Rejected:* measuring the size variants too (their golden tests
-recognise their fingers already, and a block lists its shortfalls for its
-parameters); the rows' account of what they drew, or failing the layout for rows
-that fall short (proposals/done/matching.md's "Rejected"); a test target per
-rule (thirteen per block and PDK for what one report says); the worst layer for
-no unrelated conductors (other nets' `m3` over half a gate and `m4` over the
-other half would pass); the routing metals alone (`li` over a gate is as near it
-as `m1`, and a MIM plate covers more of it than a wire does).
+of (sweeps.md). The report names each group's members as the sign-off table's
+places name devices, a placed block's by its path, "X1:M1"
+(`MatchingGroup.members`), so that the sign-off view shows a group's findings on
+the layout (the owner's decision of 2026-11-28): a finding lights the group, not
+the fingers that break its rule, which the report doesn't say. *Rejected:*
+measuring the size variants too (their golden tests recognise their fingers
+already, and a block lists its shortfalls for its parameters); the rows' account
+of what they drew, or failing the layout for rows that fall short
+(proposals/done/matching.md's "Rejected"); a test target per rule (thirteen per
+block and PDK for what one report says); the worst layer for no unrelated
+conductors (other nets' `m3` over half a gate and `m4` over the other half would
+pass); the routing metals alone (`li` over a gate is as near it as `m1`, and a
+MIM plate covers more of it than a wire does).
 
 **A placed block's groups are measured in the parent, and a shortfall is the
 block's only where the block's own test checks the cell placed.** A parent's
@@ -5736,29 +5741,28 @@ to" is empty; whether an item past its figure is within tolerance, of any but
 those at the worst ratio; and whether an item's name already says its quantity
 (the item's box leaves the quantity out only where it is the name, or what
 accepts it, whole). Nor the place of every finding: the redundant cuts'
-statements, the findings of matching and of the matched pairs' sizes, butted
-taps and the DRC and antenna decks' rules give none, so the layout tab counts
-them at its foot, and a child cell's device shows as its instance, the layout
-view addressing the top cell's alone. *Rejected:* a view in Python (the other
-views are Rust, and share their code); a view that parses the markdown table, as
-the mock did (its regular expressions read a reason's words as structure); a
-switch between processes on one page; verdicts or a family's rules in the view
-(a second place for each family's rules, and its program would link the judges);
-the table's introduction on the page, folded or not; a legend panel's own row
-above the table; the markdown table's ratio on a line held to a least (two
-directions on one page, where the strip needs one); a strip, a fold or a tip of
-the view's own; a bound turned over for a line held to a least, or worded by the
-page (the data gives it on the share's axis, and its words, so that no view
-knows a family's direction); a mark for each item rather than for each distinct
-bound (a line's items mostly share a few entries' bounds); an item's share
-compared with its bound, in ink or in words (the test may judge another record
-of the item's name); a layout drawn by the page (a second renderer of the
-layout, to keep like the first); places read out of an item's name or a
-finding's words; an entry on the layout tab for each finding with no place, or a
-switch between the findings and the placed items (the user's, above: most
-entries showed nothing); one list in which a line's passing items stand between
-its shortfalls and the next line's (the user's, above), which sorting the lines
-by whether one fails would keep within each failing line.
+statements, butted taps and the DRC and antenna decks' rules give none, so the
+layout tab counts them at its foot, and a child cell's device shows as its
+instance, the layout view addressing the top cell's alone. *Rejected:* a view in
+Python (the other views are Rust, and share their code); a view that parses the
+markdown table, as the mock did (its regular expressions read a reason's words
+as structure); a switch between processes on one page; verdicts or a family's
+rules in the view (a second place for each family's rules, and its program would
+link the judges); the table's introduction on the page, folded or not; a legend
+panel's own row above the table; the markdown table's ratio on a line held to a
+least (two directions on one page, where the strip needs one); a strip, a fold
+or a tip of the view's own; a bound turned over for a line held to a least, or
+worded by the page (the data gives it on the share's axis, and its words, so
+that no view knows a family's direction); a mark for each item rather than for
+each distinct bound (a line's items mostly share a few entries' bounds); an
+item's share compared with its bound, in ink or in words (the test may judge
+another record of the item's name); a layout drawn by the page (a second
+renderer of the layout, to keep like the first); places read out of an item's
+name or a finding's words; an entry on the layout tab for each finding with no
+place, or a switch between the findings and the placed items (the user's, above:
+most entries showed nothing); one list in which a line's passing items stand
+between its shortfalls and the next line's (the user's, above), which sorting
+the lines by whether one fails would keep within each failing line.
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the

@@ -2348,6 +2348,12 @@ fn reference_measured(
                     ..Default::default()
                 })
                 .collect(),
+            members: (group.members.iter())
+                .map(|m| match group.path.as_str() {
+                    "" => m.clone(),
+                    path => format!("{path}:{m}"),
+                })
+                .collect(),
             ..Default::default()
         };
         if !entry.unchecked.is_empty() {
@@ -2565,7 +2571,8 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         mut with_duplicates,
         mut with_nested,
         mut with_inner_shortfall,
-    ) = (0usize, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        mut placed_members,
+    ) = (0usize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
     for seed in 0..200usize {
         let n_sibs = 1 + (next() % 5);
@@ -3065,6 +3072,21 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         assert_eq!(actual, expected, "seed {seed} diverged");
 
         if let Ok(rep) = &actual {
+            // Each group's members, as the table's places name devices:
+            // its name's, a placed block's by its path and ":" each.
+            for g in &rep.groups {
+                let (path, joined) = g.name.rsplit_once(':').unwrap_or(("", &g.name));
+                let named: Vec<String> = (joined.split('/'))
+                    .map(|m| match path {
+                        "" => m.to_string(),
+                        _ => format!("{path}:{m}"),
+                    })
+                    .collect();
+                assert_eq!(g.members, named, "seed {seed}: {}", g.name);
+                if !path.is_empty() {
+                    placed_members += 1;
+                }
+            }
             if rep.error.is_empty() {
                 ok_clean += 1;
                 if rep
@@ -3116,4 +3138,5 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         with_inner_shortfall >= 20,
         "with_inner_shortfall={with_inner_shortfall}"
     );
+    assert!(placed_members >= 100, "placed_members={placed_members}");
 }

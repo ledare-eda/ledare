@@ -889,7 +889,7 @@ From the reports' fields (read: each `*_report.proto`):
 | Deck hazards | each failing rule of the hazard (`role` "rule"); each `AntennaViolation` (ratio, limit, figure; "antenna"), accepted by its plane's rule's entry | antenna's `gate` and `antenna` rects, in the top cell's frame; the gate's instance (`Place.cell`), "" of the top cell |
 | Package guidelines | each finding (`drc.Rule.violations[].places`) | `bounds_nm` in the frame of KLayout's cell (`Place.frame`, "" of the top cell); provenance in `detail` |
 | G13, rows, gaps | each `G13LineFinding`; each `StatedLeastRows`, by its cell (`item` "X1", "the block"); each `StatedGapsAlike` gap with its width | G13's net, layer and line rect in its cell's frame (`Place.frame`), the drawing that drew it (`Place.drawing`); the rows' and gaps' path |
-| Matching | each group's rules (`role` "rule": rule, value, limit, unit, passed, estimate, detail), each drawing's crossing ("crossing"), accepted by its drawing's waiver, and each group not checked ("group") | a crossing's drawing (`Place.drawing`), none of the cell's own; the group's members aren't in the report (gap 3) |
+| Matching | each group's rules (`role` "rule": rule, value, limit, unit, passed, estimate, detail), each drawing's crossing ("crossing"), accepted by its drawing's waiver, and each group not checked ("group") | the group's members as devices (`MatchingGroup.members`, since 2026-11-28: gap 3, closed), and a crossing's drawing too (`Place.drawing`, "" of the cell's own) |
 | Symmetry, drops | each mirror comparison, its difference against its limit, and each mismatch that no comparison holds; each group as the report has it, then each of its rules of the line's kind, its worst and its shortfalls (`MemberComparison`), the difference against its limit; every item that an entry names with the entry's reason and bound (MR 7, as built) | a member comparison's members as devices and its net; a mirror comparison names its nets in words alone, none |
 | Sign-off hazards | each `SignoffFinding` (`role` "finding"); each `StatedSingleCuts` and `StatedMatchedCuts` ("statement"), a matched cuts' by its cell ("X1", "the block") | `x_um`, `y_um` where set; no device, net or layer field (gap 1); single cuts have no place (gap 1) |
 | Voltages | each `VoltageFinding` of `supplies`, `terminals`, `transients` (volts, limit, ratio, over, unchecked, estimate, time, causes) | `device` and the causes' nodes as nets; no coordinates (gap 2) |
@@ -933,7 +933,9 @@ What the mock shows, or would, that the reports can't give today:
    `level` (matching_report.proto:54-92); "M1/M2" is a composed name. Add
    `repeated string members` in the MR that swaps matching's program to Rust
    (16g, the layout_in_rust thread's), which reruns every matching report anyway
-   (open question 3).
+   (open question 3). **Closed on 2026-11-28**, apart from that MR: the report
+   has `MatchingGroup.members`, and the table places every matching item by
+   them.
 4. **A DRC rule's places.** The DRC package's report has each violation's places
    (drc/report.proto:46-66); Ledare's adapter keeps the count alone
    (drc_report.proto:69-78). Adding them reruns the adapter's actions alone
@@ -1092,28 +1094,29 @@ every table; since MR 14 the crate renders each table as table.py did.
    view can't tell from an instance path; the crossing's drawing in `cell`, for
    the same reason.
 
-4. **No empty `Place`, and one item per thing.** A matching crossing of the
-   cell's own drawing, a gap statement of the block's own, a guideline deck's
-   place of the top cell without a box have no place. Electromigration's layer's
-   worst is its one item, over where its layer is over its limit, and its "over"
-   items the other wires over it: before, the worst's own wire came twice. The
-   worst's own record among those over the limit is the first that is the
-   worst's field for field, by its bytes, but what the report gives of a wire
-   over its limit alone, its child, which the worst's item takes; a wire at the
-   worst's point of another width is a wire of its own (the review's
-   reproduction, which table.py renders), and a second copy of the worst's own
-   record is an item too, as the report repeats it (the re-check's). Each
-   layer's shortfall is held by what the block accepts, as the test judges a
-   line that doesn't fail: every worst over its limit is accepted by its entry,
-   and every entry's name has a worst over its limit. A statement of a cell is
-   named by the cell, its instance path or "the block" (the rows' and the
-   matched cuts'), the acceptance's `AcceptedItem.item` too, the rows' words
-   ("X1's rows") in `detail`. *Rejected:* the worst's own record found by its
-   place, then the first (C1 as first built), which dropped a wire of its own
-   that shares the point, and the child that only an "over" record carries; the
-   worst's over held by the line's rating alone, which the first layer's
-   shortfall hides of a second's; a layer's worst refused twice, which a report
-   of the layer twice gives (the MR 13 probe's duplicated nets).
+4. **No empty `Place`, and one item per thing.** A gap statement of the block's
+   own and a guideline deck's place of the top cell without a box have no place
+   (a matching crossing of the cell's own drawing had none either, until its
+   group's members placed it on 2026-11-28). Electromigration's layer's worst is
+   its one item, over where its layer is over its limit, and its "over" items
+   the other wires over it: before, the worst's own wire came twice. The worst's
+   own record among those over the limit is the first that is the worst's field
+   for field, by its bytes, but what the report gives of a wire over its limit
+   alone, its child, which the worst's item takes; a wire at the worst's point
+   of another width is a wire of its own (the review's reproduction, which
+   table.py renders), and a second copy of the worst's own record is an item
+   too, as the report repeats it (the re-check's). Each layer's shortfall is
+   held by what the block accepts, as the test judges a line that doesn't fail:
+   every worst over its limit is accepted by its entry, and every entry's name
+   has a worst over its limit. A statement of a cell is named by the cell, its
+   instance path or "the block" (the rows' and the matched cuts'), the
+   acceptance's `AcceptedItem.item` too, the rows' words ("X1's rows") in
+   `detail`. *Rejected:* the worst's own record found by its place, then the
+   first (C1 as first built), which dropped a wire of its own that shares the
+   point, and the child that only an "over" record carries; the worst's over
+   held by the line's rating alone, which the first layer's shortfall hides of a
+   second's; a layer's worst refused twice, which a report of the layer twice
+   gives (the MR 13 probe's duplicated nets).
 
 5. **Kinds go in `Item.role`, in a family whose lines hold items of several
    kinds:** a deck hazard's "rule" and "antenna", a sign-off hazard's "finding"
@@ -1330,8 +1333,8 @@ line that fails, that its block opts out of, or whose estimate it declines,
 whose words name no acceptance), and a voltage finding of a stated junction
 whose row's acceptance names the junction by another finding of its item; a
 framed box, which it shows at every placement of its cell; the places that the
-reports don't hold (a sign-off finding's device, a matched group's members, a
-DRC rule's places; [Checked against the mock](#checked-against-the-mock)).
+reports don't hold (a sign-off finding's device, a DRC rule's places;
+[Checked against the mock](#checked-against-the-mock)).
 
 ## 4. The MR split
 

@@ -2,7 +2,9 @@
 # proto-message: ledare.MatchingReport
 #
 # The Python report's (matching.py's `report`) of matching_test.py's case, at
-# main 9440888a9, before 6b-2b deleted it: the program's is held to it.
+# main 9440888a9, before 6b-2b deleted it: the program's is held to it,
+# with each group's members, which the report carries since (its
+# `MatchingGroup.members`).
 
 cell: "shapes_9146a90d9c17"
 pdk: "gf180mcuD"
@@ -10,6 +12,8 @@ groups {
   name: "MA/MB"
   module: "shapes_9146a90d9c17"
   level: "moderate"
+  members: "MA"
+  members: "MB"
   rules {
     rule: "unit devices"
     unit: "um"

@@ -315,16 +315,26 @@ type Listings = Dict<(String, Option<f64>)>;
 /// accepted. matching.py names every group so
 /// (`matching_rules.group_name`). A drawing's crossing is accepted by its
 /// waiver of the group's keep-off, where the group has one of the drawing
-/// (`MatchingGroup.waivers`), and placed by the drawing, but the cell's
-/// own, which says nothing more.
+/// (`MatchingGroup.waivers`). Each item is placed by its group's members
+/// (`MatchingGroup.members`), as the report names them, a crossing by the
+/// drawing too, the cell's own "": so that a view lights the group, not the
+/// units that break the rule, which the report doesn't say.
 fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
     let mut found = Vec::new();
     for group in &report.groups {
+        let placed = |drawing: &str| {
+            vec![Place {
+                devices: group.members.clone(),
+                drawing: drawing.to_string(),
+                ..Place::default()
+            }]
+        };
         if !group.unchecked.is_empty() {
             found.push(Item {
                 item: group.name.clone(),
                 role: GROUP.to_string(),
                 unchecked: group.unchecked.clone(),
+                places: placed(""),
                 ..Item::default()
             });
         }
@@ -368,6 +378,7 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
                 estimate: rule.estimate.clone(),
                 unchecked: rule.inapplicable.clone(),
                 detail: rule.detail.clone(),
+                places: placed(""),
                 ..Item::default()
             });
             for crossing in &rule.crossings {
@@ -381,14 +392,7 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
                     accepted: waiver.cloned().unwrap_or_default(),
                     accepted_by: waiver.map_or(String::new(), |_| WAIVER.to_string()),
                     accepted_as: waiver.map_or(String::new(), |_| group.name.clone()),
-                    places: if crossing.drawing.is_empty() {
-                        Vec::new()
-                    } else {
-                        vec![Place {
-                            drawing: crossing.drawing.clone(),
-                            ..Place::default()
-                        }]
-                    },
+                    places: placed(&crossing.drawing),
                     ..Item::default()
                 });
             }
@@ -429,7 +433,7 @@ pub fn inner_notes(groups: &[Group]) -> Vec<String> {
 }
 
 /// The drawing whose conductors a crossing's item is of: its place's, ""
-/// of the cell's own, which has none.
+/// of the cell's own.
 fn drawing_of(item: &Item) -> &str {
     item.places
         .first()
@@ -442,13 +446,22 @@ fn drawing_of(item: &Item) -> &str {
 /// group. Refused where table.py raises: of a listed group's name that
 /// `int` refuses a number of, an entry that names no group and rule or a
 /// rule listed twice, and the block's own figure or decline of an estimate
-/// that it doesn't give or a reason (`_given`, `_declined`).
+/// that it doesn't give or a reason (`_given`, `_declined`); and of a group
+/// that names no members, which the check gives every group
+/// (`MatchingGroup.members`), rather than items with no place, which the
+/// gate would refuse less plainly.
 pub fn matching_line(
     report: &MatchingReport,
     listed: &Listed,
     block: &Block,
     omissions: &[Omitted],
 ) -> Result<Line, String> {
+    if let Some(bare) = report.groups.iter().find(|g| g.members.is_empty()) {
+        return Err(format!(
+            "the matching report's group `{}` names no members",
+            bare.name
+        ));
+    }
     let mut estimated: Dict<EstimatedFigure> = Dict::new();
     for e in &report.estimated {
         estimated.set(e.estimate.as_bytes(), e.clone());
@@ -845,13 +858,18 @@ pub fn matching_lines(
 ///   holding a rule as `holds` says, its
 ///   ratio by its bits that figure's, a least the non-minimum size's; a
 ///   bound only of an accepted rule; a drawing's crossing a share in %, of
-///   one cell; none of the fields that the report doesn't give.
+///   one cell; each item placed once by
+///   its group's members, all of them in the name's order, a crossing by
+///   its drawing too, with no box, point, net, layer or frame; none of the
+///   fields that the report doesn't give.
 ///
 /// Left to the matching tests' known reports, as the parity tests' words held
 /// them until MR 14: the items' order and any item deleted,
 /// whose report the line doesn't carry; the guidance line's groups, which
-/// its words don't name; and an estimate's basis, source and what the PDK
-/// leaves out, which only a sentence of Ledare's sizes names.
+/// its words don't name; an estimate's basis, source and what the PDK
+/// leaves out, which only a sentence of Ledare's sizes names; and the
+/// drawing of a crossing's place where no waiver names it, as two crossings
+/// of one drawing are no contradiction of the words.
 pub fn problems_of_line(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
     if line.family.as_known() != Some(Family::MATCHING) {
@@ -1247,6 +1265,37 @@ fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
     found
 }
 
+/// The members of the group that `group` names, as the report names them
+/// (`MatchingGroup.members`): "M1/M2" gives "M1", "M2"; "X1/X3:M1/M2"
+/// gives "X1/X3:M1", "X1/X3:M2". The gate reads them from the name, which
+/// its words say, to hold the places that the composer made of the report's
+/// members, so that one that drops or invents a member is refused.
+fn members_of(group: &str) -> Vec<String> {
+    let (path, members) = match group.rfind(':') {
+        Some(at) => (&group[..at], &group[at + 1..]),
+        None => ("", group),
+    };
+    (members.split('/'))
+        .map(|member| {
+            if path.is_empty() {
+                member.to_string()
+            } else {
+                format!("{path}:{member}")
+            }
+        })
+        .collect()
+}
+
+/// The places of an item of the group that `group` names: one, of its
+/// members, all of them, in order, and of `drawing`, with nothing else.
+fn group_places(group: &str, drawing: &str) -> Vec<Place> {
+    vec![Place {
+        devices: members_of(group),
+        drawing: drawing.to_string(),
+        ..Place::default()
+    }]
+}
+
 /// What is inconsistent in an item of a matching line.
 fn item_problems(item: &Item, group_named: &dyn Fn(&str) -> bool) -> Vec<String> {
     let at = &item.item;
@@ -1257,26 +1306,18 @@ fn item_problems(item: &Item, group_named: &dyn Fn(&str) -> bool) -> Vec<String>
             "its item `{at}` has fields that the report doesn't give"
         ));
     }
-    let rule_of = |quantity: &str| {
+    let group_of = |quantity: &str| {
         at.strip_suffix(quantity)
             .and_then(|group| group.strip_suffix(": "))
-            .is_some_and(group_named)
     };
+    let rule_of = |quantity: &str| group_of(quantity).is_some_and(group_named);
     match item.role.as_str() {
         CROSSING => {
-            // A share of one drawing's conductors, placed by the drawing,
-            // but the cell's own, which has no place; accepted only by a
-            // waiver.
-            let placed = match item.places.as_slice() {
-                [] => true,
-                [place] => {
-                    !place.drawing.is_empty()
-                        && *place
-                            == Place {
-                                drawing: place.drawing.clone(),
-                                ..Place::default()
-                            }
-                }
+            // A share of one drawing's conductors, placed by its group's
+            // members and the drawing, "" the cell's own; accepted only by
+            // a waiver.
+            let placed = match (item.places.as_slice(), group_of(NO_UNRELATED)) {
+                ([place], Some(group)) => item.places == group_places(group, &place.drawing),
                 _ => false,
             };
             let rest = item.held
@@ -1306,6 +1347,7 @@ fn item_problems(item: &Item, group_named: &dyn Fn(&str) -> bool) -> Vec<String>
                 item: item.item.clone(),
                 role: GROUP.to_string(),
                 unchecked: item.unchecked.clone(),
+                places: group_places(at, ""),
                 ..Item::default()
             };
             if *item != bare || item.unchecked.is_empty() || !group_named(at) {
@@ -1329,9 +1371,9 @@ fn item_problems(item: &Item, group_named: &dyn Fn(&str) -> bool) -> Vec<String>
             "its item `{at}` isn't a rule of a group that checked it"
         ));
     }
-    if !item.places.is_empty() {
+    if group_of(&item.quantity).is_none_or(|group| item.places != group_places(group, "")) {
         found.push(format!(
-            "its item `{at}` has places, which the report doesn't give"
+            "its item `{at}` isn't placed by its group's members alone"
         ));
     }
     let held = holds(&item.quantity, item.limit, &item.unchecked);

@@ -469,7 +469,10 @@ test("opening rows exercises estimates, unfinishing, unjoined_result, counted ac
     openDetail(sr).querySelector(".item-readout").textContent;
   assert.ok(crossingReadout.includes("27.68 %"), crossingReadout);
   assert.ok(crossingReadout.includes("kind: crossing"), crossingReadout);
-  assert.ok(crossingReadout.includes("place: drawing first"), crossingReadout);
+  assert.ok(
+    crossingReadout.includes("place: devices M1, M2, drawing first"),
+    crossingReadout,
+  );
   assert.ok(crossingReadout.includes("shielded return"), crossingReadout);
 
   // 0c. Drops (opted out): empty `Line.by` with non-empty `CheckedBy.groups`
@@ -1402,7 +1405,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   // Top line counts all placed items across both sections and shortfalls.
   assert.equal(
     sr.querySelector(".fp-count").textContent,
-    "23 items \u00b7 6 fall short",
+    "25 items \u00b7 6 fall short",
   );
 
   const shortfallGroupEls = Array.from(
@@ -1446,7 +1449,7 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     withinDet.querySelector("summary .title").textContent,
     "Within their figures",
   );
-  assert.equal(withinDet.querySelector("summary .count").textContent, "17");
+  assert.equal(withinDet.querySelector("summary .count").textContent, "19");
   assert.ok(
     (unplacedBox.compareDocumentPosition(withinDet) &
       dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !==

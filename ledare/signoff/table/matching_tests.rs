@@ -81,13 +81,32 @@ fn rule(name: &str, passed: bool) -> Rule {
     }
 }
 
-fn report(pdk: &str, groups: Vec<Group>) -> MatchingReport {
+/// A report of `groups`, each without members given its name's, as the
+/// check names them (`MatchingGroup.members`): "X1:M1/M2" gives "X1:M1"
+/// and "X1:M2".
+fn report(pdk: &str, mut groups: Vec<Group>) -> MatchingReport {
+    for group in &mut groups {
+        if group.members.is_empty() {
+            group.members = members_named(&group.name);
+        }
+    }
     MatchingReport {
         cell: "toy".into(),
         pdk: pdk.into(),
         groups,
         ..Default::default()
     }
+}
+
+/// The members of the group that `name` names, as the check names them.
+fn members_named(name: &str) -> Vec<String> {
+    let (path, joined) = name.rsplit_once(':').unwrap_or(("", name));
+    (joined.split('/'))
+        .map(|member| match path {
+            "" => member.to_string(),
+            _ => format!("{path}:{member}"),
+        })
+        .collect()
 }
 
 /// The toy block's matching report (`_reports().matching`): a precise pair
@@ -449,6 +468,7 @@ fn a_placed_blocks_shortfall_is_an_issue() {
     found.groups[0].rules.clear();
     found.groups.push(Group {
         name: "X1:M1/M2".into(),
+        members: members_named("X1:M1/M2"),
         level: "precise".into(),
         unchecked: "its members are instances".into(),
         rules: vec![Rule {
@@ -808,9 +828,15 @@ fn composed_items_from_a_known_report() {
             crossing.unit.as_str(),
             crossing.quantity.as_str(),
             crossing.places[0].drawing.as_str(),
-            crossing.places[0].cell.as_str()
+            crossing.places[0].devices.clone()
         ),
-        (60.0, "%", "no unrelated conductors", "first", "")
+        (
+            60.0,
+            "%",
+            "no unrelated conductors",
+            "first",
+            vec!["M1".to_string(), "M2".to_string()]
+        )
     );
     assert!(
         line.result
@@ -1216,9 +1242,9 @@ fn the_sizes_are_held_by_a_figure_of_0() {
 /// The items' contract of a matching line, from a known report: a group
 /// that isn't checked, a rule and a drawing's crossing each by its role; a
 /// crossing accepted by its drawing's waiver of the group's keep-off, which
-/// names it by the group (`accepted_as`), placed by its drawing, but the
-/// cell's own, of no place, and one that no waiver covers accepted by
-/// nothing; and the multiple that the non-minimum size holds a note, not
+/// names it by the group (`accepted_as`), and one that no waiver covers
+/// accepted by nothing; every item placed by its group's members, a
+/// crossing by its drawing too, "" the cell's own; and the multiple that the non-minimum size holds a note, not
 /// something left out. Each mutation of the structure, the words left
 /// alone, is refused.
 #[test]
@@ -1260,7 +1286,8 @@ fn the_items_contract() {
         })
         .collect();
     let line = line_of(&found, &matching_left_out(&gf180mcud(), &[]));
-    let shown: Vec<(&str, &str, &str, &str, Vec<&str>)> = line
+    type Shown<'l> = (&'l str, &'l str, &'l str, &'l str, Vec<Place>);
+    let shown: Vec<Shown> = line
         .items
         .iter()
         .map(|i| {
@@ -1269,18 +1296,32 @@ fn the_items_contract() {
                 i.accepted_by.as_str(),
                 i.accepted_as.as_str(),
                 i.accepted.as_str(),
-                i.places.iter().map(|p| p.drawing.as_str()).collect(),
+                i.places.clone(),
             )
         })
         .collect();
+    let placed = |devices: &[&str], drawing: &str| {
+        vec![Place {
+            devices: devices.iter().map(|d| d.to_string()).collect(),
+            drawing: drawing.into(),
+            ..Place::default()
+        }]
+    };
+    let pair = ["M1", "M2"];
     assert_eq!(
         shown,
         [
-            (RULE, "", "", "", vec![]),
-            (CROSSING, WAIVER, "M1/M2", "the straps", vec![]),
-            (CROSSING, "", "", "", vec!["X3"]),
-            (CROSSING, WAIVER, "M1/M2", "its columns", vec!["first"]),
-            (GROUP, "", "", "", vec![]),
+            (RULE, "", "", "", placed(&pair, "")),
+            (CROSSING, WAIVER, "M1/M2", "the straps", placed(&pair, "")),
+            (CROSSING, "", "", "", placed(&pair, "X3")),
+            (
+                CROSSING,
+                WAIVER,
+                "M1/M2",
+                "its columns",
+                placed(&pair, "first")
+            ),
+            (GROUP, "", "", "", placed(&["X1", "X2"], "")),
         ]
     );
     assert!(line.items.iter().all(|i| !i.over));
@@ -1299,10 +1340,39 @@ fn the_items_contract() {
     assert_eq!(problems_of_line(&line), Vec::<String>::new());
     assert_eq!(crate::gate::contract_of(&line), Vec::<String>::new());
     type Change = fn(&mut Line);
-    let changes: [(&str, Change); 7] = [
+    let changes: [(&str, Change); 14] = [
         (
             "a crossing that its waiver of `M1/M2` allows isn't accepted by it",
             |l| l.items[3].accepted_by.clear(),
+        ),
+        (
+            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            |l| {
+                l.items[0].places[0].devices.pop();
+            },
+        ),
+        (
+            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            |l| l.items[0].places[0].devices.push("M3".into()),
+        ),
+        (
+            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            |l| l.items[0].places[0].devices.reverse(),
+        ),
+        (
+            "its item `M1/M2: no unrelated conductors` isn't placed by its group's members alone",
+            |l| l.items[0].places[0].nets.push("tail".into()),
+        ),
+        (
+            "its crossing of `M1/M2: no unrelated conductors` isn't a share of one drawing",
+            |l| l.items[2].places[0].devices.clear(),
+        ),
+        // A crossing whose place lost its drawing, where a waiver names
+        // that drawing: the waiver's acceptance is of no crossing of it.
+        (
+            "its crossing of `M1/M2: no unrelated conductors` is accepted by no waiver of its \
+             drawing",
+            |l| l.items[3].places[0].drawing.clear(),
         ),
         (
             "its crossing of `M1/M2: no unrelated conductors` is accepted by no waiver of its \
@@ -1325,6 +1395,9 @@ fn the_items_contract() {
             "its item `X1/X2` isn't a rule of a group that checked it",
             |l| l.items[4].role = RULE.into(),
         ),
+        ("its item `X1/X2` isn't a group not checked", |l| {
+            l.items[4].places.clear()
+        }),
         (
             "its item `M1/M2: no unrelated conductors` is of a role, \"\", that no matching item has",
             |l| l.items[0].role.clear(),
@@ -1515,8 +1588,10 @@ fn the_inner_shortfalls_are_the_groups() {
     found.groups[0].rules[0].passed = false;
     found.groups[0].rules[0].inner = true;
     found.groups[0].name = "X1:M1/M2".into();
+    found.groups[0].members = members_named("X1:M1/M2");
     let mut other = found.groups[0].clone();
     other.name = "X1/X3:M1/M2".into();
+    other.members = members_named("X1/X3:M1/M2");
     found.groups.push(other);
     let line = line_of(&found, &[]);
     let by = line.checked_by.as_option().expect("what checked it");
@@ -1702,4 +1777,125 @@ fn the_lines_of_every_double() {
         )
     });
     assert!(composed.iter().all(|(_, n)| *n > 0), "{composed:?}");
+}
+
+/// Each item is placed by its group's members as the report names them, in
+/// its order, and nothing else: a rule's and a group's not checked by the
+/// members alone, a crossing's by its drawing too, "" the cell's own; of a
+/// placed block's group of three, each member by the block's path. So the
+/// sign-off view lights the group's devices, and a placed block's
+/// footprint. A report's group without members is refused.
+#[test]
+fn each_item_is_placed_by_its_groups_members() {
+    let three = ["X1/X3:M2", "X1/X3:M9", "X1/X3:M10"];
+    let found = report(
+        "gf180mcuD",
+        vec![
+            Group {
+                name: "X1/X3:M2/M9/M10".into(),
+                level: "precise".into(),
+                members: three.iter().map(|m| m.to_string()).collect(),
+                rules: vec![
+                    rule("dummies", false),
+                    Rule {
+                        crossings: [("", 0.5), ("X1", 0.25)]
+                            .iter()
+                            .map(|(drawing, percent)| Crossing {
+                                drawing: (*drawing).into(),
+                                percent: *percent,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..rule("no unrelated conductors", true)
+                    },
+                ],
+                ..Default::default()
+            },
+            Group {
+                name: "X5/X6".into(),
+                level: "moderate".into(),
+                unchecked: "its members are instances".into(),
+                ..Default::default()
+            },
+        ],
+    );
+    let line = line_of(&found, &[]);
+    let places = |devices: &[&str], drawing: &str| {
+        vec![Place {
+            devices: devices.iter().map(|d| d.to_string()).collect(),
+            drawing: drawing.into(),
+            ..Place::default()
+        }]
+    };
+    let shown: Vec<(&str, Vec<Place>)> = (line.items.iter())
+        .map(|i| (i.role.as_str(), i.places.clone()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (RULE, places(&three, "")),
+            (RULE, places(&three, "")),
+            (CROSSING, places(&three, "")),
+            (CROSSING, places(&three, "X1")),
+            (GROUP, places(&["X5", "X6"], "")),
+        ]
+    );
+    assert_eq!(problems_of_line(&line), Vec::<String>::new());
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+    // A group without its members is refused, rather than its items left
+    // without a place.
+    let mut bare = found.clone();
+    bare.groups[1].members.clear();
+    assert_eq!(
+        matching_line(&bare, &listed(&[]), &block(), &[]).err(),
+        Some("the matching report's group `X5/X6` names no members".to_string())
+    );
+}
+
+/// The items of the matched pairs' sizes, on gf180mcuD's line of its
+/// guidelines, are the same groups' items, placed alike.
+#[test]
+fn the_sizes_items_are_placed_alike() {
+    let found = report(
+        "gf180mcuD",
+        vec![Group {
+            name: "M1/M2".into(),
+            level: "precise".into(),
+            rules: vec![
+                rule("dummies", true),
+                Rule {
+                    value: 1.0,
+                    limit: 2.0,
+                    ..rule("non-minimum size", false)
+                },
+            ],
+            ..Default::default()
+        }],
+    );
+    let lines = lines_of(&found, &gf180mcud());
+    let pair = vec![Place {
+        devices: vec!["M1".into(), "M2".into()],
+        ..Place::default()
+    }];
+    let mut seen = 0;
+    for line in lines.values() {
+        for item in &line.items {
+            assert_eq!(item.places, pair, "{}: {}", line.check, item.item);
+            seen += 1;
+        }
+        assert_eq!(
+            problems_of_line(line),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+    }
+    assert!(
+        lines
+            .values()
+            .any(|l| l.items.iter().any(|i| i.quantity == "non-minimum size")),
+        "{:?}",
+        lines.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(seen, 2);
 }

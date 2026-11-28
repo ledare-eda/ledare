@@ -787,6 +787,47 @@ class WaiverTest(unittest.TestCase):
                 self.assertEqual([(w.drawing, w.why) for w in group.waivers], allowed)
 
 
+def _bank(pdk: Pdk) -> Block:
+    """Three NMOS devices on one gate, M10, M9 and M2, each a finger 1 um
+    wide and 0.5 um long, a minimal group in that order."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    for name in ("M10", "M9", "M2"):
+        netlist.add(
+            name,
+            core.nmos(w=1000, l=500),
+            d=f"d{name[1:]}",
+            g="g",
+            s="vss",
+            b="vss",
+        )
+    netlist.add_intents(*minimal_match(("M10", "M9", "M2")))
+    return netlist.build(
+        "bank", [inp("g"), out("d10"), out("d9"), out("d2"), ground("vss")]
+    )
+
+
+class MembersTest(unittest.TestCase):
+    def test_a_group_names_its_members(self) -> None:
+        """The report names each group's members as the sign-off table's
+        places name devices, in its name's order, so that the table places
+        its findings by them: a pair of the top cell, "M1" and "M2"; three
+        devices declared as M10, M9 and M2, "M2", "M9" and "M10", by their
+        names' letters and numbers, as "M2/M9/M10" orders them. A placed
+        block's are named by its path (`test_wire_over_a_block`)."""
+        pdk = pdk_lib.load("gf180mcuD")
+        pair = _pair(pdk, 2)
+        cell = _drawn(pair, pdk, *_one_row("M1 M2 M2 M1"))
+        (group,) = matching_program.report(cell, pair.package, pdk).groups
+        self.assertEqual((group.name, list(group.members)), ("M1/M2", ["M1", "M2"]))
+        bank = _bank(pdk)
+        cell = _drawn(bank, pdk, 'bank := row("M10 M9 M2", sd = "up")', _TAP)
+        (group,) = matching_program.report(cell, bank.package, pdk).groups
+        self.assertEqual(
+            (group.name, list(group.members)), ("M2/M9/M10", ["M2", "M9", "M10"])
+        )
+
+
 class ShapesTest(unittest.TestCase):
     """The rules that rows always meet, and metal and wells placed at will,
     on transistors drawn with shapes."""
@@ -1696,6 +1737,9 @@ class PlacedTest(unittest.TestCase):
         )
         self.assertEqual([g.name for g in report.groups], ["X1:MA/MB", "X2:MA/MB"])
         x1, x2 = report.groups
+        # Named as the table's places name a placed block's devices.
+        self.assertEqual(list(x1.members), ["X1:MA", "X1:MB"])
+        self.assertEqual(list(x2.members), ["X2:MA", "X2:MB"])
         # Every rule but the non-minimum size, which `_report` holds no
         # group to, as it gives the report no PDK's sizes.
         self.assertEqual(

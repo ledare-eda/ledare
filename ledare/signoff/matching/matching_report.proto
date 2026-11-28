@@ -90,6 +90,15 @@ message MatchingGroup {
   // drawing's, as a parent's straps over a subcell's group, or a subcell's
   // columns under its parent's waiver. None where no drawing states one.
   repeated MatchingWaiver waivers = 9;
+  // The group's members, in `name`'s order, each named as the sign-off
+  // table's places name a device: "M1", and a member of a block placed in
+  // the cell by its instance's path and ":", "X1:M1", "X1/X3:M1", as
+  // `VoltageFinding.device` names one. So that the table places the group's
+  // findings on the layout by its members, which nobody reads out of
+  // `name` (decisions/verification.md, "A layout's matched groups are
+  // measured by a check per block and PDK, ..."). Every group has them,
+  // one that isn't checked too.
+  repeated string members = 10;
 }
 
 // A drawing's waiver of a matched group's keep-off (`MatchingGroup.waivers`).
