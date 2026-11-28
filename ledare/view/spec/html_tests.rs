@@ -165,6 +165,20 @@ fn a_page_at_its_natural_height_leaves_vertical_scrolling_to_its_host() {
     // The host's attribute, which the rule reads.
     assert!(natural.contains(" data-natural=\"1\""));
     assert!(natural.contains(":host([data-natural=\"1\"]) .results { overflow: visible; }"));
+    // Both vertical scrollers around a figure reserve their gutter so a
+    // scrollbar's appearance cannot narrow a growing figure: `.results` for
+    // fixed-height views, and the standalone page's document root (`html`).
+    let results = rules(html::STYLE)
+        .into_iter()
+        .find(|(selector, _)| selector == ".results")
+        .expect(".results rule")
+        .1;
+    assert!(
+        results.contains("scrollbar-gutter: stable;"),
+        ".results must reserve its scrollbar gutter: {results}"
+    );
+    let page = crate::html::render(&view, &crate::html::Options::default(), false, "overview");
+    assert!(page.contains("html{scrollbar-gutter:stable}"));
     let fixed = crate::html::fragment(&view, "v", Some(600), "overview", true, false, None);
     assert!(!fixed.contains(" data-natural="));
 }

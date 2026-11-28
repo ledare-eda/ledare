@@ -1,5 +1,6 @@
 // What the detail says of its line, and filling its tab's pane.
 
+import { resize as resizeFigure } from "../../common/figure/js/figure.mjs";
 import { STAGES, stages, win } from "./context.mjs";
 import { samplesOf } from "./data.mjs";
 import { finishFoldouts } from "./detail.mjs";
@@ -63,6 +64,22 @@ export function saidOf() {
     };
   });
 }
+function fitFigures(target) {
+  for (const fig of target.querySelectorAll(".lv-figure")) resizeFigure(fig);
+}
+
+// Fit figures in `target` now if visible, and once Alpine unhides the pane
+// (`x-show`, which toggles display in requestAnimationFrame) before paint.
+function fitFiguresSoon(target) {
+  fitFigures(target);
+  if (R.$nextTick) {
+    win.queueMicrotask(() => win.queueMicrotask(() => fitFigures(target)));
+    R.$nextTick(() => fitFigures(target));
+  }
+  if (typeof win.requestAnimationFrame === "function")
+    win.requestAnimationFrame(() => fitFigures(target));
+}
+
 // A tab's pane, made of the chosen line where the tab is shown; its old
 // views let go.
 const paneLines = new WeakMap();
@@ -78,11 +95,16 @@ export function fillPane(target, name) {
   paneLines.set(target, line);
   if (line === null) return;
   const pick = pickOf(row);
-  if (name === "curve") fillIn(target, curveTab(row, pick));
-  else if (name === "across") fillIn(target, across(row, pick));
-  else if (name === "samples")
+  if (name === "curve") {
+    fillIn(target, curveTab(row, pick));
+    fitFiguresSoon(target);
+  } else if (name === "across") {
+    fillIn(target, across(row, pick));
+    fitFiguresSoon(target);
+  } else if (name === "samples") {
     fillIn(target, samples(row, pick, samplesOf(row, pick)));
-  else if (name === "how") {
+    fitFiguresSoon(target);
+  } else if (name === "how") {
     fillIn(target, how(row, stages.length ? pick : undefined));
     // Its fixture views placed once the pane is shown, as their notes
     // are placed by measuring: after the microtask in which Alpine shows

@@ -9,6 +9,7 @@
  * failure's and the surface under a label's halo, of the host page's
  * tokens where it has them. */
 .lv-figure {
+  min-width: 0;
   --lv-fg: var(--foreground, currentColor);
   --lv-ink-2: var(
     --muted-foreground,
@@ -25,7 +26,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 480px;
   box-sizing: border-box;
   padding: 0 12px 0 2px;
   color: var(--lv-ink-2);
@@ -67,10 +67,13 @@
   background: var(--lv-hue-3);
 }
 
+/* Keep prose notes and disclosed captions to a readable measure while the
+ * panels above use the full container width. */
 .lv-figure .fcap {
   color: var(--lv-ink-2);
   margin-top: 3px;
   font-size: 11.5px;
+  max-width: 68ch;
 }
 
 .lv-figure .clegend {
@@ -163,7 +166,7 @@
  * its labels. */
 .lv-figure .lv-plot {
   position: relative;
-  max-width: 480px;
+  min-width: 0;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -205,8 +208,17 @@
 .lv-figure svg.plot {
   display: block;
   width: 100%;
-  max-width: 480px;
+}
+
+/* Up to WIDTH, the SVG omits `height` so it scales down proportionally. */
+.lv-figure svg.plot:not([height]) {
   height: auto;
+}
+
+@media print {
+  .lv-figure svg.plot {
+    height: auto;
+  }
 }
 
 .lv-figure .plot text {

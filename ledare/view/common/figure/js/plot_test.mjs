@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 
+import { textBox } from "./labels.mjs";
 import {
   WIDTH,
   axisTicks,
@@ -17,11 +18,14 @@ import {
   isValue,
   nice,
   padded,
+  panelHeight,
   panelSvg,
+  panelWidth,
   readoutAt,
   readoutOf,
   spanOf,
   ticksOf,
+  yAxisTicks,
 } from "./plot.mjs";
 
 globalThis.document = new JSDOM(
@@ -1376,4 +1380,228 @@ test("clickable discrete point series carry data attributes, column hit targets 
   assert.equal(plain.querySelectorAll("rect.sphit").length, 0);
   assert.equal(plain.querySelectorAll(".sp.click").length, 0);
   assert.equal(plain.querySelectorAll("circle.mk.ring.pick").length, 0);
+});
+
+test("a panel lays out for the width it is given, keeping text, markers and bands the same size and resolving collisions for that width", () => {
+  const names = Array.from({ length: 12 }, (_, i) => "branch_" + i);
+  const panel = {
+    series: [
+      curve([0, 0.5, 1], [0, 0.5, 1], "chosen", { readout: true }),
+      { kind: "points", points: [{ x: 0.5, y: 0.5, tip: "mid" }] },
+    ],
+    markers: [{ x: 0.5, y: 0.5, label: "mid" }],
+    lines: [
+      {
+        axis: "x",
+        at: 0.49,
+        role: "limit",
+        label: "threshold >= 1.27 V",
+        forbidden: "lower",
+      },
+      {
+        axis: "x",
+        at: 0.51,
+        role: "limit",
+        label: "threshold <= 2.36 V",
+        forbidden: "upper",
+      },
+    ],
+  };
+  const xNarrow = axis([0, 1], {
+    title: "input",
+    unit: "V",
+    ticks: names.map((n, i) => [i / 11, n]),
+    thinTicks: true,
+  });
+  const yAxis = axis([0, 1], { unit: "V" });
+  const narrow = panelSvg(panel, xNarrow, yAxis, {
+    width: 470,
+    height: 210,
+    left: 52,
+  });
+  const wide = panelSvg(panel, xNarrow, yAxis, {
+    width: 1100,
+    height: 210,
+    left: 52,
+  });
+  assert.equal(narrow.getAttribute("viewBox"), "0 0 470 210");
+  assert.equal(narrow.getAttribute("height"), null);
+  assert.equal(wide.getAttribute("viewBox"), "0 0 1100 210");
+  assert.equal(wide.getAttribute("height"), "210");
+  assert.deepEqual(frameOf(wide), {
+    W: 1100,
+    H: 210,
+    left: 52,
+    top: 8,
+    right: 1088,
+    bottom: 180,
+  });
+  // Curve endpoints, x title and marker span the wider plot frame, while
+  // marker radius, point radius and forbidden-band thickness stay constant.
+  assert.equal(
+    wide.querySelector("polyline.main").getAttribute("points"),
+    "52.0,180.0 570.0,94.0 1088.0,8.0",
+  );
+  const wideTitle = [...wide.querySelectorAll("text")].find(
+    (t) => t.textContent === "input",
+  );
+  assert.equal(num(wideTitle, "x"), 1088);
+  assert.equal(
+    narrow.querySelector("circle.mk").getAttribute("r"),
+    wide.querySelector("circle.mk").getAttribute("r"),
+  );
+  assert.equal(
+    narrow.querySelector("circle.pt").getAttribute("r"),
+    wide.querySelector("circle.pt").getAttribute("r"),
+  );
+  assert.deepEqual(
+    [...wide.querySelectorAll("rect.zonef")].map((r) => num(r, "width")),
+    [10, 10],
+  );
+  // thinTicks reveals more labels when wider, and crosshair reads out across
+  // the wider frame.
+  const tickCount = (svg) =>
+    [...svg.querySelectorAll("text")].filter((t) =>
+      t.textContent.startsWith("branch_"),
+    ).length;
+  assert.ok(tickCount(wide) > tickCount(narrow));
+  document.body.replaceChildren(wide);
+  wide.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1100 });
+  assert.equal(crosshair({ target: wide, clientX: 570 }), "500 mV: 500 mV");
+  assert.equal(crosshair({ target: wide, clientX: 1088 }), "1 V: 1 V");
+  // Two close limit lines whose preferred boxes overlap at 1100 px resolve to
+  // non-overlapping final label boxes.
+  const boxesHit = (a, b) =>
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const pw = 1100 - 52 - 12;
+  const pref0 = textBox("threshold >= 1.27 V", 52 + 0.49 * pw + 4, 22, "start");
+  const pref1 = textBox("threshold <= 2.36 V", 52 + 0.51 * pw + 4, 22, "start");
+  assert.ok(boxesHit(pref0, pref1), "fixture preferred boxes must overlap");
+  const limBoxes = [...wide.querySelectorAll("text.badt")].map((t) =>
+    textBox(
+      t.textContent,
+      num(t, "x"),
+      num(t, "y"),
+      t.getAttribute("text-anchor") || "start",
+    ),
+  );
+  assert.equal(limBoxes.length, 2);
+  assert.ok(!boxesHit(limBoxes[0], limBoxes[1]), JSON.stringify(limBoxes));
+  // Up to WIDTH (e.g. 320 or 100 px), the drawing stays 470 units wide with no
+  // `height` attribute so CSS scales it proportionally, keeping the same ticks.
+  assert.equal(panelWidth(320), WIDTH);
+  assert.equal(panelWidth(100), WIDTH);
+  assert.equal(panelWidth(470), WIDTH);
+  assert.equal(panelWidth(471), 471);
+  const sub = panelSvg(panel, xNarrow, yAxis, {
+    width: 320,
+    height: 210,
+    left: 52,
+  });
+  assert.equal(sub.getAttribute("viewBox"), "0 0 470 210");
+  assert.equal(sub.getAttribute("height"), null);
+  assert.equal(tickCount(sub), tickCount(narrow));
+});
+
+test("panelHeight holds base heights up to WIDTH, grows monotonically for fractional bases too, and caps at 1600 px", () => {
+  // Single (210), stacked upper/lower (118/142), and Samples spread/hist (175/185).
+  const cases = [
+    [210, [210, 210, 250, 305, 360, 360]],
+    [118, [118, 118, 141, 172, 202, 202]],
+    [142, [142, 142, 169, 206, 243, 243]],
+    [175, [175, 175, 209, 254, 300, 300]],
+    [185, [185, 185, 220, 269, 317, 317]],
+  ];
+  const widths = [320, 470, 700, 1100, 1600, 1900];
+  for (const [base, expected] of cases) {
+    assert.deepEqual(
+      widths.map((w) => panelHeight(base, w)),
+      expected,
+      `base=${base}`,
+    );
+    assert.equal(panelHeight(base, 0), base);
+    assert.equal(panelHeight(base, NaN), base);
+  }
+  // Fractional bases never shrink across WIDTH and stay monotone in width.
+  assert.equal(panelHeight(210.25, 470), 210.25);
+  assert.ok(panelHeight(210.25, 471) >= 210.25);
+  for (const base of [0.4, 118.4, 210.25]) {
+    let prev = panelHeight(base, 300);
+    for (const w of [469, 470, 471, 472, 475, 500, 900, 1600, 1900]) {
+      const next = panelHeight(base, w);
+      assert.ok(
+        next >= prev && next >= base,
+        `base=${base} w=${w}: ${prev} -> ${next}`,
+      );
+      prev = next;
+    }
+  }
+  // Growing height keeps marker/point radii and forbidden-band width constant.
+  const narrow = panelSvg(
+    {
+      markers: [{ x: 0.5, y: 0.5, label: "mid" }],
+      lines: [{ axis: "y", at: 0.5, role: "limit", forbidden: "lower" }],
+    },
+    axis([0, 1]),
+    axis([0, 1]),
+    { width: 470, height: panelHeight(210, 470), left: 52 },
+  );
+  const tall = panelSvg(
+    {
+      markers: [{ x: 0.5, y: 0.5, label: "mid" }],
+      lines: [{ axis: "y", at: 0.5, role: "limit", forbidden: "lower" }],
+    },
+    axis([0, 1]),
+    axis([0, 1]),
+    { width: 1600, height: panelHeight(210, 1600), left: 52 },
+  );
+  assert.equal(tall.getAttribute("viewBox"), "0 0 1600 360");
+  assert.equal(tall.getAttribute("height"), "360");
+  assert.equal(
+    tall.querySelector("circle.mk").getAttribute("r"),
+    narrow.querySelector("circle.mk").getAttribute("r"),
+  );
+  assert.equal(num(tall.querySelector("rect.zonef"), "height"), 10);
+});
+
+test("yAxisTicks scales linear requested counts with height while keeping labels uncrowded and leaving given or log ticks untouched", () => {
+  const linear = { unit: "V", ticks: { count: 4 } };
+  // At base height, identical to axisTicks.
+  assert.deepEqual(
+    yAxisTicks(linear, [0, 10], 210, 210, false),
+    axisTicks(linear, [0, 10]),
+  );
+  // Taller panel (210 -> 360) gets more ticks, spaced >= 24 px apart.
+  const baseTicks = yAxisTicks(linear, [0, 10], 210, 210, false);
+  const tallTicks = yAxisTicks(linear, [0, 10], 210, 360, false);
+  assert.ok(tallTicks.length > baseTicks.length, JSON.stringify(tallTicks));
+  const ph = 360 - 8 - 30;
+  for (let i = 1; i < tallTicks.length; i++) {
+    const gap = ((tallTicks[i][0] - tallTicks[i - 1][0]) / 10) * ph;
+    assert.ok(gap >= 24 - 1e-9, `gap=${gap}`);
+  }
+  // Even on a tight domain where nice() steps down, spacing never drops below 24 px.
+  const dense = {
+    title: "gain",
+    ticks: { count: 6, style: "number" },
+  };
+  const denseTicks = yAxisTicks(dense, [0, 17], 210, 360, false);
+  const densePh = 360 - 22 - 30;
+  for (let i = 1; i < denseTicks.length; i++) {
+    const gap = ((denseTicks[i][0] - denseTicks[i - 1][0]) / 17) * densePh;
+    assert.ok(gap >= 24 - 1e-9, `dense gap=${gap}`);
+  }
+  // Given tick arrays and log axes are never expanded.
+  const given = {
+    ticks: [
+      [0, "low"],
+      [1, "high"],
+    ],
+  };
+  assert.deepEqual(yAxisTicks(given, [0, 1], 210, 360, false), given.ticks);
+  const logAxis = { unit: "Hz", log: true, ticks: { count: 4 } };
+  assert.deepEqual(
+    yAxisTicks(logAxis, [1, 1000], 210, 360, false),
+    axisTicks(logAxis, [1, 1000]),
+  );
 });

@@ -136,9 +136,12 @@ pub(crate) fn fragment(tabs: &[Tab<'_>], id: &str, active: usize) -> String {
 
 /// Wraps `fragment` in a standalone HTML5 page titled `title` and supplies
 /// Alpine once after the fragment via [`view_common::html::page_with_alpine`].
+/// The page reserves its scrollbar's room, as the spec view's own page does,
+/// whose figures it may hold.
 #[must_use]
 pub fn page(title: &str, fragment: &str) -> String {
-    view_common::html::page_with_alpine(title, fragment)
+    let reserved = format!("<style>html{{scrollbar-gutter:stable}}</style>{fragment}");
+    view_common::html::page_with_alpine(title, &reserved)
 }
 
 #[cfg(test)]
