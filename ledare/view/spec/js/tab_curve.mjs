@@ -240,7 +240,8 @@ function figureOf(row, measure, pick) {
     for (let i = 0; i < n; i++) {
       if (i === pick) continue;
       const f = callFigure(R.stage, row.test, i, measure);
-      if (f && f.p && f.p[k]) faint.push(...onThese(f.p[k], panel, R.stage));
+      if (f && f.p && f.p[k])
+        for (const trace of onThese(f.p[k], panel, R.stage)) faint.push(trace);
     }
     const dashed =
       dashedFigure && dashedFigure.p && dashedFigure.p[k]

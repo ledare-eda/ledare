@@ -10,6 +10,7 @@ import {
   axisTicks,
   clipRun,
   crosshair,
+  extent,
   familyShade,
   fitted,
   frameOf,
@@ -77,6 +78,59 @@ test("values fitted up an axis: 5% of their extent either side, of a log one ×1
   // A gap, null, is no 0.
   nearAll(fitted([null, 5, null], false), [4.45, 5.55]);
   assert.deepEqual(fitted([NaN, Infinity], true), [1, 10]);
+});
+
+test("extent matches Math.min and Math.max on empty, single, signed-zero, NaN, non-finite and large inputs", () => {
+  const cases = [
+    [],
+    [5],
+    [0],
+    [-0],
+    [NaN],
+    [Infinity],
+    [-Infinity],
+    [3, -1, 7, 2],
+    [0, -0],
+    [-0, 0],
+    [1, NaN, 2],
+    [NaN, Infinity, -Infinity],
+    [1, Infinity, -2],
+    [1, -Infinity, 2],
+    [-Infinity, Infinity],
+    [null, 5],
+    [undefined, 5],
+  ];
+  for (const xs of cases) {
+    const [lo, hi] = extent(xs);
+    const expLo = Math.min(...xs);
+    const expHi = Math.max(...xs);
+    assert.ok(
+      Object.is(lo, expLo) && Object.is(hi, expHi),
+      `${JSON.stringify(xs)}: got [${lo}, ${hi}], expected [${expLo}, ${expHi}]`,
+    );
+  }
+  // Iterables such as Map.prototype.values() or Set work without copying.
+  assert.deepEqual(extent(new Set([4, -2, 9])), [-2, 9]);
+  // Large arrays avoid spreading into arguments.
+  const big = new Array(500_000);
+  for (let i = 0; i < big.length; i++) big[i] = i - 250_000;
+  assert.deepEqual(extent(big), [-250_000, 249_999]);
+});
+
+test("axis ranges handle 500 000 values without exceeding the call stack", () => {
+  const n = 500_000;
+  const values = new Array(n);
+  for (let i = 0; i < n; i++) values[i] = i - 100_000;
+  assert.deepEqual(spanOf(values, false), [-100_000, 399_999]);
+  nearAll(fitted(values, false), [
+    -100_000 - 499_999 * 0.05,
+    399_999 + 499_999 * 0.05,
+  ]);
+  nearAll(fitted(values, true), [1 / 1.3, 399_999 * 1.3]);
+  nearAll(padded(values, 0.1), [
+    -100_000 - 499_999 * 0.1,
+    399_999 + 499_999 * 0.1,
+  ]);
 });
 
 test("a log axis's ticks are its decades, every so many where they are many, each written in its unit", () => {

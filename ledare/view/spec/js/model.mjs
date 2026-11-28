@@ -5,6 +5,7 @@
 
 import { NONE, STAGES, data, lineOf, stages } from "./context.mjs";
 import { el } from "./dom.mjs";
+import { extent } from "../../common/figure/js/plot.mjs";
 import { article, capital, num, withUnit } from "../../common/js/format.mjs";
 import { R, unwatched } from "./state.mjs";
 
@@ -312,10 +313,10 @@ export function limitText(row) {
     // where it is symmetric about 0, of its magnitude.
     const cells = view.cells.filter(measured);
     if (!cells.length) return "";
-    const span = (values) =>
-      num(Math.min(...values)) +
-      " to " +
-      withUnit(num(Math.max(...values)), view.unit);
+    const span = (values) => {
+      const [lo, hi] = extent(values);
+      return num(lo) + " to " + withUnit(num(hi), view.unit);
+    };
     const first = cells[0];
     if (first.lo !== null && first.hi !== null)
       return cells.every((c) => Math.abs(c.lo + c.hi) <= 1e-9 * Math.abs(c.hi))

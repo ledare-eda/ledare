@@ -194,23 +194,24 @@ function valuesAlong(panel, axis, of, logs) {
           if (drawn(xs[i], ys[i])) found.push(axis === "x" ? xs[i] : ys[i]);
       }
     } else if (chosen) continue;
-    else if (s.kind === "points")
-      found.push(
-        ...(s.points || []).filter((p) => drawn(p.x, p.y)).map((p) => p[axis]),
-      );
-    else if (s.kind === "bars")
-      found.push(
-        ...(axis === "x"
-          ? (s.bars || []).flatMap((b) => [b.x0, b.x1])
-          : (s.bars || []).flatMap((b) => [0, b.n])),
-      );
+    else if (s.kind === "points") {
+      // forEach, as it skips an array's holes.
+      (s.points || []).forEach((p) => {
+        if (drawn(p.x, p.y)) found.push(p[axis]);
+      });
+    } else if (s.kind === "bars") {
+      (s.bars || []).forEach((b) => {
+        if (axis === "x") found.push(b.x0, b.x1);
+        else found.push(0, b.n);
+      });
+    }
   }
   if (!chosen) {
     for (const m of panel.markers || []) found.push(m[axis]);
     for (const l of panel.lines || []) if (l.axis === axis) found.push(l.at);
     for (const r of axis === "y" ? panel.rowLabels || [] : []) found.push(r.y);
   }
-  found.push(...(of.include || []));
+  for (const v of of.include || []) found.push(v);
   return found;
 }
 
@@ -456,7 +457,9 @@ function draw(host, state, whole = true) {
       shown.ledareCaptionTransition?.finish();
       state.open = shown.open;
     }
-    host.replaceChildren(...nodesOf(state));
+    const nodes = host.ownerDocument.createDocumentFragment();
+    for (const node of nodesOf(state)) nodes.append(node);
+    host.replaceChildren(nodes);
   } else {
     const drawn = resolve(state.description, state.range);
     panels.forEach((panel, k) => {
