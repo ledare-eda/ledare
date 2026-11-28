@@ -943,6 +943,7 @@ rust_library(
         "cases/gate.rs",
         "cases/hand_written.rs",
         "cases/no_rows.rs",
+        "cases/segments.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_root = "cases/cases.rs",
@@ -951,9 +952,12 @@ rust_library(
     visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
     deps = REQUEST_TESTING_DEPS + [
         "//ledare:parameters_rust_proto",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/pdk:pdk_classes_rust",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/schematic/procedural:procedural_finish",
@@ -996,8 +1000,13 @@ rust_binary(
     name = "cases_parity",
     testonly = True,
     srcs = ["cases/parity.rs"],
-    data = _CASES_DATA,
-    env = _CASES_ENV,
+    # And the lowering's program, which a case whose later request is of
+    # what an earlier one drew runs to build it.
+    data = _CASES_DATA + ["//ledare/layout/routing/lowering/program:lower"],
+    env = dict(
+        _CASES_ENV,
+        LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
+    ),
     tags = ["manual"],
     deps = [":lowering_cases"],
 )

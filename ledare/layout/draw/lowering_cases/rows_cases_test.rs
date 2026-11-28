@@ -12,6 +12,8 @@ mod own_orders;
 mod pins_alone;
 #[path = "rail_continues_tests.rs"]
 mod rail_continues;
+#[path = "segments_tests.rs"]
+mod segments;
 #[path = "site_bounds_tests.rs"]
 mod site_bounds;
 #[path = "supply_wires_tests.rs"]

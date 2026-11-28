@@ -192,6 +192,18 @@ fn column(placed: &mut Placed, net: &str, x: i64) -> RectMessage {
 /// gap then takes; the b terminals pinned; each row's tap landed on m2 and
 /// routed to vss's column; and the column.
 pub fn prepare(pdk: &str, kind: Kind) -> Prepared {
+    prepare_stated(pdk, kind, Vec::new())
+}
+
+/// The specimen as `prepare` draws it, its layout stated `statements`
+/// before its rows are placed, as statements of the rows' heads, such as
+/// `single_cuts`, are stated before anything but the rows is drawn; the
+/// first placement, which measures the gap, of none.
+pub fn prepare_stated(
+    pdk: &str,
+    kind: Kind,
+    statements: Vec<statements_rust_proto::ledare::Statement>,
+) -> Prepared {
     let count = kind.count();
     let package = lowering_cases::no_rows::segment_block(pdk, kind.name());
     let tech = Tech::new(lowering_cases::request_testing::descriptor(pdk)).expect("the rules");
@@ -205,10 +217,14 @@ pub fn prepare(pdk: &str, kind: Kind) -> Prepared {
             .unwrap_or_else(|| panic!("{row}'s envelope"))
     };
     let (r0, r1) = (envelope(&trial, "r0"), envelope(&trial, "r1"));
-    let mut placed = place(
+    let mut placed = crate::place_stated(
         package,
         pdk,
         declared(count, gap, gap + r0.y1 + gap - r1.y0),
+        statements_rust_proto::ledare::Statements {
+            statements,
+            ..Default::default()
+        },
     );
     let names: Vec<String> = (0..count).map(|i| format!("R{i}")).collect();
     let row_of = |name: &str| format!("r{}", &name[1..]);
@@ -441,5 +457,69 @@ impl Prepared {
             .find(|o| o.name == name)
             .and_then(|o| o.rect.as_option().cloned())
             .unwrap_or_else(|| panic!("the object {name}"))
+    }
+}
+
+/// vss's column at `column` on m3, and its pin, moved to the ends of the
+/// cell's shapes and pins, where `Layout.column` drew them as `finish`
+/// began, after what the lowering drew (segment_cases.py's `ended`): each
+/// the one of vss on m3 at `column`, as the Python unpacked them, another
+/// count failing the test.
+pub fn ended(placed: &mut Placed, column: &RectMessage) {
+    let cell = &mut placed.drawing.cell;
+    let at = |r: &cell_rust_proto::ledare::Rect| r == column;
+    let one = |found: Vec<usize>, what: &str| -> usize {
+        let [k] = found[..] else {
+            panic!("one {what} of vss on m3 at {column:?}, not {}", found.len());
+        };
+        k
+    };
+    let shapes = (0..cell.shapes.len())
+        .filter(|&k| {
+            let s = &cell.shapes[k];
+            s.layer == "m3" && s.net == "vss" && s.rect.as_option().is_some_and(at)
+        })
+        .collect();
+    let shape = cell.shapes.remove(one(shapes, "column"));
+    cell.shapes.push(shape);
+    let pins = (0..cell.pins.len())
+        .filter(|&k| {
+            let p = &cell.pins[k];
+            p.layer == "m3" && p.net == "vss" && p.rect.as_option().is_some_and(at)
+        })
+        .collect();
+    let pin = cell.pins.remove(one(pins, "column's pin"));
+    cell.pins.push(pin);
+}
+
+/// A specimen built as segment_cases.py's `build` builds it: its request,
+/// what the lowering drew, applied, its column ended, the cell finished.
+pub struct Built {
+    pub request: lowering_rust_proto::ledare::lowering::Request,
+    pub result: lowering_rust_proto::ledare::lowering::Result,
+    pub graph: graph::Graph,
+    pub placed: Placed,
+    pub cell: cell_rust_proto::ledare::Cell,
+}
+
+/// The specimen of `kind` on `pdk` built: prepared, its `program` lowered
+/// and applied, its column ended and the cell finished.
+pub fn build(pdk: &str, kind: Kind) -> Built {
+    let case = prepare(pdk, kind);
+    let graph = program(kind);
+    let request = case.request(&graph, None, &[]);
+    let result = lowering_cases::result_of(&lowering_cases::first(request.clone()));
+    let Prepared {
+        mut placed, column, ..
+    } = case;
+    placed.apply(&result);
+    ended(&mut placed, &column);
+    let cell = placed.finished();
+    Built {
+        request,
+        result,
+        graph,
+        placed,
+        cell,
     }
 }

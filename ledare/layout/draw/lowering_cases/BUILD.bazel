@@ -58,6 +58,7 @@ rust_library(
         "rail_continues.rs",
         "rows_cases.rs",
         "segment_cases.rs",
+        "segments.rs",
         "site_bounds.rs",
         "supply_wires.rs",
         "widths.rs",
@@ -107,6 +108,7 @@ rust_test(
         "pins_alone_tests.rs",
         "rail_continues_tests.rs",
         "rows_cases_test.rs",
+        "segments_tests.rs",
         "site_bounds_tests.rs",
         "supply_wires_tests.rs",
         "widths_tests.rs",
@@ -130,6 +132,7 @@ rust_test(
         "//ledare/layout/routing/lowering:lowering_cases",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/statements:statements_rust",
+        "@crates//:buffa",
     ],
 )
 

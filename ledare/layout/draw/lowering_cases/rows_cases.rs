@@ -26,6 +26,7 @@ pub mod matched_vias;
 pub mod own_orders;
 pub mod rail_continues;
 pub mod segment_cases;
+pub mod segments;
 pub mod site_bounds;
 pub mod supply_wires;
 pub mod widths;
@@ -70,7 +71,29 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(completion::cases());
     all.extend(site_bounds::cases());
     all.extend(within::cases());
+    all.extend(segments::cases());
     all
+}
+
+/// The request of the room that the drawing asks of `result`, the failure
+/// of the first request `first`, as `lowered` asks it, and as lowered.py's
+/// `_failed` asked it (draw_lowering's `room_request_of`); a failure that
+/// asks for none, or that the drawing refuses to write, fails the test.
+pub fn room_request(
+    first: &lowering::Request,
+    result: &lowering::Result,
+) -> lowering::LoweringRequest {
+    let room = match draw_lowering::room_request_of(first, result) {
+        Ok(Some(room)) => room,
+        Ok(None) => panic!("no room asked of {result:?}"),
+        Err(refusal) => panic!("the room refused: {}", refusal.failure.said()),
+    };
+    lowering::LoweringRequest {
+        request: Some(lowering::__buffa::oneof::lowering_request::Request::Room(
+            Box::new(room),
+        )),
+        ..Default::default()
+    }
 }
 
 /// A layout of `package`'s top on `pdk` with no rows, as a test's
@@ -160,10 +183,23 @@ impl Drop for RowsDir {
 /// the placement's own (rows_placing's `placement`), as the drawing step
 /// checks them against the rows step's.
 pub fn place(package: Package, pdk: &str, declarations: Declarations) -> Placed {
+    place_stated(package, pdk, declarations, Statements::default())
+}
+
+/// The rows of `declarations` placed as `place` places them, the layout
+/// stated `statements` before its rows are placed, as `Layout.state`
+/// states those of the rows' heads, such as `single_cuts`, before anything
+/// but the rows is drawn: the placement states them (draw_rows' `placed`
+/// records them) and places the rows by them.
+pub fn place_stated(
+    package: Package,
+    pdk: &str,
+    declarations: Declarations,
+    statements: Statements,
+) -> Placed {
     let tech = Tech::new(descriptor(pdk)).expect("the PDK's rules");
     let block = package.top.clone();
     let parameters = no_parameters();
-    let statements = Statements::default();
     let found = rows_placing::placement(
         &rows_placing::Inputs {
             block: &block,
@@ -383,6 +419,25 @@ impl Placed {
             .expect("the rows' shapes")
     }
 
+    /// `result`, a failure, handed to the drawing's own application
+    /// (draw_lowering's `applied`), which writes into the cell only what a
+    /// lowering drew: refused, the cell as it was, its shapes, pins and
+    /// placements, as `apply_lowering` raised and left the layout as it was.
+    /// A result that applies, or a cell that the refusal changed, fails the
+    /// test.
+    pub fn apply_refused(&mut self, result: &lowering::Result) {
+        let before = self.drawing.cell.clone();
+        let refused = draw_lowering::applied::applied(
+            &mut self.drawing,
+            &self.inputs,
+            &result.encode_to_vec(),
+            None,
+            &lowering::Choices::default(),
+        );
+        assert!(refused.is_err(), "the drawing refused a failure");
+        assert_eq!(self.drawing.cell, before, "the cell as it was");
+    }
+
     /// What the lowering drew, `result`, a first request's, applied to the
     /// layout as `Layout.apply` applied it: the drawing's own (draw_lowering's
     /// `applied`), its choices read as the drawing reads them
@@ -410,6 +465,16 @@ impl Placed {
             panic!("a step of finish failed: {}", failure.said());
         }
         checked.refusal.map_or(Ok(()), Err)
+    }
+
+    /// The layout finished, as `Layout.finish` finished it, the cell that it
+    /// finished, as its message (`Cell.proto`); a refusal or a step that
+    /// fails fails the test.
+    pub fn finished(&mut self) -> cell_rust_proto::ledare::Cell {
+        if let Err(words) = self.finish() {
+            panic!("the layout finished: {words}");
+        }
+        draw_finishing::cell_message(&self.inputs.package.top, &self.drawing.cell)
     }
 
     /// The cell's box (`Cell.bbox`): its shapes' and its pins', as it
