@@ -2081,13 +2081,44 @@ Each MR's hand-in bar, for its review's findings:
 17. **The last Python `Layout`.** The tests that still draw through it move, as
     "Tests" says, and the binding, layout.py and the extension's functions that
     only they called are deleted (Decided 6), and the rest of lowered.py with
-    them (step 8): the routing's tests and tools that lower a `Layout` built in
-    Python. `//framework_tests:lowering_requests_record`, which records the
-    requests that lowered.py hands the lowering's program, goes with it: it
-    would record nothing, as the drawing program hands its own, and nothing
-    checked in reads a recording (decisions/routing.md, "The lowering's
-    recording holds each request whole, ..."); a recording of the program's
-    requests, should one be wanted, is a change of its own.
+    them (step 8). The routing's tests that lower a `Layout` built in Python
+    become tests of the lowering on requests built in Rust, of the inputs that
+    each Python test gave, the rows' declarations among them, each run through
+    the lowering's program as lowered.py ran it (routing/lowering/cases/, the
+    lowering's package's `cases_test`), or tests through the drawing program
+    where they read the drawn cell's checks. Each MR holds its built requests
+    byte for byte to those that its Python tests made at its base, as the
+    recorder records them, by a parity gate that a reviewer reruns
+    (`:cases_parity`, its commands in cases/parity.rs). Recorded requests are
+    not checked in in their place: a recording of the package's tests, its rules
+    cleared, is about 1.5 million lines of text, a MIM row's request alone
+    15,000, its placed shapes and the rows' copies of them, which no reader
+    could review nor regenerate once the Python is gone. 16i-17a, done: the
+    requests written by hand (assembled_test.py, reading_test.py,
+    past_64_bits_test.py and matched_gates_test.py's waiver), and the layouts of
+    no rows (arrays_before_test.py and own_net_test.py). These Python tests of
+    the package stay, the Python's own, which nothing in Rust holds:
+    lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
+    requests_test.py (its hooks, its reuse of a first request's encoding, its
+    nesting and its threads), and `RecordsTest`, of the records that
+    `request_of` carries; single_cut_vias_test.py's `StaleSnapshotTest` and
+    `test_stated_after_a_lowering_is_refused`; sides_test.py's
+    `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
+    `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
+    `test_a_side_stated_after_its_lowering_is_refused`, of `Layout.state`;
+    room_of_test.py's `test_a_room_is_asked_by_the_runner_that_its_lowering_was`
+    and `UnwritableTest`, of lowered.py's runners and texts;
+    rows_messages_test.py's
+    `test_the_snapshot_keeps_whether_a_rail_stands_upright`, of
+    `lowered.rows_of`; and segments_test.py's
+    `test_same_core_and_path_expansion_on_both_pdks`, of graph.py's sugar on
+    `segment_cases`' layouts. This step deletes them with what they test.
+    `//framework_tests:lowering_requests_record`, which records the requests
+    that lowered.py hands the lowering's program, goes with it, and the parity
+    gate with it: it would record nothing, as the drawing program hands its own,
+    and nothing checked in reads a recording (decisions/routing.md, "The
+    lowering's recording holds each request whole, ..."); a recording of the
+    program's requests, should one be wanted, is a change of its own.
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.

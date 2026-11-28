@@ -25,7 +25,6 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2, matched_pair_case, statements, techniques
@@ -36,7 +35,6 @@ from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts, lowered
 from ledare.layout.routing.lowered import Run, apply_lowering, objects_of
-from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ledare.layout.routing.lowering.request import Request, RoomRequest
 from ledare.layout.routing.lowering.results import Decision, Drawn
@@ -650,19 +648,6 @@ class KeepOffTest(unittest.TestCase):
                 self.assertFalse(rule.passed)
 
 
-def _toy_first() -> lowering_pb2.Request:
-    """The hand-written drawing request's first request
-    (testdata/drawing.txtpb), on sky130A, unfinished."""
-    drawing = text_format.Parse(
-        (Path(__file__).parent / "testdata" / "drawing.txtpb").read_text(),
-        lowering_pb2.Drawing(),
-    )
-    first = drawing.first
-    first.rules.CopyFrom(pdks.load("sky130A").descriptor)
-    first.placed.frozen = False
-    return first
-
-
 class PlacedGatesTest(unittest.TestCase):
     """The keep-off of a placed block's matched gates and the layers that it
     counts (decisions/routing.md, "The lowering keeps other nets' routing
@@ -724,42 +709,6 @@ class PlacedGatesTest(unittest.TestCase):
                 text = str(raised.exception)
                 self.assertIn("a shape (m1, x) at", text)
                 self.assertIn("drawn before the routing, stands over M1's gate", text)
-
-    def test_the_program_refuses_a_waiver_by_paths_of_no_recorded_group(self) -> None:
-        # The rows record XC's group XC:M1/M2; a waiver by its members'
-        # paths that names part of it, or names devices both ways, is
-        # refused by the shared check (statements.rs's
-        # `matched_statement_problem`), in the program's result.
-        for members, words in (
-            (
-                ("XC/M1", "XC/M3"),
-                "its devices aren't all the members of one matched group of a "
-                "block that the rows of cells place that asks for no unrelated "
-                "conductors (those that do: XC:M1/M2)",
-            ),
-            (("XC/M1", "M2"), "names M2 by their names and XC/M1 by their paths"),
-        ):
-            with self.subTest(members=members):
-                first = _toy_first()
-                del first.graph.orders[:]
-                group = first.placed.native_rows.matched_groups.add(
-                    group="XC:M1/M2",
-                    members=["XC/M1", "XC/M2"],
-                    no_unrelated_conductors=True,
-                )
-                for member, x in (("XC/M1", 0), ("XC/M2", 1000)):
-                    held = group.held.add(
-                        member=member,
-                        nets=["g", "s", "vss"],
-                        instance="XC",
-                        row="upper",
-                    )
-                    held.channels.add(x0=x, y0=200, x1=x + 500, y1=700)
-                waiver = first.stated.add().allow_unrelated_conductors
-                waiver.members[:] = members
-                waiver.why = "the parent's strap crosses"
-                result = lowered.result_of(lowering_pb2.LoweringRequest(first=first))
-                self.assertIn(words, result.failure.refused.text)
 
 
 if __name__ == "__main__":

@@ -5427,37 +5427,38 @@ corner, or within the reach across both axes where the gap is past it; it never
 solves again: in step 5's code no layout has one. The cuts drawn before count in
 the rule as in the check, as the decks read them with the lowering's: a via kept
 from an array drawn before by its pads' space alone stands within the decks'
-reach under the array's space, as `arrays_before_test`'s would, 0.35 um from the
-array where the decks ask 0.36 um (!494 measures how near the layouts' cuts
-stand to those drawn before). The soundness test reads each lowering's cuts as
-the two decks read them together, narrow parts and cores as they do
-(`unspaced_arrays`, `Cut.array_narrow_nm`), not as the rule's stricter reading,
-which would call cuts that both decks pass an error ("The separation proof holds
-whatever the solve prefers, ..."). The rule holds 3 pairs of vias on the buck
-stage on gf180mcuD and none on the Miller OTA, the folded cascode or the power
-switch, nor on sky130A, whose descriptor describes no array: the discovery
-problem holds the graph's own orders, a picture's among them, which prove most
-pairs farther apart than the reach. The rule moves no cell: the buck stage, the
-folded cascode and the power switch draw as on main, and the widths fixtures,
-NEIGHBOURS and SQUARE among them, which main solved again, and the Miller OTA's
-cell moves by its frames alone. Step 5's probe, which selected in the single-cut
-pass before the graph's orders, held 470, 139, 84 and 3 pairs. Before step 5,
-the lowering solved again with the gaps that the drawn cuts asked, until none
-asked more, which only the widths fixtures NEIGHBOURS and SQUARE on gf180mcuD
-did, once each. Whether cuts of different vias form an array is no open choice
-but the rule of the set that this entry's title states, which the contract
-writes down ("The lowering's input, the IR and the statements, ..."): two vias
-that each keep the array's space among their own cuts may stand at that space,
-one array at its space, which the decks accept, so the rule doesn't prevent an
-array; it never repacks separate vias' cuts into one, and parts any other two
-past the reach. No statement changes it, as no block has needed separate vias
-repacked into one array, and a choice there would add a disjunction for every
-pair of nearby vias. A lowering without such a cluster solved once before step
-5; when this was built, the reading took 0.02 s on gf180mcuD's folded cascode,
-whose lowering then took 176 s. The descriptor gives no reach for contacts, as
-the lowering draws none and the rows keep their contacts apart by their own
-figure (rows.md, "A tap row draws as many rows of contacts as it states, ...").
-No golden of a block or a size variant moved; the widths golden gained the two
+reach under the array's space, as the lowering's case of one would
+(routing/lowering/cases/no_rows.rs's `arrays_before`), 0.35 um from the array
+where the decks ask 0.36 um (!494 measures how near the layouts' cuts stand to
+those drawn before). The soundness test reads each lowering's cuts as the two
+decks read them together, narrow parts and cores as they do (`unspaced_arrays`,
+`Cut.array_narrow_nm`), not as the rule's stricter reading, which would call
+cuts that both decks pass an error ("The separation proof holds whatever the
+solve prefers, ..."). The rule holds 3 pairs of vias on the buck stage on
+gf180mcuD and none on the Miller OTA, the folded cascode or the power switch,
+nor on sky130A, whose descriptor describes no array: the discovery problem holds
+the graph's own orders, a picture's among them, which prove most pairs farther
+apart than the reach. The rule moves no cell: the buck stage, the folded cascode
+and the power switch draw as on main, and the widths fixtures, NEIGHBOURS and
+SQUARE among them, which main solved again, and the Miller OTA's cell moves by
+its frames alone. Step 5's probe, which selected in the single-cut pass before
+the graph's orders, held 470, 139, 84 and 3 pairs. Before step 5, the lowering
+solved again with the gaps that the drawn cuts asked, until none asked more,
+which only the widths fixtures NEIGHBOURS and SQUARE on gf180mcuD did, once
+each. Whether cuts of different vias form an array is no open choice but the
+rule of the set that this entry's title states, which the contract writes down
+("The lowering's input, the IR and the statements, ..."): two vias that each
+keep the array's space among their own cuts may stand at that space, one array
+at its space, which the decks accept, so the rule doesn't prevent an array; it
+never repacks separate vias' cuts into one, and parts any other two past the
+reach. No statement changes it, as no block has needed separate vias repacked
+into one array, and a choice there would add a disjunction for every pair of
+nearby vias. A lowering without such a cluster solved once before step 5; when
+this was built, the reading took 0.02 s on gf180mcuD's folded cascode, whose
+lowering then took 176 s. The descriptor gives no reach for contacts, as the
+lowering draws none and the rows keep their contacts apart by their own figure
+(rows.md, "A tap row draws as many rows of contacts as it states, ..."). No
+golden of a block or a size variant moved; the widths golden gained the two
 cases. *Rejected:* respacing the vias' cuts into one array (a via's cuts would
 depend on neighbours that the solve places after it draws them, and arrays of
 fewer than 4 x 4 would lose cuts to keep a space that alone they don't need);

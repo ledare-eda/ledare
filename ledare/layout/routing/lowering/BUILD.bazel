@@ -2,9 +2,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
-load(":rust.bzl", "rust_test")
+load(":rust.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -324,13 +325,11 @@ _GRAPHS = {
         ],
     )
     for name in [
-        "arrays_before",
         "capacitor_edges",
         "completion",
         "conflict",
         "end_rooms",
         "matched_vias",
-        "own_net",
         "own_orders",
         "segments",
         "single_cut_vias",
@@ -606,62 +605,6 @@ binary_proto(
     out = "metric_cases.binpb",
     message = "ledare.routing.MetricCases",
     proto = ":metric_cases_proto",
-)
-
-# The program's refusal of a first request whose spacing's distance passes
-# the 64 bits of a layout's lengths, as its result.
-py_test(
-    name = "reading_test",
-    size = "small",
-    srcs = ["reading_test.py"],
-    data = ["testdata/drawing.txtpb"],
-    deps = [
-        ":lowering_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-    ],
-)
-
-# The program's refusal of an access whose landing names no node, and of one
-# from no pin of the routing, as its result.
-py_test(
-    name = "assembled_test",
-    size = "small",
-    srcs = ["assembled_test.py"],
-    data = ["testdata/drawing.txtpb"],
-    deps = [
-        ":lowering_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-    ],
-)
-
-# The program's refusals of requests whose values pass a 64-bit type where it
-# takes them, as their results: two orders of fixed objects at either end of
-# 64 bits, frames side by side whose shapes the rows' `facing` would compute
-# past 64 bits, and a wire and metal of its net that face each other along
-# more than 64 bits.
-py_test(
-    name = "past_64_bits_test",
-    size = "small",
-    srcs = ["past_64_bits_test.py"],
-    deps = [
-        ":lowering_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_py_pb2",
-        "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
 )
 
 # The texts of the lowering's failures, each from the failure's fields.
@@ -999,10 +942,7 @@ py_test(
     name = "matched_gates_test",
     size = "small",
     srcs = ["matched_gates_test.py"],
-    data = [
-        "testdata/drawing.txtpb",
-        "//ledare/layout:kept_graphs",
-    ],
+    data = ["//ledare/layout:kept_graphs"],
     deps = [
         ":lowering",
         ":lowering_py_pb2",
@@ -1025,5 +965,77 @@ py_test(
         "//ledare/signoff/matching:matching_program",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The routing's cases that the Python's tests lowered through lowered.py,
+# built in Rust (cases/cases.rs; proposals/layout_in_rust.md, step 17): each
+# case's requests, in the order that its Python test made them, of the same
+# inputs. A test's library, which no action's program links, beside the
+# Python as the lowering's package's own, as no directory of the lowering
+# may name the schematic's host or the tests' helpers of another, and none
+# below routing/ the drawing (directories.bzl).
+rust_library(
+    name = "lowering_cases",
+    testonly = True,
+    srcs = [
+        "cases/cases.rs",
+        "cases/hand_written.rs",
+        "cases/no_rows.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_root = "cases/cases.rs",
+    visibility = ["//visibility:private"],
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+    ],
+)
+
+# Each case run through the lowering's program, as lowered.py's `result_of`
+# ran it, and held to what its Python test held of what it gave, its
+# refusal's words whole.
+rust_test(
+    name = "cases_test",
+    size = "small",
+    srcs = [
+        "cases/cases_test.rs",
+        "cases/hand_written_tests.rs",
+        "cases/no_rows_tests.rs",
+    ],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "cases/cases_test.rs",
+    data = REQUEST_TESTING_DATA + ["//ledare/layout/routing/lowering/program:lower"],
+    env = dict(
+        REQUEST_TESTING_ENV,
+        LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
+    ),
+    deps = [
+        ":lowering_cases",
+        ":lowering_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+    ],
+)
+
+# The parity gate: each ported case's requests held byte for byte to those
+# that its Python test made, as the recorder of the lowering's requests
+# (//framework_tests:lowering_requests_record) recorded them at a base, its
+# entries' directory given (cases/parity.rs says how). Manual: it reads a
+# recording that no build makes. Step 17 deletes it with the recorder.
+rust_binary(
+    name = "cases_parity",
+    testonly = True,
+    srcs = ["cases/parity.rs"],
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    deps = [
+        ":lowering_cases",
+        "@crates//:buffa",
     ],
 )

@@ -1,0 +1,78 @@
+//! What the program drew or refused of the layouts of no rows
+//! (lowering_cases' `no_rows`).
+
+use lowering_cases::no_rows::{NET, arrays_before, own_net};
+use lowering_cases::{Given, drawn, first, result_of};
+use lowering_rust_proto::ledare::lowering;
+
+/// A via ordered beside an array of cuts drawn before the routing keeps
+/// the array's space from it, where the order once kept the m2 pads' space
+/// and stood the cut within the decks' reach under the array's; an object
+/// of m2 alone would hold none of the cuts (graph_order.rs's `holder`)
+/// (arrays_before_test.py).
+#[test]
+fn a_via_ordered_beside_an_array_drawn_before_keeps_its_space() {
+    let case = arrays_before();
+    let result = result_of(&first(case.request));
+    let cuts: Vec<_> = drawn(&result)
+        .shapes
+        .iter()
+        .filter_map(|owned| owned.shape.as_option())
+        .filter(|shape| shape.layer == "via1")
+        .collect();
+    let [cut] = cuts[..] else {
+        panic!("one via1 cut: {cuts:?}");
+    };
+    let at = cut.rect.as_option().expect("a rect");
+    assert_eq!(at.x0 - case.pad.x1, case.array);
+}
+
+/// A fill beside a piece of the net's own metal carries its joints no
+/// further than the shapes that it joins: h, which stands at m, is no
+/// more one with A2 for g's fill, and the proof lacks h's separation from
+/// the fill, and the gap between them, which nothing fills (own_net_test.py).
+#[test]
+fn a_fill_beside_the_piece_carries_its_joints_no_further() {
+    let case = own_net();
+    let result = result_of(&first(case.request));
+    let Some(Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    let Some(lowering::__buffa::oneof::failure::Failure::Unproven(unproven)) = &failure.failure
+    else {
+        panic!("unproven: {failure:?}");
+    };
+    // h faces the fill at the same gap as A2: that fill can't be filled in
+    // turn. Its height is that gap too, narrower than m1's width.
+    let fill = "$native_fill:g:0";
+    assert_eq!(
+        unproven.lacking,
+        Some(lowering::__buffa::oneof::unproven::Lacking::Unfilled(
+            Box::new(lowering::Unfilled {
+                first: "h".into(),
+                first_net: NET.into(),
+                second: fill.into(),
+                second_net: NET.into(),
+                layer: "m1".into(),
+                gap: case.gap,
+                space: case.space,
+                fill: true,
+                across: Some(case.gap),
+                least: case.width,
+                ..Default::default()
+            })
+        ))
+    );
+    let lack = |second: &str, second_fill: &str| lowering::Lack {
+        first: "h".into(),
+        first_layer: "m1".into(),
+        second: second.into(),
+        second_layer: "m1".into(),
+        second_fill: second_fill.into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        unproven.lacks,
+        vec![lack("g", fill), lack("existing geometry", "")]
+    );
+}
