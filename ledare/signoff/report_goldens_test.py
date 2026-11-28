@@ -97,7 +97,28 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         self.assertIn("-      value: 1.5", printed)
         self.assertIn("+      value: 1.75", printed)
+        self.assertIn("\n  bazel run //ledare/layout:golden_update\n", printed)
+        self.assertIn(f"\n  bazel run {TARGET} -- --update\n", printed)
+        self.assertEqual(
+            report_goldens.UPDATE_ALL, "bazel run //ledare/layout:golden_update"
+        )
         self.assertTrue(Path(outputs, Path(SOURCE).name).exists())
+
+    def test_update_appends_written_path(self) -> None:
+        """`--update --written=<file>` appends the written golden's workspace
+        path to `<file>` without discarding earlier entries."""
+        workspace = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        written_log = workspace / "written.txt"
+        written_log.write_text("earlier/golden.txtpb\n")
+        with mock.patch.dict(os.environ, {"BUILD_WORKSPACE_DIRECTORY": str(workspace)}):
+            code, printed = _check(
+                _goldens(1.5, 2.0), None, "--update", f"--written={written_log}"
+            )
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(
+            written_log.read_text().splitlines(),
+            ["earlier/golden.txtpb", SOURCE],
+        )
 
 
 def _report_type(extra: Any) -> Descriptor:

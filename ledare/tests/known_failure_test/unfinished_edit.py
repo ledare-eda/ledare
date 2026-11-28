@@ -36,7 +36,6 @@ from google.protobuf import text_format
 from ledare import units
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.gds import TIMESTAMP
-from ledare.layout.golden import canonical_cells
 from ledare.pdk import pdk_pb2
 from ledare.tests.known_failure_test.unfinished_pb2 import UnfinishedParameters
 
@@ -99,6 +98,22 @@ def _well(geometry: cell_pb2.Geometry, reach: int, grid: int) -> cell_pb2.Shape:
             "n-well between them"
         )
     return cell_pb2.Shape(layer="nwell", rect=rect, source=cell_pb2.Shape.BLOCK)
+
+
+def _shape_key(shape: cell_pb2.Shape) -> tuple[str, str, int, int, int, int, bool, str]:
+    """`golden.py`'s `_SORTED["shapes"]` key, in its exact order: every field
+    of `cell_pb2.Shape` except `source`, which the canonical form clears."""
+    r = shape.rect
+    return (
+        shape.layer,
+        shape.net,
+        r.x0,
+        r.y0,
+        r.x1,
+        r.y1,
+        shape.relaxed_strip,
+        shape.scope,
+    )
 
 
 def _bbox(geometry: cell_pb2.Geometry) -> cell_pb2.Rect:
@@ -166,9 +181,18 @@ def main() -> None:
         )
     gds.write_gds(args.gds, timestamp=TIMESTAMP)
 
+    # `--drawing-in`'s cells are already canonical (written by the drawing
+    # program's finishing files), and this edit only appends shapes to the top
+    # cell; `unfinished*_layout_golden` holds the result to Rust's
+    # `canonical(library.cells)`.
     drawing = golden_pb2.Drawing.FromString(Path(args.drawing_in).read_bytes())
-    del drawing.cells[:]
-    drawing.cells.extend(canonical_cells(library.cells))
+    (drawn_top,) = [c for c in drawing.cells if c.name == library.top]
+    for shape in added:
+        canonical_shape = cell_pb2.Shape()
+        canonical_shape.CopyFrom(shape)
+        canonical_shape.ClearField("source")
+        drawn_top.geometry.shapes.append(canonical_shape)
+    drawn_top.geometry.shapes.sort(key=_shape_key)
     drawing.bbox.CopyFrom(_bbox(geometry))
     Path(args.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
     Path(args.cells).write_bytes(library.SerializeToString(deterministic=True))

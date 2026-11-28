@@ -1242,16 +1242,16 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       takes `ledare.layout.golden` to be golden.py, so nothing in `golden/` can
       be imported until then. golden.py leaves when the last of its users is
       gone or reads what it needs from elsewhere, which 12c alone doesn't do:
-      12c names the `cell_drawing` users and `layout_golden_test`'s goldens,
-      which block_golden.py runs, and golden.py has users that read other parts
-      of it, each of which needs its own step, or a home for what it reads,
-      first: report_goldens.py, the sign-off reports' golden test, its `parser`
-      and `UPDATE_ALL`, which stays through 15j and 16j; unfinished_edit.py, a
-      fixture's layout edit, its `canonical_cells`; cut_goldens_alike_test, its
-      `parse`; the stick cases' fixture_golden_test, its `parser`, `run` and
-      `Shard`; and the tests that shard by its `Shard`, framework_tests'
-      proof_soundness_test and buck_stage_stick_test and the stick cases'
-      fixture_goldens_test. corner_cases.py stays with its readers,
+      12c names the `cell_drawing` users (`geometry_golden_test.py` among them,
+      which builds its cells with Python `Layout` until step 17) and
+      `layout_golden_test`'s goldens, which block_golden.py runs, and golden.py
+      still has users that read other parts of it, each of which needs its own
+      step, or a home for what it reads, first: the stick cases'
+      fixture_golden_test, its `parser`, `run` and `Shard`; and the tests that
+      shard by its `Shard`, framework_tests' proof_soundness_test and
+      buck_stage_stick_test and the stick cases' fixture_goldens_test.
+      (report_goldens.py, unfinished_edit.py and cut_goldens_alike_test no
+      longer import golden.py.) corner_cases.py stays with its readers,
       connectivity_test and corner_check_test; cornered_answers reads it from
       there.
 13. **The render** moved as it is to `ledare/view/layout/`, beside the GDS view
