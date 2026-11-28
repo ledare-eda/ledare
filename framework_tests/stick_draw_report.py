@@ -3,7 +3,8 @@ harness draws it (stick_layouts.py, `draw`), and writes its draw report
 (ledare/layout/stick/search/draw_report.proto): how far it drew and what failed, the cell's
 size, the lowering's objective's levels at what it drew, what its discovery
 opened and the CP-SAT work of its passes, as the lowering reports them
-(`DrawnGraph.objective`, ``work``), where each track and column stands,
+(the drawing program's `--drawn`, its `objective` and `work`), where each
+track and column stands,
 in the diagram's names, and what the lowering chose, as the build's
 drawing writes it (`name_<pdk>_choices.txtpb`, `DrawReport.choices`). The search for a better track order runs it on each
 candidate in each variant (proposals/done/stick_blocks.md, step 6b).
@@ -16,10 +17,10 @@ build draws it, so that what the report says of a copy with a note or of
 noncanonical text is the build's, at `layout`'s lines. A diagram whose
 layout calls subcells is refused there, as the report draws none. The cell
 is finished; with `--check`, DRC and LVS check it too.
-The limits are the build's, the lowering's own and the harness's CPU
-deadline (`LOWERING_CPU`), but where `--limits` or `--workers` gives the
-lowering's (both opt-in overrides on this standalone tool; `stick_search`
-passes them to freed draws alone, and builds pass neither).
+The limits are the build's, but where `--limits` or `--workers` gives the
+lowering's, which the drawing program is given as its own flags (both
+opt-in overrides on this standalone tool; `stick_search` passes them to
+freed draws alone, and builds pass neither).
 
     bazel run //framework_tests:stick_draw_report -- --block=strongarm \\
         --variant=strongarm --pdk=gf180mcuD --diagram=PATH [--check] \\
@@ -37,10 +38,11 @@ a link there (`write_replacing`), as the search's work files are written.
 report records. `--limits` is the search's too: the deterministic time, in
 CP-SAT's units, and the conflicts that one solve of the lowering may take,
 and the deterministic time that a metric's solves may take in all, each
-positive, the conflicts whole, which the lowering's program is given as its
-flags (lower.rs; decisions/routing.md, "Budget the metric solve's
-work in CP-SAT's deterministic time and its conflicts, ..."), and which a
-failure's message names where it met one. The report records the limits
+positive, the conflicts whole, which the drawing program is given as its
+flags and passes on to the lowering's (draw_arguments.rs, lower.rs;
+decisions/routing.md, "Budget the metric solve's work in CP-SAT's
+deterministic time and its conflicts, ..."), and which a failure's message
+names where it met one. The report records the limits
 that the lowering solved at (`DrawReport.limits`), a build's or these, of
 what it drew or of its failure, so that a report at a tool's limits is never
 taken for a build's.
@@ -67,11 +69,7 @@ from python.runfiles import runfiles
 from framework_tests import stick_layouts
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.messages import failure_of
-from ledare.layout.routing.lowering.metric import (
-    ConstraintError,
-    WorkLimit,
-    limits_of,
-)
+from ledare.layout.routing.lowering.metric import ConstraintError, WorkLimit
 from ledare.layout.routing.lowering.results import (
     Candidates,
     Discovery,
@@ -156,6 +154,23 @@ _LIMIT_KINDS = {
 
 _REFUSED = {"REQUEST": pb.REFUSED, "GEOMETRY": pb.UNDETERMINED, "FAULT": pb.FAULT}
 
+# The kind of the drawing program's refusal that isn't the lowering's own,
+# by the class that the Python's drawing step raised it as, "" of
+# LayoutError itself (draw_failure.proto's `refusal_class`), as
+# `messages.failure_of` gave the Python's error: a LayoutError refused, a
+# TechError invalid; any other class, a plain ValueError or a subclass of
+# LayoutError's or of ValueError's, of none of the lowering's failures,
+# unspecified.
+_REFUSAL_CLASSES = {"": pb.REFUSED, "TechError": pb.INVALID}
+
+# The deadline that the tool gives the drawing program, in seconds of
+# wall-clock time, as no Bazel timeout bounds a tool that a designer runs
+# (`stick_layouts.draw`'s `deadline`; decisions/routing.md, "Budget the
+# metric solve's work ..."): far past any variant's drawing, as the longest
+# check test, the folded cascode's, draws, checks and compares its variant
+# in under 3 minutes, so that only a hang meets it, of the kind DEADLINE.
+DEADLINE = 3600.0
+
 
 def failure_kind(error: BaseException | None) -> pb.FailureKind:
     """The kind of the failure that a lowering raised, as the lowering's
@@ -163,9 +178,14 @@ def failure_kind(error: BaseException | None) -> pb.FailureKind:
     the limit that it met, a solve's work or conflict limit or the budget,
     and a refusal by its kind; a conflict to which its caller added the
     room (`lowered.lower`), which that message doesn't hold, a conflict;
-    the harness's deadline, DEADLINE; anything else, unspecified."""
-    if isinstance(error, stick_layouts.LoweringOverrun):
+    the drawing program's refusal of another step at `lowering`, by the
+    class that the Python's step raised it as (`_REFUSAL_CLASSES`); the
+    drawing stopped at the tool's deadline, DEADLINE; anything else,
+    unspecified."""
+    if isinstance(error, diagram_lib.DrawingStopped):
         return pb.DEADLINE
+    if isinstance(error, diagram_lib.DrawingRefused) and error.lowering is None:
+        return _REFUSAL_CLASSES.get(error.refusal_class, pb.FAILURE_KIND_UNSPECIFIED)
     if not isinstance(error, Exception):
         return pb.FAILURE_KIND_UNSPECIFIED
     try:
@@ -251,15 +271,11 @@ def workers(given: str) -> int:
 
 
 def solved_at(outcome: stick_layouts.Outcome) -> Limits | None:
-    """The limits that `outcome`'s lowering solved at, as its result named
-    them: of what it drew (`DrawnGraph.limits`), or of the failure that it
-    raised (`limits_of`); None where no lowering named any, as of a draw
-    that stopped before it, or that the harness's deadline stopped."""
-    if outcome.lowered is not None:
-        return outcome.lowered.limits
-    if outcome.stage == "lowering" and outcome.error is not None:
-        return limits_of(outcome.error)
-    return None
+    """The limits that `outcome`'s lowering solved at (`Outcome.limits`):
+    of a refusal, those that the drawing program's record names; of a
+    drawing, those that the program was given; None where nothing was
+    lowered, as of a draw that stopped before it."""
+    return outcome.limits
 
 
 def frames(
@@ -369,7 +385,8 @@ def report(
     the tracks that `free` freed, `stick_expand`'s `--free`, the limits
     that the lowering solved at (`solved_at`), and where the lowering drew,
     its objective's levels and its passes' CP-SAT work, in all and of each
-    pass of its discovery (`objective`, `passes`), and what it chose, in
+    pass of its discovery (`objective`, `passes`), as `--drawn` holds them,
+    and what it chose, in
     the diagram's names, as the build's drawing writes them
     (`Outcome.choices`)."""
     variant = outcome.variant
@@ -421,10 +438,12 @@ def report(
     found.work.constraints = drawn.constraints
     found.work.cpsat = drawn.work.units
     found.work.passes.extend(passes(drawn.discovery, drawn.work))
-    assert outcome.layout is not None
-    box = outcome.layout.cell.bbox
-    width, height = box.x1 - box.x0, box.y1 - box.y0
-    found.cell.CopyFrom(pb.Cell(width=width, height=height, area=width * height))
+    # No cell of a layout that `finish` refused, which the program writes
+    # none of.
+    if outcome.layout is not None:
+        box = outcome.layout.cell.bbox
+        width, height = box.x1 - box.x0, box.y1 - box.y0
+        found.cell.CopyFrom(pb.Cell(width=width, height=height, area=width * height))
     if outcome.expanded is not None:
         points = {name: (x, y) for name, x, y in drawn.points}
         found.frames.extend(frames(outcome.expanded.frames, points))
@@ -518,6 +537,7 @@ def draw(
     free: str | None = None,
     limits: Limits | None = None,
     workers: int | None = None,
+    deadline: float | None = DEADLINE,
 ) -> pb.DrawReport:
     """The draw report of `block`'s variant `name` on `pdk`, drawn from the
     diagram at `path`; `find` gives a file's path of its path in the main
@@ -527,7 +547,9 @@ def draw(
     against each other (`stick_expand`'s `--free`), the search's own mode,
     which the report records. Where `limits` or `workers` (> 1) are given,
     the lowering's solves are held to them rather than to a build's; the
-    report records those that it solved at, either.
+    report records those that it solved at, either. The drawing program is
+    stopped at `deadline`, in seconds of wall-clock time, a failure at
+    `lowering` of the kind DEADLINE.
 
     It draws from a copy of the diagram named as the block's own,
     `<block>.stk`, so that what the report says of it, as the diagnostics'
@@ -590,10 +612,12 @@ def draw(
         # The steps after read the derived source, as the build's do.
         diagram = replace(diagram, path=str(made[2]))
         programs = stick_layouts.Programs(
-            find("ledare/layout/stick/expansion/stick_expand"), pdk_descriptors
+            find("ledare/layout/stick/expansion/stick_expand"),
+            pdk_descriptors,
+            find("ledare/layout/draw/draw"),
         )
         outcome = stick_layouts.draw(
-            variant, diagram, programs, free=free, limits=limits
+            variant, diagram, programs, free=free, limits=limits, deadline=deadline
         )
         if tools is not None and outcome.stage is None:
             outcome = stick_layouts.check(outcome, work / "checks", *tools)

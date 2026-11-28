@@ -569,11 +569,11 @@ fn a_limit_met_is_named_at_its_value_strict_freed_and_raised() {
             false,
             "needs raised limits at conflicts=100000".to_string(),
         ),
-        // The harness's deadline is no limit of the lowering's.
+        // The drawing's deadline is no limit of the lowering's.
         (
             at(FailureKind::DEADLINE, None, None, true),
             true,
-            "lowering stopped at the harness's CPU deadline".to_string(),
+            "lowering stopped at the drawing's deadline".to_string(),
         ),
     ];
     for (report, raised, words) in cases {

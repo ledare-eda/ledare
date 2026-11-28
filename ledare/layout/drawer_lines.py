@@ -15,7 +15,10 @@ build's, the block's own drawing's or a subcell's of any level, gives the
 drawing program its flags of the lowering's limits, which a tool or a test
 gives it (stick/diagram.py's `limit_words`), so that a build's lowering is
 at a build's limits (decisions/routing.md, "Budget the metric solve's work
-in CP-SAT's deterministic time and its conflicts, ...").
+in CP-SAT's deterministic time and its conflicts, ..."), nor its failure's
+record (`--failure`), which a caller in a tool's or a test's process asks
+for, so that a build writes nothing of a refused layout, where `finish`
+refuses it, that the record's caller has written.
 
     drawer_lines <the layout's drawing_lines manifest> \\
         <its layout_reference> <its cells>
@@ -185,10 +188,11 @@ _LIMITS = tuple(w.partition("=")[0] for w in limit_words(Limits(1.0, 1, 1.0, 2))
 
 
 class DrawerLinesTest(unittest.TestCase):
-    def test_no_drawing_of_the_build_is_given_the_lowerings_limits(self) -> None:
+    def test_no_drawing_of_the_build_is_given_a_tools_own_flags(self) -> None:
         # Every line of the layout's drawings, the block's own and each
         # subcell's of each level, as its actions ran them: none names one
-        # of the flags, as `--name` or `--name=value`.
+        # of the flags of the lowering's limits, nor the failure's record,
+        # as `--name` or `--name=value`.
         found = runfiles.Create()
         assert found is not None
         manifest = Path(found.Rlocation(_ARGUMENTS[0]) or _ARGUMENTS[0])
@@ -198,7 +202,7 @@ class DrawerLinesTest(unittest.TestCase):
         # subcells, as cut_nested's and drawn_nested's have.
         self.assertTrue(built and built[0], "the block's own drawing's line")
         for line in built:
-            given = [w for w in line if w.partition("=")[0] in _LIMITS]
+            given = [w for w in line if w.partition("=")[0] in (*_LIMITS, _OWN)]
             self.assertEqual(given, [], line)
 
     def test_each_drawing_is_given_the_builds_line(self) -> None:

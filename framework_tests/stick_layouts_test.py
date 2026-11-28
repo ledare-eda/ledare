@@ -1,19 +1,21 @@
 """The stick diagrams' harness's own functions, without a block
 (stick_layouts.py): what it takes of netgen's reports of LVS that fails,
-real ones, of netlists that don't match and of property errors; and that
-the failure list (stick_layouts_failures.py) names only variants that the
-harness draws, each of its block, whose keys the test's arguments give,
+real ones, of netlists that don't match and of property errors; the stage
+of a refusal of the drawing program's, of each step that its record names
+(`refused_stage`), and what the harness keeps of a refusal at `finish` and
+of a drawing stopped at a tool's deadline (`program_drawn`); and that the
+failure list
+(stick_layouts_failures.py) names only variants that the harness draws,
+each of its block, whose keys the test's arguments give,
 `--variant=block:name:pdk` each."""
 
 from __future__ import annotations
 
 import argparse
 import inspect
-import signal
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +26,8 @@ from python.runfiles import runfiles
 
 from framework_tests import stick_layouts
 from framework_tests.stick_layouts_failures import FAILURES
+from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.stick import diagram
 
 # The test's arguments: each variant that the harness draws, by its block,
 # its name and its PDK.
@@ -95,20 +99,6 @@ class StickLayoutsTest(unittest.TestCase):
         self.assertIn("r_width = 2e-06\n", wider)
         self.assertNotEqual(wider, both)
 
-    def test_a_lowering_past_its_cpu_deadline_is_stopped(self) -> None:
-        # A loop of Python's, as the folded cascode's discovery is, stopped
-        # once it has spent a second of CPU time; and the timer cleared
-        # where what runs within the deadline ends before it.
-        start = time.process_time()
-        with self.assertRaises(stick_layouts.LoweringOverrun):
-            with stick_layouts._cpu_deadline(1):
-                while True:
-                    pass
-        self.assertLess(time.process_time() - start, 5)
-        with stick_layouts._cpu_deadline(1):
-            pass
-        self.assertEqual(signal.getitimer(signal.ITIMER_PROF), (0.0, 0.0))
-
     def test_the_harnesss_expansion_frees_nothing_unless_asked(self) -> None:
         # The harness's draw expands with no `--free`, the search's own mode
         # (decisions/routing.md, "The expansion's freeing is the
@@ -165,6 +155,142 @@ class StickLayoutsTest(unittest.TestCase):
                 self.assertIn(entry.stage, stick_layouts.STAGES)
                 self.assertTrue(entry.why)
                 self.assertTrue(entry.fails_with)
+
+
+class RefusedStageTest(unittest.TestCase):
+    """The stage of the drawing program's refusal, as its record names the
+    program's step that refused it (`refused_stage`), and what the harness
+    keeps of a refusal at `finish` and of a drawing stopped at a tool's
+    deadline (`program_drawn`), of a drawing program that fails so."""
+
+    def test_each_step_is_at_the_stage_that_the_python_reached_it_at(self) -> None:
+        # The lowering, `apply`, the expansion's sayings and the choices at
+        # `lowering`, as the Python's harness lowered at; `finish` at its
+        # own; any other step, or none, a fault of Ledare's, naming it.
+        for step, stage in (
+            (DrawFailure.LOWERING, "lowering"),
+            (DrawFailure.APPLY, "lowering"),
+            (DrawFailure.SAID, "lowering"),
+            (DrawFailure.CHOICES, "lowering"),
+            (DrawFailure.FINISH, "finish"),
+        ):
+            with self.subTest(DrawFailure.Stage.Name(step)):
+                refused = diagram.DrawingRefused("refused", stage=step)
+                self.assertEqual(stick_layouts.refused_stage(refused), stage)
+        for step in (
+            DrawFailure.STAGE_UNSPECIFIED,
+            DrawFailure.READ,
+            DrawFailure.ROWS,
+            DrawFailure.FILES,
+            DrawFailure.DRAWN,
+        ):
+            with self.subTest(DrawFailure.Stage.Name(step)):
+                with self.assertRaisesRegex(
+                    RuntimeError, f"at {DrawFailure.Stage.Name(step)}, which is no"
+                ):
+                    stick_layouts.refused_stage(
+                        diagram.DrawingRefused("refused", stage=step)
+                    )
+
+    def drawn(
+        self, failed: BaseException, deadline: float | None = None
+    ) -> tuple[stick_layouts.Outcome, list[float | None]]:
+        """A variant's outcome of a drawing program that fails with `failed`,
+        given `deadline`, and the deadlines that it was run with; what the
+        program wrote of a refusal once its lowering drew, two stand-ins
+        (`drawn_before_refusal`)."""
+        variant = stick_layouts.Variant(
+            "b", "v", "gf180mcuD", "d", "s", "p", "c", "i", "e"
+        )
+        outcome = stick_layouts.Outcome(variant)
+        deadlines: list[float | None] = []
+
+        def run(program: Path, line: list[str], deadline: float | None) -> None:
+            deadlines.append(deadline)
+            raise failed
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(diagram, "parameters_text"),
+            mock.patch.object(diagram, "drawing_variant", return_value=[]),
+            mock.patch.object(diagram, "run_drawing", run),
+            mock.patch.object(
+                diagram, "drawn_before_refusal", return_value=(_DRAWN, _CHOSEN)
+            ),
+        ):
+            found = stick_layouts.program_drawn(
+                outcome,
+                stick_layouts.Diagram("b", "b.stk", "set", "m", "gf180mcuD"),
+                stick_layouts.Programs("stick_expand", "pdk", "draw"),
+                cast(Any, None),
+                cast(Any, None),
+                cast(Any, None),
+                Path(directory),
+                None,
+                deadline,
+            )
+        return found, deadlines
+
+    def test_a_refusal_once_drawn_keeps_what_the_lowering_drew_and_chose(
+        self,
+    ) -> None:
+        # At `finish` and at the choices, the program writes them before it
+        # refuses, as the harness asks for its record; the cell, never.
+        # Before, neither is read. Each in the Python's class's name, as its
+        # harness wrote the error: LayoutError where the record names none.
+        for step, stage, refusal_class, said in (
+            (DrawFailure.FINISH, "finish", "", "LayoutError: refused"),
+            (
+                DrawFailure.CHOICES,
+                "lowering",
+                "UnicodeDecodeError",
+                "UnicodeDecodeError: refused",
+            ),
+        ):
+            with self.subTest(DrawFailure.Stage.Name(step)):
+                found, _ = self.drawn(
+                    diagram.DrawingRefused(
+                        "refused", stage=step, refusal_class=refusal_class
+                    )
+                )
+                self.assertEqual((found.stage, found.failure), (stage, said))
+                self.assertIs(found.lowered, _DRAWN)
+                self.assertIs(found.choices, _CHOSEN)
+                self.assertIsNone(found.layout)
+        found, _ = self.drawn(
+            diagram.DrawingRefused(
+                "refused", stage=DrawFailure.SAID, refusal_class="RowsError"
+            )
+        )
+        self.assertEqual(
+            (found.stage, found.failure), ("lowering", "RowsError: refused")
+        )
+        self.assertIsNone(found.lowered)
+        self.assertIsNone(found.choices)
+
+    def test_a_drawing_stopped_at_its_deadline_fails_at_the_lowering(self) -> None:
+        # The tool's deadline handed to the program's run, and its stop a
+        # failure at `lowering` in wall-clock seconds; a test's, none.
+        found, deadlines = self.drawn(diagram.DrawingStopped(3600.0), 3600.0)
+        self.assertEqual(
+            (found.stage, found.failure),
+            ("lowering", "over 3600 s of wall-clock time"),
+        )
+        self.assertIsInstance(found.error, diagram.DrawingStopped)
+        self.assertEqual(deadlines, [3600.0])
+        _, deadlines = self.drawn(
+            diagram.DrawingRefused("refused", stage=DrawFailure.SAID)
+        )
+        self.assertEqual(deadlines, [None])
+        self.assertIsNone(
+            inspect.signature(stick_layouts.draw).parameters["deadline"].default
+        )
+
+
+# What a drawing program wrote of a layout that it refused once its lowering
+# drew, stand-ins that the harness keeps as they are.
+_DRAWN = cast(Any, object())
+_CHOSEN = cast(Any, object())
 
 
 def main() -> None:

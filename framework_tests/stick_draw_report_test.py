@@ -16,39 +16,40 @@ undrawn variants are the BUILD file's, which the test's arguments give,
 from __future__ import annotations
 
 import argparse
+import inspect
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 from unittest import mock
 
 from google.protobuf import text_format
 
 from framework_tests import stick_draw_report as report
 from framework_tests import stick_layouts
-from framework_tests.stick_layouts import LoweringOverrun
+from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
-from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.routing.lowering.failures import Limit
 from ledare.layout.routing.lowering.metric import (
     Fault,
     OutOfBudget,
     UnspecifiedGeometry,
     WorkLimit,
-    name_limits,
 )
 from ledare.layout.routing.lowering.results import (
     Candidates,
     Discovery,
+    Drawn,
     Found,
     Limits,
     Objective,
     PassWork,
     Work,
 )
-from ledare.layout.stick import diagram
+from ledare.layout.stick import choices_pb2, diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -75,7 +76,6 @@ class FailureKindTest(unittest.TestCase):
             (LayoutError("a statement refused"), pb.REFUSED),
             (UnspecifiedGeometry("undetermined"), pb.UNDETERMINED),
             (Fault("the solver's"), pb.FAULT),
-            (LoweringOverrun(), pb.DEADLINE),
             # A bug's, which no failure of the lowering's is.
             (ValueError("a bug"), pb.FAILURE_KIND_UNSPECIFIED),
             (None, pb.FAILURE_KIND_UNSPECIFIED),
@@ -86,6 +86,39 @@ class FailureKindTest(unittest.TestCase):
                     pb.FailureKind.Name(report.failure_kind(error)),
                     pb.FailureKind.Name(kind),
                 )
+
+    def test_another_steps_refusal_is_of_its_pythons_class(self) -> None:
+        # The drawing program's refusal of another step than the lowering's
+        # own, of the kind that `failure_of` gave the class that the
+        # Python's step raised it as, which its record names where it isn't
+        # LayoutError (draw_failure.proto's `refusal_class`; Sol's review of
+        # !1517): a LayoutError refused, a TechError invalid, any other
+        # class unspecified; and the drawing stopped at the tool's
+        # deadline, DEADLINE.
+        for refusal_class, kind in (
+            ("", pb.REFUSED),
+            ("TechError", pb.INVALID),
+            ("ValueError", pb.FAILURE_KIND_UNSPECIFIED),
+            ("RowsError", pb.FAILURE_KIND_UNSPECIFIED),
+            ("Unwritable", pb.FAILURE_KIND_UNSPECIFIED),
+        ):
+            with self.subTest(refusal_class=refusal_class):
+                refused = diagram.DrawingRefused(
+                    "refused", stage=DrawFailure.SAID, refusal_class=refusal_class
+                )
+                self.assertEqual(
+                    pb.FailureKind.Name(report.failure_kind(refused)),
+                    pb.FailureKind.Name(kind),
+                )
+        self.assertEqual(
+            report.failure_kind(diagram.DrawingStopped(report.DEADLINE)), pb.DEADLINE
+        )
+        # The tool's draws stopped at its deadline, which it hands the
+        # harness.
+        self.assertEqual(
+            inspect.signature(report.draw).parameters["deadline"].default,
+            report.DEADLINE,
+        )
 
 
 def _index() -> list[expansion_pb2.FrameIndex]:
@@ -261,16 +294,19 @@ class TextTest(unittest.TestCase):
 def _outcome(
     stage: str | None,
     error: BaseException | None = None,
-    lowered: DrawnGraph | None = None,
+    lowered: Drawn | None = None,
+    limits: Limits | None = None,
 ) -> stick_layouts.Outcome:
     """An outcome of a made-up variant that stopped at `stage`, with
-    `error`, its lowering's drawing `lowered`."""
+    `error`, what its lowering drew, `lowered`, and the limits that it
+    solved at, `limits`."""
     outcome = stick_layouts.Outcome(
         stick_layouts.Variant("b", "b", "gf180mcuD", "", "", "", "", "", "")
     )
     if stage is not None:
         outcome.failed(stage, "failed", error)
     outcome.lowered = lowered
+    outcome.limits = limits
     return outcome
 
 
@@ -315,13 +351,13 @@ class PlacesTest(unittest.TestCase):
 class SolvedAtTest(unittest.TestCase):
     def test_a_failure_records_the_limits_that_it_met_them_at(self) -> None:
         # At a build's limits and at a tool's: the report holds those that
-        # the failure names, each in its place.
+        # the program's record of the failure names (`Outcome.limits`), each
+        # in its place.
         for limits in (Limits(10.0, 100_000, 110.0), Limits(1000.0, 10**7, 11000.5)):
             error = WorkLimit(
                 "decide", "the wire length", Limit("work", limits.work), ()
             )
-            name_limits(error, limits)
-            found = report.report(_outcome("lowering", error), "text")
+            found = report.report(_outcome("lowering", error, limits=limits), "text")
             with self.subTest(limits=limits):
                 self.assertEqual(
                     found.limits,
@@ -334,21 +370,42 @@ class SolvedAtTest(unittest.TestCase):
                 self.assertEqual(found.outcome.kind, pb.WORK_LIMIT)
 
     def test_a_drawing_names_its_limits(self) -> None:
+        # Those that the drawing program was given, at which it solves.
         limits = Limits(20.0, 200_000, 220.0)
-        drawn = mock.Mock(spec=DrawnGraph, limits=limits)
-        # Of a drawing that `finish` failed on too.
-        for stage in (None, "finish"):
-            with self.subTest(stage=stage):
-                self.assertEqual(
-                    report.solved_at(_outcome(stage, lowered=drawn)), limits
-                )
+        drawn = mock.Mock(spec=Drawn)
+        self.assertEqual(
+            report.solved_at(_outcome(None, lowered=drawn, limits=limits)), limits
+        )
+
+    def test_a_refusal_at_finish_reports_what_its_lowering_drew(self) -> None:
+        # A layout that `finish` refused, which has no cell: its objective,
+        # its work and what it chose, as the program wrote them before it
+        # refused, and no cell, nor a kind, as at `finish`.
+        drawn = cast(
+            Any,
+            SimpleNamespace(
+                objective=Objective(1, 2, 0, None, 5, -6, 7),
+                constraints=3,
+                work=Work((PassWork("decide", units=0.25),), 0.25),
+                discovery=Discovery(passes=()),
+                points=(),
+            ),
+        )
+        outcome = _outcome("finish", diagram.DrawingRefused("refused"), lowered=drawn)
+        outcome.choices = choices_pb2.DiagramChoices()
+        found = report.report(outcome, "text")
+        self.assertEqual(found.outcome.stage, pb.FINISH)
+        self.assertEqual(found.outcome.kind, pb.FAILURE_KIND_UNSPECIFIED)
+        self.assertEqual(found.objective.wire_length, 5)
+        self.assertEqual((found.work.constraints, found.work.cpsat), (3, 0.25))
+        self.assertFalse(found.HasField("cell"))
+        self.assertEqual(len(found.choices), 1)
 
     def test_no_lowering_names_none(self) -> None:
-        # A draw that stopped before the lowering, one that the harness's
-        # deadline stopped, and a lowering's error that names none.
+        # A draw that stopped before the lowering, and a lowering's error of
+        # no record, as a made-up one is.
         for outcome in (
             _outcome("expansion"),
-            _outcome("lowering", LoweringOverrun()),
             _outcome("lowering", WorkLimit("draw", "x", Limit("work", 10.0), ())),
         ):
             with self.subTest(stage=outcome.stage, error=repr(outcome.error)):
@@ -398,7 +455,7 @@ class LimitMetTest(unittest.TestCase):
                 )
 
     def test_another_failure_holds_none(self) -> None:
-        for error in (Fault("the solver's"), LoweringOverrun(), None):
+        for error in (Fault("the solver's"), None):
             with self.subTest(error=repr(error)):
                 found = report.report(_outcome("lowering", error), "text")
                 self.assertFalse(found.outcome.HasField("limit_met"))
@@ -516,8 +573,7 @@ class LimitsTest(unittest.TestCase):
     def test_workers_above_one_are_recorded_in_the_report(self) -> None:
         limits = Limits(10.0, 100_000, 110.0, workers=4)
         error = WorkLimit("decide", "the wire length", Limit("work", 10.0), ())
-        name_limits(error, limits)
-        found = report.report(_outcome("lowering", error), "text")
+        found = report.report(_outcome("lowering", error, limits=limits), "text")
         self.assertEqual(
             found.limits,
             pb.Limits(work=10.0, conflicts=100_000, budget=110.0, workers=4),

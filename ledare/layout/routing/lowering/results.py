@@ -68,8 +68,9 @@ class Limits:
     ``conflicts``), the deterministic time that a metric's solves may take
     in all (``budget``), and the CP-SAT workers for branching solves
     (``workers``). A build's are 10, 100,000, 110 and 1; only a tool that a
-    designer runs asks for others (routing/tool_limits.py), so that its
-    result is never taken for a build's."""
+    designer runs, or a test, asks for others, as the drawing program's own
+    flags (draw/draw_arguments.rs's `LIMITS`), so that its result is never
+    taken for a build's."""
 
     work: float
     conflicts: int

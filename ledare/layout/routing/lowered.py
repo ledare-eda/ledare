@@ -40,9 +40,10 @@ Nothing here gives the program a flag: `result_of` runs it on a request
 alone, at a build's limits, and every function here that hands a request
 to the program does so through `result_of`, or through a runner that its
 caller gives (``run``, `lower_with`), which block code, that runs no
-process, can't make give flags. The one runner that does is tool_limits.py's,
-whose Bazel target only a tool that a designer runs may depend on, so that
-no build, and no block's code, can raise a limit."""
+process, can't make give flags. A tool or a test raises a limit through the
+drawing program's own flags (draw/draw_arguments.rs's `LIMITS`), which no
+build's line carries, so that no build, and no block's code, can raise a
+limit."""
 
 from __future__ import annotations
 
@@ -119,8 +120,8 @@ _MALFORMED = 1
 _IO = 4
 
 # How a request reaches the lowering's program and its result comes back:
-# `result_of`, at a build's limits, or a tool's runner at others
-# (tool_limits.py).
+# `result_of`, at a build's limits, or a runner that a caller gives
+# (`lower_with`).
 Run = Callable[[lowering_pb2.LoweringRequest], lowering_pb2.Result]
 
 
@@ -178,7 +179,7 @@ class DrawnGraph:
     # drew to compare (its shapes and points are).
     routed: Routed = field(kw_only=True, compare=False, repr=False)
     # The limits that its requests were solved at, which their results name:
-    # a build's, but where a tool asked for others (tool_limits.py); None
+    # a build's, but where a caller's runner asked for others; None
     # only where no lowering made it, as a test's own. They are of the
     # solve, not of what it drew, so two drawings alike compare equal
     # whatever their limits.

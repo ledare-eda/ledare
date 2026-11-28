@@ -12,7 +12,14 @@ LVS asked for, the declarations' diagnostics, alike of both, and neither
 check run. And of the preamplifier's rows pinned too near, whose conflict
 no voltage divider's copy that the front end accepts gives, the build's
 words and the places of the conflict's things, of the text as it is and
-under a note or a leading blank line, at its derived source's lines."""
+under a note or a leading blank line, at its derived source's lines; and
+at a conflict limit that its room's request meets as the conflict's words
+ask for it, the conflict, at its places, of no limit met, in the words that
+say the limit in its place. And from the program's record through the
+harness to the report, as the Python's harness gave them: a refusal of
+`finish`, of a port that nothing pins, with what the lowering drew and
+chose, and its decide pass's point; and the StrongARM's pin 1 nm off the
+grid, a LayoutError's refusal."""
 
 from __future__ import annotations
 
@@ -22,7 +29,10 @@ import re
 import subprocess
 import sys
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
@@ -30,6 +40,13 @@ from python.runfiles import runfiles
 from blocks.preamp import preamp_parameters
 from blocks.preamp.preamp import preamp
 from framework_tests import stick_draw_report as report
+from framework_tests import stick_layouts
+from ledare import units
+from ledare.circuit import circuit_pb2
+from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.layout import parameters_pins_field
+from ledare.layout.routing.derived_gaps import points_unlike
+from ledare.layout.routing.lowering.metric import ConstraintError, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.stick import diagram
 from ledare.layout.stick.choices_pb2 import DiagramChoices
@@ -93,6 +110,49 @@ def _preamp(path: Path) -> diagram.DiagramLayout:
     )
 
 
+def _pinned_preamp(kind: str) -> Path:
+    """The preamplifier's diagram with its rows pinned as near as the rules
+    let them, as preamp_stick_test pins them, saved in a directory `kind`."""
+    source = Path(_located(ARGS.preamp)).read_text()
+    bands = ("vdd", "load", "quad1", "quad2", "tail", "vss")
+    gaps = "".join(
+        f"        exact_gap({a}, {b}, 0),\n" for a, b in zip(bands, bands[1:])
+    )
+    path = Path(os.environ["TEST_TMPDIR"]) / kind / "preamp.stk"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        source.replace("    statements = [\n", "    statements = [\n" + gaps, 1)
+    )
+    return path
+
+
+def _find(edited: dict[str, Path]) -> Callable[[str], str]:
+    """A report's `find` of the main repository's runfiles, but for the files
+    that `edited` gives copies of, by their paths there."""
+
+    def find(path: str) -> str:
+        return str(edited[path]) if path in edited else _located(f"_main/{path}")
+
+    return find
+
+
+def _kept(draw: Callable[[], pb.DrawReport]) -> tuple[pb.DrawReport, Any]:
+    """The report that `draw` gives, and the harness's outcome that the
+    report was made of (`stick_layouts.draw`'s)."""
+    outcomes: list[stick_layouts.Outcome] = []
+    real = stick_layouts.draw
+
+    def kept(*arguments: Any, **options: Any) -> stick_layouts.Outcome:
+        outcome = real(*arguments, **options)
+        outcomes.append(outcome)
+        return outcome
+
+    with mock.patch.object(stick_layouts, "draw", kept):
+        found = draw()
+    (outcome,) = outcomes
+    return found, outcome
+
+
 def _without_times(found: pb.DrawReport) -> pb.DrawReport:
     kept = pb.DrawReport()
     kept.CopyFrom(found)
@@ -132,10 +192,10 @@ class VoltageDividerTest(unittest.TestCase):
             ),
             ("PASSED", "PASSED"),
         )
+        # The drawing program's one run is the lowering's time, `finish`
+        # within it (stick_layouts.py, `Outcome`), so no FINISH of its own.
         stages = [pb.Stage.Name(t.stage) for t in found.work.cpu]
-        self.assertEqual(
-            stages, ["PLACEMENT", "EXPANSION", "LOWERING", "FINISH", "DRC", "LVS"]
-        )
+        self.assertEqual(stages, ["PLACEMENT", "EXPANSION", "LOWERING", "DRC", "LVS"])
         self.assertGreater(found.cell.width, 0)
         self.assertEqual(found.cell.area, found.cell.width * found.cell.height)
         # The lowering's objective's levels at what it drew, each set, the
@@ -347,6 +407,144 @@ class VoltageDividerTest(unittest.TestCase):
                         f"{name} ({named}:{line}:{column})", found.outcome.message
                     )
 
+    def test_a_rooms_work_limit_is_the_conflicts_at_its_places(self) -> None:
+        # The preamplifier pinned so, at a conflict limit of 1, which the
+        # room's request meets as the conflict's words ask for it: the
+        # program's record holds the conflict as its failure and the limit
+        # apart (`room_limit`), as the Python's ConstraintError held them;
+        # and the report a CONFLICT, at the conflict's places, of no limit
+        # met, in the words of that ConstraintError, which say the limit in
+        # the conflict's place, all as the Python's harness gave them (Sol's
+        # review of !1517 and its re-check).
+        path = _pinned_preamp("room_limit")
+        limits = Limits(10.0, 1, 110.0)
+        found = report.draw(
+            "preamp",
+            "preamp",
+            "gf180mcuD",
+            path,
+            lambda file: _located(f"_main/{file}"),
+            limits=limits,
+        )
+        self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "CONFLICT")
+        self.assertFalse(found.outcome.HasField("limit_met"))
+        self.assertTrue(
+            found.outcome.message.startswith(
+                "ConstraintError: the room's metric solve"
+            ),
+            found.outcome.message,
+        )
+        self.assertIn("reached its conflict limit, 1 conflicts", found.outcome.message)
+        places = [(p.name, p.line, p.column) for p in found.outcome.places]
+        self.assertIn(("native.vss.rail", 83, 17), places)
+        with self.assertRaises(diagram.DrawingRefused) as raised:
+            _preamp(path).drawn(
+                preamp_parameters.parameters("gf180mcuD"),
+                pdks.load("gf180mcuD"),
+                limits=limits,
+            )
+        self.assertIsInstance(raised.exception.lowering, ConstraintError)
+        self.assertIsInstance(raised.exception.room_limit, WorkLimit)
+        self.assertEqual(found.outcome.message, f"ConstraintError: {raised.exception}")
+
+    def test_a_refusal_of_finish_keeps_what_its_lowering_drew(self) -> None:
+        # The voltage divider's circuit given a port that nothing pins, which
+        # the lowering leaves and `finish` refuses: the program's record at
+        # FINISH, of no class; the harness at `finish`, in the words of the
+        # Python's LayoutError, with what the lowering drew and chose, which
+        # the check test holds to its decide pass's point (`decided`, of
+        # `points_unlike`); and the report of no kind, with the lowering's
+        # objective, its work and its choices, and no cell, which the
+        # program writes none of (Sol's review of !1517 and its re-check).
+        name = (
+            "blocks/voltage_divider/voltage_divider_gf180mcuD_schematic_circuit.binpb"
+        )
+        package = circuit_pb2.Package.FromString(
+            Path(_located(f"_main/{name}")).read_bytes()
+        )
+        top = next(m for m in package.modules if m.name == package.top)
+        top.netlist.nets.append("extra")
+        port = top.ports.add()
+        port.CopyFrom(top.ports[0])
+        port.name = "extra"
+        edited = Path(os.environ["TEST_TMPDIR"]) / "unpinned" / "circuit.binpb"
+        edited.parent.mkdir(parents=True, exist_ok=True)
+        edited.write_bytes(package.SerializeToString())
+        found, outcome = _kept(
+            lambda: report.draw(
+                "voltage_divider",
+                "voltage_divider",
+                "gf180mcuD",
+                Path(_located(ARGS.diagram)),
+                _find({name: edited}),
+            )
+        )
+        refused = outcome.error
+        assert isinstance(refused, diagram.DrawingRefused), refused
+        self.assertEqual(
+            (refused.stage, refused.refusal_class), (DrawFailure.FINISH, "")
+        )
+        self.assertEqual(outcome.stage, "finish")
+        self.assertTrue(outcome.failure.startswith("LayoutError: "), outcome.failure)
+        self.assertIn("port extra has no pin", outcome.failure)
+        assert outcome.lowered is not None
+        # The decide pass's point, which `points_unlike` skips a drawing
+        # without, so that an empty result holds it (Sol's re-check of
+        # 1c597d252).
+        self.assertIsNotNone(outcome.lowered.decided)
+        self.assertFalse(points_unlike([outcome.lowered]))
+        self.assertIsNotNone(outcome.choices)
+        self.assertIsNone(outcome.layout)
+        self.assertEqual(found.outcome.stage, pb.FINISH)
+        self.assertEqual(found.outcome.kind, pb.FAILURE_KIND_UNSPECIFIED)
+        self.assertEqual(found.outcome.message, outcome.failure)
+        self.assertTrue(found.HasField("objective"))
+        self.assertGreater(found.work.cpsat, 0)
+        self.assertEqual(len(found.choices), 1)
+        self.assertFalse(found.HasField("cell"))
+
+    def test_a_pins_place_off_the_grid_is_a_layout_errors_refusal(self) -> None:
+        # The StrongARM's parameters with a pin's place 1 nm off gf180mcuD's
+        # grid, which its diagram's `pins_at` hands the lowering: refused as
+        # `Layout.pins_at` refused it, at the lowering, the Python's
+        # LayoutError, REFUSED, in that class's name (Sol's re-check of
+        # !1517).
+        name = "blocks/strongarm/strongarm_gf180mcuD_parameters.binpb"
+        variant = stick_layouts.Variant(
+            "strongarm", "strongarm", "gf180mcuD", "", "", "", "", "", ""
+        )
+        parameters = type(stick_layouts.parameters(variant)).FromString(
+            Path(_located(f"_main/{name}")).read_bytes()
+        )
+        field = parameters_pins_field(parameters, "strongarm")
+        assert field is not None
+        pin = next(p for p in getattr(parameters, field) if p.HasField("at"))
+        pin.at.nm = units.length_nm(pin.at) + 1
+        edited = Path(os.environ["TEST_TMPDIR"]) / "off_grid" / "parameters.binpb"
+        edited.parent.mkdir(parents=True, exist_ok=True)
+        edited.write_bytes(parameters.SerializeToString())
+        found, outcome = _kept(
+            lambda: report.draw(
+                "strongarm",
+                "strongarm",
+                "gf180mcuD",
+                Path(_located(ARGS.strongarm)),
+                _find({name: edited}),
+            )
+        )
+        refused = outcome.error
+        assert isinstance(refused, diagram.DrawingRefused), refused
+        self.assertEqual(
+            (refused.stage, refused.refusal_class), (DrawFailure.LOWERING, "")
+        )
+        self.assertEqual(found.outcome.stage, pb.LOWERING)
+        self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "REFUSED")
+        self.assertTrue(
+            found.outcome.message.startswith(f"LayoutError: {pin.port}"),
+            found.outcome.message,
+        )
+        self.assertIn("grid", found.outcome.message)
+
     def test_a_copy_that_doesnt_check_reports_its_diagnostics(self) -> None:
         source = Path(_located(ARGS.diagram)).read_text()
         broken = source.replace(
@@ -374,6 +572,7 @@ if __name__ == "__main__":
         "--diagram",
         "--choices",
         "--preamp",
+        "--strongarm",
         "--magic",
         "--netgen",
     ):

@@ -569,8 +569,8 @@ def _flags() -> Iterator[list[list[str]]]:
 class LimitsTest(unittest.TestCase):
     """The limits that the program solves at: a build's on every path of
     this module's, which gives it no flag, and so no path that block code
-    can import takes limits (a tool's are tool_limits.py's, which
-    tool_limits_test holds); named by what a lowering gives
+    can import takes limits (a tool's are the drawing program's own
+    flags, which draw_test holds); named by what a lowering gives
     (`DrawnGraph.limits`) and raises (`limits_of`)."""
 
     def test_no_function_here_takes_limits(self) -> None:

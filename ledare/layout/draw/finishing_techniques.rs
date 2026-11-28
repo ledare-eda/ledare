@@ -17,7 +17,7 @@ use statements::Stated;
 use techniques::stated_metal::{Asked, Metal, Own, Part};
 
 use crate::cells::{self, Flat};
-use crate::checks::{RowsView, Stack, spacing_shapes};
+use crate::checks::{RowsView, Stack, raised_in, rules_stop, spacing_shapes};
 use crate::{Finishing, Stop, intents, um};
 
 /// A shape as the stated metal's checks read it, its names read.
@@ -91,6 +91,59 @@ pub(crate) fn um_wide(nm: i128) -> String {
     }
 }
 
+/// A drawing's failure in the layout `name`, a devices crate's, as the
+/// Python's raised it: the rules' (`rules_stop`); a row's mos.py's MosError
+/// and a passive's passives.py's PassivesError, of their classes; and an
+/// emptied rectangle or a value of none, the extension's ValueError.
+pub(crate) fn devices_stop(name: &str, failure: devices::Error) -> Stop {
+    match failure {
+        devices::Error::Tech(error) => rules_stop(name, error),
+        devices::Error::Mos(words) => Stop::RaisedAs("MosError", words),
+        devices::Error::Passives(words) => Stop::RaisedAs("PassivesError", words),
+        devices::Error::Key(key) => raised_in(name, "KeyError", &python_format::repr(&key)),
+        devices::Error::KeyInt(key) => raised_in(name, "KeyError", &key.to_string()),
+        devices::Error::Index(words) => raised_in(name, "IndexError", &words),
+        other @ (devices::Error::Empty(_) | devices::Error::Value(_)) => {
+            Stop::RaisedAs("ValueError", other.to_string())
+        }
+    }
+}
+
+/// A techniques check's refusal in the layout `name` as the Python raised
+/// it: an emptied rectangle, a value of none and an empty sequence's
+/// `min`, a ValueError of its own; a drawing's (`devices_stop`).
+pub(crate) fn techniques_stop(name: &str, refusal: techniques::Refusal<Stop>) -> Stop {
+    use techniques::Refusal as R;
+    match refusal {
+        R::Empty(empty) => Stop::RaisedAs("ValueError", empty.to_string()),
+        R::Index(words) => raised_in(name, "IndexError", words),
+        R::Raised(stop) => stop,
+        R::Value(words) => Stop::RaisedAs("ValueError", words),
+        R::Overflow => raised_in(
+            name,
+            "OverflowError",
+            "a coordinate past the 64 bits that a Rect or a Transform holds",
+        ),
+        R::Drawn(failure) => devices_stop(name, failure),
+        R::UnreadableLayer(_) | R::UnreadableNet(_) => raised_in(
+            name,
+            "RuntimeError",
+            "an unreadable name of a check that reads no names",
+        ),
+        R::Key(key) => raised_in(name, "KeyError", &python_format::repr(&key)),
+        R::Arithmetic(failure) => {
+            let words = failure.to_string();
+            match failure {
+                statements::Arithmetic::ZeroDivision => {
+                    raised_in(name, "ZeroDivisionError", &words)
+                }
+                statements::Arithmetic::Overflow(_) => raised_in(name, "OverflowError", &words),
+                statements::Arithmetic::Empty => Stop::RaisedAs("ValueError", words),
+            }
+        }
+    }
+}
+
 impl Finishing<'_, '_> {
     /// The check `step` of the techniques and the rest.
     pub(crate) fn technique(&mut self, step: &str) -> Result<Vec<String>, Stop> {
@@ -110,51 +163,16 @@ impl Finishing<'_, '_> {
         }
     }
 
-    /// A drawing's failure, a devices crate's, as the Python's raised it.
+    /// A drawing's failure, a devices crate's, as the Python's raised it
+    /// (`devices_stop`).
     pub(crate) fn devices_failed(&self, failure: devices::Error) -> Stop {
-        match failure {
-            devices::Error::Tech(error) => self.rules_failed(error),
-            devices::Error::Mos(words) | devices::Error::Passives(words) => {
-                Stop::Failed(Failure::Refused(words))
-            }
-            devices::Error::Key(key) => self.raised("KeyError", &python_format::repr(&key)),
-            devices::Error::KeyInt(key) => self.raised("KeyError", &key.to_string()),
-            devices::Error::Index(words) => self.raised("IndexError", &words),
-            other @ (devices::Error::Empty(_) | devices::Error::Value(_)) => {
-                Stop::Failed(Failure::Refused(other.to_string()))
-            }
-        }
+        devices_stop(&self.name, failure)
     }
 
-    /// A techniques check's refusal as the Python raised it.
+    /// A techniques check's refusal as the Python raised it
+    /// (`techniques_stop`).
     pub(crate) fn techniques_refused(&self, refusal: techniques::Refusal<Stop>) -> Stop {
-        use techniques::Refusal as R;
-        match refusal {
-            R::Empty(empty) => Stop::Failed(Failure::Refused(empty.to_string())),
-            R::Index(words) => self.raised("IndexError", words),
-            R::Raised(stop) => stop,
-            R::Value(words) => Stop::Failed(Failure::Refused(words)),
-            R::Overflow => self.raised(
-                "OverflowError",
-                "a coordinate past the 64 bits that a Rect or a Transform holds",
-            ),
-            R::Drawn(failure) => self.devices_failed(failure),
-            R::UnreadableLayer(_) | R::UnreadableNet(_) => self.raised(
-                "RuntimeError",
-                "an unreadable name of a check that reads no names",
-            ),
-            R::Key(key) => self.raised("KeyError", &python_format::repr(&key)),
-            R::Arithmetic(failure) => {
-                let words = failure.to_string();
-                match failure {
-                    statements::Arithmetic::ZeroDivision => {
-                        self.raised("ZeroDivisionError", &words)
-                    }
-                    statements::Arithmetic::Overflow(_) => self.raised("OverflowError", &words),
-                    statements::Arithmetic::Empty => Stop::Failed(Failure::Refused(words)),
-                }
-            }
-        }
+        techniques_stop(&self.name, refusal)
     }
 
     /// The name of the row whose diffusion holds `rect` (`_row_of`): of the
@@ -466,7 +484,7 @@ impl Finishing<'_, '_> {
                 Some((_, envelope, _, _)) => *envelope,
                 None => {
                     Rect::bounding(view.shapes.iter().map(|(_, r, _)| *r)).ok_or_else(|| {
-                        Stop::Failed(Failure::Refused("no rectangles to bound".to_string()))
+                        Stop::RaisedAs("ValueError", "no rectangles to bound".to_string())
                     })?
                 }
             };

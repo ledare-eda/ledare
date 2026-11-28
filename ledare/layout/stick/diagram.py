@@ -1714,39 +1714,65 @@ class DrawingRefused(LayoutError):
     """The drawing program's refusal of a layout drawn in a tool's process
     (`run_drawing`): its words, as the build's drawing action prints them
     after the banner that names the step, which the build's steps print in
-    the same words (stick/stick_failures.rs, `banner`). Of a refusal that is
-    the lowering's own, what its words were made from, each part apart, as
-    its record holds them (draw_failure.proto): the lowering's failure, of
-    plain values, as its result is raised again (`lowering`,
-    messages.py's `error_of_message`), the limits that the request that
-    failed was solved at (`limits`) and, of a conflict between native rows,
-    the room that its words asked for, as its request found it (`room`),
-    or that it found none (`no_room`), or why it couldn't be found
-    (`room_unfound`); None, False and "" of another refusal."""
+    the same words (stick/stick_failures.rs, `banner`); the program's step
+    that refused it (`stage`, draw_failure.proto's `DrawFailure.Stage`);
+    and, of a refusal before the files that the Python's step raised as
+    another class than LayoutError itself, that class's name
+    (`refusal_class`, "" otherwise). Of a refusal that is the lowering's
+    own, what its words were made from, each part apart, as its record
+    holds them (draw_failure.proto): the lowering's failure, of plain
+    values, as its result is raised again (`lowering`, messages.py's
+    `error_of_message`), the limits that the request that failed was
+    solved at (`limits`) and, of a conflict between native rows, the room
+    that its words asked for, as its request found it (`room`), or that it
+    found none (`no_room`), or why it couldn't be found (`room_unfound`),
+    or the work limit that finding it met, which its words say in the
+    conflict's place (`room_limit`, `lowering` the conflict); None, False
+    and "" of another refusal."""
 
     def __init__(
         self,
         words: str,
         *,
+        stage: DrawFailure.Stage = DrawFailure.STAGE_UNSPECIFIED,
+        refusal_class: str = "",
         lowering: ValueError | None = None,
         limits: Limits | None = None,
         room: Room | None = None,
         no_room: bool = False,
         room_unfound: str = "",
+        room_limit: ValueError | None = None,
     ) -> None:
         super().__init__(words)
+        self.stage = stage
+        self.refusal_class = refusal_class
         self.lowering = lowering
         self.limits = limits
         self.room = room
         self.no_room = no_room
         self.room_unfound = room_unfound
+        self.room_limit = room_limit
+
+
+class DrawingStopped(RuntimeError):
+    """The drawing program stopped at the deadline that a tool gave it
+    (`run_drawing`'s `deadline`, in seconds of wall-clock time), with every
+    process that it started, as nothing else bounds a run outside Bazel:
+    the deadline, in its words (`deadline`)."""
+
+    def __init__(self, deadline: float) -> None:
+        super().__init__(
+            f"the drawing program was stopped at its deadline, {deadline:g} s "
+            "of wall-clock time"
+        )
+        self.deadline = deadline
 
 
 def limit_words(limits: Limits | None) -> list[str]:
     """The drawing program's own flags of the lowering's `limits`, a tool's
-    or a test's, none where None, a build's: as tool_limits.py's `flags`
-    gives the lowering's program them, each number as Python writes it, and
-    the workers where not one (draw/draw_arguments.rs, `LIMITS`; decisions/
+    or a test's, none where None, a build's: as the lowering's program takes
+    them (lower.rs), each number as Python writes it, and the workers where
+    not one (draw/draw_arguments.rs, `LIMITS`; decisions/
     routing.md, "Budget the metric solve's work in CP-SAT's deterministic
     time and its conflicts, ...")."""
     if limits is None:
@@ -1775,25 +1801,39 @@ def _refused(failure: DrawFailure) -> DrawingRefused:
         )
         found = failure.WhichOneof("room_found")
         room = room_of_message(failure.room) if found == "room" else None
+        room_limit = (
+            error_of_message(failure.room_limit) if found == "room_limit" else None
+        )
     except (ValueError, KeyError) as error:
         raise RuntimeError(
             f"the drawing program's record of its refusal doesn't decode: {error!r}"
         ) from error
     return DrawingRefused(
         failure.words,
+        stage=failure.stage,
+        refusal_class=failure.refusal_class,
         lowering=lowering,
         limits=limits,
         room=room,
         no_room=found == "no_room",
         room_unfound=failure.room_unfound if found == "room_unfound" else "",
+        room_limit=room_limit,
     )
 
 
-def run_drawing(program: Path, line: Sequence[str]) -> None:
+def run_drawing(
+    program: Path, line: Sequence[str], deadline: float | None = None
+) -> None:
     """The drawing program, `program`, run on `line`, a `draw` step's
     command line from the step on, as the build's drawing actions run it
     (ledare/layout/layout.bzl): what it prints written to this process's
-    output, as the Python's step printed it. Where it fails, what the
+    output, as the Python's step printed it. Where a tool gives a
+    `deadline`, in seconds of wall-clock time, as no Bazel timeout bounds a
+    tool that a designer runs, the program stopped there, with the
+    processes that it started, the lowering's among them, a DrawingStopped
+    (`_ran`); a test gives none, which Bazel's timeouts bound
+    (decisions/routing.md, "Budget the metric solve's work ..."). Where it
+    fails, what the
     Python's drawing raised of the same failure, from the record that it
     writes of it, each part apart (`--failure`, draw_failure.proto; Sol's
     review of !1379), never from its words: its refusal, a DrawingRefused of
@@ -1808,12 +1848,7 @@ def run_drawing(program: Path, line: Sequence[str]) -> None:
     re-check of !1379)."""
     with tempfile.TemporaryDirectory() as directory:
         written = Path(directory) / "failure.binpb"
-        ran = subprocess.run(
-            [str(program), *line, f"--failure={written}"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        ran = _ran([str(program), *line, f"--failure={written}"], deadline)
         if ran.stdout:
             sys.stdout.write(ran.stdout)
         if ran.returncode == 0:
@@ -1831,6 +1866,59 @@ def run_drawing(program: Path, line: Sequence[str]) -> None:
     if failure.kind == DrawFailure.RAISED:
         raise _raised(failure)
     raise RuntimeError(failure.words)
+
+
+def _ran(argv: list[str], deadline: float | None) -> subprocess.CompletedProcess[str]:
+    """`argv` run to its end, its output captured: as `subprocess.run` runs
+    it where `deadline` is None; else in a session of its own, so that at
+    the deadline, or where this process is interrupted, it is stopped with
+    every process that it started (`_stop`), at the deadline a
+    DrawingStopped."""
+    if deadline is None:
+        return subprocess.run(argv, capture_output=True, text=True, check=False)
+    with subprocess.Popen(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            out, said = process.communicate(timeout=deadline)
+        except subprocess.TimeoutExpired:
+            _stop(process)
+            raise DrawingStopped(deadline) from None
+        except BaseException:
+            _stop(process)
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, out, said)
+
+
+def _stop(process: subprocess.Popen[str]) -> None:
+    """`process`, which leads a session of its own, killed with every
+    process of its group, and waited for."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.communicate()
+
+
+def drawn_before_refusal(
+    work: Path,
+) -> tuple[LoweringDrawn | None, choices_pb2.DiagramChoices | None]:
+    """What the drawing program wrote into `work`, as `block_outputs` names
+    its files, of a layout that it refused once its lowering drew, at
+    `finish` or at its choices, where its caller asked for its record
+    (`--failure`): what its lowering drew and, of `finish`'s refusal, what it
+    chose, in the diagram's names, None of each that it didn't write."""
+    drawn, chose = work / "drawn.binpb", work / "choices.txtpb"
+    return (
+        drawn_of_message(lowering_pb2.Drawn.FromString(drawn.read_bytes()))
+        if drawn.exists()
+        else None,
+        _choices_of(chose.read_bytes()) if chose.exists() else None,
+    )
 
 
 def _record(written: Path) -> DrawFailure | None:

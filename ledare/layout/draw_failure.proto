@@ -53,8 +53,9 @@ message DrawFailure {
   // one: a conflict as the room's request asks of it, of no kind and no
   // notes (`ConstraintError.of`), or on gaps that may widen led by what no
   // gaps fix where its room says that none would do; the work limit met
-  // finding its room, which the words say in the conflict's place; or any
-  // other failure of the lowering's as its result gave it.
+  // finding its room at once, where the gaps may widen, which the Python
+  // raised in the conflict's place; or any other failure of the lowering's
+  // as its result gave it.
   ledare.lowering.Failure lowering = 8;
   // The limits that the request that failed was solved at, as its result
   // names them (`Result.limits`): a build's, or those of the program's own
@@ -64,11 +65,60 @@ message DrawFailure {
   // Of a conflict between native rows, the room between them that its
   // constraints need, which its words say, as the room's request found it:
   // the room, none, or why it couldn't be found, as failures.py's `Unfound`
-  // says it; unset where no room was asked for, or where finding it met a
-  // work limit, which `lowering` then is.
+  // says it; or, where finding it as the words asked for it met a work limit,
+  // which they say in the conflict's place, that limit (`room_limit`), as the
+  // ConstraintError that the Python raised then held it, `lowering` the
+  // conflict. Unset where no room was asked for, or where finding it at once,
+  // where the gaps may widen, met a work limit, which `lowering` then is, as
+  // the Python raised the limit itself.
   oneof room_found {
     ledare.lowering.Room room = 10;
     bool no_room = 11;
     string room_unfound = 12;
+    ledare.lowering.Failure room_limit = 14;
   }
+
+  // The program's steps, in their order, each where a failure can end it.
+  enum Stage {
+    STAGE_UNSPECIFIED = 0;
+    // Its inputs read: the variant's files, the diagram or the script, the
+    // expansion.
+    READ = 1;
+    // The rows placed and checked against the rows that the build placed.
+    ROWS = 2;
+    // The lowering: the cell's edges and pins, the statements, the graph's
+    // checks and the lowering's requests.
+    LOWERING = 3;
+    // What the lowering drew applied (`Layout.apply`).
+    APPLY = 4;
+    // What the expansion says of the drawn cell (diagram.py's `mark`, `met`
+    // and `cells`).
+    SAID = 5;
+    // `finish`: a check's failure or its refusal.
+    FINISH = 6;
+    // The cell's files written.
+    FILES = 7;
+    // What the lowering chose, in the diagram's names (`--choices`).
+    CHOICES = 8;
+    // What the lowering drew and the rows that it drew on (`--drawn`,
+    // `--lowered-rows`).
+    DRAWN = 9;
+  }
+
+  // The step that failed, of every failure that the record is written of,
+  // so that a caller places it as the Python's steps did without running
+  // the program again: the stick harness's stage `lowering` from LOWERING
+  // to SAID and CHOICES, its `finish` FINISH (framework_tests'
+  // stick_layouts.py).
+  Stage stage = 13;
+  // Of a refusal before the files, from LOWERING to FINISH and CHOICES, the
+  // class that the Python's drawing step raised it as, where it wasn't
+  // LayoutError itself: "ValueError", a subclass of LayoutError's or of
+  // ValueError's ("Unwritable", "RowsError", "TechError", "CellError",
+  // "MosError", "PassivesError", "SchematicError", "UnicodeDecodeError"), so
+  // that a caller gives it the kind that the Python's class gave it and names
+  // that class (framework_tests' stick_draw_report.py, `failure_kind`;
+  // stick_layouts.py); empty of a LayoutError, of another failure, and of
+  // the files' (FILES), which a caller takes as a fault of Ledare's.
+  string refusal_class = 15;
 }

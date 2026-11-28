@@ -149,8 +149,8 @@ class RoomOfTest(unittest.TestCase):
         # The track between the rows at their least, which fails there: its
         # first request, then its room's, made when the room is asked for,
         # are each handed to the program by the runner that the lowering was
-        # given (`lowered.lower_with`), so that a tool's room is found at the
-        # tool's limits (tool_limits.py), and the error names the limits
+        # given (`lowered.lower_with`), so that a room is found at the
+        # limits that its lowering's runner gives, and the error names the limits
         # that the first request's result named, a build's here, 10 units
         # and 100,000 conflicts a solve and 110 a metric. A room's request
         # handed to the program by `result_of` whatever the lowering's

@@ -217,52 +217,6 @@ py_test(
     ],
 )
 
-# The source of the lowering at a tool's limits, as visible as its target: a
-# file that a package uses in its sources is visible everywhere by default, so
-# that another library could take it in its own `srcs` around the target's
-# visibility.
-exports_files(
-    ["tool_limits.py"],
-    visibility = ["//framework_tests:__pkg__"],
-)
-
-# The lowering at a tool's limits (tool_limits.py), which gives the
-# lowering's program limits other than a build's as its flags: visible to the
-# designer's tools in framework_tests alone, so that no build, and no
-# block's code, can depend on it (decisions/routing.md, "Budget the
-# metric solve's work in CP-SAT's deterministic time and its conflicts,
-# ..."), which framework_tests' tool_limits_visibility_test holds. Its own
-# test is in this package.
-py_library(
-    name = "tool_limits",
-    srcs = ["tool_limits.py"],
-    visibility = ["//framework_tests:__pkg__"],
-    deps = [
-        ":ir",
-        ":routing",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-    ],
-)
-
-# The lowering at a tool's limits: the program given them as its flags, the
-# drawing and a failure naming them, and a room asked at them.
-py_test(
-    name = "tool_limits_test",
-    size = "small",
-    srcs = ["tool_limits_test.py"],
-    deps = [
-        ":routing",
-        ":segment_cases",
-        ":tool_limits",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-    ],
-)
-
 py_library(
     name = "segment_cases",
     testonly = True,

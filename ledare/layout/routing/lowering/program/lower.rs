@@ -26,8 +26,8 @@
 //! and the CP-SAT workers for branching solves (`--workers`), each a
 //! build's where the flag is left out. They are flags, never a field
 //! of the request, so that no build raises them: the caller's side gives
-//! them only in routing/tool_limits.py, a Bazel target that only a tool
-//! that a designer runs may depend on. Every result
+//! them only as the drawing program's own flags, which a tool or a test
+//! gives it and no build's line does. Every result
 //! names the limits that it was solved at (`Result.limits`), so that a
 //! tool's is never taken for a build's. A limit below a build's is a
 //! limit as well, a quicker answer that proves less.

@@ -51,7 +51,10 @@ pub use files::Written;
 /// the step at which it stopped: the last record, `freeze`, where every
 /// check passed and the cell is finished; "refuse", where the checks
 /// refused the layout; or the check or record that failed, as the
-/// Python's raised.
+/// Python's raised. Of a step that the Python refused as another class
+/// than LayoutError itself, that class (`class`, "" otherwise), which the
+/// program's failure's record names (draw_failure.proto's
+/// `refusal_class`).
 #[derive(Debug, Default, PartialEq)]
 pub struct Checked {
     /// What `draw` writes of the cell, where `finish` finished it.
@@ -59,14 +62,18 @@ pub struct Checked {
     pub steps: Vec<(&'static str, Vec<String>)>,
     pub refusal: Option<String>,
     pub terminal: &'static str,
+    pub class: &'static str,
 }
 
 /// Why `finish`'s steps stopped: a step that failed, as the Python's
-/// raised, a check's refusal of the cell at once among them; or the checks
-/// refused the layout, with its words.
+/// raised, a check's refusal of the cell at once among them, a LayoutError's
+/// (`Failed`), or of another class, which the step said after its banner
+/// too (`RaisedAs`, its class and its words); or the checks refused the
+/// layout, with its words.
 #[derive(Debug)]
 pub enum Stop {
     Failed(Failure),
+    RaisedAs(&'static str, String),
     Refused(String),
 }
 
@@ -246,6 +253,7 @@ fn checking(
         refusal: None,
         terminal: steps.at,
         written,
+        class: "",
     };
     Ok(match ended {
         Ok(()) => (checked, None),
@@ -255,6 +263,10 @@ fn checking(
             (checked, None)
         }
         Err(Stop::Failed(failure)) => (checked, Some(failure)),
+        Err(Stop::RaisedAs(class, words)) => {
+            checked.class = class;
+            (checked, Some(Failure::Refused(words)))
+        }
     })
 }
 

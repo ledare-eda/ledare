@@ -879,8 +879,9 @@ These depend on no other step, start at once, and run beside Part A.
      parent_drawn_steps. stick_chain and power_switch_layout stay as they are
      until step 8: they run the declarations and expansion steps and place the
      rows in the process, which step 8 replaces, and no drawing step; and
-     stick_draw_report, with the rest of the stick_layouts harness, draws by the
-     Python by name (Follow-ups, "The stick_layouts harness").
+     stick_draw_report, with the rest of the stick_layouts harness, drew by the
+     Python by name until it moved onto the program (Follow-ups, "The
+     stick_layouts harness").
    - **Drawn by the program, reading its cells:** stick/expansion's
      strap_pins_drawn and pass_through_drawn, which read the drawn cell alone,
      move to draw/'s drawers_test, their blocks drawn by the program as a drawer
@@ -2179,20 +2180,35 @@ is an MR of its own, at the point that it names.
     otherwise; `drawing`, TwoTapRowsTest's first request failing with no drawing
     asked for), which draw_test holds the program's own room alike to, of every
     result of the room's request.
-  - **The stick_layouts harness**, before step 17, which deletes the Python
-    drawing that step 8 keeps for it: framework_tests' stick_layouts.py
-    (`draw`), with stick_draw_report, stick_search, stick_layouts_check_test,
-    stick_expansions_golden_test and stick_layouts_failures, draws by the Python
-    by name, as its report reads the lowering's own result: its objective's
-    levels, its discovery's passes and CP-SAT work, which the program's
-    `--drawn` holds, and the limits that a solve met and, of a failure, the
-    lowering's structured `Failure` (`failure_kind`, `limit_met` and its
-    places), which it doesn't. The program's record of a failure carries that
-    `Failure` and the limits that the request was solved at, and the program
-    takes the search's limits as its own flags, since the conflicts' rooms
-    above; `stick_layouts.draw` then builds its `Outcome` from `--drawn`, the
-    cells and that record, drawing by the program at its limits, and the
-    harness's move changes no program.
+  - **The stick_layouts harness**, done: framework_tests' stick_layouts.py
+    (`draw`), with stick_draw_report, stick_search, stick_layouts_check_test and
+    stick_layouts_failures, drew by the Python by name. It places the rows and
+    expands them as before, then runs the drawing program once on the build's
+    line of the block's own drawing, at the search's limits as the program's own
+    flags (the conflicts' rooms above), and builds its `Outcome` from what the
+    program wrote: its cell (`DrawnLayout`), what its lowering drew (`--drawn`:
+    the objective's levels, the discovery's passes, the CP-SAT work), its
+    choices, and of a refusal its record (the lowering's own failure for
+    `failure_kind`, `limit_met` and the places, the limits). A refusal is at the
+    stage that the record names, the program's step that refused it (`stage`):
+    its lowering, `apply`, the expansion's sayings and its choices at
+    `lowering`, `finish` at `finish`, any other a fault of Ledare's; and another
+    refusal than the lowering's own has the kind that the Python's class gave
+    it, and its name before the words, which the record names where it wasn't
+    LayoutError (`refusal_class`). The program's one run is the stage
+    `lowering`'s time, `finish` within it. A variant that `finish` refuses has
+    what its lowering drew and chose, and one whose choices can't be said what
+    it drew, which the program writes before it refuses where its caller asks
+    for its record, but no cell, as the program writes none of a refused layout,
+    so no golden entry, where the Python kept its unfinished cell; none fails
+    there. The harness's CPU deadline went with its Python lowering, as the
+    program is the build's, bounded by `lower`'s work limits and Bazel's
+    timeouts; stick_draw_report gives the program a deadline of its own, an hour
+    of wall-clock time, as no Bazel timeout bounds a tool, the report's DEADLINE
+    where it is met. routing/tool_limits.py, the Python runner at a tool's
+    limits, went with its visibility test, as the harness was its one tool. The
+    record's stage, its class and the room's limit changed the program, so every
+    layout drew again, the same.
   - **The lowering's and the cases' tests on the Python `Layout`**, which 7c-2b
     left as they are:
     - **The files:** stick/expansion's cells_drawn, strap_span_drawn,

@@ -83,20 +83,38 @@ const PROGRAM: &str = "_main/ledare/layout/routing/lowering/program/lower";
 const REFUSES: &str = "lower: - is malformed: ";
 
 /// A failure of the lowering's step, as the Python's step said it
-/// (`failure`), and, where it is the lowering's own refusal, what its words
-/// were made from (`lowering`), which the program's failure's record holds
-/// (draw_failure.proto).
+/// (`failure`); where it is the lowering's own refusal, what its words were
+/// made from (`lowering`); and, of a refusal that the Python's step raised
+/// as another class than LayoutError itself, that class (`class`, empty
+/// otherwise): each of which the program's failure's record holds
+/// (draw_failure.proto's `lowering` and `refusal_class`).
 pub struct Refusal {
     pub failure: Failure,
     pub lowering: Option<Box<LoweringRefusal>>,
+    pub class: &'static str,
+}
+
+impl Refusal {
+    /// A refusal in `words` that the Python's step raised as `class`, which
+    /// isn't LayoutError itself: a ValueError, or a subclass of LayoutError's
+    /// or of ValueError's.
+    pub fn raised_as(class: &'static str, words: String) -> Refusal {
+        Refusal {
+            failure: Failure::Refused(words),
+            lowering: None,
+            class,
+        }
+    }
 }
 
 impl From<Failure> for Refusal {
-    /// A failure that isn't the lowering's own refusal.
+    /// A failure that isn't the lowering's own refusal, a refusal the
+    /// Python's LayoutError.
     fn from(failure: Failure) -> Refusal {
         Refusal {
             failure,
             lowering: None,
+            class: "",
         }
     }
 }
@@ -114,8 +132,8 @@ impl From<Stopped> for Refusal {
 /// where it can't be, as no failure read of a result is; the limits that
 /// the request that failed was solved at (`Result.limits`); and of a
 /// conflict between native rows, the room that the words asked for, as its
-/// request found it, None where they asked for none or finding it met a
-/// work limit, which is then the failure.
+/// request found it, None where they asked for none or finding it at once
+/// met a work limit, which is then the failure.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LoweringRefusal {
     pub failure: Option<FailureMessage>,
@@ -124,13 +142,16 @@ pub struct LoweringRefusal {
 }
 
 /// The room of a conflict between native rows that its words asked for: the
-/// room, re-encoded (`messages::room_message`); none; or why it couldn't be
-/// found, as failures.py's `Unfound` says it.
+/// room, re-encoded (`messages::room_message`); none; why it couldn't be
+/// found, as failures.py's `Unfound` says it; or the work limit that
+/// finding it met, re-encoded, which the words say in the conflict's place,
+/// as the Python's ConstraintError held it then.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RoomRecord {
     Found(Box<RoomMessage>),
     None,
     Unfound(String),
+    Limit(Box<FailureMessage>),
 }
 
 /// What the lowering drew, as its program's last result gave it: the
@@ -192,8 +213,10 @@ pub fn lowered(
     // The graph as graph_messages.py's `graph_of_message` reads it, before
     // the cell's edges, as diagram.py's `draw` reads it, and as its
     // `message_of` writes it again: of the fields that graph.proto knows.
+    // Its refusal a ValueError, as `graph_of_message` raises each.
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
-    messages::graph_messages::check_graph(&graph).map_err(Failure::Refused)?;
+    messages::graph_messages::check_graph(&graph)
+        .map_err(|words| Refusal::raised_as("ValueError", words))?;
     let graph = request::known(graph);
     // The rows as the placement placed them, whose pins and objects
     // diagram.py's `draw` gives the lowering, as they were before its
@@ -472,8 +495,10 @@ type Placed_ = (String, Option<String>);
 /// The expansion's pins' places held to those that the parameters state,
 /// where they state any (diagram.py's `draw`): the same ports in the same
 /// order at the same places, refused in its words otherwise. A subcell's
-/// own drawing reads none of the block's.
-fn stated_pins(inputs: &Inputs, expanded: &Expanded, said: &Said<'_>) -> Result<(), Failure> {
+/// own drawing reads none of the block's. The parameters' own refusals,
+/// of two fields of pins or a place of no whole nm, the rows' step makes
+/// first (`draw_rows::placed`), so none reaches here.
+fn stated_pins(inputs: &Inputs, expanded: &Expanded, said: &Said<'_>) -> Result<(), Refusal> {
     if inputs.part.is_some() {
         return Ok(());
     }
@@ -507,7 +532,8 @@ fn stated_pins(inputs: &Inputs, expanded: &Expanded, said: &Said<'_>) -> Result<
         said.kind(),
         said.name,
         said.writer()
-    )))
+    ))
+    .into())
 }
 
 /// A length in nm as Python's int holds it: within 64 bits, or past them,
@@ -527,32 +553,33 @@ fn nm_text(nm: Nm) -> String {
 
 /// `length` in nm, as `units.length_nm` reads it: refused in its words
 /// where it is unset or no whole number of nm, and where `round` refused
-/// it, NaN in its ValueError's words, an infinity as its OverflowError,
-/// which the step didn't catch, a traceback naming `block`.
-fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<Nm, Failure> {
+/// it, NaN in its words, each a ValueError, as units.py raises it; an
+/// infinity as its OverflowError, which the step didn't catch, a traceback
+/// naming `block`.
+fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<Nm, Refusal> {
     use units_rust_proto::ledare::length::Value;
     // 2^63, the least magnitude past a 64-bit integer, which a double
     // holds exactly.
     const BEYOND: f64 = 9_223_372_036_854_775_808.0;
+    let value = |words: String| Refusal::raised_as("ValueError", words);
     match length.value {
         Some(Value::Nm(nm)) => Ok(Nm::Whole(nm)),
         Some(Value::Um(um)) => {
             let scaled = um * 1000.0;
             if scaled.is_nan() {
-                return Err(Failure::Refused(
-                    "cannot convert float NaN to integer".to_string(),
-                ));
+                return Err(value("cannot convert float NaN to integer".to_string()));
             }
             if scaled.is_infinite() {
                 return Err(raised(
                     block,
                     "OverflowError",
                     "cannot convert float infinity to integer",
-                ));
+                )
+                .into());
             }
             let rounded = round_half_even(scaled);
             if (scaled - rounded).abs() > 1e-6 {
-                return Err(Failure::Refused(format!(
+                return Err(value(format!(
                     "{} um is not a whole number of nanometers",
                     python_format::float_repr(um)
                 )));
@@ -563,7 +590,7 @@ fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<N
                 Nm::Beyond(rounded)
             })
         }
-        None => Err(Failure::Refused("length is unset".to_string())),
+        None => Err(value("length is unset".to_string())),
     }
 }
 
@@ -604,7 +631,7 @@ fn pins_at(
     module: &Module,
     expanded: &Expanded,
     said: &Said<'_>,
-) -> Result<(), Failure> {
+) -> Result<(), Refusal> {
     if expanded.pins_at.is_empty() {
         return Ok(());
     }
@@ -613,7 +640,8 @@ fn pins_at(
             "{}: pins_at in a subcell's drawing: a subcell's pins are its placer's to join, at \
              no edge of the block's",
             part.name
-        )));
+        ))
+        .into());
     }
     let mut positions = Named::default();
     let mut placed: Vec<String> = Vec::new();
@@ -622,7 +650,7 @@ fn pins_at(
         if let Some(wrong) =
             statements::pin_problem(module, &module.name, &pin.port, &placed, at.is_some())
         {
-            return Err(Failure::Refused(wrong));
+            return Err(Failure::Refused(wrong).into());
         }
         let nm = match at.map(|at| length_nm(at, said.block)).transpose()? {
             Some(Nm::Whole(nm)) => nm,
@@ -633,12 +661,13 @@ fn pins_at(
                     said.block,
                     "OverflowError",
                     "Python int too large to convert to C long",
-                ));
+                )
+                .into());
             }
             None => 0,
         };
         if let Some(wrong) = statements::pin_grid_problem(&pin.port, nm, inputs.tech.grid()) {
-            return Err(Failure::Refused(wrong));
+            return Err(Failure::Refused(wrong).into());
         }
         placed.push(pin.port.clone());
         positions.insert(pin.port.clone(), nm);
@@ -656,13 +685,18 @@ fn state(
     inputs: &Inputs,
     module: &Module,
     expanded: &Expanded,
-) -> Result<(), Failure> {
+) -> Result<(), Refusal> {
     if expanded.statements.is_empty() {
         return Ok(());
     }
     let mut call = Vec::new();
     for message in &expanded.statements {
-        call.push(statements::from_message(message).map_err(Failure::Refused)?);
+        // statements_messages.py's `statement_of_message` raises a
+        // ValueError of each refusal.
+        call.push(
+            statements::from_message(message)
+                .map_err(|words| Refusal::raised_as("ValueError", words))?,
+        );
     }
     let before = stated(drawing);
     let rows = state_rows(drawing)?;
@@ -680,7 +714,7 @@ fn state(
     let count = before.len();
     let now = match statements::stating(&layout, before, call) {
         Ok(Ok(now)) => now,
-        Ok(Err(words)) => return Err(Failure::Refused(words)),
+        Ok(Err(words)) => return Err(Failure::Refused(words).into()),
         Err(raised) => return Err(raised_failure(&module.name, raised)),
     };
     let changed = statements::single_nets(&now) != single;
@@ -700,11 +734,17 @@ fn state(
 
 /// What the statements' check raised, as `Layout.state` of the layout
 /// `name` raised it and the step says it (`Raising::said`): a ValueError
-/// after its banner, another a traceback naming the layout.
-fn raised_failure(name: &str, error: statements::Raised) -> Failure {
-    match error.raising().said() {
-        statements::Said::Refused(words) => Failure::Refused(words),
-        statements::Said::Traceback(class, words) => raised(name, class, words),
+/// after its banner, the rules' TechError among them, of its class; another
+/// a traceback naming the layout.
+fn raised_failure(name: &str, error: statements::Raised) -> Refusal {
+    let raising = error.raising();
+    let class = match &raising {
+        statements::Raising::Rules(error) => error.class().name(),
+        _ => "ValueError",
+    };
+    match raising.said() {
+        statements::Said::Refused(words) => Refusal::raised_as(class, words),
+        statements::Said::Traceback(class, words) => raised(name, class, words).into(),
     }
 }
 
@@ -1308,8 +1348,8 @@ fn os_error(at: String, words: String) -> Stopped {
 /// The program's result of `request`, run as a process of its own, the
 /// request on its stdin and the result on its stdout, given `flags`, the
 /// lowering's limits that the program was given, none at a build's
-/// (lowered.py's `result_of` and `result_of_ran`, tool_limits.py's
-/// `result_at`): the
+/// (lowered.py's `result_of` and `result_of_ran`, as a caller's runner
+/// gives them): the
 /// result's bytes and the result; where it wrote none, a request that it
 /// refused as malformed a refusal in its words, its own I/O that failed an
 /// OSError, and anything else a ProgramError with what it said, as bytes
@@ -1471,8 +1511,9 @@ fn failed(
     let (asking, request) = match room(&found, asked.first) {
         None => return words(&found, None, &none),
         // Refused where it is made, raised as it is to the step: the
-        // refusal of the error that the conflict makes, not the lowering's.
-        Some(Err(unwritable)) => return Failure::Refused(unwritable).into(),
+        // refusal of the error that the conflict makes, not the lowering's,
+        // metric.py's `Unwritable`, a subclass of LayoutError's.
+        Some(Err(unwritable)) => return Refusal::raised_as("Unwritable", unwritable),
         Some(Ok(asking)) => asking,
     };
     // The room, as the words report it (`reported`), kept for the record,
@@ -1557,8 +1598,9 @@ fn reported(
 /// The lowering's own refusal in `words`, made from `failure`, with what
 /// they were made from: the failure, re-encoded, the request's `limits`,
 /// and the room that the words asked for, `room`, as its request found it,
-/// where finding it met a work limit that limit as the failure, which the
-/// words then say.
+/// where finding it met a work limit that limit, which the words say in the
+/// conflict's place, the failure still the conflict, as the Python's
+/// ConstraintError was.
 fn refused(
     words: String,
     failure: &failures::Failure,
@@ -1566,7 +1608,12 @@ fn refused(
     limits: Option<&LimitsMessage>,
 ) -> Refusal {
     let (failure, room) = match room {
-        Some(RoomFound::Limit(limit)) => (messages::failure_message(&limit), None),
+        Some(RoomFound::Limit(limit)) => (
+            messages::failure_message(failure),
+            messages::failure_message(&limit)
+                .ok()
+                .map(|limit| RoomRecord::Limit(Box::new(limit))),
+        ),
         Some(RoomFound::Found(room)) => (
             messages::failure_message(failure),
             messages::room_message(&room)
@@ -1587,6 +1634,7 @@ fn refused(
             limits: limits.cloned(),
             room,
         })),
+        class: "",
     }
 }
 

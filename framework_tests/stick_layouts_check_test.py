@@ -15,13 +15,14 @@ held to a golden:
   docs/proposals/done/lowering_objective.md, "The invariant"), with no list of
   exceptions, whether or not its rows' gaps derive: the buck stage's and
   the voltage divider's among them, which derived_gaps_test doesn't draw.
-- **The golden.** Each variant that the lowering draws, finished or not,
-  is an entry, `<variant> <pdk>`, of the test's golden file
+- **The golden.** Each variant that the drawing program draws, its cell
+  finished, is an entry, `<variant> <pdk>`, of the test's golden file
   (golden/stick_<block>_<pdk>_layouts.txtpb), as the size variants'
   goldens pin the picture layouts (golden.py), so that a change that
-  moves its cell shows in review; the fingers of each finished cell are
-  held to the schematic's, as block_golden holds them. A variant that
-  fails before the lowering draws has no cell, and the list pins it.
+  moves its cell shows in review; the fingers of each cell are held to the
+  schematic's, as block_golden holds them. A variant that the program
+  refuses, at the lowering or at `finish`, has no cell, as the program
+  writes none of a refused layout, and the list pins it.
 
 With `--update`, run by `bazel run`, the test draws each variant and
 writes its golden file, and checks neither the list nor DRC nor LVS;
@@ -43,8 +44,8 @@ writes its golden file, and checks neither the list nor DRC nor LVS;
    //framework_tests:stick_<block>_check_test_<pdk> -- --update`.
 
 Its arguments are golden.py's (`--golden`, `--source`, `--target`,
-`--update`, `--dump`); `--stick_expand`, `--pdk-descriptors`, `--magic`
-and `--netgen`, the programs and what they read; `--diagram=` the block's
+`--update`, `--dump`); `--stick_expand`, `--pdk-descriptors`, `--draw`,
+`--magic` and `--netgen`, the programs and what they read; `--diagram=` the block's
 diagram (`stick_layouts.Diagram`) and `--variant=` each variant
 (`stick_layouts.Variant`), by their rlocation paths, the block's and the
 PDK's. It isn't sharded, as its golden holds only the variants that
@@ -64,7 +65,7 @@ from framework_tests import stick_layouts
 from framework_tests.stick_layouts_failures import FAILURES
 from ledare.layout import block_golden, fingers, golden
 from ledare.layout.routing.derived_gaps import points_unlike
-from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.routing.lowering.results import Drawn
 
 # What the test says where a variant differs from the list, which a change
 # that is meant to change it edits by hand.
@@ -109,7 +110,7 @@ def listed(outcome: stick_layouts.Outcome) -> str:
     )
 
 
-def decided(variant: stick_layouts.Variant, drawn: DrawnGraph) -> str:
+def decided(variant: stick_layouts.Variant, drawn: Drawn) -> str:
     """What is wrong of `drawn`, what `variant` lowered, against its decide
     pass's point, "" for nothing: each node drawn elsewhere than that pass
     put it, where it solved (`points_unlike`)."""
@@ -140,13 +141,19 @@ def stale(variants: Sequence[stick_layouts.Variant]) -> str:
 
 def main(argv: Sequence[str]) -> int:
     parser = golden.parser()
-    for flag in ("--stick_expand", "--pdk-descriptors", "--magic", "--netgen"):
+    for flag in (
+        "--stick_expand",
+        "--pdk-descriptors",
+        "--draw",
+        "--magic",
+        "--netgen",
+    ):
         parser.add_argument(flag, required=True)
     parser.add_argument("--diagram", required=True)
     parser.add_argument("--variant", action="append", default=[])
     args = parser.parse_args(argv)
     programs = stick_layouts.Programs(
-        _runfile(args.stick_expand), _runfile(args.pdk_descriptors)
+        _runfile(args.stick_expand), _runfile(args.pdk_descriptors), _runfile(args.draw)
     )
     diagram = stick_layouts.Diagram.parse(args.diagram).located(_runfile)
     variants = [

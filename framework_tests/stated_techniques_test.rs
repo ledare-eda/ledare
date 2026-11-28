@@ -149,9 +149,9 @@ fn lowered(argv: &[OsString], edit: impl FnOnce(&mut Expanded)) -> (Drawing, Inp
         lowering.moved,
         &lowering.choices,
     )
-    .unwrap_or_else(|f| panic!("{}", said(&f)));
+    .unwrap_or_else(|refusal| panic!("{}", said(&refusal.failure)));
     draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_of)
-        .unwrap_or_else(|f| panic!("{}", said(&f)));
+        .unwrap_or_else(|refusal| panic!("{}", said(&refusal.failure)));
     (drawing, inputs)
 }
 

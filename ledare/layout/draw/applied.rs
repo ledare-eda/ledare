@@ -23,7 +23,7 @@ use placed_rust_proto::ledare::rows::{Contact, Rows};
 use placement_rust_proto::ledare::rows::Placed;
 use statements::Stated;
 
-use crate::Said;
+use crate::{Refusal, Said};
 
 /// The drawing program's cell, its cells file's `Geometry` message, as
 /// `apply` writes it, by `CellWrites`' contract: every write refused on a
@@ -167,6 +167,14 @@ impl From<Refused> for Failure {
     }
 }
 
+impl From<Refused> for Refusal {
+    /// A refused write, its problem the Python's LayoutError
+    /// (`_add_generated`).
+    fn from(refused: Refused) -> Refusal {
+        Failure::from(refused).into()
+    }
+}
+
 /// What a lowering drew, its result's `Drawn`, applied to the drawing in
 /// `apply`'s steps (`Layout.apply`, `_Applying`), the rows that it drew on
 /// `moved` where the first request's decision placed them again.
@@ -247,21 +255,21 @@ fn placements(placed: &Placed) -> HashMap<&str, Transform> {
 }
 
 impl Apply for Applying<'_> {
-    type Error = Failure;
+    type Error = Refusal;
 
     /// The program draws nothing between its snapshot and `apply`, so the
     /// drawing is the state that the snapshot read.
-    fn unchanged(&mut self) -> Result<(), Failure> {
+    fn unchanged(&mut self) -> Result<(), Refusal> {
         Ok(())
     }
 
     /// The program states nothing of its snapshot (`Snapshot.state`).
-    fn staged(&mut self) -> Result<(), Failure> {
+    fn staged(&mut self) -> Result<(), Refusal> {
         Ok(())
     }
 
     /// Its snapshot's rules are the drawing's own.
-    fn least_rows(&mut self) -> Result<(), Failure> {
+    fn least_rows(&mut self) -> Result<(), Refusal> {
         Ok(())
     }
 
@@ -269,14 +277,14 @@ impl Apply for Applying<'_> {
     /// as `Layout._place_again` places them: their shapes, each Ledare's,
     /// the cells that their rows of cells placed moved where they put
     /// them, and the rows' state, described anew.
-    fn rows_again(&mut self) -> Result<(), Failure> {
+    fn rows_again(&mut self) -> Result<(), Refusal> {
         let Some(moved) = self.moved.take() else {
             return Ok(());
         };
-        placed_again(self.drawing, self.tech, self.module, moved)
+        Ok(placed_again(self.drawing, self.tech, self.module, moved)?)
     }
 
-    fn shapes(&mut self) -> Result<(), Failure> {
+    fn shapes(&mut self) -> Result<(), Refusal> {
         for owned in &self.drawn.shapes {
             let shape = owned.shape.as_option().cloned().unwrap_or_default();
             self.cell().add_shape(shape)?;
@@ -284,7 +292,7 @@ impl Apply for Applying<'_> {
         Ok(())
     }
 
-    fn pins(&mut self) -> Result<(), Failure> {
+    fn pins(&mut self) -> Result<(), Refusal> {
         for pin in &self.drawn.pins {
             let shape = pin.shape.as_option().cloned().unwrap_or_default();
             let net = pin.net.clone();
@@ -293,20 +301,20 @@ impl Apply for Applying<'_> {
         Ok(())
     }
 
-    fn wires(&mut self) -> Result<(), Failure> {
+    fn wires(&mut self) -> Result<(), Refusal> {
         let to_edges = self.drawn.to_edges.iter().map(record).collect();
         let meeting = self.drawn.meeting.iter().map(record).collect();
         self.drawing.own.took_wires(to_edges, meeting);
         Ok(())
     }
 
-    fn kept(&mut self) -> Result<(), Failure> {
+    fn kept(&mut self) -> Result<(), Refusal> {
         let kept = read(&self.drawn.kept)?;
         added(&mut self.drawing.statements, kept);
         Ok(())
     }
 
-    fn cuts_kept(&mut self) -> Result<(), Failure> {
+    fn cuts_kept(&mut self) -> Result<(), Refusal> {
         let kept = self
             .drawn
             .cuts_kept
@@ -319,7 +327,7 @@ impl Apply for Applying<'_> {
 
     /// Its choices' values, written as the Python's values of them are
     /// (`Lowered.choices`), each via's cuts sorted.
-    fn choices(&mut self) -> Result<(), Failure> {
+    fn choices(&mut self) -> Result<(), Refusal> {
         self.drawing.choices.push(self.choices.encode_to_vec());
         Ok(())
     }
@@ -327,7 +335,7 @@ impl Apply for Applying<'_> {
     /// Its count among the lowerings, the vias that it found, the orders
     /// stated that its graph held, each where none found is it or equals
     /// it, and the cuts that its named vias drew, in turn, as `took_found`.
-    fn found(&mut self) -> Result<(), Failure> {
+    fn found(&mut self) -> Result<(), Refusal> {
         self.drawing
             .own
             .count_lowering()
@@ -345,7 +353,7 @@ impl Apply for Applying<'_> {
 
     /// Each room that it kept for G13's end pads, less what it keeps for a
     /// line that G13 widens toward the pad (`Tech.end_room_growth`).
-    fn reserved_pads(&mut self) -> Result<(), Failure> {
+    fn reserved_pads(&mut self) -> Result<(), Refusal> {
         for room in &self.drawn.end_rooms {
             let shape = room.shape.as_option().cloned().unwrap_or_default();
             let by = self
@@ -367,11 +375,13 @@ impl Apply for Applying<'_> {
                     self.name,
                     "OverflowError",
                     format!("{past}: an edge past the 64 bits that a Rect holds"),
-                ));
+                )
+                .into());
             }
             let [x0, y0, x1, y1] = edges.map(|e| e as i64);
+            // The Rect's ValueError, as the extension raises it.
             let pad = Rect::checked(x0, y0, x1, y1)
-                .map_err(|empty| Failure::Refused(empty.to_string()))?;
+                .map_err(|empty| Refusal::raised_as("ValueError", empty.to_string()))?;
             self.drawing.own.reserve_pad(pad);
         }
         Ok(())
@@ -380,12 +390,13 @@ impl Apply for Applying<'_> {
 
 /// The rules' failure `error` as the Python's `Tech` raised it: a rule or a
 /// layer that the descriptor lacks its TechError, a ValueError, which the
-/// step says; else what the step didn't catch, a traceback naming `name`.
-fn tech_failure(name: &str, error: tech::Error) -> Failure {
+/// step says, of its class; else what the step didn't catch, a traceback
+/// naming `name`.
+fn tech_failure(name: &str, error: tech::Error) -> Refusal {
     match error {
-        tech::Error::Rules(words) => Failure::Refused(words),
-        tech::Error::NoGrid => raised(name, "ZeroDivisionError", "integer modulo by zero"),
-        other => raised(name, "OverflowError", format!("{other:?}")),
+        tech::Error::Rules(words) => Refusal::raised_as("TechError", words),
+        tech::Error::NoGrid => raised(name, "ZeroDivisionError", "integer modulo by zero").into(),
+        other => raised(name, "OverflowError", format!("{other:?}")).into(),
     }
 }
 
@@ -460,12 +471,12 @@ pub fn applied(
     result: &[u8],
     moved: Option<Placed>,
     choices: &lowering_rust_proto::ledare::lowering::Choices,
-) -> Result<(), Failure> {
+) -> Result<(), Refusal> {
     let module = crate::top(inputs)?;
     let outcome = Outcome::decode_from_slice(result)
         .map_err(|error| Failure::Unread(format!("the lowering's result: {error}")))?;
     let Some(result::Result::Drawn(drawn)) = &outcome.result else {
-        return Err(Failure::Unread("the lowering drew nothing".to_string()));
+        return Err(Failure::Unread("the lowering drew nothing".to_string()).into());
     };
     let mut steps = Applying {
         drawing,
@@ -486,7 +497,7 @@ pub fn said(
     inputs: &Inputs,
     expanded: &Expanded,
     said: &Said<'_>,
-) -> Result<(), Failure> {
+) -> Result<(), Refusal> {
     let module = crate::top(inputs)?;
     mark(drawing, inputs, module, expanded)?;
     cells(drawing, inputs, module, expanded, said)
@@ -753,7 +764,7 @@ fn cells(
     module: &Module,
     expanded: &Expanded,
     said: &Said<'_>,
-) -> Result<(), Failure> {
+) -> Result<(), Refusal> {
     let placed = placed(drawing)?;
     let none = Rows::default();
     let rows = placed.rows.as_option().unwrap_or(&none);
@@ -790,16 +801,19 @@ fn cells(
                 .ok_or_else(|| raised("", "StopIteration", name.as_str()))?
                 .to_string();
             // `NativeRows.contact`'s RowsError, a ValueError, which the
-            // step says after its banner.
+            // step says after its banner, of its class.
             let found = placing
                 .contacts
                 .get(name.as_str())
                 .copied()
                 .ok_or_else(|| {
-                    Failure::Refused(format!(
-                        "no row of this placement has contact {}",
-                        python_format::repr(name)
-                    ))
+                    Refusal::raised_as(
+                        "RowsError",
+                        format!(
+                            "no row of this placement has contact {}",
+                            python_format::repr(name)
+                        ),
+                    )
                 })?;
             let shape = pins_of
                 .get(name.as_str())

@@ -2661,10 +2661,11 @@ _STICK_DECLARATIONS = {
 # The harness that draws the diagrams end to end, in each declared
 # variant of their blocks that they pass in (proposals/done/stick_blocks.md,
 # "The harness"): the rows placed from step 1's declarations, the graph
-# that stick_expand makes on them, lowered once, the cell finished and
-# checked by DRC and LVS (stick_layouts.py), and the variants that fail,
-# each with what it fails with (stick_layouts_failures.py). It imports the
-# blocks by name: each test depends on its block's.
+# that stick_expand makes on them, lowered and the cell finished by the
+# drawing program, which its users give it, and checked by DRC and LVS
+# (stick_layouts.py), and the variants that fail, each with what it fails
+# with (stick_layouts_failures.py). It imports the blocks by name: each
+# test depends on its block's.
 py_library(
     name = "stick_layouts",
     testonly = True,
@@ -2674,13 +2675,13 @@ py_library(
     ],
     deps = [
         "//ledare/layout",
-        "//ledare/layout:abutment",
         "//ledare/layout:cells",
+        "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout:dummies",
         "//ledare/layout:gds",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/routing",
-        "//ledare/layout/routing:tool_limits",
+        "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:choices_py_pb2",
         "//ledare/layout/stick:diagram",
@@ -2778,10 +2779,10 @@ _STICK_CHECK_SIZES = {
     # at 16 jobs, other builds alongside (2026-11-22), so medium.
     "double_tail": "medium",
     # Its lowering took 119 s, and 155 s with its statements stated (2f,
-    # beside the other ten check tests), so large; the harness stops a
-    # lowering at 600 s of CPU time (stick_layouts.LOWERING_CPU), which
-    # large's 900 s holds at a low load, so that one that no longer
-    # finishes fails its variant within the test.
+    # beside the other ten check tests), so large, whose 900 s holds it
+    # five times; the harness sets no deadline of its own since it draws by
+    # the drawing program, whose solves `lower`'s work limits bound, so
+    # Bazel's timeout stops a lowering that no longer finishes.
     "folded_cascode": "large",
     # Its four variants on a PDK, DRC and LVS included, are small cells.
     "inverter": "small",
@@ -2825,6 +2826,7 @@ _STICK_CHECK_SIZES = {
             "--target=//framework_tests:stick_%s_check_test_%s" % (block, pdk),
             "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
             "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+            "--draw=$(rlocationpath //ledare/layout/draw)",
             "--magic=$(rlocationpath //tools/magic)",
             "--netgen=$(rlocationpath //tools/netgen)",
             "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
@@ -2850,6 +2852,7 @@ _STICK_CHECK_SIZES = {
             "golden/stick_%s_%s_layouts.txtpb" % (block, pdk),
             _STICK_FILES[block],
             ":%s_parameters_descriptors" % block,
+            "//ledare/layout/draw",
             "//ledare/layout/stick/expansion:stick_expand",
             "//ledare/layout/stick/frontend:pdk_descriptors",
             "//tools/magic",
@@ -2866,8 +2869,8 @@ _STICK_CHECK_SIZES = {
             "//ledare/layout:block_golden",
             "//ledare/layout:fingers",
             "//ledare/layout:golden",
-            "//ledare/layout/routing",
             "//ledare/layout/routing:derived_gaps",
+            "//ledare/layout/routing/lowering",
             "//ledare/pdk:%s_verification" % pdk,
             "@rules_python//python/runfiles",
         ] + _STICK_BLOCK_DEPS[block],
@@ -3059,8 +3062,9 @@ py_test(
 )
 
 # The harness's own functions, without a block, on real reports of netgen
-# (netgen_reports/), and that the failure list names only the variants that
-# it draws (stick_layouts_test.py).
+# (netgen_reports/), the stage of the drawing program's refusals by
+# stand-ins of the program, and that the failure list names only the
+# variants that it draws (stick_layouts_test.py).
 py_test(
     name = "stick_layouts_test",
     size = "small",
@@ -3072,6 +3076,8 @@ py_test(
     data = glob(["netgen_reports/*.report"]),
     deps = [
         ":stick_layouts",
+        "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout/stick:diagram",
         "@rules_python//python/runfiles",
     ],
 )
@@ -3086,6 +3092,7 @@ _STICK_DRAW_DATA = [
     ":%s_parameters_descriptors" % block
     for block in _STICK_DIAGRAMS
 ] + [
+    "//ledare/layout/draw",
     "//ledare/layout/stick/expansion:stick_declarations",
     "//ledare/layout/stick/expansion:stick_expand",
     "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -3130,64 +3137,6 @@ py_binary(
     ],
 )
 
-# The boundary of a tool's limits (//ledare/layout/routing:tool_limits and
-# its source, tool_limits.py, decisions/routing.md, "Budget the
-# metric solve's work in CP-SAT's deterministic time and its conflicts, ..."):
-# what of the two a block's library and the layout's may see by Bazel's
-# visibility, and the stick harness, which may see both. Read by
-# tool_limits_visibility_test.
-genquery(
-    name = "tool_limits_visible",
-    expression = " + ".join([
-        "visible(%s, %s)" % (seer, seen)
-        for seer in [
-            "//blocks/strongarm",
-            "//ledare/layout",
-        ]
-        for seen in [
-            "//ledare/layout/routing:tool_limits",
-            "//ledare/layout/routing:tool_limits.py",
-        ]
-    ]),
-    opts = ["--output=label"],
-    scope = [
-        "//blocks/strongarm",
-        "//ledare/layout",
-        "//ledare/layout/routing:tool_limits",
-        "//ledare/layout/routing:tool_limits.py",
-    ],
-)
-
-genquery(
-    name = "tool_limits_visible_to_the_harness",
-    expression = "visible(//framework_tests:stick_layouts, //ledare/layout/routing:tool_limits + //ledare/layout/routing:tool_limits.py)",
-    opts = ["--output=label"],
-    scope = [
-        ":stick_layouts",
-        "//ledare/layout/routing:tool_limits",
-        "//ledare/layout/routing:tool_limits.py",
-    ],
-)
-
-# That the lowering at a tool's limits is beyond what a block's code can
-# depend on, and within what the designer's tools here can
-# (`tool_limits_visible` and `..._to_the_harness`, Bazel's own judgement of
-# visibility, which refuses such a dependency when the build is analysed).
-py_test(
-    name = "tool_limits_visibility_test",
-    size = "small",
-    srcs = ["tool_limits_visibility_test.py"],
-    args = [
-        "$(rlocationpath :tool_limits_visible)",
-        "$(rlocationpath :tool_limits_visible_to_the_harness)",
-    ],
-    data = [
-        ":tool_limits_visible",
-        ":tool_limits_visible_to_the_harness",
-    ],
-    deps = ["@rules_python//python/runfiles"],
-)
-
 # The draw report's program's own functions, without a block: the failures'
 # kinds, the limits that a lowering solved at, where the tracks and columns
 # stand by the lowering's points, and its blocks' PDKs, which the test's
@@ -3217,7 +3166,9 @@ py_test(
     deps = [
         ":stick_draw_report_library",
         "//ledare/layout",
+        "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:choices_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
     ],
@@ -3244,12 +3195,14 @@ py_test(
         # Among what the target gathers, which has no label of its own.
         "--choices=_main/blocks/voltage_divider/voltage_divider_gf180mcuD_choices.txtpb",
         "--preamp=$(rlocationpath //blocks/preamp:preamp_diagram)",
+        "--strongarm=$(rlocationpath //blocks/strongarm:strongarm_diagram)",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath //tools/netgen)",
     ],
     data = [
         ":stick_draw_report",
         "//blocks/preamp:preamp_diagram",
+        "//blocks/strongarm:strongarm_diagram",
         "//blocks/voltage_divider:voltage_divider_diagram",
         "//blocks/voltage_divider:voltage_divider_gf180mcuD_choices",
         "//ledare/layout/draw",
@@ -3258,6 +3211,12 @@ py_test(
     ],
     deps = [
         ":stick_draw_report_library",
+        ":stick_layouts",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:choices_py_pb2",
         "//ledare/layout/stick:diagram",
@@ -3265,7 +3224,7 @@ py_test(
         "//ledare/pdk",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
-    ] + _STICK_BLOCK_DEPS["preamp"],
+    ] + _STICK_BLOCK_DEPS["preamp"] + _STICK_BLOCK_DEPS["strongarm"],
 )
 
 # stick_search.py, which its test imports.

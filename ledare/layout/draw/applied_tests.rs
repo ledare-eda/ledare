@@ -440,9 +440,28 @@ fn a_fault_that_python_raised_of_its_class_keeps_its_class() {
         format!("b: OverflowError: {}", cell_tree::Overflow)
     );
     let gridless = tech_failure("b", tech::Error::NoGrid);
-    assert_eq!(class(&gridless), "ZeroDivisionError");
+    assert_eq!(gridless.class, "");
+    assert_eq!(class(&gridless.failure), "ZeroDivisionError");
     assert_eq!(
-        gridless.said(),
+        gridless.failure.said(),
         "b: ZeroDivisionError: integer modulo by zero"
     );
+}
+
+#[test]
+fn a_refusal_that_python_raised_of_another_class_than_layout_errors_keeps_it() {
+    // The rules' TechError, a ValueError that the step says after its
+    // banner, refused in its words, of its class, which the failure's
+    // record holds (draw_failure.proto's `refusal_class`), so that a
+    // caller gives it the kind that the Python's class gave it; and
+    // `apply`'s refused write, a LayoutError, of none.
+    let rules = tech_failure("b", tech::Error::Rules("no rule x".to_string()));
+    assert_eq!(rules.failure, Failure::Refused("no rule x".to_string()));
+    assert_eq!(rules.class, "TechError");
+    let written = Refusal::from(Refused::Problem("m9 is no layer".to_string()));
+    assert_eq!(
+        written.failure,
+        Failure::Refused("m9 is no layer".to_string())
+    );
+    assert_eq!(written.class, "");
 }
