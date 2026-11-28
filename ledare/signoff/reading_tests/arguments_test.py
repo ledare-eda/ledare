@@ -497,6 +497,50 @@ class ArgumentsTest(unittest.TestCase):
         self.assertIsInstance(arguments._raised("NoSuchError", "x"), RuntimeError)
         self.assertIsInstance(arguments._raised("print", "x"), RuntimeError)
 
+    def test_standalone_binary_reads_absolute_listing_without_runfiles(self) -> None:
+        # Standalone `reading arguments` with a valid absolute listing path and
+        # no runfiles env vars or sibling `.runfiles` directory reads the file.
+        files = runfiles.Create()
+        assert files is not None
+        program = files.Rlocation("_main/ledare/signoff/reading_tests/reading")
+        assert program is not None
+        isolated = Path(tempfile.mkdtemp(dir=_directory(), prefix="standalone_"))
+        standalone = isolated / "reading"
+        standalone.write_bytes(Path(program).read_bytes())
+        standalone.chmod(0o755)
+        listing = isolated / "opted.binpb"
+        listing.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="electromigration", unchecked_why="standalone"
+            ).SerializeToString()
+        )
+        out = isolated / "out.binpb"
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "TEST_SRCDIR")
+        }
+        done = subprocess.run(
+            [
+                str(standalone),
+                "arguments",
+                f"--out={out}",
+                "--check=electromigration",
+                f"--listed=electromigration|{listing}",
+            ],
+            capture_output=True,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        parsed = arguments.listing_arguments_pb2.ListingArguments.FromString(
+            out.read_bytes()
+        )
+        self.assertEqual(
+            [(o.check, o.why) for o in parsed.opted_out],
+            [(b"electromigration", b"standalone")],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -97,10 +97,11 @@ rust_library(
     tags = ["judges"],
     deps = [
         ":python_os_rust",
-        ":python_runfiles_rust",
         "//ledare/spec:reports_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
+        "@crates//:libc",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -1109,35 +1110,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":python_os_rust",
-)
-
-# A program's runfiles as rules_python's library finds them, and a temporary
-# directory as `tempfile` makes one, which the sign-off program and the
-# tests' files share (python_runfiles.rs): apart from python_os.rs, so that
-# the checks' programs, which link that, are as they were.
-rust_library(
-    name = "python_runfiles_rust",
-    srcs = [
-        "python_runfiles.rs",
-        "python_runfiles_tests.rs",
-    ],
-    crate_name = "python_runfiles",
-    crate_root = "python_runfiles.rs",
-    deps = [
-        ":python_os_rust",
-        "//ledare:python_format_rust",
-        "@crates//:libc",
-    ],
-)
-
-rust_test(
-    name = "python_runfiles_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md); the tests set the working
-    # directory.
-    args = ["--test-threads=1"],
-    crate = ":python_runfiles_rust",
 )
 
 # What the Rust program of a check that reads the pool does of its action's

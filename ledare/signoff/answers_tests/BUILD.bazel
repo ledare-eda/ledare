@@ -55,7 +55,6 @@ rust_library(
         "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:catalogue_rust",
         "//ledare/signoff:python_os_rust",
-        "//ledare/signoff:python_runfiles_rust",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff:signoff_file_rust",

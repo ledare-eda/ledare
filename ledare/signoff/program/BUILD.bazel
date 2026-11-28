@@ -33,7 +33,6 @@ rust_library(
         "//ledare/signoff:hazards_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:python_os_rust",
-        "//ledare/signoff:python_runfiles_rust",
         "//ledare/signoff:report_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/cells:cells_rust",
@@ -43,6 +42,8 @@ rust_library(
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
         "@crates//:buffa",
+        "@crates//:libc",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -70,7 +71,6 @@ rust_binary(
         "//ledare:python_format_rust",
         "//ledare/signoff:items_rust",
         "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

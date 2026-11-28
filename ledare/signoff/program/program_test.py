@@ -111,23 +111,6 @@ def _takes_undecodable_names(directory: bytes) -> bool:
     return True
 
 
-def _decoded(manifest: bytes) -> str:
-    """CPython's error of reading `manifest` as rules_python's runfiles
-    library reads it, a file's lines of "utf-8", its error's words of the
-    byte's place in the chunk of 8,192 bytes that it is decoded of, a byte
-    that the chunk before cut among them."""
-    with tempfile.NamedTemporaryFile(dir=os.environ.get("TEST_TMPDIR")) as file:
-        file.write(manifest)
-        file.flush()
-        try:
-            with open(file.name, encoding="utf-8", newline="\n") as lines:
-                for _ in lines:
-                    pass
-        except UnicodeDecodeError as error:
-            return f"UnicodeDecodeError: {error}"
-    raise AssertionError("the manifest decodes")
-
-
 @contextmanager
 def _runfiles_of(descriptors: dict[str, bytes]) -> Iterator[Path]:
     """Runfiles of their own, by RUNFILES_DIR: each PDK's descriptor and
@@ -512,9 +495,9 @@ class ProgramTest(unittest.TestCase):
             self.assertEqual(self._given(line()), expected)
 
     def test_a_pdk_is_found_as_rlocation_finds_it(self) -> None:
-        """A name of a `..` or a doubled slash refused, as rules_python
-        refused it; and the models' bins of the PDK that a descriptor names,
-        whatever its file's name."""
+        """A name with `..` or a doubled slash is refused; `..` forming
+        `...binpb` is a missing normal filename; and the models' bins are
+        located by the PDK name in the descriptor, whatever its file's name."""
         plain = self._plain()
         descriptor = self.pdk.descriptor.SerializeToString()
         unnormalized = "ValueError: path is not normalized: "
@@ -522,7 +505,6 @@ class ProgramTest(unittest.TestCase):
             (pdks / "subdir").mkdir()
             for name, expected in (
                 ("subdir/../gf180mcuD", '"_main/ledare/pdk/subdir/../gf180mcuD.binpb"'),
-                ("..", '"_main/ledare/pdk/...binpb"'),
                 ("subdir//missing", '"_main/ledare/pdk/subdir//missing.binpb"'),
             ):
                 with self.subTest(name):
@@ -530,6 +512,14 @@ class ProgramTest(unittest.TestCase):
                         self._given(self._argv(pdk=name)),
                         _error(unnormalized + expected),
                     )
+            with self.subTest(".."):
+                self.assertEqual(
+                    self._given(self._argv(pdk="..")),
+                    _error(
+                        "FileNotFoundError: _main/ledare/pdk/...binpb is "
+                        "not in the runfiles; is the PDK a dependency?"
+                    ),
+                )
             with self.subTest("subdir/missing"):
                 self.assertEqual(
                     self._given(self._argv(pdk="subdir/missing")),
@@ -559,60 +549,35 @@ class ProgramTest(unittest.TestCase):
                     ),
                 )
 
-    def test_a_manifest_is_read_as_the_runfiles_library_reads_it(self) -> None:
-        """A manifest that names the PDKs' directory, by RUNFILES_MANIFEST_FILE:
-        read whole, each line once decoded, and bytes that aren't UTF-8
-        refused in CPython's words, of their place in the chunk of 8,192
-        bytes that they are decoded of."""
+    def test_a_manifest_is_read_by_rules_rust_runfiles(self) -> None:
+        """A manifest by RUNFILES_MANIFEST_FILE: directory-prefix lookup works;
+        non-UTF-8 manifests report Rust's UTF-8 I/O error whole; missing
+        manifests report ENOENT whole; lines without a target are skipped by
+        rules_rust's parser so the missing PDK reports FileNotFoundError."""
         plain = self._plain()
-        undecodable = "UnicodeDecodeError: 'utf-8' codec can't decode"
+        non_utf8 = _error("OSError: runfiles: stream did not contain valid UTF-8")
         with _runfiles_of({}) as pdks:
             mapping = f"_main/ledare/pdk {pdks}\n".encode()
-            at = len(mapping) + 2
             cut = (mapping + b"a ").ljust(8191, b"a") + "€\n b ÿ".encode()
             later = mapping + "a é\n".encode() * 5000
             for label, manifest, expected in (
                 ("valid", mapping, plain),
-                (
-                    "an invalid start byte",
-                    mapping + b"x \xff\n",
-                    _error(
-                        f"{undecodable} byte 0xff in position {at}: invalid start byte"
-                    ),
-                ),
+                ("an invalid start byte", mapping + b"x \xff\n", non_utf8),
                 (
                     "an invalid continuation byte",
                     mapping + b"x \xf0\x9f\x98A\n",
-                    _error(
-                        f"{undecodable} bytes in position {at}-{at + 2}: "
-                        "invalid continuation byte"
-                    ),
+                    non_utf8,
                 ),
+                ("a sequence cut by the end", mapping + b"x \xe2\x82", non_utf8),
+                ("a sequence cut by a chunk", cut + b"\xff\n", non_utf8),
+                ("a later chunk", later + b"\xff", non_utf8),
                 (
-                    "a sequence cut by the end",
-                    mapping + b"x \xe2\x82",
+                    "malformed line only",
+                    b"alone\n",
                     _error(
-                        f"{undecodable} bytes in position 0-1: unexpected end of data"
+                        "FileNotFoundError: _main/ledare/pdk/gf180mcuD.binpb is "
+                        "not in the runfiles; is the PDK a dependency?"
                     ),
-                ),
-                (
-                    "a line's error first",
-                    (mapping + b"alone\n").ljust(9000, b"a") + b" \xff\n",
-                    _error(
-                        "ValueError: not enough values to unpack (expected 2, got 1)"
-                    ),
-                ),
-                (
-                    "a sequence cut by a chunk",
-                    cut + b"\xff\n",
-                    _error(
-                        f"{undecodable} byte 0xff in position 9: invalid start byte"
-                    ),
-                ),
-                (
-                    "a later chunk",
-                    later + b"\xff",
-                    _error(_decoded(later + b"\xff")),
                 ),
             ):
                 with self.subTest(label):
@@ -622,6 +587,16 @@ class ProgramTest(unittest.TestCase):
                         os.environ, {"RUNFILES_MANIFEST_FILE": str(listed)}
                     ):
                         self.assertEqual(self._given(self._argv()), expected)
+            with self.subTest("missing manifest"):
+                gone = self.where / "NO_SUCH_MANIFEST"
+                with mock.patch.dict(os.environ, {"RUNFILES_MANIFEST_FILE": str(gone)}):
+                    self.assertEqual(
+                        self._given(self._argv()),
+                        _error(
+                            "FileNotFoundError: runfiles: No such file or directory "
+                            "(os error 2)"
+                        ),
+                    )
 
     def test_a_runfile_that_the_system_refuses_is_python_s_error(self) -> None:
         """A descriptor under a directory that may not be searched:

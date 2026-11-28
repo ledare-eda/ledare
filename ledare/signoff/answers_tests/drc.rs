@@ -665,9 +665,9 @@ fn checked_rules(lyrdb: &Path) -> Result<Vec<String>, Raised> {
         .map_err(|why| Raised::new("xml.etree.ElementTree.ParseError", why))
 }
 
-/// Whether the file at `path` exists, as `Path.exists` asks it.
+/// Whether the file at `path` exists.
 fn exists(path: &Path) -> Result<bool, Raised> {
-    python_runfiles::exists(path).map_err(Raised::from)
+    report_files::exists(path).map_err(Raised::from)
 }
 
 /// The package guidelines that the block declines, of its extracted

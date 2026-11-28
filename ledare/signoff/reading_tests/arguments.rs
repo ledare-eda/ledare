@@ -217,39 +217,29 @@ fn read_listing(rlocation: &[u8]) -> Result<listing::Read, Unread<Box<Cause>>> {
         cause.words = [rlocation, b" is not in the runfiles"].concat();
         unread(cause)
     };
-    let runfiles = python_runfiles::Runfiles::of(|name| std::env::var_os(name));
     let fs = match fs_bytes(rlocation) {
         Ok(fs) => fs,
         Err(_) => {
             // A surrogate that escapes no byte, which no OS's path holds:
-            // the runfiles' checks of it, which read its ASCII alone, of its
-            // code points, a refusal's words its str's; then no file, as
-            // `Path.exists` finds none of a path that doesn't encode.
-            let checked = python_runfiles::located(
-                &runfiles,
-                std::ffi::OsStr::from_bytes(rlocation),
-                python_runfiles::MAIN,
-                |_| None,
-            );
-            return Err(match checked {
-                Err((class, said)) => {
-                    let mut cause = Cause::of(Raised::new(class, said.clone()));
-                    if let Some(at) = said.find(": \"").filter(|_| said.starts_with("path is ")) {
-                        cause.words = [&said.as_bytes()[..at + 3], rlocation, b"\""].concat();
+            // runfiles normalization checks run on its ASCII alone, then no
+            // file is found.
+            return Err(
+                match report_files::check_rlocation(std::ffi::OsStr::from_bytes(rlocation)) {
+                    Err((class, said)) => {
+                        let mut cause = Cause::of(Raised::new(class, said.clone()));
+                        if let Some(at) = said.find(": \"").filter(|_| said.starts_with("path is "))
+                        {
+                            cause.words = [&said.as_bytes()[..at + 3], rlocation, b"\""].concat();
+                        }
+                        unread(cause)
                     }
-                    unread(cause)
-                }
-                Ok(_) => missing(),
-            });
+                    Ok(()) => missing(),
+                },
+            );
         }
     };
-    let located = python_runfiles::rlocation(
-        &runfiles,
-        std::ffi::OsStr::from_bytes(&fs),
-        python_runfiles::MAIN,
-        |_| None,
-    )
-    .map_err(|raised| unread(Cause::of(Raised::from(raised))))?;
+    let located = report_files::rlocation(std::ffi::OsStr::from_bytes(&fs))
+        .map_err(|raised| unread(Cause::of(Raised::from(raised))))?;
     let Some(located) = located else {
         return Err(missing());
     };
