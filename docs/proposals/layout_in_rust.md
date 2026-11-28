@@ -2605,6 +2605,32 @@ Each MR's hand-in bar, for its review's findings:
       matches base byte-for-byte on both `gf180mcuD` and `sky130A`, with zero
       transitive path from `//ledare/layout/fill/...` to
       `//ledare/layout:layout`.
+    - **Done in `framework_tests` (`*_proof_soundness_test`) and
+      `ledare/layout/routing/lowering` (`lower_stand_in` / `lower_proxy`):**
+      added the shared test-only `RUNFILES_DIR` stand-in helper
+      `ledare/layout/routing/lowering/lower_stand_in.py` and Rust proxy
+      `ledare/layout/routing/lowering/lower_proxy.rs` (tested in
+      `lower_proxy_test` — including `SIGPIPE` default-disposition signal
+      forwarding — and `lower_stand_in_test`; `draw_compare.py` left untouched;
+      placed in `routing/lowering` so `stick/cases`, `framework_tests`, and
+      `draw`'s tests can all share one stand-in), and moved
+      `framework_tests/proof_soundness_test.py` off `Layout` and `lowered`
+      monkey-patching onto `lower_stand_in.wrap_draw` + `lower_stand_in.proxy`
+      (rewriting `Request.completion` to `REVERSED`, always checking every
+      intercepted request's completion and every recorded `Drawn` pair for
+      `connectivity.narrow`, `connectivity.unspaced`, and `read_arrays` even
+      when a later step refuses, requiring at least one intercepted request per
+      shard outside explicitly listed pre-draw `DiagramError` cases, classifying
+      `finish` holes via `DrawingRefused.stage == DrawFailure.FINISH`, and
+      counting any `REVERSED` refusal whenever `RULE` draws and finishes
+      regardless of `RULE`'s DRC findings). All 23 `*_proof_soundness_test`
+      targets (43 shards) pass under real `REVERSED` perturbation, with
+      `proof_soundness_unit_test` holding the narrow, unspaced, array,
+      unrewritten-completion, bypassed-stand-in, refusal-path,
+      zero-interception, stage, and baseline-finding seeds;
+      `*_proof_soundness_test` drops its direct `//ledare/layout`,
+      `//ledare/layout/routing`, `//ledare/layout/routing:ir`, and
+      `//ledare/layout/routing/lowering` deps.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
