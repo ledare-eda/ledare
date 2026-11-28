@@ -452,6 +452,41 @@ py_library(
     ]
 ]
 
+# Pure-proto graph and statement renaming (`renaming.rs`, routing/renaming.py's
+# `reversing` and `renamed_statements` in Rust), shared between
+# `routing/lowering:lower_proxy` and `draw/lowering_cases:renaming_cases`.
+rust_library(
+    name = "renaming_rust",
+    testonly = True,
+    srcs = [
+        "renaming.rs",
+        "renaming_tests.rs",
+    ],
+    crate_name = "renaming",
+    crate_root = "renaming.rs",
+    visibility = [
+        "//ledare/layout/draw/lowering_cases:__pkg__",
+        "//ledare/layout/routing/lowering:__pkg__",
+    ],
+    deps = [
+        ":graph_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "renaming_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":renaming_rust",
+    deps = ["//ledare:parameters_rust_proto"],
+)
+
 # Names reversed, for the tests that the lowering draws a graph the same
 # whatever its objects are called.
 py_library(

@@ -2821,6 +2821,79 @@ Each MR's hand-in bar, for its review's findings:
       as `inverter_dummy_gate_graph_binpb` and deleting
       `testdata/finish_dummies.stk` and `testdata/inverter_spaced.stk`, with
       zero production crate edits).
+    - **Done in `ledare/layout/routing` (`renaming_rust`),
+      `ledare/layout/routing/lowering` (`lower_proxy --rename=reversed` /
+      `lower_stand_in`), and `ledare/layout/stick/cases`
+      (`renaming_proxy_test_{gf180mcuD,sky130A}`):** extracted the pure-proto
+      graph and statement renaming helpers (`node_name`, `reversed_names`,
+      `reversed_names_avoiding`, `reversing_with`, `reversing_keeping_labels`,
+      `reversing`, `renamed_statements` covering `single_cuts`, `two_cuts`,
+      `no_end_pads`, `ordered`, and `sided`) into test-only
+      `//ledare/layout/routing:renaming_rust` (visibility narrowed to
+      `//ledare/layout/draw/lowering_cases:__pkg__` and
+      `//ledare/layout/routing/lowering:__pkg__`, tested in `renaming_rust_test`
+      and re-exported by `//ledare/layout/draw/lowering_cases:renaming_cases`
+      without duplicating the logic), and added `--rename=reversed` to the
+      shared `lower_proxy` binary (exposed as `rename="reversed"` on
+      `lower_stand_in.proxy`), composable with `--completion=rule|reversed`.
+      `--rename=reversed` is scoped strictly to `draw`'s cell, `finish`,
+      `--placed`, and `--choices` contract (not the lowering's diagnostic
+      trace):
+      - **Requests:** deterministically reverses non-reserved routing object
+        names in `First`, `Drawing.{first, native_rows}` (leaving round 1's
+        `decision` untouched), `Room.request` (leaving
+        `conflict`/`orders`/`crossings` untouched), and `NeededRoom`, keeping
+        pins, pin anchors, and diagnostic labels intact, avoiding every
+        identifier in the request, and leaving names the lowering treats as
+        reserved or refuses (`""`, names starting with `'$'`, and
+        `"existing geometry"`) untouched so name-refused requests stay refused.
+      - **Consumed `Result::Drawn` fields (strictly validated and unmapped):**
+        `vias_found`, `orders_found`, `named_cuts`, `to_edges[*].segment`,
+        `cuts_kept[*].choice`, and `choices` (`rooms`, `orders`, `sides`
+        canonicalized by original names, `gaps` accepting every frame label the
+        proto permits including undeclared `row.frame` labels such as
+        `"implicit-frame"`, and `frame_gaps`). Alias validation is kind-specific
+        (`vias_found`, `named_cuts[*].via`, `choices.rooms[*].vias[*].via`, and
+        `choices.sides[*].via` must be graph via aliases; `to_edges[*].segment`
+        must be a graph segment alias; `orders_found`, `choices.orders`, and
+        `choices.sides[*].other` must be graph-node, segment, or placed-object
+        aliases or `"existing geometry"`). Room `choice` and `free` keys are
+        validated against each room's / free group's renamed membership or the
+        `Drawing` decision's winning choice for each via (the last
+        `decision.choices` entry naming that via, supporting custom choice keys
+        and overlapping choices with no least-via rule) and mapped bijectively
+        through the proxy's own renaming; custom non-alias decision keys must
+        stay disjoint from original routing names that generated aliases map
+        back into (collisions are refused explicitly naming both keys).
+      - **Pass-through fields (no routing names):** `pins`, `meeting`, `kept`
+        (verified to carry only `Spaced`, `Widened`, or `SameMetal`),
+        `shapes[*].shape`, `end_rooms[*].shape`, `constraints`, `objective`,
+        `decided`, and `work`.
+      - **Cleared fields (diagnostic trace / owners never read by `draw`):**
+        `discovery` (reset to empty `Discovery::default()`), `points`,
+        `decided_points`, `runs`, `access_bounds`, `orders`, `shapes[*].owner`,
+        and `end_rooms[*].owner`. Every field of `Drawn` and each touched nested
+        message is destructured exhaustively so schema additions fail to compile
+        until classified.
+      - **What `--rename=reversed` does not hold:** the lowering's diagnostic
+        trace (`discovery`, `points`, `decided_points`, `runs`, `access_bounds`,
+        `orders`, and shape/room owners), the solve's tie order (StrongARM keeps
+        its end-to-end drawer relabeling comparison in
+        `framework_tests/strongarm_stick_test.py`), and mirrored room
+        representatives under `--choices` / `--placed` (where
+        `choices.rooms[*].choice`, `choices.rooms[*].free`, and
+        `cuts_kept[*].choice` may name a different mirrored representative such
+        as `vq` vs `vp`, while keeping identical room memberships, cut ways,
+        modes, `stated` flags, free-group partition, and geometry).
+      - **Tests:** `lower_proxy_test` (synthetic contract coverage, real 1-round
+        and 2-round `First -> Decision -> Drawing`, strict-leak and wrong-kind
+        seeds on every consumed field, custom room key, overlapping decision
+        choices and losing-key rejection, custom-decision-key alias-collision
+        refusal, `implicit-frame` label, `choices.sides` canonicalization,
+        reserved/refused name preservation, and absent-ref/pin avoidance),
+        `lower_stand_in_test`, and end-to-end real `draw` + real `lower` tests
+        across all 10 stick check families on both PDKs
+        (`//ledare/layout/stick/cases:renaming_proxy_test_{gf180mcuD,sky130A}`).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

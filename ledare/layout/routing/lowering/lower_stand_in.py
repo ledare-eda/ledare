@@ -34,6 +34,7 @@ _ENV_VARS = (
 )
 
 CompletionName = Literal["rule", "reversed"]
+RenameMode = Literal["reversed"]
 
 
 def _runfile(rlocation: str) -> Path:
@@ -115,13 +116,17 @@ def proxy(
     record_dir: Path,
     *,
     completion: CompletionName | None = None,
+    rename: RenameMode | None = None,
     proxy_bin: Path | None = None,
     real_lower: Path | None = None,
 ) -> Path:
     """Builds a fresh stand-in runfiles directory at `files` whose `lower`
     runs `lower_proxy` against the real `lower` binary, optionally rewriting
-    `Request.completion` to `completion` and recording every
-    `(LoweringRequest, flags, Result)` in `record_dir`."""
+    `Request.completion` to `completion` and/or reversing every non-reserved
+    routing name (`rename="reversed"`, strictly unmapping `draw`'s consumed
+    fields of any returned `Result.drawn` back to the caller's names on stdout
+    while clearing diagnostic/owner fields), while recording every
+    `(forwarded_request, flags, raw_result)` in `record_dir`."""
     resolved_proxy = proxy_bin if proxy_bin is not None else _runfile(_PROXY_RLOCATION)
     resolved_lower = real_lower if real_lower is not None else _runfile(LOWER_RLOCATION)
     shutil.rmtree(files, ignore_errors=True)
@@ -133,6 +138,8 @@ def proxy(
     ]
     if completion is not None:
         argv.append(f"--completion={completion}")
+    if rename is not None:
+        argv.append(f"--rename={rename}")
     argv.append("--")
     return write_launcher(files, argv)
 

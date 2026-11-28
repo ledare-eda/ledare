@@ -756,6 +756,7 @@ rust_library(
         "//ledare/layout/draw:draw_finishing_rust",
         "//ledare/layout/draw:failure_words_rust",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:renaming_rust",
         "//ledare/layout/routing/lowering:lowering_cases",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
