@@ -2639,6 +2639,22 @@ Each MR's hand-in bar, for its review's findings:
       `*_proof_soundness_test` drops its direct `//ledare/layout`,
       `//ledare/layout/routing`, `//ledare/layout/routing:ir`, and
       `//ledare/layout/routing/lowering` deps.
+    - **Done in `framework_tests` (MR E: stick tests and harness) and
+      `ledare/tests/stick_block_test`:** moved
+      `framework_tests/stick_layouts.py` (plus `stick_layouts_test.py`),
+      `power_switch_stick_test.py`, `resistor_preamp_stick_test.py`, and
+      `ledare/tests/stick_block_test/parent_drawn_steps_test.py`'s `PlacedTest`
+      off Python `Layout` and `diagram.place` onto `diagram.placed_rows`
+      (`rows_step`), `draw --placed`, `diagram.drawn_tech`, and
+      `ledare.layout.errors`; dropped the direct `//ledare/layout` and
+      `//ledare/layout/routing` deps from 31 targets in all: all 9 targets in
+      `ledare/tests/stick_block_test/BUILD.bazel` and 22 targets in
+      `framework_tests/BUILD.bazel` (`current_mirror_case`, `stick_layouts`,
+      `stick_draw_report_test`, `decided_points_test`, `mismatch_units_test`,
+      `derived_gaps_test`,
+      `double_tail_procedural_variants_check_test_{gf180mcuD,sky130A}`, and 14
+      of the 15 `*_stick_test` targets (`double_tail_stick_test` already lacked
+      them)).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

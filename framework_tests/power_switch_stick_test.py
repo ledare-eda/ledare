@@ -46,11 +46,8 @@ from blocks.power_switch import power_switch_parameters
 from blocks.power_switch.power_switch import power_switch
 from blocks.power_switch.power_switch_pb2 import PowerSwitchParameters
 from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
-from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
@@ -139,15 +136,8 @@ def _graphs(name: str) -> tuple[Graph, Graph]:
         variant = diagram.variant_files(block, pdk, stated, work, "power_switch")
         declared, statements = work / "declarations.binpb", work / "statements.binpb"
         diagram.declarations(_Files.programs, _diagram(), variant, declared, statements)
-        native = diagram.place(
-            Layout(block, pdk),
-            stated,
-            Declarations.FromString(declared.read_bytes()),
-            Statements.FromString(statements.read_bytes()),
-            _BLOCK,
-        )
         rows = work / "rows.binpb"
-        rows.write_bytes(diagram.rows_of(native))
+        diagram.placed_rows(_diagram(), variant, declared, statements, rows, None)
         for k, p in enumerate((stated, least)):
             files = work / str(k)
             files.mkdir()

@@ -18,7 +18,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
 
@@ -106,10 +105,8 @@ class StickLayoutsTest(unittest.TestCase):
         variant = stick_layouts.Variant(
             "b", "v", "gf180mcuD", "", "", "p", "c", "i", "d"
         )
-        diagram = stick_layouts.Diagram("b", "b.stk", "set", "m", "gf180mcuD")
+        diag = stick_layouts.Diagram("b", "b.stk", "set", "m", "gf180mcuD")
         programs = stick_layouts.Programs("stick_expand", "pdk")
-        rows = SimpleNamespace(SerializeToString=lambda: b"")
-        native = cast(Any, SimpleNamespace(placed=SimpleNamespace(rows=rows)))
         ran: list[list[str]] = []
 
         def run(
@@ -122,10 +119,9 @@ class StickLayoutsTest(unittest.TestCase):
             tempfile.TemporaryDirectory() as work,
             mock.patch.object(stick_layouts.subprocess, "run", run),
         ):
-            stick_layouts._expand(variant, diagram, programs, native, Path(work))
-            stick_layouts._expand(
-                variant, diagram, programs, native, Path(work), "t1,t2"
-            )
+            rows = Path(work) / "rows.binpb"
+            stick_layouts._expand(variant, diag, programs, rows, Path(work))
+            stick_layouts._expand(variant, diag, programs, rows, Path(work), "t1,t2")
         self.assertFalse([a for a in ran[0] if a.startswith("--free")], ran[0])
         self.assertIn("--free=t1,t2", ran[1])
         # The harness's own draws give no `free`, which `draw` defaults to
@@ -133,6 +129,34 @@ class StickLayoutsTest(unittest.TestCase):
         self.assertIsNone(
             inspect.signature(stick_layouts.draw).parameters["free"].default
         )
+
+    def test_a_placement_refusal_fails_at_placement(self) -> None:
+        # `diagram.placed_rows` raises a DiagramError at `placement` (a
+        # ValueError subclass) where the rows can't be placed; the harness
+        # stops at `placement` without expanding or lowering.
+        variant = stick_layouts.Variant(
+            "b", "v", "gf180mcuD", "decl", "stmt", "p", "c", "i", "d"
+        )
+        diag = stick_layouts.Diagram("b", "b.stk", "set", "m", "gf180mcuD")
+        programs = stick_layouts.Programs("stick_expand", "pdk", "draw")
+        refused = diagram.DiagramError("placement", "//blocks/b:v", "b.stk:3: bad row")
+        with (
+            mock.patch.object(
+                stick_layouts, "parameters", return_value=cast(Any, None)
+            ),
+            mock.patch.object(
+                stick_layouts.pdk_lib, "load", return_value=cast(Any, None)
+            ),
+            mock.patch.object(diagram, "placed_rows", side_effect=refused),
+            mock.patch.object(
+                stick_layouts, "_expand", side_effect=AssertionError("expanded")
+            ),
+        ):
+            outcome = stick_layouts.draw(variant, diag, programs)
+        self.assertEqual(outcome.stage, "placement")
+        self.assertIs(outcome.error, refused)
+        self.assertEqual(outcome.failure, f"DiagramError: {refused}")
+        self.assertEqual(outcome.expansion, f"placement: DiagramError: {refused}\n")
 
     def test_the_failure_list_names_only_variants_that_are_drawn(self) -> None:
         drawn = {(name, pdk): block for block, name, pdk in DRAWN}
@@ -222,6 +246,7 @@ class RefusedStageTest(unittest.TestCase):
                 outcome,
                 stick_layouts.Diagram("b", "b.stk", "set", "m", "gf180mcuD"),
                 stick_layouts.Programs("stick_expand", "pdk", "draw"),
+                cast(Any, None),
                 cast(Any, None),
                 cast(Any, None),
                 cast(Any, None),

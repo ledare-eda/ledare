@@ -6,12 +6,13 @@ them.
 
 What the drawing step makes of it before its graph is lowered: its front
 end's declarations, and its rows placed by `place_rows` with its child's
-cells, as its rows' action places them, then placed again in a `Layout` of
-its circuit's blocks given its child's cells (`--child-cells`), as `draw`
-places them. The two placements are byte for byte alike, which `draw`
-holds; the child stands as an instance of the parent's cell, of its own
-module's cell, where the rows put it; and without the child's cells the
-row is refused at the diagram's line.
+cells, as its rows' action places them, then placed again by
+`diagram.placed_rows` (`rows_step`) and assembled by `draw --placed` with
+its child's cells. The placements are byte for byte alike; the child stands
+as an instance of the parent's assembled cell geometry, of its own module's
+cell, where the rows put it, with its transformed pins, mapped shapes, and
+channels matching exactly; and without the child's cells both `placed_rows`
+and `draw --placed` refuse the row at the diagram's line.
 
 And a row of cells' statement, `pass_through` or `exclude_fill`, written
 in a copy of the diagram, built by the build's steps one after another as
@@ -43,15 +44,12 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.cell_pb2 import Library, Rect
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.errors import LayoutError
+from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.geometry import Rect as Box
-from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.geometry import Transform
+from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.placed_pb2 import Rows
-from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk_pb2
-from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 
 _BLOCK = "//ledare/tests/stick_block_test:parent_drawn"
@@ -92,8 +90,9 @@ def _diagram() -> diagram.Diagram:
 
 class PlacedTest(unittest.TestCase):
     _work: tempfile.TemporaryDirectory[str]
-    declarations: Declarations
-    statements: Statements
+    declared_path: Path
+    statements_path: Path
+    rows_path: Path
     rows: bytes
 
     @classmethod
@@ -135,72 +134,203 @@ class PlacedTest(unittest.TestCase):
             ],
             check=True,
         )
-        cls.declarations = Declarations.FromString(declared.read_bytes())
-        cls.statements = Statements.FromString(statements.read_bytes())
+        cls.declared_path = declared
+        cls.statements_path = statements
+        cls.rows_path = rows
         cls.rows = rows.read_bytes()
 
     @classmethod
     def tearDownClass(cls) -> None:
         cls._work.cleanup()
 
-    def _layout(self, *children: str) -> Layout:
-        """A layout of the parent's circuit, as a drawer makes it in a
-        tool's process, given `children`, each "<target>|<path>" as
-        `--child-cells` gives it: each child's Library, of its target's
-        layout."""
-        variant = _variant()
-        package = circuit_pb2.Package.FromString(variant.circuit.read_bytes())
-        pdk = Pdk(pdk_pb2.Pdk.FromString(variant.descriptor.read_bytes()))
+    def _placed(self, *children: str) -> tuple[bytes, placement_pb2.Placed]:
+        """The rows placed again through `diagram.placed_rows` (`rows_step`),
+        given `children`, each "<target>|<path>" as `--child-cells` gives it."""
         given = ChildCells(
             ChildCell.of_library(
                 Library.FromString(Path(path).read_bytes()), f"{target}'s layout"
             )
             for target, _, path in (child.rpartition("|") for child in children)
         )
-        return Layout(Block.of_package(package), pdk, given)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "rows.binpb"
+            placed = diagram.placed_rows(
+                _diagram(),
+                _variant(),
+                self.declared_path,
+                self.statements_path,
+                output,
+                given,
+            )
+            return output.read_bytes(), placed
 
-    def _placed(self, layout: Layout) -> NativeRows:
-        """The rows placed again on `layout`, as `draw` places them."""
-        variant = _variant()
-        decoded = diagram.parameters_of(
-            _located(ARGUMENTS.descriptors),
-            variant.message,
-            variant.parameters.read_bytes(),
-        )
-        return diagram.place(
-            layout, decoded, self.declarations, self.statements, _BLOCK
-        )
+    def _draw_placed(
+        self, *children: str
+    ) -> tuple[int, str, draw_placed_pb2.Placed | None]:
+        """Runs `draw --placed` with `children`, each "<target>|<path>" as
+        `--child-cells` takes it, returning `(returncode, stderr, state)`."""
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            placed_path = work / "placed.binpb"
+            ran = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.draw)),
+                    "draw",
+                    *_common(_located(ARGUMENTS.diagram)),
+                    f"--declarations={self.declared_path}",
+                    f"--statements={self.statements_path}",
+                    f"--rows={self.rows_path}",
+                    f"--expanded={work / 'unused_expanded.binpb'}",
+                    f"--placed={placed_path}",
+                    *(
+                        f"--{output}={work / name}"
+                        for output, name in (
+                            ("gds", "drawn.gds"),
+                            ("cells", "cells.binpb"),
+                            ("drawing", "drawing.binpb"),
+                            ("drawn-circuit", "drawn_circuit.binpb"),
+                            ("circuit", "circuit.binpb"),
+                        )
+                    ),
+                    *(f"--child-cells={child}" for child in children),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            state = (
+                draw_placed_pb2.Placed.FromString(placed_path.read_bytes())
+                if placed_path.exists()
+                else None
+            )
+            return ran.returncode, ran.stderr, state
 
     def test_the_child_stands_where_place_rows_put_it(self) -> None:
-        layout = self._layout(f"{_CHILD}|{_located(ARGUMENTS.child_cells)}")
-        native = self._placed(layout)
-        self.assertEqual(diagram.rows_of(native), self.rows)
-        (instance,) = layout.cell.instances
-        self.assertEqual(instance.name, "X1")
-        self.assertEqual(instance.cell.name, layout.schematic.instance("X1").name)
-        # Its pins, where the instance stands, are the rows' contacts of
-        # the parent's nets, which the expansion's joins land on.
-        for net in ("d", "g", "s"):
-            with self.subTest(net=net):
-                contacts = [
-                    shape
-                    for name, shape in native.pins.items()
-                    if name.startswith(f"x1.X1.{net}")
-                ]
-                self.assertTrue(contacts)
-                self.assertEqual(
-                    {c.rect for c in contacts},
-                    {p.rect for p in instance.pins(net)},
+        child_path = _located(ARGUMENTS.child_cells)
+        drawer_rows, rows_placed = self._placed(f"{_CHILD}|{child_path}")
+        self.assertEqual(drawer_rows, self.rows)
+
+        code, stderr, state = self._draw_placed(f"{_CHILD}|{child_path}")
+        self.assertEqual(code, 0, stderr)
+        assert state is not None
+        self.assertEqual(state.rows.rows.SerializeToString(), self.rows)
+        self.assertEqual(
+            state.rows.SerializeToString(), rows_placed.SerializeToString()
+        )
+
+        package = circuit_pb2.Package.FromString(_variant().circuit.read_bytes())
+        block = Block.of_package(package)
+        child_cell = from_library(Library.FromString(child_path.read_bytes()))
+        # X1 stands in the assembled parent cell geometry with the exact
+        # module cell and transform that `place_rows` placed it at.
+        (placement,) = state.cell.placements
+        (row_instance,) = state.instances
+        (rows_placement,) = [
+            p for row in state.rows.placed_rows for p in row.placements
+        ]
+        self.assertEqual(placement.name, "X1")
+        self.assertEqual(placement.cell, block.instance("X1").name)
+        self.assertEqual(placement, rows_placement)
+        self.assertEqual(row_instance, placement)
+        transform = Transform(
+            placement.x, placement.y, placement.rotation, placement.mirror
+        )
+
+        (top_module,) = [m for m in package.modules if m.name == package.top]
+        (x1_inst,) = [i for i in top_module.netlist.instances if i.name == "X1"]
+        connections = {c.port: c.net for c in x1_inst.connections}
+
+        def _mapped_net(net: str) -> str:
+            if not net:
+                return ""
+            return connections.get(net, f"X1/{net}")
+
+        # Its pins, where the assembled cell's instance stands, are the exact
+        # multiset of rows' contacts of each port (with layer, mapped parent
+        # net, and rectangle).
+        for port in ("d", "g", "s"):
+            with self.subTest(port=port):
+                contacts = sorted(
+                    (pin.shape.layer, pin.shape.net, Box.of(pin.shape.rect))
+                    for pin in state.rows.rows.pins
+                    if pin.name.startswith(f"x1.X1.{port}")
                 )
-        # The child's shapes, with the parent's nets, which the lowering
-        # moves with the row, are read through the circuit's blocks.
-        self.assertTrue(layout.snapshot().cell_shapes())
+                expected_pins = sorted(
+                    (p.layer, _mapped_net(p.net), transform.rect(p.rect))
+                    for p in child_cell.pins
+                    if p.net == port
+                )
+                self.assertTrue(contacts)
+                self.assertEqual(contacts, expected_pins)
+
+        # The child's shapes, with the parent's nets, reach lowering through
+        # `state.row_cells` as an exact multiset (keeping multiplicity), and
+        # its diffusion channels match the exact transformed multiset.
+        (row_cell,) = state.row_cells
+        self.assertEqual(row_cell.name, "X1")
+        self.assertEqual(row_cell.row, "x1")
+        self.assertEqual(Box.of(row_cell.bbox), child_cell.bbox)
+        actual_shapes = sorted(
+            (s.layer, s.net, Box.of(s.rect)) for s in row_cell.shapes
+        )
+        expected_shapes = sorted(
+            (s.layer, _mapped_net(s.net), s.rect) for s in child_cell.shapes
+        )
+        self.assertTrue(actual_shapes)
+        self.assertEqual(actual_shapes, expected_shapes)
+
+        (channels,) = state.rows.rows.placed_channels
+        self.assertEqual(channels.instance, "X1")
+        self.assertEqual(channels.row, "x1")
+        expected_channels = sorted(
+            transform.rect(s.rect)
+            for s in child_cell.shapes
+            if s.layer == "diff" and s.net == ""
+        )
+        self.assertTrue(expected_channels)
+        self.assertEqual(
+            sorted(Box.of(r) for r in channels.channels), expected_channels
+        )
 
     def test_a_row_of_cells_without_the_childs_cells_is_refused(self) -> None:
-        with self.assertRaisesRegex(
-            LayoutError, r"parent_drawn\.stk:9:.*no cells of its module"
-        ):
-            self._placed(self._layout())
+        package = circuit_pb2.Package.FromString(_variant().circuit.read_bytes())
+        block = Block.of_package(package)
+        child_module = block.instance("X1").name
+        expected_rows_error = (
+            f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
+            f"{package.top}: parent_drawn.stk:9: instances('X1', name='x1'): "
+            f"no cells are given of X1's module, {child_module}: a row of "
+            "cells places a block as the cell that the block's own layout "
+            "drew, given as data and found by its module's name; name the "
+            "block's target in the parent's `children` (ledare_block), whose "
+            "layout's cells the build then gives the rows' placement and the "
+            "drawing"
+        )
+        with self.assertRaises(diagram.DiagramError) as raised:
+            self._placed()
+        self.assertIs(type(raised.exception), diagram.DiagramError)
+        self.assertEqual(raised.exception.stage, "placement")
+        self.assertEqual(str(raised.exception), expected_rows_error)
+
+        # And the drawing program without `--child-cells` refuses at the same
+        # diagram line through `ChildCells`.
+        expected_draw_error = (
+            f"The layout of {_BLOCK} on gf180mcuD can't be drawn from its stick "
+            "diagram, parent_drawn.stk (step draw): nothing that reads the layout "
+            "can be built until it can.\n"
+            f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
+            f"{package.top}: parent_drawn.stk:9: instances('X1', name='x1'): "
+            f"X1: no cells of its module, {child_module}, are given. A "
+            "layout places a block as the cell that the block's own layout "
+            "drew, given to it as data, found by its module's name in a row "
+            "of cells: name the block's target in the parent's `children` "
+            "(ledare_block), whose layout's cells the build then gives the "
+            "parent's layout\n"
+        )
+        code, stderr, state = self._draw_placed()
+        self.assertEqual(code, 1, stderr)
+        self.assertIsNone(state)
+        self.assertEqual(stderr, expected_draw_error)
 
 
 def _common(path: Path, circuit: Path | None = None) -> list[str]:
