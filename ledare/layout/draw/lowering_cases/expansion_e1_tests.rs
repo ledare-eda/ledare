@@ -13,6 +13,7 @@
 //!   widening (preserving `StatedGap.source` and `subcells`), and
 //!   `draw_finishing::checked`.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use buffa::Message;
@@ -596,6 +597,9 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
         .expect("top module")
         .clone();
 
+    // Record every `PlaceRequest` sent by `place_again_of` through `Drawing.again`.
+    drawing.again = Some(RefCell::default());
+
     // Place again at 10_000 nm then 11_000 nm: `first` moves +1000 nm in y,
     // while `X2` stays at y = 0.
     let initial = draw_lowering::placed_of(&drawing).expect("initial placed_of");
@@ -636,6 +640,51 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
     assert_eq!((far.x, far.y), (near.x, near.y + 1000));
     assert_eq!(x2.y, 0);
 
+    // Inspect the two `PlaceRequest`s captured in `drawing.again`: count,
+    // `StatedGap.source`, `again.at` gaps, and `subcells` (part and library).
+    let assert_request = |request: &placement_rust_proto::ledare::rows::PlaceRequest,
+                          expected_gap: i64,
+                          expected_subcell: Option<&Library>| {
+        let declared = request
+            .declarations
+            .as_option()
+            .expect("request declarations");
+        let sources: Vec<&str> = declared.frames[0]
+            .gaps
+            .iter()
+            .map(|g| g.source.as_str())
+            .collect();
+        assert_eq!(sources, vec!["layout:15"]);
+        let again = request.again.as_option().expect("request again");
+        let at = again.at.as_option().expect("request again.at");
+        assert_eq!(at.frames.len(), 1);
+        assert_eq!(at.frames[0].nm, vec![expected_gap]);
+        match expected_subcell {
+            Some(expected_lib) => {
+                assert_eq!(request.subcells.len(), 1);
+                let subcell = &request.subcells[0];
+                let part = subcell.part.as_option().expect("subcell part");
+                assert_eq!(part.name, "first");
+                assert_eq!(part.instances, vec!["X1"]);
+                assert_eq!(part.ports, vec!["in", "mid", "vdd", "vss"]);
+                assert_eq!(
+                    subcell.cells.as_option().expect("subcell cells"),
+                    expected_lib
+                );
+            }
+            None => {
+                assert!(request.subcells.is_empty());
+            }
+        }
+    };
+    {
+        let requests = drawing.again.as_ref().expect("again recorded").borrow();
+        assert_eq!(requests.len(), 2);
+        for (request, expected_gap) in requests.iter().zip([10_000_i64, 11_000_i64]) {
+            assert_request(request, expected_gap, Some(&first_lib));
+        }
+    }
+
     // `place_again_of` carries `StatedGap.source` (`layout:15`) into the
     // request so a negative stated gap is refused at `layout:15`.
     let mut bad_stated = at_11k.clone();
@@ -660,6 +709,17 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
     };
     assert_eq!(words, SUBCELL_MISSING_REFUSAL);
     drawing.rows.subcells = saved_subcells;
+
+    // Both refused calls were also recorded in `drawing.again` before placement
+    // rejected them: the negative-gap probe carried `layout:15`, `again.at =
+    // [10_000]`, and `first`'s full subcell; the missing-subcell probe carried
+    // `layout:15`, `again.at = [11_000]`, and empty `subcells`.
+    {
+        let requests = drawing.again.as_ref().expect("again recorded").borrow();
+        assert_eq!(requests.len(), 4);
+        assert_request(&requests[2], 10_000, Some(&first_lib));
+        assert_request(&requests[3], 11_000, None);
+    }
 
     // `draw_finishing::checked` holds the subcell through all checks and
     // refuses only the unpinned block ports, with the exact whole refusal.
