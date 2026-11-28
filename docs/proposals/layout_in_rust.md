@@ -2478,6 +2478,15 @@ Each MR's hand-in bar, for its review's findings:
       `draw_placed_gates_test`, and `draw_subcell_gates_test`
       (`placed_gates_test` keeps `:layout` only for those MR 10 `Cell.place`
       tests).
+    - **Done in `framework_tests` (`buffer_cells_abut_test`):** moved
+      `framework_tests/buffer_cells_abut_test.py` off Python `Layout`,
+      `case_drawing`, `rows:placement`, and `stick:diagram` onto
+      `placed_rows_testing` (`prepare_stick` -> `stick_expand` -> `draw` for the
+      inverter cells, and `run_stick_placed(..., children=...)` for the
+      `cells("X1 X2")` stages row), holding every placement transform, box, gap,
+      contact, and seam identical to base on both `gf180mcuD` and `sky130A`;
+      zero transitive path from `//framework_tests:buffer_cells_abut_test` to
+      `//ledare/layout:layout`.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

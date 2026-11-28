@@ -728,8 +728,9 @@ py_test(
 
 # How the rows' placement reads the inverter's `abut("left", "right")`, in a
 # row of cells: the buffer's two inverters, of two heights, stand by the
-# rules, and two of one size edge to edge, their rails meeting. Small: three
-# drawings of the inverter on each PDK, in the test's process.
+# rules, and two of one size edge to edge, their rails meeting. Small: two
+# drawings of the inverter and three row placements on each PDK, through
+# the Rust layout binaries (`placed_rows_testing`).
 py_test(
     name = "buffer_cells_abut_test",
     size = "small",
@@ -737,31 +738,28 @@ py_test(
     args = [
         "--diagram=$(rlocationpath //blocks/inverter:inverter_diagram)",
         "--descriptors=$(rlocationpath :inverter_code_descriptors)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--draw=$(rlocationpath //ledare/layout/draw)",
     ],
     data = [
         ":inverter_code_descriptors",
         "//blocks/inverter:inverter_diagram",
         "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
     deps = [
         "//blocks/buffer",
         "//blocks/buffer:buffer_parameters",
         "//blocks/buffer:buffer_py_pb2",
         "//blocks/inverter",
-        "//ledare/layout",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/cases:case_drawing",
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:placed_rows_testing",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
