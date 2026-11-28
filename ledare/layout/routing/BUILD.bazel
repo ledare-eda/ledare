@@ -343,33 +343,39 @@ py_test(
     ],
 )
 
-# The lowering of an author's graphs, kept in textproto, and of
-# segment_cases' programs with spacings, on segment_cases' specimens.
-py_test(
-    name = "lowered_graphs_test",
-    size = "small",
-    srcs = ["lowered_graphs_test.py"],
-    data = glob(
-        ["testdata/*.txtpb"],
-        exclude = [
-            "testdata/graph.txtpb",
-            "testdata/pins_cases.txtpb",
-        ],
-    ),
-    deps = [
-        ":graph_texts",
-        ":ir",
-        ":routing",
-        ":segment_cases",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
-)
+# The authors' graphs lowered on segment_cases' specimens
+# (testdata/<name>.txtpb), encoded for the drawing's cases built in Rust
+# (draw/lowering_cases/lowered_graphs.rs's `graph`).
+LOWERED_GRAPHS = [
+    "cuts_order",
+    "dogleg",
+    "dogleg_on_m1",
+    "edge_bends",
+    "edge_past_routing",
+    "edge_run_away",
+    "edge_two_segments",
+    "edge_via",
+    "exported_terminal",
+    "mirrored_pads",
+    "mirrored_pads_about_ends",
+    "mirrored_pads_free_x",
+    "to_the_edges",
+    "unexported_terminal",
+    "wrong_port",
+]
+
+[
+    binary_proto(
+        name = "%s_graph_binpb" % name,
+        testonly = True,
+        src = "testdata/%s.txtpb" % name,
+        out = "%s_graph.binpb" % name,
+        message = "ledare.routing.Graph",
+        proto = ":graph_proto",
+        visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
+    )
+    for name in LOWERED_GRAPHS
+]
 
 # The caller's side's runs of the program (lowered.py), on a program that
 # stands in for it: a result that doesn't decode, that its messages refuse

@@ -2161,18 +2161,22 @@ Each MR's hand-in bar, for its review's findings:
     the rest of native_access_test.py, deleted: its contacts' cuts at heads and
     pins (draw/lowering_cases/contact_cuts.rs, applied to layouts of no rows,
     with its own parity gate, `:contact_cuts_parity`) and its native port's
-    window (rows/window_test.rs). 17e, done: single_cut_vias_test.py's cases of
-    the vias that statements of single cuts name, and end_rooms_test.py's of the
-    rooms of the end pads, but for three that go with the Python APIs that they
-    test: single_cut_vias_test.py's two of `Layout.state`, and
-    end_rooms_test.py's of relaxed_rules.py's `covers`, below. These Python
-    tests of the package stay, the Python's own, which nothing in Rust holds but
-    where said: lowered.py's encoding of its requests, `EncodingTest`'s 17 cases
-    of requests_test.py (its hooks, its reuse of a first request's encoding, its
-    nesting and its threads), and `RecordsTest`, of the records that
-    `request_of` carries; single_cut_vias_test.py's `StaleSnapshotTest` and
-    `test_stated_after_a_lowering_is_refused`; sides_test.py's
-    `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
+    window (rows/window_test.rs). R5, done: routing's lowered_graphs_test.py,
+    deleted: an author's graphs and the specimens' programs with spacings,
+    lowered on segment_cases' specimens (draw/lowering_cases/lowered_graphs.rs,
+    with its own parity gate, `:lowered_graphs_parity`), and the stated
+    spacing's check by `finish` end to end. 17e, done: single_cut_vias_test.py's
+    cases of the vias that statements of single cuts name, and
+    end_rooms_test.py's of the rooms of the end pads, but for three that go with
+    the Python APIs that they test: single_cut_vias_test.py's two of
+    `Layout.state`, and end_rooms_test.py's of relaxed_rules.py's `covers`,
+    below. These Python tests of the package stay, the Python's own, which
+    nothing in Rust holds but where said: lowered.py's encoding of its requests,
+    `EncodingTest`'s 17 cases of requests_test.py (its hooks, its reuse of a
+    first request's encoding, its nesting and its threads), and `RecordsTest`,
+    of the records that `request_of` carries; single_cut_vias_test.py's
+    `StaleSnapshotTest` and `test_stated_after_a_lowering_is_refused`;
+    sides_test.py's `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
     `test_a_side_stated_after_its_lowering_is_refused`, of `Layout.state`;
     end_rooms_test.py's
@@ -3292,13 +3296,14 @@ is an MR of its own, at the point that it names.
   of the file rebuilds the rules' crate, so the next MR that edits
   cut_room_tests.rs names contact_cuts_cases in its place.
 
-- **The stated spacing's check by `finish`, end to end** (R4's review): no Rust
-  test lowers a stated spacing, applies it and finishes the cell, holding the
-  stated-metal check's words, as lowered_graphs_test.py's
-  `test_finish_checks_a_lowered_spacing_without_native_rows` does; each piece
-  has its own (passes_tests.rs keeps the spacing, applied.rs's `kept` adds the
-  drawn statements, stated_metal_tests.rs holds the words). R5 adds it in
-  draw/lowering_cases, on `Placed::apply` and `Placed::finish`.
+- **The comments that name lowered_graphs_test.py** (R5): segment_cases.py's
+  `column` docstring (line 115), of the graphs that reach past vss's column, and
+  the lowering's values/certificates_tests.rs (line 171), of the reflection that
+  frees an axis, name lowered_graphs_test.py, which R5 deleted; its cases are
+  lowered_graphs_cases' (draw/lowering_cases/lowered_graphs.rs). An edit of
+  segment_cases.py reruns every Python test that carries it, and of
+  certificates_tests.rs the values' crate's test, so the next MR that edits each
+  names lowered_graphs_cases in its place, and step 17 deletes segment_cases.py.
 
 ## What stays Python
 
