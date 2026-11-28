@@ -28,6 +28,7 @@ from typing import Any
 from unittest import mock
 
 from google.protobuf import descriptor_pb2, message_factory, text_format
+from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import parameters_pb2, units_pb2
@@ -58,12 +59,13 @@ from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statement, Statements
 from ledare.layout.stick import diagram
+from ledare.layout.stick.drawer_fixtures import EDGE_PORTS, cut, pinned, twice_pinned
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Block
+from ledare.schematic.schematic import Block, Generator, Netlist, generator
 from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm
@@ -4404,6 +4406,213 @@ class LoweringTest(unittest.TestCase):
             ["first", "room"],
         )
         self.assertIn(b"contradictory geometry constraints", expected.stderr)
+
+
+@generator(parameters=layout_test_pb2.Stated, ports=EDGE_PORTS)
+def cut_at_edges(p: layout_test_pb2.Stated, pdk: Pdk, netlist: Netlist) -> None:
+    """stick/drawer_fixtures.py's `cut`, its two transistors in a chain, M1's
+    drain on mid, M2's gate, its drain's and gate's ports at the edges that
+    `EDGE_PORTS` takes them to: a subcell that draws M1 alone crosses its
+    cut on mid, g and s, and M2, outside it, stays in the block's
+    netlist."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
+    netlist.add("M1", nmos, d="mid", g="g", s="s", b="s")
+    netlist.add("M2", nmos, d="d", g="mid", s="s", b="s")
+
+
+def _stated_drawer(name: str, schematic: Generator[Any]) -> diagram.DiagramLayout:
+    """ledare/layout/stick's fixture `name`.stk as the drawn block's diagram,
+    laying out `schematic`, one of stick/drawer_fixtures.py's, typed by its
+    parameters' protos, drawn by the drawing program."""
+    return diagram.DiagramLayout(
+        schematic,
+        diagram.Diagram(
+            _fixture(name),
+            Path(_runfile("STATED_DESCRIPTORS")),
+            ("gf180mcuD",),
+            "//ledare/tests/stick_block_test:drawn",
+        ),
+        diagram.Programs(
+            Path(_runfile("STICK_DECLARATIONS")),
+            Path(_runfile("STICK_EXPAND")),
+            Path(_runfile("PDK_DESCRIPTORS")),
+            Path(_runfile("DRAW")),
+        ),
+    )
+
+
+class SubcellDrawingTest(unittest.TestCase):
+    """A subcell's own drawing (`draw --part`), the drawing program's, of
+    ledare/layout/stick's fixtures: its part, "half", owns the transistor
+    M1, and the ports that it names cross its cut (moved from stick's
+    diagram_test, which drew it by the Python's drawing step, at 3c-3 of
+    proposals/layout_in_rust.md's follow-ups): it reads none of the block's
+    pins' places nor its edges, and exports against its part's ports."""
+
+    def setUp(self) -> None:
+        self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+
+    def part_line(
+        self,
+        fixture: str,
+        schematic: Generator[Any],
+        parameters: Message,
+        ports: Sequence[str],
+    ) -> tuple[Argv, Block]:
+        """The `draw` step's command line of the part "half" of
+        fixtures/<fixture>.stk, owning M1, `ports` crossing its cut, as the
+        diagram of `schematic` at `parameters` on gf180mcuD, and its inputs
+        as the build's steps write them before `draw`: the variant's files,
+        the front end's declarations and statements, the rows placed on the
+        part's layout and the part's expansion, which holds the diagram's
+        pins to the part's ports, as the build expands a subcell's
+        (`--part`); and the block."""
+        work = self.work
+        pdk = pdk_lib.load("gf180mcuD")
+        block = schematic(parameters, pdk)
+        drawer = _stated_drawer(fixture, schematic)
+        variant = diagram.variant_files(block, pdk, parameters, work, schematic.name)
+        text = work / "parameters.txtpb"
+        text.write_text(
+            f"# proto-message: {variant.message}\n"
+            + text_format.MessageToString(parameters)
+        )
+        declared, stated = work / "declarations.binpb", work / "statements.binpb"
+        diagram.declarations(drawer.programs, drawer.diagram, variant, declared, stated)
+        part = part_pb2.Part(name="half", devices=["M1"], ports=list(ports))
+        part_path = work / "half.part"
+        part_path.write_bytes(part.SerializeToString())
+        placed = diagram.place(
+            Layout(block, pdk, part=part),
+            parameters,
+            Declarations.FromString(declared.read_bytes()),
+            Statements.FromString(stated.read_bytes()),
+            drawer.diagram.block,
+        )
+        rows = work / "rows.binpb"
+        rows.write_bytes(diagram.rows_of(placed))
+        expanded = work / "expanded.binpb"
+        diagram.expand(
+            drawer.programs, drawer.diagram, variant, rows, expanded, part=part_path
+        )
+        words = [
+            "draw",
+            f"--block={drawer.diagram.block}",
+            f"--variant={schematic.name}",
+            "--pdk=gf180mcuD",
+            f"--descriptors={drawer.diagram.descriptors}",
+            "--pdks=gf180mcuD",
+            f"--parameters-text={text}",
+            f"--parameters={variant.parameters}",
+            f"--circuit-in={variant.circuit}",
+            f"--pdk-descriptor={variant.descriptor}",
+            f"--diagram={drawer.diagram.path}",
+            f"--pdk-descriptors={drawer.programs.pdk_descriptors}",
+            f"--images={variant.images}",
+            f"--part={part_path}",
+            f"--declarations={declared}",
+            f"--statements={stated}",
+            f"--rows={rows}",
+            f"--expanded={expanded}",
+            f"--cells={work / 'out_cells.binpb'}",
+            f"--drawing={work / 'out_drawing.binpb'}",
+            f"--choices={work / 'out_choices.txtpb'}",
+        ]
+        return [os.fsencode(word) for word in words], block
+
+    def drawn_part(self, argv: Argv) -> cell_pb2.Cell:
+        """The top cell that the drawing program draws of the part's line
+        `argv`, by the lowering's program itself: drawn, status 0."""
+        found = draw_compare.rust_lowered(
+            _runfile("DRAW"), argv, self.work, None, flag=None
+        )
+        self.assertEqual((found.status, found.stderr), (0, b""), found)
+        library = cell_pb2.Library.FromString(
+            (self.work / "out_cells.binpb").read_bytes()
+        )
+        (top,) = [c for c in library.cells if c.name == library.top]
+        return top
+
+    def test_a_subcells_drawing_reads_none_of_the_blocks_pins_places(self) -> None:
+        # Parameters whose pins the block's placement refuses, stated in two
+        # fields, and whose pin its drawing refuses, at a place off the grid,
+        # draw the subcell whose part owns the transistor alike, and as the
+        # block draws without pins stated.
+        pdk = pdk_lib.load("gf180mcuD")
+        twice = layout_test_pb2.TwicePinned(
+            first=[parameters_pb2.EdgePin(port="d", at=nm(560))],
+            second=[parameters_pb2.EdgePin(port="d", at=nm(560))],
+        )
+        off_grid = layout_test_pb2.Pinned(
+            pins=[parameters_pb2.EdgePin(port="d", at=nm(561))]
+        )
+        with self.assertRaisesRegex(LayoutError, r"2 fields of stated pins"):
+            _stated_drawer("transistor", twice_pinned).draw(twice, pdk)
+        with self.assertRaisesRegex(
+            LayoutError, r"d's pin is stated at 561 nm, off the \d+ nm grid"
+        ):
+            _stated_drawer("pinned", pinned).draw(off_grid, pdk)
+        unpinned = _stated_drawer("transistor", pinned).draw(
+            layout_test_pb2.Pinned(), pdk
+        )
+        (block_cell,) = [
+            c for c in unpinned.library.cells if c.name == unpinned.library.top
+        ]
+        for schematic, parameters in ((twice_pinned, twice), (pinned, off_grid)):
+            with self.subTest(schematic=schematic.name):
+                argv, _ = self.part_line(
+                    "transistor", schematic, parameters, ("d", "g", "s")
+                )
+                top = self.drawn_part(argv)
+                self.assertTrue(top.name.endswith("/half"), top.name)
+                self.assertCountEqual(top.geometry.shapes, block_cell.geometry.shapes)
+
+    def test_a_subcell_pins_a_net_inside_the_block_that_crosses_its_cut(
+        self,
+    ) -> None:
+        # The lowering takes a subcell's exports against its part's ports,
+        # the nets that cross its cut, not the block's: fixtures/cut.stk pins
+        # mid, a net inside the block, which the block's own drawing refuses
+        # to export, and the subcell that owns M1 draws.
+        pdk = pdk_lib.load("gf180mcuD")
+        with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
+            _stated_drawer("cut", cut).draw(layout_test_pb2.Stated(), pdk)
+        argv, _ = self.part_line(
+            "cut", cut, layout_test_pb2.Stated(), ("g", "mid", "s")
+        )
+        top = self.drawn_part(argv)
+        self.assertIn("mid", {p.net for p in top.geometry.pins})
+
+    def test_a_subcells_request_names_no_edges(self) -> None:
+        # The first request of a subcell's own drawing, as the program hands
+        # it the lowering's program (a stand-in that records it), of
+        # fixtures/cut.stk's M1 in the block of two transistors whose drain
+        # and gate ports stand at its top and bottom edges: its module's
+        # ports its part's, the nets that cross its cut, g among them, at no
+        # edge, as the block's ports' edges stand where its pins don't; and
+        # its netlist whole, M2 outside the part among it, for the pairs'
+        # checks.
+        argv, block = self.part_line(
+            "cut", cut_at_edges, layout_test_pb2.Stated(), ("g", "mid", "s")
+        )
+        self.assertEqual(
+            {p.name: p.edge for p in block.module.ports if p.edge},
+            {"d": circuit_pb2.Port.TOP, "g": circuit_pb2.Port.BOTTOM},
+        )
+        runs: dict[bytes, draw_compare.Ran] = {}
+        draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        self.assertTrue(found.requests, found)
+        first = lowering_pb2.LoweringRequest.FromString(found.requests[0]).first
+        module = first.circuit.module
+        self.assertEqual([(e.port, e.edge) for e in first.circuit.edges], [])
+        self.assertEqual(
+            [(p.name, p.edge) for p in module.ports],
+            [("g", 0), ("mid", 0), ("s", 0)],
+        )
+        self.assertEqual(module.netlist, block.module.netlist)
+        self.assertEqual(sorted(d.name for d in module.netlist.devices), ["M1", "M2"])
 
 
 if __name__ == "__main__":

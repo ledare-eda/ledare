@@ -47,7 +47,6 @@ import sys
 import tempfile
 import time
 import unittest
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -60,10 +59,9 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
-from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
+from ledare.layout.layout_test_pb2 import Pinned, Stated
 from ledare.layout.model.part_pb2 import Part
 from ledare.layout.routing import lowered
-from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowering import messages
 from ledare.layout.routing.lowering.failures import (
     Limit,
@@ -137,34 +135,6 @@ def _layout(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayo
         diagram.Diagram(path, descriptors, ("gf180mcuD",), _BLOCK),
         _Files.programs,
     )
-
-
-def _subcell_drawn(
-    name: str,
-    schematic: Generator[Any],
-    parameters: Message,
-    pdk: Pdk,
-    ports: Sequence[str] = ("d", "g", "s"),
-) -> Layout:
-    """The fixture `name`.stk drawn and finished at `parameters` on `pdk` as
-    a subcell's own drawing of `schematic`, as the build's draw step draws a
-    subcell (`draw --part`): its part, "half", owns the transistor M1, and
-    `ports` cross its cut."""
-    block = schematic(parameters, pdk)
-    part = Part(name="half", devices=["M1"], ports=ports)
-    layout = Layout(block, pdk, part=part)
-    with tempfile.TemporaryDirectory() as directory:
-        work = Path(directory)
-        variant = diagram.variant_files(block, pdk, parameters, work, schematic.name)
-        diagram.drawn(
-            _Files.programs,
-            _layout(name, schematic).diagram,
-            variant,
-            layout,
-            parameters,
-            work,
-        )
-    return layout
 
 
 def _gf180() -> Pdk:
@@ -260,12 +230,14 @@ def _placed(
 
 
 class DrawTest(unittest.TestCase):
-    """The Python's drawing step (`diagram.draw`, `drawn_by_python`), its own
-    state: its transaction, a subcell's own drawing of a `Layout.part` and
-    the lowering's request of it, until "The tests of the Python drawing's
-    own state" (proposals/layout_in_rust.md) moves them; a call's end in the
+    """The Python's drawing step (`diagram.draw`), its own state: its
+    transaction, until the MR that deletes the step deletes them
+    (proposals/layout_in_rust.md, "The tests of the Python drawing's own
+    state"); a subcell's own `Layout` and its edges; a call's end in the
     words that a conflict quotes; and the drawer's cache, of a stand-in for
-    the program."""
+    the program. A subcell's own drawing, of a `Layout.part`, and its
+    request, draw/'s draw_test holds of the drawing program
+    (`SubcellDrawingTest`)."""
 
     def test_a_call_ends_past_an_escaped_quote(self) -> None:
         """A wrapped call whose argument holds a string with an escaped
@@ -360,77 +332,28 @@ class DrawTest(unittest.TestCase):
         self.assertTrue(layout.cell.frozen)
         self.assertNotEqual(layout_state.state(layout), before)
 
-    def test_a_subcells_drawing_reads_none_of_the_blocks_pins_places(self) -> None:
-        """A subcell's own drawing (`Layout.part`) reads none of the
-        parameters' pins' places, which stand at the block's edges and at
-        none of its subcell's: parameters whose pins the block's placement
-        refuses, stated in two fields, and whose pin its drawing refuses,
-        at a place off the grid, draw the subcell whose part owns the
-        transistor alike, and as the block draws without pins stated."""
-        pdk = _gf180()
-        twice = TwicePinned(
-            first=[EdgePin(port="d", at=nm(_PIN_NM))],
-            second=[EdgePin(port="d", at=nm(_PIN_NM))],
-        )
-        off_grid = Pinned(pins=[EdgePin(port="d", at=nm(_PIN_NM + 1))])
-        with self.assertRaisesRegex(LayoutError, r"2 fields of stated pins"):
-            _layout("transistor", twice_pinned).drawn_by_python(twice, pdk)
-        with self.assertRaisesRegex(
-            LayoutError, r"d's pin is stated at 561 nm, off the \d+ nm grid"
-        ):
-            _layout("pinned", pinned).drawn_by_python(off_grid, pdk)
-        unpinned = (
-            _layout("transistor", pinned)
-            .drawn_by_python(Pinned(), pdk)
-            .layout.cell.proto()
-        )
-        for schematic, parameters in ((twice_pinned, twice), (pinned, off_grid)):
-            drawing = _subcell_drawn("transistor", schematic, parameters, pdk)
-            self.assertTrue(drawing.cell.name.endswith("/half"), drawing.cell.name)
-            self.assertCountEqual(
-                drawing.cell.proto().geometry.shapes, unpinned.geometry.shapes
-            )
-
-    def test_a_subcell_pins_a_net_inside_the_block_that_crosses_its_cut(
-        self,
-    ) -> None:
-        """The lowering takes a subcell's exports against its part's ports,
-        the nets that cross its cut, not the block's (`Layout.part`):
-        fixtures/cut.stk pins mid, a net inside the block, which the block's
-        own drawing refuses to export, and the subcell that owns M1
-        draws."""
-        pdk = _gf180()
-        with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
-            _layout("cut", cut).drawn_by_python(Stated(), pdk)
-        drawing = _subcell_drawn("cut", cut, Stated(), pdk, ("mid", "g", "s"))
-        self.assertIn("mid", {p.net for p in drawing.cell.pins})
-
-    def test_a_subcells_drawing_reads_no_edges(self) -> None:
-        """A subcell's own drawing reads none of the edges that the block's
-        ports declare, at which its pins don't stand: neither its checks
-        (`Layout.edges`) nor its lowering's request, whose module's ports
-        are its part's, the nets that cross its cut, and whose netlist
-        stays whole, for the pairs' checks."""
+    def test_a_subcells_layout_reads_no_edges(self) -> None:
+        """A subcell's own `Layout` reads none of the edges that the block's
+        ports declare, at which its pins don't stand (`Layout.edges`), the
+        Python's `Layout`'s own; draw/'s draw_test holds the drawing
+        program's request of a subcell's drawing to name none
+        (`SubcellDrawingTest`)."""
         pdk = _gf180()
         block = pinned(Pinned(), pdk)
         self.assertEqual(dict(Layout(block, pdk).edges), {"d": "top", "g": "bottom"})
         layout = Layout(block, pdk, part=Part(name="half", devices=["M1"], ports=["d"]))
         self.assertEqual(dict(layout.edges), {})
-        request = lowered.request_of(
-            layout.snapshot(), Graph(nodes=(), segments=()), {}
-        )
-        self.assertEqual(dict(request.circuit.edges), {})
-        self.assertEqual([p.name for p in request.circuit.module.ports], ["d"])
-        self.assertEqual(request.circuit.module.ports[0].edge, 0)
-        self.assertEqual(request.circuit.module.netlist, block.module.netlist)
 
     def _cached(self, pdk: Pdk) -> diagram.DiagramLayout:
         """The transistor's layout, its drawing program a stand-in that
-        writes the cell that the Python draws (`_stand_in`): the cache is
-        the drawer's, whatever the program draws."""
+        writes a cell of its own, one empty cell of the block's name
+        (`_stand_in`): the cache is the drawer's, whatever the program
+        draws."""
         layout = _layout("transistor")
         work = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        library = layout.drawn_by_python(_DRAWN, pdk).layout.cell.library(pdk.name)
+        name = layout.schematic(_DRAWN, pdk).name
+        library = cell_pb2.Library(top=name, pdk=pdk.name)
+        library.cells.add(name=name).geometry.SetInParent()
         programs = dataclasses.replace(layout.programs, draw=_stand_in(library, work))
         return dataclasses.replace(layout, programs=programs)
 

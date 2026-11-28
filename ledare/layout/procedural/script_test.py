@@ -128,12 +128,14 @@ class DrawTest(unittest.TestCase):
         self.assertTrue(any(n.startswith("native.m1.d.sd.") for n in traced))
 
     def test_the_cell_is_drawn_once(self) -> None:
-        # The drawing program a stand-in that writes the cell that the
-        # Python draws (`_stand_in`): the cache is the drawer's, whatever the
-        # program draws.
+        # The drawing program a stand-in that writes a cell of its own, one
+        # empty cell of the block's name (`_stand_in`): the cache is the
+        # drawer's, whatever the program draws.
         layout = _layout("transistor")
         pdk = _gf180()
-        library = layout.drawn_by_python(Stated(), pdk).layout.cell.library(pdk.name)
+        name = layout.schematic(Stated(), pdk).name
+        library = cell_pb2.Library(top=name, pdk=pdk.name)
+        library.cells.add(name=name).geometry.SetInParent()
         layout = dataclasses.replace(
             layout,
             draw_program=_stand_in(

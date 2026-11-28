@@ -33,17 +33,17 @@ same two steps in its process, the host as a process of its own, through
 (`ScriptLayout.of`, ledare/layout/references.py), given the children's
 cells drawn first, as a diagram's `DiagramLayout` is.
 
-A script with subcells (procedural_layouts.md, "Subcells") is drawn so too,
-as diagram.py's `drawn_with_subcells` draws a diagram's: the host's plan
-first, which writes each subcell's part at its level; then each level, the
-deepest first, each subcell's host run and drawing, on a `Layout` of the
-block's whole circuit masked by its part; then the block's own layout,
-given level 1's parts and cells (`drawn_with_subcells`); as the build draws
-them, the plan an action, each level a `map_directory` template of the
-diagram's, which runs each subcell's host run and drawing, and the block's
-two actions given level 1's parts and cells (ledare/layout/layout.bzl,
-`_script_actions`, `_subcells_level`). The drawing step's script mode draws
-each (`drawn_from`), given a subcell's part or the block's subcells.
+A script with subcells (procedural_layouts.md, "Subcells") is drawn so too
+(`drawn_by_program`): the host's plan first, which writes each subcell's
+part at its level; then each level, the deepest first, each subcell's host
+run and drawing; then the block's own layout, given level 1's parts and
+cells; as the build draws them, the plan an action, each level a
+`map_directory` template of the diagram's, which runs each subcell's host
+run and drawing, and the block's two actions given level 1's parts and
+cells (ledare/layout/layout.bzl, `_script_actions`, `_subcells_level`).
+draw/draw_reference.py's script mode draws each by the Python's drawing
+step (`drawn_from`), given a subcell's part or the block's subcells, which
+draw_test holds the drawing program to.
 """
 
 from __future__ import annotations
@@ -404,101 +404,6 @@ def drawn_from(
     ).layout
 
 
-def drawn_with_subcells(
-    host: Path,
-    script: diagram.Diagram,
-    variant: diagram.Variant,
-    block: Block,
-    pdk: Pdk,
-    children: ChildCells | None,
-    parameters: Message,
-    work: Path,
-    subcell_depth: int = 1,
-) -> Drawn:
-    """The layout of `block` on `pdk` drawn from `script` in `variant`,
-    given `children`, in `work`, its subcells among it (procedural_layouts.md,
-    "Subcells"), as diagram.py's `drawn_with_subcells` draws a diagram's:
-    the host's plan (`planned`), at the block's `subcell_depth`, which
-    writes each subcell's part at its level, as Stick's front end writes a
-    diagram's; then each level, the deepest first, each of its subcells run
-    by the host given its part and its callees', a `--callee` each, their
-    parts and the cells that their drawings drew, the level below, and drawn
-    by the drawing step's script mode on a `Layout` of the block's whole
-    circuit masked by its part (`Layout.part`), whose cells' Library is all
-    that its placer reads of it; then the block's own layout, run given the
-    plan's directory and level 1's cells (`--subcells`, `--subcell-cells`)
-    and drawn on a `Layout` given level 1's subcells, their parts and
-    cells, the plan's `--parts`, as the build's actions draw it
-    (ledare/layout/layout.bzl, `_script_actions`). A script without
-    subcells plans none, and its own layout alone is run and drawn."""
-    plan = work / "subcells"
-    parts_of_level_one = work / "parts"
-    planned(host, script, variant, work, plan, subcell_depth, parts_of_level_one)
-    depth = f"--subcell-depth={subcell_depth}"
-    written = diagram.levels(plan, subcell_depth)
-    # Each level's subcells, the deepest first, each given its callees'
-    # cells from the level below.
-    for level in range(len(written), 0, -1):
-        cells = work / f"level_{level}_cells"
-        below = work / f"level_{level + 1}_cells"
-        for at in written[level - 1]:
-            parts = [
-                plan / f"level_{level + 1}" / name / "part.binpb"
-                for name in diagram.callees_of(at)
-            ]
-            called = [
-                placement_pb2.Subcell(
-                    part=part_pb2.Part.FromString(path.read_bytes()),
-                    cells=cell_pb2.Library.FromString(
-                        (below / path.parent.name / "cells.binpb").read_bytes()
-                    ),
-                )
-                for path in parts
-            ]
-            part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
-            out = work / f"subcell_{part.name}"
-            out.mkdir()
-            outputs = evaluated(
-                host,
-                script,
-                variant,
-                out,
-                children,
-                [
-                    f"--part={at / 'part.binpb'}",
-                    *(
-                        f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
-                        for path in parts
-                    ),
-                    depth,
-                ],
-            )
-            layout = Layout(block, pdk, children, called, part=part)
-            drawn_on(layout, parameters, script, outputs, part.name)
-            drawn_cells = cells / part.name / "cells.binpb"
-            drawn_cells.parent.mkdir(parents=True)
-            drawn_cells.write_bytes(
-                layout.cell.library(pdk.name).SerializeToString(deterministic=True)
-            )
-    level_one = work / "level_1_cells"
-    layout = Layout(
-        block, pdk, children, diagram.subcells(parts_of_level_one, level_one)
-    )
-    outputs = evaluated(
-        host,
-        script,
-        variant,
-        work,
-        children,
-        [
-            f"--subcells={parts_of_level_one}",
-            f"--subcell-cells={level_one}",
-            depth,
-        ],
-    )
-    return drawn_on(layout, parameters, script, outputs)
-
-
 def drawn_by_program(
     host: Path,
     program: Path,
@@ -512,10 +417,12 @@ def drawn_by_program(
     subcell_depth: int = 1,
 ) -> diagram.DrawnLayout:
     """The cells' Library of the variant drawn from `script` in `variant`,
-    given `children`, in `work`, by the build's steps: as
-    `drawn_with_subcells` draws it, the host's plan, each subcell's run and
-    drawing level by level and then the block's own, but each drawing the
-    drawing program's, `program` (diagram.py, `run_drawing`), on the command
+    given `children`, in `work`, by the build's steps: the host's plan
+    (`planned`), at the block's `subcell_depth`, which writes each
+    subcell's part at its level, each subcell's run and drawing level by
+    level, the deepest first, each given its callees' parts and cells, and
+    then the block's own, each drawing the drawing program's, `program`
+    (diagram.py, `run_drawing`), on the command
     line that the build's action gives it (ledare/layout/layout.bzl,
     `_script_subcell` and `_script_actions`), read back from what it wrote
     (`diagram.read_drawn`), with the rows that the host placed placed again
@@ -645,10 +552,9 @@ class ScriptLayout:
     parameters and runs the build's two steps on them, its drawings the
     drawing program's, as the build's actions draw it (`drawn_by_program`):
     its cell (`__call__`) and its drawing read back from what the program
-    wrote (`draw`, `drawn`, a `diagram.DrawnLayout`); and its `Layout` by the
-    Python's step for the tests that read the Python drawing's own state
-    (`drawn_by_python`). A script that places blocks, in its rows of cells, is given
-    their cells, as a diagram's `DiagramLayout` is (`child_cells.drawn`,
+    wrote (`draw`, `drawn`, a `diagram.DrawnLayout`). A script that places
+    blocks, in its rows of cells, is given their cells, as a diagram's
+    `DiagramLayout` is (`child_cells.drawn`,
     which draws them first in the process). Cells are cached by the
     parameters, the Pdk's identity and the children's cells, as a
     diagram's are."""
@@ -796,34 +702,6 @@ class ScriptLayout:
             return drawn_by_program(
                 self.host,
                 self.draw_program,
-                self.script,
-                variant,
-                block,
-                pdk,
-                children,
-                parameters,
-                work,
-                self.subcell_depth,
-            )
-
-    def drawn_by_python(
-        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
-    ) -> Drawn:
-        """The layout drawn afresh by the Python's drawing step, as the
-        drawers drew before the drawing program drew for them, its subcells
-        first (`drawn_with_subcells`): the `Layout` itself, finished, the
-        host's `Expanded` and what its lowering drew, for the tests that read
-        the Python drawing's own state, until they move
-        (proposals/layout_in_rust.md, 7c-2a)."""
-        block = self.schematic(parameters, pdk)
-        self._check(block, children)
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            variant = diagram.variant_files(
-                block, pdk, parameters, work, self.schematic.name
-            )
-            return drawn_with_subcells(
-                self.host,
                 self.script,
                 variant,
                 block,

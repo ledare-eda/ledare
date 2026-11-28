@@ -368,14 +368,32 @@ class Fixture:
         )
 
     def drawn_by_python(self, pdk_name: str) -> Layout:
-        """The case drawn on ``pdk_name`` by the Python's drawing step, its
-        `Layout` finished, for shapes_before_test, which patches the
-        snapshot that the lowering reads and the lowering's first request,
-        until it becomes a test of the lowering's crate
-        (proposals/layout_in_rust.md, "The tests of the Python drawing's own
-        state")."""
+        """The case drawn on ``pdk_name`` by the Python's drawing step in
+        the process (diagram.py's `drawn_with_subcells`), its `Layout`
+        finished, for shapes_before_test alone, which patches the snapshot
+        that the lowering reads and the lowering's first request, until step
+        17 makes it a test of the lowering's crate
+        (proposals/layout_in_rust.md)."""
         pdk = self.pdk(pdk_name)
-        return self.layout().drawn_by_python(self.on(pdk_name), pdk).layout
+        layout = self.layout()
+        parameters = self.on(pdk_name)
+        block = layout.schematic(parameters, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(
+                block, pdk, parameters, work, layout.schematic.name
+            )
+            return diagram.drawn_with_subcells(
+                layout.programs,
+                layout.diagram,
+                variant,
+                block,
+                pdk,
+                None,
+                parameters,
+                work,
+                layout.subcell_depth,
+            ).layout
 
     def steps(self, pdk_name: str) -> Steps:
         """The case's first three steps on ``pdk_name``, as the drawing

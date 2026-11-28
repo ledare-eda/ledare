@@ -756,6 +756,7 @@ py_test(
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/rows:testing",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:drawer_fixtures",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",

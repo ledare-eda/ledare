@@ -2540,14 +2540,10 @@ class DiagramLayout:
     and then the block's, its drawings the drawing program's, as the build's
     actions draw it (`drawn_by_program`): its cell (`__call__`) and its
     drawing read back from what the program wrote (`draw`, `drawn`, a
-    `DrawnLayout`). The Python's drawing, its `Layout` (`drawn_by_python`),
-    stays for the tests that read its own state, until they move
-    (proposals/layout_in_rust.md, 7c-2a's follow-up). A
-    diagram that places blocks, in its rows of cells, is given their cells
-    (`child_cells.drawn`, which draws them first in the process), which the
-    drawing program is given as the build's actions are (`--child-cells`)
-    and the `Layout` is made with, its rows of cells finding each by its
-    module, so that the two draw one cell. Cells
+    `DrawnLayout`). A diagram that places blocks, in its rows of cells, is
+    given their cells (`child_cells.drawn`, which draws them first in the
+    process), which the drawing program is given as the build's actions are
+    (`--child-cells`). Cells
     are cached by the parameters, the Pdk's identity and the children's
     cells, so that a copy of a PDK's descriptor, as a test draws with, is a
     PDK of its own, whose cells its own rules draw."""
@@ -2694,33 +2690,6 @@ class DiagramLayout:
                 work,
                 self.subcell_depth,
                 limits,
-            )
-
-    def drawn_by_python(
-        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
-    ) -> Drawn:
-        """The layout drawn afresh by the Python's drawing step, as the
-        drawers drew before the drawing program drew for them, its subcells
-        first (`drawn_with_subcells`): the `Layout` itself, finished, and
-        what its lowering drew, for the tests that read the Python drawing's
-        own state, its lowerings' choices or a `finish` patched, until they
-        move (proposals/layout_in_rust.md, 7c-2a)."""
-        self._refuse_edited(pdk)
-        block = self.schematic(parameters, pdk)
-        self._check(block, children)
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            variant = variant_files(block, pdk, parameters, work, self.schematic.name)
-            return drawn_with_subcells(
-                self.programs,
-                self.diagram,
-                variant,
-                block,
-                pdk,
-                children,
-                parameters,
-                work,
-                self.subcell_depth,
             )
 
     def _refuse_edited(self, pdk: Pdk) -> None:

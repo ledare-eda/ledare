@@ -907,10 +907,12 @@ These depend on no other step, start at once, and run beside Part A.
    that only they called, and the comparison. Tests that drew through them move
    as "Tests" above says. The rest of lowered.py, which lowers a `Layout` built
    in Python for the lowering's and routing's tests and tools, goes at step 17
-   with that `Layout`. And step 8 keeps diagram.py's in-process drawing and
-   script_layout.py's (`drawn_by_python`, `drawn_with_subcells`) for the tests
-   that read the Python drawing's own state, until "The tests of the Python
-   drawing's own state" (Follow-ups) moves them. Four MRs, 8c in two:
+   with that `Layout`. And step 8 keeps diagram.py's in-process drawing
+   (`drawn_with_subcells`) for the tests that read the Python drawing's own
+   state, until "The tests of the Python drawing's own state" (Follow-ups) moves
+   them; the drawers' `drawn_by_python` went once its callers had moved, and
+   script_layout.py's `drawn_with_subcells` with them, as no test drew a script
+   by it any more. Four MRs, 8c in two:
 
    - **8a, done, the comparison:** 7a's `<name>_<pdk>_draw_comparison` tests,
      their runner and its cases go. The manifest of the layout's own drawing
@@ -2148,6 +2150,11 @@ Each MR's hand-in bar, for its review's findings:
     `lowered.rows_of`; and segments_test.py's
     `test_same_core_and_path_expansion_on_both_pdks`, of graph.py's sugar on
     `segment_cases`' layouts. This step deletes them with what they test.
+    stick/cases' shapes_before_test, which patches the snapshot that the
+    lowering reads and its first request on the Python's drawing
+    (`Fixture.drawn_by_python`), becomes the lowering's crate's Rust test on
+    recorded first requests that differ only in the order of their shapes, and
+    `Fixture.drawn_by_python` goes with it.
     `//framework_tests:lowering_requests_record`, which records the requests
     that lowered.py hands the lowering's program, goes with it, and the parity
     gate with it: it would record nothing, as the drawing program hands its own,
@@ -2226,9 +2233,9 @@ is an MR of its own, at the point that it names.
     added to the `Expanded`'s graph) and tap_distance_test read its data, as the
     check tests' cells and the families' goldens do; shapes_before_test, which
     patches the snapshot that the lowering reads and its first request, stays on
-    the Python's (`Fixture.drawn_by_python`) until it becomes a test of the
-    lowering's crate, on its requests, and room_test's cases that lower through
-    lowered.py, as the conflicts' rooms below say; the stick tests of
+    the Python's (`Fixture.drawn_by_python`) until step 17 makes it a test of
+    the lowering's crate, on its requests, and room_test's cases that lower
+    through lowered.py, as the conflicts' rooms below say; the stick tests of
     current_dac, mirror_bank, miller_ota, ota, ota_low_offset and
     resistor_preamp patched `Layout.finish`, added metal of another net to the
     drawn cell and finished it again, done: framework_tests'
@@ -2242,9 +2249,10 @@ is an MR of its own, at the point that it names.
     its lowering's records in what it drew (`--drawn`), its copy with the
     choices written back drawn by the program too, and the second recognises the
     gates in the program's cell by the schematic's MOSFETs (statements.py's
-    `mosfets`), all that `Layout._mosfets` read; framework_tests'
-    StrongArmRulesTest holds the drawing's rules (`DrawnLayout.tech`) to the
-    Python `Layout`'s, and goes to its own assertion when that `Layout` does;
+    `mosfets`), all that `Layout._mosfets` read; and framework_tests'
+    StrongArmRulesTest, done: it holds the drawing's rules (`DrawnLayout.tech`)
+    to its own assertion, diff's rows kept at the PDK's least, and no longer to
+    the Python `Layout`'s;
   - **the inspection** (routing/inspection.py's `inspect`, the double tail's
     inspection and its procedural test), done: it reads the lowering's `Drawn`
     and the rows' message that the program writes (`DrawnLayout.lowered`,
@@ -2357,15 +2365,39 @@ is an MR of its own, at the point that it names.
       a subcell built by hand, which the program would refuse: it draws every
       subcell itself, and refuses this one, its unit's X1/n left floating,
       before the block; it goes with lowered.py at step 17.
+    - **Done, `drawn_by_python`:** diagram_test's cases of a subcell's own
+      drawing and of its request moved to draw/'s draw_test
+      (`SubcellDrawingTest`), the subcell drawn by the program on a `--part`
+      line of the stick fixtures, its first request recorded by draw_compare's
+      stand-in for the lowering's program, the block's own refusals that they
+      set it beside drawn by the drawer; diagram_test's and script_test's cache
+      cases stand a fixed library in for the cells drawn; and framework_tests'
+      StrongArmRulesTest holds its own assertion. Then the drawers'
+      `drawn_by_python` (`DiagramLayout`'s and `ScriptLayout`'s) went. What
+      stays on the Python: shapes_before_test, through
+      `Fixture.drawn_by_python`, which draws by diagram.py's
+      `drawn_with_subcells` itself, until step 17, which names its replacement;
+      diagram_test's three cases of the drawing's transaction (a failed
+      lowering, a failure leaving the edges and pins, a failed `finish`), which
+      go with cells_drawn's in the MR that deletes the Python's drawing step;
+      and diagram_test's `test_a_subcells_layout_reads_no_edges`, of the Python
+      `Layout`'s own `edges` of a part, which goes at step 17 with that
+      `Layout`.
   - **draw_test, as recorded expectations**, once the Python drawing goes:
     draw_test holds the program to draw/draw_reference.py, stick_layout.py's
     draw step, which 8b moved there for it, case by case through the whole
     command. When the Python drawing goes, each case's outcome, the files that
     the program writes, its exit status and its failure's words, becomes an
     expectation that the test records, as a golden is, by `--update`, and
-    draw_compare.py and draw_reference.py go. `draw --placed` stays when
-    draw_compare.py goes, as `ledare/signoff/placed_rows.py` uses it for the
-    rows-only sign-off fixtures and tests.
+    draw_compare.py and draw_reference.py go. What draw_test reads of the
+    requests that the program hands the lowering's program, as
+    `SubcellDrawingTest` reads a subcell's first request, it keeps reading by
+    draw_compare.py's stand-in for that program (`stand_in`), which records each
+    request's bytes as the program sends them: it moves into a test helper of
+    draw/'s own, replaying the lowering's program itself rather than the
+    Python's recorded runs, before draw_compare.py goes. `draw --placed` stays
+    when draw_compare.py goes, as `ledare/signoff/placed_rows.py` uses it for
+    the rows-only sign-off fixtures and tests.
   - **The drawers' move to draw/**, last: `DiagramLayout` and `ScriptLayout`,
     with `drawn_by_program`, `read_drawn` and `run_drawing`, which stand in
     stick/ and procedural/ until their users there have moved, as those may not
