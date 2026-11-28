@@ -605,6 +605,15 @@ pub struct LeftOutModel {
     pub whose: String,
 }
 
+/// Whether a count is zero, for leaving it out of the page's data.
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+/// Number of places shown in an item's readout box before folding the rest
+/// behind `"and N more"`.
+pub const INITIAL_PLACES_SHOWN: usize = 3;
+
 /// One item in a line's detail table (`Item`), sorted worst-first.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ItemModel {
@@ -618,9 +627,28 @@ pub struct ItemModel {
     pub role: String,
     /// Display-table label for `Item.role` (shown as `kind` in the picked readout).
     pub role_label: String,
-    /// Plainly formatted layout/circuit locations (`Item.places`), shown in the
-    /// picked readout.
+    /// Plainly formatted layout/circuit locations (`Item.places`), kept whole.
     pub places: Vec<String>,
+    /// Readout prefix for `places` (`""`, `"place: "`, or `"places: "`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_label: String,
+    /// First up to [`INITIAL_PLACES_SHOWN`] formatted places joined by `"; "`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_first: String,
+    /// Remaining formatted places past [`INITIAL_PLACES_SHOWN`], prefixed with
+    /// `"; "` so appending to `places_first` reproduces `places.join("; ")`,
+    /// or `""` when `places.len() <= INITIAL_PLACES_SHOWN`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_rest: String,
+    /// Number of places hidden behind the toggle (`0` when `places.len() <= INITIAL_PLACES_SHOWN`).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub places_more_count: usize,
+    /// Toggle button label when closed (`"and N more"`, or `""` when `places_more_count == 0`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_more_label: String,
+    /// Toggle button label when open (`"the first 3"`, or `""` when `places_more_count == 0`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_less_label: String,
     /// Layout focus spec built from `Item.places` alone when the page embeds a
     /// layout fragment (`None` when the item has no highlightable place or the
     /// block has no layout).
@@ -2608,6 +2636,7 @@ fn build_item(
         .map(format_place)
         .filter(|s| !s.is_empty())
         .collect();
+    let places_readout = compose_places_readout(&places);
     let (focus, place_layer, place_coord) = if has_layout {
         (
             focus_from_places(&item.places),
@@ -2701,6 +2730,12 @@ fn build_item(
         role: item.role.clone(),
         role_label,
         places,
+        places_label: places_readout.label,
+        places_first: places_readout.first,
+        places_rest: places_readout.rest,
+        places_more_count: places_readout.more_count,
+        places_more_label: places_readout.more_label,
+        places_less_label: places_readout.less_label,
         focus,
         held: item.held,
         over: item.over,
@@ -2830,6 +2865,55 @@ fn build_estimate(e: &HeldEstimate) -> EstimateModel {
         why: e.why.clone(),
         figures_text,
         summary_text: summary_parts.concat(),
+    }
+}
+
+struct PlacesReadout {
+    label: String,
+    first: String,
+    rest: String,
+    more_count: usize,
+    more_label: String,
+    less_label: String,
+}
+
+/// Composes the item readout box's places text and fold labels so the page's
+/// script only displays and toggles them without counting or wording.
+fn compose_places_readout(places: &[String]) -> PlacesReadout {
+    if places.is_empty() {
+        return PlacesReadout {
+            label: String::new(),
+            first: String::new(),
+            rest: String::new(),
+            more_count: 0,
+            more_label: String::new(),
+            less_label: String::new(),
+        };
+    }
+    let label = if places.len() == 1 {
+        "place: ".to_owned()
+    } else {
+        "places: ".to_owned()
+    };
+    let shown = places.len().min(INITIAL_PLACES_SHOWN);
+    let first = places[..shown].join("; ");
+    let more_count = places.len().saturating_sub(shown);
+    let (rest, more_label, less_label) = if more_count > 0 {
+        (
+            format!("; {}", places[shown..].join("; ")),
+            format!("and {more_count} more"),
+            format!("the first {INITIAL_PLACES_SHOWN}"),
+        )
+    } else {
+        (String::new(), String::new(), String::new())
+    };
+    PlacesReadout {
+        label,
+        first,
+        rest,
+        more_count,
+        more_label,
+        less_label,
     }
 }
 

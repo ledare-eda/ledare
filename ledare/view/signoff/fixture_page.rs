@@ -33,7 +33,7 @@ use matching_report_rust_proto::ledare::{
 use pdk_rust_proto::ledare::voltage_figures::Kind as VoltageKind;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use report_rust_proto::ledare::{
-    EndPadFinding, SignoffFinding, SignoffReport, StatedGap, StatedGapsAlike,
+    EndPadFinding, SignoffFinding, SignoffReport, StatedGap, StatedGapsAlike, StatedSingleCuts,
 };
 use resistor_currents_report_rust_proto::ledare::{ResistorCurrentFinding, ResistorCurrentsReport};
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
@@ -596,6 +596,59 @@ fn fixture_contact_coverage_line(
     as_guideline("contact_coverage", answers, line).expect("as_guideline")
 }
 
+fn fixture_redundant_cuts_line(
+    answers: &Signoff,
+    listed: &Listed,
+    block: &Block,
+) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    let cut_rect = |i: i64| Rect {
+        x0: 1000 + i * 500,
+        y0: 2000,
+        x1: 1200 + i * 500,
+        y1: 2200,
+        ..Rect::default()
+    };
+    let report = SignoffReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        checked: vec!["redundant_cuts".into()],
+        stated: vec![
+            StatedSingleCuts {
+                item: "vss: via1".into(),
+                cuts: 5,
+                why: "tight bus pitch".into(),
+                singles: (0..5).map(cut_rect).collect(),
+                ..StatedSingleCuts::default()
+            },
+            StatedSingleCuts {
+                item: "nb: via1".into(),
+                cuts: 4,
+                why: "narrow finger".into(),
+                singles: (0..4).map(cut_rect).collect(),
+                ..StatedSingleCuts::default()
+            },
+            StatedSingleCuts {
+                item: "clk: via1".into(),
+                cuts: 3,
+                why: "clock stub".into(),
+                singles: (0..3).map(cut_rect).collect(),
+                ..StatedSingleCuts::default()
+            },
+        ],
+        ..SignoffReport::default()
+    };
+    let line = signoff_line(
+        "redundant_cuts",
+        "SkyWater's periphery rules, x.18",
+        true,
+        &report,
+        listed,
+        block,
+    )
+    .expect("redundant_cuts");
+    as_guideline("redundant_cuts", answers, line).expect("as_guideline")
+}
+
 fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signoff::table::Line> {
     let drc_report = DrcReport {
         cell: "fixture".into(),
@@ -749,6 +802,9 @@ fn fixture_table() -> SignoffTable {
     slots.push(Slot::line(poly_currents));
     slots.push(Slot::line(narrow_poly));
     slots.push(Slot::line(fixture_contact_coverage_line(
+        &answers, &listed, &block,
+    )));
+    slots.push(Slot::line(fixture_redundant_cuts_line(
         &answers, &listed, &block,
     )));
     for line in fixture_deck_guideline_lines() {
