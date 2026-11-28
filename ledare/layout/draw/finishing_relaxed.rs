@@ -823,8 +823,8 @@ impl Finishing<'_, '_> {
             cut_vias: None,
         };
         let obstacles: Vec<relaxed_pads::Scoped> = current.iter().map(scoped).collect();
-        let enclosures = relaxed_pads::end_pads::<std::convert::Infallible>(
-            tech,
+        let enclosures = run_end_pads(
+            self.pad_passes.as_mut(),
             tech,
             &room,
             &cuts_scoped,
@@ -863,8 +863,8 @@ impl Finishing<'_, '_> {
             cut_vias: Some(&cut_vias),
         };
         let obstacles: Vec<relaxed_pads::Scoped> = current.iter().map(scoped).collect();
-        let end_pads = relaxed_pads::end_pads::<std::convert::Infallible>(
-            tech,
+        let end_pads = run_end_pads(
+            self.pad_passes.as_mut(),
             tech,
             &room,
             &cuts_scoped,
@@ -1164,6 +1164,29 @@ impl Finishing<'_, '_> {
         self.drawing.cell.g13_lines = g13;
         Ok(Vec::new())
     }
+}
+
+/// Calls `relaxed_pads::end_pads` and, when `pad_passes` is `Some`, records
+/// the exact cuts and obstacles slices it reads.
+#[allow(clippy::too_many_arguments)]
+fn run_end_pads(
+    pad_passes: Option<&mut Vec<crate::PadPass>>,
+    tech: &tech::Tech,
+    room: &relaxed_room::Room,
+    cuts: &[relaxed_pads::Scoped],
+    obstacles: &[relaxed_pads::Scoped],
+    options: &relaxed_pads::Options<'_>,
+    reading: &mut relaxed_pads::Landings<'_>,
+) -> Result<Vec<relaxed_pads::EndPad>, relaxed_pads::Stop<std::convert::Infallible>> {
+    if let Some(passes) = pad_passes {
+        passes.push(crate::PadPass {
+            cuts: cuts.iter().map(crate::PadShape::from).collect(),
+            obstacles: obstacles.iter().map(crate::PadShape::from).collect(),
+        });
+    }
+    relaxed_pads::end_pads::<std::convert::Infallible>(
+        tech, tech, room, cuts, obstacles, options, reading,
+    )
 }
 
 /// The PDK's metals, by name.

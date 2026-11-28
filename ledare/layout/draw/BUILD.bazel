@@ -847,6 +847,54 @@ rust_test(
     ],
 )
 
+# Standalone test of subcells through placement, gap widening, `pass_through`,
+# G13 end pads/spaces, fill exclusion/reach, drawn devices, and dummy switches
+# across a cut (moved from ledare/layout/subcells_test.py).
+rust_test(
+    name = "draw_subcells_test",
+    size = "small",
+    srcs = ["draw_subcells_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_lowering_rust",
+        ":draw_rows_rust",
+        ":draw_state_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:golden_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:cell_gds_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Standalone test of `finish`'s check of `same_metal`, G13 keep-off/waivers,
 # lowering steering, and split-group partial statements over subcell gates
 # (moved from ledare/layout/subcell_gates_test.py).

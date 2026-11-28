@@ -1994,6 +1994,7 @@ py_test(
         ":layout",
         ":layout_state",
         ":layout_test_py_pb2",
+        ":subcells",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -2162,45 +2163,25 @@ py_test(
     ],
 )
 
-# A layout that holds a subcell of its block's stick diagram through
-# `finish` (subcells_test.py): the row of cells that places it, the rows
-# placed again, the block's strict connectivity and a subcell's own pins'
-# pieces, the fill's checks of a block that it places, and the dummy
-# switches' check across its cut.
+# Subcell flattening (`subcells.flatten`), dummy merging, and pure-`Cell`
+# subcell file refusals (`subcells_test.py`). End-to-end subcell placement,
+# lowering, pass-through, fill, drawn-device, and dummy-switch checks live in
+# `//ledare/layout/draw:draw_subcells_test`.
 py_test(
     name = "subcells_test",
     size = "small",
     srcs = ["subcells_test.py"],
-    # DrawnTest's subcell, a row of a capacitor.
-    args = stick_args(["testdata/subcells_mim.stk"]),
-    data = stick_data(["testdata/subcells_mim.stk"]),
     deps = [
         ":cell_py_pb2",
         ":cells",
-        ":errors",
+        ":core_extension",
         ":fingers",
         ":gds",
-        ":generate",
-        ":layout",
-        ":switch_case",
-        "//ledare:units",
-        "//ledare:units_py_pb2",
+        ":subcells",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/devices",
         "//ledare/layout/golden",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:fixture_goldens",
-        "//ledare/layout/stick/cases:script_rows",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
     ],
 )
 
