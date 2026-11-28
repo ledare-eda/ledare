@@ -2440,6 +2440,35 @@ Each MR's hand-in bar, for its review's findings:
       `draw_cell_rows_test` (`abutting_pins_test` and `cell_rows_test` keep
       `:layout` only for those MR 10 Python-`Layout`-API tests, plus
       `//ledare/tests/chain_fixture:testing` on `cell_rows_test`).
+    - **Done in `ledare/layout` root (sixth cut, part a):** moved
+      `same_metal_test`, `stated_orders_test`'s lowering and finishing cases,
+      `placed_gates_test`'s fixture setup, and `subcell_gates_test` off Python
+      `Layout`, `matched_pair_case`, `segment_cases`, `graph_texts`,
+      `case_drawing`, and `fixture_goldens`, and added Rust companions for
+      `Instances`-row placed gates: `//ledare/layout/draw:draw_same_metal_test`
+      holds both `same_metal` post-routing coverage checks on binary-encoded
+      `matched_free.txtpb` (deleting `same_metal_test.py`);
+      `//ledare/layout/draw:draw_stated_orders_test` holds the held, misspelled,
+      and post-lowering `order` checks through `draw_lowering` and
+      `draw_finishing` while `stated_orders_test` keeps `statements.order`'s
+      constructor validation with zero `:layout` dependency;
+      `//ledare/layout/draw:draw_placed_gates_test` adds Rust companions for
+      `Instances`-row matched groups across depths and quarter turns,
+      `same_metal` coverage by member paths, and end-to-end G13 keep-off/waiver
+      checks while `placed_gates_test` draws its pair through
+      `placed_rows_testing` (deleting `testdata/placed_gates_own.stk`) and keeps
+      `RecognisedTest`, `RecordedTest`, `CoveredTest`, `PathTest`, and
+      `BoundaryTest` plus Python `Layout`'s `Cell.place` tests (`KeptOffTest`,
+      `WaivedTest`, kept until Python `Layout` is deleted in MR 10); and
+      `//ledare/layout/draw:draw_subcell_gates_test` holds all 14 subcell-gate,
+      G13 keep-off/waiver, provenance, steering, and split-group
+      partial-statement cases end-to-end through `rows_placing`, `draw_rows`,
+      `draw_lowering`, and `draw_finishing` (deleting `subcell_gates_test.py`).
+      Zero transitive path to `//ledare/layout:layout` on `stated_orders_test`,
+      `draw_same_metal_test`, `draw_stated_orders_test`,
+      `draw_placed_gates_test`, and `draw_subcell_gates_test`
+      (`placed_gates_test` keeps `:layout` only for those MR 10 `Cell.place`
+      tests).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

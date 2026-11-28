@@ -297,7 +297,7 @@ impl Finishing<'_, '_> {
     /// paths, the placed blocks' records; each of a matched group that asks
     /// for no unrelated conductors, of other nets than its own, but of a
     /// group that the layout's own waiver names whole.
-    fn kept_off_gates(&self) -> Result<Vec<KeepOff>, Stop> {
+    pub(crate) fn kept_off_gates(&self) -> Result<Vec<KeepOff>, Stop> {
         let drawings = self.drawings()?;
         let views: Vec<Vec<techniques::stated_metal::Metal<'_>>> = drawings
             .iter()
