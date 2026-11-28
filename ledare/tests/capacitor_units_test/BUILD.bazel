@@ -40,12 +40,10 @@ descriptor_set(
 # Two bits of an array and its dummy LSB, C0 and CD of a unit each and C1 of
 # two, 5 um square: C1 and CD's units over C0 and C1's, so that C0's and
 # CD's stand in one row each, in unequal shares, and the channel between the
-# rows is pinned (two_bit.py).
+# rows is pinned (two_bit.schi.star).
 ledare_block(
     name = "two_bit",
-    srcs = ["two_bit.py"],
     exceptions = "two_bit_exceptions.txtpb",
-    generator = "two_bit:two_bit",
     layout = "units.stk.star",
     parameters = {
         "gf180mcuD": {
@@ -63,6 +61,8 @@ ledare_block(
             "upper": "C1 CD",
         },
     },
+    parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "two_bit.schi.star",
     spec = spec_of_data(
         bench = "units.bench",
         descriptors = ":units_descriptors",
@@ -76,12 +76,10 @@ ledare_block(
 
 # CA and CB, two units each, 5 um wide and 8 um long, every unit turned 90:
 # CA and CB over CB and CA, alike in each row, so that the lowering derives
-# the channel (turned.py).
+# the channel (turned.schi.star).
 ledare_block(
     name = "turned",
-    srcs = ["turned.py"],
     exceptions = "turned_exceptions.txtpb",
-    generator = "turned:turned",
     layout = "units.stk.star",
     parameters = {pdk: {
         "lower": "CB CA",
@@ -91,6 +89,8 @@ ledare_block(
         "upper": "CA CB",
         "upper_turn": 90,
     } for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "turned.schi.star",
     spec = spec_of_data(
         bench = "units.bench",
         descriptors = ":units_descriptors",

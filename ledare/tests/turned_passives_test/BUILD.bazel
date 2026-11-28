@@ -39,17 +39,13 @@ descriptor_set(
 
 # A low-pass filter of two resistors 4 um long and a MIM capacitor 5 um wide
 # and 8 um long, so that a reference with the two swapped is told apart
-# (turned_rc.py), drawn from its stick diagram, turned_rc_drawn.stk: the
+# (turned_rc.schi.star), drawn from its stick diagram, turned_rc_drawn.stk: the
 # resistors' mirrored pair laid across in one row, turned 90 and 270, and
 # the capacitor turned 90 in its row above them, their terminals strapped
 # to the ports' columns.
 ledare_block(
     name = "turned_rc_drawn",
-    srcs = [
-        "turned_rc.py",
-    ],
     exceptions = "turned_rc_exceptions.txtpb",
-    generator = "turned_rc:turned_rc",
     layout = "turned_rc_drawn.stk",
     parameters = {pdk: {
         "c_length": {"um": 8},
@@ -57,6 +53,8 @@ ledare_block(
         "c_width": {"um": 5},
         "r_length": {"um": 4},
     } for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+    schematic = "turned_rc.schi.star",
     spec = spec_of_data(
         bench = "turned_rc.bench",
         descriptors = ":turned_rc_descriptors",
@@ -72,11 +70,7 @@ ledare_block(
 # the rows as turned_rc_drawn's, routed in the script's own words.
 ledare_block(
     name = "turned_rc_script",
-    srcs = [
-        "turned_rc.py",
-    ],
     exceptions = "turned_rc_exceptions.txtpb",
-    generator = "turned_rc:turned_rc",
     layout = "turned_rc_script.stk.star",
     parameters = {pdk: {
         "c_length": {"um": 8},
@@ -84,6 +78,8 @@ ledare_block(
         "c_width": {"um": 5},
         "r_length": {"um": 4},
     } for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+    schematic = "turned_rc.schi.star",
     spec = spec_of_data(
         bench = "turned_rc.bench",
         descriptors = ":turned_rc_descriptors",
@@ -100,11 +96,7 @@ ledare_block(
 # the stick diagram's own row declaration.
 ledare_block(
     name = "turned_rc_drawn_270",
-    srcs = [
-        "turned_rc.py",
-    ],
     exceptions = "turned_rc_exceptions.txtpb",
-    generator = "turned_rc:turned_rc",
     layout = "turned_rc_drawn.stk",
     parameters = {pdk: {
         "c_length": {"um": 8},
@@ -112,6 +104,8 @@ ledare_block(
         "c_width": {"um": 5},
         "r_length": {"um": 4},
     } for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+    schematic = "turned_rc.schi.star",
     spec = spec_of_data(
         bench = "turned_rc.bench",
         descriptors = ":turned_rc_descriptors",
@@ -128,11 +122,7 @@ ledare_block(
 # the procedural layout's own row declaration.
 ledare_block(
     name = "turned_rc_script_270",
-    srcs = [
-        "turned_rc.py",
-    ],
     exceptions = "turned_rc_exceptions.txtpb",
-    generator = "turned_rc:turned_rc",
     layout = "turned_rc_script.stk.star",
     parameters = {pdk: {
         "c_length": {"um": 8},
@@ -140,6 +130,8 @@ ledare_block(
         "c_width": {"um": 5},
         "r_length": {"um": 4},
     } for pdk in ("gf180mcuD", "sky130A")},
+    parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+    schematic = "turned_rc.schi.star",
     spec = spec_of_data(
         bench = "turned_rc.bench",
         descriptors = ":turned_rc_descriptors",
