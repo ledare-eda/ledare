@@ -321,19 +321,6 @@ py_library(
     ],
 )
 
-# Blocks and rows of the tests' own, which the layout's tests read: a switch
-# and its dummy switch (switch_case.py).
-py_library(
-    name = "switch_case",
-    testonly = True,
-    srcs = ["switch_case.py"],
-    deps = [
-        ":layout",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:dummy_switches",
-    ],
-)
-
 # Checks of a cell's pins, from what was drawn: the edges where the
 # schematic says that a parent joins its ports, and where along them the
 # layout states their pins.
@@ -963,8 +950,9 @@ py_test(
         ":block_golden",
         ":block_golden_test_py_pb2",
         ":cells",
+        ":child_cells",
+        ":errors",
         ":golden_py_pb2",
-        ":layout",
         "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

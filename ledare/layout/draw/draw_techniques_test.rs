@@ -519,8 +519,9 @@ fn indexed_dummies_package(tech: &Tech) -> Package {
     }
 }
 
-/// `switch_case.switch(pdk, fingers)`: M1 of `fingers` fingers 1 um wide from
-/// a to y, gated by clk, and MD1, half as wide on y, gated by clkb.
+/// The dummy switches' `switch` (stick/cases/dummy_switches.py): M1 of
+/// `fingers` fingers 1 um wide from a to y, gated by clk, and MD1, half as
+/// wide on y, gated by clkb.
 fn switch_package(tech: &Tech, fingers: i32) -> Package {
     let least = core_min_length(tech);
     let halved = fingers % 2 == 0;

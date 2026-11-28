@@ -5,9 +5,9 @@ format (proposals/done/stick_blocks.md, "The fixtures that replace the
 pictures'").
 
 A case is a diagram of this package, the schematic generator that its
-picture's `*_cases.py` had, moved here, or the schematic that 7c moved to
-ledare/layout and its picture's case reads there, as a generator here
-(dummy_switches.py, switch_case.py), and its parameters, a
+picture's `*_cases.py` had, moved here, or the schematic that its
+picture's case read from ledare/layout, as a generator here
+(dummy_switches.py), and its parameters, a
 `CaseParameters` (cases.proto), on the PDKs that its picture's case draws
 on (`Fixture.pdks`), which no test draws it beside. The library keeps the
 pictures' fixture_goldens.py's interface, `FAMILIES`, `PDKS`,

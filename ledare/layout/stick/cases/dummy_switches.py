@@ -1,7 +1,7 @@
-"""The dummy switches' schematic (dummy_switches.stk): `switch`, which
-ledare/layout/switch_case.py places too, a switch M1 from a to y, clocked by clk, and its
-dummy switch MD1 on y, half as wide, gated by clkb, as a generator of the
-cases' parameters, which the pictures' dummy_switch_cases.py drew too:
+"""The dummy switches' schematic (dummy_switches.stk): `switch`, a switch
+M1 from a to y, clocked by clk, and its dummy switch MD1 on y, half as
+wide, gated by clkb, as a generator of the cases' parameters, which the
+pictures' dummy_switch_cases.py drew too:
 
 - the case `switch`: M1 of two fingers 1 um wide and MD1 of one, as wide
   as M1's, the row `MD1 M1` putting the dummy at the switch's left end,
