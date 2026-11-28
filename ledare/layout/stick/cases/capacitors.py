@@ -2,9 +2,9 @@
 (capacitors_*.stk), with the pictures' capacitor_cases.py's names, so that
 the cells are named alike:
 
-- `capacitor_over` (the case `over`): `over`, which
-  ledare/layout/capacitor_case.py places too, a MIM capacitor over a resistor in series, as a Miller
-  compensation's are, as a generator of the cases' parameters;
+- `capacitor_over` (the case `over`): a MIM capacitor over a resistor in
+  series, as a Miller compensation's are, as a generator of the cases'
+  parameters;
 - `capacitor_among` (`among`): a capacitor between the rows of a
   common-source stage, from its drains to its input's gate, moved from
   capacitor_cases.py;

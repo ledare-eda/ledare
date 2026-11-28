@@ -27,7 +27,7 @@ use cell_rust_proto::ledare::{
 use circuit_rust_proto::ledare::{
     Device, Module, Mosfet, Netlist, Package, Polarity, Port, device, module, port,
 };
-use draw_placed_rust_proto::ledare::draw::Placed;
+use draw_placed_rust_proto::ledare::draw::{FillExclusion, Placed};
 
 const ROUTED_DIAGRAM: &str = r#"layout(
     frames = [
@@ -841,6 +841,71 @@ fn expands_open_layers_on_rowless_cell() {
         stderr.contains("leave_open: sky130A draws no bogus"),
         "expected leave_open refusal, got: {stderr}"
     );
+}
+
+#[test]
+fn finishing_validates_fill_exclusions_in_exact_words() {
+    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("fill_exclusions");
+    let base = Placed::decode_from_slice(&std::fs::read(&placed_path).expect("read placed"))
+        .expect("decode Placed");
+    let cases: [(&str, Vec<FillExclusion>, &str); 4] = [
+        (
+            "empty",
+            vec![FillExclusion {
+                members: vec![],
+                why: "reason".to_string(),
+                ..Default::default()
+            }],
+            "wire: exclude_fill(, why='reason'): name the devices or blocks whose area keeps the fill out\n",
+        ),
+        (
+            "duplicate",
+            vec![FillExclusion {
+                members: vec!["C1".to_string(), "C1".to_string()],
+                why: "reason".to_string(),
+                ..Default::default()
+            }],
+            "wire: exclude_fill(\"C1\", \"C1\", why='reason'): names C1 twice\n",
+        ),
+        (
+            "blank_why",
+            vec![FillExclusion {
+                members: vec!["C1".to_string()],
+                why: "   ".to_string(),
+                ..Default::default()
+            }],
+            "wire: exclude_fill(\"C1\", why='   '): say why the area keeps the fill out (why=...), as fill is kept out only where it is needed\n",
+        ),
+        (
+            "unknown",
+            vec![FillExclusion {
+                members: vec!["C9".to_string()],
+                why: "reason".to_string(),
+                ..Default::default()
+            }],
+            "wire: exclude_fill(\"C9\", why='reason'): C9 is not a resistor, capacitor or block of wire\n",
+        ),
+    ];
+    for (tag, exclusions, expected) in cases {
+        let mut placed = base.clone();
+        placed.fill_exclusions = exclusions;
+        let path = dir.join(format!("bad_{tag}.binpb"));
+        std::fs::write(&path, placed.encode_to_vec()).expect("write bad Placed");
+        let out = Command::new(runfile("FINISH_PLACED"))
+            .args([
+                format!("--placed={}", path.display()),
+                format!("--circuit-in={}", circuit_path.display()),
+                format!("--pdk-descriptor={}", pdk.display()),
+                format!(
+                    "--cells={}",
+                    dir.join(format!("bad_{tag}.cells.binpb")).display()
+                ),
+            ])
+            .output()
+            .expect("run finish_placed on bad fill_exclusion");
+        assert_eq!(out.status.code(), Some(1), "{tag}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr), expected, "{tag}");
+    }
 }
 
 #[test]

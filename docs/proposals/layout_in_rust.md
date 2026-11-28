@@ -2593,6 +2593,18 @@ Each MR's hand-in bar, for its review's findings:
       `techniques_test`, `draw_stated_techniques_test`, and
       `draw_techniques_test` (`stated_techniques_test` keeps `:layout` only for
       those three MR 10 Python-`Layout` API tests).
+    - **Done in `ledare/layout/fill` (`fill_exclusion_test`):** moved all
+      finishing, `exclude_fill`, and `leave_open` cases in
+      `ledare/layout/fill/fill_exclusion_test.py` off Python `Layout`,
+      `capacitor_case`, `graph_texts`, and `script_rows` onto `script_layout` +
+      `draw --placed`, `stick_declarations` -> `place_rows` -> `draw --lowered`
+      (on the kept authored graph `testdata/capacitor_over.txtpb`), and
+      `//ledare/layout/draw:finish_placed` (validating `fill_exclusions` via
+      `draw_lowering::applied::said` without modifying any production library);
+      deleted `ledare/layout/capacitor_case.py`; every finished cell and refusal
+      matches base byte-for-byte on both `gf180mcuD` and `sky130A`, with zero
+      transitive path from `//ledare/layout/fill/...` to
+      `//ledare/layout:layout`.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
