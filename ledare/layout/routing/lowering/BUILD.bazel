@@ -501,9 +501,9 @@ py_library(
 )
 
 # Two units of a MIM capacitor, each bottom plate left on its own metal,
-# from the plate or from a leg's foot (plate_reach_case.py): what the
-# lowering refuses and steers of them (plate_reach_test), and DRC of what
-# it accepts on each PDK (plate_reach_check_test).
+# from the plate or from a leg's foot (plate_reach_case.py): DRC of what the
+# lowering accepts on each PDK (plate_reach_check_test). What it refuses and
+# steers of them is held in Rust (cases/plate_reach_tests.rs).
 py_library(
     name = "plate_reach_case",
     testonly = True,
@@ -519,20 +519,6 @@ py_library(
         "//ledare/layout/routing:ir",
         "//ledare/pdk",
         "//ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "plate_reach_test",
-    size = "small",
-    srcs = ["plate_reach_test.py"],
-    deps = [
-        ":lowering",
-        ":plate_reach_case",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -920,6 +906,7 @@ rust_library(
         "cases/gate.rs",
         "cases/hand_written.rs",
         "cases/no_rows.rs",
+        "cases/plate_reach.rs",
         "cases/segments.rs",
         "cases/sides.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
@@ -939,6 +926,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:request_rust",
         "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/rows:placed_rust",
+        "//ledare/layout/rows:rows_rust",
         "//ledare/pdk:pdk_classes_rust",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/schematic/procedural:procedural_finish",
@@ -959,6 +947,7 @@ rust_test(
         "cases/gate_tests.rs",
         "cases/hand_written_tests.rs",
         "cases/no_rows_tests.rs",
+        "cases/plate_reach_tests.rs",
         "cases/sides_tests.rs",
     ],
     # One thread, as every test uses one CPU unless it declares more

@@ -4817,34 +4817,36 @@ via's pad's even where the proof takes it as one conductor with the plate, a
 segment's only where it doesn't, as a segment that continues a leg would be
 ordered off what it continues, and a room's always. So a gf180mcuD leg with its
 pad 1.2 µm past its foot is refused 0.44 µm long and drawn 0.46 µm long, as the
-deck fails the one and passes the other (plate_reach_test,
-plate_reach_check_test). A cut of the routing keeps the capacitor's contact
-space from a top plate drawn before it where the cut is on the plate cut's GDS
-layer (`spacing::shapes_space`, of `plate_cut_space`, the rule that a seam reads
-too, "An order keeps a shape's wide-metal space ..."): gf180mcuD's MIMTM.5, 0.4
-µm between FuseTop and a Via4 on the bottom plate, which no rule between via4
-and `capm` by name gives; and the cuts that the drawing fills keep it too, and
-stay out of every reach (cuts.rs's `plates_kept_off`). No routed cut stands
-where MIMTM.2 asks 0.4 µm of Metal4 around a Via4 within the decks' plate: a
-via's pad stands the capacitor's space from the drawn plate, which encloses the
-top plate by the rules' 0.6 µm, so 1.8 µm from FuseTop, past the reach's 1.06,
-which plate_reach_test pins of the figures; so the proof holds no enclosure for
-it. Without these, a via that landed on a gf180mcuD plate that was its terminal
-stood its cut 0.33 µm from FuseTop and its pad 0.05 µm past the plate's side:
-MIMTM.1, .2 and .5. sky130A states no reach, and its via on its plate is drawn
-where an object that holds the plate lets the order completion keep its cuts 0.4
-µm from the top plate, its capacitor's contact space, which is Ledare's drawn
-figure, past capm.5's 0.14 that its decks ask; where no object holds it, nothing
-steers the via, which is refused. *Rejected:* the rule in `layer_space` (every
-order, a row's clearance and a pin's refusals read it: a bound that stands for
-`capm` kept a via3 0.4 µm where its own spaces asked 0.2, and a row of cells'
-pins stopped refusing cuts that the seam's table holds them from); a space from
-the drawn plate alone, of the plate's own net (a leg shorter than the reach
-passes it and the deck fails it); every routed shape of the plate's net out of
-the reach (a run from a leg's foot within it, which the deck passes, would be
-refused); an enclosure check of MIMTM.2 (no routed cut reaches where it holds);
-the contact space by the deck's least on sky130A (the descriptor states none
-apart from the figure that its cells draw by, which the seam holds too).
+deck fails the one and passes the other (routing/lowering/cases/
+plate_reach_tests.rs, plate_reach_check_test). A cut of the routing keeps the
+capacitor's contact space from a top plate drawn before it where the cut is on
+the plate cut's GDS layer (`spacing::shapes_space`, of `plate_cut_space`, the
+rule that a seam reads too, "An order keeps a shape's wide-metal space ..."):
+gf180mcuD's MIMTM.5, 0.4 µm between FuseTop and a Via4 on the bottom plate,
+which no rule between via4 and `capm` by name gives; and the cuts that the
+drawing fills keep it too, and stay out of every reach (cuts.rs's
+`plates_kept_off`). No routed cut stands where MIMTM.2 asks 0.4 µm of Metal4
+around a Via4 within the decks' plate: a via's pad stands the capacitor's space
+from the drawn plate, which encloses the top plate by the rules' 0.6 µm, so 1.8
+µm from FuseTop, past the reach's 1.06, which plate_reach_tests.rs's
+`routed_metal_stands_out_of_the_reach` pins of the figures; so the proof holds
+no enclosure for it. Without these, a via that landed on a gf180mcuD plate that
+was its terminal stood its cut 0.33 µm from FuseTop and its pad 0.05 µm past the
+plate's side: MIMTM.1, .2 and .5. sky130A states no reach, and its via on its
+plate is drawn where an object that holds the plate lets the order completion
+keep its cuts 0.4 µm from the top plate, its capacitor's contact space, which is
+Ledare's drawn figure, past capm.5's 0.14 that its decks ask; where no object
+holds it, nothing steers the via, which is refused. *Rejected:* the rule in
+`layer_space` (every order, a row's clearance and a pin's refusals read it: a
+bound that stands for `capm` kept a via3 0.4 µm where its own spaces asked 0.2,
+and a row of cells' pins stopped refusing cuts that the seam's table holds them
+from); a space from the drawn plate alone, of the plate's own net (a leg shorter
+than the reach passes it and the deck fails it); every routed shape of the
+plate's net out of the reach (a run from a leg's foot within it, which the deck
+passes, would be refused); an enclosure check of MIMTM.2 (no routed cut reaches
+where it holds); the contact space by the deck's least on sky130A (the
+descriptor states none apart from the figure that its cells draw by, which the
+seam holds too).
 
 **A via joined to a cell's pin on the pin's layer draws no cut that the pin
 refuses, which the placement names where a shape of the row's cells stands too

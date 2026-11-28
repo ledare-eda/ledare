@@ -70,7 +70,7 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
 /// The net that both cases draw.
 pub const NET: &str = "n";
 
-fn declared(name: &str, role: port::Role) -> DeclaredPort {
+pub(crate) fn declared(name: &str, role: port::Role) -> DeclaredPort {
     DeclaredPort {
         port: MessageField::some(Port {
             name: name.into(),

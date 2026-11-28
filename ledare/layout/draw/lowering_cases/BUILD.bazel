@@ -133,6 +133,7 @@ rust_test(
         "own_orders_tests.rs",
         "paths_tests.rs",
         "pins_alone_tests.rs",
+        "plate_reach_words_tests.rs",
         "rail_continues_tests.rs",
         "requests_tests.rs",
         "room_of_tests.rs",

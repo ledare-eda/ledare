@@ -3,7 +3,7 @@ accepts (plate_reach_case.py): on gf180mcuD a leg that reaches where the
 decks' plate ends, its pads steered 1.2 um past it, and a long leg; on
 sky130A a via on the plate itself, its cuts the top plate's space from it.
 At origin/main gf180mcuD's landing on the plate drew 25 violations of
-MIMTM.1, .2 and .5, which the lowering now refuses (plate_reach_test)."""
+MIMTM.1, .2 and .5, which the lowering now refuses (cases/plate_reach_tests.rs)."""
 
 from __future__ import annotations
 

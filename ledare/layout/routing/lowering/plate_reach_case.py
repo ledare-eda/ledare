@@ -1,6 +1,6 @@
 """Two units of one MIM capacitor, each bottom plate left downwards on its
-own metal and the two joined on the metal above (plate_reach_test,
-plate_reach_check_test): from the plate itself, or from the foot of a leg
+own metal and the two joined on the metal above (plate_reach_check_test;
+the lowering's of them are in Rust, cases/plate_reach.rs): from the plate itself, or from the foot of a leg
 of the plate's metal drawn before the routing, by a stub as wide as a via's
 pad down to a via up, the vias joined by a track. The units stand far apart,
 so that nothing but the landings asks anything of the decks.

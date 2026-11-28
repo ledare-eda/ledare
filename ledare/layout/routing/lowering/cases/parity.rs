@@ -25,6 +25,7 @@ const PORTED: &[&str] = &[
     "ledare.layout.routing.lowering.matched_gates_test.PlacedGatesTest.test_the_program_refuses_a_waiver_by_paths_of_no_recorded_group",
     "ledare.layout.routing.lowering.own_net_test",
     "ledare.layout.routing.lowering.past_64_bits_test",
+    "ledare.layout.routing.lowering.plate_reach_test",
     "ledare.layout.routing.lowering.reading_test",
     "ledare.layout.routing.lowering.segments_test.SegmentsTest.test_a_pad_just_past_its_native_metal_closes_only_a_subspacing_notch",
     "ledare.layout.routing.lowering.segments_test.SegmentsTest.test_a_runs_minimum_area_counts_the_pads_at_its_ends",
