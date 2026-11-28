@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from ledare.circuit import electrical, symmetry
-from ledare.layout.layout import LayoutError
+from ledare.layout.errors import LayoutError
 from ledare.schematic.schematic import Block
 
 

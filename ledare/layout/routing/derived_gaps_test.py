@@ -3,8 +3,8 @@ drawing at stated gaps took an order that the drawing at derived gaps
 didn't (`Compared.same_orders`), on orders written by hand: a lowering may
 report one pair and relation more than once, on different layers, and each
 of its scopes counts, whatever the order of the records; and its
-`pinned_declarations`, which pins the gaps in the rows' declarations as
-`stated` pins them in the placement, on declarations written by hand."""
+`pinned_declarations`, which pins the gaps in the rows' declarations, on
+declarations written by hand."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def _gaps(declared: Declarations) -> list[list[str]]:
 class PinnedDeclarationsTest(unittest.TestCase):
     def test_one_frames_gaps_are_pinned_without_their_statements(self) -> None:
         # Every gap pinned, the one stated at least too, and none names the
-        # statement that stated it, as `stated` gives the placement none.
+        # statement that stated it.
         declared = _declared(
             [StatedGap(at_least=0), StatedGap(at_least=300, source="a.stk:3")]
         )
