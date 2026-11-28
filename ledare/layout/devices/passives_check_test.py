@@ -18,7 +18,14 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import cell_pb2, eda, extracted_marks, extraction_check, gds, names
+from ledare.layout import (
+    cell_pb2,
+    extracted_marks,
+    extraction_check,
+    gds,
+    magic_testing,
+    names,
+)
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import passives as drawings
 from ledare.layout.devices import primitives
@@ -364,12 +371,16 @@ class PassivesCheckTest(unittest.TestCase):
         flat and hierarchical, as no extraction of Ledare's writes them."""
         workdir.mkdir(parents=True)
         netlists = [workdir / "flat.spice", workdir / "hierarchical.spice"]
-        script = eda.load_top_cell(gds) + "extract all\next2spice format ngspice\n"
+        script = (
+            magic_testing.load_top_cell(gds) + "extract all\next2spice format ngspice\n"
+        )
         script += "ext2spice scale on\n"
         for hierarchy, netlist in zip(("off", "on"), netlists):
             script += f"ext2spice hierarchy {hierarchy}\n"
-            script += f"ext2spice -o {eda.tcl_string(str(netlist))}\n"
-        eda.loaded_cell(eda.run_magic(self.magic, self.pdk, script, workdir), gds)
+            script += f"ext2spice -o {magic_testing.tcl_string(str(netlist))}\n"
+        magic_testing.loaded_cell(
+            magic_testing.run_magic(self.magic, self.pdk, script, workdir), gds
+        )
         return [netlist.read_text() for netlist in netlists]
 
     def _assert_scaled_diode_sizes(

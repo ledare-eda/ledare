@@ -31,11 +31,11 @@ from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
     cell_pb2,
     connectivity,
-    eda,
     extracted,
     extracted_marks,
     extraction_check,
     gds,
+    magic_testing,
     names,
     places,
     verified,
@@ -807,7 +807,7 @@ class CheckTest(unittest.TestCase):
         """
         netlist = workdir / "extracted.spice"
         script = (
-            eda.load_top_cell(gds)
+            magic_testing.load_top_cell(gds)
             + f"""
 extract do capacitance
 extract do coupling
@@ -821,7 +821,7 @@ ext2spice cthresh 0
 ext2spice -o {netlist}
 """
         )
-        eda.run_magic(self.magic, self.pdk, script, workdir, parasitics=True)
+        magic_testing.run_magic(self.magic, self.pdk, script, workdir, parasitics=True)
         return netlist.read_text()
 
     def _strap(self) -> Block:
@@ -881,10 +881,10 @@ ext2spice -o {netlist}
         # Inspect the raw network before simplification. It can contain
         # sub-milliohm resistors, outside the simulation netlist's grammar,
         # so this geometry check does not run ext2spice or parse its output.
-        eda.run_magic(
+        magic_testing.run_magic(
             self.magic,
             self.pdk,
-            eda.load_top_cell(gds)
+            magic_testing.load_top_cell(gds)
             + """
 extract do capacitance
 extract do coupling
@@ -926,10 +926,10 @@ extract all
         normal = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "normal"
         )
-        (filename,) = eda.run_magic(
+        (filename,) = magic_testing.run_magic(
             self.magic,
             self.pdk,
-            f'puts "{eda.MARK} [tech filename]"',
+            f'puts "{magic_testing.MARK} [tech filename]"',
             self.directory / "technology",
             parasitics=True,
         )
@@ -956,7 +956,7 @@ extract all
         rc = Path(descriptor.verification.extraction_magicrc).name
         script, loads = re.subn(
             r"(?m)^tech load .*$",
-            lambda _: f"tech load {eda.tcl_string(str(scaled_tech))}",
+            lambda _: f"tech load {magic_testing.tcl_string(str(scaled_tech))}",
             (Path(filename).parent / rc).read_text(),
         )
         self.assertEqual(loads, 1)
@@ -1001,7 +1001,7 @@ ext2spice format ngspice
 ext2spice cthresh 0
 ext2spice -o small.spice small
 """
-        eda.run_magic(self.magic, self.pdk, script, workdir)
+        magic_testing.run_magic(self.magic, self.pdk, script, workdir)
         self.assertEqual(
             _capacitances((workdir / "small.spice").read_text()),
             {
@@ -1240,7 +1240,7 @@ ext2spice -o small.spice small
         )
         self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
-        # names.check: each transistor is on the nets the schematic names.
+        # The names check: each transistor is on the nets the schematic names.
         spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
@@ -1583,7 +1583,7 @@ ext2spice -o small.spice small
         post_layout = verified.extract_verified(
             self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
         )
-        self.assertEqual(post_layout.lvs.gds_sha256, eda.gds_sha256(self.gds))
+        self.assertEqual(post_layout.lvs.gds_sha256, magic_testing.gds_sha256(self.gds))
         self.assertEqual(
             extracted_marks.extracted_from(post_layout.netlist.read_text()),
             post_layout.lvs.gds_sha256,

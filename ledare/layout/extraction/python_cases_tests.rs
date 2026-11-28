@@ -1,7 +1,7 @@
 //! The Rust held to what extraction.py and floating.py gave of each input
 //! that their tests and the parities' fixtures fed them, recorded from the
-//! live Python (testdata/python_cases.txtpb, ledare/layout/
-//! record_python_cases.py): every figure to its bits, every netlist to its
+//! live Python before step 11d-2b deleted it (testdata/python_cases.txtpb,
+//! whose header says where and how): every figure to its bits, every netlist to its
 //! text, every flat copy to its bytes' SHA-256, and what Python raised to
 //! its class and its words. Each test lists every case that differs, by the
 //! Python test that fed it.

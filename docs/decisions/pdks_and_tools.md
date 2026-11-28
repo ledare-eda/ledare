@@ -2325,26 +2325,27 @@ Nix or container images (need Nix or a container runtime on the host); building
 Ruby from source (its build bootstraps itself through a `miniruby`, which is a
 large Bazel port for no gain over a pinned prebuilt release).
 
-**Tools get the runfiles environment, from eda.py for the Python and from the
-crate `eda` beside it for Ledare's Rust.** The wrappers of Magic, netgen and
-KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but binaries
-run with `bazel run` (such as sweeps) don't pass it to their subprocesses, so
-`eda.py` adds the runfiles variables to the tools' environment. A Rust program
-runs a tool through the crate `eda` (ledare/layout/eda.rs), which adds them as
-eda.py does, of the runfiles that a Python program has: found as rules_python's
-launcher finds them (the caller's `RUNFILES_DIR` where it holds the program,
-else its own tree) and read as its runfiles library reads them (a manifest where
-the caller names one, else the tree, each file under it, not where its link
-leads), the PDK's root among them; with `PDK_ROOT` and UTC (below). It reads a
-tool's output as `subprocess.run(text=True)` did, and gives what that raised in
-Python's class and words. The fill runs KLayout's strmrun and Magic through it,
-and the extraction's runners join it when the extraction moves
-(proposals/layout_in_rust.md, steps 10 and 11). What Python's launcher and
-interpreter add to every program's environment (`PYTHONSAFEPATH`, a coerced
-`LC_CTYPE`, bash's own) isn't eda.py's, and no tool's output depends on it.
-*Rejected:* the runners in the fill's crate (the extraction would carry the
-fill, or a copy of the runners); rules_rust's runfiles discovery, which reads a
-tree's MANIFEST and so gives the files where their links lead.
+**Tools get the runfiles environment, from the crate `eda` for Ledare's programs
+and from magic_testing.py for the tests that run Magic themselves.** The
+wrappers of Magic, netgen and KLayout find their files in the runfiles. Tests
+set `RUNFILES_DIR`, but binaries run with `bazel run` (such as sweeps) don't
+pass it to their subprocesses, so the runners add the runfiles variables to the
+tools' environment. A program runs a tool through the crate `eda`
+(ledare/layout/eda.rs), which adds them as eda.py's runners did until step 11d
+(magic_testing.py's do still), of the runfiles that a Python program has: found
+as rules_python's launcher finds them (the caller's `RUNFILES_DIR` where it
+holds the program, else its own tree) and read as its runfiles library reads
+them (a manifest where the caller names one, else the tree, each file under it,
+not where its link leads), the PDK's root among them; with `PDK_ROOT` and UTC
+(below). It reads a tool's output as `subprocess.run(text=True)` did, and gives
+what that raised in Python's class and words. The fill, LVS and the extraction
+run their tools through it (proposals/layout_in_rust.md, steps 10 and 11). What
+Python's launcher and interpreter add to every program's environment
+(`PYTHONSAFEPATH`, a coerced `LC_CTYPE`, bash's own) isn't the runners', and no
+tool's output depends on it. *Rejected:* the runners in the fill's crate (the
+extraction would carry the fill, or a copy of the runners); rules_rust's
+runfiles discovery, which reads a tree's MANIFEST and so gives the files where
+their links lead.
 
 **Bazel builds no runfiles trees (`--nobuild_runfile_links`), and a binary run
 from bazel-bin needs `--build_runfile_links`.** A sandboxed action or test links
@@ -2389,14 +2390,15 @@ stages a tree artifact file by file).
 `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't pass `TZ`
 to actions and tests, so the date came from the machine's `/etc/localtime`.
 Netlists have no date, but LVS tests keep their `.ext` files in their outputs,
-which would then differ between machines in different time zones. `eda.py`, and
-the crate `eda` for Rust, set `TZ=UTC` for Magic, netgen and KLayout, as they
-set the runfiles variables; the extraction test runs in three time zones.
-*Rejected:* `--action_env=TZ=UTC` and `--test_env=TZ=UTC` in `.bazelrc` (every
-action's cache key changes, and `bazel run` binaries such as sweeps don't get
-it); Magic's `gds datestamp` (it replaces the GDS's dates rather than reading
-them the same everywhere, and covers only Magic); patching Magic to read dates
-as UTC (`timegm`; a patch for what an environment variable does).
+which would then differ between machines in different time zones. The crate
+`eda`, and magic_testing.py for the tests, set `TZ=UTC` for Magic, netgen and
+KLayout, as they set the runfiles variables; the extraction test runs in three
+time zones. *Rejected:* `--action_env=TZ=UTC` and `--test_env=TZ=UTC` in
+`.bazelrc` (every action's cache key changes, and `bazel run` binaries such as
+sweeps don't get it); Magic's `gds datestamp` (it replaces the GDS's dates
+rather than reading them the same everywhere, and covers only Magic); patching
+Magic to read dates as UTC (`timegm`; a patch for what an environment variable
+does).
 
 **Platform-specific dependencies are pinned for Linux x86-64 and macOS on ARM64
 and x86-64; native builds must pass before another host is supported.** Python

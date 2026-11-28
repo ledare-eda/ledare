@@ -1307,7 +1307,7 @@ between wires, so the extraction moves each fill square onto its layer's drawn
 datatype before Magic reads the GDS, and drops the fill's marks
 (`FillLayer.extracted_as`; the dummy diffusion is the substrate, and the dummy
 poly over it is left out). Each square is then a node that only capacitors
-touch, which ledare/layout/floating.py takes out of the netlist: a
+touch, which ledare/layout/extraction/floating.rs takes out of the netlist: a
 charge-neutral conductor f leaves C_if·C_jf/ΣC_f between each two of its
 neighbours i and j, the Schur complement of the capacitance matrix, exact in any
 order of elimination, which it takes the node with fewest neighbours first, so
@@ -1399,7 +1399,7 @@ signoff/lvs/lvs_check.py, as it was (LVS's program carried the schematic and the
 extraction).
 
 **Post-layout netlists of hierarchical layouts are extracted flat.** The cells
-are flattened (`extraction._flat`) before extraction with resistance, so that
+are flattened (extraction/flat.rs) before extraction with resistance, so that
 the capacitance and resistance of a wire don't depend on which cell it is in.
 The subcells' pins are labelled with their own nets' names, which would join
 nets of the same name in different blocks (Magic then makes pins `a_uq0`, ...),
@@ -1488,7 +1488,7 @@ compensation for retained nodes leaves physical capacitance nonnegative.
 *Rejected:* `ext2spice cthresh` below 0 (it writes the pin's negative capacitor,
 −0.18 fF in the strap fixture, and one of 0 F at every node of the substrate's
 network); each pin shrunk to a square at its lower left end in the copy
-extracted with resistance (`extraction._flat`; it stands the pin at its strap's
+extracted with resistance (extraction/flat.rs; it stands the pin at its strap's
 end, 2.3 Ω further from the divider's `vin` on sky130A, and fails where a via's
 pad splits the square); correcting the netlist afterwards (as for capacitance,
 above); leaving it (a net's capacitance would depend on where Magic's tiles
@@ -1706,16 +1706,16 @@ which fails with Magic's default.
 schematic's netlists write, by the PDK's factors and a patch of ext2spice's flat
 perimeter without its scale, so that LVS compares them and post-layout
 simulation simulates the junction.** signoff/lvs/lvs.rs's `in_netlist_units` and
-eda.py's `extracted_in_netlist_units` divide out what Magic multiplies a diode's
-area and perimeter by beyond the netlists' units (`DiodeSpice`, SKY130's 1e12
-and 1e6), in LVS's netlist and the extraction's. ext2spice's flat writer, which
-the extraction with parasitics uses with `ext2spice scale off`, wrote a
-perimeter that the tech file gives no factor, GF180MCU's diodes' `p=pj`, at
-1e-12 of its length in microns rather than 1e-6 (ext2spice.c, spcWriteParams,
-its case 'p': "pj=4p" for 4 µm). LVS's netlist, also without the scale, is
-hierarchical, which ext2hier.c's spcHierWriteParams writes, at 1e-6, so it was
-right; tools/magic/ext2spice_diode_perimeter.patch gives the flat writer 1e-6
-too. The DRC package records the defect as an upstream finding,
+extract.rs's `in_netlist_units` divide out what Magic multiplies a diode's area
+and perimeter by beyond the netlists' units (`DiodeSpice`, SKY130's 1e12 and
+1e6), in LVS's netlist and the extraction's. ext2spice's flat writer, which the
+extraction with parasitics uses with `ext2spice scale off`, wrote a perimeter
+that the tech file gives no factor, GF180MCU's diodes' `p=pj`, at 1e-12 of its
+length in microns rather than 1e-6 (ext2spice.c, spcWriteParams, its case 'p':
+"pj=4p" for 4 µm). LVS's netlist, also without the scale, is hierarchical, which
+ext2hier.c's spcHierWriteParams writes, at 1e-6, so it was right;
+tools/magic/ext2spice_diode_perimeter.patch gives the flat writer 1e-6 too. The
+DRC package records the defect as an upstream finding,
 gf180-magic-ext2spice-diode-perimeter, unreported while its upstream reports
 wait, with the patch as its workaround. Names' check reads D devices beside X
 and M. passives_check_test holds each class's diodes to the schematic's sizes,
@@ -1863,27 +1863,28 @@ electromigration check reads, follow the copies. Two copies of a tech file can
 disagree on the devices that they find, so `extraction_devices_test` extracts a
 device of every class that Ledare draws, on each PDK, both ways and holds the
 parasitic netlist's devices to LVS's: the same cells, terminals and sizes, a
-transistor's bulk aside, which no patch touches; `names.check` compares only
-cells and nets with the schematic's. Where the tech file has no syntax for a
-figure, a patch to Magic's source adds it, and the copy gives the figure: a
-width bias (`widthbias`, tools/magic/extract_width_bias.patch) and a fringe
-rule's least distance (`defaultsideoverlap ... <distance>`,
-extract_sideoverlap_distance.patch), each a proposal for upstream Magic, which a
-tech file without them doesn't change; and Ledare's patch for model heads
-(extresist_resistor_heads.patch) takes a contact beside a head as part of the
-head, which the copy's head of its own type needs. *Rejected:* poly under n+
-implant outside a resistor's body as a type of its own at 6.8 (the implant's
-edge runs along a gate bar beside the diffusion and cuts it lengthwise into two
-strips, which `extresist` joins only in part: the gf180mcuD current mirror's bar
-rose 8 to 9.5 %, where the two strips together fall 4 %, and some n-channel
-gates rose up to 35 %, more than the 7.4 % that the type would fix); patching
-the pinned file through `patches`, as the LVS decks' comparison bugs are
-(Magic's DRC, the DRC package's, reads its input style, and LVS its device
-recognition, which the patches here needn't change, and the findings' hashes are
-of the pinned file); correcting the extracted netlist in Python (as for the
-networks above, it would rely on Magic's undocumented files, and an edit of a
-figure would rerun no extraction); a Magic source patch for what the tech file
-says (its figures are data, which a reviewer reads in the patch).
+transistor's bulk aside, which no patch touches; the names check
+(ledare/circuit/net_names.rs) compares only cells and nets with the schematic's.
+Where the tech file has no syntax for a figure, a patch to Magic's source adds
+it, and the copy gives the figure: a width bias (`widthbias`,
+tools/magic/extract_width_bias.patch) and a fringe rule's least distance
+(`defaultsideoverlap ... <distance>`, extract_sideoverlap_distance.patch), each
+a proposal for upstream Magic, which a tech file without them doesn't change;
+and Ledare's patch for model heads (extresist_resistor_heads.patch) takes a
+contact beside a head as part of the head, which the copy's head of its own type
+needs. *Rejected:* poly under n+ implant outside a resistor's body as a type of
+its own at 6.8 (the implant's edge runs along a gate bar beside the diffusion
+and cuts it lengthwise into two strips, which `extresist` joins only in part:
+the gf180mcuD current mirror's bar rose 8 to 9.5 %, where the two strips
+together fall 4 %, and some n-channel gates rose up to 35 %, more than the 7.4 %
+that the type would fix); patching the pinned file through `patches`, as the LVS
+decks' comparison bugs are (Magic's DRC, the DRC package's, reads its input
+style, and LVS its device recognition, which the patches here needn't change,
+and the findings' hashes are of the pinned file); correcting the extracted
+netlist in Python (as for the networks above, it would rely on Magic's
+undocumented files, and an edit of a figure would rerun no extraction); a Magic
+source patch for what the tech file says (its figures are data, which a reviewer
+reads in the patch).
 
 **A wire's resistance a square is of its width as made, its drawn width plus the
 bias of its width that the PDK's models give, where they give one; the
@@ -1932,51 +1933,51 @@ the models' alone. Without them, BSIM4 adds none: the pinned ngspice gives a
 terminal the diffusion's resistance only where its squares are given and above 0
 (b4set.c, b4temp.c), and both PDKs' subcircuits pass 0. The squares are the gate
 edge's mean potential, with the channel's current spread evenly along its width
-W, over W (`_strips`): the width is cut at every cut's ends, each strip that a
-cut covers adds w·d, d the distance from the gate's edge to the nearest edge of
-the nearest cut that covers it; each stretch that none covers carries its
-current along the width through the piece's depth D, to its far end within the
-width or half way to the next gate on it, whose current shares a contacted
-piece, to the covered width beside it, its mean potential exactly: one at an
-end, u, u·f + u³/(3·D), one between covered width on both sides, g, g·(f_left +
-f_right)/2 + g³/(12·D); and a side's potential f is its covered width's d, each
-strip weighted by exp(−x/D) over its distance x from the stretch. Covered width
-past the width's end, on the same piece, a distance x away through diffusion
-that no cut covers, feeds the stretch at that end, which carries its current
-there through that diffusion (`_stretch`): along the stretch the potential is a
-\+ b·u − u²/(2·D), and each end stands above its side's potential by the current
-through it times x/D, which gives u·f + x·u²/D + u³/(3·D) fed from one side
-alone, the limit as the other side's x grows, and the forms above where x is 0.
-A cut there carries none of the channel's current, so it feeds the stretch at
-its distance's potential or at the stretch's other side's, where that is lower,
-and drives none through the stretch into the cuts across it. The sum is over W².
-A column across the width gives d/W, BSIM4's wide contact with its distance to
-the cut's edge; a cut at the corner of a deep piece about W/(3·D) more, its
-point contact; and a column of cuts at one distance d/W and each gap's
-spreading, as every side of today's layouts has. The sum moves continuously as
-any cut moves, within the width, across its ends and past them: a strip's
-distance is the least of continuous ones, a strip's weight shrinks with its
-width, a stretch shrinks to nothing as it closes, and a side's potential and its
-distance move continuously, its covered width never vanishing as it did when a
-cut past the end was dropped. A test holds a cut moved by a nanometre, among
-random cuts within the width, across its ends and past them, along the channel's
-length to 1/W, and along the width to 4·(d_max + g·(g + x)/D)/W² of the
-stretches beside it, each its length g and the distance x to its feed, twice
-each of the cut's ends and twice again for the feeds nearby, the most that
-random cuts reach being 2.6 of the unit: a jump doesn't shrink with the step, as
-this does; and a test slides a cut off each end a nanometre at a time. Today the
-StrongARM's, the DAC comparator's and the double tail's narrower devices share
-diffusion with wider ones, whose cuts past their width feed 2 to 4 sides a
-block: on gf180mcuD they lowered 2 to 4 transistors' squares a block by 0.3 to
-0.7 %, on sky130A none. So a cut at a corner near the gate and one a little
-further, whose spans along the channel's length overlap, no longer jump apart as
-they cease to: grouped into columns, the least column taken, an 800 nm deep
-drain's 0.06606 squares became 0.26046 for a cut moved 5 nm, where now 0.15344
-become 0.15608. The fixture of a 1 µm channel (`extraction_test`, "a contact at
-a corner against a column") gives a column of three cuts 0.0595 squares and one
-cut at the corner, as far from the gate, 0.69; on gf180mcuD's rsh a 2 µm
-region's corner cut is about 7.2 ohms against 0.58 for a column. The extraction
-counts the transistors whose nrd or nrs, as written, differs from the
+W, over W (diffusions.rs's `strips`): the width is cut at every cut's ends, each
+strip that a cut covers adds w·d, d the distance from the gate's edge to the
+nearest edge of the nearest cut that covers it; each stretch that none covers
+carries its current along the width through the piece's depth D, to its far end
+within the width or half way to the next gate on it, whose current shares a
+contacted piece, to the covered width beside it, its mean potential exactly: one
+at an end, u, u·f + u³/(3·D), one between covered width on both sides, g,
+g·(f_left + f_right)/2 + g³/(12·D); and a side's potential f is its covered
+width's d, each strip weighted by exp(−x/D) over its distance x from the
+stretch. Covered width past the width's end, on the same piece, a distance x
+away through diffusion that no cut covers, feeds the stretch at that end, which
+carries its current there through that diffusion (`_stretch`): along the stretch
+the potential is a + b·u − u²/(2·D), and each end stands above its side's
+potential by the current through it times x/D, which gives u·f + x·u²/D +
+u³/(3·D) fed from one side alone, the limit as the other side's x grows, and the
+forms above where x is 0. A cut there carries none of the channel's current, so
+it feeds the stretch at its distance's potential or at the stretch's other
+side's, where that is lower, and drives none through the stretch into the cuts
+across it. The sum is over W². A column across the width gives d/W, BSIM4's wide
+contact with its distance to the cut's edge; a cut at the corner of a deep piece
+about W/(3·D) more, its point contact; and a column of cuts at one distance d/W
+and each gap's spreading, as every side of today's layouts has. The sum moves
+continuously as any cut moves, within the width, across its ends and past them:
+a strip's distance is the least of continuous ones, a strip's weight shrinks
+with its width, a stretch shrinks to nothing as it closes, and a side's
+potential and its distance move continuously, its covered width never vanishing
+as it did when a cut past the end was dropped. A test holds a cut moved by a
+nanometre, among random cuts within the width, across its ends and past them,
+along the channel's length to 1/W, and along the width to 4·(d_max + g·(g +
+x)/D)/W² of the stretches beside it, each its length g and the distance x to its
+feed, twice each of the cut's ends and twice again for the feeds nearby, the
+most that random cuts reach being 2.6 of the unit: a jump doesn't shrink with
+the step, as this does; and a test slides a cut off each end a nanometre at a
+time. Today the StrongARM's, the DAC comparator's and the double tail's narrower
+devices share diffusion with wider ones, whose cuts past their width feed 2 to 4
+sides a block: on gf180mcuD they lowered 2 to 4 transistors' squares a block by
+0.3 to 0.7 %, on sky130A none. So a cut at a corner near the gate and one a
+little further, whose spans along the channel's length overlap, no longer jump
+apart as they cease to: grouped into columns, the least column taken, an 800 nm
+deep drain's 0.06606 squares became 0.26046 for a cut moved 5 nm, where now
+0.15344 become 0.15608. The fixture of a 1 µm channel (`extraction_test`, "a
+contact at a corner against a column") gives a column of three cuts 0.0595
+squares and one cut at the corner, as far from the gate, 0.69; on gf180mcuD's
+rsh a 2 µm region's corner cut is about 7.2 ohms against 0.58 for a column. The
+extraction counts the transistors whose nrd or nrs, as written, differs from the
 wide-contact reading alone, the distance to the nearest cut over the width, and
 marks the count on the netlist (`extracted_marks.ESTIMATED_SQUARES`), with the
 most that the estimate adds to a terminal beyond that reading at the models'
@@ -1991,10 +1992,10 @@ the squares to the nearest contact gave before; at the models' rsh the most that
 it adds to a terminal of a block is 2.9 to 45 mΩ on sky130A, the current
 mirror's 4.0 mΩ, and 23 mΩ to 0.51 Ω on gf180mcuD. `extract_parasitics` reads
 each transistor's channel at its point from the flat GDS's diffusion, poly and
-contact cuts (`_diffusions`) and writes them on its line. A channel is a piece
-of poly over diffusion, and a source or a drain a piece of diffusion that no
-poly covers, from the shapes merged, however they are cut into polygons: a gate
-merged with its head, whose box reaches past the channel, still has the
+contact cuts (extraction/diffusions.rs) and writes them on its line. A channel
+is a piece of poly over diffusion, and a source or a drain a piece of diffusion
+that no poly covers, from the shapes merged, however they are cut into polygons:
+a gate merged with its head, whose box reaches past the channel, still has the
 channel's length along the sides that diffusion is beside, and a contact on
 diffusion apart from the transistor's is none of its. The low side, left or
 bottom, is the source's, as Magic writes a transistor's terminals, which a test
@@ -2044,7 +2045,7 @@ models; Ledare's estimate of its stress reads them (pdks_and_tools.md,
 extracts each finger as a device of its own, with no `nf` ("An extracted netlist
 says where each transistor is"), so each gets its own sa and sb, BSIM4's form
 for one finger (b4temp.c takes the stress where sa and sb are above 0), and no
-`sd`. `_diffusions` measures them from the flat GDS, as it measures the nrs and
+`sd`. The diffusions measure them from the flat GDS, as they measure the nrs and
 nrd: the run of diffusion and taps that covers the channel's width, on from the
 channel along its length both ways, to where it ends or narrows. They are the SA
 and SB that fingers.py measures of a drawn finger (`Finger.sa`, `sb`), which the
@@ -2146,15 +2147,17 @@ square, and a GDS not made by `Layout` would lose its pins).
 
 **Extraction checks the labels against the schematic.** A label is a claim that
 a wire is on a net, and LVS doesn't check it: it compares connections, not
-names. `names.check` compares each extracted device with the schematic's by its
-cell and the names of the nets on its terminals (a MOSFET's source and drain,
-and a resistor's or capacitor's ends, either way round), so a label on the wrong
-wire, a net without a label, or a schematic device missing from the netlist
-fails the extraction. Devices in parallel on the same nets can't be told apart,
-and are one. The layout step writes the block's circuit
-(`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a label on
-the wrong wire would give a net the wrong name, and a bench would probe the
-wrong node, with nothing to say so).
+names. The names check (ledare/circuit/net_names.rs's `check`) compares each
+extracted device with the schematic's by its cell and the names of the nets on
+its terminals (a MOSFET's source and drain, and a resistor's or capacitor's
+ends, either way round), so a label on the wrong wire, a net without a label, or
+a schematic device missing from the netlist is a naming problem: the extraction
+writes its netlist with a mark of why (`extracted_marks.naming_error`), and the
+post-layout and symmetry checks fail on it (below). Devices in parallel on the
+same nets can't be told apart, and are one. The layout step writes the block's
+circuit (`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a
+label on the wrong wire would give a net the wrong name, and a bench would probe
+the wrong node, with nothing to say so).
 
 **Nets are extracted with only the pins labelled, then renamed.** Magic builds a
 net's resistor network around its labels: a labelled net keeps its node, and its
@@ -2169,16 +2172,17 @@ without resistance, from a copy with every label gives the nets' names: Magic
 puts a net at the same location (a point and a layer, in the node records of its
 .ext file, documented in ext(5)) whatever its labels. A net without a match, two
 nets at one location, or two nets with one name (a net in pieces that aren't
-connected) is an error. So is a net that `names.check` finds on the wrong
-devices, but it doesn't fail the extraction: the netlist keeps Magic's names and
-says why (`extracted_marks.naming_error`), and the post-layout and symmetry
-tests fail with it. A layout that doesn't pass LVS rarely has the schematic's
-nets, and its post-layout check fails saying that it doesn't pass LVS, as
-before, rather than with the names. Post-layout results stayed the same, to the
-last digit, for the inverter, the buffer and the StrongARM on both PDKs, and a
-test checks that a layout's net labels change none of its resistors and
-capacitors. *Rejected:* extracting with the labels (above); one label per net,
-at a chosen place (it would still move the networks).
+connected) is a naming problem, and so is a net that the names check finds on
+the wrong devices. None fails the extraction: it writes the netlist with a mark
+of why (`extracted_marks.naming_error`), its nets Magic's where the renaming by
+location failed, and the renamed ones where the names check alone did, and the
+post-layout and symmetry tests fail with it. A layout that doesn't pass LVS
+rarely has the schematic's nets, and its post-layout check fails saying that it
+doesn't pass LVS, as before, rather than with the names. Post-layout results
+stayed the same, to the last digit, for the inverter, the buffer and the
+StrongARM on both PDKs, and a test checks that a layout's net labels change none
+of its resistors and capacitors. *Rejected:* extracting with the labels (above);
+one label per net, at a chosen place (it would still move the networks).
 
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
 flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1
@@ -7417,11 +7421,12 @@ widest strip along that edge of the ring's bound that its drawn taps cover whole
 (`_sides`); its contacts are those within its taps, against their union's area;
 its space is from the bound of the row's marked runs to the ring's hole on each
 side. `near_taps` reads the cell whole, its children's shapes where they stand
-and on its nets (`_flat`, as the intervening rows' check reads it), and the
-drawn marker for the marked runs, so that a child's marked run beside a parent's
-row, or a parent's beside a child's, which neither finds alone, is held where
-they meet, in every `finish` on a PDK that gives the figures; a marked run in an
-n-well is a PMOS's, outside one an NMOS's.
+and on its nets (the placed cells' tree walked by draw/finishing_cells.rs's
+`flattened`, as the intervening rows' check reads it), and the drawn marker for
+the marked runs, so that a child's marked run beside a parent's row, or a
+parent's beside a child's, which neither finds alone, is held where they meet,
+in every `finish` on a PDK that gives the figures; a marked run in an n-well is
+a PMOS's, outside one an NMOS's.
 
 - **IO.2 and IO.4 hold the second ring alone (decided in G7's review,
   2026-11-06, pending the user's audit).** The tables call the second rings

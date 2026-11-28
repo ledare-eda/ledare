@@ -391,7 +391,7 @@ of each module's docstring.
 | `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, placed_gates; fill_exclusion, from `fill/` |
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
 | `fill/` | its own files; the crate `eda`, from the root, with the next MR that changes the fill (step 9) |
-| `extraction/` | extracted, extracted_marks, extraction_rules (with its proto), parasitics, verified, extraction_check, names; places, beside extracted, its move settled at its port; extraction, extract and floating deleted at 11d-2 |
+| `extraction/` | extracted, extracted_marks, extraction_rules (with its proto), parasitics, verified, extraction_check, names; places, beside extracted, its move settled at its port; extraction, extract and floating deleted at 11d-2b |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update |
 | `compat/` | python_hypot, python_text (with python_words), python_hash and mirrored (step 9); core_extension, rust_sources.bzl |
 
@@ -1201,20 +1201,22 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         copy. Every one of 20 mutations of the ported code fails the crate's
         tests or the fingers test, with no parity.
       - **11d-2b, the Python deleted:** extraction.py, extract.py and
-        floating.py, the parity harnesses (flat_probe, and diffusion_probe's
-        `--flat`, which the fingers test doesn't use) and the tests of the
-        Python's internals, record_python_cases.py, python_cases.py and
-        python_cases_test with them, the recorded cases and the Rust tests
-        staying; eda.py cut to its ToolError, which signoff/programs.py raises
-        again of a program's tool's failure, its runners in a testonly
+        floating.py; the flat and diffusion parities' aspects, scripts and
+        tests, flat_probe, and diffusion_probe's `--flat`, the probe staying for
+        the fingers test; the tests of the Python's internals; and
+        record_python_cases.py, python_cases.py and python_cases_test, the
+        recorded cases, whose header says where and how they were recorded, and
+        the crate's tests of them staying. eda.py is cut to its ToolError
+        (Follow-ups, "eda.py's ToolError"), its runners in a testonly
         magic_testing.py for the four tests that run Magic themselves, and
-        `extracted_cells` inlined; names.py's `check`. The marks' Python readers
-        stay until ledare/spec's proposal, a test holding that they read back
-        what the Rust writes, field for field, with no binding.
-        verification_imports_found_test and extracted_marks_imports_found_test
-        need other programs that carry what they forbid then, as extract.py's
-        carries gdstk and extraction.py after 11d-1: gds.py's library carries
-        gdstk.
+        `extracted_cells` is inlined; names.py's `check` stays, uncalled, until
+        the next MR that edits names.py anyway (Follow-ups, "names.py's
+        `check`"). The marks' Python readers stay until ledare/spec's proposal:
+        extracted_marks_rust_test holds them to read back what the Rust writes
+        (extraction's `marks_lines`), field for field, with no binding. The
+        imports tests' found tests take gds.py's library as gdstk's carrier and
+        lvs_check as eda.py's. No action reruns: no block action's executable
+        carried the Python after 11d-1.
       - **11d-3, the fill's tests out of gdstk.**
 12. **The goldens and their update tool,** in `golden/`, each as its readers
     allow:
@@ -2663,21 +2665,62 @@ is an MR of its own, at the point that it names.
   which step 13 moved beside it. An edit of it reruns the view's comparison
   test, so the next MR that edits that test names render.py in its place.
 
-- **The comments that name the fill's deleted Python** (10b): ledare/layout/
-  eda.py's docstring names layout/fill/fill.py as what runs `run_klayout` and
-  `run_magic_with_tech`, which have no caller since; fill/fill_cells.py's
-  docstring, extraction.py's `_stated_exclusions` and extracted_marks.py's
-  `OWN_FILL` name fill.py, and so do core_extension.rs's `fingerprint`,
-  rows/instances.rs's `declares_pairs`, stick/diagram.py's `mark`,
-  fill/fill_exclusion.py's `over_reserved`, and the comments of
-  ledare/layout/cell.proto's and stick/expansion/expansion.proto's
-  `top_to_bottom`. An edit of eda.py reruns every block's LVS and extraction,
-  whose programs carry it; of fill_cells.py, extraction.py or
-  extracted_marks.py, every block's extraction; of core_extension.rs,
-  instances.rs, diagram.py or fill_exclusion.py, every block's layout; and of
-  either proto, every action that reads it. So the next MR that edits each names
-  fill.rs in its place, and 11d-2, which cuts eda.py to its ToolError, deletes
-  eda.py's two.
+- **The comments that name the fill's deleted Python** (10b): fill/
+  fill_cells.py's docstring and extracted_marks.py's `OWN_FILL` name fill.py,
+  and so do core_extension.rs's `fingerprint`, rows/instances.rs's
+  `declares_pairs`, stick/diagram.py's `mark`, fill/fill_exclusion.py's
+  `over_reserved`, and the comments of ledare/layout/cell.proto's and
+  stick/expansion/expansion.proto's `top_to_bottom`. An edit of fill_cells.py
+  reruns none of the blocks' actions, as none carries it since 11d-2b deleted
+  extraction.py, only its tests; of extracted_marks.py, every block's block
+  under test, post-layout block under test and symmetry readings; of
+  instances.rs, every block's layout; of diagram.py, none of the blocks'
+  actions, only the sweeps and the stick_edit tools that carry it; of
+  fill_exclusion.py, every block's block under test and post-layout block under
+  test; of core_extension.rs, the Python's extension (`_core`), those and every
+  block's electromigration plan and readings and hot carriers' plan too, unless
+  the rebuilt extension is the same bytes; and of either proto, every action
+  that reads it. So the next MR that edits each names fill.rs in its place.
+  (eda.py's docstring, which named fill.py as what ran its KLayout and tech-file
+  runners, went with them at 11d-2b.)
+
+- **eda.py's ToolError** (11d-2b): eda.py holds the class alone, which the
+  fill's, LVS's and the extraction's programs write their tools' failures in by
+  its name, `ledare.layout.eda.ToolError`, for signoff/programs.py to raise
+  again. A move of the class renames what the three programs write, so it reruns
+  them and every block's fill, LVS and extraction; so the next MR that changes
+  the three programs anyway moves it, with the crate `eda`'s move into `fill/`
+  (step 9), to the module of signoff/programs.py's raising, and the programs'
+  constant with it.
+
+- **names.py's `check`** (11d-2b): nothing calls it since the extraction's
+  program checks the nets' names in Rust (ledare/circuit/net_names.rs), but
+  names_test, diodes_check_test and calibration_test. names.py is in the
+  runfiles of 232 executables of the blocks' actions, every block's block under
+  test, post-layout block under test, and symmetry and electromigration readings
+  tools, and of 177 more, the symmetry, electromigration and hot-carrier
+  planners, whose actions an edit of it reruns with the same outputs; so the
+  next MR that edits names.py anyway deletes `check`, the helpers that only it
+  uses, and names_test's cases of it, which net_names_tests.rs holds, and the
+  other two tests' calls.
+
+- **The comments that name the extraction's deleted Python** (11d-2b): the
+  docstrings of dummies.py (`names.check`), extracted_marks.py
+  (`extraction.extract_parasitics`, `extraction._points`, floating.py),
+  extracted.py, ledare/circuit/ external_spice.py and ledare/sim/stress.py; the
+  comments of ledare/pdk/pdk.proto, estimate_part.proto and
+  ledare/spec/spec_report.proto; and those of the extraction's crate and of
+  ledare/circuit's Rust (circuit.rs, floating.rs) that say whose Python each
+  part follows, "as extraction.py's `_flat`" and the like. An edit of
+  extracted_marks.py or extracted.py reruns every spec check's planning and
+  reports; of external_spice.py or stress.py every planner that carries them,
+  though not the solver's runs (`LedareSimulate`), whose keys are the requests'
+  bytes, the models' and the kernel's (ledare/spec/simulation.bzl's `solved`),
+  which a comment's edit leaves the same; of either proto every action that
+  reads it; and of the crates' sources every block's extraction, as a comment's
+  lines move the program's panic locations. The crates' comments stand as
+  provenance, whose Python git keeps; the next MR that edits each Python file or
+  proto names the Rust in its place.
 
 - **The fill's copies of gdstk's reading** (11c-1a): layout/fill/fill.rs holds
   its own `gdstk_real`, `gdstk_real_of`, `held_properties`, `held_transform` and

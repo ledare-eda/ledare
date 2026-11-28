@@ -84,7 +84,8 @@ fn a_hole_is_read_whole_however_its_diffusion_is_drawn() {
     // channel as two of 1 µm (nrd 1.41991 and nrs 0.72836, against the
     // slabs' 0.79687 and 0.575257). The slabs read it as one polygon drawn
     // round the hole reads, the keyhole of the parity's fixtures, whose
-    // figures are Python's (diffusion_parity_test).
+    // figures were Python's (python_cases_tests.rs's recorded case of
+    // diffusion_parity_test's).
     let poly: &[Box4] = &[(1400, -300, 1600, 2100)];
     let cuts: &[Box4] = &[(500, 200, 720, 420), (3000, 200, 3220, 420)];
     let rectangles = drawn(&[
