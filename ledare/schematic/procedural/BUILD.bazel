@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":script_bzl_test.bzl", "script_bzl_test_suite")
 
 package(default_visibility = ["//ledare:users"])
@@ -196,6 +197,66 @@ py_test(
     deps = [
         ":procedural_test_py_pb2",
         ":script",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# In-process evaluation of `.schi.star` scripts through `procedural_schematic`
+# and `procedural_finish`, for test fixtures and unit tests alone.
+pyo3_module(
+    name = "script_testing_extension",
+    testonly = True,
+    srcs = ["script_testing_extension.rs"],
+    module = "_script_testing",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":declarations_rust_proto",
+        ":procedural_finish",
+        ":procedural_schematic",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Test-only `.schi.star` builders (`schematic_script`, `build_script`) backed
+# by the Rust host and finish in-process.
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    deps = [
+        ":declarations_py_pb2",
+        ":script",
+        ":script_testing_extension",
+        "//ledare:descriptor_set",
+        "//ledare:parameters",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "testing_test",
+    size = "small",
+    srcs = ["testing_test.py"],
+    data = ["fixtures/parameters.txtpb"],
+    deps = [
+        ":procedural_test_py_pb2",
+        ":script",
+        ":script_testing_extension",
+        ":testing",
+        "//ledare:descriptor_set",
+        "//ledare:parameters_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",

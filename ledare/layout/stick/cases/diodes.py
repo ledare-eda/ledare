@@ -18,35 +18,39 @@ don't depend on blocks."""
 
 from __future__ import annotations
 
-from ledare import units
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Netlist, generator, ground, inout, inp, out
+from ledare.schematic.procedural.testing import schematic_script
+
+diode_alone = schematic_script(
+    "diode_alone",
+    """
+    ports([inout("g"), ground("vss")])
+    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
+    """,
+    parameters=CaseParameters,
+    module=__name__,
+)
+
+diodes_both = schematic_script(
+    "diodes_both",
+    """
+    ports([inout("g"), inout("w"), ground("vss")])
+    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
+    diode("D2", "pdiode", a = "g", c = "w", w = 1000, l = 1000)
+    """,
+    parameters=CaseParameters,
+    module=__name__,
+)
 
 
-@generator(parameters=CaseParameters, ports=[inout("g"), ground("vss")])
-def diode_alone(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """An N+ diode 1 um square from vss to g."""
-    diode = pdk.diode_class("ndiode").diode(w=units.um(1), l=units.um(1))
-    netlist.add("D1", diode, a="vss", c="g")
-
-
-@generator(parameters=CaseParameters, ports=[inout("g"), inout("w"), ground("vss")])
-def diodes_both(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """An N+ diode 1 um square from vss to g, and a P+ diode 1 um square
-    from g to w, the n-well's net."""
-    n_plus = pdk.diode_class("ndiode").diode(w=units.um(1), l=units.um(1))
-    p_plus = pdk.diode_class("pdiode").diode(w=units.um(1), l=units.um(1))
-    netlist.add("D1", n_plus, a="vss", c="g")
-    netlist.add("D2", p_plus, a="g", c="w")
-
-
-@generator(parameters=CaseParameters, ports=[inp("g"), out("out"), ground("vss")])
-def diode_among(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=CaseParameters)
+def diode_among(p: CaseParameters, pdk: Pdk) -> str:
     """An NMOS of two fingers, 2 um wide, from out to vss, its gate g,
     which an N+ diode 1 um square ties to vss."""
-    core = pdk.device_class("core")
-    device = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
-    diode = pdk.diode_class("ndiode").diode(w=units.um(1), l=units.um(1))
-    netlist.add("M1", device, d="out", g="g", s="vss", b="vss")
-    netlist.add("D1", diode, a="vss", c="g")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("g"), out("out"), ground("vss")])
+    nmos("M1", "core", d = "out", g = "g", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
+    """
