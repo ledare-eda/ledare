@@ -1,22 +1,26 @@
 """ComparatorOffset: a clocked comparator's input-referred offset from a
 scan of its decisions, `steps` cycles whose sources' differences rise
-evenly from `span` below 0 to `span` above it: the middle between the
-inputs' differences at the clock's edge of the last cycle that decides
-negative and the first after it that decides positive, to within the
+evenly from `span` below 0 to `span` above it: the midpoint of the first
+transition from a negative decision to a positive one, to within the
 scan's step (comparator.py, which states its fixture, its stimulus and its
 reading).
 
 The scan is the type's stimulus, which it drives its fixture's input
-sources with.
+sources with. It shows the scan's signed outputs' difference at each
+evaluation's end against its inputs' difference at the clock's rising edge
+(`ComparatorOffset.show`).
 """
 
 from __future__ import annotations
+
+import math
 
 import numpy as np
 
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import comparator, program
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements.comparator_offset_pb2 import (
     ComparatorOffsetParameters,
     ComparatorOffsetResult,
@@ -60,6 +64,17 @@ def _scan(parameters: ComparatorOffsetParameters) -> list[float]:
     return [float(d) for d in np.linspace(-span, span, parameters.steps)]
 
 
+def _read(
+    parameters: ComparatorOffsetParameters, fixture: Fixture, results: Results
+) -> tuple[comparator.Reading, comparator.Scan]:
+    """Reads the scan's per-cycle input differences, final output differences
+    and decisions, shared by `extract` and `show`."""
+    (result,) = results.sessions[0]
+    reading = _reading(parameters, fixture)
+    count = len(_scan(parameters))
+    return reading, comparator.scan(result, fixture, reading, count)
+
+
 class ComparatorOffset:
     """A clocked comparator's offset from its decisions' change of sign."""
 
@@ -91,17 +106,74 @@ class ComparatorOffset:
         fixture: Fixture,
         results: Results,
     ) -> ComparatorOffsetResult:
-        (result,) = results.sessions[0]
-        reading = _reading(parameters, fixture)
-        count = len(_scan(parameters))
+        _, scanned = _read(parameters, fixture, results)
         found = comparator.offset(
-            comparator.decisions(result, fixture, reading, count),
-            comparator.inputs_at_edges(
-                result, fixture, reading, reading.timing.rising(count)
-            ),
+            scanned.decided,
+            scanned.at_edges,
             value_in(parameters.span, "V"),
         )
         return ComparatorOffsetResult(offset=Quantity(value=found, unit="V"))
+
+    def show(
+        self,
+        parameters: ComparatorOffsetParameters,
+        fixture: Fixture,
+        results: Results,
+        result: ComparatorOffsetResult,
+    ) -> shown.Figure:
+        """Each scan cycle's signed output difference at evaluation end
+        against its input difference at the clock's rising edge, with
+        half-supply references and `offset` anchored on x."""
+        reading, scanned = _read(parameters, fixture, results)
+        half_supply = reading.supply / 2
+        neg, pos = comparator.offset_bracket(
+            scanned.decided, value_in(parameters.span, "V")
+        )
+        offset_v = value_in(result.offset, "V")
+        references = [
+            shown.reference("y", half_supply, "+half supply"),
+            shown.reference("y", -half_supply, "−half supply"),
+        ]
+        markers: list[shown.Marker] = []
+        if math.isfinite(offset_v):
+            markers.append(shown.marker(offset_v, 0.0, "offset", "offset"))
+            references.append(shown.reference("x", offset_v, ""))
+        undecided_count = sum(1 for i in range(neg + 1, pos) if scanned.decided[i] == 0)
+        missing_negative = math.isnan(scanned.finals[neg])
+        undecided_phrase = (
+            "an undecided cycle" if undecided_count == 1 else "undecided cycles"
+        )
+        bracket_note = ""
+        if missing_negative and undecided_count:
+            bracket_note = (
+                " This call's bracket starts at a missing (NaN) output and "
+                f"passes over {undecided_phrase}."
+            )
+        elif missing_negative:
+            bracket_note = " This call's bracket starts at a missing (NaN) output."
+        elif undecided_count:
+            bracket_note = f" This call's bracket passes over {undecided_phrase}."
+        caption = (
+            "Each point is one cycle's signed output difference at evaluation "
+            "end against its input difference at the clock's rising edge; "
+            "offset is the midpoint of the first change from a cycle that "
+            "decides negative to one that decides positive, passing over "
+            "undecided cycles."
+            f"{bracket_note}"
+        )
+        return shown.figure(
+            [
+                shown.panel(
+                    shown.axis("input difference at clock edge", "V"),
+                    shown.axis("output difference", "V"),
+                    [shown.points("scan", scanned.at_edges, scanned.finals)],
+                    markers=markers,
+                    references=references,
+                )
+            ],
+            caption,
+            [shown.place("offset", 0, "x")],
+        )
 
 
 if __name__ == "__main__":

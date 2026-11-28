@@ -501,8 +501,10 @@ ledare_measurement(
     result = ":comparator_cycles_proto",
     deps = [
         ":comparator",
+        "//ledare:analysis",
         "//ledare/quantity",
         "//ledare/spec:conditions",
+        "@pypi//numpy",
     ],
 )
 
@@ -561,7 +563,9 @@ py_test(
     data = [":comparator_cycles_program"],
     deps = [
         ":comparator",
+        ":comparator_cycles_library",
         ":comparator_cycles_py_pb2",
+        ":figure_py_pb2",
         ":measured",
         ":measurements",
         ":roles_py_pb2",
@@ -594,11 +598,16 @@ py_test(
     ],
     deps = [
         ":comparator_cycles_py_pb2",
+        ":comparator_offset_library",
         ":comparator_offset_py_pb2",
+        ":figure_py_pb2",
+        ":harness_library",
         ":measured",
         ":measurements",
+        ":protocol_py_pb2",
         ":regeneration_offset_py_pb2",
         ":roles_py_pb2",
+        "//ledare:analysis",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -606,7 +615,13 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
+        "@pypi//numpy",
     ],
 )
 
