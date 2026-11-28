@@ -2307,13 +2307,17 @@ Each MR's hand-in bar, for its review's findings:
       `source_taps_fixtures`, `well_bias_fixtures`,
       `guidelines:end_pads_fixtures`, `passive_units_test`, `gaps_alike_test`,
       `matching_test` and `matching_passives_test`) from `//ledare/layout` to
-      `//ledare/layout:subcells` cut their paths to `//ledare/layout:layout`.
-      What remains in `ledare/signoff` reaching `//ledare/layout:layout` is
-      `redundant_cuts/redundant_cuts_fixtures.py`'s `_three_vias` (which lowers
-      a Python-built `segment_cases.three_vias` case through `lowered.py`) and
-      the deliberate positive probe `reading_measuring_imports_found_test`
-      (which intentionally depends on `//ledare/layout/routing:routing` to
-      verify `no_dependency_test` catches heavy targets).
+      `//ledare/layout:subcells` cut their paths to `//ledare/layout:layout`;
+      and moving `redundant_cuts/redundant_cuts_fixtures.py`'s `_three_vias`
+      onto `draw/lowering_cases/segment_cases.rs`'s `three_vias` through the
+      test-only `:three_vias_fixture` binary (with `redundant_cuts_fixtures`
+      retargeted onto `//ledare/layout:cell_py_pb2` and
+      `//ledare/layout:subcells`) dropped the last fixture path from
+      `ledare/signoff` to `//ledare/layout:layout`. What remains in
+      `ledare/signoff` reaching `//ledare/layout:layout` is solely the
+      deliberate positive probe `reading_measuring_imports_found_test` (which
+      intentionally depends on `//ledare/layout/routing:routing` to verify
+      `no_dependency_test` catches heavy targets).
     - **Done in `ledare/layout` root (first cut):** split `child_cells.py` into
       `:child_cells` (which `:layout` still depends on) and switched
       `:references`, `:block_golden`, `:drawer_lines`, `:child_cells_test` and

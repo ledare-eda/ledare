@@ -26,27 +26,38 @@ net a, with via1s from their left end (`_pad`):
   `v`, by its own, the subcell at the k-th of `TURNS`; `vias_bare_<k>`,
   the cell's `first/v` named by no statement of the cell's.
 
-The lowered layouts, `segment_cases.three_vias`, whose statement keeps
+The lowered layouts, `draw/lowering_cases/segment_cases.rs`'s `three_vias`
+drawn and finished through `:three_vias_fixture`, whose statement keeps
 single cuts at the vias vp and vq (`three_vias_both`), or vp alone
 (`three_vias_vp`), on both PDKs, and the inverter (`inverter`).
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import subcells
+from ledare.layout import cell_pb2, subcells
 from ledare.layout.cell import Cell, NamedCut, Shape, SingleCutsStatement
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import single_cuts
-from ledare.layout.routing import segment_cases
-from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
+
+_THREE_VIAS = "_main/ledare/layout/draw/lowering_cases/three_vias_fixture"
+_THREE_VIAS_ENV = {
+    "GF180MCUD": "_main/ledare/pdk/gf180mcuD.binpb",
+    "SKY130A": "_main/ledare/pdk/sky130A.binpb",
+    "LOWER": "_main/ledare/layout/routing/lowering/program/lower",
+}
 
 # A flattened subcell's placements: turned 180, mirrored, and turned a
 # quarter, mirrored or not.
@@ -253,17 +264,44 @@ def _vias(turn: Transform, named: bool) -> Callable[[_Via1], Cell]:
 
 
 def _three_vias(at: tuple[str, ...]) -> fixture_files.Case:
-    """`segment_cases.three_vias`, its statement keeping single cuts at the
-    vias `at`, lowered and finished."""
+    """`draw/lowering_cases/segment_cases.rs`'s `three_vias`, its statement
+    keeping single cuts at the vias `at`, lowered and finished by
+    `:three_vias_fixture`."""
 
     def case(name: str) -> Fixture:
         pdk = pdk_lib.load(name)
-        prepared, graph = segment_cases.three_vias(pdk)
-        layout = prepared.layout
-        layout.state(single_cuts("link", at=at, why="a reason"))
-        apply_lowering(layout, graph, prepared.pins, prepared.objects)
-        cell = layout.finish()
-        return Fixture(cell.library(pdk.name), prepared.block.package, pdk)
+        files = runfiles.Create()
+        located = files.Rlocation(_THREE_VIAS) if files is not None else None
+        if located is None or not Path(located).exists():
+            raise FileNotFoundError(f"{_THREE_VIAS} is not in the runfiles")
+        assert files is not None
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            cells_path = work / "cells.binpb"
+            circuit_path = work / "circuit.binpb"
+            ran = subprocess.run(
+                [
+                    located,
+                    f"--pdk={pdk.name}",
+                    *(f"--at={via}" for via in at),
+                    "--why=a reason",
+                    f"--cells={cells_path}",
+                    f"--circuit={circuit_path}",
+                ],
+                capture_output=True,
+                text=True,
+                env={**os.environ, **files.EnvVars(), **_THREE_VIAS_ENV},
+                check=False,
+            )
+            if ran.returncode != 0:
+                output = (ran.stderr or ran.stdout).strip()
+                raise RuntimeError(
+                    f"three_vias_fixture on {pdk.name} ({', '.join(at)}) exited "
+                    f"{ran.returncode}: {output}"
+                )
+            library = cell_pb2.Library.FromString(cells_path.read_bytes())
+            package = circuit_pb2.Package.FromString(circuit_path.read_bytes())
+        return Fixture(library, package, pdk)
 
     return case
 

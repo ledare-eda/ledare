@@ -80,16 +80,16 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     ]
 }
 
-/// The statement that `nets`' vias `at` keep one cut, for `WHY`, its vias
+/// The statement that `nets`' vias `at` keep one cut, for `why`, its vias
 /// sorted, as statements.py's `single_cuts` sorts them.
-pub fn single_cuts(nets: &str, at: &[&str]) -> Statement {
+pub fn single_cuts(nets: &str, at: &[&str], why: &str) -> Statement {
     let mut at: Vec<String> = at.iter().map(|&a| a.into()).collect();
     at.sort();
     Statement {
         kind: Some(Stated::SingleCuts(Box::new(
             parameters_rust_proto::ledare::SingleCuts {
                 nets: vec![nets.into()],
-                why: Some(WHY.into()),
+                why: Some(why.into()),
                 at,
                 ..Default::default()
             },
@@ -118,7 +118,7 @@ pub fn state(placed: &mut Placed, statements: Vec<Statement>) {
 pub fn at_vias(pdk: &str, at: &[&str], mirrored: bool) -> (Prepared, lowering::Request) {
     let (mut case, graph) = three_vias(pdk, mirrored);
     if !at.is_empty() {
-        state(&mut case.placed, vec![single_cuts("link", at)]);
+        state(&mut case.placed, vec![single_cuts("link", at, WHY)]);
     }
     let request = case.request(&graph, None, &[]);
     (case, request)
@@ -129,9 +129,9 @@ pub fn at_vias(pdk: &str, at: &[&str], mirrored: bool) -> (Prepared, lowering::R
 /// at link's via `vp`; each statement, the specimen and its first request.
 pub fn misnamed(pdk: &str) -> Vec<(Statement, Prepared, lowering::Request)> {
     [
-        single_cuts("link", &["link.rise"]),
-        single_cuts("link", &["p"]),
-        single_cuts("b0", &["vp"]),
+        single_cuts("link", &["link.rise"], WHY),
+        single_cuts("link", &["p"], WHY),
+        single_cuts("b0", &["vp"], WHY),
     ]
     .into_iter()
     .map(|statement| {
@@ -147,6 +147,6 @@ pub fn misnamed(pdk: &str) -> Vec<(Statement, Prepared, lowering::Request)> {
 /// lowered: a layout that names vias of a routing that it doesn't lower.
 pub fn unlowered(pdk: &str) -> Prepared {
     let (mut case, _) = three_vias(pdk, false);
-    state(&mut case.placed, vec![single_cuts("link", &["vp"])]);
+    state(&mut case.placed, vec![single_cuts("link", &["vp"], WHY)]);
     case
 }
