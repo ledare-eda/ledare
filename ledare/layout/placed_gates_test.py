@@ -1,50 +1,92 @@
-"""Tests placed_gates.py on a precise pair, matched_pair_case.py's, drawn
-as its rows place it and placed by `Cell.place`: by a parent mirrored and
-moved, and inside another block placed turned, its group named by its
-members' paths, each member's gates where fingers.py finds them in the
-parent's finished cell and its nets in the parent's names; the rows'
-records taken as they are for the blocks that rows of cells place; and
-`techniques.covered_gates` of a statement of the same metal by its
-members' paths, which reads the whole finished coverage of their gates,
-and G13's keep-off over them (`Layout._kept_off_gates`)."""
+"""Tests placed_gates.py on a precise pair drawn as its rows place it (through
+`placed_rows_testing`, without `matched_pair_case`) and placed by `Cell.place`:
+mirrored and moved, turned a quarter or inside another block turned a half,
+held to `fingers.py` in the parent's finished cell; the rows' records taken as
+they are; `techniques.covered_gates` by member paths; `statements.by_path`;
+`placed_gates`'s PyO3 boundary; and Python `Layout`'s `Cell.place` keep-off and
+waiver path (`KeptOffTest`, `WaivedTest`, kept until Python `Layout` is deleted
+in MR 10). Rust's `Instances`-row matched groups, `same_metal` coverage, and
+G13 keep-off/waiver checks live in
+`//ledare/layout/draw:draw_placed_gates_test`."""
 
 from __future__ import annotations
 
-import sys
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from types import MappingProxyType
 from typing import Any, cast
 
 from ledare import units
-from ledare.layout import fingers as fingers_lib
-from ledare.layout import layout as layout_lib
-from ledare.layout import matched_pair_case, placed_gates, statements, techniques
+from ledare.layout import (
+    fingers as fingers_lib,
+)
+from ledare.layout import (
+    placed_gates,
+    placed_rows_testing,
+    statements,
+    techniques,
+)
 from ledare.layout.cell import Cell, Instance, Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
+from ledare.layout.layout import (
+    Layout,
+    allow_unrelated_conductors,
+    same_metal,
+)
+from ledare.layout.rows import declarations as decl
 from ledare.layout.rows.placed import MatchedGroup, MatchedMember
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.intents import minimal_match, precise_match
+from ledare.schematic.intents import Intent, minimal_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 _PDKS = ("gf180mcuD", "sky130A")
+_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
 
-# A parent's own transistor, M5, over its tap, a stick diagram of rows alone
-# placed as the drawing step places them (`case_drawing.rows`).
-OWN = "placed_gates_own.stk"
+_PAIR_ROWS = placed_rows_testing.frame_of(
+    'pair := row("M1 M2", sd = "down")',
+    'vss := rail("vss")',
+    'lower := row("M3", sd = "up")',
+    statements=("exact_gap(pair, vss, 0)", "exact_gap(vss, lower, 1000)"),
+)
 
 
-def _pair(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
-    """The pair, a precise group, and its cell: its rows' shapes, as its
-    rows place them, finished."""
-    layout, native = matched_pair_case.placed(pdk, precise_match, "pair")
-    block = layout.schematic
+def _pair_block(
+    pdk: pdk_lib.Pdk,
+    match: Callable[[tuple[str, ...]], Sequence[Intent]],
+    name: str,
+) -> Block:
+    core = pdk.device_class("core")
+    pair = core.nmos(w=units.um(2), l=units.um(1), fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", pair, d="a", g="a", s="vss", b="vss")
+    netlist.add("M2", pair, d="b", g="b", s="vss", b="vss")
+    netlist.add(
+        "M3", core.nmos(w=units.um(2), l=units.um(1)), d="x", g="x", s="vss", b="vss"
+    )
+    netlist.add_intents(*match(("M1", "M2")))
+    return netlist.build(name, [inout("a"), inout("b"), inout("x"), ground("vss")])
+
+
+def _pair(
+    pdk: pdk_lib.Pdk,
+    match: Callable[[tuple[str, ...]], Sequence[Intent]] = precise_match,
+    name: str = "pair",
+) -> tuple[Block, Cell]:
+    """The pair, matched by `match`, and its cell: its rows' shapes, as its
+    rows place them through `placed_rows_testing`, finished."""
+    block = _pair_block(pdk, match, name)
+    placed = placed_rows_testing.stick_placed(
+        block,
+        pdk,
+        label="//ledare/layout:placed_gates_test",
+        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+        text=_PAIR_ROWS,
+        name="matched_pair_case.stk",
+    )
     cell = Cell(block.module.name)
-    for shape in native.shapes:
-        cell.add(shape.layer, shape.rect, shape.net)
+    for shape in placed.rows.rows.shapes:
+        cell.add(shape.layer, Rect.of(shape.rect), shape.net)
     cell.freeze()
     return block, cell
 
@@ -163,13 +205,9 @@ class RecognisedTest(unittest.TestCase):
 
     def test_a_group_that_asks_for_neither_property_is_none(self) -> None:
         pdk = fixture_pdk("sky130A")
-        layout, native = matched_pair_case.placed(pdk, minimal_match, "loose")
-        cell = Cell(layout.schematic.module.name)
-        for shape in native.shapes:
-            cell.add(shape.layer, shape.rect, shape.net)
-        cell.freeze()
+        block, cell = _pair(pdk, minimal_match, "loose")
         netlist = Netlist()
-        netlist.add("XC", layout.schematic, a="p", b="q", x="x", vss="vss")
+        netlist.add("XC", block, a="p", b="q", x="x", vss="vss")
         top = netlist.build("top", [inout("p"), inout("q"), inout("x"), ground("vss")])
         parent = Cell(top.module.name)
         parent.place("XC", cell)
@@ -210,7 +248,7 @@ class CoveredTest(unittest.TestCase):
         top, _, cell = _parent(fixture_pdk("sky130A"))
         gates = placed_gates.placed_groups(cell, top, (), ()).gates()
         gate = gates["XC/M1"][0][0]
-        statement = layout_lib.same_metal("XC/M1", "XC/M2", coverage="none")
+        statement = statements.same_metal("XC/M1", "XC/M2", coverage="none")
         over = Shape("m4", gate.grown(10), "x")
         self.assertEqual(
             techniques.covered_gates([], [over], [statement], {}, gates),
@@ -225,7 +263,7 @@ class CoveredTest(unittest.TestCase):
         )
         self.assertEqual(techniques.covered_gates([], [], [statement], {}, gates), [])
         # Equal coverage: the same share of each member's gates.
-        equal = layout_lib.same_metal("XC/M1", "XC/M2", coverage="equal")
+        equal = statements.same_metal("XC/M1", "XC/M2", coverage="equal")
         self.assertEqual(
             techniques.covered_gates([], [over], [equal], {}, gates),
             [
@@ -243,7 +281,7 @@ class CoveredTest(unittest.TestCase):
         it with no gates nor divides by them."""
         for coverage in ("none", "equal"):
             with self.subTest(coverage=coverage):
-                statement = layout_lib.same_metal("XC/M1", "XC/M2", coverage=coverage)
+                statement = statements.same_metal("XC/M1", "XC/M2", coverage=coverage)
                 over = Shape("m4", Rect(0, 0, 10, 10), "x")
                 self.assertEqual(
                     techniques.covered_gates([], [over], [statement], {}, {}),
@@ -256,7 +294,7 @@ class CoveredTest(unittest.TestCase):
                 )
 
     def test_a_member_whose_gates_arent_all_found_is_named(self) -> None:
-        statement = layout_lib.same_metal("XC/M1", "XC/M2", coverage="none")
+        statement = statements.same_metal("XC/M1", "XC/M2", coverage="none")
         gates = {"XC/M1": ((Rect(0, 0, 10, 10),), 2), "XC/M2": ((), 2)}
         self.assertEqual(
             techniques.covered_gates([], [], [statement], {}, gates),
@@ -268,8 +306,9 @@ class CoveredTest(unittest.TestCase):
 
 
 class KeptOffTest(unittest.TestCase):
-    """What G13 keeps its metal off in a layout that places the pair by
-    `Cell.place`, beside rows of its own."""
+    """What G13 keeps its metal off in a Python `Layout` that places the pair
+    by `Cell.place`, beside rows of its own (kept until Python `Layout` is
+    deleted in MR 10)."""
 
     def test_g13_keeps_off_a_placed_groups_gates(self) -> None:
         pdk = fixture_pdk("sky130A")
@@ -287,7 +326,9 @@ class KeptOffTest(unittest.TestCase):
         )
         top = netlist.build("top", [inout("p"), inout("q"), inout("x"), ground("vss")])
         layout = Layout(top, pdk)
-        case_drawing.rows(layout, OWN)
+        layout.place_rows(
+            decl.row("M5", name="own", sd="up"), decl.tap("vss", name="vss")
+        )
         layout.cell.place("XC", pair_cell).move(0, 20_000)
         gates = placed_gates.placed_groups(layout.cell, top, (), ()).gates()
         unrelated = layout._kept_off_gates()
@@ -302,7 +343,7 @@ class KeptOffTest(unittest.TestCase):
             },
         )
         # Stated, the same metal keeps every net off them.
-        layout.state(layout_lib.same_metal("XC/M1", "XC/M2", coverage="none"))
+        layout.state(same_metal("XC/M1", "XC/M2", coverage="none"))
         kept = layout._kept_off_gates()
         self.assertEqual(
             {k.rect for k in kept if not k.nets},
@@ -313,7 +354,7 @@ class KeptOffTest(unittest.TestCase):
         # doesn't keep the layout's own routing off it; the same metal that
         # it states still keeps all metal off.
         layout.state(
-            layout_lib.allow_unrelated_conductors(
+            allow_unrelated_conductors(
                 "XC/M2", "XC/M1", why="the parent's track crosses"
             )
         )
@@ -332,11 +373,11 @@ class WaivedTest(unittest.TestCase):
     def test_g13_keeps_no_unrelated_metal_off_a_group_that_the_layout_waives(
         self,
     ) -> None:
-        """A layout that waives the placed pair's group by its members'
-        paths, and states nothing else of it: G13 keeps nothing off its
-        gates, as the layout's lowering keeps nothing of its own routing off
-        them; another group, which no waiver names whole, it still keeps
-        off."""
+        """A Python `Layout` that waives the placed pair's group by its
+        members' paths, and states nothing else of it: G13 keeps nothing off
+        its gates, as the layout's lowering keeps nothing of its own routing
+        off them; another group, which no waiver names whole, it still keeps
+        off (kept until Python `Layout` is deleted in MR 10)."""
         pdk = fixture_pdk("sky130A")
         top, pair_cell, _ = _parent(pdk)
         core = pdk.device_class("core")
@@ -356,11 +397,13 @@ class WaivedTest(unittest.TestCase):
             [inout("p"), inout("q"), inout("r"), inout("t"), inout("x"), ground("vss")],
         )
         layout = Layout(parent, pdk)
-        case_drawing.rows(layout, OWN)
+        layout.place_rows(
+            decl.row("M5", name="own", sd="up"), decl.tap("vss", name="vss")
+        )
         layout.cell.place("XC", pair_cell).move(0, 20_000)
         layout.cell.place("XD", pair_cell).move(0, 40_000)
         layout.state(
-            layout_lib.allow_unrelated_conductors(
+            allow_unrelated_conductors(
                 "XC/M1", "XC/M2", why="the parent's track crosses"
             )
         )
@@ -642,5 +685,4 @@ class BoundaryTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    unittest.main(argv=[sys.argv[0], *rest])
+    unittest.main()

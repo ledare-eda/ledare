@@ -1,9 +1,8 @@
 """A matched pair and a row below it, for the tests of what keeps metal off
 the pair's gates: the same metal (`same_metal`) and the keep-off of
-unrelated conductors, which routing/lowering's matched_gates_test lowers
-and same_metal_test and subcell_gates_test finish, on graphs kept as text
-on these rows (testdata/matched_free.txtpb and matched_fixed.txtpb, IR
-fixtures edited by hand)."""
+unrelated conductors, which routing/lowering's matched_gates_test lowers on
+graphs kept as text on these rows (testdata/matched_free.txtpb and
+matched_fixed.txtpb, IR fixtures edited by hand)."""
 
 from __future__ import annotations
 

@@ -1844,30 +1844,27 @@ py_test(
 # The matched groups of the blocks that a layout places, a precise pair's
 # placed by `Cell.place`, mirrored and inside another block turned, held to
 # fingers.py in the parent's finished cell, the rows' records taken as they
-# are, and the same metal by the members' paths, as `finish` and G13 read it
-# (placed_gates_test.py).
+# are, `techniques.covered_gates`, `placed_gates`'s PyO3 boundary, and Python
+# `Layout`'s `Cell.place` keep-off/waiver path (kept until Python `Layout` is
+# deleted in MR 10) (placed_gates_test.py). Rust's `Instances`-row matched
+# groups, `same_metal` coverage, and G13 keep-off/waiver checks live in
+# `//ledare/layout/draw:draw_placed_gates_test`.
 py_test(
     name = "placed_gates_test",
     size = "small",
     srcs = ["placed_gates_test.py"],
-    args = stick_args([
-        "testdata/placed_gates_own.stk",
-    ]),
-    data = stick_data([
-        "testdata/placed_gates_own.stk",
-    ]),
+    data = ["//ledare/layout/stick/cases:cases_descriptors"],
     deps = [
         ":cells",
         ":fingers",
         ":layout",
-        ":matched_pair_case",
+        ":placed_rows_testing",
         ":statements",
         ":techniques",
         "//ledare:units",
         "//ledare/layout/rows:placed",
+        "//ledare/layout/rows:placement",
         "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -1996,26 +1993,21 @@ py_test(
     ],
 )
 
-# A layout's statement of an order, held by the lowering or refused at finish
-# (stated_orders_test.py). Small: it took 0.5 s in a run of //ledare/... and
-# //framework_tests/... that started at a 1-minute load near 27 on 32 cores
-# (2026-11-21); four times that, 2 s, is within small's 60 s.
+# Tests the `order(...)` statement constructor (`stated_orders_test.py`).
+# Lowering and `finish` checks live in `//ledare/layout/draw:draw_stated_orders_test`.
 py_test(
     name = "stated_orders_test",
     size = "small",
     srcs = ["stated_orders_test.py"],
     deps = [
-        ":layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:segment_cases",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
+        ":errors",
+        ":statements",
     ],
 )
 
 # A matched pair and a row below it, for the tests of what keeps metal off
 # the pair's gates (matched_pair_case.py): routing/lowering's
-# matched_gates_test, same_metal_test and subcell_gates_test.
+# matched_gates_test.
 py_library(
     name = "matched_pair_case",
     testonly = True,
@@ -2028,56 +2020,6 @@ py_library(
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
-    ],
-)
-
-# finish's check of the same metal over a matched group's gates against the
-# drawn cell (same_metal_test.py), on the matched pair's graph kept as text.
-# Small: it took 1.5 s in a run of //ledare/... and //framework_tests/... that
-# started at a 1-minute load near 54 on 32 cores (2026-11-21); four times that,
-# 6 s, is within small's 60 s.
-py_test(
-    name = "same_metal_test",
-    size = "small",
-    srcs = ["same_metal_test.py"],
-    data = [":kept_graphs"],
-    deps = [
-        ":cell_py_pb2",
-        ":layout",
-        ":matched_pair_case",
-        ":techniques",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
-# finish's check of the same metal over a matched group's gates and G13's
-# keep-off over them where the block's subcells draw the group, at depth 1
-# and 2 (subcell_gates_test.py), on the matched pair drawn as a subcell's own
-# drawing from the graph kept as text. Small: it took 1.2 s alone
-# (2026-11-22), well within small's 60 s under load.
-py_test(
-    name = "subcell_gates_test",
-    size = "small",
-    srcs = ["subcell_gates_test.py"],
-    data = [":kept_graphs"],
-    deps = [
-        ":cell_py_pb2",
-        ":layout",
-        ":matched_pair_case",
-        ":techniques",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
     ],
 )
@@ -2197,7 +2139,8 @@ py_test(
 )
 
 # Binary-encoded kept graphs for `//ledare/layout/draw`'s standalone Rust tests
-# (`draw_abutting_pins_test` and `draw_cell_rows_test`).
+# (`draw_abutting_pins_test`, `draw_cell_rows_test`, `draw_same_metal_test`,
+# and `draw_subcell_gates_test`).
 [
     binary_proto(
         name = name + "_graph_binpb",
@@ -2211,6 +2154,7 @@ py_test(
     for name in [
         "edges_sides",
         "inverter",
+        "matched_free",
         "supplies_jogged",
         "supplies_rails",
         "supplies_rails_plain",
@@ -2220,9 +2164,10 @@ py_test(
     ]
 ]
 
-# The graphs that stated_techniques_test, abutting_pins_test, same_metal_test
-# and routing/lowering's matched_gates_test keep as text: IR fixtures, edited by
-# hand, which each file's header says how to update.
+# The graphs that stated_techniques_test and routing/lowering's
+# matched_gates_test keep as text (alongside the `*_graph_binpb` targets for
+# `//ledare/layout/draw`'s standalone Rust tests): IR fixtures, edited by hand,
+# which each file's header says how to update.
 filegroup(
     name = "kept_graphs",
     testonly = True,

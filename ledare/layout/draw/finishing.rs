@@ -45,6 +45,7 @@ mod tests;
 
 pub use cells::{Flat, PinAt};
 pub use files::Written;
+pub use relaxed_room::KeepOff;
 
 /// What `finish` found: each check that ran, in its order, with the
 /// problems that it found; the refusal's words where any found one; and
@@ -153,11 +154,13 @@ pub fn checked(drawing: &mut Drawing, inputs: &mut Inputs) -> (Checked, Option<F
     }
 }
 
-/// `checked`, a failure before the first step the error.
-fn checking(
+/// Runs `run` with a `Finishing` initialised with the trees of the cells that
+/// `drawing` places (both child blocks and subcells).
+fn with_finishing<T>(
     drawing: &mut Drawing,
     inputs: &mut Inputs,
-) -> Result<(Checked, Option<Failure>), Failure> {
+    run: impl FnOnce(&mut Finishing<'_, '_>) -> Result<T, Failure>,
+) -> Result<T, Failure> {
     let module = top(inputs)?.clone();
     let pdk = inputs.tech.pdk().name.clone();
     // The trees of the cells that the drawn cell places, a block's of its
@@ -235,7 +238,7 @@ fn checking(
         drawing,
         inputs,
         module: &module,
-        name: name.clone(),
+        name,
         placed,
         found: Vec::new(),
         at: "",
@@ -246,27 +249,38 @@ fn checking(
         well_nets: Vec::new(),
         cells,
     };
-    let ended = finish_order::finish(name.as_bytes(), &mut steps);
-    let written = ended.is_ok().then(|| steps.written());
-    let mut checked = Checked {
-        steps: steps.found,
-        refusal: None,
-        terminal: steps.at,
-        written,
-        class: "",
-    };
-    Ok(match ended {
-        Ok(()) => (checked, None),
-        Err(Stop::Refused(words)) => {
-            checked.refusal = Some(words);
-            checked.terminal = "refuse";
-            (checked, None)
-        }
-        Err(Stop::Failed(failure)) => (checked, Some(failure)),
-        Err(Stop::RaisedAs(class, words)) => {
-            checked.class = class;
-            (checked, Some(Failure::Refused(words)))
-        }
+    run(&mut steps)
+}
+
+/// `checked`, a failure before the first step the error.
+fn checking(
+    drawing: &mut Drawing,
+    inputs: &mut Inputs,
+) -> Result<(Checked, Option<Failure>), Failure> {
+    with_finishing(drawing, inputs, |steps| {
+        let name = steps.name.clone();
+        let ended = finish_order::finish(name.as_bytes(), steps);
+        let written = ended.is_ok().then(|| steps.written());
+        let mut checked = Checked {
+            steps: std::mem::take(&mut steps.found),
+            refusal: None,
+            terminal: steps.at,
+            written,
+            class: "",
+        };
+        Ok(match ended {
+            Ok(()) => (checked, None),
+            Err(Stop::Refused(words)) => {
+                checked.refusal = Some(words);
+                checked.terminal = "refuse";
+                (checked, None)
+            }
+            Err(Stop::Failed(failure)) => (checked, Some(failure)),
+            Err(Stop::RaisedAs(class, words)) => {
+                checked.class = class;
+                (checked, Some(Failure::Refused(words)))
+            }
+        })
     })
 }
 
@@ -1092,4 +1106,17 @@ pub fn row_records(drawing: &mut Drawing, inputs: &Inputs) -> Result<(), Failure
         })?;
     }
     Ok(())
+}
+
+/// The gates that G13 adds no metal over (`Finishing::kept_off_gates`), read
+/// directly on an unfinished drawing without running `finish`'s checks or
+/// requiring a PDK with `relaxed_line_width_percent` set: for tests that hold
+/// the keep-off list directly (matching `Layout._kept_off_gates`).
+pub fn kept_off_gates(drawing: &mut Drawing, inputs: &mut Inputs) -> Result<Vec<KeepOff>, Failure> {
+    with_finishing(drawing, inputs, |steps| {
+        steps.kept_off_gates().map_err(|stop| match stop {
+            Stop::Failed(failure) => failure,
+            Stop::RaisedAs(_, words) | Stop::Refused(words) => Failure::Refused(words),
+        })
+    })
 }
