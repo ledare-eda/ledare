@@ -30,21 +30,13 @@ from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import (
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block
 from ledare.signoff import finish_placed, measuring, placed_rows, report_pb2
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
 # symmetry statements (ledare/layout/stick/expansion/symmetry.rs).
 WHY = "the diagram's symmetry statements keep the gaps each other's images"
-PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
 # What the sign-off program records of a layout's cells, the fields of its
@@ -79,14 +71,17 @@ def _record(
         getattr(found, field).extend(getattr(measured, field))
 
 
-@generator(parameters=units_pb2.Length, ports=PORTS)
-def held(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def held(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter whose NMOS and PMOS are each `p` wide, so that their rows
     can stand as mirror images up and down."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {width}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+    """
 
 
 # The gaps that the inverter holds alike, by its rows' names.
@@ -110,24 +105,24 @@ def held_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:
     return Drawn(placed_rows.of_block(block, "held.stk", pdk, parameters=p), block)
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[
-        *(
+# Two of the inverters, each on nets of its own but the substrate's, vss,
+# which their taps tie to: one cell placed twice.
+held_pair = schematic_script(
+    "held_pair",
+    """
+    ports(
+        [
             port
-            for k in (1, 2)
-            for port in (inp(f"a{k}"), out(f"y{k}"), supply(f"vdd{k}"))
-        ),
-        ground("vss"),
-    ],
+            for k in ("1", "2")
+            for port in (inp("a" + k), out("y" + k), supply("vdd" + k))
+        ] + [ground("vss")],
+    )
+    for k in ("1", "2"):
+        instance("X" + k, child("held"), a = "a" + k, y = "y" + k, vdd = "vdd" + k, vss = "vss")
+    """,
+    parameters=units_pb2.Length,
+    children={"held": held},
 )
-def held_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two of the inverters, each on nets of its own but the substrate's,
-    vss, which their taps tie to: one cell placed twice."""
-    for k in (1, 2):
-        netlist.add(
-            f"X{k}", held(p, pdk), a=f"a{k}", y=f"y{k}", vdd=f"vdd{k}", vss="vss"
-        )
 
 
 def held_pair_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:

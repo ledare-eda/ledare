@@ -39,13 +39,12 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import SpeedCritical, moderate_match
 from ledare.schematic.parts import Mosfet
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
     Netlist,
     bias,
-    generator,
     ground,
-    inout,
     inp,
     out,
     supply,
@@ -217,12 +216,14 @@ def repaired_antenna(pdk: Pdk, in_child: bool = False) -> Fixture:
 REPAIR_DIODE_NM = 2_000
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("g"), ground("b")])
-def repair_diode(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """An N+ diode `p` square from b to g, a cell of the repaired antenna
-    fixture's own."""
-    diode = pdk.diode_class("ndiode").diode(w=p, l=p)
-    netlist.add("D1", diode, a="b", c="g")
+@schematic_script(parameters=units_pb2.Length)
+def repair_diode(p: units_pb2.Length, pdk: Pdk) -> str:
+    del pdk
+    side = units.length_nm(p)
+    return f"""
+    ports([inout("g"), ground("b")])
+    diode("D1", "ndiode", a = "b", c = "g", w = {side}, l = {side})
+    """
 
 
 def _repair_diode_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:

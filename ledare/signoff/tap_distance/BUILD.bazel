@@ -53,6 +53,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",
     ],

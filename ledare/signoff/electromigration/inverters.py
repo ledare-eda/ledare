@@ -32,17 +32,8 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
-from ledare.schematic.schematic import (
-    GROUND,
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.signoff import placed_rows
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.sim.simulator import Tran
@@ -59,16 +50,16 @@ PERIOD_S = 2e-9
 LOAD_F = 20e-15
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * width}, l = {length})
+    nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+    """
 
 
 # The inverter's layout, drawn from its diagram
@@ -80,14 +71,17 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 inverter_layout = placed_rows.layout(inverter, "inverter.stk")
 
 
-@generator(
+chain = schematic_script(
+    "chain",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("inv"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+    instance("X2", child("inv"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    """,
     parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+    children={"inv": inverter},
+    module=__name__,
 )
-def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two of the inverters, each `p` wide, X1 driving X2 through mid."""
-    netlist.add("X1", inverter(p, pdk), a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
 
 
 @dataclass(frozen=True)
@@ -379,12 +373,15 @@ def estimated_plate() -> estimate_part_pb2.EstimatePart:
     )
 
 
-@generator(parameters=NoParameters, ports=[inout("a1"), inout("a2"), inout("b")])
-def two_capacitors(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two MIM capacitors 10 um square, from a1 and from a2 to b."""
-    mim = pdk.capacitor_class("mim")
-    for name, a in (("C1", "a1"), ("C2", "a2")):
-        netlist.add(name, mim.capacitor(w=units.um(10), l=units.um(10)), a=a, b="b")
+two_capacitors = schematic_script(
+    "two_capacitors",
+    """
+    ports([inout("a1"), inout("a2"), inout("b")])
+    capacitor("C1", "mim", a = "a1", b = "b", w = 10000, l = 10000)
+    capacitor("C2", "mim", a = "a2", b = "b", w = 10000, l = 10000)
+    """,
+    module=__name__,
+)
 
 
 def drawn_capacitors() -> tuple[Cell, circuit_pb2.Package]:

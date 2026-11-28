@@ -280,6 +280,7 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_program",
         "//ledare/signoff:pool_readings",

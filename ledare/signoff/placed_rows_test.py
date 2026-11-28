@@ -11,27 +11,31 @@ from unittest.mock import patch
 from ledare import units, units_pb2
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Netlist, ground, inp, out, supply
 from ledare.signoff import placed_rows
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    core = pdk.device_class("core")
-    w, l = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * w, l=l), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=w, l=l), d="y", g="a", s="vss", b="vss")
+@schematic_script(parameters=units_pb2.Length)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * width}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+    """
 
 
-@generator(
+holder = schematic_script(
+    "holder",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("inverter"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    """,
     parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+    children={"inverter": inverter},
 )
-def holder(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    netlist.add("X1", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
 class PlacedRowsTest(unittest.TestCase):

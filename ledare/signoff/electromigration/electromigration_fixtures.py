@@ -98,17 +98,8 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.schematic.intents import Mirrored, Symmetric
-from ledare.schematic.schematic import (
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Block, Netlist, inout, inp
 from ledare.signoff import fixture_files, placed_rows, pool_readings
 from ledare.signoff.electromigration import check, electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
@@ -377,48 +368,52 @@ def chained(first: float, second: float, child: units_pb2.Length | None = None) 
     return case
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[
-        inp("inp"),
-        inp("inn"),
-        out("outp"),
-        out("outn"),
-        inp("tail"),
-        ground("vss"),
-    ],
-)
-def differential_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def differential_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """A differential pair, M1 on inp and M2 on inn, mirror images; `tail`
     an input too, but its own mirror image."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=units.length_nm(p), l=core.min_length_nm)
-    netlist.add("M1", nmos, d="outn", g="inp", s="tail", b="vss")
-    netlist.add("M2", nmos, d="outp", g="inn", s="tail", b="vss")
-    netlist.add_intents(Symmetric(("M1", "M2")))
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("inp"), inp("inn"), out("outp"), out("outn"), inp("tail"), ground("vss")])
+    nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = {width}, l = {length})
+    nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = {width}, l = {length})
+    intents([symmetric("M1", "M2")])
+    """
 
 
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("inp"), inp("inn"), out("out"), inp("tail"), ground("vss")],
-)
-def one_sided_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=units_pb2.Length)
+def one_sided_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """A pair that only mirrored pairs map, as a five-transistor OTA's,
     whose load's diode is on one side: inp and inn are mirror images, out
     has none."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    nmos, pmos = core.nmos(w=width, l=length), core.pmos(w=width, l=length)
-    netlist.add("M1", nmos, d="x", g="inp", s="tail", b="vss")
-    netlist.add("M2", nmos, d="out", g="inn", s="tail", b="vss")
-    netlist.add("M3", pmos, d="x", g="x", s="tail", b="tail")
-    netlist.add("M4", pmos, d="out", g="x", s="tail", b="tail")
-    netlist.add_intents(Mirrored(("M1", "M2")), Mirrored(("M3", "M4")))
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("inp"), inp("inn"), out("out"), inp("tail"), ground("vss")])
+    nmos("M1", "core", d = "x", g = "inp", s = "tail", b = "vss", w = {width}, l = {length})
+    nmos("M2", "core", d = "out", g = "inn", s = "tail", b = "vss", w = {width}, l = {length})
+    pmos("M3", "core", d = "x", g = "x", s = "tail", b = "tail", w = {width}, l = {length})
+    pmos("M4", "core", d = "out", g = "x", s = "tail", b = "tail", w = {width}, l = {length})
+    intents([mirrored("M1", "M2"), mirrored("M3", "M4")])
+    """
 
 
-@generator(
+@schematic_script(
     parameters=units_pb2.Length,
-    ports=[
+    children={"pair": differential_pair},
+)
+def placed_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
+    """A block of blocks: `differential_pair` on its axis, X1; two
+    switches, mirror images, from its outputs to vss, their gates on clkp
+    and clkn, as a clock's; two capacitors, mirror images, their bottom
+    plates on plp and pln, as a capacitor DAC's; and a replica of the pair,
+    mirror images whose drains are joined too, on inp and inn."""
+    width = units.length_nm(p)
+    length = pdk.device_class("core").min_length_nm
+    mim = pdk.capacitor_class("mim").descriptor
+    return f"""
+    ports([
         inp("inp"),
         inp("inn"),
         out("outp"),
@@ -429,38 +424,16 @@ def one_sided_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> N
         inp("plp"),
         inp("pln"),
         ground("vss"),
-    ],
-)
-def placed_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A block of blocks: `differential_pair` on its axis, X1; two
-    switches, mirror images, from its outputs to vss, their gates on clkp
-    and clkn, as a clock's; two capacitors, mirror images, their bottom
-    plates on plp and pln, as a capacitor DAC's; and a replica of the pair,
-    mirror images whose drains are joined too, on inp and inn."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    nmos = core.nmos(w=width, l=length)
-    mim = pdk.capacitor_class("mim")
-    plate = mim.capacitor(w=mim.descriptor.min_width_nm, l=mim.descriptor.min_length_nm)
-    netlist.add(
-        "X1",
-        differential_pair(p, pdk),
-        inp="inp",
-        inn="inn",
-        outp="outp",
-        outn="outn",
-        tail="tail",
-        vss="vss",
-    )
-    netlist.add("MS1", nmos, d="outn", g="clkp", s="vss", b="vss")
-    netlist.add("MS2", nmos, d="outp", g="clkn", s="vss", b="vss")
-    netlist.add("CP", plate, a="outp", b="plp")
-    netlist.add("CN", plate, a="outn", b="pln")
-    netlist.add("M6", nmos, d="tail", g="inp", s="ref", b="vss")
-    netlist.add("M7", nmos, d="tail", g="inn", s="ref", b="vss")
-    netlist.add_intents(
-        Symmetric(("MS1", "MS2")), Symmetric(("CP", "CN")), Symmetric(("M6", "M7"))
-    )
+    ])
+    instance("X1", child("pair"), inp = "inp", inn = "inn", outp = "outp", outn = "outn", tail = "tail", vss = "vss")
+    nmos("MS1", "core", d = "outn", g = "clkp", s = "vss", b = "vss", w = {width}, l = {length})
+    nmos("MS2", "core", d = "outp", g = "clkn", s = "vss", b = "vss", w = {width}, l = {length})
+    capacitor("CP", "mim", a = "outp", b = "plp", w = {mim.min_width_nm}, l = {mim.min_length_nm})
+    capacitor("CN", "mim", a = "outn", b = "pln", w = {mim.min_width_nm}, l = {mim.min_length_nm})
+    nmos("M6", "core", d = "tail", g = "inp", s = "ref", b = "vss", w = {width}, l = {length})
+    nmos("M7", "core", d = "tail", g = "inn", s = "ref", b = "vss", w = {width}, l = {length})
+    intents([symmetric("MS1", "MS2"), symmetric("CP", "CN"), symmetric("M6", "M7")])
+    """
 
 
 def _held(dut: Block) -> Block:
@@ -644,14 +617,17 @@ def _oriented(rotation: int, mirror: bool) -> fixture_files.Case:
     return case
 
 
-@generator(
+chains = schematic_script(
+    "chains",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), supply("vdd2"), ground("vss")])
+    instance("X1", child("chain"), a = "a", y = "m", vdd = "vdd", vss = "vss")
+    instance("X2", child("chain"), a = "m", y = "y", vdd = "vdd2", vss = "vss")
+    """,
     parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), supply("vdd2"), ground("vss")],
+    children={"chain": chain},
+    module=__name__,
 )
-def chains(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two chains, two levels of hierarchy, X2 on a supply of its own."""
-    netlist.add("X1", chain(p, pdk), a="a", y="m", vdd="vdd", vss="vss")
-    netlist.add("X2", chain(p, pdk), a="m", y="y", vdd="vdd2", vss="vss")
 
 
 def _chains(name: str) -> Fixture:
@@ -675,17 +651,14 @@ def _drawn_inverter(name: str) -> Fixture:
     return Fixture(drawn.cell.library(name), drawn.schematic.package, pdk)
 
 
-@generator(parameters=NoParameters, ports=[inout("a"), inout("b")])
-def capacitor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A MIM capacitor between a and b, of two multipliers 10 um square,
-    which share a bottom plate."""
-    mim = pdk.capacitor_class("mim")
-    netlist.add(
-        "C1",
-        mim.capacitor(w=units.um(10), l=units.um(10), multiplier=2),
-        a="a",
-        b="b",
-    )
+capacitor = schematic_script(
+    "capacitor",
+    """
+    ports([inout("a"), inout("b")])
+    capacitor("C1", "mim", a = "a", b = "b", w = 10000, l = 10000, multiplier = 2)
+    """,
+    module=__name__,
+)
 
 
 def _plates(name: str) -> Fixture:
@@ -703,14 +676,14 @@ def _plates(name: str) -> Fixture:
     return Fixture(cell.library(name), block.package, pdk)
 
 
-@generator(parameters=NoParameters, ports=[inout("a"), inout("b")])
-def resistor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A poly resistor of two strips 5 um long between a and b, its body on
-    b."""
-    poly = pdk.resistor_class("poly_high")
-    netlist.add(
-        "R1", poly.resistor(l=units.um(5), multiplier=2), a="a", b="b", body="b"
-    )
+resistor = schematic_script(
+    "resistor",
+    """
+    ports([inout("a"), inout("b")])
+    resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 5000, multiplier = 2)
+    """,
+    module=__name__,
+)
 
 
 def _resistor(name: str) -> Fixture:
@@ -736,59 +709,58 @@ def _resistor(name: str) -> Fixture:
 # diffusion, a placed diode, and complementary protection diodes.
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
-def body_resistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A poly resistor of two strips between a and b, its body on vss."""
-    poly = pdk.resistor_class("poly_high")
-    netlist.add(
-        "R1",
-        poly.resistor(l=units.length_nm(p), multiplier=2),
-        a="a",
-        b="b",
-        body="vss",
-    )
+@schematic_script(parameters=units_pb2.Length)
+def body_resistor(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
+    del pdk
+    return f"""
+    ports([inout("a"), inout("b"), ground("vss")])
+    resistor("R1", "poly_high", a = "a", b = "b", body = "vss", l = {units.length_nm(p)}, multiplier = 2)
+    """
 
 
-@generator(parameters=NoParameters, ports=[inout("n"), inout("t"), ground("vss")])
-def passives_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A resistor whose ends it ties to n, and a capacitor from t to vss,
-    each a block of its own."""
-    netlist.add("X1", body_resistor(units.um(5), pdk), a="n", b="n", vss="vss")
-    netlist.add("X2", capacitor(NoParameters(), pdk), a="t", b="vss")
-
-
-@generator(parameters=NoParameters, ports=[inout("g"), ground("vss")])
-def diode(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An N+ diode 2 by 1 um from vss, the substrate, to g."""
-    netlist.add(
-        "D1",
-        pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(1)),
-        a="vss",
-        c="g",
-    )
-
-
-@generator(
-    parameters=NoParameters,
-    ports=[inout("g"), inout("vdd1"), inout("vdd2"), ground("vss")],
+passives_parent = schematic_script(
+    "passives_parent",
+    """
+    ports([inout("n"), inout("t"), ground("vss")])
+    instance("X1", child("resistor"), a = "n", b = "n", vss = "vss")
+    instance("X2", child("capacitor"), a = "t", b = "vss")
+    """,
+    children={
+        "resistor": lambda _p, pdk: body_resistor(units.um(5), pdk),
+        "capacitor": capacitor,
+    },
+    module=__name__,
 )
-def protection(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Complementary protection diodes on g of one size, an N+ diode from
-    vss, D1, and a P+ diode to vdd1, D2; and a P+ diode of the same size
-    from g to another well, on vdd2, D3."""
-    for name, part, a, c in (
-        ("D1", "ndiode", "vss", "g"),
-        ("D2", "pdiode", "g", "vdd1"),
-        ("D3", "pdiode", "g", "vdd2"),
-    ):
-        drawn = pdk.diode_class(part).diode(w=units.um(2), l=units.um(1))
-        netlist.add(name, drawn, a=a, c=c)
 
+diode = schematic_script(
+    "diode",
+    """
+    ports([inout("g"), ground("vss")])
+    diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 1000)
+    """,
+    module=__name__,
+)
 
-@generator(parameters=NoParameters, ports=[inout("g"), ground("vss")])
-def diode_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """`diode`, a block of its own, on g."""
-    netlist.add("X1", diode(NoParameters(), pdk), g="g", vss="vss")
+protection = schematic_script(
+    "protection",
+    """
+    ports([inout("g"), inout("vdd1"), inout("vdd2"), ground("vss")])
+    diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 1000)
+    diode("D2", "pdiode", a = "g", c = "vdd1", w = 2000, l = 1000)
+    diode("D3", "pdiode", a = "g", c = "vdd2", w = 2000, l = 1000)
+    """,
+    module=__name__,
+)
+
+diode_parent = schematic_script(
+    "diode_parent",
+    """
+    ports([inout("g"), ground("vss")])
+    instance("X1", child("diode"), g = "g", vss = "vss")
+    """,
+    children={"diode": diode},
+    module=__name__,
+)
 
 
 def _finished(name: str, shapes: Sequence[Any]) -> Cell:
