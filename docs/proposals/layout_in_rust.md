@@ -2597,6 +2597,54 @@ Each MR's hand-in bar, for its review's findings:
       fake drawer, dropping `//ledare/layout` from both `ledare/spec/dut:block`
       (onto `:child_cells`) and `ledare/spec/dut:block_test` (onto `:cells` and
       `:child_cells`, dropping `:inverter_case` too).
+    - **Done on remaining stragglers (second cut):** dropped the stale
+      `//ledare/layout` dependency, which imported nothing of layout.py or
+      placed_gates.py, from the six blocks' layout tests (inverter, double_tail,
+      voltage_divider and its procedural layout's, buffer, resistor_preamp),
+      subcell_test's `cut_upright_test`, `cut_turned_test`,
+      `cut_diagnostics_test` and `%s_choices_test`, model's `cell_tree_test`,
+      ledare/sweep's `sweep` and chain_fixture's `testing`, each onto what it
+      imports (`:cells`, `:child_cells`); switched drawers_test's `single_cuts`
+      to statements.py, so that it imports layout.py only for 8d's guard that no
+      drawer makes a Python `Layout`, which goes with layout.py; and retargeted
+      `estimates_imports_test` and `spec_report_imports_test` from
+      `//ledare/layout` to the layout's drawers, `stick:diagram` and
+      `procedural:script`, which carry layout.py until their Python drawing goes
+      and stay after it. `cut_upright_test`, `cut_turned_test` and
+      `cell_tree_test` reach `//ledare/layout:layout` no more; the others reach
+      it only through those drivers (`stick:diagram`, or `references` and
+      `procedural:script`, or `procedural:edited_steps`), which their Python
+      drawing's deletion clears with no change of theirs, but drawers_test,
+      which keeps its own edge to it for 8d's guard until the guard goes with
+      the binding (below). The block tests stay as they are: since 8d they read
+      the program's drawing alone (`DrawnLayout`).
+    - **What goes with the binding** (`_core.DrawState`, which only layout.py,
+      layout_state.py and layout_test call), in the MR that deletes layout.py:
+      draw_state_test.py, whose 48 cases either the crates' Rust tests hold (the
+      search and its taking back, the layout's own values and the rows' in
+      draw_state_tests.rs; the keys in draw_rows_tests.rs; an origin's matching
+      in apply_tests.rs; `apply`'s order in applied_tests.rs; `finish`'s in
+      finish_order_tests.rs) or test the binding and layout.py alone (`remade`,
+      the lock, copies, cycles, the refusals by type, `staged`, `_Applying` and
+      `_Finishing`), with harvested.proto, its Python binding and
+      testdata/harvested.txtpb; drawers_test's guard that no drawer makes a
+      Python `Layout`, its import of layout.py and its edge to
+      `//ledare/layout`; and draw_state's keyed index, which nothing in Rust but
+      the binding calls, as the drawing program states its statements by
+      `statements::stating` and applied.rs' `added`, each a list's `contains`:
+      `StatementKey`, `Key`, `next`, `truncate`, the counted places, the
+      records' keys, draw_rows' `key_of` and `KEYED_DEPTH`, with their tests
+      (draw_state_tests.rs' six of the search, draw_rows_tests.rs'
+      `a_value_is_keyed_as_pythons_equality_tells_it_apart` and the keys' half
+      of `the_statements_are_held_in_their_order_each_with_its_key`). Draw's and
+      finish's `users` let the root package go once it links none of their
+      crates into its extension and draws in none of its targets
+      (`notch_fill_case`, `plate_end_pad_case`, `placed_rows_testing`,
+      `rows_check_cases`). A note for item 4, the drawers' own package:
+      `estimates_imports_test` and `spec_report_imports_test` hold
+      `stick:diagram` and `procedural:script` by their labels, so where block
+      code links the drawers' package in their place, the two guards are
+      retargeted to it, or they hold labels that block code no longer links.
     - **Done in `ledare/layout` root (sixth cut, part b):** moved
       `stated_techniques_test`'s domain stating, spacing-lowering, and finishing
       cases and `techniques_test`'s `Layout.finish` dummy checks,

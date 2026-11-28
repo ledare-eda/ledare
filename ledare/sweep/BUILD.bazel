@@ -73,7 +73,7 @@ py_library(
         "//ledare:parameters",
         "//ledare:requirements",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
+        "//ledare/layout:child_cells",
         "//ledare/layout:cells",
         "//ledare/signoff/symmetry:symmetry_program",
         "//ledare/signoff/drc:drc_check",

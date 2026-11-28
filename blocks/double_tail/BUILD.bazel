@@ -193,7 +193,6 @@ py_test(
         ":double_tail_parameters",
         ":double_tail_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/stick:diagram",

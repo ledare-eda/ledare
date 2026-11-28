@@ -1109,7 +1109,8 @@ no_dependency_test(
     programs = [
         ":pdk",
         ":signoff",
-        "//ledare/layout",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
         "//drc:check",
         "//ledare/signoff/drc:drc_adapt",
         "//ledare/layout/extraction:extract_program",
@@ -1117,7 +1118,7 @@ no_dependency_test(
         "//ledare/sim/solver:kernel",
         "//ledare/spec",
     ],
-    why = "Block code's libraries (//ledare/spec, //ledare/layout) and the programs that every block's checks share but a spec check's planner may not depend on :estimates_py_pb2, so that an edit of estimates.proto redraws no layout (decisions/pdks_and_tools.md, \"Estimates\")",
+    why = "Block code's libraries (//ledare/spec, and the layout's drawers, //ledare/layout/stick:diagram and //ledare/layout/procedural:script, which draw a block in a tool's or a test's process) and the programs that every block's checks share but a spec check's planner may not depend on :estimates_py_pb2, so that an edit of estimates.proto redraws no layout (decisions/pdks_and_tools.md, \"Estimates\")",
 )
 
 no_dependency_test(

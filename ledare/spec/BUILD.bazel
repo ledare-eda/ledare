@@ -935,9 +935,10 @@ no_dependency_test(
     ],
     programs = [
         ":spec",
-        "//ledare/layout",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
     ],
-    why = "Block code's libraries (//ledare/spec, //ledare/layout) may not depend on :spec_report_py_pb2, nor on :reports_extension, which links :spec_report_rust_proto, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/verification.md, \"A report is in a file that only its readers load\")",
+    why = "Block code's libraries (//ledare/spec, and the layout's drawers, //ledare/layout/stick:diagram and //ledare/layout/procedural:script, which draw a block in a tool's or a test's process) may not depend on :spec_report_py_pb2, nor on :reports_extension, which links :spec_report_rust_proto, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/verification.md, \"A report is in a file that only its readers load\")",
 )
 
 no_dependency_test(

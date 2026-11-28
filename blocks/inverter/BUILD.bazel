@@ -118,7 +118,6 @@ py_test(
     deps = [
         ":inverter",
         ":inverter_parameters",
-        "//ledare/layout",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
