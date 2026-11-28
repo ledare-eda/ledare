@@ -9,30 +9,117 @@ fixtures."""
 
 from __future__ import annotations
 
-import sys
+import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
+from google.protobuf.message import Message
+
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import child_cells, latchup
-from ledare.layout.cell import Pin
+from ledare.layout import cell_pb2, latchup, placed_rows_testing
+from ledare.layout.cell import Cell, Pin, from_library
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, RowsError, ring, row, tap
 from ledare.layout.rows.native import NativeRows
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.cases.rings import ring_nmos
-from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Netlist
+from ledare.schematic.schematic import Block, Netlist
+
+_STICK_EXPAND = "_main/ledare/layout/stick/expansion/stick_expand"
+_DRAW = "_main/ledare/layout/draw/draw"
+_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+_LATCHUP_UNRINGED = "_main/ledare/layout/testdata/latchup_unringed.stk"
+_RINGS_NMOS_DOUBLE = "_main/ledare/layout/stick/cases/rings_nmos_double.stk"
+_INVERTER = "_main/ledare/layout/testdata/inverter.stk"
+_LATCHUP_CHILDREN = "_main/ledare/layout/testdata/latchup_children.stk"
+_LATCHUP_BESIDE = "_main/ledare/layout/testdata/latchup_beside.stk"
+
+
+def _draw_stick(
+    block: Block,
+    parameters: Message,
+    pdk: pdk_lib.Pdk,
+    diagram_rlocation: str,
+    *,
+    name: str,
+    children: Sequence[Cell] = (),
+) -> Cell:
+    """Draws `block` on `pdk` with `diagram_rlocation` through
+    `stick_declarations`, `place_rows`, `stick_expand`, and `draw`."""
+    expand_bin = placed_rows_testing.runfile(_STICK_EXPAND)
+    draw_bin = placed_rows_testing.runfile(_DRAW)
+    descriptors = placed_rows_testing.runfile(_DESCRIPTORS)
+    diagram = placed_rows_testing.runfile(diagram_rlocation)
+
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        prep = placed_rows_testing.prepare_stick(
+            work,
+            block,
+            pdk,
+            label=f"//ledare/layout:{name.removesuffix('.stk')}",
+            descriptors=descriptors,
+            path=diagram,
+            name=name,
+            parameters=parameters,
+            children=children,
+        )
+        expanded_path = work / "expanded.binpb"
+        cells_path = work / "cells.binpb"
+        placed_rows_testing.run(
+            [
+                str(expand_bin),
+                f"--diagram={prep.diagram}",
+                f"--descriptors={prep.descriptors}",
+                f"--message={prep.message}",
+                f"--pdks={prep.pdks_arg}",
+                f"--pdk-descriptors={prep.pdk_descriptors}",
+                prep.variant_flag,
+                f"--rows={prep.rows}",
+                f"--output={expanded_path}",
+            ],
+            f"stick_expand on {name}",
+        )
+        placed_rows_testing.run(
+            [
+                str(draw_bin),
+                "draw",
+                f"--block={prep.label}",
+                f"--variant={prep.variant}",
+                f"--pdk={pdk.name}",
+                f"--diagram={prep.diagram}",
+                f"--descriptors={prep.descriptors}",
+                f"--pdks={prep.pdks_arg}",
+                f"--pdk-descriptors={prep.pdk_descriptors}",
+                f"--parameters-text={prep.parameters_text}",
+                f"--parameters={prep.parameters}",
+                f"--circuit-in={prep.circuit}",
+                f"--images={prep.images}",
+                f"--pdk-descriptor={prep.descriptor}",
+                f"--declarations={prep.declared}",
+                f"--statements={prep.statements}",
+                f"--rows={prep.rows}",
+                f"--expanded={expanded_path}",
+                *prep.draw_child_flags,
+                f"--gds={work / 'drawn.gds'}",
+                f"--cells={cells_path}",
+                f"--drawing={work / 'drawing.binpb'}",
+                f"--drawn-circuit={work / 'drawn_circuit.binpb'}",
+                f"--circuit={work / 'circuit.binpb'}",
+            ],
+            f"draw on {name}",
+        )
+        return from_library(cell_pb2.Library.FromString(cells_path.read_bytes()))
 
 
 def _devices(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -97,16 +184,64 @@ class MarksTest(unittest.TestCase):
 
 
 class FinishTest(unittest.TestCase):
+    maxDiff = None
+
     def test_finish_refuses_a_stated_device_without_a_ring(self) -> None:
         """The rings' NMOS, its drain stated forward-biased, drawn from its
         ring's diagram with its tap rows unjoined: `finish` refuses it."""
-        drawer = case_drawing.layout(ring_nmos, "latchup_unringed.stk")
-        for name in ("gf180mcuD", "sky130A"):
+        params = CaseParameters(marked=True)
+        expected = {
+            "gf180mcuD": (
+                "draw on latchup_unringed.stk exited 1: The layout of "
+                "//ledare/layout:latchup_unringed on gf180mcuD can't be drawn "
+                "from its stick diagram, latchup_unringed.stk (step draw): "
+                "nothing that reads the layout can be built until it can.\n"
+                "marked_nmos_489d837b81b7:\n"
+                "  M1 is stated forward-biased (ForwardBiased), and its row "
+                "'row' stands in no guard ring, which GF180MCU's I/O latch-up "
+                "rules ask of a forward-biased diffusion (IO.1 a1, IO.3 a1): "
+                "state ring(...) around it\n\n"
+                "Rows:\n"
+                "Native rows (top to bottom):\n"
+                'tap("vss", name="ringtop"): active y = 3.805 to 4.165 um\n'
+                'row("M1", sd="down", name="row"): active y = 1.315 to 2.315 '
+                "um; furthest point (-0.972344, 2.08453) um, tap distance "
+                "1.802 um, limit 20 um, held by tap rows bottom and ringtop\n"
+                'tap("vss", name="bottom"): active y = 0 to 0.36 um\n'
+                "gaps (nm): (1010, 725), stated as (auto, auto)"
+            ),
+            "sky130A": (
+                "draw on latchup_unringed.stk exited 1: The layout of "
+                "//ledare/layout:latchup_unringed on sky130A can't be drawn "
+                "from its stick diagram, latchup_unringed.stk (step draw): "
+                "nothing that reads the layout can be built until it can.\n"
+                "marked_nmos_4ea6190c4f79:\n"
+                "  M1 is stated forward-biased (ForwardBiased), and its row "
+                "'row' stands in no guard ring, which GF180MCU's I/O latch-up "
+                "rules ask of a forward-biased diffusion (IO.1 a1, IO.3 a1): "
+                "state ring(...) around it\n\n"
+                "Rows:\n"
+                "Native rows (top to bottom):\n"
+                'tap("vss", name="ringtop"): active y = 2.95 to 3.12 um\n'
+                'row("M1", sd="down", name="row"): active y = 0.94 to 1.94 '
+                "um; furthest point (-0.550664, 1.56109) um, tap distance "
+                "1.399 um, limit 6 um, held by tap rows bottom and ringtop\n"
+                'tap("vss", name="bottom"): active y = 0 to 0.17 um\n'
+                "gaps (nm): (140, 565), stated as (auto, auto)"
+            ),
+        }
+        for name, message in expected.items():
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 with self.assertRaises(LayoutError) as raised:
-                    drawer(CaseParameters(marked=True), pdk)
-                self.assertIn("'row' stands in no guard ring", str(raised.exception))
+                    _draw_stick(
+                        ring_nmos(params, pdk),
+                        params,
+                        pdk,
+                        _LATCHUP_UNRINGED,
+                        name="latchup_unringed.stk",
+                    )
+                self.assertEqual(str(raised.exception).strip(), message)
 
 
 def _beside(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -486,10 +621,17 @@ def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """
 
 
-def marked_layout() -> DiagramLayout:
-    """In its two rings, as the rings' case draws it
+def _marked_cell(pdk: pdk_lib.Pdk) -> Cell:
+    """`marked` in its two rings, drawn through the Rust stick pipeline
     (ledare/layout/stick/cases/rings_nmos_double.stk)."""
-    return case_drawing.layout(marked, "rings_nmos_double.stk")
+    params = units.um(1)
+    return _draw_stick(
+        marked(params, pdk),
+        params,
+        pdk,
+        _RINGS_NMOS_DOUBLE,
+        name="rings_nmos_double.stk",
+    )
 
 
 @schematic_script(parameters=units_pb2.Length)
@@ -507,9 +649,13 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """
 
 
-def inverter_layout() -> DiagramLayout:
-    """Its rows routed by testdata/inverter.stk."""
-    return case_drawing.layout(inverter, "inverter.stk")
+def _inverter_cell(pdk: pdk_lib.Pdk) -> Cell:
+    """`inverter` routed by testdata/inverter.stk through the Rust stick
+    pipeline."""
+    params = units.um(1)
+    return _draw_stick(
+        inverter(params, pdk), params, pdk, _INVERTER, name="inverter.stk"
+    )
 
 
 # The marked NMOS and the inverter, each a child.
@@ -526,13 +672,6 @@ children = schematic_script(
 )
 
 
-def children_layout() -> DiagramLayout:
-    """The children side by side in a row of cells, as their own layouts
-    drew them, unrouted, which `finish` refuses for its opens too
-    (testdata/latchup_children.stk)."""
-    return case_drawing.layout(children, "latchup_children.stk")
-
-
 @schematic_script(parameters=units_pb2.Length, children={"inv": inverter})
 def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """The marked NMOS the parent's own, the inverter its child."""
@@ -546,44 +685,97 @@ def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """
 
 
-def beside_layout() -> DiagramLayout:
-    """The parent's rows, in their two rings, routed as the rings' case
-    routes them, and the inverter below them in a row of cells, unrouted
-    between them (testdata/latchup_beside.stk): a row of cells stands in
-    no frame beside another yet."""
-    return case_drawing.layout(beside, "latchup_beside.stk")
-
-
 class HierarchyTest(unittest.TestCase):
     """The tap distance near a marked diffusion on the assembled cell, on
     gf180mcuD: the inverter's PMOS, tapped above alone, beside a marked
     NMOS, a child's or the parent's own, falls short of IO.1 (b)'s 2 um,
     which neither child finds alone."""
 
+    maxDiff = None
+
     def test_each_child_passes_alone(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        marked_layout()(units.um(1), pdk)
-        inverter_layout()(units.um(1), pdk)
+        self.assertTrue(_marked_cell(pdk).frozen)
+        self.assertTrue(_inverter_cell(pdk).frozen)
 
     def test_a_marked_child_beside_another_child(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
+        params = units.um(1)
         with self.assertRaises(LayoutError) as raised:
-            child_cells.draw(
-                children_layout(),
-                units.um(1),
+            _draw_stick(
+                children(params, pdk),
+                params,
                 pdk,
-                [marked_layout(), inverter_layout()],
+                _LATCHUP_CHILDREN,
+                name="latchup_children.stk",
+                children=(_marked_cell(pdk), _inverter_cell(pdk)),
             )
-        self.assertIn("within 15 um of a marked NMOS", str(raised.exception))
-        self.assertIn("the diffusion on vdd, y from", str(raised.exception))
+        self.assertEqual(
+            str(raised.exception).strip(),
+            "draw on latchup_children.stk exited 1: The layout of "
+            "//ledare/layout:latchup_children on gf180mcuD can't be drawn "
+            "from its stick diagram, latchup_children.stk (step draw): "
+            "nothing that reads the layout can be built until it can.\n"
+            "children_0ae5e19f8011:\n"
+            "  the diffusion on vdd, y from (3.98, 4.575) to (5.14, 6.035) "
+            "um, within 15 um of a marked NMOS's diffusion, is 2.4712 um at "
+            "its furthest point from the contacts of its n-well's nearest "
+            "tap, where GF180MCU design manual, the I/O latch-up rules "
+            "(IO.1 to IO.4) ask at most 2 um: draw its row between two tap "
+            "rows of its n-well's taps, a tap on each side of its fingers, "
+            "or its fingers narrower\n"
+            "  port vdd, g, vss, a, y has no pin\n\n"
+            "Rows:\n"
+            "Native rows (top to bottom):\n"
+            "instances('X1 X2', name='children'): active y = 0 to 9.075 um\n"
+            "minimum gaps (nm): ()",
+        )
 
     def test_a_parent_s_marked_row_beside_a_child(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
+        params = units.um(1)
         with self.assertRaises(LayoutError) as raised:
-            child_cells.draw(beside_layout(), units.um(1), pdk, [inverter_layout()])
-        self.assertIn("within 15 um of a marked NMOS", str(raised.exception))
+            _draw_stick(
+                beside(params, pdk),
+                params,
+                pdk,
+                _LATCHUP_BESIDE,
+                name="latchup_beside.stk",
+                children=(_inverter_cell(pdk),),
+            )
+        self.assertEqual(
+            str(raised.exception).strip(),
+            "draw on latchup_beside.stk exited 1: The layout of "
+            "//ledare/layout:latchup_beside on gf180mcuD can't be drawn from "
+            "its stick diagram, latchup_beside.stk (step draw): nothing that "
+            "reads the layout can be built until it can.\n"
+            "beside_d3d5e35f1ea3:\n"
+            "  the diffusion on vdd, y from (-0.58, 4.575) to (0.58, 6.035) "
+            "um, within 15 um of a marked NMOS's diffusion, is 2.4712 um at "
+            "its furthest point from the contacts of its n-well's nearest "
+            "tap, where GF180MCU design manual, the I/O latch-up rules "
+            "(IO.1 to IO.4) ask at most 2 um: draw its row between two tap "
+            "rows of its n-well's taps, a tap on each side of its fingers, "
+            "or its fingers narrower\n"
+            "  port a, y has no pin\n\n"
+            "Rows:\n"
+            "Native rows (top to bottom):\n"
+            'tap("vdd", name="otop", ring="otop", around="ringtop"): active '
+            "y = 15.72 to 17.72 um\n"
+            'tap("vss", name="ringtop", ring="ringtop"): active y = 15.04 to '
+            "15.4 um\n"
+            'row("M1", sd="down", name="m1"): active y = 12.575 to 13.575 '
+            "um; furthest point (-0.704375, 13.3406) um, tap distance 1.775 "
+            "um, limit 20 um, held by tap rows bottom and ringtop\n"
+            'tap("vss", name="bottom", ring="ringtop"): active y = 11.285 to '
+            "11.645 um\n"
+            'tap("vdd", name="obot", ring="otop", around="ringtop"): active '
+            "y = 8.965 to 10.965 um\n"
+            "instances('X2', name='child'): active y = 0 to 7.485 um\n"
+            "gaps (nm): (310, 985, 700, 310, 1480), stated as (auto, auto, "
+            "auto, auto, auto)",
+        )
 
 
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    unittest.main(argv=[sys.argv[0], *rest])
+    unittest.main()

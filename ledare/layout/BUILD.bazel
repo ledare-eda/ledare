@@ -1620,39 +1620,64 @@ py_library(
 )
 
 # latchup_test's diagrams: its unringed rows, the inverter, the parents that
-# place it beside the marked NMOS, and the rings' case's doubly ringed NMOS.
-_LATCHUP = [
-    "testdata/inverter.stk",
-    "testdata/latchup_beside.stk",
-    "testdata/latchup_children.stk",
-    "testdata/latchup_unringed.stk",
-    "//ledare/layout/stick/cases:rings_nmos_double.stk",
-]
-
+# place it beside the marked NMOS, and the rings' case's doubly ringed NMOS,
+# drawn through the Rust stick pipeline (`stick_declarations`, `place_rows`,
+# `stick_expand`, `draw`) via `placed_rows_testing`.
 py_test(
     name = "latchup_test",
     size = "small",
     srcs = ["latchup_test.py"],
-    args = stick_args(_LATCHUP),
-    data = stick_data(_LATCHUP),
+    data = [
+        "testdata/inverter.stk",
+        "testdata/latchup_beside.stk",
+        "testdata/latchup_children.stk",
+        "testdata/latchup_unringed.stk",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/cases:cases_descriptors",
+        "//ledare/layout/stick/cases:rings_nmos_double.stk",
+    ],
     deps = [
-        ":child_cells",
+        ":cell_py_pb2",
+        ":cells",
         ":errors",
         ":latchup",
+        ":placed_rows_testing",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:cases_py_pb2",
-        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/stick/cases:rings",
         "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Schematic symmetric and mirrored pair checks against rows placed through the
+# Rust stick pipeline (`stick_declarations`, `place_rows`, `draw --placed`) and
+# `rows.inputs.check_pairs` (moved from `layout_test.py`).
+py_test(
+    name = "pairs_test",
+    size = "small",
+    srcs = ["pairs_test.py"],
+    data = ["//ledare/layout/stick/cases:cases_descriptors"],
+    deps = [
+        ":errors",
+        ":placed_rows_testing",
+        "//ledare:units",
+        "//ledare/layout/rows:inputs",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/rows:testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
     ],
 )
 
@@ -1959,13 +1984,10 @@ descriptor_set(
     deps = [":layout_test_proto"],
 )
 
-# layout_test's rows, stick diagrams of rows alone: the inverter's, as
-# inverter_case places them, and with its PMOS a micron below its tap, and
-# the rows of FinishTest's dummies.
+# layout_test's rows, stick diagram of rows alone: the inverter's, as
+# inverter_case places them.
 _LAYOUT_ROWS = [
-    "testdata/finish_dummies.stk",
     "testdata/inverter_rows.stk",
-    "testdata/inverter_spaced.stk",
 ]
 
 py_test(
@@ -1973,7 +1995,7 @@ py_test(
     size = "small",
     srcs = ["layout_test.py"],
     args = stick_args(_LAYOUT_ROWS),
-    data = ["testdata/inverter_dummy_gate.txtpb"] + stick_data(_LAYOUT_ROWS),
+    data = stick_data(_LAYOUT_ROWS),
     deps = [
         ":cells",
         ":choices",
@@ -1989,7 +2011,6 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/golden",
         "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/rows:inputs",
         "//ledare/layout/rows:matched_cuts_testing",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
@@ -2056,8 +2077,9 @@ py_test(
 )
 
 # Binary-encoded kept graphs for `//ledare/layout/draw`'s standalone Rust tests
-# (`draw_abutting_pins_test`, `draw_cell_rows_test`, `draw_same_metal_test`,
-# `draw_stated_techniques_test`, and `draw_subcell_gates_test`).
+# (`draw_abutting_pins_test`, `draw_cell_rows_test`, `draw_layout_finish_test`,
+# `draw_same_metal_test`, `draw_stated_techniques_test`, and
+# `draw_subcell_gates_test`).
 [
     binary_proto(
         name = name + "_graph_binpb",
@@ -2071,6 +2093,7 @@ py_test(
     for name in [
         "edges_sides",
         "inverter",
+        "inverter_dummy_gate",
         "matched_free",
         "shielded",
         "shielded_strapped",

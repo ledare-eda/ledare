@@ -2772,6 +2772,29 @@ Each MR's hand-in bar, for its review's findings:
       `ledare/layout/stick/expansion/lowered_test.py`, `lowered_test`,
       `lowered_test_lib`, and its wiring in
       `framework_tests/lowering_requests_record.py`.
+    - **Done in `ledare/layout` root (eighth cut):** moved `latchup_test`'s
+      `FinishTest` and `HierarchyTest` off `case_drawing`, `stick:diagram`, and
+      `fixture_goldens` onto `placed_rows_testing` (`stick_declarations` ->
+      `place_rows` -> `stick_expand` -> `draw`), giving
+      `//ledare/layout:latchup_test` zero transitive path to
+      `//ledare/layout:layout`; extracted `layout_test.py`'s 15 domain
+      `PairsTest` cases and
+      `NativeRowsTest.test_native_rows_keep_schematic_pair_checks` into
+      `//ledare/layout:pairs_test` (using `placed_rows_testing` and
+      `rows.inputs.check_pairs`, zero transitive path to
+      `//ledare/layout:layout`); and ported `layout_test.py`'s `WideStubsTest`
+      (all 6 `(PDK, owner)` cases with pinned placement origins and whole
+      diagnostic lines plus the sky130A halo case), `FinishTest`'s 18 domain
+      cases, `PassivesTest`, and `HierarchyTest`'s 7 domain cases into
+      `//ledare/layout/draw:draw_layout_finish_test` (28 Rust tests through
+      `rows_placing`, `draw_rows::placed`, `draw_lowering::lowered`, and
+      `draw_finishing::checked` — with a documented finish-only placement
+      exception for the three `ExternalGds` cases, whose matching GDS bytes are
+      written via `cell_gds::write` because `rows_placing` refuses `ExternalGds`
+      in `Instances` rows — binary-encoding `testdata/inverter_dummy_gate.txtpb`
+      as `inverter_dummy_gate_graph_binpb` and deleting
+      `testdata/finish_dummies.stk` and `testdata/inverter_spaced.stk`, with
+      zero production crate edits).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
