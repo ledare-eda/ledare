@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
@@ -156,3 +157,74 @@ py_library(
         "@rules_python//python/runfiles",
     ],
 )
+
+_CHECK_SCRIPTS = [
+    "check_capacitor_left_turned.stk.star",
+    "check_capacitor_right.stk.star",
+    "check_capacitor_units.stk.star",
+    "check_diode.stk.star",
+    "check_diode_turned.stk.star",
+    "check_resistor.stk.star",
+    "check_resistor_chain.stk.star",
+    "check_resistor_row.stk.star",
+    "check_resistor_turned.stk.star",
+]
+
+# Resistors of each class, capacitors, capacitor units, and diodes drawn by
+# procedural scripts through `script_layout` + `draw_for_tests`, checked with
+# each PDK's DRC, LVS and Magic extraction (moved from
+# ledare/layout/devices/passives_check_test.py). Medium: DRC, LVS and
+# extraction runs across all classes and variants.
+[
+    py_test(
+        name = "passives_check_test_" + pdk,
+        size = "medium",
+        srcs = ["passives_check_test.py"],
+        args = [
+            "--pdk=" + pdk,
+            "--magic=$(rlocationpath //tools/magic)",
+            "--netgen=$(rlocationpath //tools/netgen)",
+            "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+            "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+            "--descriptors=$(rlocationpath :fixture_descriptors)",
+            "--scripts",
+        ] + [
+            "$(rlocationpath %s)" % script
+            for script in _CHECK_SCRIPTS
+        ],
+        data = _CHECK_SCRIPTS + [
+            ":fixture_descriptors",
+            "//ledare/layout/draw:draw_for_tests",
+            "//ledare/layout/procedural:script_layout",
+            "//tools/magic",
+            "//tools/netgen",
+        ],
+        main = "passives_check_test.py",
+        deps = [
+            ":testing",
+            ":two_diodes",
+            "//ledare:parameters_py_pb2",
+            "//ledare:units",
+            "//ledare:units_py_pb2",
+            "//ledare/layout:cells",
+            "//ledare/layout:extracted_marks",
+            "//ledare/layout:extraction_check",
+            "//ledare/layout:gds",
+            "//ledare/layout:magic_testing",
+            "//ledare/layout:names",
+            "//ledare/layout/procedural:script",
+            "//ledare/layout/stick:diagram",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_descriptor",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:pdk_py_pb2",
+            "//ledare/quantity",
+            "//ledare/schematic",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/sim:spice_writer",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]

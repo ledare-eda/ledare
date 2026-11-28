@@ -441,6 +441,38 @@ rust_test(
     crate = ":draw_finishing_rust",
 )
 
+# Standalone test of `draw_finishing::checked`'s passive device count checks
+# (undrawn device and partially drawn multi-unit capacitor; moved from
+# ledare/layout/devices/passives_test.py's FinishTest).
+rust_test(
+    name = "finishing_passive_multipliers_test",
+    size = "small",
+    srcs = ["finishing_passive_multipliers_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_rows_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The lowering's own words and the requests' rows, as the Python's
 # `NativeRows` read them; draw_test.py holds each request to the Python's.
 rust_test(

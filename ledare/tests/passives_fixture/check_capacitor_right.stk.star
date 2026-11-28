@@ -1,0 +1,7 @@
+"""Single MIM capacitor C with contacts on the right, both terminals exported."""
+
+def layout():
+    """Place C with contacts on the right and export top and bottom."""
+    place_rows([capacitors("c", "C", contacts = "right")])
+    export("top", contacts("c", "top")[0])
+    export("bottom", contacts("c", "bottom")[0])
