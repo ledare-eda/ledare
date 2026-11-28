@@ -1990,17 +1990,12 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/devices",
-        "//ledare/layout/golden",
         "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/rows:matched_cuts_testing",
         "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:testing",
-        "//ledare/layout/rows/taps",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
@@ -2059,9 +2054,9 @@ py_test(
 
 # Binary-encoded kept graphs for `//ledare/layout/draw` and
 # `//ledare/layout/draw/lowering_cases` Rust tests (`draw_abutting_pins_test`,
-# `draw_cell_rows_test`, `draw_layout_finish_test`, `draw_same_metal_test`,
-# `draw_stated_techniques_test`, `draw_subcell_gates_test`, and
-# `matched_gates_test`).
+# `draw_cell_rows_test`, `draw_layout_finish_test`, `draw_layout_rules_test`,
+# `draw_same_metal_test`, `draw_stated_techniques_test`,
+# `draw_subcell_gates_test`, and `matched_gates_test`).
 [
     binary_proto(
         name = name + "_graph_binpb",

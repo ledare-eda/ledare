@@ -674,6 +674,64 @@ rust_test(
     ],
 )
 
+# Standalone test of `draw_finishing`, `draw_lowering::state_of`,
+# `rows_placing`, `stated_parameters`, and `statements` across G13 finish
+# outcomes and relaxation scope (`ShapesTest`), equal-gap recording
+# (`AlikeTest`), single-cuts placement/re-measurement/refusals/parameters
+# (`SingleCutsTest`), matched-enclosures refusals and acceptance
+# (`NoMatchedEnclosuresTest`), and native-row dummy checks after geometry edits
+# (`NativeRowsTest`) (moved from `ledare/layout/layout_test.py`).
+rust_test(
+    name = "draw_layout_rules_test",
+    size = "small",
+    srcs = ["draw_layout_rules_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/layout:inverter_graph_binpb",
+        "//ledare/layout:layout_test_descriptors",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "INVERTER_GRAPH": "$(rlocationpath //ledare/layout:inverter_graph_binpb)",
+        "LAYOUT_TEST_DESCRIPTORS": "$(rlocationpath //ledare/layout:layout_test_descriptors)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_lowering_rust",
+        ":draw_rows_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare:units_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:golden_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/rows:stated_parameters",
+        "//ledare/layout/rows/taps:taps_rust",
+        "//ledare/layout/statements:statements_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Standalone test of passive rows (resistors and MIM capacitors) through
 # `rows_placing::placement`, `draw_rows::placed`, `rows::messages::place`,
 # `draw_lowering::lowered`, and `draw_lowering::applied::placed_again` (moved

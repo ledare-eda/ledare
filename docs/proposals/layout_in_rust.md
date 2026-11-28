@@ -2926,6 +2926,33 @@ Each MR's hand-in bar, for its review's findings:
         `lower_stand_in_test`, and end-to-end real `draw` + real `lower` tests
         across all 10 stick check families on both PDKs
         (`//ledare/layout/stick/cases:renaming_proxy_test_{gf180mcuD,sky130A}`).
+    - **Done in `ledare/layout` root (ninth cut):** moved `layout_test.py`'s
+      remaining 23 domain cases (`ShapesTest`'s 12 G13 finish-outcome,
+      relaxation-scope, order-invariance, least-space, contact-on-m1, and gate
+      keep-off / waiver / `same_metal` cases; `AlikeTest`'s 2 pre-row refusal
+      and finished `gaps_alike` width cases; `SingleCutsTest`'s 6 pre-/post-row
+      head-cut, `taps::Distances::well_space` re-measurement, post-drawing
+      refusal, whole-net / `at`-via refusal atomicity, and `stated_parameters`
+      end-to-end cases; `NoMatchedEnclosuresTest`'s 2 refusal and whole-group
+      cases; and
+      `NativeRowsTest.test_native_dummy_check_survives_authored_routing`) into
+      `//ledare/layout/draw:draw_layout_rules_test` (23 Rust tests through
+      `rows_placing`, `draw_rows::placed`,
+      `draw_lowering::{state_of, placed_of, lowered, applied}`,
+      `draw_finishing::{checked, kept_off_gates}`, `stated_parameters`,
+      `statements`, `rows_inputs`, and `taps`, with a documented finish-only
+      rowless exception only for the two statement-free G13 metal/via geometry
+      and order-invariance cases, and zero transitive path to
+      `//ledare/layout:layout`), fixing `draw/lowering.rs`'s `state` to roll
+      back `drawing.statements` when `replaced` refuses a late `single_cuts`
+      statement after other drawing (matching `Layout.state`'s rollback), and
+      dropping `//ledare/layout/golden`,
+      `//ledare/layout/rows:matched_cuts_testing`,
+      `//ledare/layout/rows:testing`, `//ledare/layout/rows/taps`, and
+      `//ledare/pdk:pdk_py_pb2` from `layout_test`, which now holds only Python
+      `Layout` API tests and the pure-Python `StatedFieldTest`
+      (`statements.py`'s parameter extraction and constructors) until Python
+      `Layout` is deleted in MR 10.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
