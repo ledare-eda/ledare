@@ -20,11 +20,16 @@
     reason = "each case's test reads what it needs of the builders"
 )]
 
+pub mod completion;
 pub mod declared;
 pub mod matched_vias;
+pub mod own_orders;
 pub mod rail_continues;
+pub mod segment_cases;
+pub mod site_bounds;
 pub mod supply_wires;
 pub mod widths;
+pub mod within;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -61,7 +66,37 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(widths::cases());
     all.extend(supply_wires::cases());
     all.extend(rail_continues::cases());
+    all.extend(own_orders::cases());
+    all.extend(completion::cases());
+    all.extend(site_bounds::cases());
+    all.extend(within::cases());
     all
+}
+
+/// A layout of `package`'s top on `pdk` with no rows, as a test's
+/// `Layout(block, pdk)` was before it drew anything: for applying what the
+/// lowering drew of a request of the lowering's cases of no rows
+/// (lowering_cases' `no_rows`), whose shapes drawn before the routing the
+/// test draws into it first (`draw_all`).
+pub fn bare(package: Package, pdk: &str) -> Placed {
+    let tech = Tech::new(descriptor(pdk)).expect("the PDK's rules");
+    let block = package.top.clone();
+    let inputs = Inputs {
+        source: Source::Diagram(PathBuf::from(format!("{block}.stk"))),
+        part: None,
+        message: "cases.Parameters".into(),
+        parameters: no_parameters(),
+        tech,
+        package,
+        children: Children::new(Vec::new()),
+        subcells: Vec::new(),
+        declarations: Declarations::default(),
+        statements: Statements::default(),
+    };
+    Placed {
+        drawing: Drawing::default(),
+        inputs,
+    }
 }
 
 /// A message of no field, `cases.Parameters`, as the parameters of a
@@ -198,6 +233,40 @@ impl Placed {
         }
     }
 
+    /// A rectangle of `net`'s `layer` drawn at `at` as the routing's, as a
+    /// test drew it into the cell (`layout.cell.add`, of
+    /// `cell_pb2.Shape.GENERATED`).
+    pub fn generate(&mut self, layer: &str, net: &str, at: RectMessage) {
+        self.drawing.cell.shapes.push(Shape {
+            layer: layer.into(),
+            net: net.into(),
+            rect: MessageField::some(at),
+            source: cell_rust_proto::ledare::shape::Source::GENERATED.into(),
+            ..Default::default()
+        });
+    }
+
+    /// A pin of `net` on `layer` at `at`, as a test drew it into the cell
+    /// (`layout.cell.pin`).
+    pub fn cell_pin(&mut self, net: &str, layer: &str, at: RectMessage) {
+        self.drawing.cell.pins.push(cell_rust_proto::ledare::Pin {
+            net: net.into(),
+            layer: layer.into(),
+            rect: MessageField::some(at),
+            ..Default::default()
+        });
+    }
+
+    /// The shapes that `request` was of, those drawn before the routing,
+    /// drawn into the cell in their order, as the test drew them.
+    pub fn draw_all(&mut self, request: &lowering::Request) {
+        let placed = request.placed.as_option().expect("what is drawn");
+        self.drawing
+            .cell
+            .shapes
+            .extend(placed.shapes.iter().cloned());
+    }
+
     /// The cell stated to abut its neighbours at `edge` (`Layout.abut`).
     pub fn abut(&mut self, edge: Edge) {
         self.drawing.own.abutting.insert(edge);
@@ -237,6 +306,46 @@ impl Placed {
             Some(Ok(rows)) => rows,
             other => panic!("the rows' placement: {other:?}"),
         }
+    }
+
+    /// The first request of `graph` on the layout as `request` builds it,
+    /// but of a test's own `pins` and `objects` in place of the rows', as
+    /// lowered.py's `request_of` wrote those that a test gave it, none
+    /// where it gave none (segment_cases.py's specimens give theirs).
+    pub fn request_of(
+        &self,
+        graph: &graph::Graph,
+        pins: Vec<placed_rust_proto::ledare::rows::Pin>,
+        objects: Option<Vec<placed_rust_proto::ledare::rows::Object>>,
+        more: &[Statement],
+    ) -> lowering::Request {
+        let mut request = self.request(graph, &[], more);
+        request.pins = pins;
+        request.objects = objects.map_or_else(MessageField::none, |objects| {
+            MessageField::some(lowering::Objects {
+                objects,
+                ..Default::default()
+            })
+        });
+        request
+    }
+
+    /// The rows' row `name` as the placement placed it.
+    pub fn row(&self, name: &str) -> placed_rust_proto::ledare::rows::Row {
+        self.rows()
+            .rows
+            .as_option()
+            .and_then(|rows| rows.rows.iter().find(|row| row.name == name).cloned())
+            .unwrap_or_else(|| panic!("the rows' row {name}"))
+    }
+
+    /// The rows' rows, in their order.
+    pub fn rows_placed(&self) -> Vec<placed_rust_proto::ledare::rows::Row> {
+        self.rows()
+            .rows
+            .as_option()
+            .map(|rows| rows.rows.clone())
+            .unwrap_or_default()
     }
 
     /// The pin `name` of the rows, its shape, as a test reads it
@@ -370,13 +479,16 @@ pub fn pins(request: &lowering::Request) -> BTreeMap<String, RectMessage> {
         .collect()
 }
 
-/// Each point that `drawn` placed, by its node's name (`DrawnGraph.points`).
+/// Each point that `drawn` placed, by its node's name (`DrawnGraph.points`);
+/// a name that two points have fails the test, as a node has one point.
 pub fn points(drawn: &lowering::Drawn) -> BTreeMap<String, (i64, i64)> {
-    drawn
-        .points
-        .iter()
-        .map(|p| (p.name.clone(), (p.x, p.y)))
-        .collect()
+    let mut found = BTreeMap::new();
+    for p in &drawn.points {
+        if found.insert(p.name.clone(), (p.x, p.y)).is_some() {
+            panic!("two points of {}", p.name);
+        }
+    }
+    found
 }
 
 /// The shapes that `drawn` drew of `owner`, in their order.

@@ -436,3 +436,26 @@ pub fn waiver(members: &[&str]) -> lowering::Request {
     });
     m
 }
+
+/// The hand-written first request on gf180mcuD with two accesses of one
+/// name, from pa to v up, which the program's reading of the graph refuses
+/// as malformed (graph_messages.rs's `check_graph`). lowered_test.py's
+/// `test_a_graph_that_repeats_a_name_is_refused_in_the_conversions_words`
+/// holds it of the Python's caller on the transition specimen, which
+/// raises a LayoutError, as it holds the graph's other repeated names; the
+/// lowering's crates held the others alone. A case of its own, which the
+/// parity gate holds to no recording.
+pub fn repeated_accesses() -> lowering::Request {
+    let mut request = crate::request_testing::first("gf180mcuD");
+    let access = graph::NativeAccess {
+        name: "acc".into(),
+        pin: "pa".into(),
+        landing: "v".into(),
+        side: graph::native_access::Side::UP.into(),
+        ..Default::default()
+    };
+    if let Some(graph) = request.graph.as_option_mut() {
+        graph.accesses = vec![access.clone(), access];
+    }
+    request
+}
