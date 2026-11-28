@@ -2170,7 +2170,15 @@ Each MR's hand-in bar, for its review's findings:
     end_rooms_test.py's of the rooms of the end pads, but for three that go with
     the Python APIs that they test: single_cut_vias_test.py's two of
     `Layout.state`, and end_rooms_test.py's of relaxed_rules.py's `covers`,
-    below. These Python tests of the package stay, the Python's own, which
+    below. R6, done: the lowering draws a graph the same whatever its objects
+    and nets are called, each specimen's program and three_vias' mirrored pads
+    lowered with their names and renamed, and every request of the cases of rows
+    with every name and net renamed (draw/lowering_cases/renaming.rs,
+    renaming.py's `reversing` and `renamed_statements` in Rust); renaming.py and
+    its tests stay for their users, the stick cases' and framework_tests'
+    checks; the solve's tie order, which these don't reach, framework_tests'
+    StrongArmNamesTest holds, drawing the StrongARM relabelled through the
+    program. These Python tests of the package stay, the Python's own, which
     nothing in Rust holds but where said: lowered.py's encoding of its requests,
     `EncodingTest`'s 17 cases of requests_test.py (its hooks, its reuse of a
     first request's encoding, its nesting and its threads), and `RecordsTest`,

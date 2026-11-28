@@ -708,3 +708,60 @@ rust_binary(
         "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )
+
+# The renamings of the test that the lowering draws a graph the same
+# whatever its objects are called (renaming.rs, routing/renaming.py's
+# `reversing` and `renamed_statements` built in Rust), and the specimens'
+# graphs lowered with their names and renamed. A test's library of its own
+# beside rows_cases, whose helpers it uses.
+rust_library(
+    name = "renaming_cases",
+    testonly = True,
+    srcs = ["renaming.rs"],
+    crate_root = "renaming.rs",
+    deps = [
+        ":rows_cases",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:failure_words_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The specimens' graphs, and three_vias' mirrored pads with their vias
+# stated at one cut, lowered with their names and with their order
+# reversed, each applied by the drawing's own application: the same cell,
+# points and vias found, renamed; and the renamings' own behaviour.
+rust_test(
+    name = "renaming_test",
+    # Medium: its cases of rows placed lower some 160 requests twice, 16 s
+    # at a 1-minute load near 35 on 32 cores (2026-11-28), past small's share
+    # of a run of many.
+    size = "medium",
+    srcs = ["renaming_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "renaming_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _COLLECTORS,
+    env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV,
+    deps = [
+        ":renaming_cases",
+        ":rows_cases",
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:cell_library_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "@crates//:buffa",
+    ],
+)
