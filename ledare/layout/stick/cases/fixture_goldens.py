@@ -43,6 +43,7 @@ from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.renaming import Drawn
+from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.statements_messages import statement_of_message
@@ -374,10 +375,43 @@ class Fixture:
             self.layout(), self.on(pdk_name), pdk, edits, limits=limits
         )
 
+    def placed(
+        self,
+        pdk_name: str,
+        placing: Callable[[Declarations], None] | None = None,
+        on: pdk_lib.Pdk | None = None,
+    ) -> placement_pb2.Placed:
+        """The case's rows on ``pdk_name`` as the build's rows step first
+        places them (`diagram.placed_rows`), with ``placing`` applied to their
+        declarations where given, on ``on`` where given."""
+        pdk = on or self.pdk(pdk_name)
+        programs = _FILES.programs
+        assert programs is not None, "fixture_goldens.configured first"
+        stick = self.stick()
+        parameters = self.on(pdk_name)
+        block = self.schematic(parameters, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(
+                block, pdk, parameters, work, self.schematic.name
+            )
+            declared, statements = (
+                work / "declarations.binpb",
+                work / "statements.binpb",
+            )
+            diagram.declarations(programs, stick, variant, declared, statements)
+            if placing is not None:
+                found = Declarations.FromString(declared.read_bytes())
+                placing(found)
+                declared.write_bytes(found.SerializeToString())
+            return diagram.placed_rows(
+                stick, variant, declared, statements, work / "rows.binpb", None
+            )
+
     def steps(self, pdk_name: str) -> Steps:
         """The case's first three steps on ``pdk_name``, as the drawing
-        step is given them: its declarations, its rows placed on a layout
-        of its own, and its expansion on them."""
+        step is given them: its declarations, its rows placed by the build's
+        rows step (`diagram.placed_rows`), and its expansion on them."""
         pdk = self.pdk(pdk_name)
         programs = _FILES.programs
         assert programs is not None, "fixture_goldens.configured first"
@@ -400,8 +434,7 @@ class Fixture:
                 expansion_pb2.Expanded(),
             )
             rows = work / "rows.binpb"
-            native = self._placed(Layout(block, pdk), parameters, found)
-            rows.write_bytes(diagram.rows_of(native))
+            diagram.placed_rows(stick, variant, declared, statements, rows, None)
             output = work / "expanded.binpb"
             diagram.expand(programs, stick, variant, rows, output)
             expanded = expansion_pb2.Expanded.FromString(output.read_bytes())

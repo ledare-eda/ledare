@@ -18,6 +18,7 @@ contradictory; on sky130A it held the pad clear across, as it does now.
 Usage: rings_opening_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
     --stick-check=<rlocation> --pdk-descriptors=<rlocation>
+    --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -26,8 +27,8 @@ import sys
 import unittest
 
 from ledare.layout.geometry import Rect
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.cases.case_drawing import Drawing, drawn, variant
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 
@@ -37,30 +38,46 @@ _PDKS = ("gf180mcuD", "sky130A")
 _VIA = "a_down@t_a"
 
 
-def _drawing(pdk: str) -> Drawing:
-    """The case on ``pdk``, drawn and finished."""
-    fixture = variant("rings", "nmos_side", "rings_nmos_beyond.stk")
-    return drawn("rings", "nmos_side", pdk, fixture=fixture)
+def _drawing(pdk: str) -> diagram.DrawnLayout:
+    """The case on ``pdk``, drawn and finished by the drawing program."""
+    fixture = fixture_goldens.case("rings", "nmos_side").with_diagram(
+        "rings_nmos_beyond.stk"
+    )
+    return fixture.drawn(pdk)
 
 
-def _pad(d: Drawing) -> Rect:
+def _pad(d: diagram.DrawnLayout) -> Rect:
     """The via's m1 pad as the lowering drew it."""
     (pad,) = [s.rect for o, s in d.lowered.shapes if o == _VIA and s.layer == "m1"]
     return pad
 
 
-def _right_column(d: Drawing, spread: bool) -> list[Rect]:
+def _right_column(d: diagram.DrawnLayout, spread: bool) -> list[Rect]:
     """The m1 pieces of the ring's right column, bottom up: as the drawing
-    step first placed the rows, or as they stand once the lowering spread
-    them (``spread``)."""
-    native = d.rows if spread else d.first
-    (ring,) = native.rings
-    right = ring.columns[1]
+    step first placed the rows (`d.placed`), or as they stand once the
+    lowering spread them (`d.lowered_rows`)."""
+    assert d.placed is not None and d.lowered_rows is not None
+    (ring,) = d.placed.rings
+    right = ring.right
+    first = sorted(
+        (
+            Rect(s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1)
+            for s in (d.placed.rows.shapes[i] for i in ring.shapes)
+            if s.layer == "m1" and s.rect.x0 < right.x1 and right.x0 < s.rect.x1
+        ),
+        key=lambda r: r.y0,
+    )
+    if not spread:
+        return first
+    assert first
+    (x_span,) = {(r.x0, r.x1) for r in first}
     return sorted(
         (
-            s.rect
-            for s in ring.shapes
-            if s.layer == "m1" and s.rect.x0 < right.x1 and right.x0 < s.rect.x1
+            Rect(s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1)
+            for s in d.lowered_rows.shapes
+            if s.layer == "m1"
+            and s.net == ring.net
+            and (s.rect.x0, s.rect.x1) == x_span
         ),
         key=lambda r: r.y0,
     )
@@ -75,8 +92,9 @@ class RingOpeningTest(unittest.TestCase):
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 d = _drawing(pdk)
-                first = {r.name: r.offset for r in d.first.rows}
-                spread = {r.name: r.offset for r in d.rows.rows}
+                assert d.placed is not None and d.lowered_rows is not None
+                first = {r.name: r.offset for r in d.placed.rows.rows}
+                spread = {r.name: r.offset for r in d.lowered_rows.rows}
                 self.assertGreater(spread["m1"], first["m1"])
                 bottom = _right_column(d, spread=False)[0]
                 pad = _pad(d)
@@ -95,7 +113,12 @@ class RingOpeningTest(unittest.TestCase):
                 d = _drawing(pdk)
                 pad = _pad(d)
                 space = Tech(pdks.load(pdk)).space("m1")
+                first_pieces = _right_column(d, spread=False)
                 pieces = _right_column(d, spread=True)
+                self.assertGreater(len(pieces), 1)
+                self.assertEqual(len(pieces), len(first_pieces))
+                self.assertEqual(pieces[0].y0, first_pieces[0].y0)
+                self.assertGreater(pieces[-1].y1, first_pieces[-1].y1)
                 for below, above in zip(pieces, pieces[1:]):
                     self.assertEqual(below.y1, above.y0)
                 beside = [p for p in pieces if p.y0 < pad.y1 and pad.y0 < p.y1]
