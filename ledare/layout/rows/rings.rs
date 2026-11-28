@@ -253,9 +253,10 @@ pub fn drawn(
         // `ends` below the top of the upper row's lowest one, each within
         // 64 bits as the rows' contacts are.
         let span = (lo - ends, hi + ends);
-        // `tap_column` measures each span (`hi - lo`), which the devices'
-        // crate doesn't check: a span longer than 64 bits hold is refused.
-        // A ring taller than that whose spans each fit isn't, and draws
+        // `tap_column` measures each span (`hi - lo`) and refuses one longer
+        // than 64 bits hold, as the devices' crate refuses a length past
+        // them (!1494); this refuses it first, in the rows' words. A ring
+        // taller than that whose spans each fit isn't refused, and draws
         // its contacts until memory runs out, as a long gate does.
         difference(span.1, span.0)?;
         spans.push(span);

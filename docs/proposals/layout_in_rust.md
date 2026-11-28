@@ -2222,9 +2222,35 @@ is an MR of its own, at the point that it names.
   i64::MAX, or sky130A's via at x = i64::MAX - 100); a row of cuts' regions
   (`primitives::row_regions`, `cuts * size`:
   `row_regions(tech, "m1", "m2", 2**62)`); and the pads' growth (`enclose` and
-  `at_least`, `grown` near i64::MAX). Each function's arithmetic in the checked
-  sums of primitives.rs, with a test at each edge, in one MR, as their fixes run
-  past the arrays' small one.
+  `at_least`, `grown` near i64::MAX). Each function's arithmetic in the crate's
+  checked sums, with a test at each edge, in one MR, as their fixes run past the
+  arrays' small one. Done: `tap_row` and the strap stack under it
+  (`strap_stack`, `at_least_cut`, `around`), a row's gates, pitches and span
+  (`mos_row`, `pitches`, `span`, `overhang`; !1481's re-check and !1494's
+  review), the guard rings' columns (`tap_column`), `via`, `row_regions`,
+  `enclose_rects`, `at_least` and `via_pad` refuse past 64 bits, as the rules
+  do, by the crate's checked sums (devices.rs' `plus`, `minus`, `times`,
+  `negated` and the rectangles' `width_of`, `grown` and the like), inlined and
+  their refusal built off the path of an answer. Built unoptimised, as a test's
+  in-process drawing builds them, `cuts` costs 2 % more than main's, `tap_row`,
+  `via`, `enclose_rects` and `row_regions` within −2 to +3 %, and `at_least` 2 %
+  less, where !1461's helpers made `cuts` 28 % dearer. Against main's crate, on
+  100,000 random calls of each over gf180mcuD and sky130A, every answer and
+  refusal is main's and each of main's panics a refusal.
+
+- **A drawing too large for memory,** whose sums hold in 64 bits: a checked sum
+  refuses only within the last few hundred nm of i64::MAX, and long before that
+  a long gate or array exhausts memory, as the drawing draws it whole: under a 4
+  GB cap a gate 10 m long (1e10 nm) failed to allocate where one 0.1 m long drew
+  (!1481's re-check, through rows/building.rs' `redrawn`), and a ring taller
+  than 64 bits whose spans each fit does the same (rows/rings.rs' comment says
+  so). A guard is a limit on the lengths that a declaration or a recorded cell
+  may state, a rule of its own, which sign-off's redraw
+  (signoff/cells/sources.rs, a cell record's `length_nm`) and the rows step's
+  `planning::group` would then read. With it, or the next MR that edits
+  sources.rs: its `shiftable` and `shifted` as the rows crate's new
+  `checked_shifted`, and its comment that the rows crate "doesn't check", which
+  !1481 made dated.
 
 - **The matched cuts' shapes read twice** in `signoff_cells`, for their findings
   (`measured`, the shapes that touch each cut's reach) and for their judgements

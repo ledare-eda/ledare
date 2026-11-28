@@ -52,6 +52,285 @@ fn division_floors_and_ceils_at_every_sign() {
     assert_eq!(ceil(i64::MAX, -1), Ok(-i64::MAX));
 }
 
+/// The drawing's other sums past 64 bits are refused as the rules refuse a
+/// length past them, where they panicked (!1461's review's cases, and the
+/// edges each function reads): a tap row's fit, a stack of vias' square,
+/// region and pads, a row of cuts' regions, and a pad's growth and
+/// enclosure; and the same calls a little within 64 bits answer.
+#[test]
+fn the_drawings_sums_past_64_bits_are_refused() {
+    let past = || Error::Tech(tech::Error::Overflow);
+    let gf = tech("gf180mcuD");
+    let sky = tech("sky130A");
+    let tap_row = |t: &Tech, x0: i64, x1: i64, contact_rows: i64| {
+        mos::tap_row(
+            t,
+            least_rows(),
+            "ptap",
+            "vss",
+            x0,
+            x1,
+            TapOptions {
+                contact_rows,
+                ..TapOptions::default()
+            },
+        )
+        .map(|row| row.shapes.len())
+    };
+    // A tap row's fit: its inner span, and its ends' enclosure past either
+    // edge; and a row at either edge, its sums within 64 bits.
+    assert_eq!(tap_row(&gf, i64::MIN, i64::MAX, 4), Err(past()));
+    assert_eq!(tap_row(&sky, i64::MIN, i64::MIN + 10, 1), Err(past()));
+    assert_eq!(tap_row(&sky, i64::MAX - 10, i64::MAX, 1), Err(past()));
+    assert!(tap_row(&sky, i64::MIN, i64::MIN + 5000, 1).is_ok());
+    assert!(tap_row(&sky, i64::MAX - 5000, i64::MAX, 1).is_ok());
+    assert!(tap_row(&sky, i64::MAX - (1 << 40), i64::MAX - (1 << 40) + 5000, 1).is_ok());
+    // A stack of vias: its region from edge to edge, its pad grown past the
+    // edge (at i64::MAX - 100, where the square still holds), its square
+    // centred past it (at i64::MAX - 50), and its region moved past it.
+    let mut stack = primitives::Stack::default();
+    stack
+        .regions
+        .push(("via1".to_string(), Rect::new(i64::MIN, -500, i64::MAX, 500)));
+    let via = |t: &Tech, x: i64, stack: &primitives::Stack| {
+        primitives::via(t, "m1", "m2", x, 0, "n", stack).map(|shapes| shapes.len())
+    };
+    assert_eq!(via(&gf, 0, &stack), Err(past()));
+    let plain = primitives::Stack::default();
+    assert_eq!(via(&sky, i64::MAX - 100, &plain), Err(past()));
+    assert_eq!(via(&sky, i64::MAX - 50, &plain), Err(past()));
+    let mut moved = primitives::Stack::default();
+    moved
+        .regions
+        .push(("via1".to_string(), Rect::new(-1000, -500, 1000, 500)));
+    assert_eq!(via(&sky, i64::MAX - 500, &moved), Err(past()));
+    assert!(via(&sky, i64::MAX - (1 << 40), &moved).is_ok());
+    // A row of cuts' regions, its length past 64 bits.
+    let rows = |cuts: i64| primitives::row_regions(&sky, "m1", "m2", cuts, "x", &Vec::new());
+    assert_eq!(rows(1 << 62).map(|r| r.len()), Err(past()));
+    assert_eq!(rows(4).map(|r| r.len()), Ok(1));
+    // A pad's growth and enclosure, at the edges.
+    let edge = Rect::new(i64::MAX - 10, 0, i64::MAX, 10);
+    assert_eq!(
+        primitives::at_least(&sky, "m1", &edge, true, true),
+        Err(past())
+    );
+    let wide = Rect::new(i64::MIN, 0, i64::MAX, 10);
+    assert_eq!(
+        primitives::at_least(&sky, "m1", &wide, true, true),
+        Err(past())
+    );
+    // Its area past 64 bits, of a square 2^32 nm a side, which holds.
+    let square = Rect::new(0, 0, 1 << 32, 1 << 32);
+    assert_eq!(
+        primitives::at_least(&sky, "m1", &square, true, true),
+        Err(past())
+    );
+    assert!(primitives::at_least(&sky, "m1", &square, true, false).is_ok());
+    assert_eq!(
+        primitives::enclose_rects(&sky, "m1", "mcon", &[edge], None, true),
+        Err(past())
+    );
+    assert_eq!(
+        primitives::enclose_rects(&sky, "m1", "mcon", &[wide], Some(true), true),
+        Err(past())
+    );
+    let within = Rect::new(i64::MAX - (1 << 40), 0, i64::MAX - (1 << 40) + 170, 170);
+    assert!(primitives::enclose_rects(&sky, "m1", "mcon", &[within], None, true).is_ok());
+}
+
+/// A row's pitches and span past 64 bits, of a gate's length that a
+/// declaration may state, and a guard ring's column's sums, are refused as
+/// the rules refuse a length past them, where they panicked (!1494's
+/// review's cases), and the strap stack's run along a tap at the edge
+/// (`strap_stack`'s ends, which `tap_row` refuses first).
+#[test]
+fn a_rows_pitches_span_and_column_past_64_bits_are_refused() {
+    let past = || Error::Tech(tech::Error::Overflow);
+    for name in PDKS {
+        let t = tech(name);
+        // The pitches of a gate of length i64::MIN.
+        assert_eq!(
+            mos::dimensions(&t, least_rows(), i64::MIN).map(|_| ()),
+            Err(past()),
+            "{name}"
+        );
+        // Two one-finger groups of length i64::MAX - 100 (their span).
+        let group = Group {
+            device: "m".to_string(),
+            d: "d".to_string(),
+            g: "g".to_string(),
+            s: "s".to_string(),
+            b: "b".to_string(),
+            polarity: mos::NMOS,
+            width: 1000,
+            length: i64::MAX - 100,
+            fingers: 1,
+            ..Group::default()
+        };
+        let other = Group {
+            device: "n".to_string(),
+            ..group.clone()
+        };
+        // A following group whose span passes 64 bits, which the spacing of
+        // a region that it shares with the one before, of another gate,
+        // reads (`head_spacing`, `overhang`) before its gates are drawn.
+        let first = Group {
+            length: 150,
+            ..group.clone()
+        };
+        let following = Group {
+            device: "n".to_string(),
+            g: "h".to_string(),
+            length: 1 << 62,
+            fingers: 2,
+            flipped: true,
+            ..group.clone()
+        };
+        assert_eq!(
+            mos::mos_row(
+                &t,
+                least_rows(),
+                &[first, following],
+                &RowOptions::default()
+            )
+            .map(|row| row.shapes.len()),
+            Err(past()),
+            "{name}"
+        );
+        assert_eq!(
+            mos::mos_row(&t, least_rows(), &[group, other], &RowOptions::default())
+                .map(|row| row.shapes.len()),
+            Err(past()),
+            "{name}"
+        );
+        // A guard ring's column at the edge, and over a span past 64 bits.
+        let column = |x0: i64, spans: &[(i64, i64)]| {
+            mos::tap_column(
+                &t,
+                least_rows(),
+                "ptap",
+                "vss",
+                x0,
+                &[],
+                spans,
+                TapOptions {
+                    contact_rows: 1,
+                    ..TapOptions::default()
+                },
+            )
+            .map(|shapes| shapes.len())
+        };
+        assert_eq!(column(i64::MAX - 100, &[(0, 5000)]), Err(past()), "{name}");
+        assert_eq!(column(0, &[(i64::MIN, i64::MAX)]), Err(past()), "{name}");
+        assert!(column(0, &[(0, 5000)]).is_ok(), "{name}");
+        // The strap stack run along a tap whose low end is at the edge: of
+        // sky130A's li and m1, as gf180mcuD's straps are m1 alone, which
+        // runs along no span between straps.
+        if name == "sky130A" {
+            let d = mos::dimensions(&t, least_rows(), 150).unwrap();
+            let region = Rect::new(0, 0, 1000, 500);
+            let contacts = primitives::cuts(&t, "contact", &region, "n", None).unwrap();
+            let run = |along| {
+                mos::strap_stack(&t, &contacts, &d, "n", false, false, 1, along).map(|_| ())
+            };
+            assert_eq!(run(Some((i64::MAX - 10, i64::MAX))), Err(past()));
+            assert!(run(Some((-5000, 5000))).is_ok());
+        }
+    }
+}
+
+/// A row whose gate is a little shorter than 64 bits hold, so that the gate
+/// fits and the row's regions, heads and taps past it don't, refuses as the
+/// rules refuse a length past 64 bits, and never panics (!1494's re-check:
+/// on gf180mcuD a one-finger NMOS row of length i64::MAX - 500 panicked at
+/// its end region): over each length i64::MAX - k, on both PDKs, with and
+/// without a butted tap, at one end and at both. A one-finger row is swept to the last k that
+/// refuses, past which it fits in 64 bits and its head draws its contacts
+/// along the whole gate, more than memory holds, which is no refusal but a
+/// limit on declared lengths' (the follow-ups' "A drawing too large for
+/// memory"); a two-finger row, whose two gates can't both fit, is swept to
+/// 3,000.
+#[test]
+fn a_row_at_the_edge_refuses_and_never_panics() {
+    // The last k that refuses: (PDK, butted, butted at both ends, one
+    // finger's).
+    let last = [
+        ("gf180mcuD", false, false, 880),
+        ("gf180mcuD", true, false, 1879),
+        ("gf180mcuD", true, true, 1879),
+        ("sky130A", false, false, 532),
+        ("sky130A", true, false, 1289),
+        ("sky130A", true, true, 1289),
+    ];
+    for (name, butted, both, one) in last {
+        let t = tech(name);
+        for (fingers, to) in [(1, one), (2, 3000)] {
+            for k in 1..=to {
+                let group = Group {
+                    device: "m".to_string(),
+                    // On the body's net, so that a butted tap butts it: the
+                    // source at the left end, the drain at the right.
+                    d: if both { "b" } else { "d" }.to_string(),
+                    g: "g".to_string(),
+                    s: if butted { "b" } else { "s" }.to_string(),
+                    b: "b".to_string(),
+                    polarity: mos::NMOS,
+                    width: 1000,
+                    length: i64::MAX - k,
+                    fingers,
+                    ..Group::default()
+                };
+                let options = RowOptions {
+                    butted,
+                    ..RowOptions::default()
+                };
+                let found =
+                    mos::mos_row(&t, least_rows(), &[group], &options).map(|row| row.shapes.len());
+                assert_eq!(
+                    found,
+                    Err(Error::Tech(tech::Error::Overflow)),
+                    "{name}, butted {butted}, at both ends {both}, {fingers} fingers, k {k}"
+                );
+            }
+        }
+    }
+}
+
+/// A row's gate whose length passes 64 bits, as a declaration or a
+/// recorded cell may state it, is refused as the rules refuse a length past
+/// them, where the gate's sums panicked (!1481's re-check: a recorded
+/// one-group NMOS row of gate length i64::MAX); a long gate within them is
+/// drawn.
+#[test]
+fn a_gate_past_64_bits_is_refused() {
+    for name in PDKS {
+        let t = tech(name);
+        let group = |length: i64| Group {
+            device: "m".to_string(),
+            d: "d".to_string(),
+            g: "g".to_string(),
+            s: "s".to_string(),
+            b: "b".to_string(),
+            polarity: mos::NMOS,
+            width: 1000,
+            length,
+            fingers: 1,
+            ..Group::default()
+        };
+        let row = |length: i64| {
+            mos::mos_row(&t, least_rows(), &[group(length)], &RowOptions::default())
+                .map(|row| row.shapes.len())
+        };
+        assert_eq!(
+            row(i64::MAX),
+            Err(Error::Tech(tech::Error::Overflow)),
+            "{name}"
+        );
+        assert!(row(100_000).is_ok(), "{name}");
+    }
+}
+
 /// A pitch of -1 (a space of -(size + 1)), which a descriptor may state,
 /// with a length or an extent and a space at i64::MIN: the counts' floor
 /// divides past 64 bits, and refuses, where it panicked (!1461's review).
