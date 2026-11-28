@@ -441,6 +441,54 @@ rust_library(
     ],
 )
 
+# CPython's `sorted` index permutations on NaN-holding keys and galloping runs
+# (voltages_reading_test.py's `SortTest`), built for `voltages_reading_rust_test`
+# alone so `python_sort::sort` is held directly to CPython without stored digests.
+proto_library(
+    name = "python_sort_cases_proto",
+    testonly = True,
+    srcs = ["python_sort_cases.proto"],
+    visibility = ["//visibility:private"],
+)
+
+py_proto_library(
+    name = "python_sort_cases_py_pb2",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":python_sort_cases_proto"],
+)
+
+buffa_rust_library(
+    name = "python_sort_cases_rust_proto",
+    testonly = True,
+    proto = ":python_sort_cases_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_binary(
+    name = "python_sort_cases_gen",
+    testonly = True,
+    srcs = ["python_sort_cases.py"],
+    main = "python_sort_cases.py",
+    visibility = ["//visibility:private"],
+    deps = [":python_sort_cases_py_pb2"],
+)
+
+genrule(
+    name = "python_sort_cases",
+    testonly = True,
+    outs = ["fixtures/python_sort_cases.binpb"],
+    cmd = "$(execpath :python_sort_cases_gen) $@",
+    tools = [":python_sort_cases_gen"],
+    visibility = ["//visibility:private"],
+)
+
+no_judging_test(
+    name = "python_sort_cases_judging_imports_test",
+    size = "small",
+    actions = [":python_sort_cases"],
+)
+
 rust_test(
     name = "voltages_reading_rust_test",
     size = "small",
@@ -448,6 +496,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":voltages_reading_rust",
+    # Python's tolerances (python_constants.binpb) and CPython's `sorted`
+    # reference cases (python_sort_cases.binpb), wired to the test alone.
+    data = [
+        ":python_constants",
+        ":python_sort_cases",
+    ],
+    deps = [
+        ":python_constants_rust_proto",
+        ":python_sort_cases_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "@crates//:buffa",
+    ],
 )
 
 # The crate's binding for voltages_reading.py, until the tests' program is
