@@ -2398,24 +2398,24 @@ thick-oxide region): where an image's union with the shapes, or with another
 image, takes such a boundary inside it, around which the generator keeps
 nothing, the fill blocks the part of that boundary's ring that the generator
 misses, so a drawing that is its own image there fills as before
-(ledare/layout/fill/fill_test.py, layout/fill/fill_pattern_test.py). The sky130A
-fill is the style's coarser passes, each metal's kept from the metals beside it
-(`MagicFill`): with every pass its squares filled gaps between wires and moved
-the StrongARM's outputs by 28 % and its threshold scan. The PDK's tools are
-patched where they misread the marks (pdks_and_tools.md, "Ledare patches a PDK's
-fill generator and Magic's reading of its marks, ..."). The program fills as
-fill.py, which it replaced, filled, to the byte, and refuses by name what
-fill.py read through gdstk and no layout that Ledare draws holds (fill.rs's
-opening): a drawn GDS of another unit than 1 nm, a path, an array that gdstk
-wrote otherwise, a polygon that gdstk dropped or cut, a placement magnified,
-turned otherwise than by 0, 90, 180 or 270 degrees, as Ledare's writer turns one
-(gdstk takes another multiple of 90 degrees in radians), or of a fractional
-pitch, a cell that places itself, a descriptor whose numbers take the fill past
-64 bits (a fill layer's edge that takes a block's box past them, a space whose
-negation, which halves into a mirrored fill's gap from the axis and the row, is
-past them, or a boundary's measures that take its ring past them), a mirrored
-block's boundary shape that isn't rectilinear, whose ring the regions of
-rectangles don't take; in a group of a boundary's parts joined at edges or
+(ledare/layout/fill/fill_generators_test.rs, layout/fill/fill_pattern_test.py).
+The sky130A fill is the style's coarser passes, each metal's kept from the
+metals beside it (`MagicFill`): with every pass its squares filled gaps between
+wires and moved the StrongARM's outputs by 28 % and its threshold scan. The
+PDK's tools are patched where they misread the marks (pdks_and_tools.md, "Ledare
+patches a PDK's fill generator and Magic's reading of its marks, ..."). The
+program fills as fill.py, which it replaced, filled, to the byte, and refuses by
+name what fill.py read through gdstk and no layout that Ledare draws holds
+(fill.rs's opening): a drawn GDS of another unit than 1 nm, a path, an array
+that gdstk wrote otherwise, a polygon that gdstk dropped or cut, a placement
+magnified, turned otherwise than by 0, 90, 180 or 270 degrees, as Ledare's
+writer turns one (gdstk takes another multiple of 90 degrees in radians), or of
+a fractional pitch, a cell that places itself, a descriptor whose numbers take
+the fill past 64 bits (a fill layer's edge that takes a block's box past them, a
+space whose negation, which halves into a mirrored fill's gap from the axis and
+the row, is past them, or a boundary's measures that take its ring past them), a
+mirrored block's boundary shape that isn't rectilinear, whose ring the regions
+of rectangles don't take; in a group of a boundary's parts joined at edges or
 corners that reaches across the axis or the middle row, a shape that isn't a
 rectangle reaching past it, where a polygon of gdstk's union could keep to one
 side of it (mirrored.rs's `unsure` gives the argument, from Clipper's contours,

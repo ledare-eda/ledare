@@ -1052,9 +1052,10 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       deleted Python"). Gate: every layout's filled GDS the same bytes, so that
       no extraction, DRC, LVS or sign-off reruns. A fill that fails is the
       sweep's refusal in the program's words. fill_test.py and
-      fill_pattern_test.py stay Python, run the program as the fill action does
-      (fill_testing.py) and read its output with gdstk, as an independent check,
-      until gdstk leaves with the extraction (step 11).
+      fill_pattern_test.py stayed Python, ran the program as the fill action
+      does (fill_testing.py) and read its output with gdstk, as an independent
+      check, until 11d-3 moves them to Rust: fill_test.py at 11d-3a, and
+      fill_pattern_test.py with fill_testing.py at 11d-3b.
 11. **The extraction,** which reads the filled GDS through `gds/` and takes its
     booleans of polygons from the crate `geometry`, with its marks, parasitics
     and floating metal, and the runners of the tools, in `extraction/`; and
@@ -1217,7 +1218,17 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         imports tests' found tests take gds.py's library as gdstk's carrier and
         lvs_check as eda.py's. No action reruns: no block action's executable
         carried the Python after 11d-1.
-      - **11d-3, the fill's tests out of gdstk.**
+      - **11d-3, the fill's tests out of gdstk,** in two MRs, each test run as a
+        process as the fill action runs it (fill_testing.rs), its fixtures drawn
+        and its output read back by the crate `gds`, which the fill reads its
+        generators' output with too: the test judges the file the program wrote
+        with its own code, not the program's:
+        - **11d-3a:** fill_test.py's seven cases, as fill_generators_test.rs,
+          and fill_testing.rs; fill_test.py deleted. Each case seeded by a
+          mutation of the fill, the Python's verdict and the Rust's the same.
+        - **11d-3b:** fill_pattern_test.py's, as fill_pattern_test.rs, which
+          reads sky130A's wafflefill figures with its own code, never the fill
+          crate's; fill_pattern_test.py and fill_testing.py deleted.
 12. **The goldens and their update tool,** in `golden/`, each as its readers
     allow:
     - **12a, a block's own golden test,** `<block>_layout_golden`: a Rust
