@@ -32,21 +32,22 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ledare import units
 from ledare.layout.devices import primitives
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Netlist, generator, ground, inout
+from ledare.schematic.procedural.testing import schematic_script
 
 
-@generator(parameters=CaseParameters, ports=[inout("out"), inout("g"), ground("vss")])
-def width_switch(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=CaseParameters)
+def width_switch(p: CaseParameters, pdk: Pdk) -> str:
     """An NMOS of `p.fingers` fingers, each 2 um wide, from out to vss,
     gated by g."""
-    core = pdk.device_class("core")
-    m0 = core.nmos(w=units.um(2 * p.fingers), l=core.min_length_nm, fingers=p.fingers)
-    netlist.add("M0", m0, d="out", g="g", s="vss", b="vss")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("out"), inout("g"), ground("vss")])
+    nmos("M0", "core", d = "out", g = "g", s = "vss", b = "vss", w = 2000 * p().fingers, l = {least}, fingers = p().fingers)
+    """
 
 
 def two_cuts(tech: Tech) -> int:

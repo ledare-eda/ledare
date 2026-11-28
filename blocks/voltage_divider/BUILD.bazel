@@ -210,7 +210,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -321,6 +321,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "@rules_python//python/runfiles",
     ],
 )

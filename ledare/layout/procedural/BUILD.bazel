@@ -194,11 +194,9 @@ py_library(
     testonly = True,
     srcs = ["script_fixtures.py"],
     deps = [
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
         "//ledare/layout:layout_test_py_pb2",
         "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 

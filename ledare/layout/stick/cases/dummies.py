@@ -19,28 +19,28 @@ not a block's, as routing and its tests don't depend on blocks."""
 
 from __future__ import annotations
 
-from ledare import units
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Netlist, generator, ground, inout
+from ledare.schematic.procedural.testing import schematic_script
 
 
-@generator(parameters=CaseParameters, ports=[inout("a"), inout("g"), ground("vss")])
-def dummies_two(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=CaseParameters)
+def dummies_two(p: CaseParameters, pdk: Pdk) -> str:
     """An NMOS of two fingers 1 um wide, from a to vss, gated by g."""
-    core = pdk.device_class("core")
-    m1 = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
-    netlist.add("M1", m1, d="a", g="g", s="vss", b="vss")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("a"), inout("g"), ground("vss")])
+    nmos("M1", "core", d = "a", g = "g", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    """
 
 
-@generator(
-    parameters=CaseParameters,
-    ports=[inout("y"), inout("b"), inout("c"), ground("vss")],
-)
-def dummies_one_finger(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=CaseParameters)
+def dummies_one_finger(p: CaseParameters, pdk: Pdk) -> str:
     """Two NMOS of one finger 1 um wide, of the least length, from y to
     vss, gated by b and c."""
-    core = pdk.device_class("core")
-    m = core.nmos(w=units.um(1), l=core.min_length_nm)
-    netlist.add("M2", m, d="y", g="b", s="vss", b="vss")
-    netlist.add("M3", m, d="y", g="c", s="vss", b="vss")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("y"), inout("b"), inout("c"), ground("vss")])
+    nmos("M2", "core", d = "y", g = "b", s = "vss", b = "vss", w = 1000, l = {least})
+    nmos("M3", "core", d = "y", g = "c", s = "vss", b = "vss", w = 1000, l = {least})
+    """

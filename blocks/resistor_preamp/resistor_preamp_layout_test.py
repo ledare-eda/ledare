@@ -45,15 +45,7 @@ from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
-from ledare.schematic.schematic import (
-    Netlist,
-    bias,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
 
 _PDK = "sky130A"
 _BLOCK = "//blocks/resistor_preamp:resistor_preamp"
@@ -108,9 +100,10 @@ def _drawn() -> diagram.DrawnLayout:
     return _draw(params())
 
 
-@generator(
-    parameters=ResistorPreampParameters,
-    ports=[
+parent = schematic_script(
+    "parent",
+    """
+    ports([
         inp("inp"),
         inp("inn"),
         out("outp"),
@@ -118,12 +111,23 @@ def _drawn() -> diagram.DrawnLayout:
         bias("ibias"),
         supply("vdd"),
         ground("vss"),
-    ],
+    ])
+    instance(
+        "X",
+        child("preamp"),
+        inp = "inp",
+        inn = "inn",
+        outp = "outp",
+        outn = "outn",
+        ibias = "ibias",
+        vdd = "vdd",
+        vss = "vss",
+    )
+    """,
+    parameters=ResistorPreampParameters,
+    children={"preamp": resistor_preamp},
+    module=__name__,
 )
-def parent(p: ResistorPreampParameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
-    """A block that places one preamplifier, its ports the preamplifier's."""
-    child = resistor_preamp(p, pdk)
-    netlist.add("X", child, **{port: port for port in child.pins})
 
 
 class ResistorPreampLayoutTest(unittest.TestCase):

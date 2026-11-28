@@ -54,15 +54,8 @@ from ledare.layout.statements import mosfets, same_metal
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.intents import EqualMetalCoverage, Symmetric, minimal_match
-from ledare.schematic.schematic import (
-    Generator,
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Generator
 from ledare.tests.script_layout_test.cut_across import cut_across
 from ledare.tests.script_layout_test.drawn import drawn
 from ledare.tests.script_layout_test.drawn_pb2 import DrawnParameters
@@ -90,37 +83,40 @@ class _Files:
     parameters: dict[str, Path]
 
 
-@generator(
-    parameters=DrawnParameters,
-    ports=[inp("inp"), inp("inn"), inout("outp"), inout("outn"), ground("vss")],
-)
-def matched(p: DrawnParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=DrawnParameters)
+def matched(p: DrawnParameters, pdk: Pdk) -> str:
     """drawn's pair, its matched group asking for the same metal over its
     gates too, which a statement of the same metal serves."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=p.w, l=core.min_length_nm, fingers=p.fingers)
-    netlist.add("M1", nmos, d="outn", g="inp", s="vss", b="vss")
-    netlist.add("M2", nmos, d="outp", g="inn", s="vss", b="vss")
-    pair = ("M1", "M2")
-    netlist.add_intents(
-        Symmetric(pair), *minimal_match(pair), EqualMetalCoverage(members=pair)
-    )
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("inp"), inp("inn"), inout("outp"), inout("outn"), ground("vss")])
+    unit = dict(w = p().w, l = {least}, fingers = p().fingers)
+    nmos("M1", "core", d = "outn", g = "inp", s = "vss", b = "vss", **unit)
+    nmos("M2", "core", d = "outp", g = "inn", s = "vss", b = "vss", **unit)
+    intents([
+        symmetric("M1", "M2"),
+        minimal_match(["M1", "M2"]),
+        equal_metal_coverage(["M1", "M2"]),
+    ])
+    """
 
 
-@generator(
-    parameters=DrawnParameters,
-    ports=[inp("ga"), inp("gb"), inout("a"), inout("b"), ground("vss")],
-)
-def split(p: DrawnParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=DrawnParameters)
+def split(p: DrawnParameters, pdk: Pdk) -> str:
     """M1 and M2, each of its own gate and drain, a matched group that asks
     for the same metal and is no pair, which split_group.stk.star splits
     across two subcells."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=p.w, l=core.min_length_nm, fingers=p.fingers)
-    netlist.add("M1", nmos, d="a", g="ga", s="vss", b="vss")
-    netlist.add("M2", nmos, d="b", g="gb", s="vss", b="vss")
-    group = ("M1", "M2")
-    netlist.add_intents(*minimal_match(group), EqualMetalCoverage(members=group))
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("ga"), inp("gb"), inout("a"), inout("b"), ground("vss")])
+    unit = dict(w = p().w, l = {least}, fingers = p().fingers)
+    nmos("M1", "core", d = "a", g = "ga", s = "vss", b = "vss", **unit)
+    nmos("M2", "core", d = "b", g = "gb", s = "vss", b = "vss", **unit)
+    intents([
+        minimal_match(["M1", "M2"]),
+        equal_metal_coverage(["M1", "M2"]),
+    ])
+    """
 
 
 def _layout(

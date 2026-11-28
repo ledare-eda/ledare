@@ -9,9 +9,9 @@ them."""
 from __future__ import annotations
 
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
-from ledare.parameters_pb2 import NoParameters
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Netlist, generator, ground, inout, inp
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import ground, inout, inp
 from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm
@@ -25,60 +25,72 @@ DRAWN = DrawnParameters(w=nm(560), l=nm(280))
 PIN_NM = 560
 
 
-def _transistor(pdk: Pdk, netlist: Netlist) -> None:
+def _transistor(pdk: Pdk, ports_decl: str) -> str:
     """The block's transistor, its source and body on s."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
-    netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([{ports_decl}])
+    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
+    """
 
 
-@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
-def stated(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=Stated)
+def stated(p: Stated, pdk: Pdk) -> str:
     """The block's transistor, at parameters that may state single cuts."""
-    _transistor(pdk, netlist)
+    return _transistor(pdk, 'inout("d"), inp("g"), ground("s")')
 
 
-@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
-def mirrored(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=Stated)
+def mirrored(p: Stated, pdk: Pdk) -> str:
     """Two of the block's transistors in parallel, M1 and M2, which a
     diagram draws as each other's images top to bottom."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
-    for name in ("M1", "M2"):
-        netlist.add(name, nmos, d="d", g="g", s="s", b="s")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("d"), inp("g"), ground("s")])
+    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
+    nmos("M2", "core", d = "d", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
+    """
 
 
 # The block's ports, its drain's and gate's pins at the edges that the
 # diagram takes them to, whose places along them parameters may state.
 EDGE_PORTS = [inout("d", edge="top"), inp("g", edge="bottom"), ground("s")]
+_EDGE_PORTS_STAR = 'inout("d", edge = "top"), inp("g", edge = "bottom"), ground("s")'
 
 
-@generator(parameters=Pinned, ports=EDGE_PORTS)
-def pinned(p: Pinned, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=Pinned)
+def pinned(p: Pinned, pdk: Pdk) -> str:
     """The block's transistor, at parameters that may state its pins'
     places."""
-    _transistor(pdk, netlist)
+    return _transistor(pdk, _EDGE_PORTS_STAR)
 
 
-@generator(parameters=TwicePinned, ports=EDGE_PORTS)
-def twice_pinned(p: TwicePinned, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=TwicePinned)
+def twice_pinned(p: TwicePinned, pdk: Pdk) -> str:
     """The block's transistor, at parameters that state its pins' places in
     two fields."""
-    _transistor(pdk, netlist)
+    return _transistor(pdk, _EDGE_PORTS_STAR)
 
 
-@generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
-def placing(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """A block that places the block drawn from its diagram."""
-    netlist.add("X1", drawn(DRAWN, pdk), d="d", g="g", s="s")
+placing = schematic_script(
+    "placing",
+    """
+    ports([inout("d"), inp("g"), ground("s")])
+    instance("X1", child("drawn"), d = "d", g = "g", s = "s")
+    """,
+    children={"drawn": lambda _p, pdk: drawn(DRAWN, pdk)},
+    module=__name__,
+)
 
 
-@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
-def cut(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=Stated)
+def cut(p: Stated, pdk: Pdk) -> str:
     """Two of the block's transistors in a chain, M1's drain on mid, a net
     inside the block, M2's gate: a subcell that draws M1 alone pins mid,
     which crosses its cut."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
-    netlist.add("M1", nmos, d="mid", g="g", s="s", b="s")
-    netlist.add("M2", nmos, d="d", g="mid", s="s", b="s")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("d"), inp("g"), ground("s")])
+    nmos("M1", "core", d = "mid", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
+    nmos("M2", "core", d = "d", g = "mid", s = "s", b = "s", w = {2 * least}, l = {least})
+    """

@@ -40,7 +40,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from unittest import mock
 
-from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
@@ -78,7 +77,7 @@ from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
-from ledare.schematic.schematic import Netlist, generator, ground, inout
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.signoff import measuring
 from tools.python import sharded_unittest
 
@@ -606,35 +605,17 @@ class RoomTest(unittest.TestCase):
                     self.assertIsNone(error.room.gaps)
 
 
-@generator(parameters=CaseParameters, ports=[inout("x"), inout("ibias"), ground("vss")])
-def tall_between_taps(p: CaseParameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
+@schematic_script(parameters=CaseParameters)
+def tall_between_taps(p: CaseParameters, pdk: pdks.Pdk) -> str:
     """The track case's block (landings.py's `landing_track`) with the
     upper row's transistor's four fingers 4 um wide rather than 1."""
-    core_devices = pdk.device_class("core")
-    for name, device, d, g, s in (
-        (
-            "M0",
-            core_devices.nmos(w=units.um(24), l=units.um(1), fingers=12),
-            "tail",
-            "ibias",
-            "vss",
-        ),
-        (
-            "M5",
-            core_devices.nmos(w=units.um(4), l=units.um(1), fingers=2),
-            "ibias",
-            "ibias",
-            "vss",
-        ),
-        (
-            "M1",
-            core_devices.nmos(w=units.um(16), l=core_devices.min_length_nm, fingers=4),
-            "x",
-            "x",
-            "tail",
-        ),
-    ):
-        netlist.add(name, device, d=d, g=g, s=s, b="vss")
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("x"), inout("ibias"), ground("vss")])
+    nmos("M0", "core", d = "tail", g = "ibias", s = "vss", b = "vss", w = 24000, l = 1000, fingers = 12)
+    nmos("M5", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
+    nmos("M1", "core", d = "x", g = "x", s = "tail", b = "vss", w = 16000, l = {least}, fingers = 4)
+    """
 
 
 # The track case between two tap rows of vss, `top` above the upper row,
