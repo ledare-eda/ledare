@@ -32,11 +32,11 @@ descriptor_set(
 # The leaves, each drawn from its stick diagram.
 ledare_block(
     name = "rc",
-    srcs = ["rc.py"],
     exceptions = "rc_exceptions.txtpb",
-    generator = "rc:rc",
     layout = "rc.stk",
     parameters = {pdk: {"size": {"um": 20}} for pdk in _PDKS},
+    parameters_type = "ledare.tests.passives_fixture.RcParameters",
+    schematic = "rc.schi.star",
     spec = spec_of_data(
         bench = "fixture.bench",
         descriptors = ":fixture_descriptors",
@@ -50,11 +50,11 @@ ledare_block(
 
 ledare_block(
     name = "diode",
-    srcs = ["diode.py"],
     exceptions = "diode_exceptions.txtpb",
-    generator = "diode:diode",
     layout = "diode.stk",
     parameters = {pdk: {"size": {"um": 1}} for pdk in _PDKS},
+    parameters_type = "ledare.tests.passives_fixture.DiodeParameters",
+    schematic = "diode.schi.star",
     spec = spec_of_data(
         bench = "fixture.bench",
         descriptors = ":fixture_descriptors",
@@ -76,12 +76,12 @@ ledare_block(
 [
     ledare_block(
         name = name,
-        srcs = [name + ".py"],
         children = children,
         exceptions = exceptions,
-        generator = name + ":" + name,
         layout = name + ".stk",
         parameters = {pdk: {} for pdk in _PDKS},
+        parameters_type = "ledare.tests.passives_fixture." + message,
+        schematic = name + ".schi.star",
         spec = spec_of_data(
             bench = "fixture.bench",
             descriptors = ":fixture_descriptors",

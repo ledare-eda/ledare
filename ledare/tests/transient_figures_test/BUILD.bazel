@@ -48,16 +48,13 @@ _WHY = "a test of a block's own figure for its transients, with $ and | and ' in
 # transistor's do.
 ledare_block(
     name = "kicked",
-    srcs = [
-        "kicked.py",
-    ],
     exceptions = "kicked_exceptions.txtpb",
-    generator = "kicked:kicked",
     layout = "kicked.stk",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
         "w": {"um": 0.42},
     }},
+    parameters_type = "ledare.tests.transient_figures_test.KickedParameters",
     requirements = {"sky130A": {"lifetime": {
         "supply_scales": [
             0.9,
@@ -69,6 +66,7 @@ ledare_block(
             "value": 90,
         },
     }}},
+    schematic = "kicked.schi.star",
     spec = spec_of_data(
         bench = "kicked.bench",
         descriptors = ":kicked_descriptors",
