@@ -223,6 +223,7 @@ py_library(
         "//blocks/current_mirror:current_mirror_parameters",
         "//blocks/current_mirror:current_mirror_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:golden_py_pb2",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
@@ -377,6 +378,7 @@ py_test(
     tags = ["layout_golden"],
     deps = [
         ":current_mirror_case",
+        "//ledare/layout:block_golden",
         "//ledare/layout/golden",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",

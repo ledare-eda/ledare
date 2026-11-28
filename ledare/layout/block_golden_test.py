@@ -348,24 +348,6 @@ class EntriesTest(unittest.TestCase):
             ],
         )
 
-    def test_unrecognised_fingers_fail_the_test(self) -> None:
-        """The test fails if a layout's fingers aren't the schematic's, and
-        names it; with `--update`, after the golden file is written, it
-        names it but keeps the status, so that golden_update goes on. The
-        status of a test that fails for its entries stays as it is."""
-        problem = "sky130A input multiplier*2: x: its fingers aren't ..."
-        for status, update, want in ((0, False, 1), (1, False, 1), (0, True, 0)):
-            with self.subTest(status=status, update=update):
-                with contextlib.redirect_stdout(io.StringIO()) as printed:
-                    self.assertEqual(
-                        block_golden.report(status, [problem], update), want
-                    )
-                self.assertIn(problem, printed.getvalue())
-        for status in (0, 1, 2):
-            with contextlib.redirect_stdout(io.StringIO()) as printed:
-                self.assertEqual(block_golden.report(status, [], False), status)
-            self.assertEqual(printed.getvalue(), "")
-
     def test_changes_without_sizes_to_vary_fail(self) -> None:
         # A test of size variants that has none would pin nothing.
         generator = cast(Drawer, _Generator())

@@ -25,6 +25,7 @@ from python.runfiles import runfiles
 from blocks.current_mirror import current_mirror_parameters
 from blocks.current_mirror.current_mirror import current_mirror
 from blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
+from ledare.layout import golden_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.stick import diagram
@@ -112,13 +113,15 @@ class Case:
     """The mirror drawn by the drawing program: its block, its cell, the
     rows as the program drew them, in the lowering's own types, what it drew
     of each transistor, its fingers, and the rows' description, as the
-    Drawing holds them."""
+    Drawing holds them; and the Drawing that the program wrote of it, a
+    golden's entry."""
 
     block: Block
     cell: Cell
     native: Rows
     fingers: dict[str, int]
     description: str
+    drawing: golden_pb2.Drawing
 
 
 def build(
@@ -146,4 +149,5 @@ def build(
         drawn.rows,
         drawn.fingers,
         drawn.describe(),
+        drawn.drawing,
     )

@@ -17,10 +17,13 @@ held to a golden:
   the voltage divider's among them, which derived_gaps_test doesn't draw.
 - **The golden.** Each variant that the drawing program draws, its cell
   finished, is an entry, `<variant> <pdk>`, of the test's golden file
-  (golden/stick_<block>_<pdk>_layouts.txtpb), as the size variants'
-  goldens pin the picture layouts (golden.py), so that a change that
-  moves its cell shows in review; the fingers of each cell are held to the
-  schematic's, as block_golden holds them. A variant that the program
+  (golden/stick_<block>_<pdk>_layouts.txtpb), the Drawing that the program
+  wrote of it, as the size variants' goldens pin the picture layouts, so
+  that a change that moves its cell shows in review; the fingers of each
+  cell are held to the schematic's, as block_golden holds them; and the
+  entries and the cells whose fingers aren't are handed to
+  golden/block_golden.rs, which compares them with the golden file or writes
+  it (block_golden.py's `handed_over`). A variant that the program
   refuses, at the lowering or at `finish`, has no cell, as the program
   writes none of a refused layout, and the list pins it.
 
@@ -178,12 +181,7 @@ def main(argv: Sequence[str]) -> int:
                     fingers.fingers(layout.cell, layout.schematic.package)
                 except fingers.FingerError as error:
                     unrecognised.append(f"{name}: {error}")
-            entries.append(
-                golden.drawn(
-                    name,
-                    golden.cell_drawing(layout.cell, layout.drawn, layout.describe()),
-                )
-            )
+            entries.append(golden.drawn(name, layout.drawing))
         if args.update:
             continue
         if outcome.stage is None:
@@ -195,7 +193,7 @@ def main(argv: Sequence[str]) -> int:
             )
         wrong.append(listed(outcome))
     print(stick_layouts.stage_times(outcomes), end="")
-    status = block_golden.report(golden.run(args, entries), unrecognised, args.update)
+    status = block_golden.handed_over(args, entries, unrecognised)
     said = "".join(wrong)
     if said:
         print(f"The variants against the list (stick_layouts_failures.py):\n{said}")
