@@ -77,6 +77,7 @@ py_library(
     name = "inputs",
     srcs = ["inputs.py"],
     deps = [
+        ":placed_py_pb2",
         ":placement",
         ":placement_extension",
         ":placement_py_pb2",
@@ -578,7 +579,9 @@ pyo3_module(
     deps = [
         ":placement_rust_proto",
         ":rows_inputs_rust",
+        ":rows_placing_rust",
         ":rows_rust",
+        ":rows_step_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -854,16 +857,10 @@ rust_binary(
     ],
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        ":placement_rust_proto",
         ":rows_placing_rust",
-        ":stated_parameters",
-        "//ledare:python_format_rust",
-        "//ledare/layout:cell_rust_proto",
+        ":rows_step_rust",
         "//ledare/layout/model:part_rust_proto",
-        "//ledare/layout/model:tech_rust",
-        "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
-        "@crates//:buffa-descriptor",
     ],
 )
 
@@ -905,6 +902,45 @@ py_test(
         "//ledare/layout:statements_py_pb2",
         "@rules_python//python/runfiles",
     ],
+)
+
+# The build's rows step of its inputs as bytes (rows_step.rs): decoded,
+# the subcells sorted and held to their callees, the rows placed by
+# rows_placing and written, and a failure's parts of its kind, which
+# place_rows runs of its files and the rows' extension of a drawer's
+# (`placed_rows`), so that the two can't drift apart.
+rust_library(
+    name = "rows_step_rust",
+    srcs = [
+        "rows_step.rs",
+        "rows_step_tests.rs",
+    ],
+    crate_name = "rows_step",
+    crate_root = "rows_step.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":placement_rust_proto",
+        ":rows_placing_rust",
+        ":stated_parameters",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Each kind of the failure's parts, the subcells' order and checks, and an
+# input that doesn't read in its turn; the rows that it places are
+# rows_placing_rust_test's, and drawers_test and stick/cases'
+# rows_parity_test hold the drawer's to place_rows' byte for byte.
+rust_test(
+    name = "rows_step_rust_test",
+    size = "small",
+    crate = ":rows_step_rust",
 )
 
 # The rows that a block's drawing declares placed as the drawing step

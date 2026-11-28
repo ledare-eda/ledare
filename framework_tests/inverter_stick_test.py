@@ -131,9 +131,9 @@ class InverterRowsTest(unittest.TestCase):
         for name, pdk in _variants():
             with self.subTest(variant=name, pdk=pdk):
                 layout = _drawn(name, pdk)
-                native = layout.native_rows
+                native = layout.rows
                 assert native is not None
-                self.assertEqual(native.fingers, {"MN": 1, "MP": 1})
+                self.assertEqual(layout.fingers, {"MN": 1, "MP": 1})
                 self.assertEqual(
                     {pin.net for pin in layout.cell.pins}, {"a", "y", "vdd", "vss"}
                 )

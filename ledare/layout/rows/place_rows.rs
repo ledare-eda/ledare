@@ -75,19 +75,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::Arc;
 
-use buffa::{Message, MessageField};
-use buffa_descriptor::DescriptorPool;
-use buffa_descriptor::reflect::DynamicMessage;
-use cell_rust_proto::ledare::Library;
+use buffa::Message;
 use part_rust_proto::ledare::stick::Part;
-use pdk_rust_proto::ledare::Pdk;
-use placement_rust_proto::ledare::rows as message;
-use python_format::repr;
-use rows_placing::{Carried, Failed, Form, Inputs, placement};
-use stated_parameters::message_of;
-use tech::Tech;
+use rows_placing::{Failed, Form, Placement};
+use rows_step::{Called, Named, Source};
 
 /// The flags that the step reads once each, each required.
 const FLAGS: [&str; 11] = [
@@ -128,25 +120,49 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(&flags, &cells, &callees) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(Failed::Refused(words)) => {
-            let subcell = flags
-                .get("--part")
-                .and_then(|path| decoded::<Part>(path).ok())
-                .map(|part| part.name);
-            eprintln!("{}", refusal(&flags, subcell.as_deref(), &words));
-            ExitCode::FAILURE
-        }
-        Err(Failed::Unreadable(error)) => {
-            eprintln!("place_rows: {error}");
-            ExitCode::from(2)
-        }
-        Err(Failed::Raised(class, words)) => {
-            eprintln!("place_rows: {class}: {words}");
-            ExitCode::from(2)
-        }
+    let files = Files {
+        flags: &flags,
+        cells: &cells,
+        callees: &callees,
+    };
+    let failed = match rows_step::placed(&files)
+        .map_err(rows_step::Failure::failed)
+        .and_then(|placed| written(&flags, &placed))
+    {
+        Ok(()) => return ExitCode::SUCCESS,
+        Err(failed) => failed,
+    };
+    if let Some(words) = failed.refusal() {
+        let subcell = flags
+            .get("--part")
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| Part::decode_from_slice(&bytes).ok())
+            .map(|part| part.name);
+        eprintln!("{}", refusal(&flags, subcell.as_deref(), &words));
+        return ExitCode::FAILURE;
     }
+    match failed {
+        Failed::Raised(class, words) => eprintln!("place_rows: {class}: {words}"),
+        Failed::Unreadable(error) => eprintln!("place_rows: {error}"),
+        _ => {}
+    }
+    ExitCode::from(2)
+}
+
+/// The rows `placed` written where `flags` say: the rows (`--output`), and
+/// the request that placed them (`--request`), where given.
+fn written(flags: &BTreeMap<String, String>, placed: &Placement) -> Result<(), Failed> {
+    let output = flags
+        .get("--output")
+        .map(String::as_str)
+        .unwrap_or_default();
+    std::fs::write(output, rows_step::rows(placed))
+        .map_err(|e| Failed::Unreadable(format!("{output}: {e}")))?;
+    if let Some(path) = flags.get("--request") {
+        std::fs::write(path, placed.request.encode_to_vec())
+            .map_err(|e| Failed::Unreadable(format!("{path}: {e}")))?;
+    }
+    Ok(())
 }
 
 /// The flags that the step reads ([`flags`]).
@@ -253,164 +269,118 @@ pub(crate) fn refusal(
     )
 }
 
-fn read(path: &str) -> Result<Vec<u8>, Failed> {
-    std::fs::read(path).map_err(|e| Failed::Unreadable(format!("{path}: {e}")))
+/// The step's inputs, the files that its flags name (`Source`): each read
+/// in its turn, what doesn't read named by its path, as given.
+struct Files<'a> {
+    flags: &'a BTreeMap<String, String>,
+    cells: &'a [String],
+    callees: &'a [(String, String)],
 }
 
-fn decoded<M: Message + Default>(path: &str) -> Result<M, Failed> {
-    M::decode_from_slice(&read(path)?).map_err(|e| Failed::Unreadable(format!("{path}: {e}")))
+impl Files<'_> {
+    fn flag(&self, name: &str) -> &str {
+        self.flags.get(name).map(String::as_str).unwrap_or_default()
+    }
 }
 
-/// Reads the inputs that `flags`, `cells` and `callees` name, places the
-/// rows and writes them.
-fn run(
-    flags: &BTreeMap<String, String>,
-    cells: &[String],
-    callees: &[(String, String)],
-) -> Result<(), Failed> {
-    let flag = |name: &str| flags.get(name).map(String::as_str).unwrap_or_default();
-    let text_path = flag("--parameters-text");
-    let text = String::from_utf8(read(text_path)?)
-        .map_err(|e| Failed::Unreadable(format!("{text_path}: {e}")))?;
-    let message = message_of(&text, text_path).map_err(Failed::Refused)?;
-    let descriptors = flag("--descriptors");
-    let pool = DescriptorPool::decode(&read(descriptors)?)
-        .map_err(|e| Failed::Unreadable(format!("{descriptors}: {e}")))?;
-    let Some(mut found) = DynamicMessage::new_by_name(Arc::new(pool), &message) else {
-        return Err(Failed::Refused(format!(
-            "{descriptors} has no message {message}"
-        )));
-    };
-    let parameters_path = flag("--parameters");
-    found
-        .merge(&read(parameters_path)?)
-        .map_err(|e| Failed::Unreadable(format!("{parameters_path}: {e}")))?;
-    let cells: Vec<Library> = cells
-        .iter()
-        .map(|path| decoded(path))
-        .collect::<Result<_, _>>()?;
-    let part: Option<Part> = flags.get("--part").map(|p| decoded(p)).transpose()?;
-    // The subcells' parts and cells, which the placement places as the
-    // declarations say, refusing a paired subcell turned a quarter
-    // (`instances::PAIRED_TURN`).
-    let subcells = match (flags.get("--subcells"), flags.get("--subcell-cells"), &part) {
-        (Some(directory), Some(cells), _) => subcells_of(Path::new(directory), Path::new(cells))?,
-        (_, _, Some(part)) => callees_of(part, callees)?,
-        _ => Vec::new(),
-    };
-    let package = decoded(flag("--circuit"))?;
-    let rules: Pdk = decoded(flag("--pdk-descriptor"))?;
-    let tech =
-        Tech::new(rules).map_err(|e| Failed::Unreadable(format!("the PDK's rules: {e:?}")))?;
-    let placed = placement(
-        &Inputs {
-            block: flag("--block"),
-            parameters: &found,
-            package: &package,
-            tech: &tech,
-            declarations: &decoded(flag("--declarations"))?,
-            statements: &decoded(flag("--statements"))?,
-            part: part.as_ref(),
-            form: Form::Diagram,
-        },
-        Carried {
-            cells,
-            modules: true,
-            subcells,
-        },
-    )?;
-    let output = flag("--output");
-    let rows = placed
-        .placed
-        .rows
-        .as_option()
-        .map(Message::encode_to_vec)
-        .unwrap_or_default();
-    std::fs::write(output, rows).map_err(|e| Failed::Unreadable(format!("{output}: {e}")))?;
-    if let Some(path) = flags.get("--request") {
-        std::fs::write(path, placed.request.encode_to_vec())
-            .map_err(|e| Failed::Unreadable(format!("{path}: {e}")))?;
+impl Source for Files<'_> {
+    fn form(&self) -> Form {
+        Form::Diagram
     }
-    Ok(())
+
+    fn block(&self) -> &str {
+        self.flag("--block")
+    }
+
+    fn parameters_text(&self) -> Result<Named, Failed> {
+        read(self.flag("--parameters-text"))
+    }
+
+    fn descriptors(&self) -> Result<Named, Failed> {
+        read(self.flag("--descriptors"))
+    }
+
+    fn parameters(&self) -> Result<Named, Failed> {
+        read(self.flag("--parameters"))
+    }
+
+    fn cells(&self) -> Box<dyn Iterator<Item = Result<Named, Failed>> + '_> {
+        Box::new(self.cells.iter().map(|path| read(path)))
+    }
+
+    fn part(&self) -> Result<Option<Named>, Failed> {
+        self.flags.get("--part").map(|path| read(path)).transpose()
+    }
+
+    /// The block's subcells of the directory that `stick_declarations`
+    /// wrote (`--subcells`), each of `level_1/<def>/`, its part
+    /// (`part.binpb`), with the cells that its own drawing drew,
+    /// `--subcell-cells`' `<def>/cells.binpb`: none where `level_1` isn't
+    /// there, as the build gives no directory for a level that no subcell
+    /// reaches. Or a subcell's callees, a `--callee` each. Each read as the
+    /// step comes to it, in the directory's order.
+    fn subcells(&self) -> Box<dyn Iterator<Item = Result<Called, Failed>> + '_> {
+        let (Some(directory), Some(cells)) = (
+            self.flags.get("--subcells"),
+            self.flags.get("--subcell-cells"),
+        ) else {
+            return Box::new(self.callees.iter().map(|(part, cells)| {
+                Ok(Called {
+                    at: None,
+                    part: read(part),
+                    cells: read(cells),
+                })
+            }));
+        };
+        let level = Path::new(directory).join("level_1");
+        let unreadable =
+            |path: &Path, e: std::io::Error| Failed::Unreadable(format!("{}: {e}", path.display()));
+        let entries = match std::fs::read_dir(&level) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Box::new(std::iter::empty());
+            }
+            Err(e) => return Box::new(std::iter::once(Err(unreadable(&level, e)))),
+        };
+        let cells = Path::new(cells);
+        Box::new(entries.map(move |entry| {
+            let at = entry.map_err(|e| unreadable(&level, e))?.path();
+            let name = at
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            Ok(Called {
+                part: read(&at.join("part.binpb").to_string_lossy()),
+                cells: read(&cells.join(&name).join("cells.binpb").to_string_lossy()),
+                at: Some((at.display().to_string(), name)),
+            })
+        }))
+    }
+
+    fn circuit(&self) -> Result<Named, Failed> {
+        read(self.flag("--circuit"))
+    }
+
+    fn pdk_descriptor(&self) -> Result<Named, Failed> {
+        read(self.flag("--pdk-descriptor"))
+    }
+
+    fn declarations(&self) -> Result<Named, Failed> {
+        read(self.flag("--declarations"))
+    }
+
+    fn statements(&self) -> Result<Named, Failed> {
+        read(self.flag("--statements"))
+    }
 }
 
-/// The subcells that `stick_declarations` wrote in `directory`, each of
-/// `level_1/<def>/`, its part (`part.binpb`), with the cells that its own
-/// drawing drew, `cells`' `<def>/cells.binpb`, sorted by name, as the
-/// request carries them (`PlaceRequest.subcells`); none where `level_1`
-/// isn't there, as the build gives no directory for a level that no
-/// subcell reaches, but every subcell that it holds with its cells, and its
-/// part named after its directory.
-fn subcells_of(directory: &Path, cells: &Path) -> Result<Vec<message::Subcell>, Failed> {
-    let level = directory.join("level_1");
-    let unreadable =
-        |path: &Path, e: std::io::Error| Failed::Unreadable(format!("{}: {e}", path.display()));
-    let entries = match std::fs::read_dir(&level) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(unreadable(&level, e)),
-    };
-    let mut found = Vec::new();
-    for entry in entries {
-        let at = entry.map_err(|e| unreadable(&level, e))?.path();
-        let name = at
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
-        let part: Part = decoded(&at.join("part.binpb").to_string_lossy())?;
-        if part.name != name {
-            return Err(Failed::Unreadable(format!(
-                "{}: the part of {}, in {name}'s directory",
-                at.display(),
-                repr(&part.name)
-            )));
-        }
-        let library: Library = decoded(&cells.join(&name).join("cells.binpb").to_string_lossy())?;
-        found.push(message::Subcell {
-            part: MessageField::some(part),
-            cells: MessageField::some(library),
-            ..Default::default()
-        });
-    }
-    found.sort_by(|a, b| {
-        let name = |s: &message::Subcell| s.part.as_option().map(|p| p.name.clone());
-        name(a).cmp(&name(b))
-    });
-    Ok(found)
-}
-
-/// The subcells that the subcell of `part` calls, `callees`, each its
-/// part's path and its cells', as `--callee` gives them, sorted by name, as
-/// the request carries them (`PlaceRequest.subcells`): each that its part
-/// names (`Part.subcells`), once, and no other, as `stick_declarations`
-/// wrote them, a level below its own.
-fn callees_of(part: &Part, callees: &[(String, String)]) -> Result<Vec<message::Subcell>, Failed> {
-    let mut found = Vec::with_capacity(callees.len());
-    for (path, cells) in callees {
-        let callee: Part = decoded(path)?;
-        let library: Library = decoded(cells)?;
-        found.push(message::Subcell {
-            part: MessageField::some(callee),
-            cells: MessageField::some(library),
-            ..Default::default()
-        });
-    }
-    let name = |s: &message::Subcell| {
-        s.part
-            .as_option()
-            .map(|p| p.name.clone())
-            .unwrap_or_default()
-    };
-    found.sort_by_key(name);
-    let given: Vec<String> = found.iter().map(name).collect();
-    if given != part.subcells {
-        return Err(Failed::Unreadable(format!(
-            "the subcell {} calls {:?}, whose parts and cells are given a --callee each, but \
-             those given are of {given:?}",
-            part.name, part.subcells
-        )));
-    }
-    Ok(found)
+/// The bytes of the file at `path`, named by it.
+fn read(path: &str) -> Result<Named, Failed> {
+    let bytes = std::fs::read(path).map_err(|e| Failed::Unreadable(format!("{path}: {e}")))?;
+    Ok(Named {
+        name: path.to_string(),
+        bytes,
+    })
 }
 
 #[cfg(test)]

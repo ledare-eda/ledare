@@ -152,7 +152,7 @@ class DerivedGapsTest(unittest.TestCase):
         listed = 0
         for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             derived, found = self.baselines[fixture.name, pdk]
-            native = derived.native_rows
+            native = derived.rows
             if native is None or not native.any_free:
                 continue
             checked += 1
@@ -211,7 +211,7 @@ class DerivedGapsTest(unittest.TestCase):
         for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             with self.subTest(fixture=fixture.name, pdk=pdk):
                 derived, found = self.baselines[fixture.name, pdk]
-                native = derived.native_rows
+                native = derived.rows
                 assert native is not None
                 gaps = pinned_gaps(chosen((derived.lowered.choices,)), native)
                 freed = fixture.edited(

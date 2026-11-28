@@ -279,7 +279,8 @@ fn a_subcells_rows_are_placed_without_the_blocks_stated_pins() {
     let pinned = || parameters("Pinned", &[(1, pin("vb", 0.0005))]);
     assert_eq!(
         place_of(&pair(), &declared, pinned(), None),
-        Err(Failed::Refused(
+        Err(Failed::RefusedAs(
+            "ValueError",
             "0.0005 um is not a whole number of nanometers".to_string()
         ))
     );
@@ -305,11 +306,12 @@ fn a_subcells_rows_are_checked_against_the_whole_circuits_pairs() {
         tap("vss"),
     ]);
     let part = core(&["M0", "M1", "M2"]);
-    let Err(Failed::Refused(words)) =
+    let Err(Failed::Unplaced(found)) =
         place_of(&package, &declared, parameters("Pinned", &[]), Some(&part))
     else {
         panic!("a subcell's rows that mirror a pair to the wrong image are placed");
     };
+    let words = found.said();
     assert!(
         words.contains("M1 is mirrored to M0, but the schematic pairs it with M2"),
         "{words}"
@@ -389,9 +391,10 @@ fn a_row_of_cells_is_placed_of_the_cells_given() {
     assert!(names.contains(&"stages.X3.y"), "{names:?}");
     assert!(found.shapes.is_empty());
     // Without its cells, it can't be.
-    let Err(Failed::Refused(words)) = place(&placing(), &declared, None, Vec::new()) else {
+    let Err(Failed::Unplaced(found)) = place(&placing(), &declared, None, Vec::new()) else {
         panic!("a row of cells with no cells given is refused");
     };
+    let words = found.said();
     assert!(
         words.starts_with(&format!(
             "{BLOCK}: the rows that its stick diagram declares can't be placed:\ntop: \
@@ -442,21 +445,26 @@ fn parameters_that_state_single_cuts_are_refused_before_the_rows_are_placed() {
 #[test]
 fn a_statement_that_is_none_is_refused_as_the_rows_can_t_be_placed() {
     let declared = declarations(&[row("core", &["M0"], None), tap("vss")]);
+    let Err(Failed::Unplaced(found)) = place(&pair(), &declared, None, vec![Statement::default()])
+    else {
+        panic!("a statement that is none is refused");
+    };
     assert_eq!(
-        place(&pair(), &declared, None, vec![Statement::default()]),
-        Err(Failed::Refused(format!(
+        found.said(),
+        format!(
             "{BLOCK}: the rows that its stick diagram declares can't be placed:\n\
              statement: its kind is unset"
-        )))
+        )
     );
 }
 
 #[test]
 fn the_rows_problems_follow_the_modules_name() {
     let declared = declarations(&[row("core", &["M9"], None), tap("vss")]);
-    let Err(Failed::Refused(words)) = place(&pair(), &declared, None, Vec::new()) else {
+    let Err(Failed::Unplaced(found)) = place(&pair(), &declared, None, Vec::new()) else {
         panic!("a row of a device that the circuit lacks is refused");
     };
+    let words = found.said();
     let opening =
         format!("{BLOCK}: the rows that its stick diagram declares can't be placed:\ncell: ");
     assert!(words.starts_with(&opening), "{words}");
@@ -470,9 +478,10 @@ fn rows_that_mirror_an_undeclared_pair_are_refused_after_the_modules_name() {
         row("tail", &["M0"], None),
         tap("vss"),
     ]);
-    let Err(Failed::Refused(words)) = place(&pair(), &declared, None, Vec::new()) else {
+    let Err(Failed::Unplaced(found)) = place(&pair(), &declared, None, Vec::new()) else {
         panic!("rows that mirror a pair that the schematic doesn't declare are refused");
     };
+    let words = found.said();
     let opening = format!(
         "{BLOCK}: the rows that its stick diagram declares can't be placed:\ncell: the rows \
          mirror (M1, M2)"
@@ -521,10 +530,11 @@ fn the_diagrams_statements_are_checked_as_a_layout_states_them() {
         ))),
         ..Default::default()
     };
-    let Err(Failed::Refused(words)) = place(&pair(), &Declarations::default(), None, vec![least])
+    let Err(Failed::Unplaced(found)) = place(&pair(), &Declarations::default(), None, vec![least])
     else {
         panic!("the rows' least figures of a net are refused");
     };
+    let words = found.said();
     assert_eq!(
         words,
         format!(
@@ -604,11 +614,12 @@ fn rows_of_cells_that_meet_are_placed_edge_to_edge_their_pairs_checked() {
         panic!("dac has a netlist");
     };
     netlist.intents.clear();
-    let Err(Failed::Refused(words)) =
+    let Err(Failed::Unplaced(found)) =
         place_with(&package, &declared, None, Vec::new(), &dac_libraries())
     else {
         panic!("rows that mirror instances that the schematic doesn't pair are refused");
     };
+    let words = found.said();
     assert!(words.contains("the rows mirror (XN, XP)"), "{words}");
 }
 
@@ -761,8 +772,9 @@ fn a_scripts_statements_are_stated_in_one_call_and_its_parameters_are_the_hosts(
             stated(),
             vec![Statement::default()]
         )
-        .map(|_| ()),
-        Err(Failed::Refused(format!(
+        .map(|_| ())
+        .map_err(|failed| failed.refusal()),
+        Err(Some(format!(
             "{BLOCK}: the rows that its procedural layout declares can't be placed:\n\
              statement: its kind is unset"
         )))
@@ -820,7 +832,7 @@ fn a_placements_failure_of_another_kind_is_raised_as_its_class() {
         };
         assert_eq!(
             failed(Form::Diagram, BLOCK, None, "cell", &problems, &declarations),
-            Failed::Refused(unplaced(Form::Diagram, BLOCK, None, words)),
+            unplaced_by(Form::Diagram, BLOCK, None, words),
             "{kind:?}"
         );
     }
@@ -878,9 +890,10 @@ fn a_subcell_of_an_empty_name_is_named_by_none() {
         part: Some(&part),
         form: Form::Diagram,
     };
-    let Err(Failed::Refused(words)) = placement(&inputs, Carried::default()) else {
+    let Err(Failed::Unplaced(found)) = placement(&inputs, Carried::default()) else {
         panic!("a statement of no kind is refused");
     };
+    let words = found.said();
     assert_eq!(
         words,
         format!(

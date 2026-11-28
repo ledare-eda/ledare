@@ -169,6 +169,27 @@ filegroup(
     visibility = ["//ledare/layout/draw:__pkg__"],
 )
 
+# A drawer's rows step held to the build's, place_rows, on the same inputs
+# (rows_parity.py), for the tests that draw: draw/'s drawers_test and
+# stick/cases' rows_parity_test.
+py_library(
+    name = "rows_parity",
+    testonly = True,
+    srcs = ["rows_parity.py"],
+    visibility = [
+        "//ledare/layout/draw:__pkg__",
+        "//ledare/layout/stick/cases:__pkg__",
+        "//ledare/tests/stick_block_test:__pkg__",
+        "//ledare/tests/subcell_test:__pkg__",
+    ],
+    deps = [
+        ":diagram",
+        "//ledare/layout:child_cells",
+        "//ledare/layout/model:part_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+    ],
+)
+
 # The blocks of the tests that draw a stick diagram in a test's process,
 # diagram_test's and draw/'s drawers_test's (drawer_fixtures.py).
 py_library(

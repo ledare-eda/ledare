@@ -75,22 +75,25 @@ class RingsCheckTest(unittest.TestCase):
         block = found.block(PDK)
         layout = found.drawn(PDK)
         cell = layout.cell
-        placed = layout.native_rows
+        # The rings as the steps placed them (the placement's `Ring`s, their
+        # shapes the placed rows'), which no gap that the lowering widens
+        # moves across.
+        placed = layout.placed
         assert placed is not None
         rings = {r.name: r for r in placed.rings}
-        guard = next(r for r in placed.rings if r.rows == ("m1",))
+        guard = next(r for r in placed.rings if tuple(r.rows) == ("m1",))
         last = guard
         outer = OUTER.get(name)
         if outer:
             (last,) = (r for r in placed.rings if r.around == guard.name)
             self.assertEqual(
-                (last.net, last.rows), (outer, ("ringtop", "m1", "bottom"))
+                (last.net, tuple(last.rows)), (outer, ("ringtop", "m1", "bottom"))
             )
         self.assertEqual(len(rings), 2 if outer else 1)
         # The outermost ring at the cell's left edge: nothing of another
         # net, nor diffusion or poly, beyond its column, only the pads of
         # its net's landing on its rail.
-        edge = min(s.rect.x0 for s in last.shapes)
+        edge = min(placed.rows.shapes[i].rect.x0 for i in last.shapes)
         beyond = [
             s
             for s in cell.shapes
@@ -115,7 +118,7 @@ class RingsCheckTest(unittest.TestCase):
             self.assertEqual(marked, [])
         if name.endswith("_side"):
             # a's feed crosses the ring's right column above m1.
-            right = guard.columns[1]
+            right = guard.right
             self.assertTrue(
                 any(
                     s.net == "a"

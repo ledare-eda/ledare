@@ -425,8 +425,9 @@ def drawn_by_program(
     (diagram.py, `run_drawing`), on the command
     line that the build's action gives it (ledare/layout/layout.bzl,
     `_script_subcell` and `_script_actions`), read back from what it wrote
-    (`diagram.read_drawn`), with the rows that the host placed placed again
-    in the process (`placed`), as the program places them."""
+    (`diagram.read_drawn`), the rules that the host placed the rows by of
+    its statements (`diagram.drawn_tech`): no rows are placed or drawn on a
+    Python `Layout`."""
     plan = work / "subcells"
     parts_of_level_one = work / "parts"
     planned(host, script, variant, work, plan, subcell_depth, parts_of_level_one)
@@ -510,18 +511,14 @@ def drawn_by_program(
             *child_words,
         ],
     )
-    layout = Layout(
-        block, pdk, children, diagram.subcells(parts_of_level_one, level_one)
-    )
-    native = placed(
-        layout,
-        parameters,
-        Declarations.FromString(outputs.declarations.read_bytes()),
-        Statements.FromString(outputs.statements.read_bytes()),
-        script.block,
-    )
     return diagram.read_drawn(
-        drawn, block, layout, native, outputs.expanded, choices=None
+        drawn,
+        block,
+        diagram.drawn_tech(pdk, outputs.statements),
+        outputs.rows,
+        None,
+        outputs.expanded,
+        choices=None,
     )
 
 

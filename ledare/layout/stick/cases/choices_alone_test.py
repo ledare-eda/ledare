@@ -43,6 +43,7 @@ from ledare.layout.routing.derived_gaps import (
     pinned_gaps,
     ways_taken,
 )
+from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.routing.pins import Pins
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import Ordered, SingleCuts, Stated, TwoCuts
@@ -94,6 +95,14 @@ CASES = (
 )
 
 
+def _rows_of(drawn: diagram.DrawnLayout) -> Rows:
+    """The rows that the drawing program drew `drawn` on, in the lowering's
+    own types (`DrawnLayout.rows`), of a case that places rows."""
+    rows = drawn.rows
+    assert rows is not None, "a case that places rows"
+    return rows
+
+
 class ChoicesAloneTest(unittest.TestCase):
     """A case's fixture drawn, and again with each of its choices stated
     alone."""
@@ -119,7 +128,7 @@ class ChoicesAloneTest(unittest.TestCase):
         cls.derived = cls.fixture.drawn(cls.pdk)
         lowered_choices = (cls.derived.lowered.choices,)
         cls.pins = chosen(lowered_choices)
-        cls.gaps = pinned_gaps(cls.pins, cls.derived.native_rows)
+        cls.gaps = pinned_gaps(cls.pins, _rows_of(cls.derived))
         cls.ways = ways_taken(lowered_choices)
         cls.orders = orders_taken(lowered_choices)
 
@@ -167,7 +176,7 @@ class ChoicesAloneTest(unittest.TestCase):
         solve's choices (`chosen`), so that a drawing that missed the edit,
         whose cell is the open one, fails."""
         if only is not None:
-            native = alone.native_rows
+            native = _rows_of(alone)
             self.assertFalse(
                 (*native.free, *native.frames_free)[only],
                 f"{what} isn't pinned in the rows as placed",
@@ -191,7 +200,7 @@ class ChoicesAloneTest(unittest.TestCase):
             self.skipTest(f"the case states its {', '.join(sorted(self.kinds))} alone")
 
     def free_gaps(self) -> tuple[int, ...]:
-        native = self.derived.native_rows
+        native = _rows_of(self.derived)
         return tuple(i for i, f in enumerate((*native.free, *native.frames_free)) if f)
 
     def test_choice_inventory(self) -> None:

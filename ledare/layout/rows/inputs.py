@@ -24,16 +24,32 @@ enclosed as a matched device's (`matched`), which sign-off's tests read.
 symmetric and mirrored pairs (`_placement.Pairs`), in the crate's words,
 which are those of the Python that it replaced.
 
+`placed_rows` places the rows that a drawer places in a tool's or a test's
+process by the build's rows step itself, of the same inputs as bytes (the
+crate `rows_step`, which place_rows runs, through `_placement.placed_rows`),
+or gives why they can't be placed, each part apart, of its kind
+(`RowsRefusal`), which the drawer raises (stick/diagram.py, `placed_rows`);
+and `placed_again` places again the request by which the drawing program
+placed its rows again, which a drawer holds the rows that it drew on to.
+
 It relies on nothing of `Layout`, which passes in what these read.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
 
 from ledare.circuit import circuit_pb2, symmetry
 from ledare.layout import cell_pb2, statements_messages, statements_pb2
-from ledare.layout.rows import _placement, declarations_pb2, native, placement_pb2
+from ledare.layout.rows import (
+    _placement,
+    declarations_pb2,
+    native,
+    placed_pb2,
+    placement_pb2,
+)
 from ledare.layout.rows.native import (
     Align,
     Frame,
@@ -68,6 +84,115 @@ def least_rows(statements: Sequence[Stated]) -> set[str]:
     (`least_spaces` of "poly" or "diff"), the block's own
     (`rows_inputs::least_rows`)."""
     return set(_placement.least_rows(_statements(statements)))
+
+
+# What a drawer's rows can't be placed for, as `RowsRefusal.kind` names it.
+type RefusalKind = Literal["unplaced", "refused", "raised", "unread"]
+_KINDS: dict[str, RefusalKind] = {
+    "unplaced": "unplaced",
+    "refused": "refused",
+    "raised": "raised",
+    "unread": "unread",
+}
+
+
+@dataclass(frozen=True)
+class RowsRefusal:
+    """Why the rows that a drawer places can't be placed, each part apart,
+    of its kind (the crate `rows_step`'s `Parts`), as the Python's
+    `diagram.place` raised it: the rows themselves, their own words and their
+    subcell, empty for the block's (``unplaced``, a DiagramError at the stage
+    "placement"); any other refusal, raised before the rows were placed, of
+    its class, "LayoutError", "ValueError" or "TechError" (``refused``); an
+    error of another of Python's classes, its class and its words
+    (``raised``); and an input that doesn't read, a fault of Ledare's
+    (``unread``)."""
+
+    kind: RefusalKind
+    error_class: str = ""
+    words: str = ""
+    subcell: str = ""
+
+
+@dataclass(frozen=True)
+class RowsPlaced:
+    """The rows that a drawer placed: the bytes of the `ledare.rows.Rows`
+    that place_rows writes, empty where it places none (``rows``), and the
+    placement's whole result, with what only the caller reads of the rows
+    (``placed``)."""
+
+    rows: bytes
+    placed: placement_pb2.Placed
+
+
+def placed_rows(
+    *,
+    script: bool = False,
+    block: str,
+    message: str,
+    descriptors: bytes,
+    parameters: bytes,
+    circuit: bytes,
+    pdk: bytes,
+    declarations: bytes,
+    statements: bytes,
+    cells: Sequence[bytes] = (),
+    part: bytes | None = None,
+    subcells: Sequence[tuple[bytes, bytes]] = (),
+) -> RowsPlaced | RowsRefusal:
+    """The rows that a drawer places of place_rows' inputs, each as its
+    message's bytes, of a procedural layout where `script`, whose rows a
+    test's edited declarations place again as the drawing program does:
+    the block's label, the parameters' message's full
+    name, the descriptor set of the block's protos and the parameters in
+    binary, the schematic's circuit, the PDK's descriptor, the rows'
+    declarations and statements, the children's cells, a subcell's part,
+    and the subcells that the rows of cells place, each its part and cells:
+    the rows placed (`RowsPlaced`), or why they can't be placed
+    (`RowsRefusal`)."""
+    found, refusal = _placement.placed_rows(
+        script,
+        block,
+        message,
+        descriptors,
+        parameters,
+        circuit,
+        pdk,
+        declarations,
+        statements,
+        list(cells),
+        part,
+        list(subcells),
+    )
+    if refusal is not None:
+        kind, error_class, words, subcell = refusal
+        return RowsRefusal(_KINDS[kind], error_class, words, subcell)
+    assert found is not None
+    rows, placed = found
+    return RowsPlaced(rows, placement_pb2.Placed.FromString(placed))
+
+
+def placed_again(request: bytes) -> placed_pb2.Rows:
+    """The rows that the placement's request of `request`'s bytes places,
+    the drawing program's last that placed its rows again (draw's
+    `--placed-again`), placed here through the rows' placement
+    (`_placement.place`), which a drawer holds the rows that the program drew
+    on to: a RuntimeError, a fault of Ledare's, where the placement refuses
+    the request that it placed by."""
+    result = placement_pb2.PlaceResult.FromString(_placement.place(request))
+    if not result.HasField("placed"):
+        raise RuntimeError(
+            f"the request that placed the rows again places none: {result.problems}"
+        )
+    return result.placed.rows
+
+
+def least_rows_of_message(statements: bytes) -> set[str]:
+    """`least_rows` of the statements of a `Statements` message's bytes,
+    `statements`, as a step writes them, which a drawer reads the rows'
+    figures that its rows were placed by from (stick/diagram.py,
+    `drawn_tech`)."""
+    return set(_placement.least_rows(statements))
 
 
 def with_least_rows(tech: Tech, statements: Sequence[Stated]) -> Tech:

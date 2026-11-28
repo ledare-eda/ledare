@@ -21,9 +21,7 @@ def entries(files: current_mirror_case.Files) -> Iterator[golden.Entry]:
         case = current_mirror_case.build(files, pdks.load(name), p, layer="m3")
         yield golden.drawn(
             f"{name} m3",
-            golden.cell_drawing(
-                case.cell, case.native.fingers, case.native.description
-            ),
+            golden.cell_drawing(case.cell, case.fingers, case.description),
         )
 
 

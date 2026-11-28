@@ -136,10 +136,10 @@ class OtaRowsTest(unittest.TestCase):
             with self.subTest(variant=variant, pdk=pdk):
                 p = params(variant, pdk)
                 layout = _drawn(variant, pdk)
-                native = layout.native_rows
+                native = layout.rows
                 assert native is not None
                 self.assertEqual(
-                    native.fingers,
+                    layout.fingers,
                     {
                         "M1": p.input.fingers,
                         "M2": p.input.fingers,

@@ -26,6 +26,8 @@ import sys
 import unittest
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
+from pathlib import Path
+from unittest import mock
 
 from ledare.layout import statements_messages
 from ledare.layout.cell import Shape
@@ -37,7 +39,9 @@ from ledare.layout.routing import graph_messages
 from ledare.layout.routing.graph import Width
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.lowering.results import Drawn
+from ledare.layout.rows import from_message, placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.placed_pb2 import Rows as PlacedRows
 from ledare.layout.statements import Widened
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
@@ -274,7 +278,8 @@ class WidthsTest(unittest.TestCase):
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 layout, _ = drawn("arrays", pdk)
-                native = layout.native_rows
+                native = layout.rows
+                assert native is not None
                 rail = next(r.rail for r in native.rows if r.rail is not None)
                 self.assertEqual(rail.shape.rect.height, 2400)
                 landing = [
@@ -476,22 +481,90 @@ class RailsTest(unittest.TestCase):
         # room than the rules leave, so the lowering places the rows again,
         # wider, the tap's declaration as it was and its rail as tall as
         # stated there too, and the cell finishes (the drawing program ends
-        # by `finish`, which would refuse it).
+        # by `finish`, which would refuse it). The program's rows carry no
+        # declaration, so the tap's is the one of its name among the
+        # declarations that the program drew from; and the request that
+        # placed them again (`--placed-again`, which the drawer places again
+        # and holds the rows drawn on to) carries the declarations as given,
+        # the tap's among them, whole (Sol's second review of !1578).
         def placing(declared: Declarations) -> None:
             declared.frames[0].gaps[0].at_least = 0
+
+        run = diagram.run_drawing
+        requests: list[placement_pb2.PlaceRequest] = []
+
+        def kept(
+            program: Path, line: Sequence[str], deadline: float | None = None
+        ) -> None:
+            run(program, line, deadline)
+            words = dict(w.partition("=")[::2] for w in line if w.startswith("--"))
+            again = Path(words["--placed-again"])
+            if again.exists():
+                requests.append(
+                    placement_pb2.PlaceRequest.FromString(again.read_bytes())
+                )
 
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 first = placed("arrays", pdk, placing)
-                again = drawn("arrays", pdk, placing=placing)[0].native_rows
-                self.assertNotEqual(diagram.rows_of(again), diagram.rows_of(first))
+                requests.clear()
+                with mock.patch.object(diagram, "run_drawing", kept):
+                    found = drawn("arrays", pdk, placing=placing)[0]
+                again, written = found.rows, found.lowered_rows
+                assert again is not None and written is not None
+                self.assertNotEqual(
+                    written.SerializeToString(deterministic=True),
+                    diagram.rows_of(first),
+                )
                 rails = [r.rail for r in again.rows if r.rail is not None]
                 self.assertEqual([r.shape.rect.height for r in rails], [2400])
-                self.assertEqual(again.rows[-1].declaration, first.rows[-1].declaration)
+                declared = Declarations()
+                declared.CopyFrom(case("arrays").steps(pdk).declared)
+                placing(declared)
+                given = from_message.declared(declared).rows
+                assert given is not None
+                (own,) = [d for d in given if d.name == again.rows[-1].name]
+                self.assertEqual(own, first.rows[-1].declaration)
+                (request,) = requests
+                self.assertEqual(request.declarations, declared)
                 self.assertGreater(
                     again.rows[0].envelope.y0 - again.rows[1].envelope.y1,
                     first.rows[0].envelope.y0 - first.rows[1].envelope.y1,
                 )
+
+    def test_rows_placed_again_are_those_that_their_request_places(self) -> None:
+        # The same `arrays`, the rows that the program drew on
+        # (`--lowered-rows`) held whole to those that its request to place
+        # them again places (`--placed-again`, which it writes): one row's
+        # offset moved by 17 nm without its geometry is refused (Sol's review
+        # of !1578).
+        def placing(declared: Declarations) -> None:
+            declared.frames[0].gaps[0].at_least = 0
+
+        run = diagram.run_drawing
+        requested: list[bool] = []
+
+        def moved(
+            program: Path, line: Sequence[str], deadline: float | None = None
+        ) -> None:
+            run(program, line, deadline)
+            words = dict(w.partition("=")[::2] for w in line if w.startswith("--"))
+            requested.append(Path(words["--placed-again"]).exists())
+            written = Path(words["--lowered-rows"])
+            rows = PlacedRows.FromString(written.read_bytes())
+            rows.rows[0].offset += 17
+            written.write_bytes(rows.SerializeToString())
+
+        for pdk in _PDKS:
+            with (
+                self.subTest(pdk=pdk),
+                mock.patch.object(diagram, "run_drawing", moved),
+                self.assertRaisesRegex(
+                    LayoutError, r"aren't those that its request to place them again"
+                ),
+            ):
+                drawn("arrays", pdk, placing=placing)
+        self.assertEqual(requested, [True] * len(_PDKS))
 
 
 class RefusalsTest(unittest.TestCase):

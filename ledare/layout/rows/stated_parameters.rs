@@ -91,14 +91,17 @@ fn items<M: Message + Default>(message: &DynamicMessage, number: u32) -> Result<
         .collect()
 }
 
-/// Why the pins' places that the parameters state are refused: in a
-/// ValueError's words, which the drawing step says (`Refused`), or as the
-/// Python raised an error of another class, which ended it (`Raised`), its
-/// class and its words: `round`'s OverflowError of a place whose nm are
-/// infinite.
+/// Why the pins' places that the parameters state are refused, each a
+/// refusal that the drawing step says: in a LayoutError's words, of two
+/// fields of stated pins (`Refused`); or in a bare ValueError's, of
+/// `units.length_nm`, of a place of no whole nm, NaN or unset (`Value`);
+/// or as the Python raised an error of another class, which ended it
+/// (`Raised`), its class and its words: `round`'s OverflowError of a place
+/// whose nm are infinite.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PinsRefused {
     Refused(String),
+    Value(String),
     Raised(&'static str, String),
 }
 
@@ -200,12 +203,12 @@ fn length_nm(length: &DynamicMessage) -> Result<(), PinsRefused> {
     match file_format::length_nm(length) {
         Err(LengthError::Beyond64Bits(um)) if (um * 1000.0).is_infinite() => Err(infinite()),
         Ok(_) | Err(LengthError::Beyond64Bits(_)) => Ok(()),
-        Err(LengthError::NoValue) => Err(PinsRefused::Refused("length is unset".to_string())),
-        Err(LengthError::NotWhole(um)) => Err(PinsRefused::Refused(format!(
+        Err(LengthError::NoValue) => Err(PinsRefused::Value("length is unset".to_string())),
+        Err(LengthError::NotWhole(um)) => Err(PinsRefused::Value(format!(
             "{} um is not a whole number of nanometers",
             float_repr(um)
         ))),
-        Err(LengthError::NotFinite(um)) if um.is_nan() => Err(PinsRefused::Refused(
+        Err(LengthError::NotFinite(um)) if um.is_nan() => Err(PinsRefused::Value(
             "cannot convert float NaN to integer".to_string(),
         )),
         Err(LengthError::NotFinite(_)) => Err(infinite()),

@@ -25,7 +25,9 @@
 //! takes a request's bytes and returns its `PlaceResult`'s, and `rendered`
 //! says the rows' problems that a result names. The rows' pairs' check,
 //! `Pairs`, reads the circuit's package and module and the declarations as
-//! their messages' bytes.
+//! their messages' bytes. A drawer's rows step, `placed_rows`, places the
+//! rows of place_rows' inputs as their bytes, by the build's rows step
+//! (the crate `rows_step`).
 
 #[pyo3::pymodule]
 mod _placement {
@@ -742,6 +744,164 @@ mod _placement {
             .iter()
             .map(|s| statements::from_message(s).map_err(PyValueError::new_err))
             .collect()
+    }
+
+    /// What a drawer's rows step gives: the rows' bytes and the
+    /// placement's whole result's, or why they can't be placed, each part
+    /// apart (`rows_step::Parts`): its kind ("unplaced", "refused",
+    /// "raised" or "unread"), its class, its words (the rows' own of
+    /// "unplaced") and its subcell.
+    type DrawerRows<'py> = (
+        Option<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)>,
+        Option<(&'static str, &'static str, String, String)>,
+    );
+
+    /// A drawer's inputs of the rows step, as their bytes, each named by
+    /// what it is where it doesn't read.
+    struct Drawer {
+        form: rows_placing::Form,
+        block: String,
+        text: Vec<u8>,
+        descriptors: Vec<u8>,
+        parameters: Vec<u8>,
+        circuit: Vec<u8>,
+        pdk: Vec<u8>,
+        declarations: Vec<u8>,
+        statements: Vec<u8>,
+        cells: Vec<Vec<u8>>,
+        part: Option<Vec<u8>>,
+        subcells: Vec<(Vec<u8>, Vec<u8>)>,
+    }
+
+    fn named(name: &str, bytes: &[u8]) -> rows_step::Named {
+        rows_step::Named {
+            name: name.to_string(),
+            bytes: bytes.to_vec(),
+        }
+    }
+
+    impl rows_step::Source for Drawer {
+        fn form(&self) -> rows_placing::Form {
+            self.form
+        }
+        fn block(&self) -> &str {
+            &self.block
+        }
+        fn parameters_text(&self) -> Result<rows_step::Named, rows_placing::Failed> {
+            Ok(named("the parameters' header", &self.text))
+        }
+        fn descriptors(&self) -> Result<rows_step::Named, rows_placing::Failed> {
+            Ok(named("the parameters' descriptors", &self.descriptors))
+        }
+        fn parameters(&self) -> Result<rows_step::Named, rows_placing::Failed> {
+            Ok(named("the parameters", &self.parameters))
+        }
+        fn cells(
+            &self,
+        ) -> Box<dyn Iterator<Item = Result<rows_step::Named, rows_placing::Failed>> + '_> {
+            Box::new(self.cells.iter().map(|c| Ok(named("a child's cells", c))))
+        }
+        fn part(&self) -> Result<Option<rows_step::Named>, rows_placing::Failed> {
+            Ok(self.part.as_ref().map(|p| named("the part", p)))
+        }
+        fn subcells(
+            &self,
+        ) -> Box<dyn Iterator<Item = Result<rows_step::Called, rows_placing::Failed>> + '_>
+        {
+            Box::new(self.subcells.iter().map(|(part, cells)| {
+                Ok(rows_step::Called {
+                    at: None,
+                    part: Ok(named("a subcell's part", part)),
+                    cells: Ok(named("a subcell's cells", cells)),
+                })
+            }))
+        }
+        fn circuit(&self) -> Result<rows_step::Named, rows_placing::Failed> {
+            Ok(named("the circuit", &self.circuit))
+        }
+        fn pdk_descriptor(&self) -> Result<rows_step::Named, rows_placing::Failed> {
+            Ok(named("the PDK's descriptor", &self.pdk))
+        }
+        fn declarations(&self) -> Result<rows_step::Named, rows_placing::Failed> {
+            Ok(named("the declarations", &self.declarations))
+        }
+        fn statements(&self) -> Result<rows_step::Named, rows_placing::Failed> {
+            Ok(named("the statements", &self.statements))
+        }
+    }
+
+    /// The rows that a drawer places in its process, by the build's rows
+    /// step (the crate `rows_step`, which place_rows runs), of the same
+    /// inputs, each as its message's bytes where the step reads a file, the
+    /// parameters' message by its full name, the children's cells and the
+    /// subcells' parts and cells too; of a script where `script`, as the
+    /// drawing program places them again: the bytes of the `ledare.rows.Rows`
+    /// that place_rows writes, empty where it places none, and of the
+    /// placement's whole result (`ledare.rows.Placed`), or why they can't be
+    /// placed, each part apart, of its kind, which inputs.py's `placed_rows`
+    /// gives the drawer to raise as the Python's `diagram.place` raised it.
+    #[pyfunction]
+    #[pyo3(signature = (
+        script, block, message, descriptors, parameters, circuit, pdk, declarations,
+        statements, cells, part, subcells,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn placed_rows<'py>(
+        py: Python<'py>,
+        script: bool,
+        block: &str,
+        message: &str,
+        descriptors: &[u8],
+        parameters: &[u8],
+        circuit: &[u8],
+        pdk: &[u8],
+        declarations: &[u8],
+        statements: &[u8],
+        cells: Vec<Vec<u8>>,
+        part: Option<Vec<u8>>,
+        subcells: Vec<(Vec<u8>, Vec<u8>)>,
+    ) -> DrawerRows<'py> {
+        use rows_step::Parts;
+        let drawer = Drawer {
+            form: if script {
+                rows_placing::Form::Script
+            } else {
+                rows_placing::Form::Diagram
+            },
+            block: block.to_string(),
+            text: format!("# proto-message: {message}\n").into_bytes(),
+            descriptors: descriptors.to_vec(),
+            parameters: parameters.to_vec(),
+            circuit: circuit.to_vec(),
+            pdk: pdk.to_vec(),
+            declarations: declarations.to_vec(),
+            statements: statements.to_vec(),
+            cells,
+            part,
+            subcells,
+        };
+        let found = py.detach(|| rows_step::placed(&drawer));
+        match found {
+            Ok(found) => (
+                Some((
+                    PyBytes::new(py, &rows_step::rows(&found)),
+                    PyBytes::new(py, &found.placed.encode_to_vec()),
+                )),
+                None,
+            ),
+            Err(failed) => (
+                None,
+                Some(match rows_step::parts(failed) {
+                    Parts::Unplaced {
+                        diagnostics,
+                        subcell,
+                    } => ("unplaced", "", diagnostics, subcell),
+                    Parts::Refused(class, words) => ("refused", class, words, String::new()),
+                    Parts::Raised(class, words) => ("raised", class, words, String::new()),
+                    Parts::Unread(words) => ("unread", "", words, String::new()),
+                }),
+            ),
+        }
     }
 
     /// The rows' figures that the statements of `statements`' bytes keep

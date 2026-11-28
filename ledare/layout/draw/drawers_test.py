@@ -24,6 +24,7 @@ expansion's fixtures' own, below).
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import subprocess
 import sys
 import tempfile
@@ -35,9 +36,10 @@ from typing import Any
 from unittest import mock
 
 from google.protobuf import text_format
+from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import units
+from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, connectivity
 from ledare.layout.cell import Cell, Instance, Shape, from_library
@@ -47,15 +49,18 @@ from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import single_cuts
+from ledare.layout.layout import Layout, single_cuts
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.procedural import edited_steps as script_edits
 from ledare.layout.procedural import script_fixtures as scripts
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.derived_gaps import placed
+from ledare.layout.routing.lowering.rows import Rows as LoweredRows
+from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
+from ledare.layout.rows.placed_pb2 import Rows as PlacedRows
 from ledare.layout.statements import SingleCuts as StatedSingleCuts
-from ledare.layout.stick import diagram
+from ledare.layout.stick import diagram, rows_parity
 from ledare.layout.stick import drawer_fixtures as diagrams
 from ledare.layout.stick import edited_steps as diagram_edits
 from ledare.layout.stick.edited_steps import TestEdits
@@ -65,11 +70,25 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
 from ledare.tests.stick_block_test.drawn import drawn
+from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm, um
 
 _BLOCK = diagrams.BLOCK
 _DRAWN = diagrams.DRAWN
 _PIN_NM = diagrams.PIN_NM
+
+# The drawn block's parameters on each PDK: sky130A's least finger is wider
+# than half of gf180mcuD's transistor, and its channel sky130A's least
+# length, 0.15 um, as draw_test gives it.
+_SIZED = {"gf180mcuD": _DRAWN, "sky130A": DrawnParameters(w=nm(1680), l=nm(150))}
+
+
+def _rows_of(drawn: diagram.DrawnLayout) -> LoweredRows:
+    """The rows that the drawing program drew `drawn` on, in the lowering's
+    own types (`DrawnLayout.rows`), of a layout that places rows."""
+    rows = drawn.rows
+    assert rows is not None, "a layout that places rows"
+    return rows
 
 
 def _runfile(rlocation: str) -> Path:
@@ -96,9 +115,13 @@ class _Files:
     rows_circuit: Path
     latch: Path
     half: Path
+    # The build's rows step, place_rows, which the drawer's is held to.
+    place_rows: Path
 
 
-def _diagram(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayout:
+def _diagram(
+    name: str, schematic: Generator[Any] = drawn, pdks: tuple[str, ...] = ("gf180mcuD",)
+) -> diagram.DiagramLayout:
     """The fixture `name`.stk as the block's diagram, laying out
     `schematic`, typed by its parameters' protos, drawn by the program."""
     typed = (
@@ -111,7 +134,7 @@ def _diagram(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLay
     descriptors = _Files.stated if schematic in typed else _Files.parameters
     return diagram.DiagramLayout(
         schematic,
-        diagram.Diagram(_Files.fixtures[name], descriptors, ("gf180mcuD",), _BLOCK),
+        diagram.Diagram(_Files.fixtures[name], descriptors, pdks, _BLOCK),
         _Files.programs,
     )
 
@@ -273,15 +296,18 @@ class DiagramDrawerTest(unittest.TestCase):
     def test_parameters_that_state_single_cuts_are_refused(self) -> None:
         """A diagram states its single cuts, and its exceptions file their
         reasons, so parameters that state them too are refused, before the
-        rows are placed; parameters that state none draw."""
+        rows are placed, a LayoutError of the refusal's kind, not the rows'
+        own DiagramError, whatever its words; parameters that state none
+        draw."""
         given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
         with self.assertRaisesRegex(
             LayoutError,
             r"//ledare/tests/stick_block_test:drawn: its parameters state single cuts "
             r"\(`single_cuts`\), but it draws from its stick diagram, which "
             r"states them itself",
-        ):
+        ) as refused:
             _diagram("transistor", diagrams.stated).draw(given, _gf180())
+        self.assertIs(type(refused.exception), LayoutError)
         _diagram("transistor", diagrams.stated).draw(Stated(), _gf180())
 
     def test_the_stated_pins_are_held_in_nm(self) -> None:
@@ -565,8 +591,7 @@ class ScriptDrawerTest(unittest.TestCase):
         the source's one pin from edge to edge, the rectangle that the
         export's `parts` make (drawing/railed.stk.star)."""
         layout = _script("railed").draw(Stated(), _gf180())
-        assert layout.native_rows is not None
-        rail = layout.native_rows.pins["ground.rail"].rect
+        rail = _rows_of(layout).pins["ground.rail"].rect
         box = layout.cell.bbox
         (pin,) = [p for p in layout.cell.pins if p.net == "s"]
         self.assertEqual(pin.layer, "m1")
@@ -761,9 +786,7 @@ class ScriptDrawerTest(unittest.TestCase):
         boxes at least the stated gap apart, and the two frames' bottom
         rows' boxes at one height, as `align = "bottom"` says."""
         layout = _script("frames", scripts.framed).draw(Stated(), _gf180())
-        native = layout.native_rows
-        assert native is not None
-        left, right = native.frames
+        left, right = _rows_of(layout).frames
         self.assertEqual((left.name, right.name), ("left", "right"))
         self.assertGreaterEqual(right.envelope.x0 - left.envelope.x1, 400)
         self.assertEqual(left.envelope.y0, right.envelope.y0)
@@ -793,6 +816,255 @@ class ScriptDrawerTest(unittest.TestCase):
         )
 
 
+class DrawerRowsTest(unittest.TestCase):
+    """A drawer's rows step, in its process, of the rows' Rust (diagram.py's
+    `placed_rows`, the rows' extension), held to the build's, place_rows, on
+    the same inputs (stick/rows_parity.py): a plain diagram's, a diagram's
+    with a subcell, its level 1 and the block's own, a script's frames placed
+    again of a test's edits, which the drawing program holds to its own, and
+    the rows' refusal and the parameters', each in place_rows' words, the
+    rows' a DiagramError at the stage "placement", the parameters' a
+    LayoutError; and no Python `Layout` made by any drawing, a diagram's nor
+    a script's, as a tool draws it (`drawn_by_program`) nor with a test's
+    edits (`drawn_with_test_edits`), as step 17's tests that draw through
+    the drawers need none (proposals/layout_in_rust.md, step 8)."""
+
+    def test_no_drawing_makes_a_python_layout(self) -> None:
+        def made(*args: Any, **kwargs: Any) -> None:
+            raise AssertionError("a drawer made a Python `Layout`")
+
+        pdk = _gf180()
+        stick, script = _diagram("transistor"), _script("railed")
+        nested = dataclasses.replace(_diagram("nested_dropped"), subcell_depth=2)
+        draws: dict[str, Callable[[], diagram.DrawnLayout]] = {
+            "a diagram": lambda: stick.drawn(_DRAWN, pdk),
+            "a diagram with a subcell": lambda: nested.drawn(_DRAWN, pdk),
+            "a diagram, edited": lambda: diagram_edits.drawn_with_test_edits(
+                stick, _DRAWN, pdk, TestEdits()
+            ),
+            "a script": lambda: script.drawn(Stated(), pdk),
+            "a script, edited": lambda: script_edits.drawn_with_test_edits(
+                script, Stated(), pdk, TestEdits()
+            ),
+        }
+        with mock.patch.object(Layout, "__init__", made):
+            for what, draw in draws.items():
+                with self.subTest(what):
+                    found = draw()
+                    self.assertTrue(found.library.cells)
+                    self.assertIsNotNone(found.rows)
+
+    def test_the_rows_are_the_build_steps(self) -> None:
+        both = ("gf180mcuD", "sky130A")
+        nested = dataclasses.replace(
+            _diagram("nested_dropped", pdks=both), subcell_depth=2
+        )
+        for name in both:
+            pdk = pdk_lib.load(name)
+            with (
+                self.subTest(pdk=name),
+                rows_parity.held(self, _Files.place_rows) as held,
+            ):
+                plain = _diagram("transistor", pdks=both).drawn(_SIZED[name], pdk)
+                nested.drawn(_SIZED[name], pdk)
+                self.assertEqual(
+                    held, ["<block>: placed", "held: placed", "<block>: placed"]
+                )
+                # The placement's whole result is the drawing's, of the rows
+                # that the program drew on, before any lowering placed them
+                # again.
+                assert plain.placed is not None and plain.lowered_rows is not None
+                self.assertEqual(
+                    [r.name for r in plain.placed.rows.rows],
+                    [r.name for r in plain.lowered_rows.rows],
+                )
+        framed = _script("frames", scripts.framed)
+        with rows_parity.held(self, _Files.place_rows) as held:
+            script_edits.drawn_with_test_edits(framed, Stated(), _gf180(), TestEdits())
+        self.assertEqual(held, ["<script>: not held"])
+
+    def test_a_refusal_is_the_build_steps(self) -> None:
+        # The rows' own refusal, a DiagramError at the stage "placement", on
+        # both PDKs; and on gf180mcuD, whose drawer fixtures' schematics
+        # these are, the parameters' pins stated in two fields, a
+        # LayoutError, and a pin's place of no whole nm, or NaN, a bare
+        # ValueError: each of the class that the Python's `place` raised, of
+        # the refusal's kind, never its words.
+        both = ("gf180mcuD", "sky130A")
+        for name in both:
+            pdk = pdk_lib.load(name)
+            with (
+                self.subTest(pdk=name),
+                rows_parity.held(self, _Files.place_rows) as held,
+                self.assertRaises(diagram.DiagramError) as unplaced,
+            ):
+                diagram_edits.drawn_with_test_edits(
+                    _diagram("transistor", pdks=both),
+                    _SIZED[name],
+                    pdk,
+                    TestEdits(declarations=lambda d: _gaps_pinned(d, [-1])),
+                )
+            self.assertEqual(held, ["<block>: refused"])
+            self.assertEqual(
+                (unplaced.exception.stage, unplaced.exception.subcell),
+                ("placement", ""),
+            )
+        pdk = _gf180()
+        with rows_parity.held(self, _Files.place_rows) as held:
+            twice = TwicePinned(second=[EdgePin(port="d", at=nm(_PIN_NM))])
+            with self.assertRaisesRegex(
+                LayoutError, r"2 fields of stated pins"
+            ) as pins:
+                _diagram("transistor", diagrams.twice_pinned).draw(twice, pdk)
+            found: list[type[BaseException]] = []
+            # Lengths that `units.um` refuses to make, and the schematic's
+            # own generator before the rows step, so given to the step alone.
+            for given in (0.0005, float("nan")):
+                off = Pinned(pins=[EdgePin(port="d", at=units_pb2.Length(um=given))])
+                with self.assertRaises(ValueError) as length:
+                    _rows_step(_diagram("pinned", diagrams.pinned), Pinned(), off, pdk)
+                found.append(type(length.exception))
+        self.assertEqual(held, ["<block>: refused"] * 3)
+        self.assertIs(type(pins.exception), LayoutError)
+        self.assertEqual(found, [ValueError, ValueError])
+
+    def test_a_pdk_whose_rules_make_no_tech_is_refused_as_before(self) -> None:
+        # A copy of gf180mcuD's descriptor, the temperature of a column of
+        # its electromigration limits unset, which `Tech::new` refuses: the
+        # drawer's rows step raises the LayoutError that the Python's
+        # `Layout` raised of its `Tech`'s TechError, in its words, whole; and
+        # place_rows, on the same inputs, says it as it did, an input that
+        # doesn't read, exit 2 (Sol's second review of !1578).
+        pdk = _gf180()
+        descriptor = type(pdk.descriptor)()
+        descriptor.CopyFrom(pdk.descriptor)
+        columns = descriptor.signoff.electromigration.limits.columns
+        columns[0].ClearField("temperature")
+        broken = dataclasses.replace(pdk, descriptor=descriptor)
+        words = (
+            "gf180mcuD's descriptor's temperature of a column of electromigration "
+            "limits, in °C: a quantity without its value"
+        )
+        run = diagram.placed_rows
+        said: list[rows_parity.PlaceRowsRan] = []
+
+        def both(
+            stick: diagram.Diagram,
+            variant: diagram.Variant,
+            declarations: Path,
+            statements: Path,
+            output: Path,
+            children: ChildCells | None,
+            part: Path | None = None,
+            subcells: Sequence[placement_pb2.Subcell] = (),
+        ) -> placement_pb2.Placed:
+            said.append(
+                rows_parity.place_rows_ran(
+                    _Files.place_rows,
+                    stick,
+                    variant,
+                    declarations,
+                    statements,
+                    children,
+                    part,
+                    subcells,
+                )
+            )
+            return run(
+                stick,
+                variant,
+                declarations,
+                statements,
+                output,
+                children,
+                part,
+                subcells,
+            )
+
+        with (
+            mock.patch.object(diagram, "placed_rows", both),
+            self.assertRaises(LayoutError) as refused,
+        ):
+            _diagram("transistor").drawn(_DRAWN, broken)
+        self.assertIs(type(refused.exception), LayoutError)
+        self.assertEqual(str(refused.exception), words)
+        self.assertEqual(
+            said,
+            [
+                rows_parity.PlaceRowsRan(
+                    2, f'place_rows: the PDK\'s rules: Rules("{words}")\n', None
+                )
+            ],
+        )
+
+
+class DrawnRowsTest(unittest.TestCase):
+    """The rows that the program drew on (`--lowered-rows`) held whole
+    (`read_drawn`): to those that its last request to place them again
+    places (`--placed-again`), placed again through the rows' placement,
+    where its lowering placed them again, as transistor.stk's does; else to
+    those that the steps placed, as at its gaps pinned where the lowering put
+    them. One row's offset moved by 17 nm without its geometry, as no
+    placement places it, is refused either way (Sol's review of !1578)."""
+
+    def test_rows_that_no_placement_places_are_refused(self) -> None:
+        run = diagram.run_drawing
+        requested: list[bool] = []
+
+        def moved(
+            program: Path, line: Sequence[str], deadline: float | None = None
+        ) -> None:
+            run(program, line, deadline)
+            words = dict(w.partition("=")[::2] for w in line if w.startswith("--"))
+            requested.append(Path(words["--placed-again"]).exists())
+            written = Path(words["--lowered-rows"])
+            rows = PlacedRows.FromString(written.read_bytes())
+            rows.rows[0].offset += 17
+            written.write_bytes(rows.SerializeToString())
+
+        layout, pdk = _diagram("transistor"), _gf180()
+        ((gap,),) = placed(_rows_of(layout.drawn(_DRAWN, pdk))).rows
+        pinned = TestEdits(declarations=lambda d: _gaps_pinned(d, [gap]))
+        for draw, said in (
+            (
+                lambda: layout.drawn(_DRAWN, pdk),
+                "aren't those that its request to place them again places",
+            ),
+            (
+                lambda: diagram_edits.drawn_with_test_edits(
+                    layout, _DRAWN, pdk, pinned
+                ),
+                "aren't those that the steps placed, and no request",
+            ),
+        ):
+            with (
+                self.subTest(said=said),
+                mock.patch.object(diagram, "run_drawing", moved),
+                self.assertRaisesRegex(LayoutError, said),
+            ):
+                draw()
+        self.assertEqual(requested, [True, False])
+
+
+def _rows_step(
+    layout: diagram.DiagramLayout, valid: Message, given: Message, pdk: Pdk
+) -> placement_pb2.Placed:
+    """The drawer's rows step (`diagram.placed_rows`) of `layout`'s diagram,
+    declared at the parameters `valid`, placed at `given`, as the build's
+    rows step is given them, which the schematic's own generator, run first
+    in a drawing, might refuse."""
+    block = layout.schematic(valid, pdk)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        variant = diagram.variant_files(block, pdk, valid, work, layout.schematic.name)
+        declared, stated = work / "declarations.binpb", work / "statements.binpb"
+        diagram.declarations(layout.programs, layout.diagram, variant, declared, stated)
+        variant.parameters.write_bytes(given.SerializeToString())
+        return diagram.placed_rows(
+            layout.diagram, variant, declared, stated, work / "rows.binpb", None
+        )
+
+
 class EditedStepsTest(unittest.TestCase):
     """The drawers' steps run with a test's edits of the program's data
     between them (stick/edited_steps.py, procedural/edited_steps.py), for
@@ -816,14 +1088,14 @@ class EditedStepsTest(unittest.TestCase):
         # for a reason of the test's.
         layout, pdk = _diagram("transistor"), _gf180()
         derived = layout.drawn(_DRAWN, pdk)
-        ((gap,),) = placed(derived.native_rows).rows
+        ((gap,),) = placed(_rows_of(derived)).rows
         cut = _one_cut(derived)
         edits = TestEdits(
             declarations=lambda declared: _gaps_pinned(declared, [gap + 200]),
             statements=(cut,),
         )
         edited = diagram_edits.drawn_with_test_edits(layout, _DRAWN, pdk, edits)
-        self.assertEqual(placed(edited.native_rows).rows, ((gap + 200,),))
+        self.assertEqual(placed(_rows_of(edited)).rows, ((gap + 200,),))
         self.assertIn(
             (list(cut.nets), "a test's"),
             [(list(c.nets), c.why) for c in edited.cell.single_cuts],
@@ -914,7 +1186,7 @@ class EditedStepsTest(unittest.TestCase):
 
         edits = TestEdits(declarations=apart, statements=(cut,))
         edited = script_edits.drawn_with_test_edits(layout, Stated(), pdk, edits)
-        self.assertEqual(placed(edited.native_rows).frames, (1000,))
+        self.assertEqual(placed(_rows_of(edited)).frames, (1000,))
         self.assertIn(
             (list(cut.nets), "a test's"),
             [(list(c.nets), c.why) for c in edited.cell.single_cuts],
@@ -1634,7 +1906,7 @@ def main() -> None:
     parser.add_argument("--scripts", nargs="+", required=True)
     parser.add_argument("--expansion-descriptors", required=True)
     parser.add_argument("--expanded-fixtures", nargs="+", required=True)
-    for flag in ("--rows-circuit", "--latch", "--half"):
+    for flag in ("--rows-circuit", "--latch", "--half", "--place-rows"):
         parser.add_argument(flag, required=True)
     args, rest = parser.parse_known_args()
     _Files.programs = diagram.Programs(
@@ -1657,6 +1929,7 @@ def main() -> None:
     _Files.rows_circuit = _runfile(args.rows_circuit)
     _Files.latch = _runfile(args.latch)
     _Files.half = _runfile(args.half)
+    _Files.place_rows = _runfile(args.place_rows)
     unittest.main(argv=[sys.argv[0], *rest])
 
 

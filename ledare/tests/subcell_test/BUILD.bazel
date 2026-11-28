@@ -386,7 +386,7 @@ py_test(
 # `cut` drawn in the test's process, as a sweep draws it, its child drawn
 # first by the framework's steps (`--child-layout`), each subcell drawn
 # then, level by level, and the block last (ledare/layout/stick/diagram.py,
-# `DiagramLayout`, `drawn_with_subcells`), at the depth that its reference
+# `DiagramLayout`, `drawn_by_program`), at the depth that its reference
 # gives: its entries are its build's, which cut_goldens_alike_test holds.
 layout_golden_test(
     name = "cut_drawn_golden",
@@ -587,6 +587,41 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The rows that `cut`'s drawer places in the test's process, its child drawn
+# first, each scope's byte for byte the rows that its build's rows step
+# wrote, its subcell's of level 1 and the block's own, on both PDKs
+# (drawer_rows_build_test.py; stick/rows_parity.py, `held_to_build`).
+# Small: two draws of the block, each its child first.
+py_test(
+    name = "drawer_rows_build_test",
+    size = "small",
+    srcs = ["drawer_rows_build_test.py"],
+    args = ["$(rlocationpath :cut_drawn_golden_arguments)"] + [
+        arg
+        for pdk in ("gf180mcuD", "sky130A")
+        for arg in (
+            "--pdk=" + pdk,
+            "$(rlocationpaths :cut_%s_stick)" % pdk,
+        )
+    ],
+    data = [":cut_drawn_golden_arguments"] + [
+        ":cut_%s_stick" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        ":cut",
+        "//ledare:parameters",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:references",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:rows_parity",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )

@@ -127,7 +127,7 @@ def _drawn(variant: str, pdk: str) -> diagram.DrawnLayout:
 
 def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
-    native = layout.native_rows
+    native = layout.rows
     assert native is not None
     rows = native.rows
     return tuple(
@@ -154,15 +154,16 @@ class StrongArmRowsTest(unittest.TestCase):
         for pdk in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk):
                 layout = _drawn("strongarm", pdk)
-                native = layout.native_rows
+                native = layout.rows
                 assert native is not None
                 self.assertEqual(
-                    [row.declaration.name for row in native.rows],
+                    [row.name for row in native.rows],
                     ["vdd", "pmos", "latch", "vss2", "pair", "tail", "vss"],
                 )
                 p = params("strongarm", pdk)
                 self.assertEqual(
-                    native.fingers["M1"], p.input.fingers * p.input.multiplier
+                    layout.fingers["M1"],
+                    p.input.fingers * p.input.multiplier,
                 )
                 self.assertEqual(
                     {pin.net for pin in layout.cell.pins},

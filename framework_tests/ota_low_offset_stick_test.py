@@ -151,10 +151,10 @@ class OtaLowOffsetRowsTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 p = params(pdk)
                 layout = _drawn(pdk)
-                native = layout.native_rows
+                native = layout.rows
                 assert native is not None
                 self.assertEqual(
-                    native.fingers,
+                    layout.fingers,
                     {
                         "M1": p.input.fingers,
                         "M2": p.input.fingers,
@@ -164,9 +164,7 @@ class OtaLowOffsetRowsTest(unittest.TestCase):
                         "M6": p.bias.fingers,
                     },
                 )
-                self.assertEqual(
-                    tuple(row.declaration.name for row in native.rows), _ROWS
-                )
+                self.assertEqual(tuple(row.name for row in native.rows), _ROWS)
                 self.assertEqual(
                     {pin.net for pin in layout.cell.pins},
                     {"inp", "inn", "out", "ibias", "vdd", "vss"},

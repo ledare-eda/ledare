@@ -486,10 +486,12 @@ fn place_drawing(
     (drawing, inputs, placement)
 }
 
+/// The words that the step says of the rows' own refusal (`Unplaced::said`),
+/// as place_rows prints them.
 fn refusal_text(failed: rows_placing::Failed) -> String {
     match failed {
-        rows_placing::Failed::Refused(words) => words,
-        other => panic!("expected Refused, got {other:?}"),
+        rows_placing::Failed::Unplaced(found) => found.said(),
+        other => panic!("expected the rows' own refusal, Unplaced, got {other:?}"),
     }
 }
 

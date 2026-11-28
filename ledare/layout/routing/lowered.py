@@ -62,7 +62,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Shape
-from ledare.layout.errors import LayoutError
+from ledare.layout.errors import LayoutError, ProgramError
 from ledare.layout.layout import Layout, Routed, Snapshot
 from ledare.layout.routing.graph import AccessBound, Graph
 from ledare.layout.routing.graph_messages import Unheld
@@ -141,15 +141,6 @@ _ENCODING: ContextVar[_FirstEncoding | None] = ContextVar(
 # What the program says before a malformed request's refusal, its request
 # read from stdin.
 _REFUSES = "lower: - is malformed: "
-
-
-class ProgramError(RuntimeError):
-    """The lowering's program ended without a result, which a bug's panic
-    (exit 3, with its message), a wrong command line (2), an exit status
-    that it doesn't give or a signal, as an abort of the solver's, makes;
-    or it wrote what is no result: bytes that don't decode, a result that
-    its messages refuse or of no kind, or one of another kind than its
-    request asks."""
 
 
 @dataclass(frozen=True)

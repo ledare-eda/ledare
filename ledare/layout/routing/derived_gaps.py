@@ -137,7 +137,7 @@ def chosen(lowered_choices: Sequence[Choices]) -> Pins:
     )
 
 
-def pinned_gaps(pins: Pins, native: NativeRows) -> Gaps:
+def pinned_gaps(pins: Pins, native: NativeRows | Rows) -> Gaps:
     """The gaps that ``pins`` pins between ``native``'s rows, as `stated`
     takes them: each of its frames' by the frame's name, in its order,
     none where the pins give a frame none, and the frames', None where one
@@ -486,7 +486,7 @@ class ProgramDrawing(Protocol):
     def library(self) -> cell_pb2.Library: ...
 
     @property
-    def native_rows(self) -> NativeRows: ...
+    def rows(self) -> Rows | None: ...
 
     @property
     def lowered(self) -> Drawn: ...
@@ -497,11 +497,12 @@ class Drawing:
     """A drawing as `compared` reads it: its cells' Library, as the build
     writes it, the rows that it drew on and what its lowerings chose, in
     the order lowered: the drawing program's, of a drawer's `DrawnLayout`
-    (its `library`, `native_rows` and its lowering's `Drawn.choices`), or
-    the Python drawing's (`of_layout`), until its tests move."""
+    (its `library`, the rows as it drew them, `rows`, in the lowering's own
+    types, and its lowering's `Drawn.choices`), or the Python drawing's
+    (`of_layout`, its `NativeRows`), until its tests move."""
 
     library: cell_pb2.Library
-    native: NativeRows
+    native: NativeRows | Rows
     lowered_choices: tuple[Choices, ...]
 
     @staticmethod
@@ -509,7 +510,9 @@ class Drawing:
         """``drawn``'s, a drawer's `DrawnLayout`, read back from what the
         drawing program wrote: its block's own lowering's choices, as it
         draws no subcells that a test compares."""
-        return Drawing(drawn.library, drawn.native_rows, (drawn.lowered.choices,))
+        rows = drawn.rows
+        assert rows is not None, "a drawing that a test compares places rows"
+        return Drawing(drawn.library, rows, (drawn.lowered.choices,))
 
     @staticmethod
     def of_layout(layout: Layout, pdk: str) -> Drawing:

@@ -18,7 +18,8 @@ at a build's limits (decisions/routing.md, "Budget the metric solve's work
 in CP-SAT's deterministic time and its conflicts, ..."), nor its failure's
 record (`--failure`), which a caller in a tool's or a test's process asks
 for, so that a build writes nothing of a refused layout, where `finish`
-refuses it, that the record's caller has written.
+refuses it, that the record's caller has written, nor the request that
+placed its rows again (`--placed-again`), which such a caller places again.
 
     drawer_lines <the layout's drawing_lines manifest> \\
         <its layout_reference> <its cells>
@@ -81,9 +82,10 @@ _FILES = frozenset(
     }
 )
 
-# The in-process caller's own flag, where the program writes its failure
-# (draw_failure.proto), which no build's line holds.
-_OWN = "--failure"
+# The in-process caller's own flags, where the program writes its failure
+# (draw_failure.proto) and the request that placed its rows again, which no
+# build's line holds.
+_OWN = ("--failure", "--placed-again")
 
 
 def normal(line: list[str]) -> list[str]:
@@ -96,7 +98,7 @@ def normal(line: list[str]) -> list[str]:
     found = []
     for word in line:
         flag, equals, value = word.partition("=")
-        if flag == _OWN:
+        if flag in _OWN:
             continue
         if flag == "--child-cells" and equals:
             found.append(f"{flag}={value.rpartition('|')[0]}")

@@ -33,15 +33,18 @@ mod tests;
 /// what its lowering drew is applied, and once `finish`'s checks ran, for
 /// the tests that hold them to the Python's; and where it writes its
 /// failure, each part apart, for a caller in a tool's process
-/// (draw_failure.proto); and the lowering's limits (`LIMITS`). Each given
+/// (draw_failure.proto), and the request that placed its rows again, last,
+/// which such a caller places again to hold the rows that it drew on to
+/// it; and the lowering's limits (`LIMITS`). Each given
 /// whole alone: no abbreviation matches it, as none matched it in the
 /// Python's parser.
-const OWN: [&str; 9] = [
+const OWN: [&str; 10] = [
     "--read",
     "--placed",
     "--lowered",
     "--checked",
     "--failure",
+    "--placed-again",
     LIMITS[0],
     LIMITS[1],
     LIMITS[2],

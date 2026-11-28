@@ -111,7 +111,7 @@ def _drawn() -> diagram.DrawnLayout:
 
 def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
-    native = layout.native_rows
+    native = layout.rows
     assert native is not None
     rows = native.rows
     return tuple(
@@ -125,10 +125,10 @@ class FoldedCascodeRowsTest(unittest.TestCase):
         # port, and the routing lowered from the expansion: the native
         # placement draws none of the routing's layers.
         layout = _drawn()
-        native = layout.native_rows
+        native = layout.rows
         assert native is not None
         self.assertEqual(
-            [row.declaration.name for row in native.rows],
+            [row.name for row in native.rows],
             [
                 "vdd_top",
                 "mirror",
@@ -148,7 +148,7 @@ class FoldedCascodeRowsTest(unittest.TestCase):
             ],
         )
         p = params()
-        self.assertEqual(native.fingers["M1"], p.input.fingers * p.input.multiplier)
+        self.assertEqual(layout.fingers["M1"], p.input.fingers * p.input.multiplier)
         self.assertEqual(
             {pin.net for pin in layout.cell.pins},
             {"ibias", "inn", "inp", "out", "vdd", "vss"},

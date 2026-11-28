@@ -38,7 +38,7 @@ class CurrentMirrorCaseTest(unittest.TestCase):
             for layer in current_mirror_case.LAYERS:
                 with self.subTest(pdk=pdk, layer=layer):
                     case = build(pdk, layer)
-                    self.assertEqual(case.native.fingers, {"M1": 2, "M2": 4})
+                    self.assertEqual(case.fingers, {"M1": 2, "M2": 4})
                     self.assertEqual(
                         {p.net for p in case.cell.pins}, {"iin", "iout", "vss"}
                     )

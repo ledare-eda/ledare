@@ -93,7 +93,7 @@ from ledare.layout import abutment, cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, Edge, from_library
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.draw_failure_pb2 import DrawFailure
-from ledare.layout.errors import LayoutError
+from ledare.layout.errors import LayoutError, ProgramError
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
     Layout,
@@ -106,7 +106,6 @@ from ledare.layout.model import part_pb2
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import (
     DrawnGraph,
-    ProgramError,
     apply_lowering,
     objects_of,
 )
@@ -132,6 +131,9 @@ from ledare.layout.routing.lowering.metric import (
 )
 from ledare.layout.routing.lowering.results import Drawn as LoweringDrawn
 from ledare.layout.routing.lowering.results import Limits, Unproven
+from ledare.layout.routing.lowering.rows import Rows as LoweredRows
+from ledare.layout.routing.lowering.rows_messages import rows_of_message
+from ledare.layout.rows import inputs as rows_inputs
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow, StatedGap
 from ledare.layout.rows.placed_pb2 import Rows
@@ -139,7 +141,7 @@ from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import choices_pb2, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.tech import Tech
+from ledare.layout.tech import Tech, TechError
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
 
@@ -515,6 +517,99 @@ def place(
         return layout.place_declarations(declared)
     except ValueError as error:
         raise DiagramError("placement", block, str(error), subcell) from error
+
+
+def placed_rows(
+    diagram: Diagram,
+    variant: Variant,
+    declarations: Path,
+    statements: Path,
+    output: Path,
+    children: ChildCells | None,
+    part: Path | None = None,
+    subcells: Sequence[placement_pb2.Subcell] = (),
+) -> placement_pb2.Placed:
+    """Step 2 where a drawer runs the steps in a tool's or a test's process
+    (`drawn_by_program`): the rows that the declarations at `declarations`
+    declare placed after the statements at `statements` by the build's
+    rows step itself, the crate that place_rows runs (`rows_step`), of the
+    same inputs, in this process (rows/inputs.py, `placed_rows`), written
+    to `output`, the `ledare.rows.Rows` that the
+    expansion and the drawing program read (`--rows`), empty where none are
+    placed, and the placement's whole result returned, what only a caller
+    reads of the rows as placed: of `diagram`'s block in `variant`, given
+    the children's cells,
+    `children`, the part of the subcell whose rows these are, `part`, and
+    the subcells that its rows of cells place, `subcells`; of a script's
+    declarations as a test edited them, placed again as the drawing program
+    places a script's (procedural/edited_steps.py). Where they can't be
+    placed, what the Python's `place`, or a script's `placed`, raised of
+    it, from the parts of the refusal, never from its words
+    (`rows_refused`)."""
+    found = rows_inputs.placed_rows(
+        script=diagram.script,
+        block=diagram.block,
+        message=variant.message,
+        descriptors=diagram.descriptors.read_bytes(),
+        parameters=variant.parameters.read_bytes(),
+        circuit=variant.circuit.read_bytes(),
+        pdk=variant.descriptor.read_bytes(),
+        declarations=declarations.read_bytes(),
+        statements=statements.read_bytes(),
+        cells=[c.library.SerializeToString(deterministic=True) for c in children or ()],
+        part=part.read_bytes() if part is not None else None,
+        subcells=[
+            (
+                s.part.SerializeToString(deterministic=True),
+                s.cells.SerializeToString(deterministic=True),
+            )
+            for s in subcells
+        ],
+    )
+    if isinstance(found, rows_inputs.RowsRefusal):
+        raise rows_refused(found, diagram)
+    output.write_bytes(found.rows)
+    return found.placed
+
+
+def rows_refused(refusal: rows_inputs.RowsRefusal, diagram: Diagram) -> Exception:
+    """What the Python's `place` raised of the rows of `diagram`'s block
+    that its drawer couldn't place, of the parts of the refusal, each of its
+    kind: the rows themselves, a DiagramError at the stage "placement", of
+    their subcell, or of a script's rows, as its `placed` raised them, a
+    LayoutError of their words after the opening that names its procedural
+    layout; any other refusal, raised before the rows were placed, of its
+    class, a LayoutError (the PDK's rules that make no `Tech` among them, in
+    the words of the TechError that the Python's `Layout` raised so), a bare
+    ValueError (a pin's place of no whole nm) or the rules' TechError; an
+    error of another class, as the drawing
+    program's record raises one (`_raised`); and an input that doesn't read,
+    a RuntimeError, a fault of Ledare's."""
+    block = diagram.block
+    if refusal.kind == "unplaced" and diagram.script:
+        of = f"'s subcell {refusal.subcell}" if refusal.subcell else ""
+        return LayoutError(
+            f"{block}: the rows that its procedural layout{of} declares can't be "
+            f"placed:\n{refusal.words.rstrip()}"
+        )
+    if refusal.kind == "unplaced":
+        return DiagramError("placement", block, refusal.words, refusal.subcell)
+    if refusal.kind == "refused":
+        refusals: dict[str, type[ValueError]] = {
+            "LayoutError": LayoutError,
+            "ValueError": ValueError,
+            "TechError": TechError,
+        }
+        return refusals[refusal.error_class](refusal.words)
+    if refusal.kind == "raised":
+        return _raised(
+            DrawFailure(
+                kind=DrawFailure.RAISED,
+                error_class=refusal.error_class,
+                words=refusal.words,
+            )
+        )
+    return RuntimeError(f"{block}: the rows' placement: {refusal.words}")
 
 
 def rows_of(native: NativeRows) -> bytes:
@@ -1938,8 +2033,8 @@ def _record(written: Path) -> DrawFailure | None:
 def _raised(failure: DrawFailure) -> Exception:
     """The error that the Python's step didn't catch, of the program's
     record of it: an OSError's own class (FileNotFoundError, ...) of its
-    errno, strerror and filename, as `open` raised it; lowered.py's
-    ProgramError, of the lowering's program stopped or failing; a protobuf
+    errno, strerror and filename, as `open` raised it; a ProgramError
+    (errors.py), of the lowering's program stopped or failing; a protobuf
     DecodeError; a KeyError of the key that its words give the repr of;
     another class of the builtins, of its words; and a RuntimeError naming
     the class, where it names one, and the words, of any other."""
@@ -2052,7 +2147,9 @@ def block_outputs(work: Path, choices: bool = True) -> list[str]:
     a file of `work`, in the order that layout.bzl gives them: the GDS, the
     cells, the Drawing, the circuit as drawn and the circuit, what the
     lowering chose, of a diagram (`choices`), and what it drew and the rows
-    that it drew on."""
+    that it drew on; and, the drawer's own, which no build line holds, the
+    request that placed those rows again, where its lowering placed them
+    again (`--placed-again`), which `read_drawn` places again."""
     return [
         f"--gds={work / 'drawn.gds'}",
         f"--cells={work / 'cells.binpb'}",
@@ -2062,6 +2159,7 @@ def block_outputs(work: Path, choices: bool = True) -> list[str]:
         *([f"--choices={work / 'choices.txtpb'}"] if choices else []),
         f"--drawn={work / 'drawn.binpb'}",
         f"--lowered-rows={work / 'lowered_rows.binpb'}",
+        f"--placed-again={work / 'placed_again.binpb'}",
     ]
 
 
@@ -2076,11 +2174,15 @@ class DrawnLayout:
     block's own, the last); what the lowering drew of the block's own
     layout, in the lowering's own types (`lowered`), and the rows that it
     drew on (`lowered_rows`, the rows' message, None where the steps placed
-    none); the block's schematic
-    (`schematic`), the layout's rules as the steps placed the rows by them
-    (`tech`), the rows as the program drew them, as the Python's `Layout`
-    held them once drawn (`native_rows`, `drawn_rows`),
-    and the `Expanded` that it drew (`expanded`)."""
+    none), and those rows in the lowering's own types (`rows`); the rows'
+    placement's whole result, as the steps placed them before any lowering
+    placed them again, its rings, its rows' boxes and what it drew of each
+    device among it, where the drawer placed them (`placed`; None of a
+    script's, which its host placed); the block's schematic (`schematic`),
+    the layout's rules as the steps placed the rows by them (`tech`,
+    `drawn_tech`), and the `Expanded` that it drew (`expanded`). None of it
+    is a Python `Layout`'s: the drawer places no rows on one, nor draws
+    any."""
 
     library: cell_pb2.Library
     # The top cell of `library`, with the cells that it places, as Python
@@ -2089,17 +2191,57 @@ class DrawnLayout:
     drawing: golden_pb2.Drawing
     schematic: Block
     tech: Tech
-    native_rows: NativeRows
     expanded: expansion_pb2.Expanded
     lowered: LoweringDrawn
     lowered_rows: Rows | None
+    placed: placement_pb2.Placed | None
     choices: tuple[choices_pb2.DiagramChoices, ...] = ()
+
+    @property
+    def rows(self) -> LoweredRows | None:
+        """The rows as the drawing program drew them, placed again where its
+        lowering widened their gaps, in the lowering's own types
+        (`rows_of_message` of `lowered_rows`), None where the steps placed
+        none."""
+        if self.lowered_rows is None:
+            return None
+        return rows_of_message(self.lowered_rows)
 
     @property
     def drawn(self) -> dict[str, int]:
         """What was drawn of each device of the top cell, as the Drawing
         holds it (`Layout.drawn`)."""
         return {d.device: d.count for d in self.drawing.devices}
+
+    def _counts(self, kind: str) -> dict[str, int]:
+        """What the rows' placement drew of each device of `kind`, the
+        field of its result that counts them (`placed`)."""
+        assert self.placed is not None, "a drawing whose rows the drawer placed"
+        return {c.name: c.count for c in getattr(self.placed, kind)}
+
+    @property
+    def fingers(self) -> dict[str, int]:
+        """Each transistor's fingers that the rows' placement drew, as its
+        result counts them (`Placed.fingers`, `NativeRows.fingers`)."""
+        return self._counts("fingers")
+
+    @property
+    def strips(self) -> dict[str, int]:
+        """Each resistor's strips that the rows' placement drew
+        (`Placed.strips`, `NativeRows.strips`)."""
+        return self._counts("strips")
+
+    @property
+    def plates(self) -> dict[str, int]:
+        """Each capacitor's top plates that the rows' placement drew
+        (`Placed.plates`, `NativeRows.plates`)."""
+        return self._counts("plates")
+
+    @property
+    def diodes(self) -> dict[str, int]:
+        """Each diode that the rows' placement drew (`Placed.diodes`,
+        `NativeRows.diodes`)."""
+        return self._counts("diodes")
 
     def describe(self) -> str:
         """The rows' description, as the Drawing holds it
@@ -2145,84 +2287,87 @@ def drawn_output[T](path: Path, read: Callable[[bytes], T], name: str) -> T:
         ) from error
 
 
-def drawn_rows(layout: Layout, native: NativeRows, rows: Rows | None) -> NativeRows:
-    """The rows as the drawing program drew them, as the Python's `Layout`
-    held them once drawn (`Layout.native_rows`): those that the steps placed
-    in the process on `layout`, `native`, as the program is given them; or,
-    where its lowering placed them again further apart, `native` placed
-    again so on `layout` (`Layout._widened`, which only `Layout` reaches), at
-    the gaps between the envelopes of the program's rows (`rows`,
-    `--lowered-rows`), each frame's rows' top to bottom and the frames' left
-    to right, as the rows' placement measures them; held to the program's
-    rows, a fault of Ledare's where they differ, as both place the rows
-    again by the same rules."""
-    if rows is None or native.placed is None or rows == native.placed.rows:
-        return native
-    envelopes = {r.name: r.envelope for r in rows.rows}
-    names = [r.declaration.name for r in native.rows]
-    lacking = [name for name in names if name not in envelopes]
-    if lacking:
-        raise LayoutError(
-            f"{layout.schematic.name}: the rows that the drawing program drew on "
-            f"(--lowered-rows) lack the rows {', '.join(lacking)} that the steps placed"
-        )
-    gaps = [
-        envelopes[names[upper]].y0 - envelopes[names[lower]].y1
-        for upper, lower in native.adjacent
-    ]
-    spans = [
-        (
-            min(envelopes[name].x0 for name in frame.rows),
-            max(envelopes[name].x1 for name in frame.rows),
-        )
-        for frame in native.frames
-    ]
-    apart = (
-        [right[0] - left[1] for left, right in zip(spans, spans[1:])]
-        if native.frame_gaps
-        else []
+def drawn_tech(pdk: Pdk, statements: Path) -> Tech:
+    """The layout's rules as the steps placed its rows by them: the PDK's,
+    with the rows' figures that the statements that the rows draw by,
+    `statements`, a binary `ledare.Statements`, keep at the PDK's least
+    (`least_spaces` of "poly" or "diff", `rows_inputs.least_rows`), as the
+    Python's `Layout` held them once it had stated them and placed its rows
+    (`Layout.state`); a LayoutError where the PDK's rules aren't whole, as
+    `Layout` raised the TechError."""
+    try:
+        tech = Tech(pdk)
+    except TechError as error:
+        raise LayoutError(str(error)) from error
+    return tech.with_least_rows(
+        rows_inputs.least_rows_of_message(statements.read_bytes())
     )
-    moved = layout._widened(gaps, apart)
-    if moved.placed is None or moved.placed.rows != rows:
-        raise LayoutError(
-            f"{layout.schematic.name}: the rows placed again in the process "
-            "differ from those that the drawing program drew on"
-        )
-    return moved
 
 
 def read_drawn(
     directory: Path,
     block: Block,
-    layout: Layout,
-    native: NativeRows,
+    tech: Tech,
+    rows: Path,
+    placed: placement_pb2.Placed | None,
     expanded: Path,
     choices: Sequence[choices_pb2.DiagramChoices] | None = (),
 ) -> DrawnLayout:
     """The block's own drawing that the program wrote into `directory`, as
     `block_outputs` names its files, read back (`DrawnLayout`), with the
-    rows as it drew them, those placed in the process on `layout`, `native`,
-    or placed again as its lowering placed them (`drawn_rows`), the
-    layout's rules as the steps placed the rows by them (`layout.tech`, the
-    rows' statements' options, which hold every `least_spaces` of poly or
-    diff: Stick's front end gives each to the rows' statements, and a
-    script's host refuses one stated after `place_rows`), the `Expanded` at
-    `expanded`, and the subcells' `choices`, to which the block's own are
-    added, None where the program wasn't asked for its choices (a script's
-    drawing). Each output that the drawer asked for is the program's to
-    write (`drawn_output`): its cells, its Drawing, what its lowering drew
-    (`--drawn`), its choices where asked, and the rows that it drew on where
-    the steps placed rows (`--lowered-rows`); a drawing that wrote one of
-    them not, or not readably, is a fault of Ledare's, never the rows placed
-    in the process given in its place (Sol's review of !1415 and its
-    re-check)."""
-    name = layout.schematic.name
+    layout's rules as the steps placed the rows by them (`tech`,
+    `drawn_tech`, the rows' statements' options, which hold every
+    `least_spaces` of poly or diff: Stick's front end gives each to the
+    rows' statements, and a script's host refuses one stated after
+    `place_rows`), the rows' placement's whole result where the drawer
+    placed them (`placed`), the `Expanded` at `expanded`, and the subcells'
+    `choices`, to which the block's own are added, None where the program
+    wasn't asked for its choices (a script's drawing). Each output that the
+    drawer asked for is the program's to write (`drawn_output`): its cells,
+    its Drawing, what its lowering drew (`--drawn`), its choices where
+    asked, and the rows that it drew on where the steps placed rows, as the
+    rows file that it was given, `rows`, holds some (`--lowered-rows`; the
+    program draws native rows of a file that holds them, which it holds its
+    own placement to byte for byte, draw_rows.rs's `same_rows`), each of
+    the rows that the steps placed among them, as a lowering places them
+    again, and the whole of them those that the program's last request to
+    place them again places, placed again here through the rows' placement
+    (`--placed-again`, `rows_inputs.placed_again`), or, where it sent none,
+    those that the steps placed; a drawing that wrote one of them not, or
+    not readably, or rows that are none of those, is a fault of Ledare's
+    (Sol's review of !1415 and its re-check, and of !1578)."""
+    name = block.name
     library, cell = drawn_output(directory / "cells.binpb", _library_and_cell, name)
+    given = rows.read_bytes()
     lowered_rows = (
         drawn_output(directory / "lowered_rows.binpb", Rows.FromString, name)
-        if native.placed is not None
+        if given
         else None
     )
+    if lowered_rows is not None:
+        placed_first = Rows.FromString(given)
+        drew = {r.name for r in lowered_rows.rows}
+        lacking = [r.name for r in placed_first.rows if r.name not in drew]
+        if lacking:
+            raise LayoutError(
+                f"{name}: the rows that the drawing program drew on "
+                f"(--lowered-rows) lack the rows {', '.join(lacking)} that the "
+                "steps placed"
+            )
+        again = directory / "placed_again.binpb"
+        if again.exists():
+            if rows_inputs.placed_again(again.read_bytes()) != lowered_rows:
+                raise LayoutError(
+                    f"{name}: the rows that the drawing program drew on "
+                    "(--lowered-rows) aren't those that its request to place them "
+                    "again places (--placed-again)"
+                )
+        elif lowered_rows != placed_first:
+            raise LayoutError(
+                f"{name}: the rows that the drawing program drew on "
+                "(--lowered-rows) aren't those that the steps placed, and no "
+                "request placed them again (--placed-again)"
+            )
     own = (
         ()
         if choices is None
@@ -2233,8 +2378,7 @@ def read_drawn(
         cell,
         drawn_output(directory / "drawing.binpb", golden_pb2.Drawing.FromString, name),
         block,
-        layout.tech,
-        drawn_rows(layout, native, lowered_rows),
+        tech,
         expansion_pb2.Expanded.FromString(expanded.read_bytes()),
         drawn_output(
             directory / "drawn.binpb",
@@ -2242,6 +2386,7 @@ def read_drawn(
             name,
         ),
         lowered_rows,
+        placed,
         (*(choices or ()), *own),
     )
 
@@ -2265,9 +2410,10 @@ def drawn_by_program(
     the block's own, but each drawing the drawing program's
     (`programs.draw`, `run_drawing`) on the command line that the build's
     action gives it (ledare/layout/layout.bzl, `_diagram_subcell` and
-    `_stick_actions`), the rows that it is given placed here, as the
-    expansion reads them. A LayoutError where `programs` has no drawing
-    program."""
+    `_stick_actions`), the rows that it is given placed here as place_rows
+    places them, through the same Rust (`placed_rows`), as the expansion
+    reads them: no rows are placed or drawn on a Python `Layout`. A
+    LayoutError where `programs` has no drawing program."""
     if programs.draw is None:
         raise LayoutError(
             f"{diagram.block}: a stick diagram is drawn in a tool's process by the "
@@ -2303,17 +2449,17 @@ def drawn_by_program(
                 for path in parts
             ]
             part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
-            layout = Layout(block, pdk, children, called, part=part)
-            native = place(
-                layout,
-                parameters,
-                Declarations.FromString((at / "declarations.binpb").read_bytes()),
-                Statements.FromString((at / "rows_statements.binpb").read_bytes()),
-                diagram.block,
-                part.name,
-            )
             rows = work / f"{part.name}_rows.binpb"
-            rows.write_bytes(rows_of(native))
+            placed_rows(
+                diagram,
+                variant,
+                at / "declarations.binpb",
+                at / "rows_statements.binpb",
+                rows,
+                children,
+                at / "part.binpb",
+                called,
+            )
             own = Diagram(
                 at / "source.stk",
                 diagram.descriptors,
@@ -2366,19 +2512,19 @@ def drawn_by_program(
             )
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
-    layout = Layout(block, pdk, children, subcells(given.parts, level_one))
     own = Diagram(
         derived_source(given.source), diagram.descriptors, diagram.pdks, diagram.block
     )
-    native = place(
-        layout,
-        parameters,
-        Declarations.FromString(declared.read_bytes()),
-        Statements.FromString(statements.read_bytes()),
-        diagram.block,
-    )
     rows = work / "rows.binpb"
-    rows.write_bytes(rows_of(native))
+    placed = placed_rows(
+        diagram,
+        variant,
+        declared,
+        statements,
+        rows,
+        children,
+        subcells=subcells(given.parts, level_one),
+    )
     expanded = work / "expanded.binpb"
     expand(programs, own, variant, rows, expanded, subcells=given.parts)
     drawn = work / "drawn"
@@ -2400,7 +2546,9 @@ def drawn_by_program(
             *limit_words(limits),
         ],
     )
-    return read_drawn(drawn, block, layout, native, expanded, chose)
+    return read_drawn(
+        drawn, block, drawn_tech(pdk, statements), rows, placed, expanded, chose
+    )
 
 
 def callees_of(at: Path) -> list[str]:

@@ -126,7 +126,7 @@ def _drawn() -> diagram.DrawnLayout:
 
 def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
-    native = layout.native_rows
+    native = layout.rows
     assert native is not None
     rows = native.rows
     return tuple(
@@ -163,10 +163,10 @@ class ResistorPreampRowsTest(unittest.TestCase):
         # placement draws none of the routing's layers.
         p = params()
         layout = _drawn()
-        native = layout.native_rows
+        native = layout.rows
         assert native is not None
         self.assertEqual(
-            native.fingers,
+            layout.fingers,
             {
                 "M0": p.bias.fingers * p.tail_ratio,
                 "M1": p.input.fingers,
@@ -177,9 +177,10 @@ class ResistorPreampRowsTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            native.strips, {"R1": p.load_multiplier, "R2": p.load_multiplier}
+            layout.strips,
+            {"R1": p.load_multiplier, "R2": p.load_multiplier},
         )
-        self.assertEqual(tuple(row.declaration.name for row in native.rows), _ROWS)
+        self.assertEqual(tuple(row.name for row in native.rows), _ROWS)
         self.assertEqual(
             {pin.net for pin in layout.cell.pins},
             {"ibias", "inn", "inp", "outn", "outp", "vdd", "vss"},

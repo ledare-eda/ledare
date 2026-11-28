@@ -24,11 +24,10 @@ from google.protobuf.message import Message
 
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
-from ledare.layout.layout import Layout, Stated
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements import Stated
 from ledare.layout.statements_messages import message_of
-from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk.pdk import Pdk
@@ -147,22 +146,22 @@ def drawn_with_test_edits(
         child_words = diagram.children_given(children, work)
         level_one = work / "level_1_cells"
         level_one.mkdir()
-        layout = Layout(block, pdk, children, diagram.subcells(given.parts, level_one))
         own = diagram.Diagram(
             diagram.derived_source(given.source),
             stick.descriptors,
             stick.pdks,
             stick.block,
         )
-        native = diagram.place(
-            layout,
-            parameters,
-            Declarations.FromString(declared.read_bytes()),
-            Statements.FromString(statements.read_bytes()),
-            stick.block,
-        )
         rows = work / "rows.binpb"
-        rows.write_bytes(diagram.rows_of(native))
+        placed = diagram.placed_rows(
+            stick,
+            variant,
+            declared,
+            statements,
+            rows,
+            children,
+            subcells=diagram.subcells(given.parts, level_one),
+        )
         expanded = work / "expanded.binpb"
         diagram.expand(programs, own, variant, rows, expanded, subcells=given.parts)
         expanded_edited(expanded, edits)
@@ -185,4 +184,12 @@ def drawn_with_test_edits(
                 *diagram.limit_words(limits),
             ],
         )
-        return diagram.read_drawn(drawn, block, layout, native, expanded, [])
+        return diagram.read_drawn(
+            drawn,
+            block,
+            diagram.drawn_tech(pdk, statements),
+            rows,
+            placed,
+            expanded,
+            [],
+        )

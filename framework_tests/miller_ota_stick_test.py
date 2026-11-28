@@ -135,7 +135,8 @@ class MillerOtaFramesTest(unittest.TestCase):
         # layers (the capacitor's bottom plate is m3 on sky130A).
         for name in _PDKS:
             with self.subTest(pdk=name):
-                native = _drawn(name).native_rows
+                layout = _drawn(name)
+                native = layout.rows
                 assert native is not None
                 self.assertEqual(
                     [f.name for f in native.frames],
@@ -143,8 +144,8 @@ class MillerOtaFramesTest(unittest.TestCase):
                     if name == "gf180mcuD"
                     else ["core", "compensation"],
                 )
-                self.assertEqual(native.plates, {"CC": 1})
-                self.assertEqual(native.strips, {"RZ": params(name).rz_multiplier})
+                self.assertEqual(layout.plates, {"CC": 1})
+                self.assertEqual(layout.strips, {"RZ": params(name).rz_multiplier})
                 self.assertFalse(
                     any(s.layer in ("m2", "via1", "via2") for s in native.shapes)
                 )
