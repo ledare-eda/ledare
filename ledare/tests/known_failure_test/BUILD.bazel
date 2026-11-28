@@ -108,7 +108,6 @@ ledare_layout_edit(
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:gds",
-        "//ledare/layout:golden",
         "//ledare/layout:golden_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",

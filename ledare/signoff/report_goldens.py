@@ -41,9 +41,9 @@ tagged `judges` and listed in //ledare:judges: no action's program may
 contain it (decisions/verification.md, "No action's program contains a
 test's judging code").
 
-It takes the layout goldens' flags (`golden.parser()`), so that
-`bazel run //ledare/layout:golden_update` updates it with them, and each
-report by `--report=<name>=<rlocation>`.
+It takes the golden updater's flags (`--golden`, `--source`, `--target`,
+`--update`, `--written`), so that `bazel run //ledare/layout:golden_update`
+updates it with them, and each report by `--report=<name>=<rlocation>`.
 """
 
 from __future__ import annotations
@@ -60,10 +60,14 @@ from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.layout import golden
 from ledare.pdk import signoff_pb2
 from ledare.signoff import hazards as hazards_lib
 from ledare.signoff import report_golden_pb2, report_pb2
+
+# Updates every golden file at once. A second copy of golden.py's until
+# golden.py leaves; ledare/layout/golden/golden.rs's `UPDATE_ALL` is the
+# command's owner.
+UPDATE_ALL = "bazel run //ledare/layout:golden_update"
 
 HEADER = """\
 # proto-file: ledare/signoff/report_golden.proto
@@ -103,8 +107,23 @@ def _located(rlocation: str) -> Path:
 
 
 def parser() -> argparse.ArgumentParser:
-    """golden.py's flags, and the reports by name."""
-    p = golden.parser()
+    """The golden updater's flags and the reports by name. A second copy of
+    golden.py's parser until golden.py leaves, without `--dump` (for
+    Drawings), which nothing passes here."""
+    p = argparse.ArgumentParser()
+    p.add_argument("--golden", default="", help="the golden file's rlocation")
+    p.add_argument("--source", required=True, help="its path in the workspace")
+    p.add_argument("--target", required=True, help="the test's label")
+    p.add_argument(
+        "--update",
+        action="store_true",
+        help="write the golden file into the source tree (with bazel run)",
+    )
+    p.add_argument(
+        "--written",
+        default="",
+        help="a file to append the path of the golden file --update wrote to",
+    )
     p.add_argument(
         "--report",
         action="append",
@@ -411,7 +430,7 @@ def check(
             difflib.unified_diff(before, after, args.source, "the reports written")
         )
         print("If the change is intended, update every golden file with")
-        print(f"  {golden.UPDATE_ALL}")
+        print(f"  {UPDATE_ALL}")
         print("or this one with")
     print(f"  bazel run {args.target} -- --update")
     return 1

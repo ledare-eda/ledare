@@ -995,7 +995,8 @@ ledare_block(
         ],
         main = "//ledare/tests/subcell_test:cut_goldens_alike_test.py",
         deps = [
-            "//ledare/layout:golden",
+            "//ledare/layout:golden_py_pb2",
+            "//tools/python:protobuf",
             "@rules_python//python/runfiles",
         ],
     )

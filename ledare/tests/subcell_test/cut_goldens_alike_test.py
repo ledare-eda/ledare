@@ -17,11 +17,18 @@ import sys
 import unittest
 from pathlib import Path
 
+from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.layout import golden
+from ledare.layout import golden_pb2
 
 ARGUMENTS = argparse.Namespace()
+
+
+def _parse(content: str) -> list[golden_pb2.Golden]:
+    file = golden_pb2.GoldenFile()
+    text_format.Parse(content, file)
+    return list(file.entries)
 
 
 def _file(rlocation: str) -> Path:
@@ -34,8 +41,8 @@ def _file(rlocation: str) -> Path:
 
 class AlikeTest(unittest.TestCase):
     def test_the_drawing_in_process_is_the_builds(self) -> None:
-        build = golden.parse(_file(ARGUMENTS.build).read_text())
-        drawn = golden.parse(_file(ARGUMENTS.drawn).read_text())
+        build = _parse(_file(ARGUMENTS.build).read_text())
+        drawn = _parse(_file(ARGUMENTS.drawn).read_text())
         self.assertTrue(build, "the build's golden file has no entries")
         self.assertEqual(
             drawn,
