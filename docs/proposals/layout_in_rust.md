@@ -2157,8 +2157,11 @@ Each MR's hand-in bar, for its review's findings:
     done: routing's native_access_test.py's `NativeAccessTest`, its native
     accesses' joins, notches and fills and their collectors on layouts of no
     rows (cases/native_access.rs, a crate of its own with its own parity gate,
-    `:native_access_parity`), the recorder recording that module too; its native
-    port's window waits for R4. 17e, done: single_cut_vias_test.py's cases of
+    `:native_access_parity`), the recorder recording that module too. R4, done:
+    the rest of native_access_test.py, deleted: its contacts' cuts at heads and
+    pins (draw/lowering_cases/contact_cuts.rs, applied to layouts of no rows,
+    with its own parity gate, `:contact_cuts_parity`) and its native port's
+    window (rows/window_test.rs). 17e, done: single_cut_vias_test.py's cases of
     the vias that statements of single cuts name, and end_rooms_test.py's of the
     rooms of the end pads, but for three that go with the Python APIs that they
     test: single_cut_vias_test.py's two of `Layout.state`, and
@@ -3280,6 +3283,22 @@ is an MR of its own, at the point that it names.
   the code that buffa generates of its comments and rebuild every crate that
   reads a descriptor, so the next MR that edits pdk.proto names
   ledare/layout/model/tech.rs in its place.
+
+- **The comments that name native_access_test.py in cut_room_tests.rs** (R4):
+  the lowering's rules/cut_room_tests.rs, in its crate doc (line 5) and in
+  `two_gates_cuts_keep_the_space_from_a_via_drawn_before` (line 699), names
+  native_access_test.py as the source of its figures, which R4 deleted; its
+  heads are contact_cuts_cases' (draw/lowering_cases/contact_cuts.rs). An edit
+  of the file rebuilds the rules' crate, so the next MR that edits
+  cut_room_tests.rs names contact_cuts_cases in its place.
+
+- **The stated spacing's check by `finish`, end to end** (R4's review): no Rust
+  test lowers a stated spacing, applies it and finishes the cell, holding the
+  stated-metal check's words, as lowered_graphs_test.py's
+  `test_finish_checks_a_lowered_spacing_without_native_rows` does; each piece
+  has its own (passes_tests.rs keeps the spacing, applied.rs's `kept` adds the
+  drawn statements, stated_metal_tests.rs holds the words). R5 adds it in
+  draw/lowering_cases, on `Placed::apply` and `Placed::finish`.
 
 ## What stays Python
 

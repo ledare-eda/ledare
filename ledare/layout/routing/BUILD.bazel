@@ -307,55 +307,6 @@ py_test(
     deps = [":ir"],
 )
 
-# A native port's window on real metal, and contacts' cuts at native
-# accesses' heads and pins, lowered on native metal drawn by hand. Its
-# native accesses' joins, notches, fills and collectors are the lowering's
-# Rust cases' (routing/lowering/cases/native_access.rs).
-py_test(
-    name = "native_access_test",
-    size = "small",
-    srcs = ["native_access_test.py"],
-    deps = [
-        ":ir",
-        ":routing",
-        ":segment_cases",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
-# native_access_test as a library, which the recorder of the lowering's
-# requests (//framework_tests:lowering_requests_record) runs in its process
-# to record their requests, for the parity gate of the Rust cases that they
-# move to; nothing else depends on it.
-py_library(
-    name = "native_access_tests",
-    testonly = True,
-    srcs = ["native_access_test.py"],
-    visibility = ["//framework_tests:__pkg__"],
-    deps = [
-        ":ir",
-        ":routing",
-        ":segment_cases",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
 # Graphs that tests keep in textproto (testdata/*.txtpb), read through
 # graph_messages.py, and lowered on the rows that a test's layout placed.
 py_library(

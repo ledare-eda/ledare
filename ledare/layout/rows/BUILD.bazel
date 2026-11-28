@@ -218,6 +218,26 @@ rust_test(
     crate = ":placed_rust",
 )
 
+# A pin's landing window on real metal (window.rs, native_ports.py's
+# `vertical_window`), on gf180mcuD: what native metal of the strap's net
+# and layer covers, and its refusal where none does (window_test.rs).
+rust_test(
+    name = "window_test",
+    size = "small",
+    srcs = ["window_test.rs"],
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        ":placed_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The rows' declarations that a layout places, captured at the rows'
 # placement's request, and their normal form (declared.py), by which tests
 # compare the declarations of rows written in Python with those that
