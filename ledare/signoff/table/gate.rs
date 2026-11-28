@@ -487,7 +487,11 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
 /// - the name by which what accepts an item names it (`accepted_as`) one
 ///   that its family gives (`alias_fits`);
 /// - no place empty, and none in a cell's own frame (`frame`) that names an
-///   instance too.
+///   instance too;
+/// - a place of a variant (`variant_cell`, `variant`) a deck rule's or a
+///   guideline deck's finding's, with both set and a box in the top cell's
+///   frame (`frame` ""), as `deck_place` places a marker at the placement
+///   of its variant that the deck's report lists.
 ///
 /// What a family's acceptances name, and which items each must name, is
 /// the family's block's.
@@ -635,6 +639,26 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
         {
             found.push(format!(
                 "its item `{at}` is in a cell's own frame, but names an instance"
+            ));
+        }
+        let decked = match line.family.as_known() {
+            Some(Family::DRC | Family::PACKAGE_GUIDELINE) => true,
+            Some(Family::DECK) => item.role == crate::drc::RULE,
+            _ => false,
+        };
+        let variant_wrong = |p: &Place| {
+            let of_variant = !p.variant_cell.is_empty() || !p.variant.is_empty();
+            of_variant
+                && (!decked
+                    || p.variant_cell.is_empty()
+                    || p.variant.is_empty()
+                    || !p.frame.is_empty()
+                    || !p.box_nm.is_set())
+        };
+        if item.places.iter().any(variant_wrong) {
+            found.push(format!(
+                "its item `{at}` has a place of a variant other than a deck's box at its listed \
+                 placement in the top cell's frame"
             ));
         }
     }

@@ -864,6 +864,18 @@ message Place {
   // (`MatchingCrossing.drawing`); of a G13 finding, the drawing that drew
   // its line (`G13LineFinding.scope`).
   string drawing = 11;
+  // Of a deck's marker that a hierarchical run reported in a variant of a
+  // cell (drc/report.proto's `Place.variant`), placed at the one placement
+  // of the variant that the deck's report lists (`Place.first_placement`):
+  // the name of the GDS cell (`variant_cell`, "cdac") and the variant as the
+  // report writes it (`variant`, "r90", "m45", or a number of KLayout's own,
+  // "1"); both "" of every other place. `box_nm` is then the marker's box at
+  // that placement, in the top cell's frame (`frame` ""): one placement of
+  // the variant, which may be placed elsewhere too, where the marker holds
+  // as well and the report doesn't say. Only a deck rule's place or a
+  // guideline deck's finding's has them.
+  string variant_cell = 12;
+  string variant = 13;
 }
 
 message Box {

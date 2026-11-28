@@ -830,6 +830,19 @@ pub struct ItemModel {
     /// or `""` when all places are carried.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub places_cap_short: String,
+    /// Readout sentence shown when one or more carried places name a cell's
+    /// variant (`Place.variant_cell` and `Place.variant`), explaining that
+    /// each such box is at one placement of a variant and that its marker is
+    /// at every placement of the variant, which may be placed elsewhere too
+    /// (the data knows that a marker holds at every placement of its variant,
+    /// and not whether the variant has another), or `""` when none does.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_variant_text: String,
+    /// Compact note shown on the layout tab's entry when one or more carried
+    /// places name a cell's variant (e.g. `"its box is at one placement of a
+    /// cell's variant"`), or `""` when none does.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub places_variant_short: String,
     /// Layout focus spec built from `Item.places` alone when the page embeds a
     /// layout fragment (`None` when the item has no highlightable place or the
     /// block has no layout).
@@ -1494,8 +1507,13 @@ fn build_layout_group(
         // What an entry shows but its share and its place tag: its name, its
         // quantity, its context line, whether it is held to a figure (an
         // entry held to one shows a share, another none), its acceptance
-        // where it shows one, and the words of its capped places.
-        fn fold_base_key(it: &ItemModel) -> [&str; 6] {
+        // where it shows one, and the words of its capped and variant places.
+        // The fold goes by an entry's words and knows no check, so the
+        // variant's words are in the key though no table reaches the fold
+        // with them today: only a failing deck rule's or a guideline deck
+        // finding's item has such a place, and those fall short, which the
+        // first section, that doesn't fold, lists.
+        fn fold_base_key(it: &ItemModel) -> [&str; 7] {
             [
                 it.item.as_str(),
                 it.quantity_label.as_str(),
@@ -1507,9 +1525,10 @@ fn build_layout_group(
                     ""
                 },
                 it.places_cap_short.as_str(),
+                it.places_variant_short.as_str(),
             ]
         }
-        let mut base_counts: HashMap<[&str; 6], usize> = HashMap::new();
+        let mut base_counts: HashMap<[&str; 7], usize> = HashMap::new();
         for (_, it) in &placed {
             *base_counts.entry(fold_base_key(it)).or_insert(0) += 1;
         }
@@ -1523,8 +1542,8 @@ fn build_layout_group(
                 layer_tags[i] = it.place_layer.clone();
             }
         }
-        let mut bucket_order: Vec<[String; 7]> = Vec::new();
-        let mut buckets: HashMap<[String; 7], Vec<usize>> = HashMap::new();
+        let mut bucket_order: Vec<[String; 8]> = Vec::new();
+        let mut buckets: HashMap<[String; 8], Vec<usize>> = HashMap::new();
         for (i, (_, it)) in placed.iter().enumerate() {
             let bk = fold_base_key(it);
             let key = [
@@ -1534,6 +1553,7 @@ fn build_layout_group(
                 bk[3].to_owned(),
                 bk[4].to_owned(),
                 bk[5].to_owned(),
+                bk[6].to_owned(),
                 layer_tags[i].clone(),
             ];
             let entry = buckets.entry(key.clone()).or_insert_with(|| {
@@ -3290,7 +3310,13 @@ fn build_item(
         .map(format_place)
         .filter(|s| !s.is_empty())
         .collect();
-    let places_readout = compose_places_readout(&places, item.places.len(), item.places_in_all);
+    let variant_places = item.places.iter().filter(|p| is_variant_place(p)).count();
+    let places_readout = compose_places_readout(
+        &places,
+        item.places.len(),
+        item.places_in_all,
+        variant_places,
+    );
     let (focus, place_layer, place_coord, raw_places) = if has_layout {
         (
             focus_from_places(&item.places),
@@ -3393,6 +3419,8 @@ fn build_item(
         places_less_label: places_readout.less_label,
         places_cap_text: places_readout.cap_text,
         places_cap_short: places_readout.cap_short,
+        places_variant_text: places_readout.variant_text,
+        places_variant_short: places_readout.variant_short,
         focus,
         held: item.held,
         over: item.over,
@@ -3535,18 +3563,28 @@ struct PlacesReadout {
     less_label: String,
     cap_text: String,
     cap_short: String,
+    variant_text: String,
+    variant_short: String,
 }
 
-/// Composes the item readout box's places text, fold labels, and capped-places
+/// Returns whether `place` names one placement of a cell's variant (both
+/// `variant_cell` and `variant` non-empty, as the table's gate requires).
+fn is_variant_place(place: &Place) -> bool {
+    !place.variant_cell.is_empty() && !place.variant.is_empty()
+}
+
+/// Composes the item readout box's places text, fold labels, capped-places
 /// wording (from `Item.places.len()` and `Item.places_in_all` alone, never
-/// from violation counts in prose) so the page's script only displays and
-/// toggles them without counting or wording. Folds only when at least
-/// [`MIN_PLACES_HIDDEN`] places would be hidden (5+ places); an item with 4
-/// places shows all 4 with no control.
+/// from violation counts in prose), and variant-placement wording (from how
+/// many carried places carry `variant_cell` and `variant`) so the page's
+/// script only displays and toggles them without counting or wording. Folds
+/// only when at least [`MIN_PLACES_HIDDEN`] places would be hidden (5+
+/// places); an item with 4 places shows all 4 with no control.
 fn compose_places_readout(
     places: &[String],
     carried_places: usize,
     places_in_all: u64,
+    variant_places: usize,
 ) -> PlacesReadout {
     let carried = u64::try_from(carried_places).unwrap_or(u64::MAX);
     let (cap_text, cap_short) = if carried > 0 && places_in_all > carried {
@@ -3559,6 +3597,37 @@ fn compose_places_readout(
     } else {
         (String::new(), String::new())
     };
+    let (variant_text, variant_short) = if variant_places == 0 || places.is_empty() {
+        (String::new(), String::new())
+    } else {
+        let total = places.len();
+        let total_s = format_count(total as u64);
+        let variant_s = format_count(variant_places as u64);
+        match (variant_places, total) {
+            (1, 1) => (
+                "this box is at one placement of a cell's variant; the marker is at every placement of the variant, which may be placed elsewhere too".to_owned(),
+                "its box is at one placement of a cell's variant".to_owned(),
+            ),
+            (1, _) => (
+                format!(
+                    "1 of these {total_s} boxes is at one placement of a cell's variant; its marker is at every placement of the variant, which may be placed elsewhere too"
+                ),
+                format!("1 of {total_s} boxes is at one placement of a cell's variant"),
+            ),
+            (v, n) if v >= n => (
+                format!(
+                    "each of these {total_s} boxes is at one placement of a cell's variant; a box's marker is at every placement of its variant, which may be placed elsewhere too"
+                ),
+                format!("{total_s} boxes are each at one placement of a cell's variant"),
+            ),
+            _ => (
+                format!(
+                    "{variant_s} of these {total_s} boxes are each at one placement of a cell's variant; a box's marker is at every placement of its variant, which may be placed elsewhere too"
+                ),
+                format!("{variant_s} of {total_s} boxes are each at one placement of a cell's variant"),
+            ),
+        }
+    };
     if places.is_empty() {
         return PlacesReadout {
             label: String::new(),
@@ -3569,6 +3638,8 @@ fn compose_places_readout(
             less_label: String::new(),
             cap_text,
             cap_short,
+            variant_text,
+            variant_short,
         };
     }
     let label = if places.len() == 1 {
@@ -3588,6 +3659,8 @@ fn compose_places_readout(
             less_label: format!("the first {INITIAL_PLACES_SHOWN}"),
             cap_text,
             cap_short,
+            variant_text,
+            variant_short,
         }
     } else {
         PlacesReadout {
@@ -3599,6 +3672,8 @@ fn compose_places_readout(
             less_label: String::new(),
             cap_text,
             cap_short,
+            variant_text,
+            variant_short,
         }
     }
 }
@@ -3656,6 +3731,12 @@ fn format_place(place: &Place) -> String {
             n(b.y0),
             n(b.x1),
             n(b.y1)
+        ));
+    }
+    if is_variant_place(place) {
+        parts.push(format!(
+            "at one placement of {}'s variant {}",
+            place.variant_cell, place.variant
         ));
     }
     let body = parts.join(", ");

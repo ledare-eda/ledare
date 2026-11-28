@@ -1,10 +1,13 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout:layout.bzl", "layout_drc")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":variants_fixture.bzl", "variants_fixture_layout")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -90,6 +93,49 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff:programs",
         "@pypi//gdstk",
+    ],
+)
+
+# DRC's two actions as a layout's target runs them, on a layout of the test's
+# own whose violation is in a child two levels down, in a cell placed twice,
+# once mirrored (variants_fixture.py), which the deck reports in two variants
+# of the child (variants_action_test.py); the sign-off table's test reads its
+# report too (signoff/table's drc_tests.rs). The one layout that `layout_drc`
+# checks with a rule failing inside its hierarchy, which no block's does. One
+# run of gf180mcuD's decks on a layout of four rectangles, two of the child's
+# at each of its placements.
+py_binary(
+    name = "variants_fixture",
+    testonly = True,
+    srcs = ["variants_fixture.py"],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "@pypi//gdstk",
+    ],
+)
+
+variants_fixture_layout(
+    name = "variants_fixture_layout",
+    testonly = True,
+)
+
+layout_drc(
+    name = "variants_fixture_drc_report",
+    testonly = True,
+    files = "variants_fixture_drc_files",
+    layout = ":variants_fixture_layout",
+    report = "variants_fixture_drc_report.binpb",
+)
+
+py_test(
+    name = "variants_action_test",
+    size = "small",
+    srcs = ["variants_action_test.py"],
+    args = ["$(rlocationpath :variants_fixture_drc_report.binpb)"],
+    data = [":variants_fixture_drc_report.binpb"],
+    deps = [
+        ":drc_report_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )
 

@@ -150,36 +150,142 @@ pub const RULE_PLACES: usize = 100;
 /// the place's cell, which names the cell where it isn't the top cell,
 /// `top` (`Place.frame`); and its role, the report's word for it.
 ///
-/// The cell is named as the report names it, with no guess at what the
-/// name is. A hierarchical KLayout run may report a marker in a variant of
-/// a cell, which it names by the cell and the variant, "child:r90", in the
-/// variant's frame; the DRC package's report gives that name as the
-/// marker's cell, and doesn't say that it is a variant, nor where the
-/// variant is placed. Framed in it, the box shows nothing, and the layout
-/// view answers that no such cell is placed, which the sign-off view says
-/// under the entry. Neither way of guessing is right: a name with a colon
-/// may be a cell's own (one imported from an external GDS file keeps its
-/// name), and the box framed in the cell before the colon would show at
-/// placements of another variant, where nothing is wrong. No configured
-/// deck reports a variant today.
+/// A hierarchical KLayout run may report a marker in a variant of a cell
+/// (`variant`), which holds at that variant's placements alone, not at
+/// every placement of the cell, and the DRC package's report lists one of
+/// them (`first_placement`). Such a place is the box at that placement, in
+/// the top cell's frame (`at_placement`), with the cell and the variant
+/// that it is of (`Place.variant_cell`, `Place.variant`), so that a view
+/// can say that it is at one placement of a variant that may be placed
+/// elsewhere too; one whose report lists no placement has no box, and its
+/// item counts it without placing it.
 pub fn deck_place(place: &drc_proto::drc::Place, top: &str) -> Place {
+    let rect = place
+        .bounds_nm
+        .as_option()
+        .or(place.rect.as_option())
+        .map(|r| (r.x0, r.y0, r.x1, r.y1));
+    if !place.variant.is_empty() {
+        let placed = place
+            .first_placement
+            .as_option()
+            .zip(rect)
+            .and_then(|(placement, rect)| at_placement(rect, placement));
+        let Some((x0, y0, x1, y1)) = placed else {
+            return Place {
+                role: place.role.clone(),
+                ..Place::default()
+            };
+        };
+        return Place {
+            role: place.role.clone(),
+            box_nm: Some(BoxNm {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..BoxNm::default()
+            })
+            .into(),
+            variant_cell: place.cell.clone(),
+            variant: place.variant.clone(),
+            ..Place::default()
+        };
+    }
     Place {
         frame: unless_top(&place.cell, top),
         role: place.role.clone(),
-        box_nm: place
-            .bounds_nm
-            .as_option()
-            .or(place.rect.as_option())
-            .map(|r| BoxNm {
-                x0: r.x0,
-                y0: r.y0,
-                x1: r.x1,
-                y1: r.y1,
+        box_nm: rect
+            .map(|(x0, y0, x1, y1)| BoxNm {
+                x0,
+                y0,
+                x1,
+                y1,
                 ..BoxNm::default()
             })
             .into(),
         ..Place::default()
     }
+}
+
+/// The box `rect`, (x0, y0, x1, y1) in nm in a cell's frame, at
+/// `placement`, in the top cell's frame: each corner mirrored at the x axis
+/// where the placement mirrors, rotated counterclockwise by its angle,
+/// scaled by its magnification and displaced, as KLayout transforms a
+/// point; the bounds of the four, rounded outward to the nanometre where
+/// an angle off a quarter turn or a magnification takes them off it, by
+/// however little (`outward`). A quarter turn's sine and cosine are exact,
+/// so that a box placed by one stays on its nanometres. None where a corner lands past what a nm in
+/// 64 bits holds, or the placement's figures aren't finite, or its
+/// magnification isn't above 0.
+pub(crate) fn at_placement(
+    rect: (i64, i64, i64, i64),
+    placement: &drc_proto::drc::Placement,
+) -> Option<(i64, i64, i64, i64)> {
+    let angle = placement.angle_degrees;
+    let magnification = placement.magnification;
+    if !angle.is_finite() || !magnification.is_finite() || magnification <= 0.0 {
+        return None;
+    }
+    let (sin, cos) = if angle.rem_euclid(90.0) == 0.0 {
+        match (angle.rem_euclid(360.0) / 90.0) as i64 {
+            0 => (0.0, 1.0),
+            1 => (1.0, 0.0),
+            2 => (0.0, -1.0),
+            _ => (-1.0, 0.0),
+        }
+    } else {
+        angle.to_radians().sin_cos()
+    };
+    let (x0, y0, x1, y1) = rect;
+    // What the arithmetic's own rounding can leave a coordinate off by: a few
+    // units in the last place of the largest figure that makes it.
+    let reach = [x0, y0, x1, y1]
+        .into_iter()
+        .map(|v| v.unsigned_abs() as f64)
+        .fold(0.0, f64::max)
+        * magnification
+        + placement
+            .dx_nm
+            .unsigned_abs()
+            .max(placement.dy_nm.unsigned_abs()) as f64;
+    let noise = reach.max(1.0) * 1e-12;
+    let mut corners = Vec::new();
+    for (x, y) in [(x0, y0), (x0, y1), (x1, y0), (x1, y1)] {
+        let (x, y) = (x as f64, y as f64);
+        let y = if placement.mirror { -y } else { y };
+        corners.push((
+            magnification * (x * cos - y * sin) + placement.dx_nm as f64,
+            magnification * (x * sin + y * cos) + placement.dy_nm as f64,
+        ));
+    }
+    let low = |values: &mut dyn Iterator<Item = f64>| values.fold(f64::INFINITY, f64::min);
+    let high = |values: &mut dyn Iterator<Item = f64>| values.fold(f64::NEG_INFINITY, f64::max);
+    Some((
+        outward(low(&mut corners.iter().map(|c| c.0)), noise, f64::floor)?,
+        outward(low(&mut corners.iter().map(|c| c.1)), noise, f64::floor)?,
+        outward(high(&mut corners.iter().map(|c| c.0)), noise, f64::ceil)?,
+        outward(high(&mut corners.iter().map(|c| c.1)), noise, f64::ceil)?,
+    ))
+}
+
+/// `value`, a transformed coordinate in nm, rounded outward by `round`,
+/// `floor` or `ceil`, but to the nanometre that it is within `noise` of,
+/// what the arithmetic's own rounding can leave it off by (a 45° turn's
+/// sine isn't exact): a part in 10^12 of the figures that made it, so that
+/// a real fraction of a nanometre, however small a magnification makes it,
+/// still rounds outward. None where it isn't finite or is past what an i64
+/// holds.
+fn outward(value: f64, noise: f64, round: fn(f64) -> f64) -> Option<i64> {
+    let nearest = value.round();
+    let rounded = if (value - nearest).abs() < noise {
+        nearest
+    } else {
+        round(value)
+    };
+    // i64::MAX as f64 rounds up to 2^63, which no i64 holds.
+    (rounded.is_finite() && rounded >= i64::MIN as f64 && rounded < i64::MAX as f64)
+        .then_some(rounded as i64)
 }
 
 /// A failing rule as an item of its line, of `role`: its item, its rule's

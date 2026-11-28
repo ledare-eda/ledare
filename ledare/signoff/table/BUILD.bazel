@@ -175,6 +175,9 @@ rust_test(
         "//ledare/pdk:sky130A_poly_currents_answers",
         "//ledare/pdk:sky130A_signoff_answers",
         "//ledare/pdk:sky130A_table_answers",
+        # A layout's DRC report whose rule fails in two variants of a child,
+        # which drc_tests.rs places (ledare/signoff/drc's variants_fixture).
+        "//ledare/signoff/drc:variants_fixture_drc_report.binpb",
     ],
     env = {
         "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_table_answers)",
@@ -183,6 +186,7 @@ rust_test(
         "SKY130A_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_table_answers)",
         "SKY130A_OWN_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_signoff_answers)",
         "SKY130A_POLY_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_poly_currents_answers)",
+        "VARIANTS_DRC_REPORT": "$(rlocationpath //ledare/signoff/drc:variants_fixture_drc_report.binpb)",
     },
     deps = [
         "//ledare:exceptions_rust_proto",

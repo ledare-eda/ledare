@@ -3,7 +3,9 @@ use cell_rust_proto::ledare::{Cell, Geometry, Library, Shape, cell};
 use decks_rust_proto::drc::{
     __buffa::oneof::deck::Runner, Deck, KlayoutDrc, MagicAntenna, Variable,
 };
-use report_rust_proto::drc::{Antenna, DeckReport, Place, Rect as DrcRect, Rule, Violation};
+use report_rust_proto::drc::{
+    Antenna, DeckReport, Place, Placement, Rect as DrcRect, Rule, Violation,
+};
 
 use super::*;
 
@@ -494,9 +496,9 @@ type Kept<'a> = (&'a str, &'a str, &'a str, Option<i64>, Option<i64>);
 
 /// A deck's rule keeps every place of its violations that has geometry, a
 /// KLayout marker's bounds or Magic's rectangle, in their order, each in
-/// its cell, its marker's string cleared; a place of neither, as a
-/// KLayout value that is a figure, is left out; the combined rules carry
-/// none.
+/// its cell, with its variant and the placement that the package's report
+/// lists, its marker's string cleared; a place of neither, as a KLayout
+/// value that is a figure, is left out; the combined rules carry none.
 #[test]
 fn a_rule_keeps_its_places_with_geometry() {
     let value = |cell: &str, value: &str, bounds: Option<DrcRect>| Place {
@@ -524,12 +526,19 @@ fn a_rule_keeps_its_places_with_geometry() {
         ],
         ..Default::default()
     };
+    let first = Placement {
+        angle_degrees: 180.0,
+        mirror: true,
+        magnification: 1.0,
+        dx_nm: 20000,
+        ..Default::default()
+    };
     let width = Violation {
-        places: vec![value(
-            "child",
-            "edge-pair: (0,0;1,0)|(1,1;0,1)",
-            Some(rect(20)),
-        )],
+        places: vec![Place {
+            variant: "m90".to_string(),
+            first_placement: first.clone().into(),
+            ..value("child", "edge-pair: (0,0;1,0)|(1,1;0,1)", Some(rect(20)))
+        }],
         ..Default::default()
     };
     let magic = Violation {
@@ -588,6 +597,10 @@ fn a_rule_keeps_its_places_with_geometry() {
             ],
         ]
     );
+    let kept = &found.decks[0].rules[1].places[0];
+    assert_eq!(kept.variant, "m90");
+    assert_eq!(kept.first_placement.as_option(), Some(&first));
+    assert!(found.decks[0].rules[1].places[1].variant.is_empty());
     let violations: Vec<i64> = found.decks[0].rules.iter().map(|r| r.violations).collect();
     assert_eq!(violations, [2, 2]);
     assert!(found.rules.iter().all(|r| r.places.is_empty()));
