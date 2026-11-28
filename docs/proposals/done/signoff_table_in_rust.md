@@ -1,12 +1,20 @@
 # Proposal: the sign-off table in Rust
 
-Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MRs 1 to 13
-merged, and C1, the items' contract for a view
-([The items' contract](#the-items-contract)), with its gate follow-up and what
-an accepted item's bound bounds (decision 10); MR 14, the switch, built: the
-build runs the crate's binary, and table.py, table_test.py and the parity tests
-are deleted. The structure's gate, `gate::consistent`, stays, with C1's contract
-in it, held by each table's consistency test ([MR 14](#mr-14-the-switch)).
+Status: done. Proposed on 2026-11-27, at `8c5643d32`, and accepted; MRs 1 to 14
+are merged: the build runs the crate's binary, and table.py, table_test.py and
+the parity tests are deleted ([MR 14](#mr-14-the-switch)). With them, C1, the
+items' contract for a view ([The items' contract](#the-items-contract)), with
+its gate follow-up and what an accepted item's bound bounds (decision 10). The
+structure's gate, `gate::consistent`, stays, with C1's contract in it, held by
+each table's consistency test. What it left to later is no step of it: the
+families' copied helpers are shared (the crate's `places`, `worst`, `accepts`
+and `estimates`); the sign-off view, the end state's fourth point, is built
+(`ledare/view/signoff`, decisions/verification.md's entry on it); of the
+reports' places that it parked for the view's work
+([Risks and open questions](#9-risks-and-open-questions), 3), gaps 3 and 4 are
+closed, gap 1 in part, and gap 2 is open; and three comments that name table.py
+(ledare/pdk/signoff.proto, ledare/spec/holds.proto) wait for the next change of
+their files, as [Docs and decisions](#8-docs-and-decisions-to-change) says.
 
 The owner decided on 2026-11-26 to port the sign-off table to Rust now, ahead of
 a sign-off view under `ledare/view`, a sibling of the spec view (the unmerged
@@ -343,7 +351,7 @@ and its comments of `Item` and `Place` the items' contract that C1 settled
 // One process of a block's sign-off table, as the crate `signoff_table`
 // composes it from the checks' reports, the PDK's answers and what the block
 // lists, and the table's renderer writes it as markdown
-// (docs/proposals/signoff_table_in_rust.md). Each line keeps its words as
+// (docs/proposals/done/signoff_table_in_rust.md). Each line keeps its words as
 // composed beside the structure that they were composed from, so that the
 // markdown is the words and a view reads the structure without parsing them.
 // Each field's comment names the functions of table.py whose port fills it,
@@ -354,7 +362,7 @@ and its comments of `Item` and `Place` the items' contract that C1 settled
 // records, which proposals/done/units.md keeps so ("A report's measurement
 // keeps its value, its limit and its margins as doubles, of the one unit
 // that the record states beside them"), copied for a reader to see, which no
-// spec compares and no block is given (proposals/signoff_table_in_rust.md,
+// spec compares and no block is given (proposals/done/signoff_table_in_rust.md,
 // "Decided").
 syntax = "proto3";
 
@@ -2396,7 +2404,10 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
     view's, not this port's.
 03. **The reports' places** (gaps 1 to 4 above): parked for the view's work (the
     repo owner's coordinator, 2026-11-27). Gap 3 is the layout_in_rust thread's
-    16g; gaps 1 and 4 each an MR that reruns one check's actions.
+    16g; gaps 1 and 4 each an MR that reruns one check's actions. Since, with
+    the view's work (2026-11-28): gaps 3 and 4 are closed and gap 1 in part
+    ([What fills `items`, family by family](#what-fills-items-family-by-family));
+    gap 2, the voltages' findings' coordinates, is open.
 04. **The spec's shards in binary.** Settled in MR 1 (Decided 8): main has the
     branch's compiler and action, so that its rebase drops its own compiler and
     points at main's. Each rule compiles its own copy of a block's shards; a

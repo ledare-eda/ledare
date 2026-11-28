@@ -1,5 +1,5 @@
 //! DRC's line and the lines of the hazards that a deck answers, as table.py
-//! writes them (proposals/signoff_table_in_rust.md, MR 4): the DRC test's
+//! writes them (proposals/done/signoff_table_in_rust.md, MR 4): the DRC test's
 //! verdict by key (`drc_verdict`), which both read; the DRC line, of the
 //! decks that ran but those of a hazard alone and the rules of no hazard
 //! that a deck answers, with what the decks as they ran leave out

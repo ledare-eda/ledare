@@ -88,7 +88,7 @@ fn worst_problems(words: &str, worst: &WorstData) -> Vec<String> {
 /// bound's (`accepts::bound`): of a least, "at least <ratio> of the
 /// figure", else "at most <bound>" or a count of what a check counts.
 /// The acceptances of the families' own statements are their MRs'
-/// (proposals/signoff_table_in_rust.md, "Words from structure").
+/// (proposals/done/signoff_table_in_rust.md, "Words from structure").
 fn acceptance_problems(words: &str, acceptance: &Acceptance) -> Vec<String> {
     let mut found = Vec::new();
     if acceptance.statement != KNOWN_VIOLATION {

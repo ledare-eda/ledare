@@ -1,4 +1,4 @@
-//! The sign-off table's binary in Rust (proposals/signoff_table_in_rust.md),
+//! The sign-off table's binary in Rust (proposals/done/signoff_table_in_rust.md),
 //! as table.py's `main` runs: one for every table, given the target's file
 //! of arguments (`name_signoff_table_arguments`).
 //!

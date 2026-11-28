@@ -1,5 +1,5 @@
 //! The words that every family of lines writes, as table.py writes them
-//! (proposals/signoff_table_in_rust.md, "MR 3: the shared words"): a ratio
+//! (proposals/done/signoff_table_in_rust.md, "MR 3: the shared words"): a ratio
 //! to two significant figures (`ratio`), the natural order of items
 //! (`natural`), lists in words (`and`, `named`), a line's sentences joined
 //! (`join`), a failing test's words (`fails`, `failing`), what the spec
@@ -202,7 +202,7 @@ pub fn natural_sorted(items: Vec<String>) -> Result<Vec<String>, String> {
 /// key=_natural)` orders a set, but those that tie, "M1" and "M01", by
 /// their code points: a set's order is its strings' hashes', which
 /// `PYTHONHASHSEED` varies from run to run, so that table.py has no one
-/// order of them (proposals/signoff_table_in_rust.md, "Parity hazards").
+/// order of them (proposals/done/signoff_table_in_rust.md, "Parity hazards").
 pub fn natural_set(items: impl IntoIterator<Item = String>) -> Result<Vec<String>, String> {
     let mut seen = std::collections::HashSet::new();
     let mut keyed = items

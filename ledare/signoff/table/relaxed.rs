@@ -1,5 +1,5 @@
 //! The lines of what Ledare draws beyond the PDK's least, as table.py
-//! writes them (proposals/signoff_table_in_rust.md, MR 4): G13's check of
+//! writes them (proposals/done/signoff_table_in_rust.md, MR 4): G13's check of
 //! the block's cells, a line of each kind of its findings, counted by what
 //! explains them (`_g13_line`); the rows' figures that a `least_spaces`
 //! statement keeps at the least (`_rows_line`); and the gaps between native

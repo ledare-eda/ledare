@@ -346,7 +346,7 @@ fn held_text(code: &[u8]) -> Result<String, Raised> {
 /// order, as diode_bias_reading.py's `judge` sets them on its message: why
 /// it is unchecked, then each diode held to the block's own figure, its
 /// limit, ratio and verdict; so that a Rust caller of `judge`, as the
-/// sign-off table (proposals/signoff_table_in_rust.md, MR 12), holds the
+/// sign-off table (proposals/done/signoff_table_in_rust.md, MR 12), holds the
 /// report that the Python's verdict leaves. `judge` makes the held marks on
 /// its `&mut` report itself, but not why it is unchecked: on that report,
 /// this makes the one and makes the others again, as they were; on a copy

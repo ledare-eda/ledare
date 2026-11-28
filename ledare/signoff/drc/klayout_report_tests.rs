@@ -1,6 +1,6 @@
 //! KLayout's categories as klayout_report.py reads them with ElementTree;
 //! the port's probe holds them to it on every block's and fixture's report
-//! (proposals/signoff_table_in_rust.md, MR 1).
+//! (proposals/done/signoff_table_in_rust.md, MR 1).
 
 use super::*;
 

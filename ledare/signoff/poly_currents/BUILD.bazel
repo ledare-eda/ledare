@@ -24,7 +24,7 @@ py_proto_library(
 )
 
 # The report in Rust, which the sign-off table reads (ledare/signoff/table,
-# proposals/signoff_table_in_rust.md).
+# proposals/done/signoff_table_in_rust.md).
 buffa_rust_library(
     name = "poly_currents_report_rust_proto",
     proto = ":poly_currents_report_proto",

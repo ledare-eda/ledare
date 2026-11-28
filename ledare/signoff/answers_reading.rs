@@ -782,7 +782,7 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
 /// `report` as the target takes Ledare's estimates, `taken`, with
 /// `as_taken`'s marks applied to it, as answers_reading.py's `as_taken`
 /// replays them on its message, for a caller in Rust (the sign-off table,
-/// proposals/signoff_table_in_rust.md, MR 5): each change's limit on its
+/// proposals/done/signoff_table_in_rust.md, MR 5): each change's limit on its
 /// finding, and its ratio where its division gave one; then, where nothing
 /// raised, the findings kept alone, in their order. Gives the problems, or
 /// what raised, with the changes before it on the report and every finding

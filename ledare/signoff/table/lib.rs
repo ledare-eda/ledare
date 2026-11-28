@@ -1,4 +1,4 @@
-//! The sign-off table (docs/proposals/signoff_table_in_rust.md): the crate
+//! The sign-off table (docs/proposals/done/signoff_table_in_rust.md): the crate
 //! that composes each process's lines of a block's sign-off table as
 //! `ProcessTable` messages (signoff_table.proto), which its binary renders
 //! as markdown, and a view reads. It is a port of ledare/signoff/table.py,

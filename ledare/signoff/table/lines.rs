@@ -15,7 +15,7 @@
 //! (MRs 4 to 13): a hazard's line, in the hazard loop, which the loop makes
 //! a guideline's where the answer says so (`as_guideline`) before
 //! `Slot::line`; and a check of the electromigration check's pool, its arm
-//! of `own` (proposals/signoff_table_in_rust.md, "MRs 4 to 13: the
+//! of `own` (proposals/done/signoff_table_in_rust.md, "MRs 4 to 13: the
 //! families").
 //!
 //! The refusals of a report that the block has but its arguments don't
