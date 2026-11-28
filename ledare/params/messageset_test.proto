@@ -1,0 +1,64 @@
+// A proto2 fixture for //ledare/params unit and deterministic serialization
+// parity tests: MessageSet items (ascending type_id ordering, unknown item
+// preservation, extension quantities, variant exposure) and edge-case fields
+// (exact float bounds, uint64, float32, int/bool/string maps, required fields
+// in maps and extensions). Test-only.
+
+syntax = "proto2";
+
+package ledare.params_test;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+
+message MessageSetHolder {
+  option message_set_wire_format = true;
+
+  extensions 4 to max;
+}
+
+message SmallItem {
+  extend MessageSetHolder {
+    optional SmallItem ext = 100 [(ledare.variant) = true];
+  }
+
+  optional int32 count = 1;
+  optional string label = 2;
+  optional ledare.Quantity cap = 3 [(ledare.dimension) = "F"];
+}
+
+message LargeIdItem {
+  extend MessageSetHolder {
+    optional LargeIdItem ext = 536870912;
+  }
+
+  optional double gain = 1;
+  repeated int32 values = 2;
+}
+
+message Pair {
+  optional int32 a = 1;
+  optional int32 b = 2;
+}
+
+message ReqSub {
+  required int32 y = 1;
+}
+
+message ReviewCases {
+  optional double exact_bound = 1 [(ledare.at_most) = 0.20609823213950174];
+  optional uint64 big_u = 2;
+  optional float f32 = 3;
+  map<int32, Pair> by_int = 4;
+  map<bool, int32> by_bool = 5;
+  map<string, ReqSub> by_str_req = 6;
+  map<int32, ReqSub> by_int_req = 7;
+  map<bool, ReqSub> by_bool_req = 8;
+  optional ReqSub late_declared = 200;
+
+  extensions 100 to 199;
+}
+
+extend ReviewCases {
+  optional ReqSub ext_req = 100;
+}

@@ -1,0 +1,110 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/proto:descriptor_set.bzl", "descriptor_set")
+
+# Descriptor-driven parameter and requirement validation, merging, clearing,
+# variant/child assembly, lifetime extraction, and deterministic binary
+# serialization. Rust only (zero Python files, avoiding collision with
+# `ledare/parameters.py`).
+package(default_visibility = ["//ledare:users"])
+
+rust_library(
+    name = "params_rust",
+    srcs = [
+        "encode.rs",
+        "lib.rs",
+        "lifetime.rs",
+        "merge.rs",
+        "params_tests.rs",
+        "schema.rs",
+        "validate.rs",
+        "values.rs",
+    ],
+    crate_name = "ledare_params",
+    crate_root = "lib.rs",
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/quantity:quantity_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+rust_binary(
+    name = "merge_parameters",
+    srcs = [
+        "merge_parameters.rs",
+        "merge_parameters_tests.rs",
+    ],
+    deps = [
+        ":params_rust",
+    ],
+)
+
+proto_library(
+    name = "messageset_test_proto",
+    testonly = True,
+    srcs = ["messageset_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+# Descriptor sets for Rust unit and parity tests (no comments, deterministic).
+descriptor_set(
+    name = "test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":messageset_test_proto",
+        "//ledare:parameters_proto",
+        "//ledare:parameters_test_proto",
+        "//ledare:requirements_test_proto",
+        "//ledare/quantity:quantity_test_proto",
+        "@protobuf//:type_proto",
+    ],
+)
+
+rust_test(
+    name = "params_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":params_rust",
+    data = [
+        ":test_descriptors",
+        "//tools/proto:binary_proto",
+    ],
+    env = {
+        "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
+        "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "merge_parameters_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":merge_parameters",
+    data = [
+        ":merge_parameters",
+        ":test_descriptors",
+        "//tools/proto:binary_proto",
+    ],
+    env = {
+        "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
+        "MERGE_PARAMETERS": "$(rlocationpath :merge_parameters)",
+        "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+    ],
+)

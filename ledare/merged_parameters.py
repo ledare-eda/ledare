@@ -16,17 +16,6 @@ passes as the block's. A variant may not set those fields, and outside
 its block's package it may set only the fields that the block exposes,
 `[(ledare.variant) = true]` on the fields of its parameters message.
 
-BUILD gives the values as `json.encode` of a Starlark dict, an argument of
-this action, not a file format. They are checked against the block's
-parameters message when the file is built, so that a misspelled or
-ill-typed field fails the build, naming the block, the process and the
-field's path. See ledare/ledare.bzl.
-
-A child's field is the child's whole parameters, so the parent's file and
-values can't set it: a parent that does fails, naming the field and the
-child. The required fields and the ranges (parameters.check_fields) are
-checked once the children's are in.
-
 Usage:
 
     merged_parameters --generator=module:generator [--file=<textproto>]
@@ -49,11 +38,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf import text_format
-from google.protobuf.descriptor import FieldDescriptor
+from google.protobuf.descriptor import Descriptor
 from google.protobuf.message import Message
 
+from ledare import _parameters, parameters
 from ledare import child as child_lib
-from ledare import parameters, parameters_pb2
 from ledare.child import Child
 
 
@@ -72,6 +61,12 @@ class Variant:
     exposed_by: str | None
 
 
+def _descriptor_of(message_type: type[Message]) -> Descriptor:
+    descriptor = message_type.DESCRIPTOR
+    assert descriptor is not None
+    return descriptor
+
+
 def exposed(message_type: type[Message]) -> list[str]:
     """The fields of `message_type`, a block's parameters message, that a
     variant in another package may set: those with
@@ -79,25 +74,12 @@ def exposed(message_type: type[Message]) -> list[str]:
 
     Raises ParameterError for a oneof whose members are exposed unalike:
     setting an exposed member would clear an unexposed one."""
-    descriptor = message_type.DESCRIPTOR
-    assert descriptor is not None
-    names = [
-        entry.name
-        for entry in descriptor.fields
-        if entry.GetOptions().Extensions[parameters_pb2.variant]
-    ]
-    for oneof in descriptor.oneofs:
-        members = [entry.name for entry in oneof.fields]
-        some = [name for name in members if name in names]
-        if some and len(some) != len(members):
-            raise parameters.ParameterError(
-                f"{descriptor.full_name}: the members of its oneof {oneof.name} "
-                f"are exposed unalike ({', '.join(some)}, not "
-                f"{', '.join(name for name in members if name not in names)}): a "
-                "variant that set one would clear the other, so all or none "
-                "has [(ledare.variant) = true]"
-            )
-    return names
+    descriptor = _descriptor_of(message_type)
+    fds = parameters._descriptor_sets((descriptor,))
+    try:
+        return _parameters.exposed_fields(fds, descriptor.full_name)
+    except ValueError as error:
+        raise parameters.ParameterError(str(error)) from None
 
 
 def merged(
@@ -115,114 +97,67 @@ def merged(
     For a variant, the file and the values merge over its block's
     parameters, and may set only what `variant` allows, and `children` are
     its block's, whose fields the block's parameters have."""
+    descriptor = _descriptor_of(message_type)
     origin = f"{source} ({path})" if path else source
-    values_source = f"{source}, parameters"
-    if variant is None:
-        result = parameters.parse(
-            text, message_type, origin, values, values_source, checked=False
-        )
-    else:
-        base = parameters.parse(variant.text, message_type, variant.path)
-        result = parameters.with_values(
-            parameters.replaced(base, text, origin), values, values_source
-        )
-        own = parameters.replaced(message_type(), text, origin)
-        for field, _ in own.ListFields():
-            _check_settable(message_type, field, origin, variant, children)
-        descriptor = message_type.DESCRIPTOR
-        assert descriptor is not None
-        for name in values:
-            field = descriptor.fields_by_name[name]
-            _check_settable(message_type, field, values_source, variant, children)
-        # The block's, which the children fill in again, alike.
-        for child in children:
-            result.ClearField(child.field)
+
+    base_msg: Message | None = None
+    if variant is not None:
+        base_msg = parameters.parse(variant.text, message_type, variant.path)
+
+    own = message_type()
+    try:
+        text_format.Parse(text, own)
+    except text_format.ParseError as error:
+        raise parameters.ParameterError(f"{origin}: {error}") from error
+
+    descriptors: list[Descriptor] = [descriptor]
+    messages: list[Message] = [own]
+    if base_msg is not None:
+        messages.append(base_msg)
+    child_args: list[tuple[str, str, str | None, str, bytes]] = []
     for child in children:
-        _fill(result, child, source)
-    parameters.check_fields(result, origin)
+        child_desc = _descriptor_of(child.generator.parameters_type)
+        descriptors.append(child_desc)
+        messages.append(child.parameters)
+        child_args.append(
+            (
+                child.field,
+                child.target,
+                child.reference,
+                child_desc.full_name,
+                child.parameters.SerializePartialToString(),
+            )
+        )
+
+    variant_arg: tuple[str, str, bytes, str | None] | None = (
+        None
+        if variant is None or base_msg is None
+        else (
+            variant.block,
+            variant.path,
+            base_msg.SerializePartialToString(),
+            variant.exposed_by,
+        )
+    )
+
+    fds = parameters._descriptor_sets(descriptors, messages)
+    try:
+        raw = _parameters.merge_parameters(
+            fds,
+            descriptor.full_name,
+            own.SerializePartialToString(),
+            path,
+            values,
+            source,
+            child_args,
+            variant_arg,
+        )
+    except ValueError as error:
+        raise parameters.ParameterError(str(error)) from None
+
+    result = message_type()
+    result.ParseFromString(raw)
     return result
-
-
-def _check_settable(
-    message_type: type[Message],
-    field: FieldDescriptor,
-    where: str,
-    variant: Variant,
-    children: Sequence[Child],
-) -> None:
-    """Raises ParameterError, naming `where` and the field, unless the
-    variant may set `field` of its block's parameters: no child's of the
-    block, and outside the block's package, one that it exposes. An
-    extension is judged by its own `(ledare.variant)`, and named by its full
-    name, as text names it, `[pkg.extension]`, never by its short name,
-    which a field of the message may share."""
-    if field.is_extension:
-        name = f"[{field.full_name}]"
-        exposed_itself = field.GetOptions().Extensions[parameters_pb2.variant]
-        if variant.exposed_by is not None and not exposed_itself:
-            raise parameters.ParameterError(
-                f"{where}: {name}: {variant.exposed_by} doesn't expose it to "
-                "variants in other packages, which may set only the fields and "
-                "extensions with [(ledare.variant) = true]; a variant in its "
-                "package may set any"
-            )
-        return
-    name = field.name
-    for child in children:
-        if child.field == name:
-            raise parameters.ParameterError(
-                f"{where}: {name}: the field is {child.target}'s parameters, "
-                f"which the build fills in from {variant.block}'s children, so "
-                "a variant can't set it"
-            )
-    allowed = exposed(message_type)
-    if variant.exposed_by is not None and name not in allowed:
-        descriptor = message_type.DESCRIPTOR
-        assert descriptor is not None
-        raise parameters.ParameterError(
-            f"{where}: {name}: {variant.exposed_by} doesn't expose it to variants "
-            f"in other packages, which may set only the fields of "
-            f"{descriptor.full_name} with [(ledare.variant) = true] "
-            f"({', '.join(allowed) or 'it has none'}); a variant in its "
-            "package may set any"
-        )
-
-
-def _fill(result: Message, child: Child, source: str) -> None:
-    """Sets `child`'s field of `result` to its parameters, after checking
-    that the field is a message of the type that its generator takes, and
-    that the parent doesn't set it itself."""
-    descriptor = result.DESCRIPTOR
-    assert descriptor is not None
-    where = f"{source}, children: {child.field}"
-    field = descriptor.fields_by_name.get(child.field)
-    if field is None:
-        raise parameters.ParameterError(
-            f"{where}: {descriptor.full_name} has no field {child.field!r} "
-            f"(its fields: {', '.join(descriptor.fields_by_name)})"
-        )
-    if field.message_type is None or field.is_repeated:
-        raise parameters.ParameterError(
-            f"{where}: a child fills in a field that is one message, its "
-            f"parameters, not {'a repeated field or a map' if field.is_repeated else 'a scalar'}"
-        )
-    taken = child.generator.parameters_type.DESCRIPTOR
-    assert taken is not None
-    if field.message_type.full_name != taken.full_name:
-        raise parameters.ParameterError(
-            f"{where}: a {field.message_type.full_name}, but {child.target}'s "
-            f"generator, {child.reference}, takes {taken.full_name}"
-        )
-    if result.HasField(child.field):
-        raise parameters.ParameterError(
-            f"{where}: the field is {child.target}'s parameters, which the build "
-            "fills in from its target, so the parent's parameter file and "
-            "`parameters` can't set it"
-        )
-    nested = getattr(result, child.field)
-    # An empty message too is set, as a required field must be.
-    nested.SetInParent()
-    nested.CopyFrom(child.parameters)
 
 
 def write(

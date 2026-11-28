@@ -10,19 +10,6 @@ field of type `ledare.Lifetime`, of any name, which `lifetime`
 finds by its type for the checks that read it: the electromigration test
 and the children test's `cooler`.
 
-The main module checks a block's requirements on a process when they are
-built, its file of `requirements_files` with the values of `requirements`
-merged over it (`parameters.with_values`; BUILD gives them as
-`json.encode` of a Starlark dict, an argument, not a file format), so that
-a misspelled field, an ill-typed value, or a required field that both
-leave out, fails the build, naming the block and the process; for a block
-without either, it checks that its spec needs none. It writes the
-requirements that every target of the block reads,
-`<name>_<pdk>_requirements.txtpb`. A ledare_variant's file and values
-merge over its block's built requirements on the process, the file as a
-sweep's variant merges (`parameters.replaced`) and the values over that,
-and may change any of them. See ledare/ledare.bzl.
-
 Usage:
 
     requirements --spec=module:Class [--file=<requirements.txtpb>]
@@ -42,9 +29,8 @@ from pathlib import Path
 from google.protobuf import text_format
 from google.protobuf.message import Message
 
-from ledare import parameters
+from ledare import _parameters, parameters
 from ledare.parameters_pb2 import Lifetime
-from ledare.quantity import quantity
 from ledare.spec.spec import Spec, requirements_type
 
 
@@ -66,31 +52,39 @@ def parse(
     base: Message | None = None,
 ) -> Message:
     """The requirements in `text`, a textproto of the message that
-    `spec_class` declares, with `values` merged over them
-    (`parameters.with_values`), checking that every required field is set
-    and every bounded number within its range, also in nested messages
-    (`parameters.check_fields`), that every quantity has its value and its
-    unit, of its field's dimension, and merges whole (`quantity.check`,
-    `check_override`, `check_values`, which parameters.py calls), so that
-    `min_phase_margin {}` is refused rather than read as a limit of 0. With
-    `base`, a variant's block's requirements, `text` merges over those
-    first, as a sweep's variant merges (`parameters.replaced`). Errors name
-    `source`, or, in `values`, `values_source`."""
+    `spec_class` declares, with `values` merged over them, checking that
+    every required field is set, every bounded number within its range,
+    and every quantity has its value and its unit of its field's dimension.
+    With `base`, a variant's block's requirements, `text` merges over those
+    first. Errors name `source`, or, in `values`, `values_source`."""
+    message_type: type[Message] = (
+        requirements_type(spec_class) if base is None else type(base)
+    )
+    parsed = message_type()
     try:
-        if base is None:
-            requirements = parameters.parse(
-                text, requirements_type(spec_class), source, values, values_source
-            )
-        else:
-            requirements = parameters.replaced(base, text, source)
-            if values is not None:
-                requirements = parameters.with_values(
-                    requirements, values, values_source
-                )
-            parameters.check_fields(requirements, source)
-    except parameters.ParameterError as error:
-        raise RequirementError(str(error)) from error
-    return requirements
+        text_format.Parse(text, parsed)
+    except text_format.ParseError as error:
+        raise RequirementError(f"{source}: {error}") from error
+    descriptor = message_type.DESCRIPTOR
+    assert descriptor is not None
+    messages: tuple[Message, ...] = (parsed,) if base is None else (parsed, base)
+    fds = parameters._descriptor_sets((descriptor,), messages)
+    try:
+        raw = _parameters.merge_requirements(
+            fds,
+            descriptor.full_name,
+            parsed.SerializePartialToString(),
+            source,
+            values,
+            values_source,
+            None if base is None else base.SerializePartialToString(),
+            None,
+        )
+    except ValueError as error:
+        raise RequirementError(str(error)) from None
+    result = message_type()
+    result.ParseFromString(raw)
+    return result
 
 
 def _full_name(message: type[Message]) -> str:
@@ -112,69 +106,23 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
     name. Raises RequirementError, naming the target, the PDK and the
     field, for none, two, one that the use's file doesn't set, one that
     leaves out the temperature or the supplies, or one whose temperature
-    `value_in(temperature, "degC")`, as its readers read it, refuses."""
+    doesn't convert to `"degC"`."""
     descriptor = requirements.DESCRIPTOR
     assert descriptor is not None
-    found = [
-        f
-        for f in descriptor.fields
-        if f.message_type is not None and f.message_type.full_name == LIFETIME
-    ]
-    where = f"{target} on {pdk}"
-    if not found:
-        raise RequirementError(
-            f"{where}: its requirements, {descriptor.full_name}, have no field of "
-            f"type {LIFETIME}, which states the junction temperature at which "
-            "its use's chip runs for its lifetime and the supplies that it runs "
-            "at, at which the electromigration check holds its wires to their "
-            "limits and the voltage check its devices to their figures: add one "
-            "to the message and state it in the requirements, or, if the block "
-            "has no DC state and no activity, name both checks in its target's "
-            'unchecked, {"electromigration": "why", "voltages": "why"}'
-        )
-    if len(found) > 1:
-        raise RequirementError(
-            f"{where}: its requirements, {descriptor.full_name}, have "
-            f"{len(found)} fields of type {LIFETIME}, "
-            f"{', '.join(f.name for f in found)}: a use states its lifetime once"
-        )
-    (only,) = found
-    if not requirements.HasField(only.name):
-        raise RequirementError(
-            f"{where}: its requirements don't set {only.name}, the junction "
-            "temperature at which its use's chip runs for its lifetime and the "
-            "supplies that it runs at, which the electromigration and voltage "
-            "checks need"
-        )
-    use = getattr(requirements, only.name)
-    assert isinstance(use, Lifetime)
-    if not use.HasField("temperature"):
-        raise RequirementError(
-            f"{where}: its requirements' {only.name} states no temperature"
-        )
+    fds = parameters._descriptor_sets((descriptor,), (requirements,))
     try:
-        quantity.value_in(use.temperature, "degC")
-    except quantity.QuantityError as error:
-        raise RequirementError(
-            f"{where}: its requirements' {only.name}.temperature: {error}"
-        ) from None
-    if not use.supply_scales:
-        raise RequirementError(
-            f"{where}: its requirements' {only.name} states no supply_scales"
+        raw = _parameters.extract_lifetime(
+            fds,
+            descriptor.full_name,
+            requirements.SerializePartialToString(),
+            target,
+            pdk,
         )
-    for k, scale in enumerate(use.supply_scales):
-        if not scale > 0:
-            raise RequirementError(
-                f"{where}: its requirements' {only.name}.supply_scales states "
-                f"{scale:g}, which is no supply: each is a fraction of the "
-                "nominal supply, above 0"
-            )
-        if scale in use.supply_scales[:k]:
-            raise RequirementError(
-                f"{where}: its requirements' {only.name}.supply_scales states "
-                f"{scale:g} twice: each supply once"
-            )
-    return use
+    except ValueError as error:
+        raise RequirementError(str(error)) from None
+    found = Lifetime()
+    found.ParseFromString(raw)
+    return found
 
 
 def read(

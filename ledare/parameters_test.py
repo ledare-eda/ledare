@@ -6,8 +6,9 @@ from __future__ import annotations
 import re
 import unittest
 from collections.abc import Mapping
+from typing import Any
 
-from google.protobuf import message_factory, type_pb2
+from google.protobuf import descriptor_pb2, descriptor_pool, message_factory, type_pb2
 from google.protobuf.message import Message
 
 from ledare import parameters, parameters_test_pb2, units
@@ -237,6 +238,223 @@ class WithValuesTest(unittest.TestCase):
             parameters.parse("", Parameters, "f", {"input": {"fingers": 2}})
         with self.assertRaisesRegex(parameters.ParameterError, "^v: inptu: "):
             parameters.parse(_FILE, Parameters, "f", {"inptu": {}}, "v")
+
+    def test_cyclic_and_deeply_nested_values_raise_parameter_error(self) -> None:
+        cyclic_dict: dict[str, object] = {}
+        cyclic_dict["ratio"] = cyclic_dict
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "^//a:b on sky130A, parameters: .*circular",
+        ):
+            self.merged(cyclic_dict)
+
+        cyclic_list: list[object] = []
+        cyclic_list.append(cyclic_list)
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "^//a:b on sky130A, parameters: .*circular",
+        ):
+            self.merged({"weights": cyclic_list})
+
+        # Non-cyclic shared dicts (DAG) must still succeed.
+        shared = {"um": 3}
+        merged = self.merged({"input": {"w": shared}, "tail": {"w": shared}})
+        self.assertEqual(units.length_nm(merged.input.w), 3000)
+        self.assertEqual(units.length_nm(merged.tail.w), 3000)
+
+        # Excessive nesting raises ParameterError cleanly rather than crashing.
+        deep: dict[str, object] = {}
+        cur = deep
+        for _ in range(140):
+            nxt: dict[str, object] = {}
+            cur["a"] = nxt
+            cur = nxt
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "^//a:b on sky130A, parameters: .*nested deeper",
+        ):
+            self.merged(deep)
+
+    def test_float32_bounds_checked_before_narrowing(self) -> None:
+        # 3.402823466385289e38 exceeds f32::MAX (3.4028234663852886e38) even
+        # though rounding to f32 would produce finite f32::MAX.
+        for bad in (3.402823466385289e38, -3.402823466385289e38):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(
+                    parameters.ParameterError, "^s: f: Float value too "
+                ):
+                    parameters.with_values(Floating(), {"f": bad}, "s")
+        ok = parameters.with_values(Floating(), {"f": 3.4028234663852886e38}, "s")
+        self.assertGreater(ok.f, 0)
+
+    def test_map_key_rules_and_find_initialization_errors_parity(self) -> None:
+        pool: Any = getattr(descriptor_pool, "DescriptorPool")()
+        file_cls: Any = message_factory.GetMessageClass(
+            descriptor_pb2.DESCRIPTOR.message_types_by_name["FileDescriptorProto"]
+        )
+        field_cls: Any = message_factory.GetMessageClass(
+            descriptor_pb2.DESCRIPTOR.message_types_by_name["FieldDescriptorProto"]
+        )
+        file_proto: Any = file_cls()
+        file_proto.name = "dynamic_map_and_req.proto"
+        file_proto.package = "dyn.test"
+        file_proto.syntax = "proto2"
+
+        pair = file_proto.message_type.add()
+        pair.name = "Pair"
+        f_a = pair.field.add()
+        f_a.name, f_a.number = "a", 1
+        f_a.label = field_cls.LABEL_OPTIONAL
+        f_a.type = field_cls.TYPE_INT32
+        f_b = pair.field.add()
+        f_b.name, f_b.number = "b", 2
+        f_b.label = field_cls.LABEL_OPTIONAL
+        f_b.type = field_cls.TYPE_INT32
+
+        req_sub = file_proto.message_type.add()
+        req_sub.name = "ReqSub"
+        f_y = req_sub.field.add()
+        f_y.name, f_y.number = "y", 1
+        f_y.label = field_cls.LABEL_REQUIRED
+        f_y.type = field_cls.TYPE_INT32
+
+        holder = file_proto.message_type.add()
+        holder.name = "Holder"
+        ext_range = holder.extension_range.add()
+        ext_range.start, ext_range.end = 100, 200
+
+        def add_map(
+            field_name: str,
+            number: int,
+            entry_name: str,
+            key_type: int,
+            val_type: int,
+            val_type_name: str | None = None,
+        ) -> None:
+            entry = holder.nested_type.add()
+            entry.name = entry_name
+            entry.options.map_entry = True
+            k = entry.field.add()
+            k.name, k.number = "key", 1
+            k.label = field_cls.LABEL_OPTIONAL
+            k.type = key_type
+            v = entry.field.add()
+            v.name, v.number = "value", 2
+            v.label = field_cls.LABEL_OPTIONAL
+            v.type = val_type
+            if val_type_name is not None:
+                v.type_name = val_type_name
+            fld = holder.field.add()
+            fld.name, fld.number = field_name, number
+            fld.label = field_cls.LABEL_REPEATED
+            fld.type = field_cls.TYPE_MESSAGE
+            fld.type_name = f".dyn.test.Holder.{entry_name}"
+
+        add_map(
+            "by_int",
+            1,
+            "ByIntEntry",
+            field_cls.TYPE_INT32,
+            field_cls.TYPE_MESSAGE,
+            ".dyn.test.Pair",
+        )
+        add_map(
+            "by_bool",
+            2,
+            "ByBoolEntry",
+            field_cls.TYPE_BOOL,
+            field_cls.TYPE_INT32,
+        )
+        add_map(
+            "by_str_req",
+            3,
+            "ByStrReqEntry",
+            field_cls.TYPE_STRING,
+            field_cls.TYPE_MESSAGE,
+            ".dyn.test.ReqSub",
+        )
+        add_map(
+            "by_int_req",
+            4,
+            "ByIntReqEntry",
+            field_cls.TYPE_INT32,
+            field_cls.TYPE_MESSAGE,
+            ".dyn.test.ReqSub",
+        )
+        add_map(
+            "by_bool_req",
+            5,
+            "ByBoolReqEntry",
+            field_cls.TYPE_BOOL,
+            field_cls.TYPE_MESSAGE,
+            ".dyn.test.ReqSub",
+        )
+        late = holder.field.add()
+        late.name, late.number = "late", 200
+        late.label = field_cls.LABEL_OPTIONAL
+        late.type = field_cls.TYPE_MESSAGE
+        late.type_name = ".dyn.test.ReqSub"
+
+        ext = file_proto.extension.add()
+        ext.name, ext.number = "ext_req", 100
+        ext.extendee = ".dyn.test.Holder"
+        ext.label = field_cls.LABEL_OPTIONAL
+        ext.type = field_cls.TYPE_MESSAGE
+        ext.type_name = ".dyn.test.ReqSub"
+
+        file_desc = pool.Add(file_proto)
+        holder_cls = message_factory.GetMessageClass(
+            file_desc.message_types_by_name["Holder"]
+        )
+        ext_desc = file_desc.extensions_by_name["ext_req"]
+
+        # Map key `"1e1"` -> 10, and aliased `"1"` + `"01"` merge into one entry.
+        merged = parameters.with_values(
+            holder_cls(),
+            {
+                "by_int": {"1e1": {"a": 7}, "1": {"a": 1}, "01": {"b": 2}},
+                "by_bool": {"true": 10, "false": 20},
+            },
+            "s",
+        )
+        self.assertEqual(getattr(merged, "by_int")[10].a, 7)
+        self.assertEqual(getattr(merged, "by_int")[1].a, 1)
+        self.assertEqual(getattr(merged, "by_int")[1].b, 2)
+        self.assertEqual(dict(getattr(merged, "by_bool")), {True: 10, False: 20})
+
+        # Python bool key `True` is rejected on bool maps (requires "true"/"false").
+        with self.assertRaises(parameters.ParameterError):
+            parameters.with_values(holder_cls(), {"by_bool": {True: 1}}, "s")
+
+        # Required-field diagnostics match native Python FindInitializationErrors()
+        # on string/int/bool maps, declared fields, and extensions.
+        bad = holder_cls()
+        getattr(bad, "by_str_req")["a"].SetInParent()
+        getattr(bad, "by_str_req")['q"uote'].SetInParent()
+        getattr(bad, "by_int_req")[1].SetInParent()
+        getattr(bad, "by_bool_req")[True].SetInParent()
+        getattr(bad, "late").SetInParent()
+        getattr(bad, "Extensions")[ext_desc].SetInParent()
+        expected_errors = getattr(bad, "FindInitializationErrors")()
+        with self.assertRaises(parameters.ParameterError) as ctx:
+            parameters.check_fields(bad, "s")
+        # Compare exact path formatting (sorting map entries since upb maps are
+        # hash-ordered while Rust emits deterministic sorted map key order).
+        prefix = "s: required fields are not set: "
+        self.assertTrue(str(ctx.exception).startswith(prefix), str(ctx.exception))
+        actual_errors = str(ctx.exception)[len(prefix) :].split(", ")
+        self.assertEqual(sorted(actual_errors), sorted(expected_errors))
+        self.assertEqual(
+            actual_errors,
+            [
+                'by_str_req["a"].y',
+                'by_str_req["q\\"uote"].y',
+                "by_int_req[1].y",
+                "by_bool_req[true].y",
+                "late.y",
+                "ext_req.y",
+            ],
+        )
 
 
 _SIZE = parameters.parse("w { um: 2 } l { um: 0.15 } fingers: 2", MosfetSize)
