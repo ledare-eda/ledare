@@ -3,8 +3,8 @@
 #
 # What the drawing program does in each of
 #   //ledare/layout/draw:draw_test's
-# runs, as its comparison with the Python's drawing step saw them
-# (draw_expected.py). After a change that is meant to change them, update
+# runs, as the test records them (draw_expected.py). After a change that is
+# meant to change them, update
 # this file with
 #   bazel run //ledare/layout/draw:draw_test -- --update
 cases {
@@ -120,6 +120,17 @@ cases {
 }
 cases {
   name: "__main__.DrawTest.test_a_hierarchy_of_cells_is_walked_to_the_programs_limit#1"
+  status: 1
+  stdout {}
+  stderr {
+    whole: "draw: //blocks/b:b: RecursionError: maximum recursion depth exceeded\n"
+  }
+  failed_class: "RecursionError"
+  failed_input: "//blocks/b:b"
+  said: "maximum recursion depth exceeded"
+}
+cases {
+  name: "__main__.DrawTest.test_a_hierarchy_of_cells_is_walked_to_the_programs_limit#2"
   status: 1
   stdout {}
   stderr {
@@ -362,24 +373,6 @@ cases {
     size: 628
     last_line: "top: draw_test.py:<line>: instances(\'core X1\', name=\'stages\'): the subcell core stands among other cells of the row: a subcell with an axis of its own, or one that draws a member of a pair of the schematic\'s, stands alone in its row, its call the row\'s whole pattern, as the row\'s centring would move its axis off the row\'s, or its place against the block\'s axis, on which the pair\'s symmetry rests"
   }
-}
-cases {
-  name: "__main__.DrawTest.test_a_tracebacks_words_are_compared_of_every_class#0"
-  status: 1
-  stdout {}
-  stderr { whole: "draw: x: KeyError: \'a\'\n" }
-  failed_class: "KeyError"
-  failed_input: "x"
-  said: "\'a\'"
-}
-cases {
-  name: "__main__.DrawTest.test_a_tracebacks_words_are_compared_of_every_class#1"
-  status: 1
-  stdout {}
-  stderr { whole: "draw: x: KeyError: \'b\'\n" }
-  failed_class: "KeyError"
-  failed_input: "x"
-  said: "\'b\'"
 }
 cases {
   name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#0"
@@ -13798,18 +13791,6 @@ cases {
   written { flag: "--lowered-rows" left: NOTHING }
 }
 cases {
-  name: "__main__.LoweringTest.test_a_result_left_unwritten_is_apart#0"
-  stdout {}
-  stderr {}
-}
-cases {
-  name: "__main__.LoweringTest.test_a_result_left_unwritten_is_apart#1"
-  status: 1
-  stdout {}
-  stderr {}
-  requests: "102b51b9765a56a3e899f7cf0ee38e5251f9c503b357b330a49183eb7b155604"
-}
-cases {
   name: "__main__.LoweringTest.test_a_result_that_the_messages_refuse_is_refused_alike#0"
   status: 1
   stdout {}
@@ -16212,33 +16193,6 @@ cases {
     sha256: "a1122ed84f3fca372522ca668af8641615c522fddb6f109318ab5426d600fb12"
     size: 2460
   }
-}
-cases {
-  name: "__main__.LoweringTest.test_the_files_are_written_where_the_comparison_puts_them#0"
-  stdout {}
-  stderr {}
-  written { flag: "--gds" left: NOTHING }
-  written { flag: "--cells" left: NOTHING }
-  written { flag: "--drawing" left: NOTHING }
-  written { flag: "--drawn-circuit" left: NOTHING }
-  written { flag: "--circuit" left: NOTHING }
-  written { flag: "--choices" left: NOTHING }
-  written { flag: "--drawn" left: NOTHING }
-  written { flag: "--lowered-rows" left: NOTHING }
-}
-cases {
-  name: "__main__.LoweringTest.test_the_files_are_written_where_the_comparison_puts_them#1"
-  status: 1
-  stdout {}
-  stderr {}
-  written { flag: "--gds" left: NOTHING }
-  written { flag: "--cells" left: DIRECTORY }
-  written { flag: "--drawing" left: NOTHING }
-  written { flag: "--drawn-circuit" left: NOTHING }
-  written { flag: "--circuit" left: NOTHING }
-  written { flag: "--choices" left: NOTHING }
-  written { flag: "--drawn" left: NOTHING }
-  written { flag: "--lowered-rows" left: NOTHING }
 }
 cases {
   name: "__main__.LoweringTest.test_the_gds_is_written_first_and_refused_before_any_file#0"

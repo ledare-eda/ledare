@@ -1017,11 +1017,9 @@ These depend on no other step, start at once, and run beside Part A.
        again for itself (a copy of draw's, which step 17 forbids).
 
    What waits for "The tests of the Python drawing's own state" (Follow-ups) and
-   step 17: diagram.py's and script_layout.py's Python drawing, lowered.py's
-   part of it and generate.py, which those tests read; draw_test's comparison,
-   whose cases are recorded expectations too, which hold the program alone once
-   the Python drawing goes; and the drawers' move to draw/, as their users in
-   stick/, which may not depend on draw/, must move first: stick/cases'
+   step 17: diagram.py's and script_layout.py's Python drawing and lowered.py's
+   part of it, which those tests read; and the drawers' move to draw/, as their
+   users in stick/, which may not depend on draw/, must move first: stick/cases'
    case_drawing and fixture_goldens, with the root package's stick-case tests
    through them, diagram_test's and script_test's cache cases, and room_test's
    `main`. While diagram.py and script_layout.py keep their Python drawing, both
@@ -2988,9 +2986,10 @@ is an MR of its own, at the point that it names.
       and diagram_test's `test_a_subcells_layout_reads_no_edges`, of the Python
       `Layout`'s own `edges` of a part, which goes at step 17 with that
       `Layout`.
-  - **draw_test, as recorded expectations:** draw_test holds the program to
+  - **draw_test, as recorded expectations:** draw_test held the program to
     draw/draw_reference.py, stick_layout.py's draw step, which 8b moved there
-    for it, case by case through the whole command.
+    for it, case by case through the whole command, and now to its recorded
+    expectations alone.
     - **Done, the expectations recorded:** each run of the program that a
       comparison holds is recorded too, its exit status, its outputs, its
       failure's words and the files that it writes, as an expectation of
@@ -3006,10 +3005,38 @@ is an MR of its own, at the point that it names.
       forwards it to the lowering's program itself, rather than
       draw_compare.py's stand-in, which replays the Python's recorded runs; the
       requests that a comparison sees are its runs' expectations.
-    - **When the Python drawing goes**, draw_compare.py and draw_reference.py
-      go, and the expectations hold the program alone. `draw --placed` stays, as
-      `ledare/signoff/placed_rows.py` uses it for the rows-only sign-off
-      fixtures and tests.
+    - **Done, draw_test without the Python:** draw_compare.py and
+      draw_reference.py went, and generate.py, which only draw_reference.py
+      still imported, and the expectations hold the program alone
+      (layout_library.md, "draw_test holds each run of the drawing program to
+      its expectation in a golden file, ..."). draw/draw_runs.py runs the
+      program at each point of its step, and its stand-in for the lowering's
+      program replays a case's changed run by its request's bytes and hands any
+      other request to the lowering's program itself, keeping each request and
+      its run, so that each case that changed a result changes one that the
+      lowering's program returned live, never a stored run, and a changed run
+      that no request consumed fails its case; a case's rows' file is placed by
+      the build's rows step (rows/inputs.py's `placed_rows`), 364 of the 365
+      rows' files that the test writes the bytes that the Python placed, and the
+      one apart, of a cell near 2^63 that the Python's `Rect` refused to place
+      and the rows step places, ends the program in the same OverflowError; a
+      subcell level's cells are the program's (`drawn_by_program`), the same
+      bytes as the Python drew. Every case moved, none dropped, but for the
+      comparison's own tests, of outcomes made by hand
+      (`test_a_tracebacks_words_are_compared_of_every_class`,
+      `test_a_result_left_unwritten_is_apart`, and
+      `test_the_files_are_written_where_the_comparison_puts_them`'s two), whose
+      six expectations went with them, and
+      `test_a_problems_words_are_carried_as_pythons_bytes`, of the Python's
+      `_Finishing` alone, which recorded none: the golden file is the same bytes
+      but for those, its header's words, and the one run that the comparison
+      left unrecorded and is now held, the 300-level hierarchy's refusal
+      (`test_a_hierarchy_of_cells_is_walked_to_the_programs_limit#1`). Each
+      assertion that held the program alike of the Python holds it alone, in its
+      words: the program's usage literally, a traceback's class and the input
+      that it names, and the words of an OSError of a path as Python's `str()`
+      writes them. `draw --placed` stays, as `ledare/signoff/placed_rows.py`
+      uses it for the rows-only sign-off fixtures and tests.
   - **The drawers' move to draw/**, last: `DiagramLayout` and `ScriptLayout`,
     with `drawn_by_program`, `read_drawn` and `run_drawing`, which stand in
     stick/ and procedural/ until their users there have moved, as those may not

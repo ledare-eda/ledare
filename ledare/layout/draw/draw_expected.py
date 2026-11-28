@@ -1,10 +1,12 @@
 """draw_test's recorded expectations of the drawing program
-(expectation.proto), case by case, so that the test holds the program to
-them once the Python drawing goes (proposals/layout_in_rust.md, Follow-ups,
-"draw_test, as recorded expectations").
+(expectation.proto), case by case, which the test holds the program to:
+each recorded while the test compared the program with the Python's drawing
+step, and held alike of both, until that step went
+(proposals/layout_in_rust.md, Follow-ups, "draw_test, as recorded
+expectations").
 
-Each run of the program that draw_test compares with the Python's drawing
-step is recorded as the comparison saw it (`expectation`): its exit status,
+Each run of the program that draw_test makes is recorded (`expectation`),
+as draw_runs.py's `Outcome` holds it: its exit status,
 its stdout and stderr, what it read, a traceback's class, input and words,
 the drawing's state where it stopped with it, the sha256 of each request
 that it handed the lowering's program, and each file that it left where a
@@ -27,8 +29,8 @@ held after the test against the golden file (`Recorder.end`); the test
 never writes it. Run with `--update` through `bazel run`, as
 `golden_update` runs the tests tagged `layout_golden`, the test writes the
 golden file into the source tree once every test has run and passed
-(`Recorder.finish`), so that each expectation is what the comparison held
-alike of the Python and the program. It takes golden.py's flags (`--golden`,
+(`Recorder.finish`), so that each expectation is what the test's
+assertions held of the program. It takes golden.py's flags (`--golden`,
 `--source`, `--target`, `--update`, `--written`).
 """
 
@@ -47,8 +49,8 @@ from google.protobuf import text_format
 from google.protobuf.message import DecodeError
 
 from ledare.layout import cell_pb2, golden_pb2
-from ledare.layout.draw import draw_compare, expectation_pb2, placed_pb2
-from ledare.layout.draw.draw_compare import Left, Outcome
+from ledare.layout.draw import draw_runs, expectation_pb2, placed_pb2
+from ledare.layout.draw.draw_runs import Left, Outcome
 from ledare.layout.draw.read_pb2 import Read
 
 # Updates every golden file at once; golden.py's `UPDATE_ALL`.
@@ -60,8 +62,8 @@ HEADER = """\
 #
 # What the drawing program does in each of
 #   {target}'s
-# runs, as its comparison with the Python's drawing step saw them
-# (draw_expected.py). After a change that is meant to change them, update
+# runs, as the test records them (draw_expected.py). After a change that is
+# meant to change them, update
 # this file with
 #   bazel run {target} -- --update
 """
@@ -226,7 +228,7 @@ def _written(flag: str, left: Left) -> expectation_pb2.Written:
 def expectation(
     name: str, outcome: Outcome, written: dict[str, Left] | None = None
 ) -> expectation_pb2.DrawExpectation:
-    """The run `outcome`, the program's as the comparison saw it, and what
+    """The run `outcome`, the program's as draw_runs.py holds it, and what
     it left where a run written whole writes, `written`, as an expectation
     named `name`."""
     found = expectation_pb2.DrawExpectation(
@@ -248,7 +250,7 @@ def expectation(
     if outcome.placed is not None:
         assert outcome.placed_bytes is not None, "the state's bytes as written"
         found.placed.CopyFrom(placed_summary(outcome.placed, outcome.placed_bytes))
-    for flag in draw_compare.WRITTEN if written is not None else ():
+    for flag in draw_runs.WRITTEN if written is not None else ():
         assert written is not None
         found.written.append(_written(flag, written[flag]))
     return found
@@ -292,7 +294,7 @@ class Recorder:
         self.made[test] = []
 
     def record(self, outcome: Outcome, written: dict[str, Left] | None = None) -> None:
-        """A run of the current test, as its comparison saw it."""
+        """A run of the current test, as draw_runs.py holds it."""
         runs = self.made[self.current]
         runs.append(expectation(f"{self.current}#{len(runs)}", outcome, written))
 
@@ -360,7 +362,7 @@ class Recorder:
         if self.args.update:
             if ran != set(every) or not passed:
                 print(
-                    "--update writes what every test's comparison held alike: run "
+                    "--update writes what every test's assertions held: run "
                     f"every test, and fix those that fail ({len(every) - len(ran)} "
                     "didn't run)"
                 )

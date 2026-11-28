@@ -9505,11 +9505,12 @@ process: the rows' step a run of `place_rows`
 (proposals/done/procedural_layouts.md, step 2c); the drawing a run of the
 drawing program, `draw` (ledare/layout/draw), a program of Rust's too, which
 takes stick_layout.py's `draw` step's command line and writes its files byte for
-byte, as draw_test holds it to that step, which ledare/layout/draw/
-draw_reference.py keeps (proposals/layout_in_rust.md, steps 7 and 8); and each
-other a run of `stick_steps` (ledare/layout/stick/stick_steps.rs), a program of
-Rust's too, which runs Stick's front end and expansion on stick_layout's command
-line as diagram.py's functions ran them (proposals/layout_in_rust.md, step 8c):
+byte as that step wrote them, as draw_test's expectations hold it, which its
+comparison with that step recorded until the Python drawing went
+(proposals/layout_in_rust.md, steps 7 and 8); and each other a run of
+`stick_steps` (ledare/layout/stick/stick_steps.rs), a program of Rust's too,
+which runs Stick's front end and expansion on stick_layout's command line as
+diagram.py's functions ran them (proposals/layout_in_rust.md, step 8c):
 
 1. `declarations` runs `stick_declarations` on the diagram and the variant's
    built files (its parameters in binary, its circuit from its schematic, its
@@ -9541,7 +9542,7 @@ line as diagram.py's functions ran them (proposals/layout_in_rust.md, step 8c):
    image top to bottom where the expansion says so (`Expanded.top_to_bottom`),
    states the layers that the cell leaves open (`Expanded.open_layers`) as
    `Layout.leave_open`, and finishes the layout; then it writes what every
-   layout action writes (generate.py, `write`): the cells, the Drawing, the
+   layout action writes (draw/finishing_files.rs): the cells, the Drawing, the
    circuit as drawn, of which an action of its own writes LVS's netlist
    (layout_library.md, "A layout's reference netlist ..."), the circuit and the
    drawn GDS, which the fill action fills; and what its lowering chose, in the
@@ -9574,7 +9575,7 @@ action on the subcell's own files, the variant's, the children's cells and its
 callees' files: its drawing, a `Layout` of the block's whole circuit masked by
 its part (`Layout.part`), places its callees' cells and flattens them as the
 block flattens level 1's, and writes its cells and its Drawing alone
-(`generate.write_cells`), and what its lowering chose, at `<def>/` of the
+(draw/finishing_files.rs), and what its lowering chose, at `<def>/` of the
 level's `cells`, `drawings` and `choices`, the last a directory of its own,
 which no step reads, so that what a subcell chose is no input of the block's. A
 subcell's callees stand at the level below, each named by its marker, as the
