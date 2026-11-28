@@ -135,14 +135,15 @@
 //
 // Its reader zooms it, in every view that draws it, as the schematic and
 // layout views zoom: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about
-// the point under the pointer on both axes; a rectangle dragged over a
-// plot area to what it encloses; a double-click all the way out. A zoomed
-// panel pans by native scrolling: its wrapper scrolls over a surface of
-// the zoomed size, its plot pinned in view and drawn again from the scroll
-// position, so that a trackpad's pan keeps its inertia, stops at the
-// data's edges and goes on to the page from there; at its domains a panel
-// is no scroller at all. Panels on a shared x axis zoom and pan across
-// together, each its own up. The range arithmetic is range.mjs's.
+// the point under the pointer on both axes; a drag over a plot area (mostly
+// horizontal for x alone, mostly vertical for y alone, diagonal for both);
+// a double-click all the way out. A zoomed panel pans by native scrolling:
+// its wrapper scrolls over a surface of the zoomed size, its plot pinned in
+// view and drawn again from the scroll position, so that a trackpad's pan
+// keeps its inertia, stops at the data's edges and goes on to the page from
+// there; at its domains a panel is no scroller at all. Panels on a shared x
+// axis zoom and pan across together, each its own up. The range arithmetic
+// is range.mjs's.
 
 import { el } from "../../js/dom.mjs";
 import { eng, num, withUnit } from "../../js/format.mjs";
@@ -164,6 +165,7 @@ import {
   DRAG_SLOP,
   MAX_OPEN_ZOOM,
   WHOLE,
+  dragMode,
   enclosed,
   isWhole,
   leastWidth,
@@ -997,6 +999,7 @@ const svgOf = (wrapper) => wrapper.querySelector(":scope > .lv-surface > svg");
 // the caption left as it is, so that a scroller that pans keeps its place
 // and its momentum.
 function draw(host, state, whole = true, measure = true) {
+  if (ownOf(state).press) ownOf(state).press.cancel();
   if (measure) {
     const measured = measuredWidth(host);
     if (measured > 0) ownOf(state).width = measured;
@@ -1582,22 +1585,35 @@ function watchSize(host, state) {
   own.watch = { shared, ref };
 }
 
-// Where a pointer stands on a panel: its shares across and down the plot
-// area, which may lie outside 0 to 1.
-function shareAt(wrapper, clientX, clientY) {
+// A panel's plot area in viewport CSS pixels; null when not laid out.
+function plotBounds(wrapper) {
   const svg = svgOf(wrapper);
   const frame = svg && frameOf(svg);
   if (!frame) return null;
   const box = svg.getBoundingClientRect();
   if (!box.width || !box.height) return null;
-  const vx = ((clientX - box.left) / box.width) * frame.W;
-  const vy = ((clientY - box.top) / box.height) * frame.H;
+  const sx = box.width / frame.W;
+  const sy = box.height / frame.H;
+  return {
+    left: box.left + frame.left * sx,
+    right: box.left + frame.right * sx,
+    top: box.top + frame.top * sy,
+    bottom: box.top + frame.bottom * sy,
+  };
+}
+
+// Where a pointer stands on a panel: its shares across and down the plot
+// area, which may lie outside 0 to 1.
+function shareAt(wrapper, clientX, clientY) {
+  const bounds = plotBounds(wrapper);
+  if (!bounds) return null;
   return [
-    (vx - frame.left) / (frame.right - frame.left),
-    (vy - frame.top) / (frame.bottom - frame.top),
+    (clientX - bounds.left) / (bounds.right - bounds.left),
+    (clientY - bounds.top) / (bounds.bottom - bounds.top),
   ];
 }
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const clamp01 = (v) => clamp(v, 0, 1);
 
 // Toggle panel `k` from its chip: if zoomed, show the whole range of panel
 // `k` (and shared x); else return to its opening range.
@@ -1797,12 +1813,14 @@ function listen(host, state) {
 
   // What the last press on the figure was of, a mouse, a pen or a touch.
   let lastPress = "";
-  // A rectangle dragged over a plot area zooms to what it encloses; a
-  // press that moves less than `DRAG_SLOP` stays a click. A drag is one
-  // pointer's with its first button held: it ends, zooming nothing, on
-  // Escape, a cancelled pointer, the window's blur, a move with the button
-  // no longer held, or the host leaving the document; every end takes
-  // away the rectangle, the host's `data-dragging` and the listeners.
+  // A drag over a plot area zooms to what it spans: mostly horizontal zooms
+  // x alone, mostly vertical zooms y alone, diagonal zooms both; a press that
+  // moves less than `DRAG_SLOP` stays a click. A drag is one pointer's with
+  // its first button held: it ends, zooming nothing, on Escape, a cancelled
+  // pointer, the window's blur, a move with the button no longer held, a
+  // redraw of the figure's panels, or the host leaving the document; every
+  // end takes away the drag indicator, the host's `data-dragging` and the
+  // listeners.
   host.addEventListener("pointerdown", (event) => {
     // What the last press on the figure was of: a touch's double tap is
     // no double-click of the figure's (below).
@@ -1823,8 +1841,13 @@ function listen(host, state) {
       y: event.clientY,
       at,
       dragging: false,
-      box: null,
+      mode: null,
+      to: null,
+      spanX: 0,
+      spanY: 0,
+      indicators: new Map(),
       frame: 0,
+      cancel: () => finish(null),
     };
     own.press = press;
     const mine = (e) => e.pointerId === press.id;
@@ -1840,12 +1863,32 @@ function listen(host, state) {
         Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_SLOP
       )
         return;
-      // Said on the host while the rectangle is dragged: the crosshair
-      // reads nothing out then and a point's hover text stays away, as
-      // either would stand over the rectangle being drawn.
+      const bounds = plotBounds(wrapper);
+      if (!bounds) return;
+      const to = [
+        (e.clientX - bounds.left) / (bounds.right - bounds.left),
+        (e.clientY - bounds.top) / (bounds.bottom - bounds.top),
+      ];
+      // Said on the host while the drag is active: the crosshair reads
+      // nothing out then and a point's hover text stays away, as either
+      // would stand over the drag indicator.
       press.dragging = true;
+      press.mode = dragMode(
+        e.clientX - press.x,
+        e.clientY - press.y,
+        press.mode,
+      );
+      press.to = to;
+      press.spanX = Math.abs(
+        clamp(e.clientX, bounds.left, bounds.right) -
+          clamp(press.x, bounds.left, bounds.right),
+      );
+      press.spanY = Math.abs(
+        clamp(e.clientY, bounds.top, bounds.bottom) -
+          clamp(press.y, bounds.top, bounds.bottom),
+      );
       host.setAttribute("data-dragging", "");
-      drawBox(press, shareAt(wrapper, e.clientX, e.clientY));
+      drawIndicators(host, state, press, to);
     };
     const up = (e) => {
       if (mine(e)) finish(e);
@@ -1884,21 +1927,27 @@ function listen(host, state) {
       win.removeEventListener("keydown", key, true);
       if (press.frame) win.cancelAnimationFrame(press.frame);
       host.removeAttribute("data-dragging");
-      if (press.box) press.box.remove();
+      clearIndicators(press);
       if (!press.dragging) return;
       swallowClicks(win, last);
-      if (!e) return;
-      const to = shareAt(wrapper, e.clientX, e.clientY);
+      if (!e || !press.to) return;
       const k = indexOf(wrapper);
       const windows = windowsOf(state);
       const axes = axesOf(state);
       const w = windows[k];
-      if (!to || !w) return;
-      const [px, py] = pixelsOf(wrapper);
+      if (!w) return;
+      // Commit the mode and extent of the last preview drawn; in a two-axis
+      // drag each axis whose clamped CSS-pixel span clears `DRAG_SLOP` zooms.
+      const drag = press.mode || "both";
+      const to = press.to;
+      const zoomX = drag !== "y" && press.spanX >= DRAG_SLOP;
+      const zoomY = drag !== "x" && press.spanY >= DRAG_SLOP;
+      if (!zoomX && !zoomY) return;
       const mode = modeOf(state);
-      // An axis that the rectangle spans less than the slop of keeps its
-      // window: a drag across zooms across alone.
-      if (Math.abs(to[0] - press.at[0]) * px >= DRAG_SLOP) {
+      const shared = !!state.description.x;
+      const prev = state.range || {};
+      let nextX;
+      if (zoomX) {
         const x = enclosed(
           w.x,
           press.at[0],
@@ -1906,25 +1955,46 @@ function listen(host, state) {
           Math.min(w.x[1] - w.x[0], axes[k].x.least),
         );
         const xm = isWhole(x) ? "whole" : "user";
-        if (state.description.x) {
-          for (const each of windows) each.x = x;
+        if (shared) {
           mode.x = xm;
           for (const pm of mode.panels) pm.x = xm;
         } else {
-          w.x = x;
           mode.panels[k].x = xm;
         }
+        nextX = rangeOfWindow(axes[k].x, x);
       }
-      if (Math.abs(to[1] - press.at[1]) * py >= DRAG_SLOP) {
-        w.y = enclosed(
+      let nextY;
+      if (zoomY) {
+        const y = enclosed(
           w.y,
           1 - press.at[1],
           1 - to[1],
           Math.min(w.y[1] - w.y[0], axes[k].y.least),
         );
-        mode.panels[k].y = isWhole(w.y) ? "whole" : "user";
+        mode.panels[k].y = isWhole(y) ? "whole" : "user";
+        nextY = rangeOfWindow(axes[k].y, y);
       }
-      zoomTo(host, state, windows);
+      // Carry every untouched axis's range verbatim rather than round-tripping
+      // through fractions and back.
+      const nextRange = {};
+      if (shared) {
+        const x = zoomX ? nextX : prev.x;
+        if (x) nextRange.x = x;
+      }
+      let any = false;
+      const nextPanels = axes.map((_, j) => {
+        const prevP = (prev.panels && prev.panels[j]) || null;
+        const ownRange = {};
+        const x = shared ? null : zoomX && j === k ? nextX : prevP && prevP.x;
+        const y = zoomY && j === k ? nextY : prevP && prevP.y;
+        if (x) ownRange.x = x;
+        if (y) ownRange.y = y;
+        if (x || y) any = true;
+        return x || y ? ownRange : null;
+      });
+      if (any) nextRange.panels = nextPanels;
+      state.range = nextRange;
+      draw(host, state, false);
     }
     win.addEventListener("pointermove", move);
     win.addEventListener("pointerup", up);
@@ -1963,26 +2033,123 @@ function listen(host, state) {
     );
 }
 
-// The rectangle of a drag, from where it was pressed to `to`, both shares
-// of the plot area, cut to it, over the panel's plot as it is drawn now.
-function drawBox(press, to) {
-  const svg = svgOf(press.wrapper);
+function clearIndicators(press) {
+  for (const entry of press.indicators.values()) entry.g.remove();
+  press.indicators.clear();
+}
+
+function removeIndicator(press, wrapper) {
+  const entry = press.indicators.get(wrapper);
+  if (!entry) return;
+  entry.g.remove();
+  press.indicators.delete(wrapper);
+}
+
+// One panel's drag indicator, cut to its plot area: two full-height vertical
+// lines (and their faint band) for `"x"`, two full-width horizontal lines for
+// `"y"`, or a rectangle for `"both"`. Switching modes replaces the group's
+// children in one step.
+function drawPanelIndicator(press, wrapper, mode, u0, u1, v0, v1) {
+  const svg = svgOf(wrapper);
   const frame = svg && frameOf(svg);
-  if (!frame || !to) return;
-  const place = (u, lo, hi) => lo + clamp01(u) * (hi - lo);
-  const x0 = place(press.at[0], frame.left, frame.right);
-  const x1 = place(to[0], frame.left, frame.right);
-  const y0 = place(press.at[1], frame.top, frame.bottom);
-  const y1 = place(to[1], frame.top, frame.bottom);
-  if (!press.box || press.box.parentNode !== svg) {
-    if (press.box) press.box.remove();
-    press.box = el("svg:rect", { class: "zbox" });
-    svg.appendChild(press.box);
+  if (!frame) {
+    removeIndicator(press, wrapper);
+    return;
   }
-  press.box.setAttribute("x", Math.min(x0, x1));
-  press.box.setAttribute("y", Math.min(y0, y1));
-  press.box.setAttribute("width", Math.abs(x1 - x0));
-  press.box.setAttribute("height", Math.abs(y1 - y0));
+  const place = (u, lo, hi) => lo + clamp01(u) * (hi - lo);
+  const x0 = place(u0, frame.left, frame.right);
+  const x1 = place(u1, frame.left, frame.right);
+  const y0 = place(v0, frame.top, frame.bottom);
+  const y1 = place(v1, frame.top, frame.bottom);
+  let entry = press.indicators.get(wrapper);
+  if (!entry || entry.g.parentNode !== svg) {
+    if (entry) entry.g.remove();
+    const g = el("svg:g", { class: "zdrag" });
+    svg.appendChild(g);
+    entry = { g, mode: null, nodes: null };
+    press.indicators.set(wrapper, entry);
+  }
+  if (entry.mode !== mode) {
+    entry.g.setAttribute("data-mode", mode);
+    entry.mode = mode;
+    if (mode === "both") {
+      const box = el("svg:rect", { class: "zbox" });
+      entry.g.replaceChildren(box);
+      entry.nodes = { box };
+    } else {
+      const band = el("svg:rect", { class: "zband" });
+      const a = el("svg:line", { class: "zline" });
+      const b = el("svg:line", { class: "zline" });
+      entry.g.replaceChildren(band, a, b);
+      entry.nodes = { band, a, b };
+    }
+  }
+  if (mode === "both") {
+    const { box } = entry.nodes;
+    box.setAttribute("x", Math.min(x0, x1));
+    box.setAttribute("y", Math.min(y0, y1));
+    box.setAttribute("width", Math.abs(x1 - x0));
+    box.setAttribute("height", Math.abs(y1 - y0));
+  } else if (mode === "x") {
+    const { band, a, b } = entry.nodes;
+    band.setAttribute("x", Math.min(x0, x1));
+    band.setAttribute("y", frame.top);
+    band.setAttribute("width", Math.abs(x1 - x0));
+    band.setAttribute("height", frame.bottom - frame.top);
+    a.setAttribute("x1", x0);
+    a.setAttribute("x2", x0);
+    a.setAttribute("y1", frame.top);
+    a.setAttribute("y2", frame.bottom);
+    b.setAttribute("x1", x1);
+    b.setAttribute("x2", x1);
+    b.setAttribute("y1", frame.top);
+    b.setAttribute("y2", frame.bottom);
+  } else {
+    const { band, a, b } = entry.nodes;
+    band.setAttribute("x", frame.left);
+    band.setAttribute("y", Math.min(y0, y1));
+    band.setAttribute("width", frame.right - frame.left);
+    band.setAttribute("height", Math.abs(y1 - y0));
+    a.setAttribute("x1", frame.left);
+    a.setAttribute("x2", frame.right);
+    a.setAttribute("y1", y0);
+    a.setAttribute("y2", y0);
+    b.setAttribute("x1", frame.left);
+    b.setAttribute("x2", frame.right);
+    b.setAttribute("y1", y1);
+    b.setAttribute("y2", y1);
+  }
+}
+
+// Update the drag indicators on the dragged panel and, when the figure shares
+// an x axis and the drag zooms x (`"x"` or `"both"`), the x extent on every
+// sibling panel in the same frame.
+function drawIndicators(host, state, press, to) {
+  if (!to) return;
+  const mode = press.mode || "both";
+  const wrappers = wrappersOf(host);
+  const showSiblings = !!state.description.x && mode !== "y";
+  const current = new Set(wrappers);
+  for (const wrapper of Array.from(press.indicators.keys())) {
+    if (!current.has(wrapper)) removeIndicator(press, wrapper);
+  }
+  for (const wrapper of wrappers) {
+    if (wrapper === press.wrapper) {
+      drawPanelIndicator(
+        press,
+        wrapper,
+        mode,
+        press.at[0],
+        to[0],
+        press.at[1],
+        to[1],
+      );
+    } else if (showSiblings) {
+      drawPanelIndicator(press, wrapper, "x", press.at[0], to[0], 0, 1);
+    } else {
+      removeIndicator(press, wrapper);
+    }
+  }
 }
 
 // After a drag, the clicks that its buttons' releases make reach no one,

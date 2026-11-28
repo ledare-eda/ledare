@@ -1107,8 +1107,8 @@ export function crosshair(event) {
     for (const node of root.querySelectorAll(".plot .ch, .plot .chd"))
       node.style.display = "none";
   const svg = target && target.closest && target.closest("svg.plot");
-  // No readout while a zoom's rectangle is dragged over its figure
-  // (figure.mjs): it would stand over the rectangle.
+  // No readout while a zoom drag is active over its figure (figure.mjs):
+  // it would stand over the drag indicator.
   if (svg && svg.closest("[data-dragging]")) return null;
   const read = svg && readouts.get(svg);
   if (!read) return null;

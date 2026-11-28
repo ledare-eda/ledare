@@ -20,6 +20,19 @@ export const MAX_OPEN_ZOOM = 1024;
 // How far a mouse moves before its press is a drag, not a click, as the
 // schematic view's.
 export const DRAG_SLOP = 3;
+// One-axis drag classification in CSS pixels: a drag stays one-axis when its
+// perpendicular extent is within `DRAG_AXIS_BAND` px or within slope
+// `DRAG_AXIS_SLOPE` (~4.6°), whichever is more generous, while still longer
+// along its major axis than `1 / DRAG_AXIS_MAX_SLOPE` (~19.3°) so a short
+// diagonal drag never enters one-axis. Once in a one-axis mode, exiting to
+// two-axis uses the wider `*_EXIT` thresholds (1.5× band and slope) so pointer
+// wander around the boundary does not flicker.
+export const DRAG_AXIS_BAND = 12;
+export const DRAG_AXIS_SLOPE = 0.08;
+export const DRAG_AXIS_MAX_SLOPE = 0.35;
+export const DRAG_AXIS_EXIT_BAND = 18;
+export const DRAG_AXIS_EXIT_SLOPE = 0.12;
+export const DRAG_AXIS_EXIT_MAX_SLOPE = 0.55;
 // A panel's axis whose scroll range would be shorter than this, in CSS
 // pixels, isn't scrolled: a scroll range of a pixel or so would swallow a
 // gesture that should scroll the page. Its zoom stands all the same.
@@ -125,6 +138,41 @@ export function enclosed(window, p0, p1, least = 1 / MAX_ZOOM) {
   const next = Math.max(b - a, Math.min(least, 1));
   if (next >= 1) return WHOLE;
   return placed((a + b) / 2 - next / 2, next);
+}
+
+function oneAxisLimit(major, band, slope, maxSlope) {
+  return Math.min(major * maxSlope, Math.max(band, major * slope));
+}
+
+// Which axes a drag of `(dx, dy)` CSS pixels from its press zooms: `"x"`
+// (mostly horizontal), `"y"` (mostly vertical), or `"both"` (two-axis).
+// `current` is the drag's previous mode, held until the pointer crosses the
+// wider exit threshold so wandering near the boundary does not flicker.
+// Non-finite or zero displacement holds `current` (or `"both"` when none).
+export function dragMode(dx, dy, current = null) {
+  if (!isValue(dx) || !isValue(dy)) return current || "both";
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const major = Math.max(ax, ay);
+  const minor = Math.min(ax, ay);
+  if (major === 0) return current || "both";
+  const axis = ax >= ay ? "x" : "y";
+  if (current === axis) {
+    const exit = oneAxisLimit(
+      major,
+      DRAG_AXIS_EXIT_BAND,
+      DRAG_AXIS_EXIT_SLOPE,
+      DRAG_AXIS_EXIT_MAX_SLOPE,
+    );
+    return minor <= exit ? axis : "both";
+  }
+  const enter = oneAxisLimit(
+    major,
+    DRAG_AXIS_BAND,
+    DRAG_AXIS_SLOPE,
+    DRAG_AXIS_MAX_SLOPE,
+  );
+  return minor <= enter ? axis : "both";
 }
 
 // Whether `window` over a plot area of `pixels` is scrolled: whether its
