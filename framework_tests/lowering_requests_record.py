@@ -18,7 +18,13 @@ preamplifier, the last, draws from its stick diagram
 (proposals/done/stick_blocks.md, step 5): a block's lowerings are its layout
 actions'. Each request is the one that the caller's side hands the program
 (routing/lowered.py's `result_of`), whole, so that it can be given to
-`lower` as it is. It makes `<dir>`, and refuses one that exists."""
+`lower` as it is. Note: a Python test that catches `ConstraintError` via
+`assertRaises` without formatting `str(err)` (such as `lowered_test`'s
+`test_a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point`) leaves
+`ConstraintError`'s lazy room thunk unevaluated; to record the full baseline
+matching production `draw_lowering::lowered` (which always formats its refusal
+words), force `str(err)` at the base commit when recording that case. It makes
+`<dir>`, and refuses one that exists."""
 
 from __future__ import annotations
 
