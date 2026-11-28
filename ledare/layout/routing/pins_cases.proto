@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package ledare.routing;
+
+import "ledare/layout/routing/lowering/lowering.proto";
+import "ledare/layout/statements.proto";
+
+// One frame's pinned row gaps in nm, top to bottom.
+message FrameRowGaps {
+  string frame = 1;
+  repeated int64 nm = 2;
+}
+
+// A lowering's reported choices and the pins that routing/pins.py's `pinning`
+// makes of them for `why`, recorded from the base Stick cases so Python holds
+// `pins.py` on real decisions and Rust states back the recorded pins without
+// copying `pins.py`.
+message PinsCase {
+  string name = 1;
+  string why = 2;
+  ledare.lowering.Choices choices = 3;
+  ledare.Statements rooms = 4;
+  ledare.Statements orders = 5;
+  ledare.Statements sides = 6;
+  repeated FrameRowGaps gaps = 7;
+  repeated int64 frame_gaps = 8;
+}
+
+message PinsCases {
+  repeated PinsCase cases = 1;
+}

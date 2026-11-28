@@ -1033,6 +1033,52 @@ py_binary(
     ],
 )
 
+# Records the two moved Stick `PathsTest` cases' four requests each (two
+# baseline `lowered.result_of` + two direct `ProgramChecks.program` requests
+# that `lowering_requests_record` skips), composing with a base recording for
+# `//ledare/layout/draw/lowering_cases:stick_cases_parity`. Manual; step 17
+# deletes it with `lowering_requests_record`.
+py_binary(
+    name = "stick_paths_requests_record",
+    testonly = True,
+    srcs = ["stick_paths_requests_record.py"],
+    args = [
+        "--diagrams",
+        "$(rlocationpaths //ledare/layout/stick/cases:diagrams)",
+        "--descriptors=$(rlocationpath //ledare/layout/stick/cases:cases_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--stick-check=$(rlocationpath //ledare/layout/stick/frontend:stick_check)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw)",
+    ],
+    data = [
+        "//ledare/layout/draw",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/cases:cases_descriptors",
+        "//ledare/layout/stick/cases:diagrams",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/layout/stick/frontend:stick_check",
+    ],
+    tags = ["manual"],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/routing/lowering:recording",
+        "//ledare/layout/routing/lowering:request_checks",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 # Rows with derived gaps draw the cells that they draw stated
 # (decisions/routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'

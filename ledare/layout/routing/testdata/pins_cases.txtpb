@@ -1,0 +1,8677 @@
+# proto-file: ledare/layout/routing/pins_cases.proto
+# proto-message: ledare.routing.PinsCases
+#
+# Choices reported by the base lowering and the pins that routing/pins.py's
+# `pinning` makes of them for the four StatedBackTest cases (five fixtures).
+# Regenerate end to end with:
+#   bazel run //ledare/layout/draw/lowering_cases:update_pins_cases
+
+cases {
+  name: "frames_top_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "t_x_load.x/load.x.sd.3.via"
+      vias { via: "t_x_load.x/load.x.sd.3.via" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_x_load.x/load.x.sd.3.via"
+    }
+    rooms {
+      choice: "x_col@t_x_load"
+      vias { via: "x_col@t_x_load" net: "x" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "x_col@t_x_load"
+    }
+    rooms {
+      choice: "t_bias_load.bias/load.bias.gate.0.via"
+      vias {
+        via: "t_bias_load.bias/load.bias.gate.0.via"
+        net: "bias"
+        cuts: "via1"
+      }
+      way: Y
+      mode: AUTO
+      free: "t_bias_load.bias/load.bias.gate.0.via"
+    }
+    rooms {
+      choice: "b_load"
+      vias { via: "b_load" net: "bias" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "b_load"
+    }
+    rooms {
+      choice: "t_inp.inp/input.inp.gate.0.via"
+      vias { via: "t_inp.inp/input.inp.gate.0.via" net: "inp" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_inp.inp/input.inp.gate.0.via"
+    }
+    rooms {
+      choice: "t_x_input.x/input.x.sd.3.via"
+      vias { via: "t_x_input.x/input.x.sd.3.via" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_x_input.x/input.x.sd.3.via"
+    }
+    rooms {
+      choice: "x_in"
+      vias { via: "x_in" net: "x" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "x_in"
+    }
+    rooms {
+      choice: "v_g"
+      vias { via: "v_g" net: "vss" cuts: "via1" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "v_g"
+    }
+    rooms {
+      choice: "t_out_source.out/source.out.sd.1.via"
+      vias {
+        via: "t_out_source.out/source.out.sd.1.via"
+        net: "out"
+        cuts: "via1"
+      }
+      way: Y
+      mode: AUTO
+      free: "t_out_source.out/source.out.sd.1.via"
+    }
+    rooms {
+      choice: "o_src"
+      vias { via: "o_src" net: "out" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "o_src"
+    }
+    rooms {
+      choice: "t_bias_source.bias/source.bias.gate.0.via"
+      vias {
+        via: "t_bias_source.bias/source.bias.gate.0.via"
+        net: "bias"
+        cuts: "via1"
+      }
+      way: Y
+      mode: AUTO
+      free: "t_bias_source.bias/source.bias.gate.0.via"
+    }
+    rooms {
+      choice: "b_src"
+      vias { via: "b_src" net: "bias" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "b_src"
+    }
+    rooms {
+      choice: "t_x_driver.x/driver.x.gate.0.via"
+      vias { via: "t_x_driver.x/driver.x.gate.0.via" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_x_driver.x/driver.x.gate.0.via"
+    }
+    rooms {
+      choice: "x_drv"
+      vias { via: "x_drv" net: "x" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "x_drv"
+    }
+    rooms {
+      choice: "t_out_driver.out/driver.out.sd.1.via"
+      vias {
+        via: "t_out_driver.out/driver.out.sd.1.via"
+        net: "out"
+        cuts: "via1"
+      }
+      way: Y
+      mode: AUTO
+      free: "t_out_driver.out/driver.out.sd.1.via"
+    }
+    rooms {
+      choice: "o_drv"
+      vias { via: "o_drv" net: "out" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "o_drv"
+    }
+    rooms {
+      choice: "w_g"
+      vias { via: "w_g" net: "vss" cuts: "via1" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "w_g"
+    }
+    rooms {
+      choice: "strap.z.cc-rz/rz.RZ.b.via"
+      vias {
+        via: "strap.z.cc-rz/rz.RZ.b.via"
+        net: "z"
+        cuts: "via1"
+        cuts: "via2"
+        cuts: "via3"
+        cuts: "via4"
+      }
+      way: X
+      mode: AUTO
+      free: "strap.z.cc-rz/rz.RZ.b.via"
+    }
+    rooms {
+      choice: "strap.vdd.power-power2/power"
+      vias { via: "strap.vdd.power-power2/power" net: "vdd" cuts: "via1" }
+      way: X
+      mode: AUTO
+      free: "strap.vdd.power-power2/power"
+    }
+    rooms {
+      choice: "strap.vdd.power-power2/power2"
+      vias { via: "strap.vdd.power-power2/power2" net: "vdd" cuts: "via1" }
+      way: X
+      mode: AUTO
+      free: "strap.vdd.power-power2/power2"
+    }
+    rooms {
+      choice: "o_cc"
+      vias { via: "o_cc" net: "out" cuts: "via3" cuts: "via4" }
+      way: Y
+      mode: AUTO
+      free: "o_cc"
+    }
+    rooms {
+      choice: "strap.x.x_rz-rz/rz.RZ.a.via"
+      vias { via: "strap.x.x_rz-rz/rz.RZ.a.via" net: "x" cuts: "via1" }
+      way: X
+      mode: AUTO
+      free: "strap.x.x_rz-rz/rz.RZ.a.via"
+    }
+    rooms {
+      choice: "x_rz"
+      vias { via: "x_rz" net: "x" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "x_rz"
+    }
+    rooms {
+      choice: "v_b"
+      vias { via: "v_b" net: "vss" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "v_b"
+    }
+    rooms {
+      choice: "w_b"
+      vias { via: "w_b" net: "vss" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "w_b"
+    }
+    rooms {
+      choice: "strap.vss.v_b-body/body"
+      vias { via: "strap.vss.v_b-body/body" net: "vss" cuts: "via1" }
+      way: X
+      mode: AUTO
+      free: "strap.vss.v_b-body/body"
+    }
+    orders {
+      order {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "native.power.rail"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col@t_x_load"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_inp.inp/input.inp.gate.0.via"
+        second: "t_bias_load.bias/load.bias.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_load.bias/load.bias.gate.0.via"
+        second: "t_x_load.x/load.x.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_inp.inp/left-input.inp.gate.0"
+        second: "t_bias_load.bias/load.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_load.bias/load.bias.gate.0.via"
+        second: "metal.load.x"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "b_src"
+        second: "b_load"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col/rz-t_x_driver"
+        second: "b_load"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        second: "b_load"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_inp.inp/input.inp.gate.0.via"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_input.x/input.x.sd.3.escape"
+        second: "t_inp.inp/input.inp.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "metal.input.x"
+        second: "t_inp.inp/input.inp.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.ground.rail"
+        second: "t_x_input.x/input.x.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_drv"
+        second: "x_in"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "x_in"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "x_in"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_b"
+        second: "v_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "x_col/rz-t_x_driver"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "bias_pin/t_bias_source-t_bias_load"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_x_input.x/input.x.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_x_input.x/input.x.sd.3-x_col"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "v_g"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "native.power2.rail"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "o_src"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_driver.x/driver.x.gate.0.via"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "t_out_source.out/source.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "metal.source.out"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "b_src"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col/rz-t_x_driver"
+        second: "b_src"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "b_src"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_driver.x/driver.x.gate.0.via"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_out_driver.out/driver.out.sd.1.escape"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "metal.driver.out"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_drv"
+        second: "t_x_input.x/input.x.sd.3-x_col"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_b"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.ground2.rail"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_right/body-ground2"
+        second: "o_drv"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "o_drv"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "o_drv"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_b"
+        second: "w_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col/rz-t_x_driver"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "ground/input.vss.sd.2.strap"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_g"
+        second: "out_pin/t_out_driver-t_out_source"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_g"
+        second: "t_out_driver.out/driver.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_g"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "w_g"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "w_g"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.z.cc-rz/rz.RZ.b.via"
+        second: "row.cc"
+        relation: BELOW
+        layers: "m4"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vdd.power-power2/power"
+        second: "strap.vdd.power-power2/power2"
+        relation: LEFT_OF
+        layers: "via1"
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_load.x/load.x.sd.3-x_col"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vdd.power-power2/power"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vdd.power-power2/power"
+        second: "native.power2.rail"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "power/load.vdd.sd.2.strap"
+        second: "strap.vdd.power-power2/power2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_load.x/load.x.sd.3-x_col"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_out_source.out/source.out.sd.1-out_pin"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.power.rail"
+        second: "strap.vdd.power-power2/power2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order { first: "o_cc" second: "row.cc" relation: LEFT_OF layers: "m4" }
+      open: true
+    }
+    orders {
+      order {
+        first: "o_cc"
+        second: "native.cc.CC.b"
+        relation: LEFT_OF
+        layers: "via4"
+        layers: "m4"
+        layers: "m5"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "x_rz"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_rz"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_rz"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_b"
+        second: "w_b"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_b"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "w_b"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_b"
+        second: "out_pin/t_out_driver-t_out_source"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_b"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "x_col/rz-t_x_driver"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col/rz-t_x_driver"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "power/load.vdd.sd.2.strap"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "power/load.vdd.sd.2.strap"
+        second: "native.power2.rail"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "power/load.vdd.sd.2.strap"
+        second: "native.source.vdd.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.ground.rail"
+        second: "t_x_input.x/input.x.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "t_x_input.x/input.x.sd.3-x_col"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "ground/input.vss.sd.2.strap"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "ground/input.vss.sd.2.strap"
+        second: "ground2/driver.vss.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "ground/input.vss.sd.2.strap"
+        second: "native.source.vdd.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "ground/input.vss.sd.2.strap"
+        second: "native.driver.vss.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "ground/input.vss.sd.2.strap"
+        second: "native.ground2.rail"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_right/body-ground2"
+        second: "out_pin/t_out_driver-t_out_source"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.power.rail"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.load.vdd.sd.2"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.input.vss.sd.2"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.ground.rail"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.ground2.rail"
+        second: "t_out_driver.out/driver.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.ground.rail"
+        second: "ground2/driver.vss.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col@t_x_load"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col@t_x_load"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col@t_x_load"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_col@t_x_load"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "b_load"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "b_load"
+        second: "o_src"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "b_load"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order { first: "b_load" second: "o_cc" relation: BELOW layers: "m3" }
+      open: true
+    }
+    orders {
+      order {
+        first: "b_load"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_x_input.x/input.x.sd.3.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "x_in"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_in"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_in"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_in"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_in"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_in"
+        second: "bias_pin/t_bias_source-t_bias_load"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_in"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_in"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "b_src"
+        relation: BELOW
+        layers: "m3"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "x_drv"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_out_driver.out/driver.out.sd.1.via"
+        second: "v_g"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_g"
+        second: "v_g"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+        layers: "via2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_rz"
+        second: "v_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_b"
+        second: "v_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_right/body-ground2"
+        second: "v_g"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "t_x_driver.x/x_col-driver.x.gate.0"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "ground2/driver.vss.sd.2.strap"
+        second: "v_g"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "v_g"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "native.source.vdd.sd.2"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_g"
+        second: "native.driver.vss.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.ground2.rail"
+        second: "v_g"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_load.x/load.x.sd.3-x_col"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "o_src"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_drv"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_driver.x/driver.x.gate.0.via"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_drv"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "x_drv"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_drv"
+        second: "bias_pin/t_bias_source-t_bias_load"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_drv"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_g"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_rz"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_b"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_g"
+        second: "o_drv"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_b"
+        second: "o_drv"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "x_rz"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_b"
+        second: "w_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_left/body-ground"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_g"
+        second: "native.ground.rail"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.vss.v_b-body/body"
+        second: "strap.x.x_rz-rz/rz.RZ.a.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "v_b"
+        second: "x_rz"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "w_b"
+        second: "x_rz"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    sides {
+      via: "t_x_load.x/load.x.sd.3.via"
+      layer: "m1"
+      other: "strap.vdd.power-power2/power"
+      relation: BELOW
+    }
+    sides {
+      via: "t_x_load.x/load.x.sd.3.via"
+      layer: "m2"
+      other: "strap.vdd.power-power2/power"
+      relation: BELOW
+    }
+    sides {
+      via: "x_col@t_x_load"
+      layer: "m2"
+      other: "t_out_source.out/source.out.sd.1.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "x_col@t_x_load"
+      layer: "m2"
+      other: "t_out_source.out/source.out.sd.1-out_pin"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "b_load"
+      layer: "m2"
+      other: "t_out_source.out/source.out.sd.1.via"
+      relation: LEFT_OF
+    }
+    sides { via: "b_load" layer: "m2" other: "o_src" relation: LEFT_OF }
+    sides {
+      via: "b_load"
+      layer: "m2"
+      other: "t_bias_source.bias/source.bias.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "b_load"
+      layer: "m2"
+      other: "t_out_source.out/source.out.sd.1-out_pin"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_x_input.x/input.x.sd.3.via"
+      layer: "m1"
+      other: "v_g"
+      relation: ABOVE
+    }
+    sides {
+      via: "t_x_input.x/input.x.sd.3.via"
+      layer: "m2"
+      other: "v_g"
+      relation: ABOVE
+    }
+    sides {
+      via: "x_in"
+      layer: "m2"
+      other: "t_out_source.out/source.out.sd.1.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "x_in"
+      layer: "m2"
+      other: "t_bias_source.bias/source.bias.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides { via: "x_in" layer: "m2" other: "b_src" relation: LEFT_OF }
+    sides {
+      via: "x_in"
+      layer: "m2"
+      other: "t_x_driver.x/driver.x.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "x_in"
+      layer: "m2"
+      other: "t_out_source.out/source.out.sd.1-out_pin"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "x_in"
+      layer: "m2"
+      other: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+      relation: LEFT_OF
+    }
+    sides { via: "x_in" layer: "via2" other: "b_src" relation: LEFT_OF }
+    sides { via: "x_in" layer: "m3" other: "v_g" relation: RIGHT_OF }
+    sides { via: "x_in" layer: "m3" other: "b_src" relation: LEFT_OF }
+    sides {
+      via: "x_in"
+      layer: "m3"
+      other: "bias_pin/t_bias_source-t_bias_load"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "v_g"
+      layer: "m1"
+      other: "power2/source.vdd.sd.2.strap"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "v_g"
+      layer: "m1"
+      other: "native.source.vdd.sd.2"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "v_g"
+      layer: "m1"
+      other: "native.ground2.rail"
+      relation: LEFT_OF
+    }
+    sides { via: "v_g" layer: "m2" other: "x_drv" relation: LEFT_OF }
+    sides { via: "v_g" layer: "m2" other: "x_rz" relation: LEFT_OF }
+    sides {
+      via: "v_g"
+      layer: "m2"
+      other: "t_x_driver.x/x_col-driver.x.gate.0"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "v_g"
+      layer: "m2"
+      other: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+      relation: LEFT_OF
+    }
+    sides { via: "v_g" layer: "via2" other: "x_drv" relation: LEFT_OF }
+    sides { via: "v_g" layer: "via2" other: "x_rz" relation: LEFT_OF }
+    sides { via: "v_g" layer: "m3" other: "x_in" relation: LEFT_OF }
+    sides { via: "v_g" layer: "m3" other: "x_drv" relation: LEFT_OF }
+    sides { via: "v_g" layer: "m3" other: "x_rz" relation: LEFT_OF }
+    sides {
+      via: "t_out_source.out/source.out.sd.1.via"
+      layer: "m1"
+      other: "strap.vdd.power-power2/power2"
+      relation: BELOW
+    }
+    sides {
+      via: "t_out_source.out/source.out.sd.1.via"
+      layer: "m2"
+      other: "x_col@t_x_load"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_out_source.out/source.out.sd.1.via"
+      layer: "m2"
+      other: "b_load"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_out_source.out/source.out.sd.1.via"
+      layer: "m2"
+      other: "x_in"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_out_source.out/source.out.sd.1.via"
+      layer: "m2"
+      other: "strap.vdd.power-power2/power2"
+      relation: BELOW
+    }
+    sides {
+      via: "t_out_source.out/source.out.sd.1.via"
+      layer: "m2"
+      other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+      relation: RIGHT_OF
+    }
+    sides { via: "o_src" layer: "m2" other: "b_load" relation: RIGHT_OF }
+    sides {
+      via: "t_bias_source.bias/source.bias.gate.0.via"
+      layer: "m2"
+      other: "b_load"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_bias_source.bias/source.bias.gate.0.via"
+      layer: "m2"
+      other: "x_in"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_bias_source.bias/source.bias.gate.0.via"
+      layer: "m2"
+      other: "x_drv"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_bias_source.bias/source.bias.gate.0.via"
+      layer: "m2"
+      other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+      relation: RIGHT_OF
+    }
+    sides { via: "b_src" layer: "m2" other: "x_in" relation: RIGHT_OF }
+    sides {
+      via: "b_src"
+      layer: "m2"
+      other: "t_x_driver.x/driver.x.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides { via: "b_src" layer: "m2" other: "x_drv" relation: RIGHT_OF }
+    sides {
+      via: "b_src"
+      layer: "m2"
+      other: "t_x_input.x/input.x.sd.3-x_col"
+      relation: RIGHT_OF
+    }
+    sides { via: "b_src" layer: "via2" other: "x_in" relation: RIGHT_OF }
+    sides { via: "b_src" layer: "via2" other: "x_drv" relation: RIGHT_OF }
+    sides { via: "b_src" layer: "m3" other: "x_in" relation: RIGHT_OF }
+    sides { via: "b_src" layer: "m3" other: "x_drv" relation: RIGHT_OF }
+    sides {
+      via: "t_x_driver.x/driver.x.gate.0.via"
+      layer: "m2"
+      other: "x_in"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_x_driver.x/driver.x.gate.0.via"
+      layer: "m2"
+      other: "b_src"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "x_drv"
+      layer: "m2"
+      other: "t_x_input.x/input.x.sd.3.via"
+      relation: RIGHT_OF
+    }
+    sides { via: "x_drv" layer: "m2" other: "v_g" relation: RIGHT_OF }
+    sides {
+      via: "x_drv"
+      layer: "m2"
+      other: "t_bias_source.bias/source.bias.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides { via: "x_drv" layer: "m2" other: "b_src" relation: LEFT_OF }
+    sides { via: "x_drv" layer: "via2" other: "v_g" relation: RIGHT_OF }
+    sides { via: "x_drv" layer: "via2" other: "b_src" relation: LEFT_OF }
+    sides { via: "x_drv" layer: "m3" other: "v_g" relation: RIGHT_OF }
+    sides { via: "x_drv" layer: "m3" other: "b_src" relation: LEFT_OF }
+    sides {
+      via: "x_drv"
+      layer: "m3"
+      other: "vss_left/body-ground"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_out_driver.out/driver.out.sd.1.via"
+      layer: "m1"
+      other: "w_g"
+      relation: ABOVE
+    }
+    sides {
+      via: "t_out_driver.out/driver.out.sd.1.via"
+      layer: "m2"
+      other: "w_g"
+      relation: ABOVE
+    }
+    sides { via: "o_drv" layer: "m3" other: "w_g" relation: RIGHT_OF }
+    sides { via: "w_g" layer: "m2" other: "x_rz" relation: RIGHT_OF }
+    sides { via: "w_g" layer: "via2" other: "x_rz" relation: RIGHT_OF }
+    sides { via: "w_g" layer: "m3" other: "o_drv" relation: LEFT_OF }
+    sides { via: "w_g" layer: "m3" other: "x_rz" relation: RIGHT_OF }
+    sides { via: "x_rz" layer: "m2" other: "v_g" relation: RIGHT_OF }
+    sides { via: "x_rz" layer: "m2" other: "w_g" relation: LEFT_OF }
+    sides { via: "x_rz" layer: "via2" other: "v_g" relation: RIGHT_OF }
+    sides { via: "x_rz" layer: "via2" other: "w_g" relation: LEFT_OF }
+    sides { via: "x_rz" layer: "m3" other: "v_g" relation: RIGHT_OF }
+    sides { via: "x_rz" layer: "m3" other: "w_g" relation: LEFT_OF }
+    gaps {
+      upper: "power"
+      lower: "load"
+      frame: "first"
+      nm: 1115
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "load"
+      lower: "input"
+      frame: "first"
+      nm: 2290
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "input"
+      lower: "ground"
+      frame: "first"
+      nm: 900
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "power2"
+      lower: "source"
+      frame: "second"
+      nm: 965
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "source"
+      lower: "driver"
+      frame: "second"
+      nm: 3995
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "driver"
+      lower: "ground2"
+      frame: "second"
+      nm: 900
+      stated { at_least: 0 }
+    }
+    gaps {
+      upper: "cc"
+      lower: "rz"
+      frame: "compensation"
+      nm: 835
+      stated { at_least: 0 }
+    }
+    frame_gaps {
+      left: "first"
+      right: "second"
+      nm: 2260
+      stated { at_least: 0 }
+    }
+    frame_gaps {
+      left: "second"
+      right: "compensation"
+      nm: 1610
+      stated { at_least: 0 }
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "t_x_load.x/load.x.sd.3.via" along: Y } }
+    statements { two_cuts { at: "x_col@t_x_load" along: X } }
+    statements {
+      two_cuts { at: "t_bias_load.bias/load.bias.gate.0.via" along: Y }
+    }
+    statements { two_cuts { at: "b_load" along: X } }
+    statements { two_cuts { at: "t_inp.inp/input.inp.gate.0.via" along: Y } }
+    statements { two_cuts { at: "t_x_input.x/input.x.sd.3.via" along: Y } }
+    statements { two_cuts { at: "x_in" along: X } }
+    statements { two_cuts { at: "v_g" along: X } }
+    statements {
+      two_cuts { at: "t_out_source.out/source.out.sd.1.via" along: Y }
+    }
+    statements { two_cuts { at: "o_src" along: X } }
+    statements {
+      two_cuts { at: "t_bias_source.bias/source.bias.gate.0.via" along: Y }
+    }
+    statements { two_cuts { at: "b_src" along: X } }
+    statements { two_cuts { at: "t_x_driver.x/driver.x.gate.0.via" along: Y } }
+    statements { two_cuts { at: "x_drv" along: X } }
+    statements {
+      two_cuts { at: "t_out_driver.out/driver.out.sd.1.via" along: Y }
+    }
+    statements { two_cuts { at: "o_drv" along: X } }
+    statements { two_cuts { at: "w_g" along: X } }
+    statements { two_cuts { at: "strap.z.cc-rz/rz.RZ.b.via" along: X } }
+    statements { two_cuts { at: "strap.vdd.power-power2/power" along: X } }
+    statements { two_cuts { at: "strap.vdd.power-power2/power2" along: X } }
+    statements { two_cuts { at: "o_cc" along: Y } }
+    statements { two_cuts { at: "strap.x.x_rz-rz/rz.RZ.a.via" along: X } }
+    statements { two_cuts { at: "x_rz" along: X } }
+    statements { two_cuts { at: "v_b" along: X } }
+    statements { two_cuts { at: "w_b" along: X } }
+    statements { two_cuts { at: "strap.vss.v_b-body/body" along: X } }
+  }
+  orders {
+    statements {
+      ordered {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "native.power.rail"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col@t_x_load"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_inp.inp/input.inp.gate.0.via"
+        second: "t_bias_load.bias/load.bias.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_load.bias/load.bias.gate.0.via"
+        second: "t_x_load.x/load.x.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_inp.inp/left-input.inp.gate.0"
+        second: "t_bias_load.bias/load.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_load.bias/load.bias.gate.0.via"
+        second: "metal.load.x"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "b_src"
+        second: "b_load"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col/rz-t_x_driver"
+        second: "b_load"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        second: "b_load"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_inp.inp/input.inp.gate.0.via"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_input.x/input.x.sd.3.escape"
+        second: "t_inp.inp/input.inp.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "metal.input.x"
+        second: "t_inp.inp/input.inp.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.ground.rail"
+        second: "t_x_input.x/input.x.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_drv"
+        second: "x_in"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "x_in"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "x_in"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_b"
+        second: "v_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "x_col/rz-t_x_driver"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "bias_pin/t_bias_source-t_bias_load"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_x_input.x/input.x.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_x_input.x/input.x.sd.3-x_col"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "v_g"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "native.power2.rail"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "o_src"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_driver.x/driver.x.gate.0.via"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "t_out_source.out/source.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "metal.source.out"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "b_src"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col/rz-t_x_driver"
+        second: "b_src"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "b_src"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_driver.x/driver.x.gate.0.via"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_out_driver.out/driver.out.sd.1.escape"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "metal.driver.out"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_drv"
+        second: "t_x_input.x/input.x.sd.3-x_col"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_b"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.ground2.rail"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_right/body-ground2"
+        second: "o_drv"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "o_drv"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "o_drv"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_b"
+        second: "w_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col/rz-t_x_driver"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "ground/input.vss.sd.2.strap"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_g"
+        second: "out_pin/t_out_driver-t_out_source"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_g"
+        second: "t_out_driver.out/driver.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_g"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "w_g"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "w_g"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.z.cc-rz/rz.RZ.b.via"
+        second: "row.cc"
+        relation: BELOW
+        layers: "m4"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vdd.power-power2/power"
+        second: "strap.vdd.power-power2/power2"
+        relation: LEFT_OF
+        layers: "via1"
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_load.x/load.x.sd.3-x_col"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vdd.power-power2/power"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vdd.power-power2/power"
+        second: "native.power2.rail"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "power/load.vdd.sd.2.strap"
+        second: "strap.vdd.power-power2/power2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_load.x/load.x.sd.3-x_col"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_out_source.out/source.out.sd.1-out_pin"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.power.rail"
+        second: "strap.vdd.power-power2/power2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered { first: "o_cc" second: "row.cc" relation: LEFT_OF layers: "m4" }
+    }
+    statements {
+      ordered {
+        first: "o_cc"
+        second: "native.cc.CC.b"
+        relation: LEFT_OF
+        layers: "via4"
+        layers: "m4"
+        layers: "m5"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "x_rz"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_rz"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_rz"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_b"
+        second: "w_b"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_b"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "w_b"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_b"
+        second: "out_pin/t_out_driver-t_out_source"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_b"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "x_col/rz-t_x_driver"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col/rz-t_x_driver"
+        second: "vss_right/body-ground2"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "power/load.vdd.sd.2.strap"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "power/load.vdd.sd.2.strap"
+        second: "native.power2.rail"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "power/load.vdd.sd.2.strap"
+        second: "native.source.vdd.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.ground.rail"
+        second: "t_x_input.x/input.x.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_driver.x/x_col-driver.x.gate.0"
+        second: "t_x_input.x/input.x.sd.3-x_col"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "ground/input.vss.sd.2.strap"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "ground/input.vss.sd.2.strap"
+        second: "ground2/driver.vss.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "ground/input.vss.sd.2.strap"
+        second: "native.source.vdd.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "ground/input.vss.sd.2.strap"
+        second: "native.driver.vss.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "ground/input.vss.sd.2.strap"
+        second: "native.ground2.rail"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_right/body-ground2"
+        second: "out_pin/t_out_driver-t_out_source"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.power.rail"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.load.vdd.sd.2"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.input.vss.sd.2"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.ground.rail"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.ground2.rail"
+        second: "t_out_driver.out/driver.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vss.v_b-body/vss_left-vss_right"
+        second: "t_out_driver.out/driver.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.ground.rail"
+        second: "ground2/driver.vss.sd.2.strap"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_load.x/load.x.sd.3.via"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col@t_x_load"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col@t_x_load"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col@t_x_load"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_col@t_x_load"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "b_load"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "b_load"
+        second: "o_src"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "b_load"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered { first: "b_load" second: "o_cc" relation: BELOW layers: "m3" }
+    }
+    statements {
+      ordered {
+        first: "b_load"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_x_input.x/input.x.sd.3.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "x_in"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_in"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_in"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_in"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_in"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_in"
+        second: "bias_pin/t_bias_source-t_bias_load"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_in"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_in"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "b_src"
+        relation: BELOW
+        layers: "m3"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "x_drv"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_out_driver.out/driver.out.sd.1.via"
+        second: "v_g"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_g"
+        second: "v_g"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+        layers: "via2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_rz"
+        second: "v_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_b"
+        second: "v_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_right/body-ground2"
+        second: "v_g"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "power2/source.vdd.sd.2.strap"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "t_x_driver.x/x_col-driver.x.gate.0"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "ground2/driver.vss.sd.2.strap"
+        second: "v_g"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "v_g"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "native.source.vdd.sd.2"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_g"
+        second: "native.driver.vss.sd.2"
+        relation: LEFT_OF
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.ground2.rail"
+        second: "v_g"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_load.x/load.x.sd.3-x_col"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "t_out_source.out/source.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_out_source.out/source.out.sd.1.via"
+        second: "strap.vdd.power-power2/power-power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "o_src"
+        second: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_drv"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_source.bias/source.bias.gate.0.via"
+        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_driver.x/driver.x.gate.0.via"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_drv"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "b_src"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x_input.x/input.x.sd.3-x_col"
+        second: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "x_drv"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_drv"
+        second: "bias_pin/t_bias_source-t_bias_load"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_drv"
+        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_g"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_rz"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_b"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        second: "t_out_driver.out/driver.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_g"
+        second: "o_drv"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_b"
+        second: "o_drv"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "x_rz"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_b"
+        second: "w_g"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_left/body-ground"
+        second: "w_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_g"
+        second: "native.ground.rail"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.vss.v_b-body/body"
+        second: "strap.x.x_rz-rz/rz.RZ.a.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "v_b"
+        second: "x_rz"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "w_b"
+        second: "x_rz"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        second: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+  }
+  sides {
+    statements {
+      sided {
+        via: "t_x_load.x/load.x.sd.3.via"
+        other: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_x_load.x/load.x.sd.3.via"
+        other: "strap.vdd.power-power2/power"
+        relation: BELOW
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "x_col@t_x_load"
+        other: "t_out_source.out/source.out.sd.1.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "x_col@t_x_load"
+        other: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "b_load"
+        other: "t_out_source.out/source.out.sd.1.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "b_load" other: "o_src" relation: LEFT_OF layer: "m2" }
+    }
+    statements {
+      sided {
+        via: "b_load"
+        other: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "b_load"
+        other: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_x_input.x/input.x.sd.3.via"
+        other: "v_g"
+        relation: ABOVE
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_x_input.x/input.x.sd.3.via"
+        other: "v_g"
+        relation: ABOVE
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "x_in"
+        other: "t_out_source.out/source.out.sd.1.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "x_in"
+        other: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "x_in" other: "b_src" relation: LEFT_OF layer: "m2" }
+    }
+    statements {
+      sided {
+        via: "x_in"
+        other: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "x_in"
+        other: "t_out_source.out/source.out.sd.1-out_pin"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "x_in"
+        other: "t_bias_source.bias/bias_pin-source.bias.gate.0"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "x_in" other: "b_src" relation: LEFT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "x_in" other: "v_g" relation: RIGHT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "x_in" other: "b_src" relation: LEFT_OF layer: "m3" }
+    }
+    statements {
+      sided {
+        via: "x_in"
+        other: "bias_pin/t_bias_source-t_bias_load"
+        relation: LEFT_OF
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "v_g"
+        other: "power2/source.vdd.sd.2.strap"
+        relation: LEFT_OF
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "v_g"
+        other: "native.source.vdd.sd.2"
+        relation: LEFT_OF
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "v_g"
+        other: "native.ground2.rail"
+        relation: LEFT_OF
+        layer: "m1"
+      }
+    }
+    statements {
+      sided { via: "v_g" other: "x_drv" relation: LEFT_OF layer: "m2" }
+    }
+    statements {
+      sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "m2" }
+    }
+    statements {
+      sided {
+        via: "v_g"
+        other: "t_x_driver.x/x_col-driver.x.gate.0"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "v_g"
+        other: "strap.x.x_rz-rz/x_col-rz.RZ.a"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "v_g" other: "x_drv" relation: LEFT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "v_g" other: "x_in" relation: LEFT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "v_g" other: "x_drv" relation: LEFT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "m3" }
+    }
+    statements {
+      sided {
+        via: "t_out_source.out/source.out.sd.1.via"
+        other: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out_source.out/source.out.sd.1.via"
+        other: "x_col@t_x_load"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out_source.out/source.out.sd.1.via"
+        other: "b_load"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out_source.out/source.out.sd.1.via"
+        other: "x_in"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out_source.out/source.out.sd.1.via"
+        other: "strap.vdd.power-power2/power2"
+        relation: BELOW
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out_source.out/source.out.sd.1.via"
+        other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "o_src" other: "b_load" relation: RIGHT_OF layer: "m2" }
+    }
+    statements {
+      sided {
+        via: "t_bias_source.bias/source.bias.gate.0.via"
+        other: "b_load"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_bias_source.bias/source.bias.gate.0.via"
+        other: "x_in"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_bias_source.bias/source.bias.gate.0.via"
+        other: "x_drv"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_bias_source.bias/source.bias.gate.0.via"
+        other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "b_src" other: "x_in" relation: RIGHT_OF layer: "m2" }
+    }
+    statements {
+      sided {
+        via: "b_src"
+        other: "t_x_driver.x/driver.x.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "b_src" other: "x_drv" relation: RIGHT_OF layer: "m2" }
+    }
+    statements {
+      sided {
+        via: "b_src"
+        other: "t_x_input.x/input.x.sd.3-x_col"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "b_src" other: "x_in" relation: RIGHT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "b_src" other: "x_drv" relation: RIGHT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "b_src" other: "x_in" relation: RIGHT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "b_src" other: "x_drv" relation: RIGHT_OF layer: "m3" }
+    }
+    statements {
+      sided {
+        via: "t_x_driver.x/driver.x.gate.0.via"
+        other: "x_in"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_x_driver.x/driver.x.gate.0.via"
+        other: "b_src"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "x_drv"
+        other: "t_x_input.x/input.x.sd.3.via"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "x_drv" other: "v_g" relation: RIGHT_OF layer: "m2" }
+    }
+    statements {
+      sided {
+        via: "x_drv"
+        other: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "x_drv" other: "b_src" relation: LEFT_OF layer: "m2" }
+    }
+    statements {
+      sided { via: "x_drv" other: "v_g" relation: RIGHT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "x_drv" other: "b_src" relation: LEFT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "x_drv" other: "v_g" relation: RIGHT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "x_drv" other: "b_src" relation: LEFT_OF layer: "m3" }
+    }
+    statements {
+      sided {
+        via: "x_drv"
+        other: "vss_left/body-ground"
+        relation: RIGHT_OF
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out_driver.out/driver.out.sd.1.via"
+        other: "w_g"
+        relation: ABOVE
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out_driver.out/driver.out.sd.1.via"
+        other: "w_g"
+        relation: ABOVE
+        layer: "m2"
+      }
+    }
+    statements {
+      sided { via: "o_drv" other: "w_g" relation: RIGHT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "w_g" other: "x_rz" relation: RIGHT_OF layer: "m2" }
+    }
+    statements {
+      sided { via: "w_g" other: "x_rz" relation: RIGHT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "w_g" other: "o_drv" relation: LEFT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "w_g" other: "x_rz" relation: RIGHT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "x_rz" other: "v_g" relation: RIGHT_OF layer: "m2" }
+    }
+    statements {
+      sided { via: "x_rz" other: "w_g" relation: LEFT_OF layer: "m2" }
+    }
+    statements {
+      sided { via: "x_rz" other: "v_g" relation: RIGHT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "x_rz" other: "w_g" relation: LEFT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "x_rz" other: "v_g" relation: RIGHT_OF layer: "m3" }
+    }
+    statements {
+      sided { via: "x_rz" other: "w_g" relation: LEFT_OF layer: "m3" }
+    }
+  }
+  gaps { frame: "first" nm: 1115 nm: 2290 nm: 900 }
+  gaps { frame: "second" nm: 965 nm: 3995 nm: 900 }
+  gaps { frame: "compensation" nm: 835 }
+  frame_gaps: 2260
+  frame_gaps: 1610
+}
+cases {
+  name: "widths_neighbours_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "t_g.g/sw.g.gate.0.via"
+      vias { via: "t_g.g/sw.g.gate.0.via" net: "g" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_g.g/sw.g.gate.0.via"
+    }
+    rooms {
+      choice: "g_pin@t_g"
+      vias { via: "g_pin@t_g" net: "g" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "g_pin@t_g"
+    }
+    rooms {
+      choice: "t_out.out/sw.out.sd.1.via"
+      vias { via: "t_out.out/sw.out.sd.1.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.2.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.3.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.4.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.5.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.6.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.7.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.8.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.9.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.10.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.11.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.12.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.13.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.14.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.15.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.16.via" net: "out" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_out.out/sw.out.sd.1.via"
+    }
+    orders {
+      order {
+        first: "taps/sw.vss.sd.25.strap"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.sw.vss.sd.25"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin/taps2-taps"
+        second: "g_pin@t_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "vss_pin@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    gaps {
+      upper: "sw"
+      lower: "taps"
+      nm: 3400
+      stated { nm: 3400 }
+    }
+    gaps {
+      upper: "taps"
+      lower: "taps2"
+      nm: 2100
+      stated { at_least: 0 }
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "t_g.g/sw.g.gate.0.via" along: Y } }
+    statements { two_cuts { at: "g_pin@t_g" along: X } }
+    statements {
+      two_cuts {
+        at: "t_out.out/sw.out.sd.1.via"
+        at: "t_out.out/sw.out.sd.10.via"
+        at: "t_out.out/sw.out.sd.11.via"
+        at: "t_out.out/sw.out.sd.12.via"
+        at: "t_out.out/sw.out.sd.13.via"
+        at: "t_out.out/sw.out.sd.14.via"
+        at: "t_out.out/sw.out.sd.15.via"
+        at: "t_out.out/sw.out.sd.16.via"
+        at: "t_out.out/sw.out.sd.2.via"
+        at: "t_out.out/sw.out.sd.3.via"
+        at: "t_out.out/sw.out.sd.4.via"
+        at: "t_out.out/sw.out.sd.5.via"
+        at: "t_out.out/sw.out.sd.6.via"
+        at: "t_out.out/sw.out.sd.7.via"
+        at: "t_out.out/sw.out.sd.8.via"
+        at: "t_out.out/sw.out.sd.9.via"
+        along: Y
+      }
+    }
+  }
+  orders {
+    statements {
+      ordered {
+        first: "taps/sw.vss.sd.25.strap"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.sw.vss.sd.25"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin/taps2-taps"
+        second: "g_pin@t_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "vss_pin@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+  }
+  sides {}
+  gaps { nm: 3400 nm: 2100 }
+}
+cases {
+  name: "dummy_switches_stepped_sky130A"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "t_clk.clkb/sw.clkb.gate.1.via"
+      vias { via: "t_clk.clkb/sw.clkb.gate.1.via" net: "clkb" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_clk.clkb/sw.clkb.gate.1.via"
+    }
+    rooms {
+      choice: "clkb_pin@t_clk"
+      vias { via: "clkb_pin@t_clk" net: "clkb" cuts: "via2" }
+      way: Y
+      mode: AUTO
+      free: "clkb_pin@t_clk"
+    }
+    rooms {
+      choice: "t_clk.clk/sw.clk.gate.0.via"
+      vias { via: "t_clk.clk/sw.clk.gate.0.via" net: "clk" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_clk.clk/sw.clk.gate.0.via"
+    }
+    rooms {
+      choice: "clk_pin@t_clk"
+      vias { via: "clk_pin@t_clk" net: "clk" cuts: "via2" }
+      way: Y
+      mode: AUTO
+      free: "clk_pin@t_clk"
+    }
+    rooms {
+      choice: "t_a.a/sw.a.sd.2.via"
+      vias { via: "t_a.a/sw.a.sd.2.via" net: "a" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_a.a/sw.a.sd.2.via"
+    }
+    rooms {
+      choice: "a_pin@t_a"
+      vias { via: "a_pin@t_a" net: "a" cuts: "via2" }
+      way: Y
+      mode: AUTO
+      free: "a_pin@t_a"
+    }
+    rooms {
+      choice: "t_y.y/sw.y.sd.3.via"
+      vias { via: "t_y.y/sw.y.sd.3.via" net: "y" cuts: "via1" }
+      vias { via: "t_y.y/sw.y.sd.4.via" net: "y" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_y.y/sw.y.sd.3.via"
+    }
+    rooms {
+      choice: "y_pin@t_y"
+      vias { via: "y_pin@t_y" net: "y" cuts: "via2" }
+      way: Y
+      mode: AUTO
+      free: "y_pin@t_y"
+    }
+    orders {
+      order {
+        first: "t_y.y/sw.y.sd.4.escape"
+        second: "t_clk.clkb/sw.clkb.gate.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.sw.y.sd.4"
+        second: "t_clk.clkb/sw.clkb.gate.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_a.a/sw.a.sd.2.escape"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_y.y/sw.y.sd.4.escape"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "metal.sw.a"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.sw.y.sd.4"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "clk_pin@t_clk"
+        second: "a_pin/t_a-top"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_y.y/sw.y.sd.4.via"
+        second: "t_a.a/sw.a.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_y.y/sw.y.sd.3-sw.y.sd.4"
+        second: "t_a.a/sw.a.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_a.a/sw.a.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "a_pin@t_a"
+        second: "y_pin/t_y-top"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_y.y/sw.y.sd.3-sw.y.sd.4"
+        second: "a_pin@t_a"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "clkb_pin@t_clk"
+        second: "clk_pin@t_clk"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "clkb_pin@t_clk"
+        second: "clk_pin/t_clk-top"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "clkb_pin/t_clk-top"
+        second: "clk_pin@t_clk"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "a_pin@t_a"
+        second: "y_pin@t_y"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "a_pin/t_a-top"
+        second: "y_pin@t_y"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    sides {
+      via: "t_clk.clkb/sw.clkb.gate.1.via"
+      layer: "m1"
+      other: "t_clk.clk/sw.clk.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_clk.clkb/sw.clkb.gate.1.via"
+      layer: "m2"
+      other: "t_clk.clk/sw.clk.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_clk.clkb/sw.clkb.gate.1.via"
+      layer: "m2"
+      other: "clk_pin@t_clk"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "clkb_pin@t_clk"
+      layer: "m2"
+      other: "t_clk.clk/sw.clk.gate.0.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "clkb_pin@t_clk"
+      layer: "m3"
+      other: "clk_pin@t_clk"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "clkb_pin@t_clk"
+      layer: "m3"
+      other: "clk_pin/t_clk-top"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_clk.clk/sw.clk.gate.0.via"
+      layer: "m1"
+      other: "t_clk.clkb/sw.clkb.gate.1.via"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_clk.clk/sw.clk.gate.0.via"
+      layer: "m2"
+      other: "t_clk.clkb/sw.clkb.gate.1.via"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_clk.clk/sw.clk.gate.0.via"
+      layer: "m2"
+      other: "clkb_pin@t_clk"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "clk_pin@t_clk"
+      layer: "m2"
+      other: "t_clk.clkb/sw.clkb.gate.1.via"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "clk_pin@t_clk"
+      layer: "m3"
+      other: "clkb_pin@t_clk"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "clk_pin@t_clk"
+      layer: "m3"
+      other: "clkb_pin/t_clk-top"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_a.a/sw.a.sd.2.via"
+      layer: "m1"
+      other: "t_y.y/sw.y.sd.4.via"
+      relation: RIGHT_OF
+    }
+    sides {
+      via: "t_a.a/sw.a.sd.2.via"
+      layer: "via1"
+      other: "t_y.y/sw.y.sd.4.via"
+      relation: RIGHT_OF
+    }
+    sides { via: "a_pin@t_a" layer: "m2" other: "y_pin@t_y" relation: LEFT_OF }
+    sides { via: "a_pin@t_a" layer: "m3" other: "y_pin@t_y" relation: LEFT_OF }
+    sides {
+      via: "t_y.y/sw.y.sd.4.via"
+      layer: "m1"
+      other: "t_a.a/sw.a.sd.2.via"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_y.y/sw.y.sd.4.via"
+      layer: "via1"
+      other: "t_a.a/sw.a.sd.2.via"
+      relation: LEFT_OF
+    }
+    sides { via: "y_pin@t_y" layer: "m2" other: "a_pin@t_a" relation: RIGHT_OF }
+    sides { via: "y_pin@t_y" layer: "m3" other: "a_pin@t_a" relation: RIGHT_OF }
+    gaps {
+      upper: "sw"
+      lower: "taps"
+      nm: 1285
+      stated { at_least: 0 }
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "t_clk.clkb/sw.clkb.gate.1.via" along: Y } }
+    statements { two_cuts { at: "clkb_pin@t_clk" along: Y } }
+    statements { two_cuts { at: "t_clk.clk/sw.clk.gate.0.via" along: Y } }
+    statements { two_cuts { at: "clk_pin@t_clk" along: Y } }
+    statements { two_cuts { at: "t_a.a/sw.a.sd.2.via" along: Y } }
+    statements { two_cuts { at: "a_pin@t_a" along: Y } }
+    statements {
+      two_cuts { at: "t_y.y/sw.y.sd.3.via" at: "t_y.y/sw.y.sd.4.via" along: Y }
+    }
+    statements { two_cuts { at: "y_pin@t_y" along: Y } }
+  }
+  orders {
+    statements {
+      ordered {
+        first: "t_y.y/sw.y.sd.4.escape"
+        second: "t_clk.clkb/sw.clkb.gate.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.sw.y.sd.4"
+        second: "t_clk.clkb/sw.clkb.gate.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_a.a/sw.a.sd.2.escape"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_y.y/sw.y.sd.4.escape"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "metal.sw.a"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.sw.y.sd.4"
+        second: "t_clk.clk/sw.clk.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "clk_pin@t_clk"
+        second: "a_pin/t_a-top"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_y.y/sw.y.sd.4.via"
+        second: "t_a.a/sw.a.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_y.y/sw.y.sd.3-sw.y.sd.4"
+        second: "t_a.a/sw.a.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_a.a/sw.a.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "a_pin@t_a"
+        second: "y_pin/t_y-top"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_y.y/sw.y.sd.3-sw.y.sd.4"
+        second: "a_pin@t_a"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_y.y/sw.y.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "clkb_pin@t_clk"
+        second: "clk_pin@t_clk"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "clkb_pin@t_clk"
+        second: "clk_pin/t_clk-top"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "clkb_pin/t_clk-top"
+        second: "clk_pin@t_clk"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "a_pin@t_a"
+        second: "y_pin@t_y"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "a_pin/t_a-top"
+        second: "y_pin@t_y"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+  }
+  sides {
+    statements {
+      sided {
+        via: "t_clk.clkb/sw.clkb.gate.1.via"
+        other: "t_clk.clk/sw.clk.gate.0.via"
+        relation: LEFT_OF
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_clk.clkb/sw.clkb.gate.1.via"
+        other: "t_clk.clk/sw.clk.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_clk.clkb/sw.clkb.gate.1.via"
+        other: "clk_pin@t_clk"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "clkb_pin@t_clk"
+        other: "t_clk.clk/sw.clk.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "clkb_pin@t_clk"
+        other: "clk_pin@t_clk"
+        relation: LEFT_OF
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "clkb_pin@t_clk"
+        other: "clk_pin/t_clk-top"
+        relation: LEFT_OF
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "t_clk.clk/sw.clk.gate.0.via"
+        other: "t_clk.clkb/sw.clkb.gate.1.via"
+        relation: RIGHT_OF
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_clk.clk/sw.clk.gate.0.via"
+        other: "t_clk.clkb/sw.clkb.gate.1.via"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_clk.clk/sw.clk.gate.0.via"
+        other: "clkb_pin@t_clk"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "clk_pin@t_clk"
+        other: "t_clk.clkb/sw.clkb.gate.1.via"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "clk_pin@t_clk"
+        other: "clkb_pin@t_clk"
+        relation: RIGHT_OF
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "clk_pin@t_clk"
+        other: "clkb_pin/t_clk-top"
+        relation: RIGHT_OF
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "t_a.a/sw.a.sd.2.via"
+        other: "t_y.y/sw.y.sd.4.via"
+        relation: RIGHT_OF
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_a.a/sw.a.sd.2.via"
+        other: "t_y.y/sw.y.sd.4.via"
+        relation: RIGHT_OF
+        layer: "via1"
+      }
+    }
+    statements {
+      sided {
+        via: "a_pin@t_a"
+        other: "y_pin@t_y"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "a_pin@t_a"
+        other: "y_pin@t_y"
+        relation: LEFT_OF
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "t_y.y/sw.y.sd.4.via"
+        other: "t_a.a/sw.a.sd.2.via"
+        relation: LEFT_OF
+        layer: "m1"
+      }
+    }
+    statements {
+      sided {
+        via: "t_y.y/sw.y.sd.4.via"
+        other: "t_a.a/sw.a.sd.2.via"
+        relation: LEFT_OF
+        layer: "via1"
+      }
+    }
+    statements {
+      sided {
+        via: "y_pin@t_y"
+        other: "a_pin@t_a"
+        relation: RIGHT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "y_pin@t_y"
+        other: "a_pin@t_a"
+        relation: RIGHT_OF
+        layer: "m3"
+      }
+    }
+  }
+  gaps { nm: 1285 }
+}
+cases {
+  name: "widths_square_gf180mcuD"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "t_g.g/sw.g.gate.0.via"
+      vias { via: "t_g.g/sw.g.gate.0.via" net: "g" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_g.g/sw.g.gate.0.via"
+    }
+    rooms {
+      choice: "g_pin@t_g"
+      vias { via: "g_pin@t_g" net: "g" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "g_pin@t_g"
+    }
+    rooms {
+      choice: "t_out.out/sw.out.sd.1.via"
+      vias { via: "t_out.out/sw.out.sd.1.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.2.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.3.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.4.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.5.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.6.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.7.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.8.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.9.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.10.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.11.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.12.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.13.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.14.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.15.via" net: "out" cuts: "via1" }
+      vias { via: "t_out.out/sw.out.sd.16.via" net: "out" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "t_out.out/sw.out.sd.1.via"
+    }
+    rooms {
+      choice: "out_pin@t_out"
+      vias { via: "out_pin@t_out" net: "out" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "out_pin@t_out"
+    }
+    orders {
+      order {
+        first: "taps/sw.vss.sd.25.strap"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.sw.vss.sd.25"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin/taps2-taps"
+        second: "g_pin@t_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.9.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.9.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.10.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.10.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.11.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.11.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.12.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.12.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.13.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.13.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.14.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.14.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.15.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.15.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.16.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.16.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "out_pin@t_out"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "vss_col@taps"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "vss_pin@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "vss_pin@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "vss_col@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "vss_col@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.9.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.10.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.11.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.12.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.13.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.14.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.15.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.16.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "vss_col@taps2"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.9.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.10.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.11.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.12.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.13.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.14.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.15.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.16.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.9.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.10.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.11.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.12.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.13.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.14.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.15.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.16.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "out_pin@t_out"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col/taps2-taps"
+        second: "out_pin@t_out"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col@taps"
+        second: "out_pin/t_out-top"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "vss_col/taps2-taps"
+        second: "out_pin/t_out-top"
+        relation: BELOW
+        layers: "m3"
+      }
+      open: true
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.1.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.1.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.2.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.2.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.3.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.3.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.4.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.4.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.5.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.5.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.6.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.6.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.7.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.7.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.8.via"
+      layer: "m2"
+      other: "vss_pin@taps"
+      relation: ABOVE
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.8.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.9.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.10.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.11.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.12.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.13.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.14.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.15.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: LEFT_OF
+    }
+    sides {
+      via: "t_out.out/sw.out.sd.16.via"
+      layer: "m2"
+      other: "vss_col@taps"
+      relation: ABOVE
+    }
+    sides {
+      via: "out_pin@t_out"
+      layer: "m3"
+      other: "vss_col@taps"
+      relation: ABOVE
+    }
+    sides {
+      via: "out_pin@t_out"
+      layer: "m3"
+      other: "vss_col/taps2-taps"
+      relation: ABOVE
+    }
+    gaps {
+      upper: "sw"
+      lower: "taps"
+      nm: 1900
+      stated { nm: 1900 }
+    }
+    gaps {
+      upper: "taps"
+      lower: "taps2"
+      nm: 805
+      stated { at_least: 0 }
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "t_g.g/sw.g.gate.0.via" along: Y } }
+    statements { two_cuts { at: "g_pin@t_g" along: X } }
+    statements {
+      two_cuts {
+        at: "t_out.out/sw.out.sd.1.via"
+        at: "t_out.out/sw.out.sd.10.via"
+        at: "t_out.out/sw.out.sd.11.via"
+        at: "t_out.out/sw.out.sd.12.via"
+        at: "t_out.out/sw.out.sd.13.via"
+        at: "t_out.out/sw.out.sd.14.via"
+        at: "t_out.out/sw.out.sd.15.via"
+        at: "t_out.out/sw.out.sd.16.via"
+        at: "t_out.out/sw.out.sd.2.via"
+        at: "t_out.out/sw.out.sd.3.via"
+        at: "t_out.out/sw.out.sd.4.via"
+        at: "t_out.out/sw.out.sd.5.via"
+        at: "t_out.out/sw.out.sd.6.via"
+        at: "t_out.out/sw.out.sd.7.via"
+        at: "t_out.out/sw.out.sd.8.via"
+        at: "t_out.out/sw.out.sd.9.via"
+        along: Y
+      }
+    }
+    statements { two_cuts { at: "out_pin@t_out" along: X } }
+  }
+  orders {
+    statements {
+      ordered {
+        first: "taps/sw.vss.sd.25.strap"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.sw.vss.sd.25"
+        second: "t_g.g/sw.g.gate.0.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin/taps2-taps"
+        second: "g_pin@t_g"
+        relation: LEFT_OF
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.9.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.9.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.10.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.10.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.11.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.11.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.12.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.12.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.13.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.13.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.14.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.14.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.15.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.15.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.16.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.16.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "out_pin@t_out"
+        relation: BELOW
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "vss_col@taps"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "vss_pin@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "vss_pin@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "vss_col@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "vss_col@taps"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.9.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.10.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.11.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.12.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.13.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.14.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.15.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.16.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.1-sw.out.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "vss_col@taps2"
+        relation: LEFT_OF
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.9.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.10.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.11.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.12.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.13.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.14.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.15.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_out.out/sw.out.sd.16.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps2"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps2"
+        second: "t_out.out/sw.out.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.2.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.3.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.4.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.5.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.6.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.7.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_pin@taps"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.8.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.9.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.10.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.11.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.12.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.13.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.14.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.15.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "t_out.out/sw.out.sd.16.via"
+        relation: BELOW
+        layers: "via1"
+        layers: "m1"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "out_pin@t_out"
+        relation: BELOW
+        layers: "via2"
+        layers: "m2"
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col/taps2-taps"
+        second: "out_pin@t_out"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col@taps"
+        second: "out_pin/t_out-top"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+    statements {
+      ordered {
+        first: "vss_col/taps2-taps"
+        second: "out_pin/t_out-top"
+        relation: BELOW
+        layers: "m3"
+      }
+    }
+  }
+  sides {
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.1.via"
+        other: "vss_pin@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.1.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.2.via"
+        other: "vss_pin@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.2.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.3.via"
+        other: "vss_pin@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.3.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.4.via"
+        other: "vss_pin@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.4.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.5.via"
+        other: "vss_pin@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.5.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.6.via"
+        other: "vss_pin@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.6.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.7.via"
+        other: "vss_pin@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.7.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.8.via"
+        other: "vss_pin@taps"
+        relation: ABOVE
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.8.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.9.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.10.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.11.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.12.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.13.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.14.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.15.via"
+        other: "vss_col@taps"
+        relation: LEFT_OF
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "t_out.out/sw.out.sd.16.via"
+        other: "vss_col@taps"
+        relation: ABOVE
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "out_pin@t_out"
+        other: "vss_col@taps"
+        relation: ABOVE
+        layer: "m3"
+      }
+    }
+    statements {
+      sided {
+        via: "out_pin@t_out"
+        other: "vss_col/taps2-taps"
+        relation: ABOVE
+        layer: "m3"
+      }
+    }
+  }
+  gaps { nm: 1900 nm: 805 }
+}
+cases {
+  name: "landings_track_500_sky130A"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "t_upper.tail/upper.tail.sd.1.via"
+      vias { via: "t_upper.tail/upper.tail.sd.1.via" net: "tail" cuts: "via1" }
+      vias { via: "t_upper.tail/upper.tail.sd.2.via" net: "tail" cuts: "via1" }
+      vias { via: "t_upper.tail/upper.tail.sd.3.via" net: "tail" cuts: "via1" }
+      way: ONE_CUT
+      mode: AUTO
+      free: "t_upper.tail/upper.tail.sd.1.via"
+    }
+    rooms {
+      choice: "l_col@t_upper"
+      vias { via: "l_col@t_upper" net: "tail" cuts: "via2" }
+      vias { via: "r_col@t_upper" net: "tail" cuts: "via2" }
+      way: X
+      mode: AUTO
+      free: "l_col@t_upper"
+    }
+    rooms {
+      choice: "t_tail.tail/tail.tail.sd.3.via"
+      vias { via: "t_tail.tail/tail.tail.sd.3.via" net: "tail" cuts: "via1" }
+      vias { via: "t_tail.tail/tail.tail.sd.4.via" net: "tail" cuts: "via1" }
+      vias { via: "t_tail.tail/tail.tail.sd.5.via" net: "tail" cuts: "via1" }
+      vias { via: "t_tail.tail/tail.tail.sd.6.via" net: "tail" cuts: "via1" }
+      vias { via: "t_tail.tail/tail.tail.sd.7.via" net: "tail" cuts: "via1" }
+      vias { via: "t_tail.tail/tail.tail.sd.8.via" net: "tail" cuts: "via1" }
+      way: X
+      mode: AUTO
+      free: "t_tail.tail/tail.tail.sd.3.via"
+    }
+    rooms {
+      choice: "l_col@t_tail"
+      vias { via: "l_col@t_tail" net: "tail" cuts: "via2" }
+      vias { via: "r_col@t_tail" net: "tail" cuts: "via2" }
+      way: Y
+      mode: AUTO
+      free: "l_col@t_tail"
+    }
+    orders {
+      order {
+        first: "t_upper.tail/upper.tail.sd.1.via"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_upper.tail/upper.tail.sd.2.via"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_upper.tail/l_col-upper.tail.sd.1"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x.x/upper.x.sd.4.via"
+        second: "strap.x.upper-upper.gate/upper.x.sd.4-upper.x.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_upper.tail/upper.tail.sd.2.via"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_upper.tail/upper.tail.sd.3.via"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_upper.tail/l_col-upper.tail.sd.1"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_x.x/upper.x.sd.5.via"
+        second: "strap.x.upper-upper.gate/upper.x.sd.4-upper.x.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_upper.tail/upper.tail.sd.2.via"
+        second: "t_x.x/upper.x.sd.4-upper.x.sd.5"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "taps/tail.vss.sd.12.strap"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.vss.sd.12"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "l_col@t_upper"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "r_col@t_upper"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_ibias.ibias/tail.ibias.sd.1.via"
+        second: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_ibias.ibias/tail.ibias.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_ibias.ibias/tail.ibias.sd.2.via"
+        second: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_ibias.ibias/tail.ibias.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_tail.tail/tail.tail.sd.3.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_tail.tail/tail.tail.sd.4.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_tail.tail/tail.tail.sd.5.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_tail.tail/tail.tail.sd.6.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.6.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_tail.tail/tail.tail.sd.7.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.7.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "t_tail.tail/tail.tail.sd.8.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.8.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "l_col@t_tail"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "r_col@t_tail"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "taps/tail.vss.sd.12.strap"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.vss.sd.12"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "l_col@t_upper"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "r_col@t_upper"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+      open: true
+    }
+    sides {
+      via: "l_col@t_upper"
+      layer: "m2"
+      other: "t_x.x/upper.x.sd.4.via"
+      relation: BELOW
+    }
+    sides {
+      via: "r_col@t_upper"
+      layer: "m2"
+      other: "t_x.x/upper.x.sd.5.via"
+      relation: BELOW
+    }
+    gaps {
+      upper: "upper"
+      lower: "tail"
+      nm: 500
+      stated { nm: 500 }
+    }
+    gaps {
+      upper: "tail"
+      lower: "taps"
+      nm: 500
+      stated { nm: 500 }
+    }
+  }
+  rooms {
+    statements {
+      single_cuts {
+        nets: "tail"
+        why: "the solve\'s choice"
+        at: "t_upper.tail/upper.tail.sd.1.via"
+        at: "t_upper.tail/upper.tail.sd.2.via"
+        at: "t_upper.tail/upper.tail.sd.3.via"
+      }
+    }
+    statements { two_cuts { at: "l_col@t_upper" at: "r_col@t_upper" along: X } }
+    statements {
+      two_cuts {
+        at: "t_tail.tail/tail.tail.sd.3.via"
+        at: "t_tail.tail/tail.tail.sd.4.via"
+        at: "t_tail.tail/tail.tail.sd.5.via"
+        at: "t_tail.tail/tail.tail.sd.6.via"
+        at: "t_tail.tail/tail.tail.sd.7.via"
+        at: "t_tail.tail/tail.tail.sd.8.via"
+        along: X
+      }
+    }
+    statements { two_cuts { at: "l_col@t_tail" at: "r_col@t_tail" along: Y } }
+  }
+  orders {
+    statements {
+      ordered {
+        first: "t_upper.tail/upper.tail.sd.1.via"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_upper.tail/upper.tail.sd.2.via"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_upper.tail/l_col-upper.tail.sd.1"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x.x/upper.x.sd.4.via"
+        second: "strap.x.upper-upper.gate/upper.x.sd.4-upper.x.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_upper.tail/upper.tail.sd.2.via"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_upper.tail/upper.tail.sd.3.via"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_upper.tail/l_col-upper.tail.sd.1"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_x.x/upper.x.sd.5.via"
+        second: "strap.x.upper-upper.gate/upper.x.sd.4-upper.x.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_upper.tail/upper.tail.sd.2.via"
+        second: "t_x.x/upper.x.sd.4-upper.x.sd.5"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "taps/tail.vss.sd.12.strap"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.vss.sd.12"
+        second: "t_upper.tail/upper.tail.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "l_col@t_upper"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        second: "r_col@t_upper"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_ibias.ibias/tail.ibias.sd.1.via"
+        second: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_ibias.ibias/tail.ibias.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_ibias.ibias/tail.ibias.sd.2.via"
+        second: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_ibias.ibias/tail.ibias.sd.2.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_tail.tail/tail.tail.sd.3.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_tail.tail/tail.tail.sd.4.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.4.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_tail.tail/tail.tail.sd.5.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.5.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_tail.tail/tail.tail.sd.6.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.6.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_tail.tail/tail.tail.sd.7.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.7.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_tail.tail/tail.tail.sd.8.via"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.8.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "l_col@t_tail"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "r_col@t_tail"
+        second: "t_ibias.ibias/tail.ibias.sd.1-tail.ibias.sd.2"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_x.x/upper.x.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.1.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "taps/tail.vss.sd.12.strap"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.vss.sd.12"
+        second: "t_upper.tail/upper.tail.sd.2.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "strap.ibias.tail-tail.gate/tail.ibias.sd.1-tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.3.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.4.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.5.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.6.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.7.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.taps.rail"
+        second: "t_tail.tail/tail.tail.sd.8.escape"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "l_col@t_upper"
+        second: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "r_col@t_upper"
+        second: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layers: "m2"
+      }
+    }
+  }
+  sides {
+    statements {
+      sided {
+        via: "l_col@t_upper"
+        other: "t_x.x/upper.x.sd.4.via"
+        relation: BELOW
+        layer: "m2"
+      }
+    }
+    statements {
+      sided {
+        via: "r_col@t_upper"
+        other: "t_x.x/upper.x.sd.5.via"
+        relation: BELOW
+        layer: "m2"
+      }
+    }
+  }
+  gaps { nm: 500 nm: 500 }
+}

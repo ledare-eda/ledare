@@ -2179,18 +2179,69 @@ Each MR's hand-in bar, for its review's findings:
     `test_the_way_there_refuses_a_within_by_its_points_at_an_end_or_on_layers`,
     of graph_messages.py's `_within_message` alone, which refuses before any
     request reaches the program; the program's half moved. This step deletes
-    them with what they test. stick/cases' shapes_before_test, which patches the
-    snapshot that the lowering reads and its first request on the Python's
-    drawing (`Fixture.drawn_by_python`), becomes the lowering's crate's Rust
-    test on recorded first requests that differ only in the order of their
-    shapes, and `Fixture.drawn_by_python` goes with it.
-    `//framework_tests:lowering_requests_record`, which records the requests
-    that lowered.py hands the lowering's program, goes with it, and the parity
-    gate with it: it would record nothing, as the drawing program hands its own,
-    and nothing checked in reads a recording (decisions/routing.md, "The
-    lowering's recording holds each request whole, ..."); a recording of the
-    program's requests, should one be wanted, is a change of its own.
+    them with what they test. `//framework_tests:lowering_requests_record`,
+    which records the requests that lowered.py hands the lowering's program,
+    goes with it, and the parity gate with it: it would record nothing, as the
+    drawing program hands its own, and nothing checked in reads a recording
+    (decisions/routing.md, "The lowering's recording holds each request whole,
+    ..."); a recording of the program's requests, should one be wanted, is a
+    change of its own.
 
+    - **Done in `ledare/layout/stick/cases` (25 lowering cases moved to
+      `ledare/layout/draw/lowering_cases:stick_cases_test`):** moved the 25
+      direct-lowering tests into Rust (`stick_passives_tests.rs`,
+      `stick_frames_rooms_tests.rs`, `stick_room_tests.rs`,
+      `stick_shapes_before_tests.rs`, `stick_requests_tests.rs`), calling
+      `draw_lowering`'s own production wrappers (`prepared_of`, `state_of`,
+      `placed_of`, `snapshot_of`, `request::first`, `place_again_of`,
+      `drawing_request_of`, `room_request_of`, `failed_of`, `lowered`) and
+      splitting `routing/pins.py` along the language line via committed
+      `ledare/layout/routing/testdata/pins_cases.txtpb` (tested on Python by
+      `//ledare/layout/routing:pins_cases_test` and stated back on Rust), held
+      byte-for-byte to base across all 25 cases / 92 requests by
+      `stick_cases_parity`: `passives_test.py` (`CapacitorsTest`, 4:
+      `test_without_its_space_the_proof_refuses_unrelated_metal`,
+      `test_the_plate_s_space_widens_a_gap`,
+      `test_a_via_down_from_terminal_b_is_refused_on_the_plate`,
+      `test_an_objects_own_space_is_on_a_metal_that_it_stands_for`);
+      `frames_test.py` (`FreeGapsTest`, 2:
+      `test_frames_are_placed_again_by_the_rules_at_their_new_heights`,
+      `test_a_frames_room_holds_gaps_of_a_frame_equal`); `room_test.py`
+      (`RoomTest`, 3: `test_a_conflict_across_x_says_nothing_of_the_rows`,
+      `test_where_no_gaps_would_do_the_error_says_so`,
+      `test_on_free_gaps_the_error_leads_with_what_no_gaps_fix`);
+      `shapes_before_test.py` (5, file deleted along with
+      `Fixture.drawn_by_python` in `fixture_goldens.py`:
+      `ShapesBefore_crossings_latch_below_resets_gf180mcuD`,
+      `ShapesBefore_crossings_latch_below_resets_sky130A`,
+      `ShapesBefore_crossings_quad_sky130A`,
+      `ShapesBefore_frames_top_gaps_auto_gf180mcuD`, and
+      `ShapesBefore_frames_bottom_gaps_at_least_2500_1000_sky130A`, each
+      `test_the_shapes_in_reverse_draw_the_same_cell`); and `requests_test.py`
+      (11: `RequestsTest`'s
+      `test_the_completion_takes_the_rule_that_the_request_names`,
+      `test_a_cases_decision_with_completed_orders_draws_its_cell`,
+      `test_a_cases_decision_with_the_arrays_selection_draws_its_cell`,
+      `test_a_lowerings_discovery_is_what_its_passes_found`,
+      `test_a_first_request_that_draws_reports_both_passes`; `StatedBackTest`'s
+      `test_a_cases_orders_rooms_and_gaps_stated_back_draw_the_same`,
+      `test_a_pads_side_is_reported_by_its_key_and_its_statement_holds_it`,
+      `test_a_key_of_two_open_pairs_is_reported_once`,
+      `test_a_one_cut_rooms_group_stated_back_is_split_and_its_cuts_accepted`;
+      and `PathsTest`'s
+      `test_four_small_arrays_report_the_selection_that_parts_them`,
+      `test_a_stated_paired_array_order_survives_replay_once_and_keeps_its_gap`).
+      As of a merge with step 8d (`DrawnLayout.native_rows` removed, zero
+      `DrawnLayout.native_rows` readers remaining anywhere), what remains in
+      `ledare/layout/stick/cases` still reading Python `Layout.native_rows` /
+      `case_drawing` / `lowered.py` is: `case_drawing.py` (and
+      `case_drawing_test.py`), `script_rows.py`, `requests_test.py`'s
+      `RowsOfTest` (testing `lowered.rows_of`), `passives_test.py`'s 3
+      non-lowering drawing tests, `frames_test.py`'s 14 remaining tests,
+      `room_test.py`'s 11 remaining Python-`Layout` / `lowered`-mocking tests,
+      `orders_test.py`, `messages_test.py`, `diagram_choices_test.py`, and
+      `rings_opening_test.py` (plus `widths_test.py`'s unused
+      `Layout, NativeRows` import).
     - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
       fixture generators, deletion of `diagrams.py`, and `subcells`):**
       `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared
@@ -2392,14 +2443,12 @@ is an MR of its own, at the point that it names.
     stick/cases' tests take as a test-only data dependency ("Its rules", 4), and
     its derived_gaps_test, choices_alone_test, distances_met_test (its distances
     added to the `Expanded`'s graph) and tap_distance_test read its data, as the
-    check tests' cells and the families' goldens do; shapes_before_test, which
-    patches the snapshot that the lowering reads and its first request, stays on
-    the Python's (`Fixture.drawn_by_python`) until step 17 makes it a test of
-    the lowering's crate, on its requests, and room_test's cases that lower
-    through lowered.py, as the conflicts' rooms below say; the stick tests of
-    current_dac, mirror_bank, miller_ota, ota, ota_low_offset and
-    resistor_preamp patched `Layout.finish`, added metal of another net to the
-    drawn cell and finished it again, done: framework_tests'
+    check tests' cells and the families' goldens do; shapes_before_test and
+    `Fixture.drawn_by_python` moved to `draw/lowering_cases:stick_cases_test` in
+    step 17 (along with `room_test`'s three direct-`apply_lowering` conflict
+    cases); the stick tests of current_dac, mirror_bank, miller_ota, ota,
+    ota_low_offset and resistor_preamp patched `Layout.finish`, added metal of
+    another net to the drawn cell and finished it again, done: framework_tests'
     stated_techniques_test runs the drawing program's own steps on each block's
     drawing line in its process, the metal drawn between the lowering and
     `finish`, which refuses each in its check's words, `clear` or `shield`, as
@@ -2438,17 +2487,19 @@ is an MR of its own, at the point that it names.
     cases) and the StrongARM (one) read the room and the conflict from it;
     draw_test holds the record of each result of the room's request; and
     room_test's 12 cases that draw a case read the program's drawing and its
-    refusal (`Fixture.edited`, its PDK and limits given). Its 14 others stay on
-    the Python until step 17: they lower the case through lowered.py (`lower`,
-    `apply_lowering`, the room found once asked, a conflict across x, no gaps
-    that would do, the lead on free gaps, the rows placed again for authored
-    routing, a failed lowering leaving the layout, its rows and what its room
-    reads as given), stage the Python's drawing step (nothing drawn before or
-    after the rows left behind), or patch lowered.py (`room_of`, a work limit
-    met finding the room, located where nothing is placed, a room that fails
-    otherwise; `drawing`, TwoTapRowsTest's first request failing with no drawing
-    asked for), which draw_test holds the program's own room alike to, of every
-    result of the room's request.
+    refusal (`Fixture.edited`, its PDK and limits given). Three of its direct
+    `apply_lowering` conflict cases (conflict across x, no gaps that would do,
+    and the lead on free gaps) moved to `draw/lowering_cases:stick_cases_test`
+    in step 17; its 11 others stay on the Python until step 17 deletes
+    `lowered.py`: they lower the case through lowered.py (`lower`,
+    `apply_lowering`, the room found once asked, the rows placed again for
+    authored routing, a failed lowering leaving the layout, its rows and what
+    its room reads as given), stage the Python's drawing step (nothing drawn
+    before or after the rows left behind), or patch lowered.py (`room_of`, a
+    work limit met finding the room, located where nothing is placed, a room
+    that fails otherwise; `drawing`, TwoTapRowsTest's first request failing with
+    no drawing asked for), which draw_test holds the program's own room alike
+    to, of every result of the room's request.
   - **The stick_layouts harness**, done: framework_tests' stick_layouts.py
     (`draw`), with stick_draw_report, stick_search, stick_layouts_check_test and
     stick_layouts_failures, drew by the Python by name. It places the rows and

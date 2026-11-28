@@ -56,11 +56,9 @@ from ledare.layout.layout import (
 from ledare.layout.routing import derived_gaps, lowered
 from ledare.layout.routing import graph as core
 from ledare.layout.routing.lowered import apply_lowering, lower, objects_of
-from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.lowering.failures import Limit, OpenChoices, Spent
 from ledare.layout.routing.lowering.metric import ConstraintError, RowGap, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
-from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRow
 from ledare.layout.rows.taps import taps as tap_distance
@@ -236,15 +234,6 @@ def _limit(placed: str) -> WorkLimit:
         (Spent("solve", 1, 2.0),),
         OpenChoices(rooms=(placed,) if placed else ()),
     )
-
-
-def _layerless(native: NativeRows) -> dict[str, Object]:
-    """The rows' objects as this test lowers them, each standing for every
-    layer (`lowered.objects_of`, its layers dropped)."""
-    return {
-        name: dataclasses.replace(o, layers=())
-        for name, o in objects_of(native).items()
-    }
 
 
 def _gaps(native: NativeRows) -> tuple[int, ...]:
@@ -585,86 +574,6 @@ class RoomTest(unittest.TestCase):
             said,
         )
         self.assertIsNone(caught.exception.room)
-
-    def test_a_conflict_across_x_says_nothing_of_the_rows(self) -> None:
-        # Two vias at the tail's outer drains, the right one ordered left
-        # of the left one: no gap between the rows moves either, so the
-        # error lists the conflict alone.
-        layout, native, _ = _prepared("gf180mcuD", (0, 0))
-        tail = native.rows[1]
-        left, right = (tail.sources("tail", kind="sd")[i] for i in (0, -1))
-        graph = core.Graph(
-            nodes=(
-                core.Pin("left_pin", left),
-                core.Via("left_via", "m1", "m2", at="left_pin"),
-                core.Pin("right_pin", right),
-                core.Via("right_via", "m1", "m2", at="right_pin"),
-            ),
-            segments=(core.Segment("link", "m2", "left_via", "right_via", "right"),),
-            orders=(
-                SpatialOrder("left_to_right", ("right_via", "left_via"), "crossed"),
-            ),
-        )
-        with self.assertRaises(ConstraintError) as caught:
-            apply_lowering(layout, graph, native.pins, _layerless(native))
-        self.assertIsNone(caught.exception.room)
-        self.assertNotIn("room", str(caught.exception))
-
-    def _within(self, native: NativeRows) -> core.Graph:
-        """A via on the tail's drain ordered above the tail's own bound."""
-        tail = native.rows[1]
-        (source, *_) = tail.sources("tail", kind="sd")
-        return core.Graph(
-            nodes=(
-                core.Pin("pin", source),
-                core.Via("via", "m1", "m2", at="pin"),
-                core.Junction("end", "m2"),
-            ),
-            segments=(core.Segment("stub", "m2", "via", "end", "right"),),
-            orders=(SpatialOrder("bottom_to_top", (tail.obstacle, "via"), "above"),),
-        )
-
-    def test_where_no_gaps_would_do_the_error_says_so(self) -> None:
-        # A via on the tail's drain ordered above the tail's own bound:
-        # moving rows apart moves the via with its row. The error says what
-        # can't hold whatever the gaps: the via's window and the order,
-        # each from the tail's offset.
-        layout, native, _ = _prepared("gf180mcuD", (0, 0))
-        with self.assertRaises(ConstraintError) as caught:
-            apply_lowering(
-                layout, self._within(native), native.pins, _layerless(native)
-            )
-        found = caught.exception.room
-        assert found is not None and found.conflict is not None
-        self.assertIsNone(found.gaps)
-        message = str(caught.exception)
-        lead = (
-            "\nMore room between the rows wouldn't let them all hold: whatever "
-            "the gaps, every row's order and x kept: these 3 can't all hold"
-        )
-        self.assertIn(lead, message)
-        self.assertIn("order above: row.tail below via", message.split(lead)[1])
-        self.assertIn("$row.tail >= pin.y", message.split(lead)[1])
-
-    def test_on_free_gaps_the_error_leads_with_what_no_gaps_fix(self) -> None:
-        # The via ordered beyond its own row's bound on rows whose gaps may
-        # widen: the conflict where the rows stand, at the rules' least, is
-        # moot, so the error leads with what can't hold whatever the gaps.
-        # On pinned gaps, it leads with the conflict as placed.
-        lead = (
-            "contradictory geometry constraints, whatever the gaps between the "
-            "rows, every row's order and x kept: these 3 can't all hold"
-        )
-        for gaps, leads in (((None, None), True), ((0, 0), False)):
-            with self.subTest(gaps=gaps):
-                layout, native, _ = _prepared("gf180mcuD", gaps)
-                with self.assertRaises(ConstraintError) as caught:
-                    apply_lowering(
-                        layout, self._within(native), native.pins, _layerless(native)
-                    )
-                message = str(caught.exception)
-                self.assertEqual(message.startswith(lead), leads, message)
-                self.assertIn("$row.tail >= pin.y", message)
 
     def test_the_latch_up_distance_keeps_the_rows_within_reach_of_their_tap(
         self,

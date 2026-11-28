@@ -218,6 +218,61 @@ py_test(
     ],
 )
 
+# Recorded base choices and `pins.py` outputs for the four Stick
+# `StatedBackTest` cases (five fixtures), split along the Python/Rust boundary:
+# `pins_cases_test` holds `pins.py` on these choices, and `stick_cases_test`
+# asserts the lowering reports these exact choices and states back these pins.
+proto_library(
+    name = "pins_cases_proto",
+    testonly = True,
+    srcs = ["pins_cases.proto"],
+    deps = [
+        "//ledare/layout:statements_proto",
+        "//ledare/layout/routing/lowering:lowering_proto",
+    ],
+)
+
+py_proto_library(
+    name = "pins_cases_py_pb2",
+    testonly = True,
+    deps = [":pins_cases_proto"],
+)
+
+buffa_rust_library(
+    name = "pins_cases_rust_proto",
+    testonly = True,
+    proto = ":pins_cases_proto",
+    deps = [
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+    ],
+)
+
+binary_proto(
+    name = "pins_cases_binpb",
+    testonly = True,
+    src = "testdata/pins_cases.txtpb",
+    out = "pins_cases.binpb",
+    message = "ledare.routing.PinsCases",
+    proto = ":pins_cases_proto",
+)
+
+py_test(
+    name = "pins_cases_test",
+    size = "small",
+    srcs = ["pins_cases_test.py"],
+    data = ["testdata/pins_cases.txtpb"],
+    deps = [
+        ":pins",
+        ":pins_cases_py_pb2",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_library(
     name = "segment_cases",
     testonly = True,
@@ -347,6 +402,7 @@ py_test(
         ["testdata/*.txtpb"],
         exclude = [
             "testdata/graph.txtpb",
+            "testdata/pins_cases.txtpb",
         ],
     ),
     deps = [

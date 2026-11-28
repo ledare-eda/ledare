@@ -1,4 +1,6 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The routing's cases that placed rows from declarations and lowered a graph
 # on them through lowered.py, built in Rust (proposals/layout_in_rust.md,
@@ -176,5 +178,195 @@ rust_binary(
     deps = [
         ":rows_cases",
         "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
+
+# Stick's `CaseParameters` as a Rust crate for `stick_cases`, built from
+# cases.proto alone.
+buffa_rust_library(
+    name = "cases_rust_proto",
+    testonly = True,
+    proto = "//ledare/layout/stick/cases:cases_proto",
+)
+
+# The Stick programs, descriptors and case diagrams that `stick_cases` expands
+# before building lowering requests, plus the recorded `pins.py` cases shared
+# with `//ledare/layout/routing:pins_cases_test`.
+_STICK_RUN_DATA = [
+    "//ledare/layout/stick:stick_declarations",
+    "//ledare/layout/stick:stick_expand",
+    "//ledare/layout/stick/cases:capacitors_over.stk",
+    "//ledare/layout/stick/cases:cases_descriptors",
+    "//ledare/layout/stick/cases:diagrams",
+    "//ledare/layout/stick/frontend:pdk_descriptors",
+]
+
+_STICK_DATA = _STICK_RUN_DATA + [
+    "//ledare/layout/routing:pins_cases_binpb",
+]
+
+_STICK_RUN_ENV = {
+    "CASES_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/cases:cases_descriptors)",
+    "CASES_DIAGRAM_ANCHOR": "$(rlocationpath //ledare/layout/stick/cases:capacitors_over.stk)",
+    "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    "STICK_DECLARATIONS": "$(rlocationpath //ledare/layout/stick:stick_declarations)",
+    "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
+}
+
+_STICK_ENV = _STICK_RUN_ENV | {
+    "PINS_CASES": "$(rlocationpath //ledare/layout/routing:pins_cases_binpb)",
+}
+
+# The Stick lowering cases moved from `ledare/layout/stick/cases/`
+# (`passives_test.py`, `frames_test.py`, `room_test.py`, `shapes_before_test.py`,
+# `requests_test.py`; proposals/layout_in_rust.md, step 17): kept in their own
+# library depending on `:rows_cases`, reusing its `Placed`, `descriptor`,
+# `layerless`, `rect_of` and `declared` helpers.
+rust_library(
+    name = "stick_cases",
+    testonly = True,
+    srcs = [
+        "stick_cases.rs",
+        "stick_frames_rooms.rs",
+        "stick_passives.rs",
+        "stick_requests.rs",
+        "stick_room.rs",
+        "stick_schematics.rs",
+        "stick_shapes_before.rs",
+    ],
+    crate_root = "stick_cases.rs",
+    deps = [
+        ":cases_rust_proto",
+        ":rows_cases",
+        "//ledare:parameters_rust_proto",
+        "//ledare:units_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/draw:draw_finishing_rust",
+        "//ledare/layout/draw:draw_inputs_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/draw:draw_rows_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:pins_cases_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/stick:stick_failures_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Each Stick lowering case run through the lowering's program and held to what
+# its Python test in `ledare/layout/stick/cases/` held of it. Large: all 25
+# cases run sequentially under `--test-threads=1` took 74.7 s alone
+# (2026-11-28); four times that is at medium's 300 s and past it in a run of
+# many, within large's 900 s (decisions/netlists_and_simulation.md).
+rust_test(
+    name = "stick_cases_test",
+    size = "large",
+    srcs = [
+        "stick_cases_test.rs",
+        "stick_frames_rooms_tests.rs",
+        "stick_passives_tests.rs",
+        "stick_requests_tests.rs",
+        "stick_room_tests.rs",
+        "stick_shapes_before_tests.rs",
+    ],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "stick_cases_test.rs",
+    data = _DATA + _PROGRAM_DATA + _STICK_DATA,
+    env = _ENV | _PROGRAM_ENV | _STICK_ENV,
+    deps = [
+        ":rows_cases",
+        ":stick_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/draw:draw_inputs_rust",
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/draw:failure_words_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The parity gate of the Stick lowering cases: each of the 25 ported cases'
+# requests held byte for byte to those that its Python test made at the base.
+# Manual: reads a recording that no build makes.
+rust_binary(
+    name = "stick_cases_parity",
+    testonly = True,
+    srcs = ["stick_cases_parity.rs"],
+    data = _DATA + _PROGRAM_DATA + _STICK_DATA,
+    env = _ENV | _PROGRAM_ENV | _STICK_ENV,
+    tags = ["manual"],
+    deps = [
+        ":stick_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+    ],
+)
+
+# Dumps the five `StatedBackTest` baseline lowerings' reported `Choices` as
+# binary `PinsCases`, consumed by `:update_pins_cases`.
+rust_binary(
+    name = "pins_cases_choices",
+    testonly = True,
+    srcs = ["pins_cases_choices.rs"],
+    data = _DATA + _PROGRAM_DATA + _STICK_RUN_DATA,
+    env = _ENV | _PROGRAM_ENV | _STICK_RUN_ENV,
+    tags = ["manual"],
+    deps = [
+        ":stick_cases",
+        "//ledare/layout/routing:pins_cases_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Regenerates `ledare/layout/routing/testdata/pins_cases.txtpb` end to end from
+# the five Rust `StatedBackTest` decisions and Python `routing/pins.py::pinning`.
+py_binary(
+    name = "update_pins_cases",
+    testonly = True,
+    srcs = ["update_pins_cases.py"],
+    data = _DATA + _PROGRAM_DATA + _STICK_RUN_DATA + [
+        ":pins_cases_choices",
+        "@llvm_toolchain//:clang-format",
+    ],
+    env = _ENV | _PROGRAM_ENV | _STICK_RUN_ENV | {
+        "CLANG_FORMAT": "$(rlocationpath @llvm_toolchain//:clang-format)",
+        "PINS_CASES_CHOICES": "$(rlocationpath :pins_cases_choices)",
+    },
+    tags = ["manual"],
+    deps = [
+        "//ledare/layout:statements",
+        "//ledare/layout/routing:pins",
+        "//ledare/layout/routing:pins_cases_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
