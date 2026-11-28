@@ -2149,6 +2149,10 @@ is an MR of its own, at the point that it names.
     - **What it needs first:** nothing more of the program: the record's fields
       that a test reads of a failure's structure, the lowering's `Failure`, its
       room and its limits, are there since the conflicts' rooms above.
+    - **Done:** stick/cases' widths_test, its 18 cases drawn by the program, the
+      widths and the rows' gaps edited between the steps (`Fixture.edited`),
+      each case's assertions read of what the program wrote (the cell,
+      `--drawn`'s shapes and runs, the rows drawn on) or of its refusal.
   - **draw_test, as recorded expectations**, once the Python drawing goes:
     draw_test holds the program to draw/draw_reference.py, stick_layout.py's
     draw step, which 8b moved there for it, case by case through the whole
