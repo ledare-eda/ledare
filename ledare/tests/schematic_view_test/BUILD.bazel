@@ -119,6 +119,13 @@ ledare_block(
     for pdk in _PDKS
 ]
 
+filegroup(
+    name = "latch_sky130A_parameters_view_fragment",
+    srcs = [":latch_sky130A_parameters_view"],
+    output_group = "fragment",
+    visibility = ["//ledare/view/tabs:__pkg__"],
+)
+
 [
     alias(
         name = "%s_%s_schematic_view_page" % (block, pdk),

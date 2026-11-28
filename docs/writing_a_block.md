@@ -1265,25 +1265,44 @@ bazel build --output_groups=fragment //blocks/ota:ota_sky130A_view
 
 Every block view target (`<block>_<pdk>_parameters_view`,
 `<block>_<pdk>_schematic_view`, `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`,
-`<block>_<pdk>_bench_view`, `<block>_<pdk>_prelayout_spec_view`, and
-`<block>_<pdk>_spec_view`) exposes its view alone in its `fragment` output group
-(`--output_groups=fragment`, writing `<name>_fragment.html`, or
-`<block>_<pdk>_prelayout_spec_view_fragment.html` on a block without a layout
-where `<block>_<pdk>_spec_view` aliases its prelayout view). To show several
-views together on one page with top-level tabs (and Alpine supplied once),
-compose their fragments with `//ledare/view/tabs:tab_view`:
+`<block>_<pdk>_bench_view`, `<block>_<pdk>_prelayout_spec_view`,
+`<block>_<pdk>_spec_view`, and `<block>_<pdk>_signoff_view`) exposes its view
+alone in its `fragment` output group (`--output_groups=fragment`, writing
+`<name>_fragment.html`, or `<block>_<pdk>_prelayout_spec_view_fragment.html` on
+a block without a layout where `<block>_<pdk>_spec_view` aliases its prelayout
+view). To show all available views of a block or variant together on one tabbed
+page, build its built-in `manual` `<block>_<pdk>_info_view` target:
+
+```sh
+bazel build //blocks/miller_ota:miller_ota_sky130A_info_view
+# writes bazel-bin/blocks/miller_ota/miller_ota_sky130A_info_view.html
+bazel build --output_groups=fragment //blocks/miller_ota:miller_ota_sky130A_info_view
+# writes bazel-bin/blocks/miller_ota/miller_ota_sky130A_info_view_fragment.html
+```
+
+`<block>_<pdk>_info_view` composes every available view for that target on
+`<pdk>` in order — **Schematic** (first and active by default for drawn `.schi`
+blocks and their variants; omitted cleanly for `.schi.star` scripts),
+**Parameters & Requirements**, **Layout** (when the block has a layout),
+**Spec** (when the block has a spec), and **Signoff** — under one top-level tab
+bar (`//ledare/view/tabs:tab_view`), with Alpine supplied once and matching
+`data-probe-group` across every tab (including Parameters & Requirements' device
+chips and Signoff's embedded Mask layout). To compose a custom subset of
+fragments manually, invoke `//ledare/view/tabs:tab_view` directly:
 
 ```sh
 bazel build --output_groups=fragment \
-  //blocks/miller_ota:miller_ota_sky130A_parameters_view \
   //blocks/miller_ota:miller_ota_sky130A_schematic_view \
+  //blocks/miller_ota:miller_ota_sky130A_parameters_view \
   //blocks/miller_ota:miller_ota_sky130A_view \
-  //blocks/miller_ota:miller_ota_sky130A_spec_view
+  //blocks/miller_ota:miller_ota_sky130A_spec_view \
+  //blocks/miller_ota:miller_ota_sky130A_signoff_view
 bazel run //ledare/view/tabs:tab_view -- \
-  --tab=Parameters=bazel-bin/blocks/miller_ota/miller_ota_sky130A_parameters_view_fragment.html \
   --tab=Schematic=bazel-bin/blocks/miller_ota/miller_ota_sky130A_schematic_view_fragment.html \
+  --tab="Parameters & Requirements=bazel-bin/blocks/miller_ota/miller_ota_sky130A_parameters_view_fragment.html" \
   --tab=Layout=bazel-bin/blocks/miller_ota/miller_ota_sky130A_view_fragment.html \
   --tab=Spec=bazel-bin/blocks/miller_ota/miller_ota_sky130A_spec_view_fragment.html \
+  --tab=Signoff=bazel-bin/blocks/miller_ota/miller_ota_sky130A_signoff_view_fragment.html \
   --title="Miller OTA (sky130A)" \
   --output=scratch/miller_ota_views.html
 ```
@@ -2697,9 +2716,12 @@ sign-off view's data.
 Each block and variant also has a `manual` target per PDK,
 `<name>_<pdk>_signoff_view` (for example
 `bazel build //blocks/miller_ota:miller_ota_sky130A_signoff_view`), whose action
-writes `<name>_<pdk>_signoff_view.html`: a standalone interactive page for that
-PDK alone rendered from `<name>_<pdk>_signoff_data.binpb` (and, where the block
-has a layout, `<name>_<pdk>_gds_view`'s `fragment` output group) by
+writes `<name>_<pdk>_signoff_view.html` (plus its composable fragment,
+`<name>_<pdk>_signoff_view_fragment.html`, in its `fragment` output group, with
+matching `data-probe-group` for composition into `<name>_<pdk>_info_view` or
+`//ledare/view/tabs:tab_view`): a standalone interactive page for that PDK alone
+rendered from `<name>_<pdk>_signoff_data.binpb` (and, where the block has a
+layout, `<name>_<pdk>_gds_view`'s `fragment` output group) by
 `//ledare/view/signoff:signoff_view`. It waits for every check's report
 (including the spec) and still builds when checks fail. Its **Lines** tab shows
 Rules and Guidelines in table order or attention-first order with every ratio in

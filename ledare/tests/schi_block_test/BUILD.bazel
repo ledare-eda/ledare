@@ -3,7 +3,9 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_testonly = True)
@@ -345,6 +347,48 @@ py_test(
         ":stage_long_parameters",
         "//ledare/schematic/procedural:generated_module_circuits",
     ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+)
+
+# Both a drawn `.schi` block (`stage`) and its variant (`stage_long`, whose
+# macro cannot inspect its block's schematic extension at load time) include
+# their Schematic tab first in `<name>_<pdk>_info_view` ahead of Parameters &
+# Requirements, Spec (prelayout, since layoutless), and Signoff.
+layout_action_test(
+    name = "stage_sky130A_info_view_action_test",
+    absent = ["--tab=Layout"],
+    arguments = ["--title=stage (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Parameters & Requirements": "ledare/tests/schi_block_test/stage_sky130A_parameters_view_fragment.html",
+        "--tab=Schematic": "ledare/tests/schi_block_test/stage_sky130A_schematic_view_fragment.html",
+        "--tab=Signoff": "ledare/tests/schi_block_test/stage_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "ledare/tests/schi_block_test/stage_sky130A_prelayout_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "ledare/tests/schi_block_test/stage_sky130A_info_view.html",
+    },
+    target_under_test = ":stage_sky130A_info_view",
+)
+
+layout_action_test(
+    name = "stage_long_sky130A_info_view_action_test",
+    absent = ["--tab=Layout"],
+    arguments = ["--title=stage_long (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Parameters & Requirements": "ledare/tests/schi_block_test/stage_long_sky130A_parameters_view_fragment.html",
+        "--tab=Schematic": "ledare/tests/schi_block_test/stage_long_sky130A_info_view_schematic_fragment.html",
+        "--tab=Signoff": "ledare/tests/schi_block_test/stage_long_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "ledare/tests/schi_block_test/stage_long_sky130A_prelayout_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "ledare/tests/schi_block_test/stage_long_sky130A_info_view.html",
+    },
+    target_under_test = ":stage_long_sky130A_info_view",
 )
 
 # The descriptors of stage's messages and the condition's, which its

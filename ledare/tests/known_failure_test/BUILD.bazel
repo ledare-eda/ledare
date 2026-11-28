@@ -2718,6 +2718,26 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "unfinished_gf180mcuD_signoff_view_fragment",
+    srcs = [":unfinished_gf180mcuD_signoff_view"],
+    output_group = "fragment",
+    visibility = ["//ledare/view/tabs:__pkg__"],
+)
+
+filegroup(
+    name = "unfinished_gf180mcuD_view_fragment",
+    srcs = [":unfinished_gf180mcuD_view"],
+    output_group = "fragment",
+    visibility = ["//ledare/view/tabs:__pkg__"],
+)
+
+filegroup(
+    name = "unfinished_sky130A_signoff_view_fragment",
+    srcs = [":unfinished_sky130A_signoff_view"],
+    output_group = "fragment",
+)
+
 # That the sign-off view action (`name_<pdk>_signoff_view`) builds on both an
 # unfinished two-PDK fixture (including failing gf180mcuD) and a mismatched
 # fixture, shows every Not OK line, embeds valid JSON with attention-first
@@ -2734,8 +2754,11 @@ rust_test(
         ":mismatched_parent_gf180mcuD_signoff_view",
         ":unfinished_gf180mcuD_signoff_data",
         ":unfinished_gf180mcuD_signoff_view",
+        ":unfinished_sky130A_info_view",
         ":unfinished_sky130A_signoff_data",
         ":unfinished_sky130A_signoff_view",
+        ":unfinished_sky130A_signoff_view_fragment",
+        ":unjudged_gf180mcuD_info_view",
         ":unjudged_gf180mcuD_signoff_data",
         ":unjudged_gf180mcuD_signoff_view",
     ],
@@ -2747,8 +2770,11 @@ rust_test(
         "UNFINISHED_GF180_DATA": "$(rlocationpath :unfinished_gf180mcuD_signoff_data)",
         "UNFINISHED_GF180_VIEW": "$(rlocationpath :unfinished_gf180mcuD_signoff_view)",
         "UNFINISHED_SKY130_DATA": "$(rlocationpath :unfinished_sky130A_signoff_data)",
+        "UNFINISHED_SKY130_INFO_VIEW": "$(rlocationpath :unfinished_sky130A_info_view)",
         "UNFINISHED_SKY130_VIEW": "$(rlocationpath :unfinished_sky130A_signoff_view)",
+        "UNFINISHED_SKY130_VIEW_FRAGMENT": "$(rlocationpath :unfinished_sky130A_signoff_view_fragment)",
         "UNJUDGED_GF180_DATA": "$(rlocationpath :unjudged_gf180mcuD_signoff_data)",
+        "UNJUDGED_GF180_INFO_VIEW": "$(rlocationpath :unjudged_gf180mcuD_info_view)",
         "UNJUDGED_GF180_VIEW": "$(rlocationpath :unjudged_gf180mcuD_signoff_view)",
     },
     deps = [
@@ -2762,11 +2788,15 @@ rust_test(
 
 # That `unfinished_sky130A_signoff_view` runs one LedareSignoffView single-CPU
 # action using //ledare/view/signoff:signoff_view on its own PDK's data and
-# layout view fragment alone, and that a block with no layout (`unjudged`)
-# passes `--table` alone with no `--layout`.
+# layout view fragment alone (plus a lazy LedareSignoffViewFragment action for
+# its `fragment` output group), passing the block's probe group, and that a
+# block with no layout (`unjudged`) passes `--table` alone with no `--layout`.
 layout_action_test(
     name = "unfinished_sky130A_signoff_view_action_test",
-    arguments = ["--pdk=sky130A"],
+    arguments = [
+        "--pdk=sky130A",
+        "--probe-group=//ledare/tests/known_failure_test:unfinished@sky130A",
+    ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/view/signoff/signoff_view",
     inputs = {
@@ -2781,8 +2811,32 @@ layout_action_test(
 )
 
 layout_action_test(
+    name = "unfinished_sky130A_signoff_view_fragment_action_test",
+    arguments = [
+        "--pdk=sky130A",
+        "--probe-group=//ledare/tests/known_failure_test:unfinished@sky130A",
+        "--fragment",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/signoff/signoff_view",
+    inputs = {
+        "--layout": "ledare/tests/known_failure_test/unfinished_sky130A_gds_view_fragment.html",
+        "--table": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_data.binpb",
+    },
+    mnemonic = "LedareSignoffViewFragment",
+    outputs = {
+        "--output": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
+    },
+    target_under_test = ":unfinished_sky130A_signoff_view",
+)
+
+layout_action_test(
     name = "unjudged_gf180mcuD_signoff_view_action_test",
-    arguments = ["--pdk=gf180mcuD"],
+    absent = ["--layout"],
+    arguments = [
+        "--pdk=gf180mcuD",
+        "--probe-group=//ledare/tests/known_failure_test:unjudged@gf180mcuD",
+    ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/view/signoff/signoff_view",
     inputs = {
@@ -2793,6 +2847,91 @@ layout_action_test(
         "--output": "ledare/tests/known_failure_test/unjudged_gf180mcuD_signoff_view.html",
     },
     target_under_test = ":unjudged_gf180mcuD_signoff_view",
+)
+
+layout_action_test(
+    name = "unjudged_gf180mcuD_signoff_view_fragment_action_test",
+    absent = ["--layout"],
+    arguments = [
+        "--pdk=gf180mcuD",
+        "--probe-group=//ledare/tests/known_failure_test:unjudged@gf180mcuD",
+        "--fragment",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/signoff/signoff_view",
+    inputs = {
+        "--table": "ledare/tests/known_failure_test/unjudged_gf180mcuD_signoff_data.binpb",
+    },
+    mnemonic = "LedareSignoffViewFragment",
+    outputs = {
+        "--output": "ledare/tests/known_failure_test/unjudged_gf180mcuD_signoff_view_fragment.html",
+    },
+    target_under_test = ":unjudged_gf180mcuD_signoff_view",
+)
+
+# Combined tabbed info view action tests: `.schi.star` with layout+spec
+# (`unfinished`) omits Schematic cleanly; `.schi.star` without layout or spec
+# (`unjudged`) composes Parameters & Requirements and Signoff alone.
+layout_action_test(
+    name = "unfinished_sky130A_info_view_action_test",
+    absent = ["--tab=Schematic"],
+    arguments = ["--title=unfinished (sky130A)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
+        "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
+        "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "ledare/tests/known_failure_test/unfinished_sky130A_info_view.html",
+    },
+    target_under_test = ":unfinished_sky130A_info_view",
+)
+
+layout_action_test(
+    name = "unfinished_sky130A_info_view_fragment_action_test",
+    absent = ["--tab=Schematic"],
+    arguments = [
+        "--title=unfinished (sky130A)",
+        "--fragment",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
+        "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
+        "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
+        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_spec_view_fragment.html",
+    },
+    mnemonic = "LedareInfoViewFragment",
+    outputs = {
+        "--output": "ledare/tests/known_failure_test/unfinished_sky130A_info_view_fragment.html",
+    },
+    target_under_test = ":unfinished_sky130A_info_view",
+)
+
+layout_action_test(
+    name = "unjudged_gf180mcuD_info_view_action_test",
+    absent = [
+        "--tab=Schematic",
+        "--tab=Layout",
+        "--tab=Spec",
+    ],
+    arguments = ["--title=unjudged (gf180mcuD)"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/tabs/tab_view",
+    inputs = {
+        "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unjudged_gf180mcuD_parameters_view_fragment.html",
+        "--tab=Signoff": "ledare/tests/known_failure_test/unjudged_gf180mcuD_signoff_view_fragment.html",
+    },
+    mnemonic = "LedareInfoView",
+    outputs = {
+        "--output": "ledare/tests/known_failure_test/unjudged_gf180mcuD_info_view.html",
+    },
+    target_under_test = ":unjudged_gf180mcuD_info_view",
 )
 
 # That `unfinished_sky130A_signoff_data` runs one LedareSignoffData single-CPU

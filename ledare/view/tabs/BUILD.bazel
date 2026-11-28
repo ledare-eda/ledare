@@ -75,10 +75,12 @@ js_library(
     ],
 )
 
-# Interactive behavior in jsdom with Alpine on real Ledare schematic and layout
-# fragments: tab switching, ARIA attributes, keyboard navigation, independent
-# instances, cross-probing (`ledare:select`) across tabs, and embedding a tab
-# view fragment inside another host or Shadow Root.
+# Interactive behavior in jsdom with Alpine on real Ledare parameters,
+# schematic, layout, bench/spec, and sign-off fragments: tab switching, ARIA
+# attributes, keyboard navigation, independent instances, cross-probing
+# (`ledare:select`) across all tabs (including parameters -> schematic and
+# sign-off's embedded layout -> layout), Signoff's nested "On the layout" tab,
+# and embedding a tab view fragment inside another host or Shadow Root.
 js_test(
     name = "tab_view_test",
     size = "small",
@@ -88,6 +90,9 @@ js_test(
         "//:node_modules/@napi-rs/canvas",
         "//:node_modules/alpinejs",
         "//:node_modules/jsdom",
+        "//ledare/tests/known_failure_test:unfinished_gf180mcuD_signoff_view_fragment",
+        "//ledare/tests/known_failure_test:unfinished_gf180mcuD_view_fragment",
+        "//ledare/tests/schematic_view_test:latch_sky130A_parameters_view_fragment",
         "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_fragment",
         "//ledare/tests/turned_passives_test:turned_rc_drawn_sky130A_bench_view_fragment",
         "//ledare/view/layout:square_fragment",

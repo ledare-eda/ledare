@@ -11,9 +11,17 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { DOMMatrix, createCanvas } from "@napi-rs/canvas";
-import { JSDOM } from "jsdom";
+import { JSDOM, VirtualConsole } from "jsdom";
 
 const TAB_VIEW_BIN = path.join(import.meta.dirname, "tab_view");
+const PARAMETERS_FRAG = path.join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "tests",
+  "schematic_view_test",
+  "latch_sky130A_parameters_view_fragment.html",
+);
 const SCHEMATIC_FRAG = path.join(
   import.meta.dirname,
   "..",
@@ -35,6 +43,22 @@ const LAYOUT_FRAG = path.join(
   "..",
   "layout",
   "square_fragment.html",
+);
+const UNFINISHED_LAYOUT_FRAG = path.join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "tests",
+  "known_failure_test",
+  "unfinished_gf180mcuD_view_fragment.html",
+);
+const SIGNOFF_FRAG = path.join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "tests",
+  "known_failure_test",
+  "unfinished_gf180mcuD_signoff_view_fragment.html",
 );
 const ALPINE = fs.readFileSync(
   createRequire(import.meta.url).resolve("alpinejs/dist/cdn.min.js"),
@@ -455,8 +479,10 @@ test("real schematic, layout, and bench fragments mount with Alpine, preserve zo
 async function assertDynamicMountOpensFixture(mode) {
   const frag = renderCli([
     `--tab=Schematic=${SCHEMATIC_FRAG}`,
+    `--tab=Parameters & Requirements=${PARAMETERS_FRAG}`,
     `--tab=Layout=${LAYOUT_FRAG}`,
     `--tab=Bench=${BENCH_FRAG}`,
+    `--tab=Signoff=${SIGNOFF_FRAG}`,
     "--fragment",
     "--id=dyn-tv",
   ]);
@@ -485,16 +511,26 @@ async function assertDynamicMountOpensFixture(mode) {
     }
   } else {
     // Activating only the tab host's own script recursively upgrades and
-    // mounts every embedded Ledare fragment inside its panels.
+    // mounts every embedded Ledare fragment inside its panels (including
+    // parameters-view, signoff-view, and signoff-view's embedded layout-view).
     const hostScript = host.querySelector(":scope > script:not([type])");
     new window.Function(hostScript.textContent).call(host);
   }
   await tick(window);
 
+  const params = host.querySelector(".parameters-view");
   const schem = host.querySelector(".schematic-view");
-  const layout = host.querySelector(".layout-view");
+  const layout = panesOf(host)[2].querySelector(".layout-view");
   const bench = host.querySelector(".bench-view");
+  const signoff = host.querySelector(".signoff-view");
+  const signoffEmbeddedLayout = signoff.querySelector(
+    ":scope > .layout-embed .layout-view",
+  );
   assert.ok(host._tabView, `${mode}: tab view mounted`);
+  assert.ok(
+    params?.shadowRoot && params._parametersView,
+    `${mode}: parameters mounted`,
+  );
   assert.ok(
     schem?.shadowRoot && schem._schematicView,
     `${mode}: schematic mounted`,
@@ -504,10 +540,18 @@ async function assertDynamicMountOpensFixture(mode) {
     `${mode}: layout mounted`,
   );
   assert.ok(bench?.shadowRoot && bench._benchView, `${mode}: bench mounted`);
+  assert.ok(
+    signoff?.shadowRoot && signoff._signoffView,
+    `${mode}: signoff mounted`,
+  );
+  assert.ok(
+    signoffEmbeddedLayout?.shadowRoot && signoffEmbeddedLayout._layoutView,
+    `${mode}: signoff embedded layout mounted`,
+  );
 
   // Switch to Bench tab and open a line to confirm `.schematic-views` placed a
   // real fixture schematic inside the spec/bench view's detail row.
-  tabsOf(host)[2].click();
+  tabsOf(host)[3].click();
   await tick(window);
   assert.equal(
     sr(bench).querySelector(".static"),
@@ -526,8 +570,204 @@ async function assertDynamicMountOpensFixture(mode) {
       placedFixture.shadowRoot?.querySelector("svg.schematic"),
     `${mode}: bench fixture placer mounted a real fixture schematic`,
   );
+
+  // Switch to Signoff tab, verify live Lines mounted, then open Signoff's
+  // nested "On the layout" tab and verify the embedded layout moves into
+  // `.layout-slot` cleanly.
+  tabsOf(host)[4].click();
+  await tick(window);
+  assert.equal(
+    sr(signoff).querySelector(".static"),
+    null,
+    `${mode}: signoff view replaced static fallback with live Alpine component`,
+  );
+  const onLayoutBtn = sr(signoff).querySelector('button[data-tab="layout"]');
+  assert.ok(onLayoutBtn, `${mode}: signoff has On the layout tab button`);
+  onLayoutBtn.click();
+  await tick(window);
+  const placedLayout = sr(signoff).querySelector(".layout-slot > .layout-view");
+  assert.equal(
+    placedLayout,
+    signoffEmbeddedLayout,
+    `${mode}: signoff moved embedded layout into .layout-slot`,
+  );
   dom.window.close();
 }
+
+test("all five real view fragments (schematic, parameters, layout, bench, signoff) compose cleanly, cross-probe, and drive Signoff's On the layout tab", async () => {
+  const html = renderCli([
+    `--tab=Schematic=${SCHEMATIC_FRAG}`,
+    `--tab=Parameters & Requirements=${PARAMETERS_FRAG}`,
+    `--tab=Layout=${UNFINISHED_LAYOUT_FRAG}`,
+    `--tab=Bench=${BENCH_FRAG}`,
+    `--tab=Signoff=${SIGNOFF_FRAG}`,
+    "--title=Full five-tab composition",
+  ]);
+  const problems = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on("jsdomError", (err) => {
+    problems.push(`jsdomError: ${err && err.message ? err.message : err}`);
+  });
+  virtualConsole.on("error", (...args) => {
+    problems.push(`console.error: ${args.join(" ")}`);
+  });
+  virtualConsole.on("warn", (...args) => {
+    problems.push(`console.warn: ${args.join(" ")}`);
+  });
+  const dom = new JSDOM(html, {
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    virtualConsole,
+    beforeParse(window) {
+      attachJsdomCanvas(window);
+      window.addEventListener("error", (event) => {
+        problems.push(
+          `window.error: ${event.message || (event.error && event.error.message) || event}`,
+        );
+      });
+    },
+  });
+  const { window } = dom;
+  await tick(window);
+
+  const tabView = window.document.querySelector(".tab-view");
+  const panes = panesOf(tabView);
+  const schem = panes[0].querySelector(".schematic-view");
+  const params = panes[1].querySelector(".parameters-view");
+  const layout = panes[2].querySelector(".layout-view");
+  const bench = panes[3].querySelector(".bench-view");
+  const signoff = panes[4].querySelector(".signoff-view");
+  const signoffLayout = signoff.querySelector(
+    ":scope > .layout-embed .layout-view",
+  );
+  assert.ok(tabView?._tabView);
+  assert.equal(
+    tabView._tabView.active,
+    0,
+    "Schematic tab is active by default",
+  );
+  assert.equal(tabsOf(tabView)[0].getAttribute("aria-selected"), "true");
+  assert.ok(schem?._schematicView);
+  assert.ok(params?._parametersView);
+  assert.ok(layout?._layoutView);
+  assert.ok(bench?._benchView);
+  assert.ok(signoff?._signoffView);
+  assert.ok(signoffLayout?._layoutView);
+
+  // 1. Cross-probing from Tab 1 (Parameters & Requirements) -> Tab 0 (Schematic)
+  //    for `latch@sky130A`: switch to Parameters & Requirements, open a
+  //    parameter row with a MOSFET probe chip, and click it, verifying the
+  //    Schematic tab's drawing marks that part `.is-sel` and shows its entry.
+  assert.equal(
+    sr(schem).querySelectorAll("svg.schematic .is-sel").length,
+    0,
+    "schematic starts with nothing selected",
+  );
+  tabsOf(tabView)[1].click();
+  await tick(window);
+  let clickedPart = null;
+  for (const row of sr(params).querySelectorAll("tr[data-field]:not(.drow)")) {
+    row.click();
+    await tick(window);
+    const chip = sr(params).querySelector(".dbox-parts button.part-chip");
+    if (chip) {
+      clickedPart = chip.textContent.trim();
+      chip.click();
+      await tick(window);
+      break;
+    }
+  }
+  assert.ok(clickedPart, "parameters view exposes at least one probe chip");
+  assert.equal(
+    sr(schem)
+      .querySelector(`svg.schematic .part[data-part="${clickedPart}"]`)
+      ?.classList.contains("is-sel"),
+    true,
+    "schematic view highlighted the probed part with .is-sel",
+  );
+  const shownTitles = [...sr(schem).querySelectorAll(".inspector .entry")]
+    .filter((entry) => entry.style.display !== "none")
+    .map((entry) => entry.querySelector(".title")?.textContent);
+  assert.deepEqual(
+    shownTitles,
+    [clickedPart],
+    "schematic inspector shows only the probed part entry",
+  );
+
+  // 2. Switch to Tab 4 (Signoff for unfinished@gf180mcuD): verify live Lines
+  //    tab mounted, then switch to Signoff's inner "On the layout" tab and
+  //    pick a placed finding to focus the embedded Mask layout view.
+  tabsOf(tabView)[4].click();
+  await tick(window);
+  assert.equal(sr(signoff).querySelector(".static"), null);
+  assert.ok(sr(signoff).querySelector("table.lines tr.row"));
+
+  const layoutTabBtn = sr(signoff).querySelector('button[data-tab="layout"]');
+  assert.ok(layoutTabBtn);
+  layoutTabBtn.click();
+  await tick(window);
+  assert.equal(
+    sr(signoff).querySelector(".layout-slot > .layout-view"),
+    signoffLayout,
+    "embedded layout view moved into signoff .layout-slot",
+  );
+  assert.equal(signoffLayout._layoutView.view.hostOptions.hideTitle, true);
+  assert.equal(signoffLayout._layoutView.view.hostOptions.slimInspector, true);
+
+  const findingBtn = sr(signoff).querySelector("button.f-btn");
+  assert.ok(findingBtn, "unfinished gf180mcuD has placed findings");
+  findingBtn.click();
+  await tick(window);
+  assert.equal(findingBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(signoffLayout._layoutView.view.pinned?.kind, "set");
+
+  // 3. Round-trip away to outer Tab 0 and back to outer Tab 4: Signoff stays
+  //    on "On the layout" with its picked finding intact.
+  tabsOf(tabView)[0].click();
+  await tick(window);
+  tabsOf(tabView)[4].click();
+  await tick(window);
+  assert.equal(
+    layoutTabBtn.getAttribute("aria-selected"),
+    "true",
+    "inner On the layout tab stays selected across outer tab round trip",
+  );
+  assert.equal(findingBtn.getAttribute("aria-pressed"), "true");
+
+  // 4. Cross-probing from Signoff's embedded Mask layout -> Tab 2 (Layout) for
+  //    `unfinished@gf180mcuD`: selecting a device in Signoff's embedded layout
+  //    sidebar updates the sibling Layout tab AND clears Signoff's picked
+  //    finding via `ledare:focus`.
+  const devicesTab = sr(signoffLayout).querySelector(
+    'button[data-tab="devices"]',
+  );
+  assert.ok(devicesTab, "embedded layout view has Devices sidebar tab");
+  devicesTab.click();
+  await tick(window);
+  const firstDeviceBtn = sr(signoffLayout).querySelector(
+    'button.row-btn[data-kind="device"]',
+  );
+  assert.ok(firstDeviceBtn, "embedded layout view lists at least one device");
+  firstDeviceBtn.click();
+  await tick(window);
+  assert.equal(
+    layout._layoutView.view.pinned?.kind,
+    "device",
+    "sibling Layout tab followed Signoff embedded layout's ledare:select",
+  );
+  assert.equal(
+    findingBtn.getAttribute("aria-pressed"),
+    "false",
+    "Signoff cleared pickedFinding after embedded layout ended host focus",
+  );
+
+  assert.deepEqual(
+    problems,
+    [],
+    `unexpected browser/Alpine console diagnostics:\n${problems.join("\n")}`,
+  );
+  dom.window.close();
+});
 
 test("dynamic light-DOM innerHTML activation mounts all child views and spec fixture placer", async () => {
   await assertDynamicMountOpensFixture("light");

@@ -3250,23 +3250,27 @@ Alpine mounting, and `ledare:select` cross-probing across tabs. For dynamic
 `<template shadowrootmode>` templates inert and set `document.currentScript` to
 `null`), `activateEmbeddedViews` (`ledare/view/common/js/shadow.mjs`) upgrades
 and mounts nested Ledare views in document order with explicit host binding —
-including `.schematic-views` fixture placers inside `spec_view`. Cross-probing
-tags each `ledare:select` detail with a non-enumerable `Symbol.for` per-instance
-origin (`ledare/view/common/js/probe.mjs`) while keeping string `detail.source`
-(`root.id`), so repeated copies of the same fragment with the same `id` still
-cross-probe each other without breaking fixture lookup or JSON serialization.
-The CLI accepts repeated `--tab=<title>=<fragment.html>` inputs, supplies Alpine
-once after the fragment via `view_common::html::page_with_alpine` (or omits it
-with `--fragment`), and is not wired as a per-block Bazel target. *Rejected:*
-placing child fragments inside the tab view's Shadow Root (HTML5 sets
-`document.currentScript` to `null` inside shadow trees and breaks static
-`<script>` discovery); relying on `detail.source !== root.id` alone for
-self-event filtering (repeated GDS or schematic fragments share an identical
-`root.id` and drop each other's events); forcing 480 px onto full
-`name_<pdk>_view` fragments (the toolbar, legend, inspector, and compact sidebar
-strip leave under 300 px for the canvas, whereas 640 px matches the standalone
-layout view while keeping `name_<pdk>_gds_view` at 480 px so spec views stay
-compact and cached).
+including `parameters-view`, `signoff-view` (and its embedded `.layout-embed`
+layout view), and `.schematic-views` fixture placers inside `spec_view`.
+Cross-probing tags each `ledare:select` detail with a non-enumerable
+`Symbol.for` per-instance origin (`ledare/view/common/js/probe.mjs`) while
+keeping string `detail.source` (`root.id`), so repeated copies of the same
+fragment with the same `id` still cross-probe each other without breaking
+fixture lookup or JSON serialization. The CLI accepts repeated
+`--tab=<title>=<fragment.html>` inputs and supplies Alpine once after the
+fragment via `view_common::html::page_with_alpine` (or omits it with
+`--fragment`); every block and variant also exposes a manual per-process
+`<name>_<pdk>_info_view` target that composes its available view fragments
+through this CLI (blocks.md, "Every block and variant declares a manual tabbed
+info view per process ..."). *Rejected:* placing child fragments inside the tab
+view's Shadow Root (HTML5 sets `document.currentScript` to `null` inside shadow
+trees and breaks static `<script>` discovery); relying on
+`detail.source !== root.id` alone for self-event filtering (repeated GDS or
+schematic fragments share an identical `root.id` and drop each other's events);
+forcing 480 px onto full `name_<pdk>_view` fragments (the toolbar, legend,
+inspector, and compact sidebar strip leave under 300 px for the canvas, whereas
+640 px matches the standalone layout view while keeping `name_<pdk>_gds_view` at
+480 px so spec views stay compact and cached).
 
 ## Golden tests
 

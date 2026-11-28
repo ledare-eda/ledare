@@ -733,6 +733,22 @@ test("activateEmbeddedViews upgrades shadow templates and mounts nested scripts 
       return null;
     },
   };
+  const parametersView = {
+    classList: makeClassList(["ledare-view", "parameters-view"]),
+    _parametersView: false,
+    shadowRoot: {},
+    querySelector() {
+      return null;
+    },
+  };
+  const signoffView = {
+    classList: makeClassList(["ledare-view", "signoff-view"]),
+    _signoffView: false,
+    shadowRoot: {},
+    querySelector() {
+      return null;
+    },
+  };
   const sharedScript = {
     parentElement: sharedViews,
     textContent: "this.ledareSchematicViews = { ok: true };",
@@ -740,6 +756,14 @@ test("activateEmbeddedViews upgrades shadow templates and mounts nested scripts 
   const benchScript = {
     parentElement: benchView,
     textContent: "this._benchView = true;",
+  };
+  const parametersScript = {
+    parentElement: parametersView,
+    textContent: "this._parametersView = true;",
+  };
+  const signoffScript = {
+    parentElement: signoffView,
+    textContent: "this._signoffView = true;",
   };
   const outer = {
     ownerDocument: {
@@ -749,16 +773,22 @@ test("activateEmbeddedViews upgrades shadow templates and mounts nested scripts 
             ran.push({ host: this, code });
             if (this === sharedViews) this.ledareSchematicViews = { ok: true };
             if (this === benchView) this._benchView = true;
+            if (this === parametersView) this._parametersView = true;
+            if (this === signoffView) this._signoffView = true;
           };
         },
       },
     },
     querySelectorAll(sel) {
-      if (sel === ".ledare-view") return [codeView, benchView];
+      if (sel === ".ledare-view") {
+        return [codeView, benchView, parametersView, signoffView];
+      }
       if (sel === "script:not([type])") {
         return [
           sharedScript,
           benchScript,
+          parametersScript,
+          signoffScript,
           { parentElement: outer, textContent: "outer" },
         ];
       }
@@ -772,15 +802,17 @@ test("activateEmbeddedViews upgrades shadow templates and mounts nested scripts 
   assert.equal(tplRemoved, true);
   assert.deepEqual(
     ran.map((r) => r.host),
-    [sharedViews, benchView],
+    [sharedViews, benchView, parametersView, signoffView],
     "descendants ran in document order, outer script skipped",
   );
   assert.deepEqual(sharedViews.ledareSchematicViews, { ok: true });
   assert.equal(benchView._benchView, true);
+  assert.equal(parametersView._parametersView, true);
+  assert.equal(signoffView._signoffView, true);
 
   // Idempotent on second call (already mounted children are not re-executed).
   activateEmbeddedViews(outer);
-  assert.equal(ran.length, 2);
+  assert.equal(ran.length, 4);
 });
 
 test("foldTiming reads shared CSS custom properties and falls back cleanly", () => {

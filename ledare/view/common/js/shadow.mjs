@@ -44,6 +44,9 @@ export function activateEmbeddedViews(container) {
       (parent.classList.contains("schematic-view") && !parent._schematicView) ||
       (parent.classList.contains("layout-view") && !parent._layoutView) ||
       (parent.classList.contains("bench-view") && !parent._benchView) ||
+      (parent.classList.contains("parameters-view") &&
+        !parent._parametersView) ||
+      (parent.classList.contains("signoff-view") && !parent._signoffView) ||
       (parent.classList.contains("tab-view") && !parent._tabView);
     if (!mountable) continue;
     if (typeof win.Function === "function") {
