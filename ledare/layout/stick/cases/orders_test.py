@@ -1,57 +1,67 @@
 """What the drawing step does with the orders that the lowering's solve may
 take where the proof lacks separations, on the crossings' latch on Stick
 (crossings_latch.stk; stick_blocks.md, 7e5): it lowers once, raising a lack
-that the lowering leaves and a conflict located at the diagram's places,
-its lead kept where no gaps would do; a stated order takes the place of
-the solve's, and one of another scope stands beside it; the orders that
-the lowering took are the layout's choices; two vias that one column
-joins have no order, so that their tracks stand nearer than their pads on
-the column's layer would let them; and a column lands on its contacts
-through a run whose metal meets its layer's least area.
+that the lowering leaves without sending another request; a stated order
+takes the place of the solve's, and one of another scope stands beside it;
+the orders that the lowering took are the layout's reported choices; two
+vias that one column joins have no order, so that their tracks stand nearer
+than their pads on the column's layer would let them; and a column lands on
+its contacts through a run whose metal meets its layer's least area.
 
-The cases that draw the latch and inspect what it drew or its refusal draw
-it by the drawing program (`Fixture.drawn`, `Fixture.edited`, `TestEdits`).
-The four tests that patch `lowered.lower` to hold Python `diagram.draw`'s
-single-lower and error-locating paths stay on `case_drawing` until step 17
-deletes Python `diagram.draw` and `lowered.py`.
+Every test draws the latch through the drawing program (`Fixture.drawn`,
+`Fixture.edited`, `TestEdits`), using `lower_stand_in` to inspect or inject
+the lowering program's requests and results without mocking Python `lowered`.
 
 Usage: orders_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
     --stick-check=<rlocation> --pdk-descriptors=<rlocation>
+    --draw=<rlocation>
 """
 
 from __future__ import annotations
 
+import dataclasses
 import sys
+import tempfile
 import unittest
 from collections import Counter
-from collections.abc import Sequence
-from unittest import mock
+from collections.abc import Callable, Sequence
+from pathlib import Path
 
+from ledare.layout import statements_pb2
 from ledare.layout.geometry import Rect, union_area
-from ledare.layout.layout import Ordered, order
-from ledare.layout.routing import Lack, Unproven, graph_messages, lowered
+from ledare.layout.routing import Lack, Unproven, graph_messages
 from ledare.layout.routing import graph as core
+from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2, messages
 from ledare.layout.routing.lowering.failures import Unseparated
-from ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Room, Row
+from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.statements_messages import message_of
+from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements import Ordered, order
+from ledare.layout.statements_messages import message_of, statement_of_message
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.cases.case_drawing import Change, Drawing, drawn
-from ledare.layout.stick.edited_steps import TestEdits
+from ledare.layout.stick.edited_steps import TestEdits, drawn_with_test_edits
 from ledare.layout.stick.expansion import expansion_pb2
 from tools.python import sharded_unittest
+
+Change = Callable[[expansion_pb2.Expanded], None]
 
 # Two vias of the latch's graph, on q's pin column at its two tracks.
 _LOW, _HIGH = "q_pin@low", "q_pin@high"
 _RELATIONS = {"left_to_right": "left of", "bottom_to_top": "below"}
 
-
-def _latch(change: Change | None = None) -> Drawing:
-    """The latch drawn on gf180mcuD by the Python drawing step, for the
-    `lowered.lower`-mocking tests kept until step 17 deletes `lowered.py`."""
-    return drawn("crossings", "latch", "gf180mcuD", change=change)
+# Stand-in script for `lower` that records every `LoweringRequest` written to
+# stdin into `<record_dir>/<n>.request.binpb` and returns a pre-serialised
+# `Result` file on stdout.
+_FIXED_RESULT_SCRIPT = """import pathlib, sys
+record_dir = pathlib.Path(sys.argv[1])
+result_path = pathlib.Path(sys.argv[2])
+record_dir.mkdir(parents=True, exist_ok=True)
+n = len(list(record_dir.glob("*.request.binpb")))
+(record_dir / f"{n}.request.binpb").write_bytes(sys.stdin.buffer.read())
+sys.stdout.buffer.write(result_path.read_bytes())
+"""
 
 
 def _program(
@@ -70,6 +80,19 @@ def _program(
     return fixture.edited(pdk, TestEdits(expanded=expanded))
 
 
+def _drawer_with_stand_in(
+    fixture: fixture_goldens.Fixture, files: Path, wrapper: Path
+) -> diagram.DiagramLayout:
+    """`fixture`'s drawer with its drawing program wrapped to resolve `lower`
+    from the stand-in runfiles directory `files`."""
+    programs = fixture_goldens.programs()
+    assert programs.draw is not None
+    wrapped = lower_stand_in.wrap_draw(wrapper, draw_bin=programs.draw, files=files)
+    return dataclasses.replace(
+        fixture.layout(), programs=dataclasses.replace(programs, draw=wrapped)
+    )
+
+
 def _points(drawing: diagram.DrawnLayout) -> dict[str, tuple[int, int]]:
     """Where the lowering put each of the graph's points, by name."""
     return {name: (x, y) for name, x, y in drawing.lowered.points}
@@ -84,6 +107,16 @@ def _stating(*stated: Ordered) -> Change:
     return change
 
 
+def _free_gaps(declared: Declarations) -> Declarations:
+    """``declared`` with every gap of its single frame free (`at_least=0`)."""
+    (frame,) = declared.frames
+    count = len(frame.gaps)
+    del frame.gaps[:]
+    for _ in range(count):
+        frame.gaps.add(at_least=0)
+    return declared
+
+
 def _stated(taken: SpatialOrder, layers: Sequence[str] | None = None) -> Ordered:
     """``taken`` as a layout states it (`order`), on ``layers`` where
     given."""
@@ -94,27 +127,6 @@ def _stated(taken: SpatialOrder, layers: Sequence[str] | None = None) -> Ordered
         _RELATIONS[taken.direction],
         layers=tuple(taken.layers if layers is None else layers),
     )
-
-
-def _conflict(*orders: SpatialOrder) -> ConstraintError:
-    """An infeasible lowering whose conflict holds a constraint of each of
-    ``orders``, with the reason that the lowering gives it."""
-    rows = tuple(
-        Row(
-            ((f"{o.items[1]}.y", 1), (f"{o.items[0]}.y", -1)),
-            1,
-            None,
-            f"{o.labelled(0)}: {o.items[0]} below {o.items[1]}",
-            o.items,
-        )
-        for o in orders
-    )
-    return ConstraintError.of(Conflict(rows, 5, None, len(rows), ""))
-
-
-_COMPLETED = SpatialOrder(
-    "bottom_to_top", (_LOW, _HIGH), f"completed: {_LOW} below {_HIGH}", layers=("m2",)
-)
 
 
 # Exact located refusal raised when stating the reverse of the latch's first
@@ -159,25 +171,93 @@ _REVERSED_ORDER_REFUSAL = (
 )
 
 
+# Exact located refusal raised when stating `q_pin@high below q_pin@low` on m2
+# on the latch with pinned gaps (`crossings_latch.stk`, gf180mcuD).
+_ORDINARY_CONFLICT_REFUSAL = (
+    "contradictory geometry constraints: these 2 can't all hold, as they add "
+    "up to 0 >= 1.12 um:\n"
+    "  orders[0]: q_pin@high (crossings_latch.stk:20:41) below q_pin@low "
+    "(crossings_latch.stk:23:40) on m2: q_pin@low.y >= q_pin@high.y + 0.56 um\n"
+    "  above(high, low): high.q/q_pin-right (crossings_latch.stk:20:31) above "
+    "low.q/q_pin-q_step (crossings_latch.stk:23:30) on m2: "
+    "q_pin@high.y >= q_pin@low.y + 0.56 um\n"
+    "Where the diagram writes them:\n"
+    "crossings_latch.stk:20:41: q_pin@high: the via where `q_pin` joins the "
+    'wire of "q" on `high`\n'
+    '                high := track(wire("q", q_pin, end()), wire("qb", '
+    "qb_step, qb_pin)),\n"
+    "                                        ^^^^^\n"
+    "crossings_latch.stk:23:40: q_pin@low: the via where `q_pin` joins the "
+    'wire of "q" on `low`\n'
+    '                low := track(wire("q", q_pin, q_step), wire("qb", '
+    "end(), qb_pin)),\n"
+    "                                       ^^^^^\n"
+    "crossings_latch.stk:23:30: low.q/q_pin-q_step: a piece of the wire of "
+    '"q" on `low`\n'
+    '                low := track(wire("q", q_pin, q_step), wire("qb", '
+    "end(), qb_pin)),\n"
+    "                             ^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:20:31: high.q/q_pin-right: a piece of the wire of "
+    '"q" on `high`\n'
+    '                high := track(wire("q", q_pin, end()), wire("qb", '
+    "qb_step, qb_pin)),\n"
+    "                              ^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "More room between the rows wouldn't let them all hold: whatever the gaps, "
+    "every row's order and x kept: these 3 can't all hold, as they add up to "
+    "0 >= 1.74 um:\n"
+    "  orders[0]: q_pin@high (crossings_latch.stk:20:41) below q_pin@low "
+    "(crossings_latch.stk:23:40) on m2: q_pin@low.y >= q_pin@high.y + 0.56 um\n"
+    "  above(t_high, low): t_high.qb/qb_left-qb_step "
+    "(crossings_latch.stk:21:33) above low.q/q_pin-q_step "
+    "(crossings_latch.stk:23:30) on m2, 0.31 um apart on m2 by Ledare's "
+    "relaxed space, which least_spaces(...) would let stand at the least: "
+    "qb_left@t_high.y >= q_pin@low.y + 0.59 um\n"
+    "  above(high, t_high): high.q/q_pin-right (crossings_latch.stk:20:31) "
+    "above t_high.qb/qb_left-qb_step (crossings_latch.stk:21:33) on m2, "
+    "0.31 um apart on m2 by Ledare's relaxed space, which least_spaces(...) "
+    "would let stand at the least: q_pin@high.y >= qb_left@t_high.y + 0.59 um"
+)
+
+# Exact located refusal raised for the same conflict when the latch's row gaps
+# are free (`at_least=0`), leading with "whatever the gaps".
+_FREE_GAPS_CONFLICT_REFUSAL = (
+    "contradictory geometry constraints, whatever the gaps between the rows, "
+    "every row's order and x kept: these 2 can't all hold, as they add up to "
+    "0 >= 1.12 um:\n"
+    "  above(high, low): high.q/q_pin-right (crossings_latch.stk:20:31) above "
+    "low.q/q_pin-q_step (crossings_latch.stk:23:30) on m2: "
+    "q_pin@high.y >= q_pin@low.y + 0.56 um\n"
+    "  orders[0]: q_pin@high (crossings_latch.stk:20:41) below q_pin@low "
+    "(crossings_latch.stk:23:40) on m2: q_pin@low.y >= q_pin@high.y + 0.56 um\n"
+    "Where the diagram writes them:\n"
+    "crossings_latch.stk:23:30: low.q/q_pin-q_step: a piece of the wire of "
+    '"q" on `low`\n'
+    '                low := track(wire("q", q_pin, q_step), wire("qb", '
+    "end(), qb_pin)),\n"
+    "                             ^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:20:31: high.q/q_pin-right: a piece of the wire of "
+    '"q" on `high`\n'
+    '                high := track(wire("q", q_pin, end()), wire("qb", '
+    "qb_step, qb_pin)),\n"
+    "                              ^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:20:41: q_pin@high: the via where `q_pin` joins the "
+    'wire of "q" on `high`\n'
+    '                high := track(wire("q", q_pin, end()), wire("qb", '
+    "qb_step, qb_pin)),\n"
+    "                                        ^^^^^\n"
+    "crossings_latch.stk:23:40: q_pin@low: the via where `q_pin` joins the "
+    'wire of "q" on `low`\n'
+    '                low := track(wire("q", q_pin, q_step), wire("qb", '
+    "end(), qb_pin)),\n"
+    "                                       ^^^^^"
+)
+
+
 class OrderOptionsTest(unittest.TestCase):
     """Of two objects that the proof lacks apart, the lowering's solve takes
     one relation, and the drawing step lowers once: a stated order takes
     the place of the solve's. The relations that the IR's rule offers are
     the crate `open_orders`' tests'."""
-
-    def lowerings(self, error: Exception) -> list[int]:
-        """Patch the lowering to raise ``error``; returns the count of
-        lowerings, in a list."""
-        calls = [0]
-
-        def lower(*_: object, **__: object) -> None:
-            calls[0] += 1
-            raise error
-
-        patcher = mock.patch.object(lowered, "lower", lower)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        return calls
 
     def test_a_stated_order_takes_the_place_of_the_solves(self) -> None:
         # Of two objects that the proof lacks apart, the solve takes one
@@ -229,62 +309,143 @@ class OrderOptionsTest(unittest.TestCase):
                 )
 
     def test_a_lack_left_over_is_an_error_never_a_loop(self) -> None:
-        # The lowering's proof lacks two apart that its solve couldn't
-        # order: the drawing step raises it, lowering once.
+        # A first request whose result is `Unproven` refuses the drawing
+        # directly, located at the diagram's places, without sending another
+        # request to `lower`.
         lack = Unproven(
             Unseparated(_LOW, "m2", "", _HIGH, "m2", ""),
             [Lack(_LOW, "m2", _HIGH, "m2")],
         )
-        calls = self.lowerings(lack)
-        with self.assertRaises(Unproven):
-            _latch()
-        self.assertEqual(calls, [1])
+        result = lowering_pb2.Result(
+            failure=messages.failure_of(lack),
+            limits=lowering_pb2.Limits(
+                work=10.0, conflicts=100_000, budget=110.0, workers=1
+            ),
+        )
+        fixture = fixture_goldens.case("crossings", "latch")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            record_dir = work / "recorded"
+            result_path = work / "result.binpb"
+            result_path.write_bytes(result.SerializeToString())
+            script = work / "stand_in.py"
+            script.write_text(_FIXED_RESULT_SCRIPT)
+            files = work / "runfiles"
+            lower_stand_in.write_launcher(
+                files, [sys.executable, script, record_dir, result_path]
+            )
+            drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
+            with self.assertRaises(diagram.DrawingRefused) as caught:
+                drawer.drawn(fixture.on("gf180mcuD"), fixture.pdk("gf180mcuD"))
+            requests = lower_stand_in.recorded_requests(record_dir)
+        self.assertEqual([r.WhichOneof("request") for r in requests], ["first"])
+        self.assertIsInstance(caught.exception.lowering, Unproven)
+        assert isinstance(caught.exception.lowering, Unproven)
+        self.assertEqual(
+            messages.failure_of(caught.exception.lowering),
+            messages.failure_of(lack),
+        )
+        said = str(caught.exception)
+        self.assertIn(f"{_LOW} (crossings_latch.stk:", said)
+        self.assertIn(f"{_HIGH} (crossings_latch.stk:", said)
 
     def test_a_conflict_is_reported_located_without_lowering_again(self) -> None:
-        calls = self.lowerings(_conflict(_COMPLETED))
-        with self.assertRaises(ConstraintError) as raised:
-            _latch()
-        self.assertEqual(calls, [1])
-        self.assertIn(f"below {_HIGH} (crossings_latch.stk:", str(raised.exception))
+        # Ordering q_pin@high below q_pin@low contradicts the vertical column
+        # between them: the drawing program reports the conflict located at the
+        # diagram's places without lowering again.
+        fixture = fixture_goldens.case("crossings", "latch")
+        reversed_vias = order(_HIGH, _LOW, "below", layers=("m2",))
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            files = work / "runfiles"
+            record_dir = work / "recorded"
+            lower_stand_in.proxy(files, record_dir)
+            drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
+            with self.assertRaises(diagram.DrawingRefused) as caught:
+                drawn_with_test_edits(
+                    drawer,
+                    fixture.on("gf180mcuD"),
+                    fixture.pdk("gf180mcuD"),
+                    TestEdits(
+                        expanded=lambda e: (
+                            _stating(reversed_vias)(e),
+                            e,
+                        )[1]
+                    ),
+                )
+            requests = lower_stand_in.recorded_requests(record_dir)
+        self.assertEqual([r.WhichOneof("request") for r in requests], ["first", "room"])
+        self.assertIsInstance(caught.exception.lowering, ConstraintError)
+        self.assertEqual(str(caught.exception), _ORDINARY_CONFLICT_REFUSAL)
 
     def test_a_conflict_whatever_the_gaps_keeps_its_lead_located(self) -> None:
-        # A lowering that fails whatever the gaps between the rows, as
-        # `lower` reports it where the rows' gaps may widen and its room
-        # says that no gaps would do (`ConstraintError.whatever_the_gaps`):
-        # the drawing step names its objects where the diagram writes them,
-        # and keeps its lead.
-        failed = _conflict(_COMPLETED)
-        assert failed.conflict is not None
-        room = Room(None, conflict=failed.conflict)
-        self.lowerings(ConstraintError.of(failed.conflict, room).whatever_the_gaps())
-        with self.assertRaises(ConstraintError) as raised:
-            _latch()
-        message = str(raised.exception)
-        self.assertTrue(
-            message.startswith(
-                "contradictory geometry constraints, whatever the gaps between the "
-                "rows, every row's order and x kept: "
-            ),
-            message,
-        )
-        self.assertIn(f"below {_HIGH} (crossings_latch.stk:", message)
+        # The same y-conflict on free gaps: no gaps between the rows let
+        # q_pin@high stand below q_pin@low, so the drawing program leads with
+        # the "whatever the gaps" lead and locates the latch's operands.
+        fixture = fixture_goldens.case("crossings", "latch")
+        reversed_vias = order(_HIGH, _LOW, "below", layers=("m2",))
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            files = work / "runfiles"
+            record_dir = work / "recorded"
+            lower_stand_in.proxy(files, record_dir)
+            drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
+            with self.assertRaises(diagram.DrawingRefused) as caught:
+                drawn_with_test_edits(
+                    drawer,
+                    fixture.on("gf180mcuD"),
+                    fixture.pdk("gf180mcuD"),
+                    TestEdits(
+                        declarations=_free_gaps,
+                        expanded=lambda e: (
+                            _stating(reversed_vias)(e),
+                            e,
+                        )[1],
+                    ),
+                )
+            requests = lower_stand_in.recorded_requests(record_dir)
+        self.assertEqual([r.WhichOneof("request") for r in requests], ["first", "room"])
+        self.assertIsInstance(caught.exception.lowering, ConstraintError)
+        self.assertEqual(str(caught.exception), _FREE_GAPS_CONFLICT_REFUSAL)
 
 
 class CompletionTest(unittest.TestCase):
     def test_the_drawing_lowers_once_and_its_orders_taken_are_the_layouts(
         self,
     ) -> None:
-        # Once: the orders that the lowering took, of those that the graph
-        # leaves open, are the layout's choices (`Layout.lowered_choices`),
-        # as a block's author pins them.
-        with mock.patch.object(lowered, "lower", wraps=lowered.lower) as lower:
-            drawing = _latch()
-        self.assertEqual(lower.call_count, 1)
-        self.assertTrue(drawing.lowered.orders)
+        # Once: the latch sends a single `first` request to `lower`, and the
+        # nonempty completed-order set returned directly by `lower` matches
+        # `--drawn`, `--drawn`'s choices, and `--choices`.
+        fixture = fixture_goldens.case("crossings", "latch")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            files = work / "runfiles"
+            record_dir = work / "recorded"
+            lower_stand_in.proxy(files, record_dir)
+            drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
+            drawing = drawer.drawn(fixture.on("gf180mcuD"), fixture.pdk("gf180mcuD"))
+            requests = lower_stand_in.recorded_requests(record_dir)
+            ((_, raw_result),) = lower_stand_in.recorded_drawn(record_dir)
+        self.assertEqual([r.WhichOneof("request") for r in requests], ["first"])
+        raw_drawn = messages.drawn_of_message(raw_result.drawn)
+        self.assertTrue(raw_drawn.orders)
+        expected = [_stated(o) for o in raw_drawn.orders]
+        self.assertEqual(len(set(expected)), len(expected))
         self.assertEqual(
-            {o.order for c in drawing.layout.lowered_choices for o in c.orders},
-            {_stated(o) for o in drawing.lowered.orders},
+            Counter(_stated(o) for o in drawing.lowered.orders),
+            Counter(expected),
         )
+        self.assertEqual(
+            Counter(o.order for o in drawing.lowered.choices.orders),
+            Counter(expected),
+        )
+        (choices,) = drawing.choices
+        reported = [
+            statement_of_message(statements_pb2.Statement(ordered=o.taken.order))
+            for o in choices.orders
+        ]
+        self.assertEqual([o.order for o in drawing.lowered.choices.orders], reported)
+        self.assertEqual(Counter(reported), Counter(expected))
 
 
 class ColumnTest(unittest.TestCase):

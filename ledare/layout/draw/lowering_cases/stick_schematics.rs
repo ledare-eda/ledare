@@ -53,6 +53,7 @@ pub enum Schematic {
     CapacitorOver,
     TwoStages { capacitor: (i64, i64), strips: i32 },
     LandingTrack,
+    Latch,
     LatchBelowResets,
     Quad,
     WidthSwitch { fingers: i32 },
@@ -109,6 +110,7 @@ impl CaseSpec {
             Schematic::CapacitorOver => capacitor_over(desc),
             Schematic::TwoStages { capacitor, strips } => two_stages(desc, capacitor, strips),
             Schematic::LandingTrack => landing_track(desc),
+            Schematic::Latch => latch(desc),
             Schematic::LatchBelowResets => latch_below_resets(desc),
             Schematic::Quad => quad(desc),
             Schematic::WidthSwitch { fingers } => width_switch(desc, fingers),
@@ -166,6 +168,15 @@ pub fn landings_track() -> CaseSpec {
     CaseSpec {
         diagram: "landings_track.stk",
         schematic: Schematic::LandingTrack,
+        parameters: Parameters::Empty,
+        at_fixture_tap_distance: false,
+    }
+}
+
+pub fn crossings_latch() -> CaseSpec {
+    CaseSpec {
+        diagram: "crossings_latch.stk",
+        schematic: Schematic::Latch,
         parameters: Parameters::Empty,
         at_fixture_tap_distance: false,
     }
@@ -536,6 +547,44 @@ fn crossing_block(
         })
         .collect();
     netlist.build(name, &ports).expect(name)
+}
+
+fn latch(desc: PdkDescriptor) -> Package {
+    let devices = [
+        CrossingMos {
+            name: "M1",
+            nmos: true,
+            finger_width_nm: 1000,
+            fingers: 1,
+            multiplier: 1,
+            pins: ["q", "qb", "vss", "vss"],
+        },
+        CrossingMos {
+            name: "M2",
+            nmos: true,
+            finger_width_nm: 1000,
+            fingers: 1,
+            multiplier: 1,
+            pins: ["qb", "q", "vss", "vss"],
+        },
+        CrossingMos {
+            name: "M3",
+            nmos: false,
+            finger_width_nm: 2000,
+            fingers: 1,
+            multiplier: 1,
+            pins: ["q", "qb", "vdd", "vdd"],
+        },
+        CrossingMos {
+            name: "M4",
+            nmos: false,
+            finger_width_nm: 2000,
+            fingers: 1,
+            multiplier: 1,
+            pins: ["qb", "q", "vdd", "vdd"],
+        },
+    ];
+    crossing_block("latch", desc, &devices, &[], &[("M1", "M2"), ("M3", "M4")])
 }
 
 fn latch_below_resets(desc: PdkDescriptor) -> Package {

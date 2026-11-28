@@ -34,12 +34,11 @@ from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import graph_messages
 from ledare.layout.routing.graph import Width
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.lowering.results import Drawn
-from ledare.layout.rows import from_message, placement_pb2
+from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows as PlacedRows
 from ledare.layout.statements import Widened
@@ -100,22 +99,6 @@ def _edits(change: Change | None, placing: Placing | None) -> TestEdits:
     return TestEdits(
         declarations=declarations if placing is not None else None,
         expanded=expanded if change is not None else None,
-    )
-
-
-def placed(name: str, pdk: str, placing: Placing | None = None) -> NativeRows:
-    """The case ``name``'s rows on ``pdk`` as the steps first place them in
-    the process, with ``placing`` of their declarations, before a lowering
-    places them again where it widens a gap (`diagram.place`)."""
-    fixture = case(name)
-    steps = fixture.steps(pdk)
-    declared = Declarations()
-    declared.CopyFrom(steps.declared)
-    if placing is not None:
-        placing(declared)
-    layout = Layout(fixture.block(pdk), fixture.pdk(pdk))
-    return diagram.place(
-        layout, fixture.on(pdk), declared, steps.statements, fixture.label()
     )
 
 
@@ -506,30 +489,35 @@ class RailsTest(unittest.TestCase):
 
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                first = placed("arrays", pdk, placing)
                 requests.clear()
                 with mock.patch.object(diagram, "run_drawing", kept):
                     found = drawn("arrays", pdk, placing=placing)[0]
+                first = found.placed
                 again, written = found.rows, found.lowered_rows
-                assert again is not None and written is not None
+                assert first is not None and again is not None and written is not None
                 self.assertNotEqual(
                     written.SerializeToString(deterministic=True),
-                    diagram.rows_of(first),
+                    first.rows.SerializeToString(deterministic=True),
                 )
                 rails = [r.rail for r in again.rows if r.rail is not None]
                 self.assertEqual([r.shape.rect.height for r in rails], [2400])
+                self.assertEqual(first.rows.rows[-1].name, again.rows[-1].name)
+                first_rail = first.rows.rows[-1].rail.shape.rect
+                self.assertEqual(first_rail.y1 - first_rail.y0, 2400)
                 declared = Declarations()
                 declared.CopyFrom(case("arrays").steps(pdk).declared)
                 placing(declared)
-                given = from_message.declared(declared).rows
-                assert given is not None
-                (own,) = [d for d in given if d.name == again.rows[-1].name]
-                self.assertEqual(own, first.rows[-1].declaration)
+                (own,) = [
+                    r.taps
+                    for r in declared.frames[0].rows
+                    if r.HasField("taps") and r.taps.name == again.rows[-1].name
+                ]
+                self.assertEqual(own.rail_width.int, 2400)
                 (request,) = requests
                 self.assertEqual(request.declarations, declared)
                 self.assertGreater(
                     again.rows[0].envelope.y0 - again.rows[1].envelope.y1,
-                    first.rows[0].envelope.y0 - first.rows[1].envelope.y1,
+                    first.rows.rows[0].envelope.y0 - first.rows.rows[1].envelope.y1,
                 )
 
     def test_rows_placed_again_are_those_that_their_request_places(self) -> None:

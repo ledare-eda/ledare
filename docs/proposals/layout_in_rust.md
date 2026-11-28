@@ -2349,26 +2349,40 @@ Each MR's hand-in bar, for its review's findings:
       As of a merge with step 8d (`DrawnLayout.native_rows` removed, zero
       `DrawnLayout.native_rows` readers remaining anywhere), MR 3a moved
       `passives_test.py` (3/3), `diagram_choices_test.py` (4/4), and
-      `orders_test.py`'s 4 non-mocking tests onto the drawing program, and MR 3b
+      `orders_test.py`'s 4 non-mocking tests onto the drawing program, MR 3b
       moved `frames_test.py`'s 11 drawing tests onto the drawing program and
       `place_rows` and its 2 `_widened` tests and per-frame `clear`
       recorded-statement test into
-      `draw/lowering_cases/stick_frames_rooms_tests.rs` (their only remaining
-      path to `//ledare/layout:layout` runs through the harness in
-      `fixture_goldens.py` — `:fixture_goldens` depends on `//ledare/layout`
-      directly — `diagram.py` and `edited_steps.py`, which step 8d and step 17's
-      cleanup remove). What remains in `ledare/layout/stick/cases` still reading
-      Python `Layout.native_rows` / `case_drawing` / `lowered.py` is:
-      `case_drawing.py` (and `case_drawing_test.py`), `script_rows.py`,
-      `requests_test.py`'s `RowsOfTest` (testing `lowered.rows_of`),
-      `room_test.py`'s 11 remaining Python-`Layout` / `lowered`-mocking tests,
-      `orders_test.py`'s 4 `lowered.lower`-mocking tests (before deleting them,
-      add program-side tests for two behaviours not yet covered by `draw_test`,
-      which already covers the located conflicts, the room request and the lead:
-      a first request's `Unproven` exits without another request, and a
-      successful latch drawing reports the same nonempty completed-order set it
-      applied), `messages_test.py`, `rings_opening_test.py`, and
-      `widths_test.py`'s `placed()` helper.
+      `draw/lowering_cases/stick_frames_rooms_tests.rs`, and MR 3c moved
+      `Fixture.steps()` off `Layout`/`diagram.place` onto `diagram.placed_rows`
+      (adding `Fixture.placed()`), moved `rings_opening_test.py` (2/2) and
+      `widths_test.py`'s `placed()` helper off `case_drawing`/`Layout`, replaced
+      `orders_test.py`'s 4 `lowered.lower`-mocking tests with program-side
+      `lower_stand_in` tests (verifying `Unproven` exits after one `first`
+      request, both pinned-gap and free-gap latch conflicts report exact whole
+      located refusals after `["first", "room"]`, and the latch's single
+      `first` request reports the same nonempty completed-order set as the raw
+      solver result across `--drawn`, `--drawn`'s choices, and `--choices`,
+      with `draw/lowering_cases/stick_room_tests.rs` also verifying
+      `applied::choices` records the raw solver orders onto `drawing.choices`),
+      and moved `room_test.py`'s 4 geometry/reach tests plus
+      `test_a_work_limit_is_located_where_the_conflict_names_nothing_placed`
+      onto `Fixture.placed()`, `Fixture.edited()`, and `lower_stand_in` while
+      restoring both pre-routing shape guard tests
+      (`nothing_drawn_after_the_rows_is_left_behind` and
+      `nothing_drawn_before_the_rows_is_left_behind`) in
+      `draw/lowering_cases/stick_room_tests.rs` and removing the 7 remaining
+      Python-`Layout`/`lowered.py`-internal tests already covered by `draw_test`
+      (dropping `:case_drawing` and direct `//ledare/layout` deps from
+      `rings_opening_test`, `widths_test`, `orders_test`, and `room_test`).
+      What remains in `ledare/layout/stick/cases` still reaching Python `Layout`
+      / `case_drawing` / `lowered.py` / `diagram.place`/`draw` is:
+      `requests_test.py`'s `RowsOfTest` and `messages_test.py` (fixture setup
+      via `case_drawing.{drawn,prepared}`, MR 3d), `fixture_goldens.py`'s
+      `Fixture.renaming()` (sign-off agent's renaming MR 2), `script_rows.py`
+      (matching agent), and `case_drawing.py` / `case_drawing_test.py` (until
+      external callers in `ledare/layout`, `ledare/layout/routing/lowering`, and
+      `framework_tests:stick_paths_requests_record` finish clearing).
     - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
       fixture generators, deletion of `diagrams.py`, and `subcells`):**
       `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared
