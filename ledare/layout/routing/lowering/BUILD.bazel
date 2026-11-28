@@ -940,6 +940,7 @@ rust_library(
     testonly = True,
     srcs = [
         "cases/cases.rs",
+        "cases/end_rooms.rs",
         "cases/gate.rs",
         "cases/hand_written.rs",
         "cases/no_rows.rs",

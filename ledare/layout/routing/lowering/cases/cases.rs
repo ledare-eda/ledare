@@ -16,6 +16,7 @@
 #[path = "../testing/request_testing.rs"]
 pub mod request_testing;
 
+pub mod end_rooms;
 pub mod gate;
 pub mod hand_written;
 pub mod no_rows;
@@ -199,5 +200,6 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     let mut all = hand_written::cases();
     all.extend(no_rows::cases());
     all.extend(segments::cases());
+    all.extend(end_rooms::cases());
     all
 }

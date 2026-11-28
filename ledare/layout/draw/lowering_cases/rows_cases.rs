@@ -22,11 +22,13 @@
 
 pub mod completion;
 pub mod declared;
+pub mod end_rooms;
 pub mod matched_vias;
 pub mod own_orders;
 pub mod rail_continues;
 pub mod segment_cases;
 pub mod segments;
+pub mod single_cut_vias;
 pub mod site_bounds;
 pub mod supply_wires;
 pub mod widths;
@@ -72,6 +74,8 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(site_bounds::cases());
     all.extend(within::cases());
     all.extend(segments::cases());
+    all.extend(single_cut_vias::cases());
+    all.extend(end_rooms::cases());
     all
 }
 
