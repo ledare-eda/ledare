@@ -1,9 +1,9 @@
-"""What the fill's tests on the PDKs' own generators share (fill_test.py,
-fill_pattern_test.py): a block's plan as the fill reads it (`Plan`), and a
-drawn library filled by the fill's program, run as the layout's fill action
-runs it, of cells and a circuit that state each block's plan (`filled`),
-read back with gdstk, a check of what the program wrote apart from its own
-reading of GDS."""
+"""What fill_pattern_test.py needs of the fill on the PDKs' own generators,
+as fill_testing.rs holds it for fill_generators_test.rs: a block's plan as
+the fill reads it (`Plan`), and a drawn library filled by the fill's
+program, run as the layout's fill action runs it, of cells and a circuit
+that state each block's plan (`filled`), read back with gdstk, a check of
+what the program wrote apart from its own reading of GDS."""
 
 from __future__ import annotations
 

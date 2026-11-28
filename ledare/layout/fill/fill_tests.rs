@@ -1,5 +1,5 @@
 // Tests of the crate `fill`: its pieces, and a fill of a library by a fake
-// generator, whose output the test gives. fill_test.py and
+// generator, whose output the test gives. fill_generators_test.rs and
 // fill_pattern_test.py hold the program on the PDKs' own generators.
 
 use super::*;

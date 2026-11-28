@@ -87,32 +87,56 @@ py_library(
     ],
 )
 
+# What the fill's tests on the PDKs' own generators share
+# (fill_testing.rs): fixtures drawn and filled by `:fill_program`, run as the
+# layout's fill action runs it, read back by the crate `gds`.
+rust_library(
+    name = "fill_testing_rust",
+    testonly = True,
+    srcs = ["fill_testing.rs"],
+    crate_name = "fill_testing",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/gds",
+        "//ledare/layout/gds:gdstk_held",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The runfiles that a test of the fill on a PDK's own generator runs and
+# reads, by the names that fill_testing.rs reads them by.
+_FILL_TEST_DATA = [
+    ":fill_program",
+    "//tools/klayout:strmrun",
+    "//tools/magic",
+]
+
 # A block's fill by each PDK's own generator, on small fixtures: its ring,
 # marks, open layers, mirrored fill, the boundaries that a mirrored fill's
-# images would hide, and a parent's.
+# images would hide, and a parent's (fill_generators_test.rs). Small: 13 s
+# on either PDK.
 [
-    py_test(
-        name = "fill_test_" + pdk,
+    rust_test(
+        name = "fill_generators_test_" + pdk,
         size = "small",
-        srcs = ["fill_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/klayout:strmrun)",
-            "$(rlocationpath //tools/magic)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-        ],
-        main = "fill_test.py",
+        srcs = ["fill_generators_test.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"],
+        data = _FILL_TEST_DATA + ["//ledare/pdk:%s_descriptor_binpb" % pdk],
+        env = {
+            "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "FILL_PROGRAM": "$(rlocationpath :fill_program)",
+            "KLAYOUT": "$(rlocationpath //tools/klayout:strmrun)",
+            "MAGIC": "$(rlocationpath //tools/magic)",
+            "PDK": pdk,
+        },
         deps = [
-            ":fill_cells",
-            ":fill_testing",
-            "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_fill",
-            "//ledare/pdk:pdk_py_pb2",
-            "@pypi//gdstk",
-            "@rules_python//python/runfiles",
+            ":fill_testing_rust",
+            "//ledare/pdk:pdk_rust_proto",
         ],
     )
     for pdk in ("gf180mcuD", "sky130A")

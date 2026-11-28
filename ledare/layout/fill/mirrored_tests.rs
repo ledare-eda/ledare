@@ -1,8 +1,8 @@
 // Tests of mirrored.rs: the regions of rectangles, their parts, growing
 // and shrinking them, the rings, the rectangles of a rectilinear polygon,
 // and the refusal of one that isn't; the images of a polygon's key.
-// fill_test.py and fill_pattern_test.py hold the mirrored fill on the
-// PDKs' own generators.
+// fill_generators_test.rs and fill_pattern_test.py hold the mirrored fill
+// on the PDKs' own generators.
 
 use super::*;
 

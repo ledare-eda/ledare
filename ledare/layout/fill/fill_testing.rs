@@ -1,0 +1,327 @@
+//! What the fill's tests on the PDKs' own generators share
+//! (fill_generators_test.rs, fill_pattern_test.rs): a block's plan as the
+//! fill reads it (`Plan`), and a drawn library filled by the fill's program,
+//! run as a process as the layout's fill action runs it, of cells and a
+//! circuit that state each block's plan (`filled`), read back by the crate
+//! `gds` alone, apart from the fill's own reading of what it wrote.
+//!
+//! The program, the PDK's generators and its descriptor are runfiles that
+//! the test's environment names: `FILL_PROGRAM`, `KLAYOUT`, `MAGIC` and
+//! `DESCRIPTOR`, and `PDK` the PDK's name.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use buffa::Message;
+use cell_rust_proto::ledare::{Geometry, Library as Cells, OpenLayers, Placement, cell};
+use circuit_rust_proto::ledare::{Intent, Module, Netlist, Package, SymmetryPair, intent, module};
+use gds::{Boundary, Element, ElementKind, Library, Point, Reference, Structure};
+use pdk_rust_proto::ledare::Pdk;
+
+/// A rectangle, x0, y0, x1, y1, in nm.
+pub type Box4 = (i64, i64, i64, i64);
+
+/// A rectangle drawn on a GDS layer and datatype.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Rect {
+    pub layer: u16,
+    pub datatype: u16,
+    pub corners: Box4,
+}
+
+/// A drawn cell: its rectangles, and the cells that it places, each at its
+/// origin in nm, unturned.
+#[derive(Debug, Clone, Default)]
+pub struct Drawn {
+    pub name: String,
+    pub rects: Vec<Rect>,
+    pub placed: Vec<(String, i64, i64)>,
+}
+
+/// How a block's cell is filled: the layers that it leaves open, and
+/// whether its fill is mirrored across its axis, and across its middle row
+/// too (fill.rs's `Plan`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Plan {
+    pub open: BTreeSet<String>,
+    pub mirrored: bool,
+    pub across_middle: bool,
+}
+
+/// A runfile that the environment names.
+pub fn runfile(variable: &str) -> PathBuf {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is not set"));
+    runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"))
+}
+
+/// The PDK's name, as the environment gives it.
+#[must_use]
+pub fn pdk_name() -> String {
+    std::env::var("PDK").expect("PDK is not set")
+}
+
+/// The PDK's descriptor.
+#[must_use]
+pub fn descriptor() -> Pdk {
+    let bytes = std::fs::read(runfile("DESCRIPTOR")).expect("the descriptor");
+    Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+/// `um`, micrometres, in nm.
+#[must_use]
+pub fn nm(um: f64) -> i64 {
+    (um * 1000.0).round() as i64
+}
+
+/// `(x0, y0, x1, y1)`, in µm, in nm.
+#[must_use]
+pub fn nm_box(box_um: (f64, f64, f64, f64)) -> Box4 {
+    (nm(box_um.0), nm(box_um.1), nm(box_um.2), nm(box_um.3))
+}
+
+fn element(kind: ElementKind) -> Element {
+    Element {
+        kind,
+        flags: None,
+        plex: None,
+        properties: Vec::new(),
+    }
+}
+
+/// The cells placed under `name`, at any depth, by their names.
+fn under(drawn: &[Drawn], name: &str) -> BTreeSet<String> {
+    let by_name: BTreeMap<&str, &Drawn> = drawn.iter().map(|d| (d.name.as_str(), d)).collect();
+    let mut found = BTreeSet::new();
+    let mut stack = vec![name.to_string()];
+    while let Some(at) = stack.pop() {
+        for (child, _, _) in &by_name[at.as_str()].placed {
+            if found.insert(child.clone()) {
+                stack.push(child.clone());
+            }
+        }
+    }
+    found
+}
+
+/// The GDS of `drawn`, `top` first, at 1 nm in µm and of the dates that
+/// Ledare writes, as gds.py writes a library.
+#[must_use]
+pub fn drawn_gds(drawn: &[Drawn], top: &str) -> Vec<u8> {
+    let mut ordered: Vec<&Drawn> = drawn.iter().filter(|d| d.name == top).collect();
+    ordered.extend(drawn.iter().filter(|d| d.name != top));
+    let structures = (ordered.iter())
+        .map(|d| {
+            let mut elements: Vec<Element> = (d.rects.iter())
+                .map(|r| {
+                    let (x0, y0, x1, y1) = r.corners;
+                    let points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+                        .into_iter()
+                        .map(|(x, y)| Point {
+                            x: i32::try_from(x).expect("a coordinate"),
+                            y: i32::try_from(y).expect("a coordinate"),
+                        })
+                        .collect();
+                    element(ElementKind::Boundary(Boundary {
+                        layer: r.layer,
+                        datatype: r.datatype,
+                        points,
+                    }))
+                })
+                .collect();
+            elements.extend(d.placed.iter().map(|(child, x, y)| {
+                element(ElementKind::Reference(Reference {
+                    structure: child.clone(),
+                    transform: None,
+                    origin: Point {
+                        x: i32::try_from(*x).expect("a coordinate"),
+                        y: i32::try_from(*y).expect("a coordinate"),
+                    },
+                    array: None,
+                }))
+            }));
+            Structure {
+                name: d.name.clone(),
+                dates: gdstk_held::DATES,
+                class: None,
+                elements,
+            }
+        })
+        .collect();
+    Library {
+        version: 600,
+        dates: gdstk_held::DATES,
+        name: "library".to_string(),
+        options: Vec::new(),
+        units: gds::Units {
+            user_units_per_database_unit: gds::Real::from_f64(1e-3).expect("a real"),
+            metres_per_database_unit: gds::Real::from_f64(1e-9).expect("a real"),
+        },
+        structures,
+    }
+    .write()
+    .expect("the drawn library writes")
+}
+
+/// Cells and a circuit that state `planned`, each block's plan, as the fill
+/// reads them: each block a cell that places the blocks under it, leaves
+/// open its plan's layers and, mirrored across its middle row, is drawn top
+/// to bottom; and a module that declares a symmetric pair where its plan is
+/// mirrored.
+#[must_use]
+pub fn stated(drawn: &[Drawn], top: &str, planned: &BTreeMap<String, Plan>) -> (Cells, Package) {
+    let mut cells = Cells {
+        top: top.to_string(),
+        ..Default::default()
+    };
+    let mut package = Package {
+        top: top.to_string(),
+        ..Default::default()
+    };
+    for (name, plan) in planned {
+        let children: Vec<String> = (under(drawn, name).into_iter())
+            .filter(|child| planned.contains_key(child))
+            .collect();
+        let mut geometry = Geometry {
+            placements: (children.iter().enumerate())
+                .map(|(k, child)| Placement {
+                    name: format!("X{k}"),
+                    cell: child.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            top_to_bottom: plan.across_middle,
+            ..Default::default()
+        };
+        if !plan.open.is_empty() {
+            geometry.open_layers.push(OpenLayers {
+                layers: plan.open.iter().cloned().collect(),
+                why: "the test's".to_string(),
+                ..Default::default()
+            });
+        }
+        cells.cells.push(cell_rust_proto::ledare::Cell {
+            name: name.clone(),
+            body: Some(cell::Body::Geometry(Box::new(geometry))),
+            ..Default::default()
+        });
+        let mut netlist = Netlist::default();
+        if plan.mirrored {
+            netlist.intents.push(Intent {
+                kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                    a: "L".to_string(),
+                    b: "R".to_string(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+        package.modules.push(Module {
+            name: name.clone(),
+            body: Some(module::Body::Netlist(Box::new(netlist))),
+            ..Default::default()
+        });
+    }
+    (cells, package)
+}
+
+/// A directory of the test's own, new, under Bazel's TEST_TMPDIR.
+fn directory() -> PathBuf {
+    let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let made = tempfile_in(&root);
+    std::fs::create_dir_all(&made).expect("the test's directory");
+    made
+}
+
+fn tempfile_in(root: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    root.join(format!("fill_{}", NEXT.fetch_add(1, Ordering::SeqCst)))
+}
+
+/// `drawn`, its top `top`, filled on the PDK by the fill's program, as
+/// `planned` says, by the PDK's generators, read back by the crate `gds`;
+/// the program's words where it fails.
+///
+/// # Errors
+///
+/// What the program wrote to stderr where it failed.
+pub fn filled(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+) -> Result<Library, String> {
+    let at = directory();
+    let (cells, package) = stated(drawn, top, planned);
+    std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
+    std::fs::write(at.join("cells.binpb"), cells.encode_to_vec()).expect("the cells");
+    std::fs::write(at.join("circuit.binpb"), package.encode_to_vec()).expect("the circuit");
+    let done = Command::new(runfile("FILL_PROGRAM"))
+        .arg(format!("--drawn={}", at.join("drawn.gds").display()))
+        .arg(format!("--cells={}", at.join("cells.binpb").display()))
+        .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
+        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
+        .arg(format!("--magic={}", runfile("MAGIC").display()))
+        .arg(format!("--gds={}", at.join("out.gds").display()))
+        .output()
+        .expect("the fill's program runs");
+    if !done.status.success() {
+        return Err(String::from_utf8_lossy(&done.stderr).into_owned());
+    }
+    let bytes = std::fs::read(at.join("out.gds")).expect("the filled GDS");
+    let library = gds::read(&bytes).expect("the filled GDS reads");
+    assert_eq!(
+        gdstk_held::real(library.units.metres_per_database_unit),
+        1e-9,
+        "the filled GDS is of 1 nm"
+    );
+    Ok(library)
+}
+
+/// The cell of `library` named `name` exactly, the one of that name.
+#[must_use]
+pub fn cell<'l>(library: &'l Library, name: &str) -> &'l Structure {
+    let found: Vec<&Structure> = (library.structures.iter())
+        .filter(|s| s.name == name)
+        .collect();
+    assert_eq!(found.len(), 1, "cells named {name}");
+    found[0]
+}
+
+/// The cell that holds `name`'s own fill and marks, `<name>_fill`, as
+/// extraction reads it by that name.
+#[must_use]
+pub fn holder<'l>(library: &'l Library, name: &str) -> &'l Structure {
+    cell(library, &format!("{name}_fill"))
+}
+
+/// Each polygon of `structure`'s own, a boundary or a box: its layer, its
+/// datatype and its bounding box, in nm.
+#[must_use]
+pub fn polygons(structure: &Structure) -> Vec<Rect> {
+    (structure.elements.iter())
+        .filter_map(|e| {
+            let (layer, datatype, points) = match &e.kind {
+                ElementKind::Boundary(b) => (b.layer, b.datatype, &b.points),
+                ElementKind::Box(b) => (b.layer, b.box_type, &b.points),
+                _ => return None,
+            };
+            let xs = points.iter().map(|p| i64::from(p.x));
+            let ys = points.iter().map(|p| i64::from(p.y));
+            Some(Rect {
+                layer,
+                datatype,
+                corners: (
+                    xs.clone().min().expect("a point"),
+                    ys.clone().min().expect("a point"),
+                    xs.max().expect("a point"),
+                    ys.max().expect("a point"),
+                ),
+            })
+        })
+        .collect()
+}
