@@ -138,7 +138,8 @@ the reason belongs beside the statement.
   symmetry's, the matching's, each pool check's, the sign-off checks', the spec
   check's after layout, the children's and the sign-off table's. No rule
   branches on an entry, and no action reads one: only tests and the tables do.
-- **[listing.py](../../../ledare/listing.py)** parses those lines into
+- **listing.py**, the crate [listing.rs](../../../ledare/listing.rs) since
+  layout_in_rust.md's step 16i-15k, parses those lines into
   `Entry(why, at_most)` by check and item, for the tests' judges.
 - **Four `.bzl` files in `blocks`** make entries from a block's shorter tables:
   `hot_carriers.bzl` (a standard reason for each item without one of its own),

@@ -9,7 +9,7 @@
 //! infinity, and one below it nought, as CPython rounds them. A crate of its
 //! own, of Python's digits and spaces (`python_digits`, `python_format`), at
 //! the root, below every directory, for
-//! the tests' judges that read a value of an argument (ledare/listing.py) and
+//! the tests' judges that read a value of an argument (ledare/listing.rs) and
 //! LVS's program, which reads the values that Magic writes
 //! (signoff/lvs/lvs.rs).
 

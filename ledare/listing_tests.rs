@@ -1,6 +1,6 @@
 //! The arguments' reading held to listing.py's on arguments made up for it;
-//! listing_parity in scratch holds the binding to listing.py on every block's
-//! and fixture's files and on mutations of them.
+//! listing_parity in scratch held the binding to listing.py on every block's
+//! and fixture's files and on mutations of them, until 16i-15k deleted both.
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
@@ -237,7 +237,7 @@ fn transient_figures_are_by_pdk_then_class() {
 }
 
 // The cases that listing_test.py held of the reading through the binding,
-// each as it held it, moved here before 16i-15k's second MR deletes the
+// each as it held it, moved here before 16i-15k's second MR deleted the
 // binding.
 
 /// A PDK's figures by class, as text.

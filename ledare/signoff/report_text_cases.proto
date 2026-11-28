@@ -1,0 +1,22 @@
+// The reports that report_files_test.py wrote as Python's protobuf writes
+// them, each one's bytes and its text as protobuf's own serializer and
+// `text_format` give them, written at build time (report_text_cases.py) so
+// that `report_files_rust_test` holds the crate's text to them without
+// stored text or any binding.
+
+syntax = "proto3";
+
+package ledare;
+
+message ReportTextCase {
+  // The report's message, "ledare.ElectromigrationReport".
+  string name = 1;
+  // Its bytes, as `SerializeToString` gives them.
+  bytes report = 2;
+  // Its text, as `text_format.MessageToString` gives it.
+  string text = 3;
+}
+
+message ReportTextCases {
+  repeated ReportTextCase cases = 1;
+}

@@ -53,6 +53,24 @@ fn a_file_of_arguments_that_the_runfiles_dont_hold_is_raised() {
     );
 }
 
+/// A report's path on the command line of a byte that isn't UTF-8,
+/// report_files_test.py's `_main/x/\udcff.binpb`, refused by its name before
+/// any file is read: where Python's `sys.argv` decoded the byte as a lone
+/// surrogate (`surrogateescape`), which `read_report`'s words kept, the
+/// program takes no argument that isn't UTF-8.
+#[test]
+fn a_report_s_path_that_isnt_utf_8_is_refused_by_its_name() {
+    let argv = vec![
+        OsString::from("lvs"),
+        OsString::from_vec(b"--report=_main/x/\xff.binpb".to_vec()),
+        OsString::from("--netgen_report=_main/x/netgen.out"),
+    ];
+    assert_eq!(
+        refusal(&run(&argv)),
+        "reading: error: an argument isn't UTF-8: --report=_main/x/\\udcff.binpb"
+    );
+}
+
 #[test]
 fn what_the_program_refuses() {
     let argv = vec![OsString::from_vec(b"lvs\xff".to_vec())];

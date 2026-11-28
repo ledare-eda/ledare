@@ -1,20 +1,20 @@
 //! What a block lists for its checks, as a check's test reads it from its
-//! arguments (ledare/listing.py; proposals/layout_in_rust.md, step 16i):
+//! arguments, as listing.py read it (proposals/layout_in_rust.md, step 16i):
 //! the extracted `CheckExceptions` files that its `--listed` and
 //! `--listed-child` arguments name (`listed`, `listed_children`), and its
 //! `--declined-estimate`, `--estimate-override`, `--estimate-figure` and
 //! `--transient-figure` arguments (`declined`, `overridden`, `figures`,
 //! `taken`, `transient_figures`), with what is stale of what it takes
 //! (`stale`). A judge's crate (decisions/verification.md, "No action's
-//! program contains a test's judging code"), whose binding, `ledare._listing`,
-//! listing.py gives until the tests' program is Rust (16i-15).
+//! program contains a test's judging code"), which the tests' programs and
+//! the sign-off table link; its binding went with listing.py (16i-15k).
 //!
 //! An argument is a str's code points, as `str.encode("utf-8",
 //! "surrogatepass")` writes them: UTF-8, a lone surrogate, which Python's
 //! `sys.argv` decodes of a byte that its filesystem's encoding doesn't read,
 //! written as its three bytes; and what the crate says, a refusal's words,
-//! an entry's name, is a str so written, which the binding decodes so, so
-//! that each is the str that listing.py gave, whatever the filesystem's
+//! an entry's name, is a str so written, which the binding decoded so, so
+//! that each was the str that listing.py gave, whatever the filesystem's
 //! encoding. A check's own name is a word of the test's code.
 
 use std::collections::{HashMap, HashSet};
