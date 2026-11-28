@@ -10,12 +10,16 @@ carries neither Python's `Layout` nor the rows' Python placement binding."""
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
+from google.protobuf import text_format
+from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import schematic_circuit
@@ -33,7 +37,7 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.geometry import Rect
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Block
+from ledare.schematic.schematic import Block, Generator
 
 PACKAGE = "//ledare/signoff"
 _RUNFILES = "_main/ledare/signoff"
@@ -116,6 +120,8 @@ class _Prepared:
     message: str
     pdks_arg: str
     variant_flag: str
+    place_child_flags: tuple[str, ...]
+    draw_child_flags: tuple[str, ...]
 
 
 def _rect(rect: cell_pb2.Rect) -> Rect:
@@ -129,8 +135,57 @@ def _run(command: Sequence[str], step: str) -> None:
         raise RuntimeError(f"{step} exited {ran.returncode}: {output}")
 
 
+def _write_children(
+    work: Path, pdk: Pdk, children: Sequence[Cell]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Writes each child's Library into `work` and returns the flags for
+    `place_rows` (`--cells=<path>`) and `draw` (`--child-cells=<name>|<path>`).
+    `stick_declarations` and `stick_expand` take no child-cells flag."""
+    if children and "|" in str(work):
+        raise ValueError(
+            f"{work}: temporary directory path contains `|`, which `draw` uses to "
+            "split `--child-cells=<target>|<path>`"
+        )
+    place_flags: list[str] = []
+    draw_flags: list[str] = []
+    seen: set[int] = set()
+    for index, child in enumerate(children):
+        if id(child) in seen:
+            continue
+        seen.add(id(child))
+        child_path = work / f"child_{index}.cells.binpb"
+        child_path.write_bytes(
+            child.library(pdk.name).SerializeToString(deterministic=True)
+        )
+        place_flags.append(f"--cells={child_path}")
+        draw_flags.append(f"--child-cells={child.name}|{child_path}")
+    return tuple(place_flags), tuple(draw_flags)
+
+
+def _children_digest(children: Sequence[Cell], pdk: Pdk) -> bytes:
+    """SHA-256 of `children`'s Libraries in sorted order, for `DiagramLayout`'s
+    cell cache."""
+    if not children:
+        return b""
+    libraries = sorted(
+        child.library(pdk.name).SerializeToString(deterministic=True)
+        for child in children
+    )
+    digest = hashlib.sha256()
+    for library in libraries:
+        digest.update(len(library).to_bytes(8, "little"))
+        digest.update(library)
+    return digest.digest()
+
+
 def _prepare(
-    work: Path, block: Block, name: str, pdk: Pdk, diagram_path: Path
+    work: Path,
+    block: Block,
+    name: str,
+    pdk: Pdk,
+    diagram_path: Path,
+    children: Sequence[Cell] = (),
+    parameters: Message | None = None,
 ) -> _Prepared:
     """Writes variant inputs and runs `stick_declarations` and `place_rows`."""
     declarations_bin = _runfile(f"{_STICK}/expansion/stick_declarations")
@@ -138,14 +193,17 @@ def _prepare(
     descriptors = _runfile(f"{_RUNFILES}/diagrams_descriptors.binpb")
     pdk_descriptors = _runfile(f"{_STICK}/frontend/pdk_descriptors.binpb")
     label = f"{PACKAGE}:{name.removesuffix('.stk')}"
-    assert NoParameters.DESCRIPTOR is not None
-    message = NoParameters.DESCRIPTOR.full_name
+    actual = NoParameters() if parameters is None else parameters
+    assert actual.DESCRIPTOR is not None
+    message = actual.DESCRIPTOR.full_name
     pdks_arg = ",".join(PDKS)
 
     parameters_path = work / "parameters.binpb"
-    parameters_path.write_bytes(NoParameters().SerializeToString(deterministic=True))
+    parameters_path.write_bytes(actual.SerializeToString(deterministic=True))
     parameters_text = work / "parameters.txtpb"
-    parameters_text.write_text(f"# proto-message: {message}\n")
+    parameters_text.write_text(
+        f"# proto-message: {message}\n{text_format.MessageToString(actual)}"
+    )
     circuit_path = work / "circuit.binpb"
     circuit_path.write_bytes(block.package.SerializeToString(deterministic=True))
     images_path = work / "images.binpb"
@@ -159,6 +217,7 @@ def _prepare(
     declared_path = work / "declarations.binpb"
     statements_path = work / "statements.binpb"
     rows_path = work / "rows.binpb"
+    place_child_flags, draw_child_flags = _write_children(work, pdk, children)
 
     variant_flag = "--variant=" + ":".join(
         [
@@ -170,6 +229,9 @@ def _prepare(
             str(descriptor_path),
         ]
     )
+    # No `--subcells` directory is passed, so `stick_declarations` explicitly
+    # refuses any diagram that declares `def` subcells (none of the sign-off
+    # testdata diagrams use subcells).
     _run(
         [
             str(declarations_bin),
@@ -198,6 +260,7 @@ def _prepare(
             f"--pdk-descriptor={descriptor_path}",
             f"--declarations={declared_path}",
             f"--statements={statements_path}",
+            *place_child_flags,
             f"--output={rows_path}",
         ],
         f"place_rows on {name}",
@@ -218,6 +281,8 @@ def _prepare(
         message=message,
         pdks_arg=pdks_arg,
         variant_flag=variant_flag,
+        place_child_flags=place_child_flags,
+        draw_child_flags=draw_child_flags,
     )
 
 
@@ -314,17 +379,25 @@ def rows(block: Block, name: str, pdk: Pdk, text: str) -> PlacedRows:
     )
 
 
-def of_block(block: Block, name: str, pdk: Pdk) -> Cell:
+def of_block(
+    block: Block,
+    name: str,
+    pdk: Pdk,
+    children: Sequence[Cell] = (),
+    parameters: Message | None = None,
+) -> Cell:
     """Draws `block` on `pdk` from the sign-off testdata diagram `name` and
     finishes it through the Rust pipeline (`stick_declarations`, `place_rows`,
-    `stick_expand`, `draw`), without loading Python's `Layout`."""
+    `stick_expand`, `draw`), without loading Python's `Layout`. Diagrams that
+    declare `def` subcells are not supported here and are refused by
+    `stick_declarations`."""
     expand_bin = _runfile(f"{_STICK}/expansion/stick_expand")
     draw_bin = _runfile(_DRAW)
     diagram_path = _runfile(f"{_RUNFILES}/testdata/{name}")
 
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        prep = _prepare(work, block, name, pdk, diagram_path)
+        prep = _prepare(work, block, name, pdk, diagram_path, children, parameters)
         expanded_path = work / "expanded.binpb"
         cells_path = work / "cells.binpb"
 
@@ -362,6 +435,7 @@ def of_block(block: Block, name: str, pdk: Pdk) -> Cell:
                 f"--statements={prep.statements}",
                 f"--rows={prep.rows}",
                 f"--expanded={expanded_path}",
+                *prep.draw_child_flags,
                 f"--gds={work / 'drawn.gds'}",
                 f"--cells={cells_path}",
                 f"--drawing={work / 'drawing.binpb'}",
@@ -372,3 +446,102 @@ def of_block(block: Block, name: str, pdk: Pdk) -> Cell:
         )
         library = cell_pb2.Library.FromString(cells_path.read_bytes())
     return from_library(library)
+
+
+@dataclass(frozen=True)
+class DrawnLayout:
+    """A schematic and its finished cell drawn from a sign-off testdata
+    diagram."""
+
+    cell: Cell
+    schematic: Block
+
+
+@dataclass(frozen=True)
+class DiagramLayout:
+    """A sign-off testdata diagram drawn through the Rust pipeline
+    (`of_block`), callable like `stick/diagram.py`'s `DiagramLayout` without
+    loading Python's `Layout`.
+
+    Cells are cached by the parameters, the `Pdk` object's identity (keeping
+    a reference to `Pdk` so its identity is never reused, per
+    `decisions/layout_library.md`) and `children`'s serialized libraries.
+    Diagrams with `def` subcells are refused by `stick_declarations`."""
+
+    schematic: Generator[Any]
+    name: str
+    _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+
+    def __call__(
+        self,
+        parameters: Message,
+        pdk: Pdk,
+        children: Sequence[Cell] = (),
+    ) -> Cell:
+        key = (
+            parameters.SerializeToString(deterministic=True),
+            id(pdk),
+            _children_digest(children, pdk),
+        )
+        entry = self._cache.get(key)
+        if entry is None:
+            block = self.schematic(parameters, pdk)
+            entry = (
+                pdk,
+                of_block(
+                    block,
+                    self.name,
+                    pdk,
+                    children=children,
+                    parameters=parameters,
+                ),
+            )
+            self._cache[key] = entry
+        return entry[1]
+
+    def draw(
+        self,
+        parameters: Message,
+        pdk: Pdk,
+        children: Sequence[Cell] = (),
+    ) -> DrawnLayout:
+        block = self.schematic(parameters, pdk)
+        return DrawnLayout(self(parameters, pdk, children), block)
+
+
+def layout(schematic: Generator[Any], name: str) -> DiagramLayout:
+    """The layout of `schematic` drawn from the sign-off testdata diagram
+    `name` through the Rust pipeline."""
+    return DiagramLayout(schematic, name)
+
+
+def reference(generator: str, name: str, located: bool = False) -> str:
+    """The reference to the layout of `generator`, a schematic generator's
+    "module:function", drawn from the diagram `name`, as the build writes a
+    block's (`DiagramLayout.of`), each file by its rlocation path, or
+    `located` by its path in the runfiles."""
+    fields = {
+        "generator": generator,
+        "block": f"{PACKAGE}:{name.removesuffix('.stk')}",
+        "diagram": f"{_RUNFILES}/testdata/{name}",
+        "descriptors": f"{_RUNFILES}/diagrams_descriptors.binpb",
+        "pdks": ",".join(PDKS),
+        "declarations": f"{_STICK}/expansion/stick_declarations",
+        "expand": f"{_STICK}/expansion/stick_expand",
+        "pdk_descriptors": f"{_STICK}/frontend/pdk_descriptors.binpb",
+        "draw": _DRAW,
+        "subcell_depth": "1",
+    }
+    if located:
+        for key in (
+            "diagram",
+            "descriptors",
+            "declarations",
+            "expand",
+            "pdk_descriptors",
+            "draw",
+        ):
+            fields[key] = str(_runfile(fields[key]))
+    return "stick:" + ";".join(f"{k}={v}" for k, v in fields.items())

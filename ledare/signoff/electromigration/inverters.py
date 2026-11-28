@@ -43,7 +43,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams
+from ledare.signoff import placed_rows
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.sim.simulator import Tran
 from ledare.spec import spec as spec_lib
@@ -77,7 +77,7 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 # on y's column, a's and y's pins columns on m3 up to the top edge, and
 # vdd's and vss's from the bottom edge to the top, landed on their rails,
 # leaving m3 and m4 open to a parent's wires over it.
-inverter_layout = diagrams.layout(inverter, "inverter.stk")
+inverter_layout = placed_rows.layout(inverter, "inverter.stk")
 
 
 @generator(
@@ -105,7 +105,7 @@ def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Chain:
     the port's pin: a's, mid's and y's from the top down, whose pins rise
     from the gates and the drains to the top edge, and vss's and vdd's from
     the bottom up, whose pins span the cell, a pitch apart. Shapes written
-    into the cell's message, as no diagram of the tests' own places cells."""
+    into the cell directly, as no diagram of the tests' own places cells."""
     block = chain(p, pdk)
     tech = Tech(pdk)
     stage = inverter_layout(p, pdk)
@@ -166,16 +166,15 @@ def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Chain:
         shapes.append(Shape("m4", wire, net, cell_pb2.Shape.GENERATED))
         if net in ports:
             pins.append(Shape("m4", Rect(x0, y - half, x_1, y + half), net))
-    empty = Cell(block.module.name)
-    empty.freeze()
-    cell = diagrams.with_shapes(
-        empty,
-        pdk.name,
-        shapes,
-        pins,
-        [diagrams.Placed(name, stage, dx, 0) for name, dx in placed.items()],
-    )
-    return Chain(diagrams.connected(cell, block, pdk), block)
+    cell = Cell(block.module.name)
+    for name, dx in placed.items():
+        cell.place(name, stage).move(dx, 0)
+    for shape in shapes:
+        cell.add(shape.layer, shape.rect, shape.net, shape.source)
+    for pin in pins:
+        cell.pin(pin.net, pin.layer, pin.rect)
+    cell.freeze()
+    return Chain(cell, block)
 
 
 def midway_bench(dut: Block, condition: Condition) -> Block:

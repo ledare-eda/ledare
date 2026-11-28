@@ -37,8 +37,8 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import (
-    diagrams,
     hazard_fixtures,
+    placed_rows,
     pool_readings,
     programs,
     report_pb2,
@@ -1276,7 +1276,7 @@ class PoolChecksTest(unittest.TestCase):
             label="//t:inverter",
             generator=f"{testing}:inverter",
             spec=f"{testing}:BiasedSpec",
-            layout=diagrams.reference(f"{testing}:inverter", "inverter.stk"),
+            layout=placed_rows.reference(f"{testing}:inverter", "inverter.stk"),
             parameters_files={pdk: self.directory / "parameters.txtpb"},
             requirements_files={pdk: requirements},
             magic=None,
