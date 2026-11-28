@@ -15,7 +15,7 @@
 use std::collections::{HashMap, HashSet};
 
 use cell_tree::{Nets, Tree};
-use circuit_rust_proto::ledare::{Package, device, module};
+use circuit_rust_proto::ledare::{Module, Package, device, module};
 use matching_measures::wiring::{Inlet, Wiring};
 use matching_measures::{Axis, Edge, Finger, Kind, Measured, Shape, Side, Unit};
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
@@ -80,6 +80,21 @@ pub struct Pending {
 }
 
 impl Pending {
+    /// Wraps a cell's flat shapes and inlets with `pdk` for deferred crossing.
+    pub fn new(
+        flat: signoff_electromigration::Flat,
+        inlets: em_network::entering::Inlets,
+        pdk: Pdk,
+    ) -> Pending {
+        Pending {
+            flat,
+            inlets,
+            pdk,
+            prepared: None,
+            crossed: None,
+        }
+    }
+
     /// The cell as network.py's `crossed` gave it, poly meshed, once: its
     /// shapes, pins and faces, a capacitor's plates refused as network.py's
     /// ElectromigrationError refused them, and the PDK's rules that its
@@ -276,23 +291,38 @@ pub fn read(
     contacts: &[String],
     groups: Option<&[Asked]>,
 ) -> Result<Read, Failure> {
-    let fingers = tree_fingers::of_tree(tree, package).map_err(|refused| match refused {
-        tree_fingers::Refused::Fingers(error) => {
-            Failure::Cells(signoff_cells::Failure::Fingers(error))
-        }
-        tree_fingers::Refused::Overflow => Failure::Cells(signoff_cells::Failure::Overflow),
-    })?;
-    let units = match rules {
-        Some(rules) => {
-            signoff_cells::passive_units_of(tree, package, rules).map_err(Failure::Cells)?
-        }
-        None => Vec::new(),
-    };
-    let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = package
+    let modules: HashMap<&str, &Module> = package
         .modules
         .iter()
         .map(|m| (m.name.as_str(), m))
         .collect();
+    read_with_modules(tree, package, &modules, rules, wired, contacts, groups)
+}
+
+/// As [`read`], reading the circuit's modules from `modules`, a map by name
+/// holding the last module of each name in `package`.
+#[allow(clippy::too_many_arguments)]
+pub fn read_with_modules(
+    tree: &Tree,
+    package: &Package,
+    modules: &HashMap<&str, &Module>,
+    rules: Option<&LayoutRules>,
+    wired: Option<&Pdk>,
+    contacts: &[String],
+    groups: Option<&[Asked]>,
+) -> Result<Read, Failure> {
+    let fingers =
+        tree_fingers::of_tree_with_modules(tree, modules).map_err(|refused| match refused {
+            tree_fingers::Refused::Fingers(error) => {
+                Failure::Cells(signoff_cells::Failure::Fingers(error))
+            }
+            tree_fingers::Refused::Overflow => Failure::Cells(signoff_cells::Failure::Overflow),
+        })?;
+    let units = match rules {
+        Some(rules) => signoff_cells::passive_units_with_modules(tree, modules, rules)
+            .map_err(Failure::Cells)?,
+        None => Vec::new(),
+    };
     // The schematic's dummies, of the modules whose fingers there are, and
     // those that the cells report (the rows' at their ends), which
     // compactness lets into an array.
@@ -317,7 +347,7 @@ pub fn read(
         .filter(|f| f.dummy || schematic.contains(&(f.module.as_str(), f.device.as_str())))
         .map(|f| (f.path.as_str(), f.device.as_str()))
         .collect();
-    let nets = Nets::new(tree, 0, package);
+    let nets = Nets::with_modules(tree, 0, modules);
     let every = ["mosfet", "resistor", "capacitor"];
     let (kinds, asked, metal): (HashSet<&str>, HashSet<&str>, HashSet<&'static str>) = match groups
     {
@@ -343,11 +373,12 @@ pub fn read(
     let wiring = match wired {
         None => None,
         Some(pdk) => {
-            let flat =
-                signoff_electromigration::Flat::of(tree, package).map_err(electromigration)?;
-            let inlets =
-                signoff_electromigration::inlets_holding(tree, package, pdk, &flat, true, true)
-                    .map_err(electromigration)?;
+            let flat = signoff_electromigration::Flat::of_with_modules(tree, modules)
+                .map_err(electromigration)?;
+            let inlets = signoff_electromigration::inlets_holding_with_modules(
+                tree, package, modules, pdk, &flat, true, true,
+            )
+            .map_err(electromigration)?;
             Some(Pending {
                 flat,
                 inlets,

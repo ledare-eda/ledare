@@ -1525,3 +1525,296 @@ fn each_cells_message_is_kept_as_the_bytes_that_the_library_held() {
     assert_eq!(tree.bytes(0), cell.as_slice());
     assert_eq!(tree.cells()[0].message, 1);
 }
+
+/// Straightforward reference implementation of `Nets`: walks from `at`
+/// building `HashMap<path, (ports, prefix)>` with a full scan of
+/// `package.modules`, with no leaf fast-path and no shared module map.
+fn reference_nets_map(
+    tree: &Tree,
+    at: usize,
+    package: &Package,
+) -> HashMap<String, (HashMap<String, String>, String)> {
+    let mut modules: HashMap<&str, &Module> = HashMap::new();
+    for m in &package.modules {
+        modules.insert(m.name.as_str(), m);
+    }
+    let mut table: HashMap<String, (HashMap<String, String>, String)> = HashMap::new();
+    let mut stack: Vec<(usize, String, HashMap<String, String>, String)> =
+        vec![(at, String::new(), HashMap::new(), String::new())];
+    while let Some((cell, path, ports, prefix)) = stack.pop() {
+        table.insert(path.clone(), (ports.clone(), prefix.clone()));
+        let Some(module) = modules.get(tree.name(cell)) else {
+            continue;
+        };
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            continue;
+        };
+        let mut by_inst: HashMap<&str, &Joined> = HashMap::new();
+        for inst in &netlist.instances {
+            by_inst.insert(inst.name.as_str(), inst);
+        }
+        for inst in tree.cells()[cell].instances.iter().rev() {
+            let child_path = if path.is_empty() {
+                inst.name.clone()
+            } else {
+                format!("{path}/{}", inst.name)
+            };
+            let child_prefix = format!("{prefix}{}/", inst.name);
+            let mut child_ports: HashMap<String, String> = HashMap::new();
+            if let Some(placed) = by_inst.get(inst.name.as_str()) {
+                for conn in &placed.connections {
+                    let mapped = if conn.net.is_empty() {
+                        String::new()
+                    } else if let Some(outer) = ports.get(&conn.net) {
+                        outer.clone()
+                    } else {
+                        format!("{prefix}{}", conn.net)
+                    };
+                    child_ports.insert(conn.port.clone(), mapped);
+                }
+            }
+            stack.push((inst.cell, child_path, child_ports, child_prefix));
+        }
+    }
+    table
+}
+
+fn reference_net(
+    table: &HashMap<String, (HashMap<String, String>, String)>,
+    path: &str,
+    net: &str,
+) -> String {
+    if net.is_empty() {
+        return String::new();
+    }
+    match table.get(path) {
+        Some((ports, prefix)) => match ports.get(net) {
+            Some(mapped) => mapped.clone(),
+            None => format!("{prefix}{net}"),
+        },
+        None if path.is_empty() => net.to_string(),
+        None => format!("{path}/{net}"),
+    }
+}
+
+#[test]
+fn nets_with_modules_matches_reference_walker_on_seeded_hierarchies() {
+    let mut state = 0x5eed_cafe_1234_5678u64;
+    let mut next = || -> usize {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state as usize
+    };
+    let inst_names = ["X0", "X1", "", "a/b", "a", "b"];
+    let net_names = ["", "a", "b", "c", "vdd", "mid"];
+    for seed in 0..80usize {
+        let n_leaves = 1 + (next() % 4);
+        let n_mids = next() % 4;
+        let mut cells: Vec<CellMessage> = Vec::new();
+        let mut modules: Vec<Module> = Vec::new();
+        // Add decoy duplicate modules first on half the seeds to catch
+        // first-wins bugs.
+        let dup_first = seed % 2 == 0;
+        for i in 0..n_leaves {
+            let name = format!("leaf_{i}");
+            cells.push(drawn(&name, vec![shape(0, 0, 1, 1)], vec![]));
+            if next() % 5 != 0 {
+                modules.push(Module {
+                    name,
+                    body: (next() % 4 != 0).then(|| module::Body::Netlist(Box::default())),
+                    ..Default::default()
+                });
+            }
+        }
+        for i in 0..n_mids {
+            let name = format!("mid_{i}");
+            let k = next() % 4;
+            let mut placements = Vec::new();
+            let mut used = HashSet::new();
+            let mut joined = Vec::new();
+            for _ in 0..k {
+                let iname = inst_names[next() % inst_names.len()];
+                if !used.insert(iname) {
+                    continue;
+                }
+                let target = format!("leaf_{}", next() % n_leaves);
+                placements.push(place(iname, &target, 0, 0, 0, false));
+                if next() % 4 != 0 {
+                    joined.push(Joined {
+                        name: iname.to_string(),
+                        connections: vec![
+                            connection("a", net_names[next() % net_names.len()]),
+                            connection("b", net_names[next() % net_names.len()]),
+                        ],
+                        ..Default::default()
+                    });
+                }
+            }
+            cells.push(drawn(&name, vec![shape(0, 0, 1, 1)], placements));
+            if dup_first {
+                modules.push(Module {
+                    name: name.clone(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        instances: vec![Joined {
+                            name: "X0".to_string(),
+                            connections: vec![connection("a", "DECOY")],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+            }
+            if next() % 5 != 0 {
+                modules.push(Module {
+                    name,
+                    body: (next() % 5 != 0).then(|| {
+                        module::Body::Netlist(Box::new(Netlist {
+                            instances: joined,
+                            ..Default::default()
+                        }))
+                    }),
+                    ..Default::default()
+                });
+            }
+        }
+        let mut top_placements = Vec::new();
+        let mut top_used = HashSet::new();
+        let mut top_joined = Vec::new();
+        for _ in 0..(1 + next() % 5) {
+            let iname = inst_names[next() % inst_names.len()];
+            if !top_used.insert(iname) {
+                continue;
+            }
+            let target = if n_mids > 0 && next() % 2 == 0 {
+                format!("mid_{}", next() % n_mids)
+            } else {
+                format!("leaf_{}", next() % n_leaves)
+            };
+            top_placements.push(place(iname, &target, 0, 0, 0, false));
+            if next() % 4 != 0 {
+                top_joined.push(Joined {
+                    name: iname.to_string(),
+                    connections: vec![
+                        connection("a", net_names[next() % net_names.len()]),
+                        connection("b", net_names[next() % net_names.len()]),
+                    ],
+                    ..Default::default()
+                });
+            }
+        }
+        cells.push(drawn("top", vec![shape(0, 0, 1, 1)], top_placements));
+        modules.push(Module {
+            name: "top".to_string(),
+            body: (next() % 6 != 0).then(|| {
+                module::Body::Netlist(Box::new(Netlist {
+                    instances: top_joined,
+                    ..Default::default()
+                }))
+            }),
+            ..Default::default()
+        });
+        let package = Package {
+            modules,
+            top: "top".to_string(),
+            ..Default::default()
+        };
+        let by_name: HashMap<&str, &Module> = package
+            .modules
+            .iter()
+            .map(|m| (m.name.as_str(), m))
+            .collect();
+        let tree = read(cells, "top").expect("made");
+        for at in 0..tree.cells().len() {
+            let expected = reference_nets_map(&tree, at, &package);
+            let actual_new = Nets::new(&tree, at, &package);
+            let actual_shared = Nets::with_modules(&tree, at, &by_name);
+            let mut paths: Vec<String> = tree.walk(at, "").map(|(p, _)| p.to_string()).collect();
+            paths.extend(["nowhere".to_string(), "a/b".to_string(), "a/".to_string()]);
+            for p in &paths {
+                for &n in &net_names {
+                    let want = reference_net(&expected, p, n);
+                    assert_eq!(
+                        actual_new.net(p, n),
+                        want,
+                        "seed {seed} at {at} {p:?} {n:?}"
+                    );
+                    assert_eq!(
+                        actual_shared.net(p, n),
+                        want,
+                        "seed {seed} at {at} {p:?} {n:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn nets_with_modules_on_each_child_of_a_wide_parent_visits_only_its_subtree() {
+    // 10,000 distinct 2-level siblings placed in one parent: reading each
+    // sibling's nets in the parent tree via `with_modules` maps only that
+    // sibling's own netlist (1 instance each), never the parent's 10,000
+    // instances or the other siblings' cells.
+    const N: usize = 10_000;
+    let mut cells = Vec::with_capacity(2 * N + 1);
+    let mut modules = Vec::with_capacity(2 * N + 1);
+    let mut top_placements = Vec::with_capacity(N);
+    let mut top_instances = Vec::with_capacity(N);
+    for k in 0..N {
+        let leaf = format!("l_{k}");
+        let mid = format!("m_{k}");
+        cells.push(drawn(&leaf, vec![shape(0, 0, 1, 1)], vec![]));
+        cells.push(drawn(&mid, vec![], vec![place("U", &leaf, 0, 0, 0, false)]));
+        modules.push(Module {
+            name: leaf,
+            body: Some(module::Body::Netlist(Box::default())),
+            ..Default::default()
+        });
+        modules.push(Module {
+            name: mid.clone(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![Joined {
+                    name: "U".to_string(),
+                    connections: vec![connection("p", &format!("n_{k}"))],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        top_placements.push(place(&format!("X{k}"), &mid, 0, 0, 0, false));
+        top_instances.push(Joined {
+            name: format!("X{k}"),
+            ..Default::default()
+        });
+    }
+    cells.push(drawn("top", vec![], top_placements));
+    modules.push(Module {
+        name: "top".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: top_instances,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let package = Package {
+        modules,
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    let by_name: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let tree = read(cells, "top").expect("made");
+    nets::MAPPED.with(|read| read.set(0));
+    for (k, inst) in tree.cells()[0].instances.iter().enumerate() {
+        let child_nets = Nets::with_modules(&tree, inst.cell, &by_name);
+        assert_eq!(child_nets.net("U", "p"), format!("n_{k}"));
+    }
+    let mapped = nets::MAPPED.with(|read| read.replace(0));
+    assert_eq!(mapped, N);
+}

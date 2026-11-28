@@ -7,12 +7,13 @@
 //! Python's objects. The sign-off checks' cells (cells.rs) and the
 //! electromigration check (electromigration/check.rs) read them so.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
 use cell_rust_proto::ledare::Shape;
 use cell_tree::{Overflow, Tree};
-use circuit_rust_proto::ledare::{Mosfet, Package, device, module};
+use circuit_rust_proto::ledare::{Module, Mosfet, Package, device, module};
 use fingers::Found;
 use geometry::Rect;
 
@@ -102,6 +103,21 @@ pub fn read_layer(layer: &str) -> Option<&'static str> {
 /// fingers.py's `fingers` gives them: its shapes read flat, each path held
 /// once for the shapes that follow it in a row.
 pub fn of_tree(tree: &Tree, package: &Package) -> Result<Vec<Found>, Refused> {
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    of_tree_with_modules(tree, &modules)
+}
+
+/// As [`of_tree`], reading the circuit's modules from `modules`, a map by
+/// name holding the last module of each name in the package, and cloning
+/// only the MOSFETs of modules placed in `tree`.
+pub fn of_tree_with_modules(
+    tree: &Tree,
+    modules: &HashMap<&str, &Module>,
+) -> Result<Vec<Found>, Refused> {
     let mut held = Vec::new();
     let mut last: Option<(std::rc::Rc<str>, Arc<str>)> = None;
     for (index, shape) in tree.flat(0).enumerate() {
@@ -120,7 +136,7 @@ pub fn of_tree(tree: &Tree, package: &Package) -> Result<Vec<Found>, Refused> {
         };
         held.push(FlatShape::of(index, path, layer, shape.rect, message));
     }
-    recognised(tree, package, &held).map_err(Refused::Fingers)
+    recognised_with_modules(tree, modules, &held).map_err(Refused::Fingers)
 }
 
 /// The fingers of `tree`'s top cell, whose circuit is `package`, of
@@ -129,6 +145,22 @@ pub fn of_tree(tree: &Tree, package: &Package) -> Result<Vec<Found>, Refused> {
 pub fn recognised(
     tree: &Tree,
     package: &Package,
+    held: &[FlatShape],
+) -> Result<Vec<Found>, FingerError> {
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    recognised_with_modules(tree, &modules, held)
+}
+
+/// As [`recognised`], reading the circuit's modules from `modules`, a map
+/// by name holding the last module of each name in the package, and cloning
+/// only the MOSFETs of modules placed in `tree`.
+pub fn recognised_with_modules(
+    tree: &Tree,
+    modules: &HashMap<&str, &Module>,
     held: &[FlatShape],
 ) -> Result<Vec<Found>, FingerError> {
     let flat: Vec<fingers::Flat<'_>> = held
@@ -158,8 +190,18 @@ pub fn recognised(
             }
         })
         .collect();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut placed_modules: Vec<(&str, Vec<(String, Mosfet)>)> = Vec::new();
+    for placed in &walk {
+        if placed.external || !seen.insert(placed.name) {
+            continue;
+        }
+        if let Some(module) = modules.get(placed.name) {
+            placed_modules.push((module.name.as_str(), mosfets_of(module)));
+        }
+    }
     let mut found =
-        fingers::recognised(&flat, &walk, &modules(package)).map_err(|problems| FingerError {
+        fingers::recognised(&flat, &walk, &placed_modules).map_err(|problems| FingerError {
             cell: tree.name(0).to_string(),
             problems,
         })?;
@@ -187,28 +229,37 @@ pub fn dummies(tree: &Tree, at: usize) -> Vec<(String, Mosfet)> {
         .collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many modules' MOSFET lists `mosfets_of` has cloned on this
+    /// thread, which a test counts.
+    pub(crate) static CLONED_MODULES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// `module`'s MOSFETs, by name, in its devices' order.
+fn mosfets_of(module: &Module) -> Vec<(String, Mosfet)> {
+    #[cfg(test)]
+    CLONED_MODULES.with(|c| c.set(c.get() + 1));
+    match &module.body {
+        Some(module::Body::Netlist(netlist)) => netlist
+            .devices
+            .iter()
+            .filter_map(|d| match &d.kind {
+                Some(device::Kind::Mosfet(mosfet)) => Some((d.name.clone(), (**mosfet).clone())),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Each module of `package`, its name and its MOSFETs, by name, in its
 /// devices' order, as fingers.py hands them to the crate.
 pub fn modules(package: &Package) -> Vec<(&str, Vec<(String, Mosfet)>)> {
     package
         .modules
         .iter()
-        .map(|m| {
-            let mosfets = match &m.body {
-                Some(module::Body::Netlist(netlist)) => netlist
-                    .devices
-                    .iter()
-                    .filter_map(|d| match &d.kind {
-                        Some(device::Kind::Mosfet(mosfet)) => {
-                            Some((d.name.clone(), (**mosfet).clone()))
-                        }
-                        _ => None,
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            };
-            (m.name.as_str(), mosfets)
-        })
+        .map(|m| (m.name.as_str(), mosfets_of(m)))
         .collect()
 }
 

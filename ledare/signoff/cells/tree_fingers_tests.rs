@@ -5,9 +5,10 @@
 
 use buffa::{Message, MessageField};
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, Geometry, Library, Rect as RectMessage, Shape as ShapeMessage, cell,
+    Cell as CellMessage, ExternalGds, Geometry, Library, Placement, Rect as RectMessage,
+    Shape as ShapeMessage, cell,
 };
-use circuit_rust_proto::ledare::{Device, Module, Netlist};
+use circuit_rust_proto::ledare::{Device, ExternalSpice, Module, Netlist, Polarity};
 
 use super::*;
 
@@ -116,4 +117,385 @@ fn fingers_that_aren_t_the_circuit_s() {
         error.to_string(),
         "top: its fingers aren't the schematic's MOSFETs':\n  top: the circuit has no module top"
     );
+}
+
+/// The pre-4b full-package recognition kept as reference: clones every
+/// module of `package` and hands them all to `fingers::recognised`.
+fn reference_of_tree(tree: &Tree, package: &Package) -> Result<Vec<Found>, Refused> {
+    let mut held = Vec::new();
+    let mut last: Option<(std::rc::Rc<str>, Arc<str>)> = None;
+    for (index, shape) in tree.flat(0).enumerate() {
+        let shape = shape.map_err(|Overflow| Refused::Overflow)?;
+        let message = shape.message(tree);
+        let Some(layer) = read_layer(&message.layer) else {
+            continue;
+        };
+        let path = match &last {
+            Some((of, path)) if **of == *shape.path => path.clone(),
+            _ => {
+                let path: Arc<str> = Arc::from(&*shape.path);
+                last = Some((shape.path.clone(), path.clone()));
+                path
+            }
+        };
+        held.push(FlatShape::of(index, path, layer, shape.rect, message));
+    }
+    let flat: Vec<fingers::Flat<'_>> = held
+        .iter()
+        .map(|s| fingers::Flat {
+            path: &s.path,
+            layer: s.layer,
+            rect: s.rect,
+            net: &s.net,
+            scope: &s.scope,
+        })
+        .collect();
+    let walked: Vec<(std::rc::Rc<str>, usize)> = tree.walk(0, "").collect();
+    let walk: Vec<fingers::Placed<'_>> = walked
+        .iter()
+        .map(|(path, at)| {
+            let external = tree.external(*at).is_some();
+            fingers::Placed {
+                path,
+                name: tree.name(*at),
+                external,
+                dummies: if external {
+                    Vec::new()
+                } else {
+                    dummies(tree, *at)
+                },
+            }
+        })
+        .collect();
+    let mut found = fingers::recognised(&flat, &walk, &modules(package)).map_err(|problems| {
+        Refused::Fingers(FingerError {
+            cell: tree.name(0).to_string(),
+            problems,
+        })
+    })?;
+    for finger in &mut found {
+        finger.source_diffusion = held[finger.source_diffusion].index;
+        finger.drain_diffusion = held[finger.drain_diffusion].index;
+    }
+    Ok(found)
+}
+
+fn mosfet_device(name: &str, g: &str, s: &str, d: &str, pmos: bool, fingers: i32) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: s.to_string(),
+            device_class: "core".to_string(),
+            polarity: if pmos {
+                Polarity::PMOS.into()
+            } else {
+                Polarity::NMOS.into()
+            },
+            finger_width_nm: 1000,
+            length_nm: 200,
+            fingers,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn finger_shapes(x0: i64, g: &str, s: &str, d: &str, pmos: bool) -> Vec<ShapeMessage> {
+    let mut out = vec![
+        shape("diff", rect(x0, 0, x0 + 500, 1000), s),
+        shape("diff", rect(x0 + 500, 0, x0 + 700, 1000), ""),
+        shape("diff", rect(x0 + 700, 0, x0 + 1200, 1000), d),
+        shape("poly", rect(x0 + 500, -300, x0 + 700, 1300), g),
+        shape(
+            if pmos { "pplus" } else { "nplus" },
+            rect(x0 - 100, -100, x0 + 1300, 1100),
+            "",
+        ),
+    ];
+    if pmos {
+        out.push(shape("nwell", rect(x0 - 200, -400, x0 + 1400, 1400), ""));
+    }
+    out
+}
+
+/// Seeded differential holding `of_tree_with_modules` and `of_tree` to the
+/// old full-package scan across distinct/repeated cells, external cells,
+/// unplaced modules, duplicate module names (last-wins), non-netlist
+/// modules, missing modules, dummies, channel errors and finger count
+/// errors.
+#[test]
+fn of_tree_with_modules_matches_full_package_reference_on_seeded_trees() {
+    let mut state = 0x1234_5678_9abc_def0u64;
+    let mut next = || -> usize {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state as usize
+    };
+    let (mut ok_count, mut err_count, mut dup_count, mut ext_count) = (0usize, 0, 0, 0);
+    for seed in 0..200usize {
+        let n_cells = 1 + (next() % 5);
+        let mut cells: Vec<CellMessage> = Vec::new();
+        let mut mods: Vec<Module> = Vec::new();
+        let mut placements: Vec<Placement> = Vec::new();
+
+        // Add unrelated unplaced modules that should never affect results.
+        for u in 0..(next() % 4) {
+            mods.push(Module {
+                name: format!("unplaced_{u}"),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    devices: vec![mosfet_device("MU", "gu", "su", "du", false, 1)],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+
+        for i in 0..n_cells {
+            let cname = format!("c_{i}");
+            let mode = next() % 10;
+            let pmos = next() % 2 == 1;
+            if mode == 0 {
+                // External GDS cell (skipped whether module is present or not).
+                ext_count += 1;
+                cells.push(CellMessage {
+                    name: cname.clone(),
+                    body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+                        gds: b"gds".to_vec(),
+                        cell: "ext".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                if next() % 2 == 0 {
+                    mods.push(Module {
+                        name: cname.clone(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            devices: vec![mosfet_device("M_EXT", "g", "s", "d", false, 99)],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                }
+            } else {
+                let mut cshapes = finger_shapes(0, "g0", "s0", "d0", pmos);
+                let mut dummies_list = Vec::new();
+                if mode == 1 {
+                    // Add a cell dummy finger too.
+                    cshapes.extend(finger_shapes(2000, "gd", "sd", "sd", pmos));
+                    dummies_list.push(mosfet_device("MD", "gd", "sd", "sd", pmos, 1));
+                } else if mode == 2 {
+                    // Wrong gate net on channel -> FingerError.
+                    cshapes = finger_shapes(0, "wrong_g", "s0", "d0", pmos);
+                }
+                cells.push(CellMessage {
+                    name: cname.clone(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        shapes: cshapes,
+                        dummies: dummies_list,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                let expected_fingers = if mode == 3 { 2 } else { 1 };
+                let real_mod = Module {
+                    name: cname.clone(),
+                    body: match mode {
+                        4 => None,
+                        5 => Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                            spice: ".subckt x\n.ends\n".to_string(),
+                            ..Default::default()
+                        }))),
+                        _ => Some(module::Body::Netlist(Box::new(Netlist {
+                            devices: vec![mosfet_device(
+                                "M1",
+                                "g0",
+                                "s0",
+                                "d0",
+                                pmos,
+                                expected_fingers,
+                            )],
+                            ..Default::default()
+                        }))),
+                    },
+                    ..Default::default()
+                };
+                if mode == 6 {
+                    // Missing module -> FingerError.
+                } else if mode == 7 {
+                    // Duplicate module name: decoy first (wrong gate), real last.
+                    dup_count += 1;
+                    mods.push(Module {
+                        name: cname.clone(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            devices: vec![mosfet_device("M1", "decoy_g", "s0", "d0", pmos, 1)],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                    mods.push(real_mod);
+                } else if mode == 8 {
+                    // Duplicate module name: real first, wrong last (last wins -> error).
+                    dup_count += 1;
+                    mods.push(real_mod);
+                    mods.push(Module {
+                        name: cname.clone(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            devices: vec![mosfet_device("M1", "wrong_last", "s0", "d0", pmos, 1)],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                } else {
+                    mods.push(real_mod);
+                }
+            }
+            // Place cell once or twice.
+            let copies = 1 + (next() % 2);
+            for copy in 0..copies {
+                placements.push(Placement {
+                    name: format!("X{i}_{copy}"),
+                    cell: cname.clone(),
+                    x: (i as i64 * 2 + copy as i64) * 5000,
+                    y: 0,
+                    rotation: 0,
+                    mirror: false,
+                    ..Default::default()
+                });
+            }
+        }
+
+        cells.push(CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                placements,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        if next() % 12 != 0 {
+            mods.push(Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            });
+        }
+        let library = Library {
+            top: "top".to_string(),
+            cells,
+            ..Default::default()
+        };
+        let tree = Tree::read(library.encode_to_vec()).expect("valid tree");
+        let pkg = Package {
+            top: "top".to_string(),
+            modules: mods,
+            ..Default::default()
+        };
+        let by_name: HashMap<&str, &Module> =
+            pkg.modules.iter().map(|m| (m.name.as_str(), m)).collect();
+
+        let expected = reference_of_tree(&tree, &pkg);
+        let actual_shared = of_tree_with_modules(&tree, &by_name);
+        let actual_pkg = of_tree(&tree, &pkg);
+        assert_eq!(actual_shared, expected, "seed {seed} (with_modules)");
+        assert_eq!(actual_pkg, expected, "seed {seed} (of_tree)");
+        match expected {
+            Ok(_) => ok_count += 1,
+            Err(_) => err_count += 1,
+        }
+    }
+    assert!(ok_count >= 20, "ok_count={ok_count}");
+    assert!(err_count >= 100, "err_count={err_count}");
+    assert!(dup_count >= 20, "dup_count={dup_count}");
+    assert!(ext_count >= 20, "ext_count={ext_count}");
+}
+
+/// Reading many siblings against one shared module map clones only the
+/// modules placed in each tree (and once per distinct placed cell name),
+/// never the rest of the package.
+#[test]
+fn of_tree_with_modules_clones_only_placed_modules() {
+    const N: usize = 5_000;
+    let mods: Vec<Module> = (0..N)
+        .map(|k| Module {
+            name: format!("m_{k}"),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                devices: vec![mosfet_device("M1", "g0", "s0", "d0", false, 1)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        })
+        .collect();
+    let pkg = Package {
+        top: "m_0".to_string(),
+        modules: mods,
+        ..Default::default()
+    };
+    let by_name: HashMap<&str, &Module> =
+        pkg.modules.iter().map(|m| (m.name.as_str(), m)).collect();
+
+    // 100 distinct single-cell siblings each clone only their own 1 module.
+    CLONED_MODULES.with(|c| c.set(0));
+    for k in 0..100usize {
+        let name = format!("m_{k}");
+        let lib = Library {
+            top: name.clone(),
+            cells: vec![CellMessage {
+                name,
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: finger_shapes(0, "g0", "s0", "d0", false),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let tree = Tree::read(lib.encode_to_vec()).expect("valid tree");
+        let found = of_tree_with_modules(&tree, &by_name).expect("recognised");
+        assert_eq!(found.len(), 1);
+    }
+    assert_eq!(CLONED_MODULES.with(|c| c.replace(0)), 100);
+
+    // One cell placed 50 times in a parent clones its module once (plus the
+    // parent's own module).
+    let placements: Vec<Placement> = (0..50)
+        .map(|k| Placement {
+            name: format!("X{k}"),
+            cell: "m_42".to_string(),
+            x: (k as i64) * 3000,
+            y: 0,
+            ..Default::default()
+        })
+        .collect();
+    let lib = Library {
+        top: "m_0".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "m_42".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: finger_shapes(0, "g0", "s0", "d0", false),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "m_0".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: finger_shapes(-5000, "g0", "s0", "d0", false),
+                    placements,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let tree = Tree::read(lib.encode_to_vec()).expect("valid tree");
+    let found = of_tree_with_modules(&tree, &by_name).expect("recognised");
+    assert_eq!(found.len(), 51);
+    assert_eq!(CLONED_MODULES.with(|c| c.replace(0)), 2);
 }

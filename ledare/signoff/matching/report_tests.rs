@@ -121,3 +121,2999 @@ fn a_cell_is_fingerprinted_as_python_wrote_it_again() {
     assert_ne!(read.encode_to_vec(), written);
     assert_eq!(rebuilt(&read), written);
 }
+
+/// gf180mcuD's descriptor, loaded from the test's runfiles for differential
+/// tests covering passives and same wiring.
+fn gf180_pdk() -> Pdk {
+    let files = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("GF180MCUD rlocationpath");
+    let file = files
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("descriptor bytes");
+    Pdk::decode_from_slice(&bytes).expect("valid descriptor")
+}
+
+/// Independent pre-4b copy of `cell_tree::Nets`: rebuilds `modules` from
+/// `package` and walks `tree` from `at` with a full-tree `netlists` table,
+/// never calling `cell_tree::Nets::new` or `Nets::with_modules`.
+struct RefNets {
+    paths: HashMap<String, HashMap<String, String>>,
+}
+
+impl RefNets {
+    fn new(tree: &Tree, at: usize, package: &Package) -> RefNets {
+        let mut modules: HashMap<&str, &Module> = HashMap::new();
+        for module in &package.modules {
+            modules.insert(module.name.as_str(), module);
+        }
+        type NetlistMap<'p> = HashMap<&'p str, &'p circuit_rust_proto::ledare::Instance>;
+        fn visits<'p>(
+            tree: &Tree,
+            modules: &HashMap<&str, &'p Module>,
+            netlists: &mut [Option<Option<NetlistMap<'p>>>],
+            cell: usize,
+        ) -> bool {
+            if tree.cells()[cell].instances.is_empty() {
+                return false;
+            }
+            let entry = &mut netlists[cell];
+            if entry.is_none() {
+                let found = modules.get(tree.name(cell)).and_then(|m| match &m.body {
+                    Some(module::Body::Netlist(netlist)) => Some(
+                        netlist
+                            .instances
+                            .iter()
+                            .map(|i| (i.name.as_str(), i))
+                            .collect(),
+                    ),
+                    _ => None,
+                });
+                *entry = Some(found);
+            }
+            entry.as_ref().is_some_and(Option::is_some)
+        }
+        let mut netlists: Vec<Option<Option<NetlistMap<'_>>>> =
+            (0..tree.cells().len()).map(|_| None).collect();
+        let mut paths: HashMap<String, HashMap<String, String>> = HashMap::new();
+        paths.insert(String::new(), HashMap::new());
+        let mut stack: Vec<(String, usize, HashMap<String, String>)> = Vec::new();
+        if visits(tree, &modules, &mut netlists, at) {
+            stack.push((String::new(), at, HashMap::new()));
+        }
+        while let Some((path, cell, parent_ports)) = stack.pop() {
+            let mut children = Vec::new();
+            for instance in &tree.cells()[cell].instances {
+                let mut ports: HashMap<String, String> = HashMap::new();
+                let placed = netlists[cell]
+                    .as_ref()
+                    .and_then(Option::as_ref)
+                    .and_then(|netlist| netlist.get(instance.name.as_str()));
+                if let Some(placed) = placed {
+                    for connection in &placed.connections {
+                        let resolved = if connection.net.is_empty() {
+                            String::new()
+                        } else if let Some(mapped) = parent_ports.get(&connection.net) {
+                            mapped.clone()
+                        } else if path.is_empty() {
+                            connection.net.clone()
+                        } else {
+                            format!("{path}/{}", connection.net)
+                        };
+                        ports.insert(connection.port.clone(), resolved);
+                    }
+                }
+                let child_path = if path.is_empty() {
+                    instance.name.clone()
+                } else {
+                    format!("{path}/{}", instance.name)
+                };
+                paths.insert(child_path.clone(), ports.clone());
+                if visits(tree, &modules, &mut netlists, instance.cell) {
+                    children.push((child_path, instance.cell, ports));
+                }
+            }
+            for child in children.into_iter().rev() {
+                stack.push(child);
+            }
+        }
+        RefNets { paths }
+    }
+}
+
+impl RefNets {
+    fn net(&self, path: &str, net: &str) -> String {
+        if net.is_empty() {
+            return String::new();
+        }
+        if let Some(ports) = self.paths.get(path)
+            && let Some(mapped) = ports.get(net)
+        {
+            return mapped.clone();
+        }
+        if path.is_empty() {
+            net.to_string()
+        } else {
+            format!("{path}/{net}")
+        }
+    }
+}
+
+/// An empty `Nets` used only to fill the unused `Flat.nets` slot inside
+/// `matching_cell::Pending` (which reads only `flat.shapes` and `flat.pins`).
+fn dummy_empty_nets() -> Nets {
+    use cell_rust_proto::ledare::Library;
+    let lib = Library {
+        cells: vec![CellMessage {
+            name: "_empty".to_string(),
+            body: Some(cell_body::Body::Geometry(Box::default())),
+            ..Default::default()
+        }],
+        top: "_empty".to_string(),
+        ..Default::default()
+    };
+    let empty_tree = Tree::read(lib.encode_to_vec()).expect("empty tree");
+    Nets::new(&empty_tree, 0, &Package::default())
+}
+
+/// Independent pre-4b copy of `signoff_electromigration::Flat::of`: checks
+/// external cells, builds `RefNets` for the top and every top instance, and
+/// flattens shapes, paths, held nets and top pins without calling
+/// `Flat::of`, `Flat::of_with_modules` or `cell_tree::Nets`.
+fn reference_flat_of(
+    tree: &Tree,
+    package: &Package,
+) -> Result<(signoff_electromigration::Flat, RefNets), CellFailure> {
+    let external: Vec<String> = (tree.walk(0, ""))
+        .filter(|(_, at)| tree.external(*at).is_some())
+        .map(|(path, at)| {
+            if path.is_empty() {
+                tree.name(at).to_string()
+            } else {
+                format!("{path} ({})", tree.name(at))
+            }
+        })
+        .collect();
+    if !external.is_empty() {
+        return Err(CellFailure::Electromigration(format!(
+            "{} has cells drawn elsewhere, whose shapes the check doesn't know: {}",
+            tree.name(0),
+            external.join(", ")
+        )));
+    }
+    let nets = RefNets::new(tree, 0, package);
+    let mut inner: HashMap<&str, RefNets> = HashMap::new();
+    for instance in &tree.cells()[0].instances {
+        inner.insert(&instance.name, RefNets::new(tree, instance.cell, package));
+    }
+    let mut names: HashSet<em_network::Name> = HashSet::new();
+    let mut name = |of: &str| -> em_network::Name {
+        if let Some(found) = names.get(of) {
+            return found.clone();
+        }
+        let made: em_network::Name = of.into();
+        names.insert(made.clone());
+        made
+    };
+    let (mut shapes, mut paths, mut held) = (Vec::new(), Vec::new(), Vec::new());
+    for flat in tree.flat(0) {
+        let flat = flat.map_err(|_| {
+            CellFailure::Raised(signoff_readings::Raised::new(
+                signoff_readings::Class::OverflowError,
+                "a coordinate past the 64 bits that a Rect or a Transform holds".to_string(),
+            ))
+        })?;
+        let message = flat.message(tree);
+        let path: &str = &flat.path;
+        shapes.push(em_network::Shape {
+            layer: name(&message.layer),
+            rect: flat.rect,
+            net: name(&nets.net(path, &message.net)),
+        });
+        paths.push(path.to_string());
+        held.push(if path.is_empty() {
+            (String::new(), String::new())
+        } else {
+            let (instance, below) = path.split_once('/').unwrap_or((path, ""));
+            let net = inner
+                .get(instance)
+                .ok_or_else(|| CellFailure::Raised(signoff_readings::Raised::key(instance)))?
+                .net(below, &message.net);
+            (instance.to_string(), net)
+        });
+    }
+    let pins = (tree.geometry(0).pins.iter())
+        .map(|pin| em_network::Pin {
+            net: name(&pin.net),
+            layer: name(&pin.layer),
+            rect: cell_tree::rect(pin.rect.as_option()),
+        })
+        .collect();
+    Ok((
+        signoff_electromigration::Flat {
+            shapes,
+            paths,
+            held,
+            pins,
+            nets: dummy_empty_nets(),
+        },
+        nets,
+    ))
+}
+
+/// Independent pre-4b copy of `em_network::entering::inlets_of`: builds
+/// `modules` directly from `read.package.modules` and computes all MOSFET,
+/// resistor, capacitor and diode inlets without calling `entering::inlets_of`
+/// or `entering::inlets_of_with_modules`.
+fn reference_inlets_of(
+    read: &em_network::entering::Read<'_>,
+    poly: bool,
+    held_heads: bool,
+) -> Result<em_network::entering::Inlets, em_network::entering::Refused> {
+    use buffa::Enumeration;
+    use em_network::entering::{Face, Finger, Inlet, Inlets, Refused};
+    use em_network::{Amount, Raised};
+    use geometry::Rect;
+    use pdk_rust_proto::ledare::diode_class::Junction;
+    use std::collections::BTreeMap;
+
+    struct Ordered<K, V> {
+        keys: Vec<K>,
+        values: HashMap<K, V>,
+    }
+    impl<K: std::hash::Hash + Eq + Clone, V> Ordered<K, V> {
+        fn new() -> Self {
+            Ordered {
+                keys: Vec::new(),
+                values: HashMap::new(),
+            }
+        }
+        fn insert(&mut self, key: K, value: V) {
+            if self.values.insert(key.clone(), value).is_none() {
+                self.keys.push(key);
+            }
+        }
+        fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+            self.keys.iter().map(|k| (k, &self.values[k]))
+        }
+    }
+
+    let kind_of = |d: &Device| -> Option<&'static str> {
+        Some(match d.kind.as_ref()? {
+            device::Kind::Mosfet(_) => "mosfet",
+            device::Kind::PdkResistor(_) => "pdk_resistor",
+            device::Kind::PdkCapacitor(_) => "pdk_capacitor",
+            device::Kind::PdkDiode(_) => "pdk_diode",
+            device::Kind::IdealResistor(_) => "ideal_resistor",
+            device::Kind::IdealCapacitor(_) => "ideal_capacitor",
+            device::Kind::IdealInductor(_) => "ideal_inductor",
+            device::Kind::VoltageSource(_) => "voltage_source",
+            device::Kind::CurrentSource(_) => "current_source",
+            device::Kind::Vcvs(_) => "vcvs",
+            device::Kind::Vccs(_) => "vccs",
+        })
+    };
+    let within = |path: &str| -> String {
+        if path.is_empty() {
+            String::new()
+        } else {
+            format!(" in {path}")
+        }
+    };
+    let distance = |a: &Rect, b: &Rect| -> f64 {
+        if let Some(found) = a.distance(b) {
+            return found;
+        }
+        let gap = |a0: i64, a1: i64, b0: i64, b1: i64| -> u128 {
+            (i128::from(b0) - i128::from(a1))
+                .max(i128::from(a0) - i128::from(b1))
+                .max(0) as u128
+        };
+        let (dx, dy) = (gap(a.x0, a.x1, b.x0, b.x1), gap(a.y0, a.y1, b.y0, b.y1));
+        let (low, carried) = (dx * dx).overflowing_add(dy * dy);
+        if !carried {
+            (low as f64).sqrt()
+        } else {
+            let halved = (low >> 1) | (1u128 << 127) | (low & 1);
+            (halved as f64 * 2.0).sqrt()
+        }
+    };
+    let nearest_tap =
+        |rect: &Rect, taps: &[usize], shapes: &[em_network::Shape]| -> Option<usize> {
+            let mut best: Option<(f64, usize)> = None;
+            for &k in taps {
+                let d = distance(rect, &shapes[k].rect);
+                if best.is_none_or(|(bd, bk)| d < bd || (d == bd && k < bk)) {
+                    best = Some((d, k));
+                }
+            }
+            best.map(|(_, k)| k)
+        };
+    let edge = |body: &Rect, head: &Rect| -> Rect {
+        if head.x0 == body.x1 || head.x1 == body.x0 {
+            let x = if head.x0 == body.x1 {
+                head.x0
+            } else {
+                head.x1 - 1
+            };
+            return Rect {
+                x0: x,
+                y0: head.y0.max(body.y0),
+                x1: x + 1,
+                y1: head.y1.min(body.y1),
+            };
+        }
+        let y = if head.y0 == body.y1 {
+            head.y0
+        } else {
+            head.y1 - 1
+        };
+        Rect {
+            x0: head.x0.max(body.x0),
+            y0: y,
+            x1: head.x1.min(body.x1),
+            y1: y + 1,
+        }
+    };
+    const PAST_127_BITS: &str = "an area past the 127 bits that a part of a current holds";
+    let area = |rect: &Rect| -> Result<i128, Raised> {
+        i128::try_from(rect.wide_area()).map_err(|_| Raised::Overflow(PAST_127_BITS.to_string()))
+    };
+    let shapes = read.shapes;
+    let paths = read.paths;
+    let net_of = |path: &str, net: &str| -> String {
+        if net.is_empty() {
+            return String::new();
+        }
+        match read.ends.get(&(path.to_string(), net.to_string())) {
+            Some(found) => found.clone(),
+            None if path.is_empty() => net.to_string(),
+            None => format!("{path}/{net}"),
+        }
+    };
+    let region_of = em_network::regions(shapes);
+    let region = |k: usize| -> Result<i64, Raised> {
+        region_of
+            .get(&k)
+            .map(|&r| r as i64)
+            .ok_or(Raised::Key(k as i64))
+    };
+    let mut faces: Vec<Face> = Vec::new();
+    let face = |faces: &mut Vec<Face>, plate: usize, rect: Rect| -> i64 {
+        let key = (2 * shapes.len() + faces.len()) as i64;
+        faces.push(Face {
+            key,
+            plate,
+            layer: "poly".to_string(),
+            rect,
+        });
+        key
+    };
+    let mut taps: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut poly_indices: Vec<usize> = Vec::new();
+    for (k, shape) in shapes.iter().enumerate() {
+        if &*shape.layer == "tap" && !shape.net.is_empty() {
+            taps.entry(&shape.net).or_default().push(k);
+        }
+        if &*shape.layer == "poly" && !shape.net.is_empty() {
+            poly_indices.push(k);
+        }
+    }
+    let modules: HashMap<&str, &Module> = (read.package.modules.iter())
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let mut placed: Ordered<String, &[Device]> = Ordered::new();
+    for (path, name) in read.walk {
+        if let Some(m) = modules.get(name.as_str()) {
+            let devices: &[Device] = match &m.body {
+                Some(module::Body::Netlist(netlist)) => &netlist.devices,
+                _ => &[],
+            };
+            placed.insert(path.clone(), devices);
+        }
+    }
+    let mut kinds: Ordered<String, Option<&'static str>> = Ordered::new();
+    for (path, devices) in placed.iter() {
+        for d in devices.iter() {
+            kinds.insert(flat_name(path, &d.name), kind_of(d));
+        }
+    }
+    let mut found: Vec<Inlet> = Vec::new();
+    let mut entries: Vec<Rect> = Vec::new();
+    let every = read.fingers.ok_or(Refused::Fingers)?;
+    let finger_name = |f: &Finger| -> String {
+        if f.path.is_empty() {
+            f.device.clone()
+        } else {
+            format!("{}/{}", f.path, f.device)
+        }
+    };
+    let mut counted: HashMap<String, i128> = HashMap::new();
+    for finger in every {
+        if !finger.dummy {
+            *counted.entry(finger_name(finger)).or_default() += 1;
+        }
+    }
+    let mut bulks: HashMap<(&str, &str), &str> = HashMap::new();
+    for (path, devices) in placed.iter() {
+        for d in devices.iter() {
+            if let Some(device::Kind::Mosfet(m)) = &d.kind {
+                bulks.insert((path.as_str(), d.name.as_str()), m.b.as_str());
+            }
+        }
+    }
+    let inlet = |device: &str, terminal: &str, region: i64, part: Amount, parts: Amount| Inlet {
+        device: device.to_string(),
+        terminal: terminal.to_string(),
+        region,
+        part,
+        parts,
+    };
+    for finger in every {
+        if finger.dummy {
+            continue;
+        }
+        let parts = Amount::Int(counted.get(&finger_name(finger)).copied().unwrap_or(0));
+        let name = flat_name(&finger.path, &finger.device);
+        for (terminal, diffusion) in [
+            ("s", finger.source_diffusion),
+            ("d", finger.drain_diffusion),
+        ] {
+            found.push(inlet(
+                &name,
+                terminal,
+                region(diffusion)?,
+                Amount::Float(1.0),
+                parts,
+            ));
+            entries.push(finger.channel);
+        }
+        let Some(&gate) = poly_indices
+            .iter()
+            .find(|&&k| shapes[k].rect.overlaps(&finger.channel))
+        else {
+            return Err(Refused::Raised(Raised::Electromigration(format!(
+                "{}'s finger at {} has no poly with a net over it, its gate",
+                finger_name(finger),
+                finger.channel
+            ))));
+        };
+        let entry = if poly {
+            face(&mut faces, gate, finger.channel)
+        } else {
+            region(gate)?
+        };
+        found.push(inlet(&name, "g", entry, Amount::Float(1.0), parts));
+        entries.push(finger.channel);
+        let bulk_name = bulks
+            .get(&(finger.path.as_str(), finger.device.as_str()))
+            .copied()
+            .unwrap_or("");
+        let bulk = net_of(&finger.path, bulk_name);
+        if let Some(tap) = nearest_tap(
+            &finger.channel,
+            taps.get(bulk.as_str()).map_or(&[][..], Vec::as_slice),
+            shapes,
+        ) {
+            found.push(inlet(&name, "b", region(tap)?, Amount::Float(1.0), parts));
+            entries.push(finger.channel);
+        }
+    }
+    let mut passives: Ordered<String, String> = Ordered::new();
+    let mut drawn: Vec<String> = Vec::new();
+    type Of<'p, T> = Vec<(String, &'p T)>;
+    let mut resistors: HashMap<String, Of<'_, circuit_rust_proto::ledare::PdkResistor>> =
+        HashMap::new();
+    let mut capacitors: HashMap<String, Of<'_, circuit_rust_proto::ledare::PdkCapacitor>> =
+        HashMap::new();
+    let mut diodes: BTreeMap<String, Of<'_, circuit_rust_proto::ledare::PdkDiode>> =
+        BTreeMap::new();
+    for (path, devices) in placed.iter() {
+        for d in devices.iter() {
+            let name = flat_name(path, &d.name);
+            let net = |n: &str| net_of(path, n);
+            match &d.kind {
+                Some(device::Kind::PdkResistor(r)) => {
+                    resistors
+                        .entry(path.clone())
+                        .or_default()
+                        .push((name.clone(), &**r));
+                    passives.insert(
+                        name,
+                        format!("a resistor between {} and {}", net(&r.a), net(&r.b)),
+                    );
+                }
+                Some(device::Kind::PdkCapacitor(c)) => {
+                    capacitors
+                        .entry(path.clone())
+                        .or_default()
+                        .push((name.clone(), &**c));
+                    passives.insert(
+                        name,
+                        format!("a capacitor between {} and {}", net(&c.a), net(&c.b)),
+                    );
+                }
+                Some(device::Kind::PdkDiode(diode)) => {
+                    diodes
+                        .entry(path.clone())
+                        .or_default()
+                        .push((name.clone(), &**diode));
+                    passives.insert(
+                        name,
+                        format!("a diode from {} to {}", net(&diode.a), net(&diode.c)),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    let rules = read.rules;
+    if read.unread.is_some() {
+        return Err(Refused::Unread);
+    }
+    let view: Vec<passive_shapes::Shape<'_>> = shapes
+        .iter()
+        .map(|s| passive_shapes::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    let res_layers: Vec<(&str, &str)> = rules
+        .resistors
+        .iter()
+        .map(|r| (r.body.as_str(), r.head.as_str()))
+        .collect();
+    let (raw_strips, strip_problems) = passive_shapes::strips(&view, &res_layers);
+    if let Some((k, problem)) = strip_problems.first() {
+        return Err(Refused::Raised(Raised::Electromigration(format!(
+            "the resistor body at {}: {problem}",
+            shapes[*k].rect
+        ))));
+    }
+    let found_strip_tuples: Vec<(usize, usize, usize)> = raw_strips
+        .iter()
+        .map(|s| {
+            let (a, b) = (s.start[0], s.end[0]);
+            (a.min(b), a.max(b), s.body)
+        })
+        .collect();
+    let holds: HashMap<&str, bool> = read
+        .holds
+        .iter()
+        .map(|(name, holds)| (name.as_str(), *holds))
+        .collect();
+    let mut held: Vec<i64> = Vec::new();
+    type StripsKey = (String, Vec<String>);
+    type StripTuple = (usize, usize, usize);
+    let mut by_nets: Ordered<StripsKey, Vec<StripTuple>> = Ordered::new();
+    for &(first, second, body) in &found_strip_tuples {
+        let mut nets: Vec<String> = vec![
+            shapes[first].net.to_string(),
+            shapes[second].net.to_string(),
+        ];
+        nets.sort();
+        nets.dedup();
+        let key = (paths[body].clone(), nets);
+        match by_nets.values.get_mut(&key) {
+            Some(those) => those.push((first, second, body)),
+            None => by_nets.insert(key, vec![(first, second, body)]),
+        }
+    }
+    let mut groups: Vec<_> = by_nets.iter().collect();
+    groups.sort_by(|a, b| a.0.cmp(b.0));
+    for ((path, nets), found_strips) in groups {
+        let path: &str = path;
+        let mut names: Vec<(String, &circuit_rust_proto::ledare::PdkResistor)> =
+            (resistors.get(path).map_or(&[][..], Vec::as_slice).iter())
+                .filter(|(_, r)| {
+                    let mut ends = vec![net_of(path, &r.a), net_of(path, &r.b)];
+                    ends.sort();
+                    ends.dedup();
+                    &ends == nets
+                })
+                .map(|(n, r)| (n.clone(), *r))
+                .collect();
+        names.sort_by(|a, b| a.0.cmp(&b.0));
+        drawn.extend(names.iter().map(|(n, _)| n.clone()));
+        let expected: i128 = names.iter().map(|(_, r)| i128::from(r.multiplier)).sum();
+        if found_strips.len() as i128 != expected {
+            let listed: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).collect();
+            return Err(Refused::Raised(Raised::Electromigration(format!(
+                "the cell has {} resistor strips between {}{}, where the module's resistors on \
+                 them ({}) have {expected}",
+                found_strips.len(),
+                nets.join(" and "),
+                within(path),
+                if listed.is_empty() {
+                    "none".to_string()
+                } else {
+                    listed.join(", ")
+                }
+            ))));
+        }
+        let whole_heads = held_heads
+            && !names.is_empty()
+            && names
+                .iter()
+                .all(|(_, r)| holds.get(r.device_class.as_str()).copied().unwrap_or(false));
+        let count = Amount::Int(found_strips.len() as i128);
+        for &(first, second, body) in found_strips {
+            let heads = [first, second];
+            let mut entry: HashMap<usize, i64> = HashMap::new();
+            for h in heads {
+                let key = if poly && &*shapes[h].layer == "poly" {
+                    let rect = if whole_heads {
+                        shapes[h].rect
+                    } else {
+                        edge(&shapes[body].rect, &shapes[h].rect)
+                    };
+                    face(&mut faces, h, rect)
+                } else {
+                    region(h)?
+                };
+                entry.insert(h, key);
+            }
+            if whole_heads {
+                held.extend(
+                    heads
+                        .iter()
+                        .filter(|&&h| poly && &*shapes[h].layer == "poly")
+                        .map(|h| entry[h]),
+                );
+            }
+            for (name, device) in &names {
+                for (terminal, end) in [("a", &device.a), ("b", &device.b)] {
+                    let net = net_of(path, end);
+                    let Some(&first_head) = heads.iter().find(|&&h| *shapes[h].net == *net) else {
+                        continue;
+                    };
+                    let mut head = first_head;
+                    if nets.len() == 1 && terminal == "b" {
+                        head = heads[1];
+                    }
+                    found.push(inlet(
+                        name,
+                        terminal,
+                        entry[&head],
+                        Amount::Float(1.0),
+                        count,
+                    ));
+                    entries.push(edge(&shapes[body].rect, &shapes[head].rect));
+                }
+                let body_net = net_of(path, &device.body);
+                if let Some(tap) = nearest_tap(
+                    &shapes[body].rect,
+                    taps.get(body_net.as_str()).map_or(&[][..], Vec::as_slice),
+                    shapes,
+                ) {
+                    found.push(inlet(name, "body", region(tap)?, Amount::Float(1.0), count));
+                    entries.push(shapes[body].rect);
+                }
+            }
+        }
+    }
+    let cap_layers: Vec<(&str, &str)> = rules
+        .capacitors
+        .iter()
+        .map(|c| (c.plate.as_str(), c.bottom.as_str()))
+        .collect();
+    let (raw_plates, plate_problems) = passive_shapes::plates(&view, &cap_layers);
+    if let Some((k, problem)) = plate_problems.first() {
+        let shape = &shapes[*k];
+        return Err(Refused::Raised(Raised::Electromigration(format!(
+            "the capacitor's top plate of {} at {} is {problem}",
+            shape.net, shape.rect
+        ))));
+    }
+    let mut by_plates: BTreeMap<(String, String, String), Vec<(Face, Face)>> = BTreeMap::new();
+    for p in &raw_plates {
+        let (top_s, bot_s) = (&shapes[p.top], &shapes[p.bottoms[0]]);
+        let top = Face {
+            key: p.top as i64,
+            plate: p.top,
+            layer: top_s.layer.to_string(),
+            rect: top_s.rect,
+        };
+        let bottom = Face {
+            key: (shapes.len() + p.top) as i64,
+            plate: p.bottoms[0],
+            layer: bot_s.layer.to_string(),
+            rect: top_s.rect,
+        };
+        let key = (
+            paths[top.plate].clone(),
+            shapes[top.plate].net.to_string(),
+            shapes[bottom.plate].net.to_string(),
+        );
+        by_plates.entry(key).or_default().push((top, bottom));
+    }
+    for ((path, a, b), pairs) in &by_plates {
+        let path: &str = path;
+        let mut named: Vec<(&String, i128)> =
+            (capacitors.get(path).map_or(&[][..], Vec::as_slice).iter())
+                .filter(|(_, c)| net_of(path, &c.a) == *a && net_of(path, &c.b) == *b)
+                .map(|(n, c)| (n, i128::from(c.multiplier)))
+                .collect();
+        named.sort_by(|x, y| x.0.cmp(y.0));
+        let names: Vec<&String> = named.iter().map(|(n, _)| *n).collect();
+        drawn.extend(names.iter().map(|n| (*n).clone()));
+        let expected: i128 = named.iter().map(|(_, m)| m).sum();
+        if pairs.len() as i128 != expected {
+            let listed: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+            return Err(Refused::Raised(Raised::Electromigration(format!(
+                "the cell has {} capacitor top plates of {a} over bottom plates of {b}{}, \
+                 where the module's capacitors on them ({}) have {expected}",
+                pairs.len(),
+                within(path),
+                if listed.is_empty() {
+                    "none".to_string()
+                } else {
+                    listed.join(", ")
+                }
+            ))));
+        }
+        let whole = pairs
+            .iter()
+            .map(|(top, _)| area(&top.rect))
+            .try_fold(0i128, |sum, a| {
+                sum.checked_add(a?)
+                    .ok_or_else(|| Raised::Overflow(PAST_127_BITS.to_string()))
+            })?;
+        for name in &names {
+            for (top, bottom) in pairs {
+                let part = Amount::Int(area(&top.rect)?);
+                found.push(inlet(name, "a", top.key, part, Amount::Int(whole)));
+                found.push(inlet(name, "b", bottom.key, part, Amount::Int(whole)));
+                entries.extend([top.rect, top.rect]);
+            }
+        }
+    }
+    for (path, placed_diodes) in &diodes {
+        let mut by_cell: BTreeMap<&str, &pdk_rust_proto::ledare::DiodeLayout> = BTreeMap::new();
+        for d in &rules.diodes {
+            by_cell.insert(d.cell.as_str(), d);
+        }
+        let junctions: HashMap<&str, i32> = read
+            .junctions
+            .iter()
+            .map(|(cell, j)| (cell.as_str(), *j))
+            .collect();
+        let own: Vec<&em_network::Shape> = shapes
+            .iter()
+            .enumerate()
+            .filter(|(k, s)| s.net.is_empty() && &*paths[*k] == path)
+            .map(|(_, s)| s)
+            .collect();
+        let wells: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| &*s.layer == "nwell")
+            .map(|s| s.rect)
+            .collect();
+        let mut every_taps: Vec<usize> = taps.values().flatten().copied().collect();
+        every_taps.sort_unstable();
+        let mut drawings = Vec::new();
+        for (k, shape) in shapes.iter().enumerate() {
+            if &*shape.layer != "diff" || shape.net.is_empty() || &*paths[k] != path {
+                continue;
+            }
+            let rect = shape.rect;
+            for (cell, layout) in &by_cell {
+                let markers: Vec<&str> = layout.markers.iter().map(|m| m.layer.as_str()).collect();
+                let marked = own
+                    .iter()
+                    .any(|s| markers.contains(&&*s.layer) && s.rect.overlaps(&rect));
+                let implanted = own
+                    .iter()
+                    .any(|s| *s.layer == *layout.implant && s.rect.contains(&rect));
+                if !marked || !implanted {
+                    continue;
+                }
+                let around: Vec<Rect> = wells
+                    .iter()
+                    .copied()
+                    .filter(|w| w.contains(&rect))
+                    .collect();
+                let in_well = junctions.get(cell).copied() == Some(Junction::P_IN_NWELL.to_i32());
+                if in_well != !around.is_empty() {
+                    continue;
+                }
+                let ties: Vec<usize> = if in_well {
+                    every_taps
+                        .iter()
+                        .copied()
+                        .filter(|&t| around.iter().any(|w| shapes[t].rect.overlaps(w)))
+                        .collect()
+                } else {
+                    every_taps
+                        .iter()
+                        .copied()
+                        .filter(|&t| !wells.iter().any(|w| shapes[t].rect.overlaps(w)))
+                        .collect()
+                };
+                if let Some(tap) = nearest_tap(&rect, &ties, shapes) {
+                    drawings.push((
+                        k,
+                        tap,
+                        (
+                            cell.to_string(),
+                            shape.net.to_string(),
+                            shapes[tap].net.to_string(),
+                        ),
+                    ));
+                }
+            }
+        }
+        for (name, device) in placed_diodes {
+            let junction = read
+                .junctions
+                .iter()
+                .find(|(cell, _)| *cell == device.cell)
+                .map(|(_, j)| *j);
+            let (inner, outer) = if junction == Some(Junction::N_IN_SUBSTRATE.to_i32()) {
+                ("c", "a")
+            } else {
+                ("a", "c")
+            };
+            let (inner_end, outer_end) = if inner == "a" {
+                (&device.a, &device.c)
+            } else {
+                (&device.c, &device.a)
+            };
+            let net = net_of(path, inner_end);
+            let other = net_of(path, outer_end);
+            let mut size = [i128::from(device.width_nm), i128::from(device.length_nm)];
+            size.sort();
+            let diffusions: Vec<(usize, usize)> = drawings
+                .iter()
+                .filter(|(k, _, nets)| {
+                    let (w, h) = shapes[*k].rect.spans();
+                    let mut drawn_size = [w, h];
+                    drawn_size.sort();
+                    nets.0 == device.cell && nets.1 == net && nets.2 == other && drawn_size == size
+                })
+                .map(|(k, tap, _)| (*k, *tap))
+                .collect();
+            if junction.is_none() || diffusions.is_empty() {
+                continue;
+            }
+            drawn.push(name.clone());
+            let whole = diffusions
+                .iter()
+                .map(|(k, _)| area(&shapes[*k].rect))
+                .try_fold(0i128, |sum, a| {
+                    sum.checked_add(a?)
+                        .ok_or_else(|| Raised::Overflow(PAST_127_BITS.to_string()))
+                })?;
+            for (k, tap) in diffusions {
+                let part = area(&shapes[k].rect)?;
+                found.push(inlet(
+                    name,
+                    inner,
+                    region(k)?,
+                    Amount::Int(part),
+                    Amount::Int(whole),
+                ));
+                entries.push(shapes[k].rect);
+                found.push(inlet(
+                    name,
+                    outer,
+                    region(tap)?,
+                    Amount::Int(part),
+                    Amount::Int(whole),
+                ));
+                entries.push(shapes[k].rect);
+            }
+        }
+    }
+    drawn.sort();
+    drawn.dedup();
+    held.sort_unstable();
+    held.dedup();
+    Ok(Inlets {
+        inlets: found,
+        kinds: kinds.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+        passives: passives
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        drawn,
+        faces,
+        entries,
+        held,
+    })
+}
+
+/// Independent pre-4b finger recognition kept as reference: clones every
+/// module of `package` directly and calls `fingers::recognised`, never
+/// calling `tree_fingers::of_tree*`, `recognised*` or `modules`.
+fn reference_of_tree(
+    tree: &Tree,
+    package: &Package,
+) -> Result<Vec<fingers::Found>, tree_fingers::Refused> {
+    let mut held = Vec::new();
+    let mut last: Option<(std::rc::Rc<str>, std::sync::Arc<str>)> = None;
+    for (index, shape) in tree.flat(0).enumerate() {
+        let shape = shape.map_err(|_| tree_fingers::Refused::Overflow)?;
+        let message = shape.message(tree);
+        let Some(layer) = tree_fingers::read_layer(&message.layer) else {
+            continue;
+        };
+        let path = match &last {
+            Some((of, path)) if **of == *shape.path => path.clone(),
+            _ => {
+                let path: std::sync::Arc<str> = std::sync::Arc::from(&*shape.path);
+                last = Some((shape.path.clone(), path.clone()));
+                path
+            }
+        };
+        held.push(tree_fingers::FlatShape::of(
+            index, path, layer, shape.rect, message,
+        ));
+    }
+    let flat: Vec<fingers::Flat<'_>> = held
+        .iter()
+        .map(|s| fingers::Flat {
+            path: &s.path,
+            layer: s.layer,
+            rect: s.rect,
+            net: &s.net,
+            scope: &s.scope,
+        })
+        .collect();
+    let walked: Vec<(std::rc::Rc<str>, usize)> = tree.walk(0, "").collect();
+    let walk: Vec<fingers::Placed<'_>> = walked
+        .iter()
+        .map(|(path, at)| {
+            let external = tree.external(*at).is_some();
+            fingers::Placed {
+                path,
+                name: tree.name(*at),
+                external,
+                dummies: if external {
+                    Vec::new()
+                } else {
+                    tree_fingers::dummies(tree, *at)
+                },
+            }
+        })
+        .collect();
+    let all_modules: Vec<(&str, Vec<(String, circuit_rust_proto::ledare::Mosfet)>)> = package
+        .modules
+        .iter()
+        .map(|m| {
+            let mosfets = match &m.body {
+                Some(module::Body::Netlist(netlist)) => netlist
+                    .devices
+                    .iter()
+                    .filter_map(|d| match &d.kind {
+                        Some(device::Kind::Mosfet(mosfet)) => {
+                            Some((d.name.clone(), (**mosfet).clone()))
+                        }
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            (m.name.as_str(), mosfets)
+        })
+        .collect();
+    let mut found = fingers::recognised(&flat, &walk, &all_modules).map_err(|problems| {
+        tree_fingers::Refused::Fingers(tree_fingers::FingerError {
+            cell: tree.name(0).to_string(),
+            problems,
+        })
+    })?;
+    for finger in &mut found {
+        finger.source_diffusion = held[finger.source_diffusion].index;
+        finger.drain_diffusion = held[finger.drain_diffusion].index;
+    }
+    Ok(found)
+}
+
+/// Independent pre-4b passive-unit reading kept as reference: scans
+/// `package.modules` anew via `circuit::modules::Modules::of` and runs the
+/// pre-4b unit recognition without calling `signoff_cells::passive_units*`
+/// or `passive_units::units*`.
+fn reference_passive_units(
+    tree: &Tree,
+    package: &Package,
+    rules: &LayoutRules,
+) -> Result<Vec<passive_units::Unit>, signoff_cells::Failure> {
+    use geometry::{Rect, Region};
+    use std::collections::BTreeMap;
+
+    let mut paths: Vec<(std::rc::Rc<str>, passive_units::Shape)> = Vec::new();
+    let mut wells = Vec::new();
+    for shape in tree.flat(0) {
+        let shape = shape?;
+        let message = shape.message(tree);
+        if message.layer == "nwell" {
+            wells.push(shape.rect);
+        }
+        paths.push((
+            shape.path.clone(),
+            passive_units::Shape {
+                layer: message.layer.clone(),
+                rect: shape.rect,
+                net: message.net.clone(),
+            },
+        ));
+    }
+    let mut by_path: HashMap<&str, Vec<passive_units::Shape>> = HashMap::new();
+    for (path, shape) in &paths {
+        by_path.entry(path).or_default().push(shape.clone());
+    }
+    let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
+    for placed in tree.placed(0, "") {
+        let (path, _, transform) = placed?;
+        placements.insert(path.to_string(), transform);
+    }
+    let names: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
+    let identity = geometry::Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let mut placed_cells = Vec::new();
+    for (path, at) in tree.walk(0, "") {
+        if tree.external(at).is_some() {
+            continue;
+        }
+        let placement = placements.get(&*path).copied().unwrap_or(identity);
+        let name = tree.name(at);
+        let read = names.contains(name);
+        let mut recorded = Vec::new();
+        if read {
+            for turned in &tree.geometry(at).turned {
+                for plate in &turned.plates {
+                    let r = placement
+                        .checked_rect(&cell_tree::rect(Some(plate)))
+                        .ok_or(signoff_cells::Failure::Overflow)?;
+                    recorded.push((r, turned.device.as_bytes().to_vec()));
+                }
+            }
+        }
+        placed_cells.push(passive_units::Placed {
+            path: path.as_bytes().to_vec(),
+            name: name.as_bytes().to_vec(),
+            quarter: placement.rotation % 180 != 0,
+            recorded,
+            shapes: if read {
+                by_path.get(&*path).cloned().unwrap_or_default()
+            } else {
+                Vec::new()
+            },
+        });
+    }
+
+    // Inline pre-4b `passive_units::units` using `circuit::modules::Modules::of`.
+    let modules = circuit::modules::Modules::of(package);
+    let wells_region = Region::new(wells);
+    let heads: BTreeSet<&str> = rules.resistors.iter().map(|r| r.head.as_str()).collect();
+    let cut_layers: BTreeSet<&str> = rules
+        .cuts
+        .iter()
+        .filter(|c| c.below.iter().any(|b| heads.contains(b.as_str())))
+        .map(|c| c.name.as_str())
+        .collect();
+    let mut stack: Vec<&str> = Vec::new();
+    for cut in &rules.cuts {
+        if !stack.contains(&cut.above.as_str()) {
+            stack.push(&cut.above);
+        }
+    }
+    let mut above: HashMap<&str, Vec<String>> = HashMap::new();
+    for c in &rules.capacitors {
+        let top = rules
+            .cuts
+            .iter()
+            .find(|cut| cut.name == c.plate_cut)
+            .map_or("", |cut| cut.above.as_str());
+        let over = match stack.iter().position(|layer| *layer == top) {
+            Some(at) => stack[at..].iter().map(|s| (*s).to_owned()).collect(),
+            None => Vec::new(),
+        };
+        above.insert(c.plate.as_str(), over);
+    }
+    let resistor_layers: Vec<(&str, &str)> = rules
+        .resistors
+        .iter()
+        .map(|r| (r.body.as_str(), r.head.as_str()))
+        .collect();
+    let capacitor_layers: Vec<(&str, &str)> = rules
+        .capacitors
+        .iter()
+        .map(|c| (c.plate.as_str(), c.bottom.as_str()))
+        .collect();
+    let problem = |where_: &[u8], said: String| -> Vec<u8> {
+        let mut w = where_.to_vec();
+        w.extend(said.into_bytes());
+        w
+    };
+    struct RefPassive<'a> {
+        a: &'a str,
+        b: &'a str,
+        size: (i128, i128),
+        multiplier: i32,
+    }
+    fn make_pools<'a>(devs: &BTreeMap<&'a str, RefPassive<'a>>) -> HashMap<&'a str, &'a str> {
+        let mut groups: BTreeMap<(&'a str, i128, i128), Vec<&'a str>> = BTreeMap::new();
+        for (&n, d) in devs {
+            if d.a == d.b {
+                groups.entry((d.a, d.size.0, d.size.1)).or_default().push(n);
+            }
+        }
+        groups
+            .into_values()
+            .filter(|ns| ns.len() > 1)
+            .flat_map(|ns| {
+                let first = ns[0];
+                ns.into_iter().map(move |n| (n, first))
+            })
+            .collect()
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn match_dev<'a>(
+        devs: &BTreeMap<&'a str, RefPassive<'a>>,
+        pools: &HashMap<&'a str, &'a str>,
+        nets: (&str, &str),
+        ordered_key: bool,
+        size: (i128, i128),
+        between: &str,
+        kind: &str,
+        dummies: bool,
+    ) -> Result<&'a str, String> {
+        let cands: Vec<&'a str> = devs
+            .iter()
+            .filter(|(_, d)| {
+                if ordered_key {
+                    (d.a, d.b) == nets
+                } else {
+                    let k = if d.a <= d.b { (d.a, d.b) } else { (d.b, d.a) };
+                    k == nets
+                }
+            })
+            .map(|(&n, _)| n)
+            .collect();
+        match cands.len() {
+            0 => Err(format!("{between} is no {kind} of the module")),
+            1 => Ok(cands[0]),
+            _ if !dummies => Err(format!(
+                "{between} is {}, which are on the same nets: the units of parallel {kind}s \
+                 can't be told apart",
+                cands.join(" or ")
+            )),
+            _ => match cands.iter().copied().find(|&n| devs[n].size == size) {
+                Some(sized) => Ok(pools.get(sized).copied().unwrap_or(sized)),
+                None => Err(format!(
+                    "{between} is {}, none of them of its size",
+                    cands.join(" or ")
+                )),
+            },
+        }
+    }
+    let mut found: Vec<passive_units::Unit> = Vec::new();
+    let mut problems: Vec<Vec<u8>> = Vec::new();
+    for at in &placed_cells {
+        let where_: Vec<u8> = if at.path.is_empty() {
+            at.name.clone()
+        } else {
+            [&at.path[..], b" (", &at.name[..], b")"].concat()
+        };
+        let recorded: HashMap<Rect, &[u8]> = at
+            .recorded
+            .iter()
+            .map(|(r, d)| (*r, d.as_slice()))
+            .collect();
+        let module = std::str::from_utf8(&at.name)
+            .ok()
+            .and_then(|name| modules.get(name));
+        let Some(module) = module else {
+            let mut said = problem(&where_, ": the circuit has no module ".to_owned());
+            said.extend_from_slice(&at.name);
+            problems.push(said);
+            continue;
+        };
+        let devices = match &module.body {
+            Some(module::Body::Netlist(netlist)) => netlist.devices.as_slice(),
+            _ => &[],
+        };
+        let mut resistors: BTreeMap<&str, RefPassive<'_>> = BTreeMap::new();
+        let mut capacitors: BTreeMap<&str, RefPassive<'_>> = BTreeMap::new();
+        for d in devices {
+            match &d.kind {
+                Some(device::Kind::PdkResistor(r)) => {
+                    resistors.insert(
+                        &d.name,
+                        RefPassive {
+                            a: &r.a,
+                            b: &r.b,
+                            size: (i128::from(r.width_nm), i128::from(r.length_nm)),
+                            multiplier: r.multiplier,
+                        },
+                    );
+                }
+                Some(device::Kind::PdkCapacitor(c)) => {
+                    capacitors.insert(
+                        &d.name,
+                        RefPassive {
+                            a: &c.a,
+                            b: &c.b,
+                            size: (i128::from(c.width_nm), i128::from(c.length_nm)),
+                            multiplier: c.multiplier,
+                        },
+                    );
+                }
+                _ => {}
+            }
+        }
+        let mut pools = make_pools(&resistors);
+        pools.extend(make_pools(&capacitors));
+        let shapes = &at.shapes;
+        let view: Vec<passive_shapes::Shape<'_>> = shapes
+            .iter()
+            .map(|s| passive_shapes::Shape {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            })
+            .collect();
+        let cut_rects: Vec<(Rect, usize)> = shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| cut_layers.contains(s.layer.as_str()))
+            .map(|(k, s)| (s.rect, k))
+            .collect();
+        let cuts_within = |head_rects: &[Rect]| -> usize {
+            let mut hit = BTreeSet::new();
+            for h in head_rects {
+                for &(c, k) in &cut_rects {
+                    if h.contains(&c) {
+                        hit.insert(k);
+                    }
+                }
+            }
+            hit.len()
+        };
+        let mut own: Vec<passive_units::Unit> = Vec::new();
+        let (strips, wrong) = passive_shapes::strips(&view, &resistor_layers);
+        for (k, p) in wrong {
+            problems.push(problem(
+                &where_,
+                format!(": resistor body at {}: {p}", shapes[k].rect),
+            ));
+        }
+        for strip in strips {
+            let body = shapes[strip.body].rect;
+            let (a, b) = (
+                shapes[strip.start[0]].net.as_str(),
+                shapes[strip.end[0]].net.as_str(),
+            );
+            let (width, height) = body.spans();
+            let size = match strip.direction {
+                passive_shapes::Direction::X => (height, width),
+                passive_shapes::Direction::Y => (width, height),
+            };
+            let key = if a <= b { (a, b) } else { (b, a) };
+            let name = match match_dev(
+                &resistors,
+                &pools,
+                key,
+                false,
+                size,
+                &format!(" (between {a} and {b})"),
+                "resistor",
+                a == b,
+            ) {
+                Ok(n) => n,
+                Err(w) => {
+                    problems.push(problem(&where_, format!(": resistor body at {body}{w}")));
+                    continue;
+                }
+            };
+            let r = &resistors[name];
+            let (first, second) = match strip.direction {
+                passive_shapes::Direction::X => ("left", "right"),
+                passive_shapes::Direction::Y => ("bottom", "top"),
+            };
+            let a_side = (r.a != r.b).then_some(if a == r.a { first } else { second });
+            let heads_of =
+                |end: &[usize]| -> Vec<Rect> { end.iter().map(|&h| shapes[h].rect).collect() };
+            let contacts = vec![
+                cuts_within(&heads_of(&strip.start)),
+                cuts_within(&heads_of(&strip.end)),
+            ];
+            let (well, region) = wells_region.lying(&body);
+            own.push(passive_units::Unit {
+                path: at.path.clone(),
+                module: at.name.clone(),
+                device: name.to_owned(),
+                kind: passive_units::Kind::Resistor,
+                body,
+                direction: Some(strip.direction),
+                a_side,
+                contacts,
+                head: shapes[strip.start[0]].layer.clone(),
+                well,
+                region,
+                over: None,
+                dummy: r.a == r.b,
+            });
+        }
+        let (plates, wrong) = passive_shapes::plates(&view, &capacitor_layers);
+        for (k, p) in wrong {
+            problems.push(problem(
+                &where_,
+                format!(
+                    ": top plate of {} at {} is {p}",
+                    shapes[k].net, shapes[k].rect
+                ),
+            ));
+        }
+        for plate in plates {
+            let (top, bottom) = (&shapes[plate.top], &shapes[plate.bottoms[0]]);
+            let across = recorded.contains_key(&top.rect) != at.quarter;
+            let (w, h) = top.rect.spans();
+            let sized = if across { (h, w) } else { (w, h) };
+            let name = match match_dev(
+                &capacitors,
+                &pools,
+                (top.net.as_str(), bottom.net.as_str()),
+                true,
+                sized,
+                &format!(" (from {} to {})", top.net, bottom.net),
+                "capacitor",
+                top.net == bottom.net,
+            ) {
+                Ok(n) => n,
+                Err(w) => {
+                    problems.push(problem(&where_, format!(": top plate at {}{w}", top.rect)));
+                    continue;
+                }
+            };
+            let misread = recorded.get(&top.rect).filter(|named| {
+                std::str::from_utf8(named).map_or(true, |named| {
+                    pools.get(named).copied().unwrap_or(named) != name
+                })
+            });
+            if let Some(named) = misread {
+                let mut said = problem(&where_, format!(": top plate at {} is ", top.rect));
+                said.extend_from_slice(named);
+                said.extend(
+                    format!(
+                        "'s, as the cell records its turn, but is read as {name}'s, of another \
+                         size in its own frame"
+                    )
+                    .into_bytes(),
+                );
+                problems.push(said);
+                continue;
+            }
+            let (well, region) = wells_region.lying(&top.rect);
+            let c = &capacitors[name];
+            own.push(passive_units::Unit {
+                path: at.path.clone(),
+                module: at.name.clone(),
+                device: name.to_owned(),
+                kind: passive_units::Kind::Capacitor,
+                body: top.rect,
+                direction: None,
+                a_side: None,
+                contacts: Vec::new(),
+                head: String::new(),
+                well,
+                region,
+                over: Some(above.get(top.layer.as_str()).cloned().unwrap_or_default()),
+                dummy: c.a == c.b,
+            });
+        }
+        let mut counts: HashMap<&str, i64> = HashMap::new();
+        for unit in &own {
+            *counts.entry(unit.device.as_str()).or_default() += 1;
+        }
+        let mut expected: BTreeMap<&str, i64> = BTreeMap::new();
+        let mut members_map: HashMap<&str, Vec<&str>> = HashMap::new();
+        for (&name, p) in resistors.iter().chain(capacitors.iter()) {
+            let first = pools.get(name).copied().unwrap_or(name);
+            *expected.entry(first).or_default() += i64::from(p.multiplier);
+            members_map.entry(first).or_default().push(name);
+        }
+        for (name, mult) in expected {
+            let count = counts.get(name).copied().unwrap_or(0);
+            if count != mult {
+                let what = if mult == 1 { "unit" } else { "units" };
+                let mut who = members_map[name].clone();
+                who.sort_unstable();
+                let has = if who.len() > 1 { "have" } else { "has" };
+                problems.push(problem(
+                    &where_,
+                    format!(
+                        ": {} {has} {mult} {what} in the schematic but {count} in the cell",
+                        who.join(" and ")
+                    ),
+                ));
+            }
+        }
+        found.extend(own);
+    }
+    if !problems.is_empty() {
+        return Err(signoff_cells::Failure::Units(passive_units::UnitError {
+            cell: tree.name(0).to_owned(),
+            problems,
+        }));
+    }
+    found.sort_by(|a, b| (&a.path, a.body.y0, a.body.x0).cmp(&(&b.path, b.body.y0, b.body.x0)));
+    Ok(found)
+}
+
+struct RefRead {
+    measured: Option<matching_measures::Measured>,
+    nets: RefNets,
+    wiring: Option<matching_cell::Pending>,
+}
+
+/// Independent pre-4b per-sibling cell reader kept as reference: rebuilds
+/// `modules` and runs `reference_of_tree`, `reference_passive_units`,
+/// `RefNets::new`, `reference_flat_of` and `reference_inlets_of` fresh on
+/// every call — sharing zero 4b-modified code paths with `matching_cell`.
+fn reference_per_sibling_read(
+    tree: &Tree,
+    package: &Package,
+    rules: Option<&LayoutRules>,
+    wired: Option<&Pdk>,
+    contacts: &[String],
+    groups: &[Asked],
+) -> Result<RefRead, CellFailure> {
+    use matching_measures::{Axis, Edge, Finger, Kind, Measured, Shape, Side, Unit};
+
+    let fingers = reference_of_tree(tree, package).map_err(|refused| match refused {
+        tree_fingers::Refused::Fingers(error) => {
+            CellFailure::Cells(signoff_cells::Failure::Fingers(error))
+        }
+        tree_fingers::Refused::Overflow => CellFailure::Cells(signoff_cells::Failure::Overflow),
+    })?;
+    let units = match rules {
+        Some(rules) => reference_passive_units(tree, package, rules).map_err(CellFailure::Cells)?,
+        None => Vec::new(),
+    };
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let mut schematic: HashSet<(&str, &str)> = HashSet::new();
+    let with_fingers: HashSet<&str> = fingers.iter().map(|f| f.module.as_str()).collect();
+    for module in with_fingers {
+        let Some(module::Body::Netlist(netlist)) =
+            modules.get(module).and_then(|m| m.body.as_ref())
+        else {
+            continue;
+        };
+        for d in &netlist.devices {
+            if let Some(device::Kind::Mosfet(m)) = &d.kind
+                && m.s == m.d
+                && m.g == m.b
+            {
+                schematic.insert((module, d.name.as_str()));
+            }
+        }
+    }
+    let dummies: HashSet<(&str, &str)> = (fingers.iter())
+        .filter(|f| f.dummy || schematic.contains(&(f.module.as_str(), f.device.as_str())))
+        .map(|f| (f.path.as_str(), f.device.as_str()))
+        .collect();
+    let nets = RefNets::new(tree, 0, package);
+
+    let mut first_unit: HashMap<(String, &str), &passive_units::Unit> = HashMap::new();
+    for u in &units {
+        first_unit
+            .entry((
+                String::from_utf8_lossy(&u.path).into_owned(),
+                u.device.as_str(),
+            ))
+            .or_insert(u);
+    }
+    let mut metal: HashSet<&'static str> = HashSet::new();
+    for group in groups {
+        let skipped: HashSet<&str> = match group.kind.as_str() {
+            "mosfet" => HashSet::new(),
+            "resistor" => matching_measures::inapplicable_rules(Kind::Resistor)
+                .into_iter()
+                .collect(),
+            "capacitor" => matching_measures::inapplicable_rules(Kind::Capacitor)
+                .into_iter()
+                .collect(),
+            other => {
+                return Err(CellFailure::Raised(signoff_readings::Raised::new(
+                    signoff_readings::Class::ValueError,
+                    format!("no kind {other:?}"),
+                )));
+            }
+        };
+        let applying =
+            |rule: &str| group.rules.iter().any(|r| r == rule) && !skipped.contains(rule);
+        if applying(matching_measures::NO_UNRELATED) {
+            metal = matching_measures::METALS.into_iter().collect();
+            break;
+        }
+        if applying(matching_measures::SAME_METAL) {
+            let over = (group.members.iter())
+                .find_map(|m| first_unit.get(&(group.path.clone(), m.as_str())))
+                .and_then(|u| u.over.clone());
+            match over {
+                None => metal.extend(matching_measures::METALS),
+                Some(over) => metal.extend(
+                    (matching_measures::METALS.into_iter()).filter(|m| over.iter().any(|o| o == m)),
+                ),
+            }
+        }
+        if applying(matching_measures::NO_MIM) {
+            metal.insert(matching_measures::MIM);
+        }
+    }
+    let kinds: HashSet<&str> = groups.iter().map(|g| g.kind.as_str()).collect();
+    let asked: HashSet<&str> = groups
+        .iter()
+        .flat_map(|g| g.rules.iter().map(String::as_str))
+        .collect();
+    let under = asked.contains(matching_measures::NO_UNRELATED);
+    let cuts = asked.contains(matching_measures::SAME_CONTACTS);
+    let contacts: HashSet<&str> = contacts.iter().map(String::as_str).collect();
+
+    let wiring = match wired {
+        None => None,
+        Some(pdk) => {
+            let (flat, flat_nets) = reference_flat_of(tree, package)?;
+            let walk: Vec<(String, String)> = (tree.walk(0, ""))
+                .map(|(path, at)| (path.to_string(), tree.name(at).to_string()))
+                .collect();
+            let mut ends: HashMap<(String, String), String> = HashMap::new();
+            for (path, name) in &walk {
+                let Some(module) = modules.get(name.as_str()) else {
+                    continue;
+                };
+                let Some(module::Body::Netlist(netlist)) = &module.body else {
+                    continue;
+                };
+                for d in &netlist.devices {
+                    let term_nets: Vec<&String> = match &d.kind {
+                        Some(device::Kind::Mosfet(m)) => vec![&m.b],
+                        Some(device::Kind::PdkResistor(r)) => vec![&r.a, &r.b, &r.body],
+                        Some(device::Kind::PdkCapacitor(c)) => vec![&c.a, &c.b],
+                        Some(device::Kind::PdkDiode(di)) => vec![&di.a, &di.c],
+                        _ => Vec::new(),
+                    };
+                    for net in term_nets {
+                        ends.insert((path.clone(), net.clone()), flat_nets.net(path, net));
+                    }
+                }
+            }
+            let (em_fingers, refused) = match reference_of_tree(tree, package) {
+                Ok(found) => (
+                    Some(
+                        found
+                            .into_iter()
+                            .map(|f| em_network::entering::Finger {
+                                path: f.path,
+                                device: f.device,
+                                channel: f.channel,
+                                source_diffusion: f.source_diffusion,
+                                drain_diffusion: f.drain_diffusion,
+                                dummy: f.dummy,
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                    None,
+                ),
+                Err(r) => (None, Some(r)),
+            };
+            let holds: Vec<(String, bool)> = (pdk.resistor_classes.iter())
+                .map(|c| (c.name.clone(), c.heads_in_model))
+                .collect();
+            let junctions: Vec<(String, i32)> = (pdk.diode_classes.iter())
+                .map(|c| (c.cell.clone(), c.junction.to_i32()))
+                .collect();
+            let read = em_network::entering::Read {
+                shapes: &flat.shapes,
+                paths: &flat.paths,
+                unread: None,
+                walk: &walk,
+                package,
+                ends: &ends,
+                fingers: em_fingers.as_deref(),
+                rules: &pdk.layout,
+                holds: &holds,
+                junctions: &junctions,
+            };
+            let inlets = reference_inlets_of(&read, true, true).map_err(|r| match r {
+                em_network::entering::Refused::Raised(em_network::Raised::Electromigration(w)) => {
+                    CellFailure::Electromigration(w)
+                }
+                em_network::entering::Refused::Raised(other) => {
+                    CellFailure::Raised(signoff_readings::Raised::new(
+                        signoff_readings::Class::ValueError,
+                        format!("{other:?}"),
+                    ))
+                }
+                em_network::entering::Refused::Unread => {
+                    CellFailure::Raised(signoff_readings::Raised::new(
+                        signoff_readings::Class::ValueError,
+                        "a name that isn't text".to_string(),
+                    ))
+                }
+                em_network::entering::Refused::Fingers => match refused {
+                    Some(tree_fingers::Refused::Fingers(e)) => {
+                        CellFailure::Electromigration(e.to_string())
+                    }
+                    _ => CellFailure::Cells(signoff_cells::Failure::Overflow),
+                },
+            })?;
+            Some(matching_cell::Pending::new(flat, inlets, pdk.clone()))
+        }
+    };
+
+    let axis = |d: fingers::Direction| match d {
+        fingers::Direction::X => Axis::X,
+        fingers::Direction::Y => Axis::Y,
+    };
+    let shape_axis = |d: passive_shapes::Direction| match d {
+        passive_shapes::Direction::X => Axis::X,
+        passive_shapes::Direction::Y => Axis::Y,
+    };
+    let side = |s: fingers::Side| match s {
+        fingers::Side::Left => Side::Left,
+        fingers::Side::Right => Side::Right,
+        fingers::Side::Bottom => Side::Bottom,
+        fingers::Side::Top => Side::Top,
+    };
+    let side_word = |w: &str| match w {
+        "left" => Some(Side::Left),
+        "right" => Some(Side::Right),
+        "bottom" => Some(Side::Bottom),
+        "top" => Some(Side::Top),
+        _ => None,
+    };
+
+    let measured = if kinds.is_empty() {
+        None
+    } else {
+        let others = asked.contains(matching_measures::COMPACTNESS);
+        let passives = kinds.contains("resistor") || kinds.contains("capacitor");
+        let wells = asked.contains(matching_measures::SAME_WELL_EDGES);
+        let crossed_fingers: Vec<Finger> = if kinds.contains("mosfet") || others {
+            (fingers.iter())
+                .map(|f| Finger {
+                    path: f.path.clone(),
+                    device: f.device.clone(),
+                    channel: f.channel,
+                    direction: axis(f.direction),
+                    source: f.source.map(side),
+                    diffusion: f.diffusion,
+                    well: f.well,
+                    region: f.region.map(|r| r as i64),
+                    wells: if wells {
+                        f.wells
+                            .iter()
+                            .map(|e| Edge {
+                                x0: e.x0,
+                                y0: e.y0,
+                                x1: e.x1,
+                                y1: e.y1,
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
+                    dummy: dummies.contains(&(f.path.as_str(), f.device.as_str())),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let crossed_units: Vec<Unit> = if passives || others {
+            (units.iter())
+                .map(|u| Unit {
+                    path: String::from_utf8_lossy(&u.path).into_owned(),
+                    device: u.device.clone(),
+                    kind: match u.kind {
+                        passive_units::Kind::Resistor => Kind::Resistor,
+                        passive_units::Kind::Capacitor => Kind::Capacitor,
+                    },
+                    body: u.body,
+                    direction: u.direction.map(shape_axis),
+                    a_side: u.a_side.and_then(side_word),
+                    contacts: u.contacts.iter().map(|&c| c as i64).collect(),
+                    well: u.well,
+                    region: u.region.map(|r| r as i64),
+                    over: u.over.clone(),
+                    dummy: u.dummy,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let mut layers: [Vec<(String, Vec<Shape>)>; 2] = [Vec::new(), Vec::new()];
+        let mut at: [HashMap<String, usize>; 2] = [HashMap::new(), HashMap::new()];
+        let (mut diffusion, mut cut_rects) = (Vec::new(), Vec::new());
+        let mut names: Vec<String> = Vec::new();
+        let mut ids: HashMap<String, u32> = HashMap::new();
+        let mut id = |name: String| -> u32 {
+            if let Some(&found) = ids.get(&name) {
+                return found;
+            }
+            let found = names.len() as u32;
+            ids.insert(name.clone(), found);
+            names.push(name);
+            found
+        };
+        for shape in tree.flat(0) {
+            let shape = shape.map_err(|_| CellFailure::Cells(signoff_cells::Failure::Overflow))?;
+            let message = shape.message(tree);
+            let layer = message.layer.as_str();
+            let mut push = |kind: usize, id: &mut dyn FnMut(String) -> u32| {
+                let net = id(nets.net(&shape.path, &message.net));
+                let scope = id(drawing(&shape.path, &message.scope));
+                let i = match at[kind].get(layer) {
+                    Some(&i) => i,
+                    None => {
+                        at[kind].insert(layer.to_string(), layers[kind].len());
+                        layers[kind].push((layer.to_string(), Vec::new()));
+                        layers[kind].len() - 1
+                    }
+                };
+                layers[kind][i].1.push(Shape {
+                    rect: shape.rect,
+                    net,
+                    scope,
+                });
+            };
+            if matching_measures::METALS.contains(&layer) {
+                if metal.contains(layer) {
+                    push(0, &mut id);
+                }
+            } else if matching_measures::UNDER_METALS.contains(&layer) && !message.net.is_empty() {
+                if under {
+                    push(1, &mut id);
+                }
+            } else if contacts.contains(layer) && cuts {
+                cut_rects.push(shape.rect);
+            }
+            if layer == DIFFUSION && !message.net.is_empty() && cuts {
+                diffusion.push(shape.rect);
+            }
+        }
+        let [metal_shapes, under_shapes] = layers;
+        Some(Measured::new(
+            crossed_fingers,
+            crossed_units,
+            metal_shapes,
+            under_shapes,
+            diffusion,
+            cut_rects,
+            names,
+        ))
+    };
+    Ok(RefRead {
+        measured,
+        nets,
+        wiring,
+    })
+}
+
+/// Independent pre-4b copy of `groups`: builds `modules` directly from
+/// `package.modules` and collects groups without calling `groups` or
+/// `groups_with_modules`.
+fn reference_groups<'p>(tree: &Tree, package: &'p Package) -> Result<Vec<Group<'p>>, Fault> {
+    let modules: HashMap<&str, &'p Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let mut found = Vec::new();
+    let mut stack = vec![(0usize, String::new())];
+    while let Some((at, path)) = stack.pop() {
+        let Some(&module) = modules.get(tree.name(at)) else {
+            continue;
+        };
+        if tree.external(at).is_some() {
+            continue;
+        }
+        let Some(netlist) = netlist(module) else {
+            continue;
+        };
+        for instance in tree.cells()[at].instances.iter().rev() {
+            let child = if path.is_empty() {
+                instance.name.clone()
+            } else {
+                format!("{path}/{}", instance.name)
+            };
+            stack.push((instance.cell, child));
+        }
+        for intent in &netlist.intents {
+            let Some(intent::Kind::Match(group)) = &intent.kind else {
+                continue;
+            };
+            if group.geometry.is_empty() {
+                continue;
+            }
+            let properties: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
+            let level = grade(&properties);
+            let members = sorted_by_key(&group.members, |m: &String| m.as_str())?;
+            let rules = (properties.iter())
+                .map(|&p| rule_of(p).ok_or_else(|| raised("KeyError", &p.to_string())))
+                .collect::<Result<Vec<_>, Fault>>()?;
+            let named: Vec<&[u8]> = members.iter().map(|m| m.as_bytes()).collect();
+            let name = group_name(path.as_bytes(), &named, DEFAULT_MAX_DIGITS)
+                .map_err(|words| raised("ValueError", &String::from_utf8_lossy(&words)))?;
+            found.push(Group {
+                path: path.clone(),
+                module,
+                members,
+                level,
+                rules,
+                name: String::from_utf8_lossy(&name).into_owned(),
+            });
+        }
+    }
+    found.sort_by(|a, b| {
+        (!a.path.is_empty(), &a.path, &a.name).cmp(&(!b.path.is_empty(), &b.path, &b.name))
+    });
+    Ok(found)
+}
+
+struct RefCells<'p> {
+    pdk: &'p str,
+    poly: Option<f64>,
+    read: HashMap<String, RefRead>,
+}
+
+impl RefCells<'_> {
+    fn crossed(&mut self, at: &str) -> Result<&mut matching_measures::wiring::Wiring, Fault> {
+        let Some(poly) = self.poly else {
+            return Err(Fault::Reported(format!(
+                "{}'s sign-off file gives no resistance of poly (signoff.poly_resistance), by \
+                 which the same wiring meshes a net's poly",
+                self.pdk
+            )));
+        };
+        let read = self.read.get_mut(at).expect("a cell read for its groups");
+        let pending = read
+            .wiring
+            .as_mut()
+            .ok_or_else(|| raised("AssertionError", ""))?;
+        pending.prepare().map_err(read_fault)?;
+        pending.cross(poly).map_err(read_fault)?;
+        Ok(pending.wiring().expect("crossed"))
+    }
+}
+
+fn ref_members(
+    module: &Module,
+    names: &[String],
+    kind: &str,
+    nets: &RefNets,
+    path: &str,
+) -> Result<Members, Fault> {
+    let named = |net: &str| nets.net(path, net);
+    let mut crossed = Vec::with_capacity(names.len());
+    let mut wired: Vec<(String, Terminals)> = Vec::new();
+    let mut wired_at: HashMap<String, usize> = HashMap::new();
+    let mut wire = |name: &str, terminals: Terminals| match wired_at.get(name) {
+        Some(&k) => wired[k].1 = terminals,
+        None => {
+            wired_at.insert(name.to_string(), wired.len());
+            wired.push((name.to_string(), terminals));
+        }
+    };
+    let netlist_devices = netlist(module).map(|n| n.devices.as_slice()).unwrap_or(&[]);
+    if kind == "mosfet" {
+        let mut devices: HashMap<&str, &circuit_rust_proto::ledare::Mosfet> = HashMap::new();
+        for d in netlist_devices {
+            if let Some(device::Kind::Mosfet(m)) = &d.kind {
+                devices.insert(d.name.as_str(), m);
+            }
+        }
+        for name in names {
+            let m = devices.get(name.as_str()).ok_or_else(|| key_error(name))?;
+            crossed.push(Member {
+                name: name.clone(),
+                own: [&m.d, &m.g, &m.s, &m.b]
+                    .into_iter()
+                    .map(|net| named(net))
+                    .collect(),
+                class: m.device_class.clone(),
+                polarity: i64::from(m.polarity.to_i32()),
+            });
+        }
+        for name in names {
+            let m = devices[name.as_str()];
+            wire(
+                name,
+                vec![
+                    ("d".to_string(), m.d.clone()),
+                    ("g".to_string(), m.g.clone()),
+                    ("s".to_string(), m.s.clone()),
+                ],
+            );
+        }
+    } else {
+        let resistor = kind == "resistor";
+        let mut devices: HashMap<&str, (String, String, Option<String>, String)> = HashMap::new();
+        for d in netlist_devices {
+            if !unit_passive(circuit::devices::kind(d)) {
+                continue;
+            }
+            let found = match (&d.kind, resistor) {
+                (Some(device::Kind::PdkResistor(r)), true) => (
+                    r.a.clone(),
+                    r.b.clone(),
+                    Some(r.body.clone()),
+                    r.device_class.clone(),
+                ),
+                (_, true) => (
+                    String::new(),
+                    String::new(),
+                    Some(String::new()),
+                    String::new(),
+                ),
+                (Some(device::Kind::PdkCapacitor(c)), false) => {
+                    (c.a.clone(), c.b.clone(), None, c.device_class.clone())
+                }
+                (_, false) => (String::new(), String::new(), None, String::new()),
+            };
+            devices.insert(d.name.as_str(), found);
+        }
+        for name in names {
+            let (a, b, body, class) = devices.get(name.as_str()).ok_or_else(|| key_error(name))?;
+            let mut own = vec![named(a), named(b)];
+            if let Some(body) = body {
+                own.push(named(body));
+            }
+            crossed.push(Member {
+                name: name.clone(),
+                own: own.into_iter().collect(),
+                class: class.clone(),
+                polarity: 0,
+            });
+        }
+        for name in names {
+            let (a, b, _, _) = &devices[name.as_str()];
+            wire(
+                name,
+                vec![("a".to_string(), a.clone()), ("b".to_string(), b.clone())],
+            );
+        }
+    }
+    Ok(Members { crossed, wired })
+}
+
+fn ref_same_wiring(
+    cells: &mut RefCells<'_>,
+    at: &str,
+    path: &str,
+    members: &[(String, Terminals)],
+    unit: &str,
+) -> Result<(MatchingRule, Parts), Fault> {
+    let shared = matching_measures::wiring::shared(members)
+        .ok_or_else(|| raised("IndexError", "list index out of range"))?;
+    let read = cells.read.get(at).expect("a cell read for its groups");
+    let named: HashMap<String, String> = (shared.iter())
+        .map(|(local, _)| (local.clone(), read.nets.net(path, local)))
+        .collect();
+    let flat: Vec<(String, String)> = (members.iter())
+        .map(|(member, _)| (flat_name(path, member), member.clone()))
+        .collect();
+    let wiring = if shared.is_empty() {
+        None
+    } else {
+        Some(cells.crossed(at)?)
+    };
+    let (verdict, spreads) =
+        matching_measures::wiring::same_wiring(wiring, &flat, members, &shared, &named, unit)
+            .map_err(wiring_fault)?;
+    let rule = MatchingRule {
+        rule: SAME_WIRING.to_string(),
+        value: verdict.value.unwrap_or_default(),
+        limit: WIRING * 100.0,
+        unit: "%".to_string(),
+        passed: verdict.passed,
+        detail: verdict.detail,
+        ..Default::default()
+    };
+    let spreads = (spreads.into_iter())
+        .map(|(net, spread)| (net, Part::Float(spread)))
+        .collect();
+    Ok((rule, spreads))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ref_measure(
+    cells: &mut RefCells<'_>,
+    at: &str,
+    path: &str,
+    group: &Group<'_>,
+    kind: &str,
+    rules: &[&'static str],
+    related: &HashSet<String>,
+    sizes: Option<&Sizes>,
+) -> Result<Measures, Fault> {
+    let devices = match kind {
+        "resistor" => Devices::Passives(Kind::Resistor),
+        "capacitor" => Devices::Passives(Kind::Capacitor),
+        _ => Devices::Mosfets,
+    };
+    let unit = match kind {
+        "resistor" => "strip",
+        "capacitor" => "plate",
+        _ => "finger",
+    };
+    let read = cells.read.get(at).expect("a cell read for its groups");
+    let found_members = ref_members(group.module, &group.members, kind, &read.nets, path)?;
+    let measured = read.measured.as_ref().ok_or_else(|| {
+        raised(
+            "ValueError",
+            "the cell crossed nothing to measure: it has no group",
+        )
+    })?;
+    let asked: Vec<String> = rules.iter().map(|r| r.to_string()).collect();
+    let sizes = sizes.filter(|_| rules.contains(&NON_MINIMUM));
+    let found = matching_measures::measure(
+        measured,
+        path,
+        devices,
+        &found_members.crossed,
+        &asked,
+        related,
+        sizes,
+        &Unicode,
+    );
+    if let Some(failed) = &found.failed
+        && failed.before
+    {
+        return Err(measuring(failed.error.clone()));
+    }
+    let mut out: HashMap<String, MatchingRule> = HashMap::new();
+    let mut parts: HashMap<String, Parts> = HashMap::new();
+    for (k, &rule) in rules.iter().enumerate() {
+        if rule == SAME_WIRING {
+            let (result, spreads) = ref_same_wiring(cells, at, path, &found_members.wired, unit)?;
+            out.insert(rule.to_string(), result);
+            parts.insert(rule.to_string(), spreads);
+        } else if let Some(Outcome::Measured(result, own)) = found.outcomes.get(k) {
+            out.insert(rule.to_string(), rule_message(result));
+            if let Some(own) = own {
+                parts.insert(rule.to_string(), own.clone());
+            }
+        } else if let Some(failed) = &found.failed {
+            return Err(measuring(failed.error.clone()));
+        }
+        let value = out.get(rule).map(|r| r.value).unwrap_or_default();
+        parts
+            .entry(rule.to_string())
+            .or_insert_with(|| vec![("value".to_string(), Part::Float(value))]);
+    }
+    Ok((out, parts))
+}
+
+/// Independent pre-4b copy of `measured` (from `e4769012e`'s `report.rs`):
+/// builds its own module maps for `reference_groups`, `untested` and `placed`,
+/// and runs `reference_per_sibling_read` fresh on the top cell and every
+/// tested sibling, sharing no function that 4b changed.
+fn reference_measured(
+    tree: &Tree,
+    given: &Given<'_>,
+    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
+) -> Result<MatchingReport, Fault> {
+    let package = given.package;
+    let mut out = MatchingReport {
+        cell: tree.name(0).to_string(),
+        pdk: given.pdk.name.clone(),
+        ..Default::default()
+    };
+    let every = reference_groups(tree, package)?;
+    let default_layout = LayoutRules::default();
+    let layout = given.pdk.layout.as_option().unwrap_or(&default_layout);
+    let why: Vec<String> = every.iter().map(|g| unchecked(g, Some(layout))).collect();
+    let checked: Vec<usize> = (0..every.len()).filter(|&k| why[k].is_empty()).collect();
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let mut children: HashMap<&str, usize> = HashMap::new();
+    for instance in &tree.cells()[0].instances {
+        children.insert(instance.name.as_str(), instance.cell);
+    }
+    let foreign = given.foreign.as_ref().filter(|f| !f.is_empty());
+    let heads: BTreeSet<&str> = (checked.iter())
+        .map(|&k| every[k].path.as_str())
+        .filter(|path| !path.is_empty())
+        .map(|path| path.split('/').next().unwrap_or_default())
+        .collect();
+    let prints = if foreign.is_some() || (!given.tested.is_empty() && !heads.is_empty()) {
+        fingerprints(tree)?
+    } else {
+        Vec::new()
+    };
+    if let Some(foreign) = foreign {
+        out.untested = untested(tree, &modules, &given.tested, foreign, &prints)?;
+    }
+    if let Some(missing) = heads.iter().find(|head| !children.contains_key(*head)) {
+        return Err(key_error(missing));
+    }
+    let own: BTreeSet<&str> = if given.tested.is_empty() {
+        BTreeSet::new()
+    } else {
+        (heads.iter().copied())
+            .filter(|head| {
+                children
+                    .get(head)
+                    .is_some_and(|&at| given.tested.contains(&prints[at]))
+            })
+            .collect()
+    };
+    let recognised = (!checked.is_empty() && passives(package)).then_some(layout);
+    let wiring = checked
+        .iter()
+        .any(|&k| every[k].rules.contains(&SAME_WIRING));
+    let poly = if wiring { poly()? } else { None };
+    let wired = wiring.then_some(given.pdk);
+    let contacts: Vec<String> = (layout.cuts.iter())
+        .filter(|c| c.below.iter().any(|b| b == DIFFUSION))
+        .map(|c| c.name.clone())
+        .collect();
+    let head_of = |group: &Group<'_>| -> (String, String) {
+        match group.path.split_once('/') {
+            Some((head, rest)) => (head.to_string(), rest.to_string()),
+            None => (group.path.clone(), String::new()),
+        }
+    };
+    let asked = |indices: &[usize], placed: bool| -> Vec<Asked> {
+        (indices.iter())
+            .map(|&k| {
+                let g = &every[k];
+                Asked {
+                    path: if placed { head_of(g).1 } else { g.path.clone() },
+                    kind: kind_of(g),
+                    members: g.members.clone(),
+                    rules: g.rules.iter().map(|r| r.to_string()).collect(),
+                }
+            })
+            .collect()
+    };
+    let mut cells = RefCells {
+        pdk: &given.pdk.name,
+        poly,
+        read: HashMap::new(),
+    };
+    let read = |cell: &Tree, groups: Vec<Asked>| {
+        reference_per_sibling_read(cell, package, recognised, wired, &contacts, &groups)
+            .map_err(read_fault)
+    };
+    let mut held: HashMap<String, Vec<usize>> = HashMap::new();
+    for &k in &checked {
+        held.entry(head_of(&every[k]).0).or_default().push(k);
+    }
+    let first: Result<(), Fault> = (|| {
+        if !checked.is_empty() {
+            sources(tree)?;
+            let found = read(tree, asked(&checked, false))?;
+            cells.read.insert(String::new(), found);
+        }
+        for head in &own {
+            let mine = held.get(*head).map(Vec::as_slice).unwrap_or_default();
+            let cell = subtree(tree, children[head])?;
+            let found = read(&cell, asked(mine, true))?;
+            cells.read.insert(head.to_string(), found);
+        }
+        Ok(())
+    })();
+    match first {
+        Err(Fault::Reported(words)) => {
+            out.error = words;
+            return Ok(out);
+        }
+        Err(raised) => return Err(raised),
+        Ok(()) => {}
+    }
+    let holders: HashMap<String, usize> = (placed(tree, &modules).into_iter())
+        .map(|(path, at, _)| (path, at))
+        .collect();
+    let sizes = given.sizes.as_ref();
+    let mut ends: HashMap<usize, Vec<String>> = HashMap::new();
+    if let Some(&k) = checked.last() {
+        ends.entry(k).or_default().push(String::new());
+    }
+    for head in &own {
+        if let Some(&k) = held.get(*head).and_then(|mine| mine.last()) {
+            ends.entry(k).or_default().push(head.to_string());
+        }
+    }
+    let mut by_path: HashMap<&str, Vec<&Group<'_>>> = HashMap::new();
+    for group in &every {
+        by_path.entry(group.path.as_str()).or_default().push(group);
+    }
+    for (k, group) in every.iter().enumerate() {
+        let mut entry = MatchingGroup {
+            name: group.name.clone(),
+            module: group.module.name.clone(),
+            level: group.level.clone(),
+            unchecked: why[k].clone(),
+            waivers: (waivers(tree, &holders, group).into_iter())
+                .map(|(drawing, why)| MatchingWaiver {
+                    drawing,
+                    why,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        if !entry.unchecked.is_empty() {
+            out.groups.push(entry);
+            continue;
+        }
+        let near = related(group, &by_path[group.path.as_str()]);
+        let rules: Vec<&'static str> = (group.rules.iter().copied())
+            .filter(|&r| r != NON_MINIMUM || sizes.is_some())
+            .collect();
+        let (head, rest) = head_of(group);
+        let kind = kind_of(group);
+        let mine = own.contains(head.as_str());
+        let found: Result<(Measures, Option<Measures>, Vec<&'static str>), Fault> = (|| {
+            let (results, parts) = ref_measure(
+                &mut cells,
+                "",
+                &group.path,
+                group,
+                &kind,
+                &rules,
+                &near,
+                sizes,
+            )?;
+            let failing: Vec<&'static str> = (rules.iter().copied())
+                .filter(|r| !results[*r].passed)
+                .collect();
+            let alone = if mine && !failing.is_empty() {
+                Some(ref_measure(
+                    &mut cells, &head, &rest, group, &kind, &failing, &near, sizes,
+                )?)
+            } else {
+                None
+            };
+            Ok(((results, parts), alone, failing))
+        })();
+        let ((mut results, parts), alone, failing) = match found {
+            Err(Fault::Reported(words)) => {
+                out.groups.push(entry);
+                out.error = words;
+                return Ok(out);
+            }
+            Err(raised) => return Err(raised),
+            Ok(found) => found,
+        };
+        if let Some((alone, alone_parts)) = &alone {
+            for rule in &failing {
+                let inner = !alone[*rule].passed && !adds(&parts[*rule], &alone_parts[*rule]);
+                results.get_mut(*rule).expect("measured").inner = inner;
+            }
+        }
+        entry.rules = rules.iter().map(|r| results[*r].clone()).collect();
+        let passed: Vec<(&str, bool)> = {
+            let mut found: Vec<(&str, bool)> = Vec::new();
+            for r in &entry.rules {
+                match found.iter_mut().find(|(rule, _)| *rule == r.rule) {
+                    Some(known) => known.1 = r.passed,
+                    None => found.push((&r.rule, r.passed)),
+                }
+            }
+            found
+        };
+        let unmeasured: &[&str] = if sizes.is_some() { &[] } else { &[NON_MINIMUM] };
+        entry.meets = matching_rules::meets(&passed, &group.level, unmeasured);
+        out.groups.push(entry);
+        for at in ends.remove(&k).unwrap_or_default() {
+            cells.read.remove(&at);
+        }
+    }
+    let held = (out.groups.iter())
+        .filter(|g| g.rules.iter().any(|r| r.rule == NON_MINIMUM))
+        .count() as i32;
+    for fill in &given.estimated {
+        let mut words = fill.clone();
+        words.held = held;
+        if fill.field == "sizes" {
+            for group in &mut out.groups {
+                for rule in &mut group.rules {
+                    if rule.rule == NON_MINIMUM {
+                        rule.estimate = words.estimate.clone();
+                    }
+                }
+            }
+        }
+        out.estimated.push(words);
+    }
+    Ok(out)
+}
+
+/// Independent pre-4b report kept as reference: runs `reference_measured`
+/// without sharing any orchestration or sibling-reading code changed by 4b.
+fn reference_report(
+    tree: &Tree,
+    given: &Given<'_>,
+    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
+) -> Result<MatchingReport, String> {
+    match reference_measured(tree, given, poly) {
+        Ok(out) => Ok(out),
+        Err(Fault::Raised(line)) => Err(line),
+        Err(Fault::Reported(words)) => Err(line("ValueError", &words)),
+    }
+}
+
+fn shape_msg(
+    layer: &str,
+    net: &str,
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+) -> cell_rust_proto::ledare::Shape {
+    cell_rust_proto::ledare::Shape {
+        layer: layer.to_string(),
+        net: net.to_string(),
+        rect: buffa::MessageField::some(CellRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn mosfet_dev(name: &str, g: &str, s: &str, d: &str, pmos: bool, fingers: i32) -> Device {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "b".to_string(),
+            device_class: "core".to_string(),
+            polarity: if pmos {
+                Polarity::PMOS.into()
+            } else {
+                Polarity::NMOS.into()
+            },
+            finger_width_nm: 1000,
+            length_nm: 280,
+            fingers,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Seeded differential test holding `matching_check::report` (with its
+/// shared module map across `matching_cell`, `tree_fingers`,
+/// `passive_units`, `Nets`, `Flat` and `inlets_holding`) to the pre-4b
+/// per-sibling rebuild across 200 seeded parents with distinct tested
+/// siblings, untested siblings, repeated placements, nested subcells,
+/// passives, `same wiring`, duplicate module names, external cells,
+/// missing/non-netlist modules, channel/count/passive/wiring errors, and
+/// parent-vs-alone failing rules.
+#[test]
+fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
+    use cell_rust_proto::ledare::{ExternalGds, Geometry, Library, Pin as CellPin, Placement};
+    use circuit_rust_proto::ledare::{
+        Connection, ExternalSpice, Instance, Intent, MatchGroup, PdkResistor, match_group,
+    };
+
+    let pin_msg = |net: &str, layer: &str, x0: i64, y0: i64, x1: i64, y1: i64| CellPin {
+        net: net.to_string(),
+        layer: layer.to_string(),
+        rect: buffa::MessageField::some(CellRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let pdk = gf180_pdk();
+    let res_rule = pdk
+        .layout
+        .resistors
+        .first()
+        .expect("gf180 resistor")
+        .clone();
+    let res_class = pdk
+        .resistor_classes
+        .first()
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| "ppolyf_u".to_string());
+    let contact_cut = pdk
+        .layout
+        .cuts
+        .iter()
+        .find(|c| c.below.iter().any(|b| b == "diff"))
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| "contact".to_string());
+
+    let mut state = 0xfeed_face_cafe_babe_u64;
+    let mut next = || -> usize {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state as usize
+    };
+
+    let (
+        mut ok_clean,
+        mut reported_errors,
+        mut passive_errors,
+        mut with_passives,
+        mut with_clean_resistor,
+        mut with_wiring,
+        mut with_wiring_pin,
+        mut with_duplicates,
+        mut with_nested,
+        mut with_inner_shortfall,
+    ) = (0usize, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    for seed in 0..200usize {
+        let n_sibs = 1 + (next() % 5);
+        let inject_error = seed % 3 == 1;
+        let error_kind = seed % 7;
+        let enable_passive = seed % 3 == 0 || (inject_error && error_kind == 4);
+        let enable_wiring = seed % 4 == 0;
+
+        let mut cells: Vec<CellMessage> = Vec::new();
+        let mut mods: Vec<Module> = Vec::new();
+        let mut top_placements: Vec<Placement> = Vec::new();
+        let mut top_instances: Vec<Instance> = Vec::new();
+        let mut top_shapes: Vec<cell_rust_proto::ledare::Shape> = Vec::new();
+        let mut top_pins: Vec<CellPin> = Vec::new();
+        let mut top_nets: Vec<String> = Vec::new();
+        let mut foreign: HashMap<String, String> = HashMap::new();
+
+        // Unrelated unplaced modules (including an unplaced resistor on some
+        // seeds to trigger `passive_units_with_modules` on MOSFET siblings).
+        for u in 0..(1 + next() % 3) {
+            mods.push(Module {
+                name: format!("extra_{u}"),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    devices: vec![mosfet_dev("MX", "gx", "sx", "dx", false, 1)],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+        if enable_passive {
+            with_passives += 1;
+            mods.push(Module {
+                name: "extra_res".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    devices: vec![Device {
+                        name: "R_EXTRA".to_string(),
+                        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                            a: "a".to_string(),
+                            b: "b".to_string(),
+                            body: "b".to_string(),
+                            device_class: res_class.clone(),
+                            cell: res_rule.cell.clone(),
+                            width_nm: 1000,
+                            length_nm: 4000,
+                            multiplier: 1,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+
+        let mut tested_cell_names: HashSet<String> = HashSet::new();
+
+        for k in 0..n_sibs {
+            let cname = format!("sib_{k}");
+            let is_tested = next() % 4 != 0 || k == 0;
+            if is_tested {
+                tested_cell_names.insert(cname.clone());
+            } else if next() % 2 == 0 {
+                foreign.insert(cname.clone(), "other_block".to_string());
+            }
+
+            let is_nested = k == 0 && seed % 5 == 0;
+            let sibling_err = inject_error && k == n_sibs - 1;
+            let is_resistor_sib = enable_passive
+                && k == n_sibs - 1
+                && (seed % 6 == 0 || (sibling_err && error_kind == 4));
+            let pmos = next() % 2 == 1;
+            let mismatch_parent = k == 0 && !inject_error && seed % 5 == 2;
+            let mut wired_source_port: Option<&str> = None;
+
+            if sibling_err && error_kind == 6 {
+                // External GDS cell placed in parent.
+                cells.push(CellMessage {
+                    name: cname.clone(),
+                    body: Some(cell_body::Body::ExternalGds(Box::new(ExternalGds {
+                        gds: b"gds".to_vec(),
+                        cell: "ext".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                top_placements.push(Placement {
+                    name: format!("X{k}"),
+                    cell: cname.clone(),
+                    x: (k as i64) * 10_000,
+                    y: 0,
+                    ..Default::default()
+                });
+                top_instances.push(Instance {
+                    name: format!("X{k}"),
+                    module: cname,
+                    ..Default::default()
+                });
+                continue;
+            }
+
+            if is_resistor_sib {
+                // A resistor pair sibling using gf180's resistor layers.
+                let mut rshapes = vec![
+                    shape_msg(&res_rule.body, "", 0, 0, 1000, 4000),
+                    shape_msg(&res_rule.head, "a0", 0, -500, 1000, 0),
+                    shape_msg(&res_rule.head, "s", 0, 4000, 1000, 4500),
+                    shape_msg(&res_rule.body, "", 2000, 0, 3000, 4000),
+                    shape_msg(&res_rule.head, "a1", 2000, -500, 3000, 0),
+                    shape_msg(&res_rule.head, "s", 2000, 4000, 3000, 4500),
+                ];
+                if sibling_err && error_kind == 4 {
+                    // Drop the second strip -> passive UnitError.
+                    rshapes.truncate(3);
+                }
+                cells.push(CellMessage {
+                    name: cname.clone(),
+                    body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+                        shapes: rshapes,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                let rdev = |name: &str, a: &str| Device {
+                    name: name.to_string(),
+                    kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                        a: a.to_string(),
+                        b: "s".to_string(),
+                        body: "b".to_string(),
+                        device_class: res_class.clone(),
+                        cell: res_rule.cell.clone(),
+                        width_nm: 1000,
+                        length_nm: 4000,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                };
+                let rmod = Module {
+                    name: cname.clone(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["a0".into(), "a1".into(), "s".into(), "b".into()],
+                        devices: vec![rdev("R0", "a0"), rdev("R1", "a1")],
+                        intents: vec![Intent {
+                            kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                                members: vec!["R0".into(), "R1".into()],
+                                geometry: vec![
+                                    match_group::Geometry::UNIT_DEVICES.into(),
+                                    match_group::Geometry::PROXIMITY.into(),
+                                ],
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                };
+                mods.push(rmod);
+            } else {
+                // MOSFET pair sibling (possibly nested inside a wrapper cell).
+                let leaf_name = if is_nested {
+                    with_nested += 1;
+                    format!("inner_{k}")
+                } else {
+                    cname.clone()
+                };
+                let g0 = format!("g0_{k}");
+                let g1 = format!("g1_{k}");
+                // On `mismatch_parent`, make M1 rotated (gate along X) so
+                // gate_direction fails in both sibling and parent (inner=true),
+                // or add a stray metal in parent to test inner=false.
+                let mut shapes = vec![
+                    // M0 (gate along Y)
+                    shape_msg("diff", "s", 0, 0, 500, 1000),
+                    shape_msg("diff", "", 500, 0, 780, 1000),
+                    shape_msg("diff", "d0", 780, 0, 1280, 1000),
+                    shape_msg(
+                        "poly",
+                        if sibling_err && error_kind == 1 {
+                            "bad_gate"
+                        } else {
+                            &g0
+                        },
+                        500,
+                        -300,
+                        780,
+                        1300,
+                    ),
+                    // M1
+                    shape_msg("diff", "s", 2000, 0, 2500, 1000),
+                    shape_msg("diff", "", 2500, 0, 2780, 1000),
+                    shape_msg("diff", "d1", 2780, 0, 3280, 1000),
+                    shape_msg("poly", &g1, 2500, -300, 2780, 1300),
+                    shape_msg(
+                        if pmos { "pplus" } else { "nplus" },
+                        "",
+                        -100,
+                        -100,
+                        3380,
+                        1100,
+                    ),
+                ];
+                if pmos {
+                    shapes.push(shape_msg("nwell", "", -300, -500, 3580, 1500));
+                }
+                let mut leaf_pins: Vec<CellPin> = Vec::new();
+                if enable_wiring {
+                    // Add contacts, m1 straps on shared net `s`, a pin near M0
+                    // so `same wiring` measures resistance to `"pin"`, and bulk
+                    // tap so the network is complete.
+                    shapes.extend([
+                        shape_msg(&contact_cut, "s", 140, 390, 360, 610),
+                        shape_msg(&contact_cut, "s", 2140, 390, 2360, 610),
+                        shape_msg("m1", "s", 0, 200, 2500, 800),
+                        shape_msg("tap", "b", 0, -1200, 500, -700),
+                        shape_msg(&contact_cut, "b", 140, -1060, 360, -840),
+                        shape_msg("m1", "b", 0, -1200, 500, -700),
+                    ]);
+                    if k == 0 {
+                        leaf_pins.push(pin_msg("s", "m1", 0, 200, 200, 800));
+                        wired_source_port = Some(if is_nested { "top_s" } else { "s" });
+                    }
+                }
+                if mismatch_parent {
+                    // Put an m1 bar on an unrelated net over M0 in parent
+                    // (plus NO_UNRELATED) and make M0 & M1 far apart in sibling
+                    // to exercise `adds` / `inner` attribution.
+                    shapes[4] = shape_msg("diff", "s", 25000, 0, 25500, 1000);
+                    shapes[5] = shape_msg("diff", "", 25500, 0, 25780, 1000);
+                    shapes[6] = shape_msg("diff", "d1", 25780, 0, 26280, 1000);
+                    shapes[7] = shape_msg("poly", &g1, 25500, -300, 25780, 1300);
+                    shapes[8] = shape_msg(
+                        if pmos { "pplus" } else { "nplus" },
+                        "",
+                        -100,
+                        -100,
+                        26380,
+                        1100,
+                    );
+                    if pmos {
+                        shapes[9] = shape_msg("nwell", "", -300, -500, 26580, 1500);
+                    }
+                    top_shapes.push(shape_msg(
+                        "m1",
+                        "aggressor",
+                        (k as i64) * 35_000 + 400,
+                        0,
+                        (k as i64) * 35_000 + 900,
+                        1000,
+                    ));
+                }
+                let pmos_dummy = !inject_error && !mismatch_parent && k == 0 && seed % 5 == 1;
+                if pmos_dummy {
+                    // Place a schematic dummy MD (s == d, g == b) right between
+                    // M0 and M1 so COMPACTNESS must recognise it as a dummy
+                    // through the shared `modules` map in `matching_cell`.
+                    shapes.extend([
+                        shape_msg("diff", "dum", 1280, 0, 1500, 1000),
+                        shape_msg("diff", "", 1500, 0, 1780, 1000),
+                        shape_msg("diff", "dum", 1780, 0, 2000, 1000),
+                        shape_msg("poly", "b", 1500, -300, 1780, 1300),
+                    ]);
+                }
+                let mut geom_rules = vec![
+                    match_group::Geometry::UNIT_DEVICES.into(),
+                    match_group::Geometry::GATE_DIRECTION.into(),
+                    match_group::Geometry::PROXIMITY.into(),
+                    match_group::Geometry::SAME_WELL.into(),
+                    match_group::Geometry::SAME_CONTACT_POSITIONS.into(),
+                ];
+                if enable_wiring && k == 0 {
+                    with_wiring += 1;
+                    geom_rules.push(match_group::Geometry::EQUAL_WIRING.into());
+                }
+                if mismatch_parent {
+                    geom_rules.push(match_group::Geometry::NO_UNRELATED_CONDUCTORS.into());
+                }
+                if pmos_dummy {
+                    geom_rules.push(match_group::Geometry::COMPACT_PLACEMENT.into());
+                }
+                cells.push(CellMessage {
+                    name: leaf_name.clone(),
+                    body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+                        shapes,
+                        pins: leaf_pins,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                let expected_f = if sibling_err && error_kind == 2 { 2 } else { 1 };
+                let mut leaf_devices = vec![
+                    mosfet_dev("M0", &g0, "s", "d0", pmos, expected_f),
+                    mosfet_dev("M1", &g1, "s", "d1", pmos, 1),
+                ];
+                if pmos_dummy {
+                    leaf_devices.push(mosfet_dev("MD", "b", "dum", "dum", pmos, 1));
+                }
+                let real_leaf_mod = Module {
+                    name: leaf_name.clone(),
+                    body: if sibling_err && error_kind == 3 {
+                        Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                            spice: ".subckt s\n.ends\n".to_string(),
+                            ..Default::default()
+                        })))
+                    } else {
+                        Some(module::Body::Netlist(Box::new(Netlist {
+                            nets: vec![
+                                "b".into(),
+                                "d0".into(),
+                                "d1".into(),
+                                "dum".into(),
+                                g0.clone(),
+                                g1.clone(),
+                                "s".into(),
+                            ],
+                            devices: leaf_devices,
+                            intents: vec![Intent {
+                                kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                                    members: vec!["M0".into(), "M1".into()],
+                                    geometry: geom_rules,
+                                    ..Default::default()
+                                }))),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        })))
+                    },
+                    ..Default::default()
+                };
+                if sibling_err && error_kind == 0 {
+                    // Missing module for leaf cell -> FingerError.
+                } else if seed % 4 == 2 && k == 0 {
+                    // Duplicate module name: decoy first (wrong gate), real last.
+                    with_duplicates += 1;
+                    mods.push(Module {
+                        name: leaf_name.clone(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            devices: vec![
+                                mosfet_dev("M0", "decoy_g0", "s", "d0", pmos, 1),
+                                mosfet_dev("M1", "decoy_g1", "s", "d1", pmos, 1),
+                            ],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                    mods.push(real_leaf_mod);
+                } else if sibling_err && error_kind == 5 {
+                    // Duplicate module name: real first, broken last (last wins).
+                    with_duplicates += 1;
+                    mods.push(real_leaf_mod);
+                    mods.push(Module {
+                        name: leaf_name.clone(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            devices: vec![mosfet_dev("M0", "wrong_last", "s", "d0", pmos, 1)],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                } else {
+                    mods.push(real_leaf_mod);
+                }
+
+                if is_nested {
+                    let wrapper_pins = if wired_source_port.is_some() {
+                        vec![pin_msg("top_s", "m1", 0, 200, 200, 800)]
+                    } else {
+                        Vec::new()
+                    };
+                    cells.push(CellMessage {
+                        name: cname.clone(),
+                        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+                            placements: vec![Placement {
+                                name: "U0".to_string(),
+                                cell: leaf_name.clone(),
+                                x: 0,
+                                y: 0,
+                                ..Default::default()
+                            }],
+                            pins: wrapper_pins,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                    mods.push(Module {
+                        name: cname.clone(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            nets: vec!["top_s".into(), "top_b".into()],
+                            instances: vec![Instance {
+                                name: "U0".to_string(),
+                                module: leaf_name,
+                                connections: vec![
+                                    Connection {
+                                        port: "s".to_string(),
+                                        net: "top_s".to_string(),
+                                        ..Default::default()
+                                    },
+                                    Connection {
+                                        port: "b".to_string(),
+                                        net: "top_b".to_string(),
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                }
+            }
+
+            let copies = if next() % 5 == 0 { 2 } else { 1 };
+            for copy in 0..copies {
+                let iname = if copy == 0 {
+                    format!("X{k}")
+                } else {
+                    format!("X{k}_dup")
+                };
+                let mut connections = Vec::new();
+                if copy == 0
+                    && let Some(port) = wired_source_port
+                {
+                    top_nets.push("top_s_0".to_string());
+                    top_pins.push(pin_msg("top_s_0", "m1", 0, 200, 200, 800));
+                    connections.push(Connection {
+                        port: port.to_string(),
+                        net: "top_s_0".to_string(),
+                        ..Default::default()
+                    });
+                }
+                top_placements.push(Placement {
+                    name: iname.clone(),
+                    cell: cname.clone(),
+                    x: (k as i64 * 2 + copy as i64) * 35_000,
+                    y: 0,
+                    ..Default::default()
+                });
+                top_instances.push(Instance {
+                    name: iname,
+                    module: cname.clone(),
+                    connections,
+                    ..Default::default()
+                });
+            }
+        }
+
+        cells.push(CellMessage {
+            name: "top".to_string(),
+            body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+                shapes: top_shapes,
+                placements: top_placements,
+                pins: top_pins,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        mods.push(Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: top_nets,
+                instances: top_instances,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+
+        let library = Library {
+            cells,
+            top: "top".to_string(),
+            pdk: pdk.name.clone(),
+            ..Default::default()
+        };
+        let tree = Tree::read(library.encode_to_vec()).expect("valid tree");
+        let package = Package {
+            modules: mods,
+            top: "top".to_string(),
+            ..Default::default()
+        };
+        let prints = fingerprints(&tree).expect("fingerprints");
+        let tested: HashSet<String> = (0..tree.cells().len())
+            .filter(|&at| tested_cell_names.contains(tree.name(at)))
+            .map(|at| prints[at].clone())
+            .collect();
+        let given = Given {
+            package: &package,
+            pdk: &pdk,
+            sizes: None,
+            estimated: Vec::new(),
+            tested,
+            foreign: (!foreign.is_empty()).then_some(foreign),
+        };
+
+        let poly_val = || Ok(Some(10.0));
+        let expected = reference_report(&tree, &given, poly_val);
+        let actual = report(&tree, &given, poly_val);
+        assert_eq!(actual, expected, "seed {seed} diverged");
+
+        if let Ok(rep) = &actual {
+            if rep.error.is_empty() {
+                ok_clean += 1;
+                if rep
+                    .groups
+                    .iter()
+                    .any(|g| g.rules.iter().any(|r| !r.passed && r.inner))
+                {
+                    with_inner_shortfall += 1;
+                }
+                if rep
+                    .groups
+                    .iter()
+                    .any(|g| g.name.contains("R0") && g.name.contains("R1"))
+                {
+                    with_clean_resistor += 1;
+                }
+                if rep.groups.iter().any(|g| {
+                    g.rules
+                        .iter()
+                        .any(|r| r.rule == SAME_WIRING && r.detail.contains("pin"))
+                }) {
+                    with_wiring_pin += 1;
+                }
+            } else {
+                reported_errors += 1;
+                if rep
+                    .error
+                    .contains("its passives aren't the schematic's resistors and capacitors")
+                {
+                    passive_errors += 1;
+                }
+            }
+        }
+    }
+
+    assert!(ok_clean >= 100, "ok_clean={ok_clean}");
+    assert!(reported_errors >= 40, "reported_errors={reported_errors}");
+    assert!(passive_errors >= 5, "passive_errors={passive_errors}");
+    assert!(with_passives >= 40, "with_passives={with_passives}");
+    assert!(
+        with_clean_resistor >= 10,
+        "with_clean_resistor={with_clean_resistor}"
+    );
+    assert!(with_wiring >= 30, "with_wiring={with_wiring}");
+    assert!(with_wiring_pin >= 15, "with_wiring_pin={with_wiring_pin}");
+    assert!(with_duplicates >= 30, "with_duplicates={with_duplicates}");
+    assert!(with_nested >= 20, "with_nested={with_nested}");
+    assert!(
+        with_inner_shortfall >= 20,
+        "with_inner_shortfall={with_inner_shortfall}"
+    );
+}

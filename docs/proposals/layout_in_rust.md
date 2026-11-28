@@ -2350,13 +2350,34 @@ is an MR of its own, at the point that it names.
   6.2, 29.0 and 123 ms optimized and 26.9, 113 and 481 ms unoptimized
   (`fastbuild`), and on 8,000 identical edge-only polys ending at x = 0 beside
   8,000 channels starting at x = 0, 6.4 ms optimized (vs 31.3 ms at base) and
-  35.3 ms unoptimized (vs 240 ms at base). Still open across cells: for each
-  cell placed, `recognised` reads its module and builds its per-cell tables, and
-  a parent of distinct placed cells took the square of their number: the
-  matching check's program on 1,000, 3,000 and 10,000 distinct tested siblings,
-  each a minimal pair, 0.79, 9.3 and 217 s, 84 % of it, by callgrind at 2,000,
-  in the fingers' recognition (!1430's re-check). Profile across cells and fix
-  what remains quadratic.
+  35.3 ms unoptimized (vs 240 ms at base). Across cells' per-sibling module
+  rebuild is done too: profiling 2,000 distinct tested siblings on base showed
+  96.2 % of `matching_check::report` in `matching_cell::read` rebuilding and
+  cloning over all `package.modules` per sibling (`tree_fingers::modules` 46.8 %
+  \+ drop 18.5 % + `fingers::recognised` `by_name` 8.4 %, `cell_tree::Nets::new`
+  8.4 %, `matching_cell::read`'s own `modules` map ~4.3 %; plus
+  `passive_units_of` when any passive exists, and `Flat::of`/`inlets_holding`
+  for `same wiring`). `report.rs` now passes its already-built `modules` map
+  into `matching_cell::read_with_modules`, `tree_fingers::of_tree_with_modules`
+  (cloning MOSFETs only once per distinct non-external module placed in the
+  tree), `Nets::with_modules` (with a leaf fast-path and per-visited-cell
+  netlist map), `passive_units_with_modules` /
+  `passive_units::units_with_modules`, and `Flat::of_with_modules` /
+  `inlets_holding_with_modules` / `inlets_of_with_modules`. On 1,000, 3,000 and
+  10,000 distinct tested siblings, each a minimal pair (best of five, where base
+  at `e4769012e` took 0.650, 12.29 and 153.3 s optimized and 3.37, 36.49 and
+  224.2 s unoptimized), `report` now takes 64.3 ms, 276 ms and 1.61 s optimized
+  (10.1×, 44.5× and 95.2× faster) and 586 ms, 2.20 s and 16.56 s unoptimized
+  (`fastbuild`; 5.7×, 16.6× and 13.5× faster); with an unplaced resistor
+  activating `passive_units_with_modules`, 66.4 ms, 301 ms and 1.64 s optimized
+  (vs 0.975 and 11.15 s at base for 1,000 and 3,000). Two separate quadratic
+  scans remain outside the module lookup: `matching_measures::contact_places`
+  (48 % of `measured` instructions by callgrind at 5,000 siblings, scanning all
+  of the parent's `measured.diffusion` and `measured.contacts` per finger;
+  `dummies`, `compactness`, `metal_over` and `conductors_at` scan linearly
+  similarly), and `fingers.rs`'s n-well outline/region scans (`edges(&wells)`,
+  `region.lying`, `outline.iter()`), which add 78 ms, 365 ms and 2.87 s
+  optimized when 1,000, 3,000 and 10,000 siblings each carry a distinct n-well.
 
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
   `measure`, `limit` and `Measured` have no caller but taps_test.py, and its

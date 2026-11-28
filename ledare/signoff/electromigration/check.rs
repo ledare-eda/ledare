@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use cell_tree::{Nets, Overflow, Tree};
 use circuit::modules::Modules;
 use circuit::symmetry;
-use circuit_rust_proto::ledare::{Package, device, module, port};
+use circuit_rust_proto::ledare::{Module, Package, device, module, port};
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use electromigration_report_rust_proto::ledare::{ElectromigrationReport, SteeredSplit};
 use em_network::entering::{self, Finger, Inlets, Read};
@@ -276,6 +276,17 @@ impl Flat {
     /// Reports a cell drawn elsewhere, in it or placed in it, whose shapes
     /// the check doesn't know.
     pub fn of(tree: &Tree, package: &Package) -> Result<Flat, Failure> {
+        let modules: HashMap<&str, &Module> = package
+            .modules
+            .iter()
+            .map(|m| (m.name.as_str(), m))
+            .collect();
+        Flat::of_with_modules(tree, &modules)
+    }
+
+    /// As [`Flat::of`], reading the circuit's modules from `modules`, a map
+    /// by name holding the last module of each name in the package.
+    pub fn of_with_modules(tree: &Tree, modules: &HashMap<&str, &Module>) -> Result<Flat, Failure> {
         let external: Vec<String> = (tree.walk(0, ""))
             .filter(|(_, at)| tree.external(*at).is_some())
             .map(|(path, at)| {
@@ -293,11 +304,14 @@ impl Flat {
                 external.join(", ")
             )));
         }
-        let nets = Nets::new(tree, 0, package);
+        let nets = Nets::with_modules(tree, 0, modules);
         // Each instance of the top's nets, by its name, the last of a name.
         let mut inner: HashMap<&str, Nets> = HashMap::new();
         for instance in &tree.cells()[0].instances {
-            inner.insert(&instance.name, Nets::new(tree, instance.cell, package));
+            inner.insert(
+                &instance.name,
+                Nets::with_modules(tree, instance.cell, modules),
+            );
         }
         let mut names: HashSet<Name> = HashSet::new();
         let mut name = |of: &str| -> Name {
@@ -386,11 +400,26 @@ pub fn inlets_holding(
     poly: bool,
     held_heads: bool,
 ) -> Result<Inlets, Failure> {
-    let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = package
+    let modules: HashMap<&str, &Module> = package
         .modules
         .iter()
         .map(|m| (m.name.as_str(), m))
         .collect();
+    inlets_holding_with_modules(tree, package, &modules, pdk, flat, poly, held_heads)
+}
+
+/// As [`inlets_holding`], reading the circuit's modules from `modules`, a
+/// map by name holding the last module of each name in `package`.
+#[allow(clippy::too_many_arguments)]
+pub fn inlets_holding_with_modules(
+    tree: &Tree,
+    package: &Package,
+    modules: &HashMap<&str, &Module>,
+    pdk: &Pdk,
+    flat: &Flat,
+    poly: bool,
+    held_heads: bool,
+) -> Result<Inlets, Failure> {
     let walk: Vec<(String, String)> = (tree.walk(0, ""))
         .map(|(path, at)| (path.to_string(), tree.name(at).to_string()))
         .collect();
@@ -414,7 +443,7 @@ pub fn inlets_holding(
     }
     // What finding the fingers refuses, the crate refuses where the Python
     // found them, after what it refuses before.
-    let (fingers, refused) = match tree_fingers::of_tree(tree, package) {
+    let (fingers, refused) = match tree_fingers::of_tree_with_modules(tree, modules) {
         Ok(found) => (
             Some(
                 (found.into_iter())
@@ -450,16 +479,18 @@ pub fn inlets_holding(
         holds: &holds,
         junctions: &junctions,
     };
-    entering::inlets_of(&read, poly, held_heads).map_err(|refusal| match refusal {
-        entering::Refused::Raised(raised) => built(raised),
-        // Every name is text: the tree read them as such.
-        entering::Refused::Unread => {
-            Raised::new(Class::ValueError, "a name that isn't text").into()
+    entering::inlets_of_with_modules(&read, modules, poly, held_heads).map_err(|refusal| {
+        match refusal {
+            entering::Refused::Raised(raised) => built(raised),
+            // Every name is text: the tree read them as such.
+            entering::Refused::Unread => {
+                Raised::new(Class::ValueError, "a name that isn't text").into()
+            }
+            entering::Refused::Fingers => match refused {
+                Some(tree_fingers::Refused::Fingers(error)) => Failure::Reported(error.to_string()),
+                _ => overflow(Overflow),
+            },
         }
-        entering::Refused::Fingers => match refused {
-            Some(tree_fingers::Refused::Fingers(error)) => Failure::Reported(error.to_string()),
-            _ => overflow(Overflow),
-        },
     })
 }
 

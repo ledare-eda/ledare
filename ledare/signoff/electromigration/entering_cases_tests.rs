@@ -27,7 +27,8 @@ use em_network::{MESH_ASPECT, MESH_SIZE, Raised as Built, Shape, networks, regio
 use geometry::Rect;
 use pdk_rust_proto::ledare::Pdk;
 use signoff_electromigration::{
-    Flat, Measured, cell_of, entering_of, inlets, inlets_holding, rules,
+    Flat, Measured, cell_of, entering_of, inlets, inlets_holding, inlets_holding_with_modules,
+    rules,
 };
 use signoff_readings::{At, Failure};
 use tech::Tech;
@@ -1458,4 +1459,35 @@ fn a_cell_drawn_elsewhere() {
             f.package.top
         )
     );
+}
+
+/// `Flat::of_with_modules` and `inlets_holding_with_modules` match
+/// `Flat::of` and `inlets_holding`, including when an earlier duplicate
+/// module with wrong devices precedes the real one (last-wins).
+#[test]
+fn flat_and_inlets_with_modules_match_package_path() {
+    let f = fixture("chain");
+    let mut pkg = f.package.clone();
+    let decoy = Module {
+        name: f.package.top.clone(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    pkg.modules.insert(0, decoy);
+    let by_name: HashMap<&str, &Module> =
+        pkg.modules.iter().map(|m| (m.name.as_str(), m)).collect();
+
+    let expected_flat = Flat::of(&f.tree, &pkg).expect("flat");
+    let actual_flat = Flat::of_with_modules(&f.tree, &by_name).expect("flat with modules");
+    assert_eq!(actual_flat.shapes, expected_flat.shapes);
+    assert_eq!(actual_flat.paths, expected_flat.paths);
+    assert_eq!(actual_flat.held, expected_flat.held);
+    assert_eq!(actual_flat.pins, expected_flat.pins);
+
+    let expected_inlets =
+        inlets_holding(&f.tree, &pkg, &f.pdk, &expected_flat, true, true).expect("inlets");
+    let actual_inlets =
+        inlets_holding_with_modules(&f.tree, &pkg, &by_name, &f.pdk, &actual_flat, true, true)
+            .expect("inlets with modules");
+    assert_eq!(actual_inlets, expected_inlets);
 }

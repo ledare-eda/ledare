@@ -351,8 +351,15 @@ fn placed<'p>(
 /// the cells placed in it, by path and name (matching.py's `groups`).
 pub fn groups<'p>(tree: &Tree, package: &'p Package) -> Result<Vec<Group<'p>>, Fault> {
     let modules = modules_of(package);
+    groups_with_modules(tree, &modules)
+}
+
+fn groups_with_modules<'p>(
+    tree: &Tree,
+    modules: &HashMap<&str, &'p Module>,
+) -> Result<Vec<Group<'p>>, Fault> {
     let mut found = Vec::new();
-    for (path, _, module) in placed(tree, &modules) {
+    for (path, _, module) in placed(tree, modules) {
         let Some(netlist) = netlist(module) else {
             continue;
         };
@@ -1209,12 +1216,12 @@ fn measured(
         pdk: given.pdk.name.clone(),
         ..Default::default()
     };
-    let every = groups(tree, package)?;
+    let modules = modules_of(package);
+    let every = groups_with_modules(tree, &modules)?;
     let default_layout = LayoutRules::default();
     let layout = given.pdk.layout.as_option().unwrap_or(&default_layout);
     let why: Vec<String> = every.iter().map(|g| unchecked(g, Some(layout))).collect();
     let checked: Vec<usize> = (0..every.len()).filter(|&k| why[k].is_empty()).collect();
-    let modules = modules_of(package);
     let mut children: HashMap<&str, usize> = HashMap::new();
     for instance in &tree.cells()[0].instances {
         children.insert(instance.name.as_str(), instance.cell);
@@ -1292,8 +1299,16 @@ fn measured(
         read: HashMap::new(),
     };
     let read = |cell: &Tree, groups: Vec<Asked>| {
-        matching_cell::read(cell, package, recognised, wired, &contacts, Some(&groups))
-            .map_err(read_fault)
+        matching_cell::read_with_modules(
+            cell,
+            package,
+            &modules,
+            recognised,
+            wired,
+            &contacts,
+            Some(&groups),
+        )
+        .map_err(read_fault)
     };
     // The checked groups that each head's cell holds, found once.
     let mut held: HashMap<String, Vec<usize>> = HashMap::new();

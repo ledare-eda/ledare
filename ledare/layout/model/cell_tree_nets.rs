@@ -17,7 +17,7 @@
 //! name asked of it holds it.
 
 use crate::{Name, Tree};
-use circuit_rust_proto::ledare::{Package, module};
+use circuit_rust_proto::ledare::{Module, Package, module};
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
@@ -150,9 +150,21 @@ impl Nets {
     /// not for a cell that places nothing, whose visit reads none of it,
     /// where the Python read the netlist anew at each visit of the cell.
     pub fn new(tree: &Tree, at: usize, package: &Package) -> Nets {
-        let mut modules: HashMap<Name<'_>, &circuit_rust_proto::ledare::Module> = HashMap::new();
+        if tree.cells()[at].instances.is_empty() {
+            return Nets::leaf();
+        }
+        let mut modules: HashMap<&str, &Module> = HashMap::with_capacity(package.modules.len());
         for module in &package.modules {
-            modules.insert(Name(&module.name), module);
+            modules.insert(module.name.as_str(), module);
+        }
+        Nets::with_modules(tree, at, &modules)
+    }
+
+    /// As [`Nets::new`], reading the circuit's modules from `modules`, a map
+    /// by name holding the last module of each name in the package.
+    pub fn with_modules(tree: &Tree, at: usize, modules: &HashMap<&str, &Module>) -> Nets {
+        if tree.cells()[at].instances.is_empty() {
+            return Nets::leaf();
         }
         // A base for the hashes that no input can choose, from the
         // process's random state.
@@ -162,13 +174,14 @@ impl Nets {
             paths: HashMap::new(),
             base,
         };
-        // Each cell's netlist's map, once read: None until it is, then None
-        // for a cell whose module the circuit hasn't, or has no netlist.
-        let mut netlists: Vec<Option<Option<Netlist<'_>>>> =
-            (0..tree.cells().len()).map(|_| None).collect();
+        // Each visited cell's netlist's map, once read: None for a cell
+        // whose module the circuit hasn't, or has no netlist; keyed by cell
+        // so reading a placed cell in a large tree costs only what it
+        // visits, not the tree's whole cell table.
+        let mut netlists: HashMap<usize, Option<Netlist<'_>>> = HashMap::new();
         let top = nets.push(None, Rc::from(""), HashMap::new());
         let mut stack: Vec<Frame> = Vec::new();
-        if Nets::visits(tree, &modules, &mut netlists, at) {
+        if Nets::visits(tree, modules, &mut netlists, at) {
             stack.push(Frame {
                 node: top,
                 cell: at,
@@ -186,8 +199,8 @@ impl Nets {
             // instance's name joins them, each named as this cell names
             // it, the last of a port, as the Python's dict kept it.
             let mut ports = HashMap::new();
-            let placed = netlists[frame.cell]
-                .as_ref()
+            let placed = netlists
+                .get(&frame.cell)
                 .and_then(Option::as_ref)
                 .and_then(|netlist| netlist.get(&Name(&instance.name)));
             if let Some(placed) = placed {
@@ -197,7 +210,7 @@ impl Nets {
                 }
             }
             let child = nets.push(Some(node), Rc::from(instance.name.as_str()), ports);
-            if Nets::visits(tree, &modules, &mut netlists, cell) {
+            if Nets::visits(tree, modules, &mut netlists, cell) {
                 stack.push(Frame {
                     node: child,
                     cell,
@@ -208,6 +221,19 @@ impl Nets {
         nets
     }
 
+    /// The nets of a cell that places no other: its own root node alone,
+    /// reading no module.
+    fn leaf() -> Nets {
+        let base = RandomState::new().hash_one(0x5eed_u64) % (MODULUS - 256) + 256;
+        let mut nets = Nets {
+            nodes: Vec::new(),
+            paths: HashMap::new(),
+            base,
+        };
+        nets.push(None, Rc::from(""), HashMap::new());
+        nets
+    }
+
     /// Whether the visit goes below the cell made at `cell`: where it
     /// places a cell, and the circuit has a module of its name with a
     /// netlist, whose map it reads, once; the Python didn't visit below a
@@ -215,15 +241,15 @@ impl Nets {
     /// below one that places nothing.
     fn visits<'p>(
         tree: &Tree,
-        modules: &HashMap<Name<'_>, &'p circuit_rust_proto::ledare::Module>,
-        netlists: &mut [Option<Option<Netlist<'p>>>],
+        modules: &HashMap<&str, &'p Module>,
+        netlists: &mut HashMap<usize, Option<Netlist<'p>>>,
         cell: usize,
     ) -> bool {
         if tree.cells()[cell].instances.is_empty() {
             return false;
         }
-        let netlist = netlists[cell].get_or_insert_with(|| {
-            let module = modules.get(&Name(tree.name(cell)))?;
+        let netlist = netlists.entry(cell).or_insert_with(|| {
+            let module = modules.get(tree.name(cell))?;
             let Some(module::Body::Netlist(netlist)) = &module.body else {
                 return None;
             };

@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 
 use buffa::Enumeration;
-use circuit_rust_proto::ledare::{Device, Package, device, module};
+use circuit_rust_proto::ledare::{Device, Module, Package, device, module};
 use geometry::Rect;
 use pdk_rust_proto::ledare::{LayoutRules, diode_class::Junction};
 
@@ -399,6 +399,21 @@ impl<K: Hash + Eq + Clone, V> Ordered<K, V> {
 /// capacitors on them don't have as many of; a KeyError of a shape of no
 /// region; and the first name that isn't text, where the strips are found.
 pub fn inlets_of(read: &Read<'_>, poly: bool, held_heads: bool) -> Result<Inlets, Refused> {
+    let modules: HashMap<&str, &Module> = (read.package.modules)
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    inlets_of_with_modules(read, &modules, poly, held_heads)
+}
+
+/// As [`inlets_of`], reading the circuit's modules from `modules`, a map by
+/// name holding the last module of each name in `read.package`.
+pub fn inlets_of_with_modules(
+    read: &Read<'_>,
+    modules: &HashMap<&str, &Module>,
+    poly: bool,
+    held_heads: bool,
+) -> Result<Inlets, Refused> {
     let shapes = read.shapes;
     let paths = read.paths;
     let net_of = |path: &str, net: &str| top_net(read.ends, path, net);
@@ -421,10 +436,6 @@ pub fn inlets_of(read: &Read<'_>, poly: bool, held_heads: bool) -> Result<Inlets
         });
         key
     };
-    let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = (read.package.modules)
-        .iter()
-        .map(|m| (m.name.as_str(), m))
-        .collect();
     let mut taps: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut polys = Gates::default();
     for (k, shape) in shapes.iter().enumerate() {
