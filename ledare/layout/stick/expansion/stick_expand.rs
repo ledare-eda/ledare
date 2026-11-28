@@ -55,6 +55,9 @@
 //! reaches.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -74,45 +77,113 @@ fn line_of(text: &str, at: u32) -> usize {
         + 1
 }
 
+struct VariantArgs {
+    name: String,
+    pdk: String,
+    parameters: PathBuf,
+    circuit: PathBuf,
+    images: PathBuf,
+    descriptor: PathBuf,
+}
+
 struct Args {
-    diagram: String,
-    descriptors: String,
+    diagram: PathBuf,
+    descriptors: PathBuf,
     message: String,
     pdks: Vec<Pdk>,
-    pdk_descriptors: String,
-    variant: [String; 6],
-    rows: String,
-    output: String,
+    pdk_descriptors: PathBuf,
+    variant: VariantArgs,
+    rows: PathBuf,
+    output: PathBuf,
     /// Where to write the `Expanded` as text too, if anywhere.
-    text: Option<String>,
+    text: Option<PathBuf>,
     /// What the search frees.
     free: stick_expansion::Free,
     /// The part of the subcell whose derived source the diagram is, if it
     /// is one.
-    part: Option<String>,
+    part: Option<PathBuf>,
     /// The directory of the subcells that the diagram, the block's own
     /// layout's derived source, calls, if it is one.
-    subcells: Option<String>,
+    subcells: Option<PathBuf>,
     /// The parts of the subcells that the subcell of `part` calls, a
     /// `--callee` each.
-    callees: Vec<String>,
+    callees: Vec<PathBuf>,
+}
+
+fn utf8_data(flag: &str, value: &OsStr) -> Result<String, String> {
+    value
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{flag} is not UTF-8"))
+}
+
+fn parse_variant(raw: &OsStr) -> Result<VariantArgs, String> {
+    let parts: Vec<&[u8]> = raw.as_bytes().split(|&b| b == b':').collect();
+    let Ok([name, pdk, parameters, circuit, images, descriptor]) = <[&[u8]; 6]>::try_from(parts)
+    else {
+        return Err(format!(
+            "--variant={}: not name:pdk:parameters:circuit:images:pdk_descriptor",
+            raw.to_string_lossy()
+        ));
+    };
+    Ok(VariantArgs {
+        name: std::str::from_utf8(name)
+            .map(str::to_owned)
+            .map_err(|_| "--variant is not UTF-8".to_string())?,
+        pdk: std::str::from_utf8(pdk)
+            .map(str::to_owned)
+            .map_err(|_| "--variant is not UTF-8".to_string())?,
+        parameters: PathBuf::from(OsStr::from_bytes(parameters)),
+        circuit: PathBuf::from(OsStr::from_bytes(circuit)),
+        images: PathBuf::from(OsStr::from_bytes(images)),
+        descriptor: PathBuf::from(OsStr::from_bytes(descriptor)),
+    })
+}
+
+fn parse_free(raw: &OsStr) -> Result<stick_expansion::Free, String> {
+    match utf8_data("--free", raw)?.as_str() {
+        "*" => Ok(stick_expansion::Free::All),
+        labels => Ok(stick_expansion::Free::Tracks(
+            labels
+                .split(',')
+                .filter(|l| !l.is_empty())
+                .map(String::from)
+                .collect(),
+        )),
+    }
 }
 
 fn args() -> Result<Args, String> {
-    let mut flags: BTreeMap<String, String> = BTreeMap::new();
+    let mut flags: BTreeMap<String, OsString> = BTreeMap::new();
     let mut callees = Vec::new();
-    for arg in std::env::args().skip(1) {
-        let Some((flag, value)) = arg.split_once('=') else {
-            return Err(format!("{arg}: not --flag=value"));
+    let mut message: Option<String> = None;
+    let mut pdks_text: Option<String> = None;
+    let mut variant: Option<VariantArgs> = None;
+    let mut free = stick_expansion::Free::Nothing;
+    for arg in std::env::args_os().skip(1) {
+        let bytes = arg.as_bytes();
+        let Some(equals) = bytes.iter().position(|&b| b == b'=') else {
+            return Err(format!("{}: not --flag=value", arg.to_string_lossy()));
         };
-        if flag == "--callee" {
-            callees.push(value.to_string());
-            continue;
+        let flag = std::str::from_utf8(&bytes[..equals])
+            .map_err(|_| format!("{}: flag is not UTF-8", arg.to_string_lossy()))?;
+        let value = OsString::from_vec(bytes[equals + 1..].to_vec());
+        // Validate every occurrence of each data flag at parse time so an
+        // earlier non-UTF-8 value is never silently overwritten; keep
+        // last-wins for valid duplicates.
+        match flag {
+            "--callee" => callees.push(PathBuf::from(value)),
+            "--message" => message = Some(utf8_data("--message", &value)?),
+            "--pdks" => pdks_text = Some(utf8_data("--pdks", &value)?),
+            "--free" => free = parse_free(&value)?,
+            "--variant" => variant = Some(parse_variant(&value)?),
+            _ => {
+                flags.insert(flag.to_string(), value);
+            }
         }
-        flags.insert(flag.to_string(), value.to_string());
     }
-    let part = flags.remove("--part");
-    let subcells = flags.remove("--subcells");
+    let part = flags.remove("--part").map(PathBuf::from);
+    let subcells = flags.remove("--subcells").map(PathBuf::from);
     if part.is_some() && subcells.is_some() {
         return Err(
             "--part and --subcells: a derived source is a subcell's or the block's own layout's"
@@ -125,46 +196,35 @@ fn args() -> Result<Args, String> {
                 .to_string(),
         );
     }
-    let variant = flags
-        .remove("--variant")
-        .ok_or_else(|| "--variant is required".to_string())?;
-    let parts: Vec<String> = variant.split(':').map(String::from).collect();
-    let Ok(variant) = <[String; 6]>::try_from(parts) else {
-        return Err(format!(
-            "--variant={variant}: not name:pdk:parameters:circuit:images:pdk_descriptor"
-        ));
-    };
-    let text = flags.remove("--text");
-    let free = match flags.remove("--free").as_deref() {
-        None => stick_expansion::Free::Nothing,
-        Some("*") => stick_expansion::Free::All,
-        Some(labels) => stick_expansion::Free::Tracks(
-            labels
-                .split(',')
-                .filter(|l| !l.is_empty())
-                .map(String::from)
-                .collect(),
-        ),
-    };
-    let mut take = |flag: &str| {
+    let variant = variant.ok_or_else(|| "--variant is required".to_string())?;
+    let text = flags.remove("--text").map(PathBuf::from);
+    let mut take_os = |flag: &str| {
         flags
             .remove(flag)
             .ok_or_else(|| format!("{flag} is required"))
     };
+    let diagram = PathBuf::from(take_os("--diagram")?);
+    let descriptors = PathBuf::from(take_os("--descriptors")?);
+    let message = message.ok_or_else(|| "--message is required".to_string())?;
+    let pdks_text = pdks_text.ok_or_else(|| "--pdks is required".to_string())?;
+    let pdks = pdks_text.split(',').map(Pdk::new).collect();
+    let pdk_descriptors = PathBuf::from(take_os("--pdk-descriptors")?);
+    let rows = PathBuf::from(take_os("--rows")?);
+    let output = PathBuf::from(take_os("--output")?);
     let args = Args {
         text,
         free,
         part,
         subcells,
         callees,
-        diagram: take("--diagram")?,
-        descriptors: take("--descriptors")?,
-        message: take("--message")?,
-        pdks: take("--pdks")?.split(',').map(Pdk::new).collect(),
-        pdk_descriptors: take("--pdk-descriptors")?,
+        diagram,
+        descriptors,
+        message,
+        pdks,
+        pdk_descriptors,
         variant,
-        rows: take("--rows")?,
-        output: take("--output")?,
+        rows,
+        output,
     };
     if let Some(flag) = flags.keys().next() {
         return Err(format!("{flag}: no flag that it takes"));
@@ -172,8 +232,32 @@ fn args() -> Result<Args, String> {
     Ok(args)
 }
 
-fn read_file(path: &str) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn read_part(path: &Path) -> Result<Part, String> {
+    let bytes = read_file(path)?;
+    Part::decode(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn read_level_parts(directory: &Path) -> Result<Vec<Part>, String> {
+    let level = directory.join("level_1");
+    let entries = match std::fs::read_dir(&level) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", level.display())),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("{}: {e}", level.display()))?
+            .path()
+            .join("part.binpb");
+        found.push(read_part(&path)?);
+    }
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(found)
 }
 
 fn main() -> ExitCode {
@@ -191,15 +275,19 @@ fn run() -> Result<bool, String> {
     let args = args()?;
     let pool = Arc::new(
         DescriptorPool::decode(&read_file(&args.descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.descriptors))?,
+            .map_err(|e| format!("{}: {e}", args.descriptors.display()))?,
     );
     let pdk_pool = Arc::new(
         DescriptorPool::decode(&read_file(&args.pdk_descriptors)?)
-            .map_err(|e| format!("{}: {e}", args.pdk_descriptors))?,
+            .map_err(|e| format!("{}: {e}", args.pdk_descriptors.display()))?,
     );
-    let name = args.diagram.rsplit('/').next().unwrap_or(&args.diagram);
+    let diagram_name = args
+        .diagram
+        .file_name()
+        .unwrap_or(args.diagram.as_os_str())
+        .to_string_lossy();
     let text = String::from_utf8(read_file(&args.diagram)?)
-        .map_err(|e| format!("{}: {e}", args.diagram))?;
+        .map_err(|e| format!("{}: {e}", args.diagram.display()))?;
     let schema = Schema::new(&pool, &args.message, &args.pdks).map_err(|diagnostics| {
         diagnostics
             .iter()
@@ -207,37 +295,40 @@ fn run() -> Result<bool, String> {
             .collect::<Vec<_>>()
             .join("; ")
     })?;
-    let [variant, pdk, parameters, circuit, images, descriptor] = &args.variant;
+    let VariantArgs {
+        name: variant,
+        pdk,
+        parameters,
+        circuit,
+        images,
+        descriptor,
+    } = &args.variant;
     let mut values = DynamicMessage::new_by_name(pool.clone(), &args.message)
         .ok_or_else(|| format!("the descriptor set has no {}", args.message))?;
     values
         .merge(&read_file(parameters)?)
-        .map_err(|e| format!("{parameters}: {e}"))?;
+        .map_err(|e| format!("{}: {e}", parameters.display()))?;
     let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
-        .map_err(|e| format!("{descriptor}: {e}"))?;
+        .map_err(|e| format!("{}: {e}", descriptor.display()))?;
     let facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
-        .map_err(|e| format!("{circuit}: {e}"))?;
+        .map_err(|e| format!("{}: {e}", circuit.display()))?;
     let rows = Rows::decode_from_slice(&read_file(&args.rows)?)
-        .map_err(|e| format!("{}: {e}", args.rows))?;
+        .map_err(|e| format!("{}: {e}", args.rows.display()))?;
     let label = format!("{variant} on {pdk}");
-    let part = match &args.part {
-        Some(path) => Some(Part::decode(&read_file(path)?).map_err(|e| format!("{path}: {e}"))?),
-        None => None,
-    };
-    let callees = match &args.subcells {
-        Some(directory) => Some(Part::of_level(directory)?),
-        None => None,
-    };
+    let part = args.part.as_deref().map(read_part).transpose()?;
+    let callees = args.subcells.as_deref().map(read_level_parts).transpose()?;
     let called: Vec<Part> = args
         .callees
         .iter()
-        .map(|path| Part::read(path))
+        .map(|path| read_part(path))
         .collect::<Result<_, _>>()?;
     if let Some(part) = &part {
         part.callees_given(&called)?;
     }
     // A subcell's derived source is named after it in its diagnostics.
-    let name = part.as_ref().map_or(name, |p| p.name.as_str());
+    let name = part
+        .as_ref()
+        .map_or(diagram_name.as_ref(), |p| p.name.as_str());
     let scope = match (&part, &callees) {
         (Some(part), _) => Some(Scope::Subcell(part, &called)),
         (None, Some(callees)) => Some(Scope::Block(callees)),
@@ -248,10 +339,10 @@ fn run() -> Result<bool, String> {
     match found {
         Ok(expanded) => {
             std::fs::write(&args.output, expanded.encode_to_vec())
-                .map_err(|e| format!("{}: {e}", args.output))?;
+                .map_err(|e| format!("{}: {e}", args.output.display()))?;
             if let Some(path) = &args.text {
                 let described = expanded_text::describe(&expanded, name, &text);
-                std::fs::write(path, described).map_err(|e| format!("{path}: {e}"))?;
+                std::fs::write(path, described).map_err(|e| format!("{}: {e}", path.display()))?;
             }
             // The cells' pins that no symmetry statement gives an image,
             // listed and never refused, in the words and the form in which

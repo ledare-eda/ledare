@@ -468,10 +468,9 @@ py_library(
 )
 
 # A stick diagram's declarations and expansion steps on stick_layout's
-# command line, which take the place of stick_layout.py's
-# (proposals/layout_in_rust.md, step 8c): Stick's front end and expansion
-# run as diagram.py ran them, each refusal in stick_layout's words
-# (stick_steps.rs).
+# command line (proposals/layout_in_rust.md, steps 8c and 19c-3): runs
+# Stick's front end and expansion as a native Rust program without CPython
+# startup, text-I/O, pathlib, or surrogate-escape shims (stick_steps.rs).
 rust_library(
     name = "stick_steps_rust",
     srcs = [
@@ -483,8 +482,8 @@ rust_library(
         ":stick_arguments_rust",
         ":stick_failures_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/rows:stated_parameters",
         "@crates//:buffa",
     ],
 )

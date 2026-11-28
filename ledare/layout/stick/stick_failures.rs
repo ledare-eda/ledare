@@ -297,15 +297,6 @@ pub fn is_dir(given: &OsStr, path: &Path) -> Result<bool, Failure> {
     }
 }
 
-/// What CPython 3.12 writes to stderr where its shutdown can't flush
-/// stdout, of `error`, before it exits 120 (`flush_std_files`).
-pub fn unflushed(error: &std::io::Error) -> String {
-    format!(
-        "Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>\n{}\n",
-        os_line(error)
-    )
-}
-
 /// Python's OSError of `error`, of no file, as a traceback's last line
 /// gives it: its class, by its errno, and `[Errno <n>] <strerror>`.
 pub fn os_line(error: &std::io::Error) -> String {
