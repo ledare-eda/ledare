@@ -77,6 +77,7 @@ rust_library(
         "rows_cases.rs",
         "segment_cases.rs",
         "segments.rs",
+        "side_statements.rs",
         "single_cut_vias.rs",
         "site_bounds.rs",
         "stated.rs",
@@ -136,6 +137,8 @@ rust_test(
         "room_of_tests.rs",
         "rows_cases_test.rs",
         "segments_tests.rs",
+        "side_statements_tests.rs",
+        "sides_words_tests.rs",
         "single_cut_vias_tests.rs",
         "site_bounds_tests.rs",
         "stated_tests.rs",
@@ -366,8 +369,9 @@ rust_binary(
 )
 
 # Dumps the reported `Choices` of the lowerings that the `StatedBackTest` cases
-# state back, Stick's five and requests_test.py's seven, as binary
-# `PinsCases`, consumed by `:update_pins_cases`.
+# state back, Stick's five and requests_test.py's seven, and sides_test.py's two
+# (routing/lowering's `lowering_cases::sides`), as binary `PinsCases`, consumed
+# by `:update_pins_cases`.
 rust_binary(
     name = "pins_cases_choices",
     testonly = True,
@@ -379,6 +383,7 @@ rust_binary(
         ":rows_cases",
         ":stick_cases",
         "//ledare/layout/routing:pins_cases_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_cases",
         "@crates//:buffa",
     ],
 )

@@ -37,6 +37,7 @@ const PORTED: &[&str] = &[
     "ledare.layout.routing.lowering.segments_test.SegmentsTest.test_vias_that_a_run_joins_merge_without_a_notch_or_a_neck",
     "ledare.layout.routing.lowering.site_bounds_test.ManyMembersTest",
     "ledare.layout.routing.lowering.site_bounds_test.SolvedBoundsTest",
+    "ledare.layout.routing.lowering.sides_test.LoweredSideTest",
 ];
 
 fn main() -> ExitCode {

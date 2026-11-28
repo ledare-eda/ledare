@@ -3,7 +3,8 @@
 #
 # Choices reported by the base lowering and the pins that routing/pins.py's
 # `pinning` makes of them for the StatedBackTest cases: Stick's four (five
-# fixtures) and routing/lowering's requests_test.py's six (seven).
+# fixtures), routing/lowering's requests_test.py's six (seven) and its
+# sides_test.py's two.
 # Regenerate end to end with:
 #   bazel run //ledare/layout/draw/lowering_cases:update_pins_cases
 
@@ -8913,4 +8914,103 @@ cases {
   orders {}
   sides {}
   gaps { nm: 3720 nm: 1000 }
+}
+cases {
+  name: "sides_two_shapes"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "vp"
+      vias { via: "vp" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "vp"
+    }
+    rooms {
+      choice: "vq"
+      vias { via: "vq" net: "x" cuts: "via1" }
+      way: Y
+      mode: AUTO
+      free: "vq"
+    }
+    sides {
+      via: "vp"
+      layer: "m2"
+      other: "existing geometry"
+      relation: ABOVE
+      shape: 0
+    }
+    sides {
+      via: "vp"
+      layer: "m2"
+      other: "existing geometry"
+      relation: BELOW
+      shape: 1
+    }
+  }
+  rooms {
+    statements { two_cuts { at: "vp" along: Y } }
+    statements { two_cuts { at: "vq" along: Y } }
+  }
+  orders {}
+  sides {
+    statements {
+      sided {
+        via: "vp"
+        other: "existing geometry"
+        relation: ABOVE
+        layer: "m2"
+        shape: 0
+      }
+    }
+    statements {
+      sided {
+        via: "vp"
+        other: "existing geometry"
+        relation: BELOW
+        layer: "m2"
+        shape: 1
+      }
+    }
+  }
+}
+cases {
+  name: "sides_reported_place"
+  why: "the solve\'s choice"
+  choices {
+    rooms {
+      choice: "vp"
+      vias { via: "vp" net: "x" cuts: "via1" }
+      way: X
+      mode: AUTO
+      free: "vp"
+    }
+    sides {
+      via: "vp"
+      layer: "m2"
+      other: "existing geometry"
+      relation: LEFT_OF
+      shape: 0
+    }
+    gaps {
+      upper: "upper"
+      lower: "lower"
+      nm: 1230
+      stated { at_least: 0 }
+    }
+  }
+  rooms { statements { two_cuts { at: "vp" along: X } } }
+  orders {}
+  sides {
+    statements {
+      sided {
+        via: "vp"
+        other: "existing geometry"
+        relation: LEFT_OF
+        layer: "m2"
+        shape: 0
+      }
+    }
+  }
+  gaps { nm: 1230 }
 }

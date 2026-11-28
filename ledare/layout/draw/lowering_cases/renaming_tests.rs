@@ -600,3 +600,37 @@ fn every_rows_case_lowers_the_same_whatever_its_names_and_nets() {
     assert_eq!(otherwise, sorted, "of {count} requests");
     assert!(count > 150, "{count} requests");
 }
+
+/// sides_test.py's requests written by hand (lowering_cases' `sides`), each
+/// first request of them, its sides stated of vp and of the obstacle or of
+/// the shapes that no object holds, renamed with the rest: each lowers as
+/// it did, its sides held by their renamed via and item. A side left as it
+/// was would name a via that the renamed graph doesn't hold, which the
+/// lowering leaves to another graph's, unheld: the decide pass's point
+/// moves, a pad stands elsewhere, a conflict holds no side. A decision is
+/// held by its decide pass's point alone, as it writes its choices, its
+/// vias and their groups in their names' order, which the renaming
+/// reverses.
+#[test]
+fn every_sides_case_lowers_the_same_whatever_its_names_and_nets() {
+    use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request;
+    let held = |summary: Summary| match summary {
+        Summary::Decided { point, .. } => Summary::Decided {
+            point,
+            rest: String::new(),
+        },
+        other => other,
+    };
+    let mut count = 0;
+    for (id, requests) in lowering_cases::sides::cases() {
+        for (k, request) in requests.into_iter().enumerate() {
+            let Some(Request::First(first)) = request.request else {
+                continue;
+            };
+            let (named, renamed) = lowered_renamed(&first);
+            assert_eq!(held(renamed), held(named), "{id}#{k}");
+            count += 1;
+        }
+    }
+    assert_eq!(count, 11, "the sides cases' first requests");
+}

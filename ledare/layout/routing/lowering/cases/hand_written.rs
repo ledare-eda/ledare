@@ -134,7 +134,7 @@ pub const MOST: i64 = i64::MAX;
 pub const LEAST: i64 = i64::MIN;
 
 /// A module of `name`, manufacturable, of the ports `ports`, each `INOUT`.
-fn module_of(name: &str, ports: &[&str]) -> Module {
+pub(crate) fn module_of(name: &str, ports: &[&str]) -> Module {
     Module {
         name: name.into(),
         kind: module::Kind::MANUFACTURABLE.into(),
@@ -151,7 +151,7 @@ fn module_of(name: &str, ports: &[&str]) -> Module {
 }
 
 /// A first request's circuit, of `module`, named as it is.
-fn circuit(module: Module) -> lowering::Circuit {
+pub(crate) fn circuit(module: Module) -> lowering::Circuit {
     lowering::Circuit {
         name: module.name.clone(),
         module: MessageField::some(module),
