@@ -2318,7 +2318,13 @@ Each MR's hand-in bar, for its review's findings:
     `capacitor_unit` into a cell of their own and its blocks built as
     `Netlist.build` builds them (routing/lowering/cases/plate_reach.rs), the
     words of its two refusals the drawing's (plate_reach_words_tests.rs);
-    plate_reach_case.py stays for plate_reach_check_test.py. 17k, done:
+    plate_reach_case.py stays for plate_reach_check_test.py. 17j2, done:
+    capacitor_edges_test.py's and notch_test.py's, a capacitor row and a
+    resistor row placed from their declarations, the lowering's requests built
+    by the drawing's code of the tests' own pins, and the cells finished by
+    draw_finishing's `checked`, a child's cell given the drawing as it is given
+    a child's (draw/lowering_cases/capacitor_edges.rs and notch.rs);
+    notch_case.py stays for notch_check_test.py. 17k, done:
     matched_gates_test.py's `LoweringTest`, `MatchingTest`, `BranchTest`,
     `EqualTest`, `KeepOffTest` and `PlacedGatesTest`, and ledare/layout's
     `matched_pair_case.py`, deleted: the matched pair and its
@@ -2341,6 +2347,9 @@ Each MR's hand-in bar, for its review's findings:
     `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
     `test_a_side_stated_after_its_lowering_is_refused`, of `Layout.state`;
+    capacitor_edges_test.py's
+    `test_finish_skips_projection_work_without_restricted_layers`, its mock of
+    `Layout._plate_problems`, whose refusal's words Rust holds;
     end_rooms_test.py's
     `test_a_statement_at_vias_covers_the_cuts_that_they_drew`, of
     relaxed_rules.py's adapter to `relaxed_pads::covers`, which lowers nothing

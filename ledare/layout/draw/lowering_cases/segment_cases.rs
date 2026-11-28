@@ -136,7 +136,7 @@ fn middle(a: i64, b: i64) -> i64 {
 /// taken up to an even number of grid steps, and a via of one cut up to m3
 /// there, unless one stands there already: `landed` holds the heights at
 /// which this column's vias stand (segment_cases.py's `route`).
-fn route(placed: &mut Placed, landing: &devices::Shape, x: i64, landed: &mut BTreeSet<i64>) {
+pub fn route(placed: &mut Placed, landing: &devices::Shape, x: i64, landed: &mut BTreeSet<i64>) {
     let tech = &placed.inputs.tech;
     let grid = tech.grid();
     let at = landing.rect;
@@ -170,7 +170,7 @@ fn route(placed: &mut Placed, landing: &devices::Shape, x: i64, landed: &mut BTr
 /// as wide as the layer's least width, or the pads of vias to it if they
 /// are wider, taken up to an even number of grid steps; its rectangle
 /// (segment_cases.py's `column`).
-fn column(placed: &mut Placed, net: &str, x: i64) -> RectMessage {
+pub fn column(placed: &mut Placed, net: &str, x: i64) -> RectMessage {
     let tech = &placed.inputs.tech;
     let wide = column_width(tech, "m3");
     let cell = placed.bbox();
