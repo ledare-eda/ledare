@@ -1,21 +1,29 @@
-"""A row of a diode in Python's in-process path, which a tool that draws a
-stick diagram or a script in its process takes: its declaration read from
-its message (from_message.py), refused as the rows' crate refuses it, and
-placed through `Layout.place_rows`, its diode drawn once with its own tap,
-whose rail is the row's and the diode's terminal in the substrate, so that
-`finish` finds it drawn."""
+"""A row of a diode in native placement: its declaration read from its message
+(from_message.py), refused as the rows' crate refuses it, and placed through
+`native.request` and `native.placed`, its diode drawn once with its own tap,
+whose rail is the row's and the diode's terminal in the substrate. Direct
+exports on the cathode and tap rail finishing through `draw_for_tests` are in
+//ledare/tests/script_layout_test:diode_direct_export_test."""
 
 from __future__ import annotations
 
+import inspect
 import unittest
 
 from ledare import units
-from ledare.layout.layout import Layout
 from ledare.layout.rows import declarations_pb2, native, testing
 from ledare.layout.rows.declarations import RowsError
 from ledare.layout.rows.from_message import declared
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout
+
+
+def _line() -> int:
+    """The line of the caller's call."""
+    frame = inspect.currentframe()
+    assert frame is not None and frame.f_back is not None
+    return frame.f_back.f_lineno
 
 
 def _block(pdk: pdk_lib.Pdk) -> Block:
@@ -24,6 +32,12 @@ def _block(pdk: pdk_lib.Pdk) -> Block:
     diode = pdk.diode_class("ndiode").diode(w=units.um(1), l=units.um(1))
     netlist.add("D1", diode, a="vss", c="g")
     return netlist.build("diode_row", [inout("g"), ground("vss")])
+
+
+def _place(pdk: pdk_lib.Pdk, row: native.Diodes) -> native.NativeRows:
+    """Places `row` on `_block(pdk)` through the rows' placement request."""
+    found = native.request(Tech(pdk), _block(pdk).module, rows=(row,))
+    return native.placed(found, rows=(row,), mosfets={})
 
 
 class DeclarationTest(unittest.TestCase):
@@ -56,15 +70,12 @@ class DeclarationTest(unittest.TestCase):
             declared(message)
 
 
-class LayoutTest(unittest.TestCase):
+class PlacementTest(unittest.TestCase):
     def test_a_row_draws_its_diode_once_with_its_own_tap(self) -> None:
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 process = pdk_lib.load(pdk)
-                layout = Layout(_block(process), process)
-                layout.place_rows(native.Diodes(("D1",), "guard"))
-                placed = layout.native_rows
-                assert placed is not None
+                placed = _place(process, native.Diodes(("D1",), "guard"))
                 self.assertEqual(dict(placed.diodes), {"D1": 1})
                 self.assertEqual(dict(placed.strips), {})
                 (row,) = placed.rows
@@ -77,16 +88,17 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(cathode.shape.net, "g")
                 self.assertIsNone(row.terminal("D1", "a"))
                 self.assertEqual(placed.pins[cathode.name], cathode.shape)
-                layout.cell.pin("g", cathode.shape.layer, cathode.shape.rect)
-                layout.cell.pin("vss", rail.shape.layer, rail.shape.rect)
-                # Drawn once, as `finish` counts each device drawn.
-                layout.finish()
 
     def test_a_row_of_no_diode_of_the_schematic_is_refused(self) -> None:
         process = pdk_lib.load("sky130A")
-        layout = Layout(_block(process), process)
-        with self.assertRaisesRegex(Exception, "D9 is no diode of the schematic"):
-            layout.place_rows(native.Diodes(("D9",), "guard"))
+        with self.assertRaises(RowsError) as raised:
+            line = _line() + 1
+            _place(process, native.Diodes(("D9",), "guard"))
+        self.assertEqual(
+            str(raised.exception),
+            f"diode_rows_test.py:{line}: diodes('D9', name='guard'): "
+            "D9 is no diode of the schematic",
+        )
 
 
 if __name__ == "__main__":

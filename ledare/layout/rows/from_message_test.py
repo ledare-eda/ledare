@@ -1,11 +1,12 @@
-"""The rows step (place_rows.rs) against the drawing step's reading of the
-same declarations message, `Layout.place_declarations`, through
-from_message.py: on an inverter's rows, as Stick's front end writes them,
-and on messages of values that the front end never writes, each of a type
-that from_message.py refused, or unset, which it gave a default, of a
-source given as "", or of fields that the schema doesn't know. Each is
-refused in the same words, or placed into the same rows by the same
-request, byte for byte."""
+"""The rows step (place_rows.rs) on an inverter's rows, as Stick's front end
+writes them, and on messages of values that the front end never writes, each
+of a type that the message reader refuses, or unset, which takes a default,
+of a source given as "", or of fields that the schema doesn't know.
+
+Each refusal is held to the exact wording captured from
+`Layout.place_declarations` at commit ac2eeca8e3108627325f2beb7ed7a72685483421,
+and each placed message is held byte for byte to the `PlaceRequest` and `Rows`
+of native placement (`native.request` and `native.placed`)."""
 
 from __future__ import annotations
 
@@ -15,23 +16,74 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout.errors import LayoutError
-from ledare.layout.layout import Layout
 from ledare.layout.rows import declarations_pb2 as d
 from ledare.layout.rows import declared_messages, native, testing
 from ledare.layout.statements_pb2 import Statements
-from ledare.schematic.schematic import Block
 
 BLOCK = "//ledare/tests/rows:inverter"
 
 # The opening of the rows step's refusal, before its words.
 _PLACED = "declares can't be placed:\n"
+
+# Exact refusal wording for each rejected case in `declared_messages.MESSAGES`,
+# captured from `Layout.place_declarations` at ac2eeca8e3108627325f2beb7ed7a72685483421.
+_REFUSED: dict[str, str] = {
+    "an sd of none": "inverter: rows[1]'s sd is None, not 'up' or 'down'",
+    "an sd of another word": "inverter: rows[1]'s sd is 'sideways', not 'up' or 'down'",
+    "an sd of an int": "inverter: rows[1]'s sd is 3, not 'up' or 'down'",
+    "an sd of no type that a row takes": "inverter: X: a value of no type that a row takes",
+    "an sd of a tuple holding one": "inverter: A: a value of no type that a row takes",
+    "a rail's width of a str": "inverter: rows[0]'s rail_width is 'x', not an int",
+    "a rail's width and contact rows of strs": "inverter: rows[0]'s rail_width is 'x', not an int",
+    "contact rows of a bool": "inverter: rows[0]'s contact_rows is True, not an int",
+    "dummies of a str": "inverter: rows[1]'s dummies is 'x', not an int",
+    "butted of an int": "inverter: rows[1]'s butted is 2, not a bool",
+    "a gap of no gap": "inverter: the rows' gaps: 'x' is no gap",
+    "a gap of nothing": "inverter: the rows' gaps: None is no gap",
+    "a gap at least below 0": "inverter: at_least(-1): a gap is nonnegative integer nanometres",
+    "a stated gap at least below 0": (
+        "inverter: inverter.stk:7: at_least(-1): a gap is nonnegative integer nanometres"
+    ),
+    "a gap between frames of one frame": (
+        "inverter: the rows of one frame of no name, place_rows's, "
+        "have no gaps between frames and no alignment"
+    ),
+    "an alignment of one frame": (
+        "inverter: the rows of one frame of no name, place_rows's, "
+        "have no gaps between frames and no alignment"
+    ),
+    "a row of no declaration": "inverter: rows[4] is no row's declaration",
+    "a row of nothing": "inverter: rows[4] is no row's declaration",
+    "no frames": "inverter: the frames' align is None: 'top', 'bottom' or rows' names",
+    "a frame that is no frame": "inverter: frames[1] is no frame",
+    "frames of no alignment": (
+        "inverter: the frames' align is None: 'top', 'bottom' or rows' names"
+    ),
+    "frames of an alignment of an int": (
+        "inverter: the frames' align is 5: 'top', 'bottom' or rows' names"
+    ),
+    "a frame's gap of nothing": "inverter: frame 'f''s gaps: None is no gap",
+    "a frame's row of a bool's sd": (
+        "inverter: frame 'f''s rows[1]'s sd is True, not 'up' or 'down'"
+    ),
+    "a gap between frames read before a row": "inverter: the frames' gaps: None is no gap",
+    "a row that its constructor refuses before one read wrong": (
+        'inverter: line 2: tap("vdd", name="line2", contact_rows=0): '
+        "contact_rows is 0; a tap's contact rows are a whole number from 1"
+    ),
+    "a row of a source given as empty that its constructor refuses": (
+        'inverter: tap("vdd", name="line2", contact_rows=0): '
+        "contact_rows is 0; a tap's contact rows are a whole number from 1"
+    ),
+    "a meet and a fill group with fields of no name": (
+        'inverter: meet(contact_set(line2, "vdd"), contact_set(, "")): '
+        "'line2' is no row of cells of the frame: a meet joins cells' pins"
+    ),
+}
 
 
 def _runfile(variable: str) -> str:
@@ -42,35 +94,20 @@ def _runfile(variable: str) -> str:
     return path
 
 
-class _Recorder:
-    """The rows' extension that `native` calls, recording each request that
-    the placement is sent (`native._placement.place`)."""
-
-    def __init__(self, inner: Any) -> None:
-        self._inner = inner
-        self.requests: list[bytes] = []
-
-    def place(self, request: bytes) -> bytes:
-        self.requests.append(request)
-        return self._inner.place(request)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._inner, name)
-
-
 class FromMessageTest(unittest.TestCase):
-    """Each message refused alike, or placed alike."""
+    """Each message refused in the exact words, or placed into the exact rows."""
 
     def setUp(self) -> None:
         self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         self.tech = testing.tech("gf180mcuD")
-        devices = testing.inverter(self.tech.pdk)
-        module = testing.module(devices, grounds=["vss"])
+        self.devices = testing.inverter(self.tech.pdk)
+        module = testing.module(self.devices, grounds=["vss"])
         module.name = "inverter"
         module.ports.add(name="vdd", role=circuit_pb2.Port.SUPPLY)
         for port in ["a", "y"]:
             module.ports.add(name=port)
         module.netlist.nets.extend(["a", "y", "vdd", "vss"])
+        self.module = module
         self.package = circuit_pb2.Package(top="inverter", modules=[module])
         self.write("circuit.binpb", self.package.SerializeToString())
         self.write("pdk.binpb", self.tech.pdk.descriptor.SerializeToString())
@@ -79,7 +116,8 @@ class FromMessageTest(unittest.TestCase):
         (self.work / "parameters.txtpb").write_text(
             "# proto-message: ledare.layout_test.Pinned\n"
         )
-        self.inverter = native.declarations(testing.rows_of(testing.INVERTER, "up"))
+        self.rows = testing.rows_of(testing.INVERTER, "up")
+        self.inverter = native.declarations(self.rows)
 
     def write(self, name: str, data: bytes) -> None:
         (self.work / name).write_bytes(data)
@@ -116,44 +154,85 @@ class FromMessageTest(unittest.TestCase):
         sent = request.read_bytes() if request.exists() else b""
         return ran.returncode, ran.stderr, rows, sent
 
-    def drawing_step(
-        self, declarations: d.Declarations
-    ) -> tuple[str | bytes, list[bytes]]:
-        """The drawing step's rows of `declarations`, placed in a `Layout`
-        of the circuit, or its refusal's words; and the requests that it
-        sent the placement."""
-        layout = Layout(Block.of_package(self.package), self.tech.pdk)
-        recorder = _Recorder(native._placement)  # noqa: SLF001
-        try:
-            with mock.patch.object(native, "_placement", recorder):
-                placed = layout.place_declarations(declarations)
-        except LayoutError as error:
-            return str(error), recorder.requests
-        assert placed.placed is not None
-        rows = placed.placed.rows.SerializeToString(deterministic=True)
-        return rows, recorder.requests
+    def _expected_placed(self) -> dict[str, tuple[bytes, bytes]]:
+        """Expected `(rows_bytes, request_bytes)` for each of the 6 placed
+        messages, built directly through `native.request` and `native.placed`."""
+        base_req = native.request(self.tech, self.module, rows=self.rows)
+        base_placed = native.placed(base_req, rows=self.rows, mosfets=self.devices)
+        assert base_placed.placed is not None
+        base_rows = base_placed.placed.rows.SerializeToString(deterministic=True)
+        base_req_bytes = base_req.SerializeToString()
+
+        no_source_req = native.request(self.tech, self.module, rows=self.rows)
+        no_source_req.declarations.frames[0].rows[1].transistors.ClearField("source")
+
+        frames = (
+            native.Frame("f", self.rows[:2]),
+            native.Frame("g", self.rows[2:]),
+        )
+        framed_req = native.request(
+            self.tech, self.module, frames=frames, align=("line2", "line5")
+        )
+        framed_placed = native.placed(framed_req, frames=frames, mosfets=self.devices)
+        assert framed_placed.placed is not None
+        framed_rows = framed_placed.placed.rows.SerializeToString(deterministic=True)
+        framed_req_bytes = framed_req.SerializeToString()
+
+        unknown_frames = (
+            native.Frame("f", self.rows[:2], (native.AtLeast(0),)),
+            native.Frame("g", self.rows[2:]),
+        )
+        unknown_req = native.request(
+            self.tech,
+            self.module,
+            frames=unknown_frames,
+            gaps=(native.AtLeast(0),),
+            align=("line2", "line5"),
+        )
+        unknown_req.declarations.frames[0].gaps[0].source = "inverter.stk:3"
+        unknown_req.declarations.gaps[0].source = "inverter.stk:4"
+
+        return {
+            "the inverter's rows": (base_rows, base_req_bytes),
+            "contact rows unset": (base_rows, base_req_bytes),
+            "dummies and butted unset": (base_rows, base_req_bytes),
+            "a row of a source given as empty": (
+                base_rows,
+                no_source_req.SerializeToString(),
+            ),
+            "frames aligned at a list of rows": (framed_rows, framed_req_bytes),
+            "fields of no name at each level": (
+                framed_rows,
+                unknown_req.SerializeToString(),
+            ),
+        }
 
     def test_each_message_is_read_as_the_drawing_step_read_it(self) -> None:
+        expected_placed = self._expected_placed()
+        self.assertEqual(
+            set(_REFUSED) | set(expected_placed),
+            set(declared_messages.MESSAGES),
+        )
+        self.assertFalse(set(_REFUSED) & set(expected_placed))
         placed = 0
         for name, change in declared_messages.MESSAGES.items():
             with self.subTest(name):
                 declarations = d.Declarations()
                 declarations.CopyFrom(self.inverter)
                 change(declarations)
-                expected, requests = self.drawing_step(declarations)
                 status, stderr, rows, request = self.rows_step(declarations)
-                if isinstance(expected, bytes):
+                if name in expected_placed:
+                    expected_rows, expected_request = expected_placed[name]
                     self.assertEqual((status, stderr), (0, ""))
-                    self.assertEqual(rows, expected)
-                    self.assertEqual([request], requests)
+                    self.assertEqual(rows, expected_rows)
+                    self.assertEqual(request, expected_request)
                     placed += 1
                     continue
                 self.assertEqual(status, 1, stderr)
                 self.assertIn(_PLACED, stderr)
-                self.assertEqual(stderr.split(_PLACED, 1)[1], expected.rstrip() + "\n")
-        # The inverter, its defaults unset, its frames aligned at a list of
-        # their rows' names, a row of a source given as empty, and fields of
-        # no name are placed.
+                self.assertEqual(
+                    stderr.split(_PLACED, 1)[1], _REFUSED[name].rstrip() + "\n"
+                )
         self.assertEqual(placed, declared_messages.PLACED, placed)
 
 
