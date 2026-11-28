@@ -315,6 +315,13 @@ class Fixture:
         """The label that its errors name."""
         return f"{PACKAGE}:{self.diagram.removesuffix('.stk')}"
 
+    def with_diagram(self, diagram: str) -> Fixture:
+        """This case with another diagram, ``diagram``, of its schematic,
+        parameters and PDKs."""
+        return dataclasses.replace(
+            self, name=f"{self.name} ({diagram})", diagram=diagram
+        )
+
     def stick(self) -> diagram.Diagram:
         """Its diagram, as `DiagramLayout` reads it."""
         name = self.diagram
@@ -511,6 +518,12 @@ GUARDED = Fixture(
     CaseParameters(),
     ("gf180mcuD",),
 )
+
+
+def case(family: str, name: str) -> Fixture:
+    """The case ``name`` of ``family``."""
+    (found,) = (f for f in fixtures(family) if f.name == name)
+    return found
 
 
 def fixtures(family: str) -> Iterator[Fixture]:

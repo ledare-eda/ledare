@@ -37,8 +37,8 @@ from pathlib import Path
 
 from ledare.layout.routing.derived_gaps import unlike
 from ledare.layout.routing.lowering.messages import choices_message
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.cases.case_drawing import Drawing, drawn, variant
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.choices_testing import (
     ChoicesChecks,
@@ -67,12 +67,18 @@ _PINNED = (
 _FORMULA = "pinned = p().pinned\n"
 
 
+def _choices(drawing: diagram.DrawnLayout) -> DiagramChoices:
+    """The single block's choices as the drawing program wrote them."""
+    (found,) = drawing.choices
+    return found
+
+
 class _Checks(ChoicesChecks):
-    def assert_reported(self, drawing: Drawing, text: str) -> None:
+    def assert_reported(self, drawing: diagram.DrawnLayout, text: str) -> None:
         """`drawing`'s choices the lowering's own records, field for field,
         each name in them placed in `text`, its diagram."""
-        found = drawing.choices
-        reported = choices_message(drawing.layout.lowered_choices[-1])
+        found = _choices(drawing)
+        reported = choices_message(drawing.lowered.choices)
         self.assertEqual([r.taken for r in found.rooms], list(reported.rooms))
         self.assertEqual([o.taken for o in found.orders], list(reported.orders))
         self.assertEqual([s.taken for s in found.sides], list(reported.sides))
@@ -80,27 +86,30 @@ class _Checks(ChoicesChecks):
         self.assertEqual([g.taken for g in found.frame_gaps], list(reported.frame_gaps))
         self.assert_placed(found, text)
 
-    def assert_same_cell(self, a: Drawing, b: Drawing) -> None:
+    def assert_same_cell(self, a: diagram.DrawnLayout, b: diagram.DrawnLayout) -> None:
         """`a` and `b` draw the same cell, its shapes, pins and placements."""
-        x, y = a.layout.cell.library(_PDK), b.layout.cell.library(_PDK)
+        x, y = a.library, b.library
         if x != y:
             self.assertEqual(unlike(x, y), _SAME)
 
-    def assert_gaps_stated(self, again: Drawing, found: DiagramChoices) -> None:
+    def assert_gaps_stated(
+        self, again: diagram.DrawnLayout, found: DiagramChoices
+    ) -> None:
         """`again`'s gaps between frames are `found`'s, each stated at its
         nm."""
         self.assertEqual(
-            [(g.taken.stated.nm, g.taken.nm) for g in again.choices.frame_gaps],
+            [(g.taken.stated.nm, g.taken.nm) for g in _choices(again).frame_gaps],
             [(g.taken.nm, g.taken.nm) for g in found.frame_gaps],
         )
 
 
 class FramesTest(_Checks):
     def test_labelled_frames_gaps_are_stated_by_their_labels(self) -> None:
-        drawing = drawn("frames", "top gaps=auto", _PDK)
+        fixture = fixture_goldens.case("frames", "top gaps=auto")
+        drawing = fixture.drawn(_PDK)
         text = fixture_goldens.diagram_text("frames_top.stk")
         self.assert_reported(drawing, text)
-        found = drawing.choices
+        found = _choices(drawing)
         statements = [g.statement for g in found.frame_gaps]
         self.assertEqual(
             [s.rpartition(", ")[0] for s in statements],
@@ -120,20 +129,16 @@ class FramesTest(_Checks):
             name = fixture_goldens.written(
                 "frames_top_stated.stk", copy, Path(directory)
             )
-            again = drawn(
-                "frames",
-                "top gaps=auto",
-                _PDK,
-                fixture=variant("frames", "top gaps=auto", name),
-            )
+            again = fixture.with_diagram(name).drawn(_PDK)
         self.assert_same_cell(drawing, again)
         self.assert_gaps_stated(again, found)
 
     def test_unlabelled_frames_are_named_by_their_places(self) -> None:
-        drawing = drawn("frames", "level gaps=auto", _PDK)
+        fixture = fixture_goldens.case("frames", "level gaps=auto")
+        drawing = fixture.drawn(_PDK)
         text = fixture_goldens.diagram_text("frames_level.stk")
         self.assert_reported(drawing, text)
-        found = drawing.choices
+        found = _choices(drawing)
         self.assertEqual(len(found.frame_gaps), 2)
         # Each frame at its definition, `frame(...)`, which no label
         # starts, left to right as written, and each statement by `<label>`
@@ -166,16 +171,11 @@ class FramesTest(_Checks):
             name = fixture_goldens.written(
                 "frames_level_labelled.stk", labelled, Path(directory)
             )
-            again = drawn(
-                "frames",
-                "level gaps=auto",
-                _PDK,
-                fixture=variant("frames", "level gaps=auto", name),
-            )
+            again = fixture.with_diagram(name).drawn(_PDK)
         self.assert_same_cell(drawing, again)
         self.assert_gaps_stated(again, found)
         self.assertEqual(
-            [g.statement for g in again.choices.frame_gaps],
+            [g.statement for g in _choices(again).frame_gaps],
             [
                 f"exact_gap({frames[g.left.start]}, {frames[g.right.start]}, "
                 f"{g.taken.nm})"
@@ -201,16 +201,15 @@ class UnicodeLabelsTest(_Checks):
             name = fixture_goldens.written(
                 "frames_level_unicode.stk", text, Path(directory)
             )
-            drawing = drawn(
-                "frames",
-                "level gaps=auto",
-                _PDK,
-                fixture=variant("frames", "level gaps=auto", name),
+            drawing = (
+                fixture_goldens.case("frames", "level gaps=auto")
+                .with_diagram(name)
+                .drawn(_PDK)
             )
         self.assert_reported(drawing, text)
         joins = {
             (j.via.start, j.via.end): (j, r)
-            for r in drawing.choices.rooms
+            for r in _choices(drawing).rooms
             for j in r.vias
         }
         bare = occurrence(text, 14, "γ")
@@ -254,10 +253,10 @@ class SidesTest(_Checks):
             ),
         ):
             with self.subTest(case=f"{family} {name} on {pdk}"):
-                drawing = drawn(family, name, pdk)
+                drawing = fixture_goldens.case(family, name).drawn(pdk)
                 text = fixture_goldens.diagram_text(diagram_name)
                 self.assert_reported(drawing, text)
-                sides = drawing.choices.sides
+                sides = _choices(drawing).sides
                 self.assertTrue(sides)
                 named = {p.name: p for s in sides for p in (s.via, s.other)}
                 for item, (line, snippet) in pinned.items():
