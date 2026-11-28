@@ -6,41 +6,38 @@ with every name's order reversed (ledare/layout/routing/renaming.py); and,
 on a PDK that asks for a substrate tie between a large fill exclusion and
 a channel near it, the guarded case's schematic on rows with their tap row
 below the input, not between it and its large capacitor, refused by
-`Layout.finish`, as the PDK's DRC finds them (intervening_rows.py), and
-`finish` agreeing with the DRC of each of four ties beside it: cases of
-rows that the test places, which have no routing and so no diagram. As
-the pictures' capacitors_check_test.py holds their pictures.
+`finish`, as the PDK's DRC finds them (intervening_rows.py), and `finish`
+agreeing with the DRC of each of four ties beside it: rows-only stick
+diagrams placed through `place_rows` and checked through `draw_for_tests`.
+As the pictures' capacitors_check_test.py holds their pictures.
 
 Usage: capacitors_check_test.py <pdk> <magic rlocation> <netgen rlocation>
-    --diagram=<rlocation> ... --descriptors=<rlocation>
-    --stick-declarations=<rlocation> --stick-expand=<rlocation>
-    --stick-check=<rlocation> --pdk-descriptors=<rlocation>
+    --place-rows=<rlocation> --diagram=<rlocation> ...
+    --descriptors=<rlocation> --stick-declarations=<rlocation>
+    --stick-expand=<rlocation> --stick-check=<rlocation>
+    --pdk-descriptors=<rlocation> --draw=<rlocation>
 """
 
 from __future__ import annotations
 
+import argparse
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable
 from pathlib import Path
 
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import dummies, gds
-from ledare.layout.layout import (
-    Layout,
-    LayoutError,
-    capacitors,
-    frame,
-    resistors,
-    ring,
-    row,
-    tap,
-)
+from ledare.layout import cell_pb2, dummies, gds
+from ledare.layout.cell import Cell
+from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.geometry import Rect
 from ledare.layout.routing.renaming import fingerprints
+from ledare.layout.rows import placed_pb2
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.capacitors import GUARDED_SIDE, guarded_input
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
@@ -51,7 +48,7 @@ from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 from tools.python import sharded_unittest
 
-PDK = MAGIC = NETGEN = ""
+PDK = MAGIC = NETGEN = PLACE_ROWS = ""
 
 
 def runfile(name: str) -> Path:
@@ -65,11 +62,118 @@ def runfile(name: str) -> Path:
 # The guarded case's rows with their tap row below the input, not between
 # it and the capacitor, as the pictures' capacitor_cases.py places them: the
 # rule's refusal's fixture.
-UNGUARDED_ROWS = (
-    capacitors("CC", name="cc", contacts="left"),
-    row("MN", name="nmos", sd="down"),
-    tap("vss", name="ground"),
+_UNGUARDED_DIAGRAM = """\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc, nmos, ground),
+                right_end(cc, nmos, ground),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+                nmos := row("MN", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
 )
+"""
+
+
+def _place_and_finish(
+    name: str, block: Block, pdk: pdks.Pdk, text: str
+) -> tuple[Cell, list[str]]:
+    """Places the rows declared by the rows-only stick diagram `text` through
+    `stick_declarations`, `place_rows`, `stick_expand` and `draw_for_tests`,
+    requiring `draw_for_tests` to refuse at `DrawFailure.FINISH`, and returns
+    the placed cell (as drawn before `finish`) and `finish`'s DCF.11b refusal
+    lines."""
+    programs = fixture_goldens.programs()
+    assert programs.draw is not None, "fixture_goldens.configured with --draw first"
+    place_rows = runfile(PLACE_ROWS)
+    parameters = CaseParameters()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        diagram_path = work / f"{name}.stk"
+        diagram_path.write_text(text)
+        label = f"{fixture_goldens.PACKAGE}:{name}"
+        stick = fixture_goldens.stick(diagram_path.name, label, diagram_path)
+        variant = diagram.variant_files(block, pdk, parameters, work, block.name)
+        declared_path = work / "declarations.binpb"
+        statements_path = work / "statements.binpb"
+        diagram.declarations(programs, stick, variant, declared_path, statements_path)
+        parameters_text = diagram.parameters_text(
+            variant, parameters, work / "parameters.txtpb"
+        )
+        rows_path = work / "rows.binpb"
+        ran = subprocess.run(
+            [
+                str(place_rows),
+                f"--block={label}",
+                f"--pdk={pdk.name}",
+                f"--diagram={diagram_path}",
+                f"--descriptors={stick.descriptors}",
+                f"--parameters-text={parameters_text}",
+                f"--parameters={variant.parameters}",
+                f"--circuit={variant.circuit}",
+                f"--pdk-descriptor={variant.descriptor}",
+                f"--declarations={declared_path}",
+                f"--statements={statements_path}",
+                f"--output={rows_path}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ran.returncode != 0:
+            raise RuntimeError(
+                f"place_rows on {name} exited {ran.returncode}: "
+                f"{(ran.stderr or ran.stdout).strip()}"
+            )
+        rows = placed_pb2.Rows.FromString(rows_path.read_bytes())
+        expanded_path = work / "expanded.binpb"
+        diagram.expand(programs, stick, variant, rows_path, expanded_path)
+        drawn_dir = work / "drawn"
+        drawn_dir.mkdir()
+        variant_words = diagram.drawing_variant(
+            stick, variant, parameters_text, programs
+        )
+        try:
+            diagram.run_drawing(
+                programs.draw,
+                [
+                    "draw",
+                    *variant_words,
+                    f"--diagram={diagram_path}",
+                    f"--declarations={declared_path}",
+                    f"--statements={statements_path}",
+                    f"--rows={rows_path}",
+                    f"--expanded={expanded_path}",
+                    *diagram.block_outputs(drawn_dir),
+                ],
+            )
+        except diagram.DrawingRefused as refused:
+            if refused.stage != DrawFailure.FINISH:
+                raise AssertionError(
+                    f"{name} on {pdk.name}: refused at "
+                    f"{DrawFailure.Stage.Name(refused.stage)}, not FINISH: {refused}"
+                ) from refused
+            named = [line for line in str(refused).splitlines() if "DCF.11b" in line]
+        else:
+            raise AssertionError(
+                f"{name} on {pdk.name}: draw succeeded without a FINISH refusal"
+            )
+    cell = Cell(block.name)
+    for shape in rows.shapes:
+        r = shape.rect
+        cell.add(
+            shape.layer,
+            Rect(r.x0, r.y0, r.x1, r.y1),
+            shape.net,
+            cell_pb2.Shape.GENERATED,
+        )
+    return cell, named
 
 
 def cases() -> list[fixture_goldens.Fixture]:
@@ -135,20 +239,15 @@ class CapacitorsCheckTest(unittest.TestCase):
         DRC and LVS above."""
         pdk = pdks.load(PDK)
         rules = pdk.descriptor.layout.intervening_rows
-        layout = Layout(guarded_input(CaseParameters(), pdk), pdk)
-        layout.place_rows(*UNGUARDED_ROWS)
+        block = guarded_input(CaseParameters(), pdk)
+        cell, named = _place_and_finish("unguarded", block, pdk, _UNGUARDED_DIAGRAM)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         directory = root / "unguarded"
         directory.mkdir(parents=True, exist_ok=True)
         drawing = directory / "layout.gds"
-        gds.write(layout.cell, Tech(pdk), drawing)
+        gds.write(cell, Tech(pdk), drawing)
         drc = drc_check.drc_report(pdk, drawing, directory / "drc")
         found = {rule.name: rule.violations for rule in drc.rules}
-        with self.assertRaises(LayoutError) as refused:
-            layout.finish()
-        named = [
-            line for line in str(refused.exception).splitlines() if "DCF.11b" in line
-        ]
         if not rules.markers:
             self.assertEqual((named, found.get("DCF.11b", 0)), ([], 0))
             return
@@ -157,23 +256,19 @@ class CapacitorsCheckTest(unittest.TestCase):
         self.assertTrue(all('state tap("vss") between them' in n for n in named))
         self.assertGreater(found.get("DCF.11b", 0), 0, drc)
 
-    def _verdicts(self, name: str, layout: Layout) -> tuple[list[str], int]:
-        """`finish`'s lines of DCF.11b on `layout`, which it may refuse for
-        the opens of rows unrouted, and the PDK's DRC's count of it on the
-        cell as drawn before `finish`."""
-        pdk = layout.pdk
+    def _verdicts(
+        self, name: str, pdk: pdks.Pdk, cell: Cell, named: list[str]
+    ) -> tuple[list[str], int]:
+        """`finish`'s lines of DCF.11b on `name` (refused at `FINISH` for the
+        opens of rows unrouted), and the PDK's DRC's count of it on the cell
+        as drawn before `finish`."""
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         directory = root / name
         directory.mkdir(parents=True, exist_ok=True)
         drawing = directory / "layout.gds"
-        gds.write(layout.cell, Tech(pdk), drawing)
+        gds.write(cell, Tech(pdk), drawing)
         drc = drc_check.drc_report(pdk, drawing, directory / "drc")
         found = {rule.name: rule.violations for rule in drc.rules}
-        try:
-            layout.finish()
-            named: list[str] = []
-        except LayoutError as refused:
-            named = [line for line in str(refused).splitlines() if "DCF.11b" in line]
         return named, found.get("DCF.11b", 0)
 
     def check_tie(self, name: str) -> None:
@@ -185,10 +280,9 @@ class CapacitorsCheckTest(unittest.TestCase):
             self.skipTest(
                 f"{PDK} asks for no tie between a fill exclusion and a channel"
             )
-        tied, place = TIES[name]
-        layout = Layout(_with_resistor(pdk), pdk)
-        place(layout)
-        named, found = self._verdicts(name, layout)
+        tied, text = TIES[name]
+        cell, named = _place_and_finish(name, _with_resistor(pdk), pdk, text)
+        named, found = self._verdicts(name, pdk, cell, named)
         self.assertEqual((not named, found == 0), (tied, tied), (named, found))
         if name == "taps_beside":
             self.assertTrue(all("a guard ring" in n for n in named), named)
@@ -220,60 +314,113 @@ class CapacitorsCheckTest(unittest.TestCase):
                 self.assertEqual(renamed, first)
 
 
-_CAP = capacitors("CC", name="cc", contacts="left")
-
 # The ties beside the 85 um capacitor whose verdicts `finish` and the PDK's
-# DRC agree on, each whether it ties the input's channels and how it places
-# the rows: a guard ring's column between the capacitor and the input's
+# DRC agree on, each whether it ties the input's channels and its rows-only
+# stick diagram: a guard ring's column between the capacitor and the input's
 # frame beside it, and a resistor row's own tap between the capacitor and
 # the input, are rows; the input's butted taps at its row's ends, and tap
 # rows above and below it beside the capacitor, aren't.
-TIES: dict[str, tuple[bool, Callable[[Layout], object]]] = {
+TIES: dict[str, tuple[bool, str]] = {
     "butted": (
         False,
-        lambda layout: layout.place_rows(
-            _CAP,
-            row("MN", name="input", sd="down", butted=True),
-            tap("vss", name="ground"),
+        """\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc, input, ground),
+                right_end(cc, input, ground),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+                input := row("MN", sd = "down", butted = True),
+                ground := rail("vss"),
+            ],
         ),
+    ],
+)
+""",
     ),
     "resistor_tap": (
         True,
-        lambda layout: layout.place_rows(
-            _CAP,
-            resistors("RB", name="rb"),
-            row("MN", name="input", sd="down"),
-            tap("vss", name="ground"),
+        """\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc, rb, body, input, ground),
+                right_end(cc, rb, body, input, ground),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+                rb := resistors("RB", body := rail("vss")),
+                input := row("MN", sd = "down"),
+                ground := rail("vss"),
+            ],
         ),
+    ],
+)
+""",
     ),
     "ring_column": (
         True,
-        lambda layout: layout.place_frames(
-            frame("left", _CAP),
-            frame(
-                "right",
-                *ring(
-                    tap("vss", name="ringtop"),
-                    row("MN", name="input", sd="down"),
-                    tap("vss", name="ringbottom"),
-                    name="guard",
-                ),
-            ),
-            align="bottom",
+        """\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc),
+                right_end(cc),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+            ],
         ),
+        frame(
+            columns = [
+                left_end(ringtop, input, ringbottom),
+                right_end(ringtop, input, ringbottom),
+            ],
+            rows = [
+                ringtop := rail("vss"),
+                input := row("MN", sd = "down"),
+                ringbottom := rail("vss", ring = ringtop),
+            ],
+        ),
+    ],
+    align = "bottom",
+)
+""",
     ),
     "taps_beside": (
         False,
-        lambda layout: layout.place_frames(
-            frame("left", _CAP),
-            frame(
-                "right",
-                tap("vss", name="top"),
-                row("MN", name="input", sd="down"),
-                tap("vss", name="ground"),
-            ),
-            align="bottom",
+        """\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc),
+                right_end(cc),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+            ],
         ),
+        frame(
+            columns = [
+                left_end(top, input, ground),
+                right_end(top, input, ground),
+            ],
+            rows = [
+                top := rail("vss"),
+                input := row("MN", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    align = "bottom",
+)
+""",
     ),
 }
 
@@ -300,5 +447,9 @@ def _with_resistor(pdk: pdks.Pdk) -> Block:
 
 if __name__ == "__main__":
     rest = fixture_goldens.configured(sys.argv[1:])
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--place-rows", required=True)
+    parsed, rest = parser.parse_known_args(rest)
+    PLACE_ROWS = parsed.place_rows
     PDK, MAGIC, NETGEN = rest[:3]
     sharded_unittest.main(by_test=True, argv=[sys.argv[0], *rest[3:]])

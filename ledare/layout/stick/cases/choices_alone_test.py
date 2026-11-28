@@ -33,7 +33,6 @@ import sys
 import unittest
 from collections.abc import Callable, Sequence
 
-from ledare.layout.layout import Stated
 from ledare.layout.routing.derived_gaps import (
     Drawing,
     Gaps,
@@ -46,10 +45,10 @@ from ledare.layout.routing.derived_gaps import (
 )
 from ledare.layout.routing.pins import Pins
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements import Ordered, SingleCuts, Stated, TwoCuts
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.edited_steps import TestEdits
-from ledare.layout.techniques import Ordered, SingleCuts, TwoCuts
 from tools.python import sharded_unittest
 
 # Each case: a fixture's family and name, a PDK, whether its solve gives a

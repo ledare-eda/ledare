@@ -8,9 +8,15 @@ track, where its column stands, its cut on a contact's where vias stack,
 refused where a process doesn't stack them, and what the lowering refuses
 of a landing on no track.
 
+Each test draws its case by the drawing program (`Fixture.drawn`, or
+`Fixture.edited` with `TestEdits` where it varies the expansion or PDK) and
+reads `DrawnLayout.lowered`, `DrawnLayout.lowered_rows`, `DrawnLayout.expanded`
+and `DrawnLayout.cell`, or `DrawingRefused`.
+
 Usage: landings_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
     --stick-check=<rlocation> --pdk-descriptors=<rlocation>
+    --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -21,14 +27,17 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from ledare.layout.cell import Shape
+from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import NativeRows, single_cuts
 from ledare.layout.routing import graph as core
-from ledare.layout.routing.lowered import apply_lowering, objects_of
+from ledare.layout.routing import graph_messages
+from ledare.layout.rows import placed_pb2
+from ledare.layout.statements import SingleCuts
 from ledare.layout.statements_messages import message_of
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.cases.case_drawing import drawn, prepared, variant
+from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -38,10 +47,23 @@ from tools.python import sharded_unittest
 _PDKS = ("gf180mcuD", "sky130A")
 
 
-def _rail(native: NativeRows) -> Rect:
-    """The tap row's rail."""
-    (rail,) = [r.rail for r in native.rows if r.rail is not None]
-    return rail.shape.rect
+def _case(name: str) -> fixture_goldens.Fixture:
+    """The landings' case ``name``."""
+    (found,) = (f for f in fixture_goldens.fixtures("landings") if f.name == name)
+    return found
+
+
+def _rail(rows: placed_pb2.Rows | None) -> Rect:
+    """The tap row's rail, read from the program's `--lowered-rows`."""
+    assert rows is not None
+    (rail,) = [r.rail for r in rows.rows if r.HasField("rail")]
+    r = rail.shape.rect
+    return Rect(r.x0, r.y0, r.x1, r.y1)
+
+
+def _points(drawing: diagram.DrawnLayout) -> dict[str, tuple[int, int]]:
+    """Where the lowering put each of the graph's points, by name."""
+    return {name: (x, y) for name, x, y in drawing.lowered.points}
 
 
 def _xs(at: dict[str, tuple[int, int]], prefix: str) -> list[int]:
@@ -57,7 +79,9 @@ class RailLandingsTest(unittest.TestCase):
     def test_between_the_straps_it_is_ordered_against_none_of_them(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                _, _, graph = prepared("landings", "between", pdk)
+                graph = graph_messages.graph_of_message(
+                    _case("between").drawn(pdk).expanded.graph
+                )
                 landings = {
                     n.name: n
                     for n in graph.nodes
@@ -79,7 +103,7 @@ class RailLandingsTest(unittest.TestCase):
     def test_the_landings_stand_between_the_straps(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                at = drawn("landings", "between", pdk).points()
+                at = _points(_case("between").drawn(pdk))
                 straps = _xs(at, "tail.vss.sd.")
                 for landing in ("v_pin@taps", "w_pin@taps"):
                     x = at[landing][0]
@@ -93,11 +117,11 @@ class RailLandingsTest(unittest.TestCase):
         # open or short.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                drawing = drawn("landings", "over", pdk)
-                at = drawing.points()
+                drawing = _case("over").drawn(pdk)
+                at = _points(drawing)
                 (source,) = _xs(at, "upper.vss.sd.")
                 self.assertEqual(at["t_col@taps"][0], source)
-                rail = _rail(drawing.rows)
+                rail = _rail(drawing.lowered_rows)
                 pads = _rects(drawing.lowered.shapes, "t_col@taps", "m1")
                 self.assertTrue(pads)
                 for pad in pads:
@@ -107,14 +131,15 @@ class RailLandingsTest(unittest.TestCase):
         # Within m1's spacing of the straps either side, without touching
         # them: the rail's metal fills the gap. vss keeps single cuts, as
         # the subject is the pad's place, not its cuts.
-        def single(expanded: expansion_pb2.Expanded) -> None:
+        def single(expanded: expansion_pb2.Expanded) -> expansion_pb2.Expanded:
             expanded.statements.append(
-                message_of(single_cuts("vss", why="the subject is the pad's place"))
+                message_of(SingleCuts(("vss",), "the subject is the pad's place"))
             )
+            return expanded
 
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                drawing = drawn("landings", "near", pdk, single)
+                drawing = _case("near").edited(pdk, TestEdits(expanded=single))
                 (pad,) = _rects(drawing.lowered.shapes, "t_col@taps", "m1")
                 straps = [
                     s.rect
@@ -135,18 +160,17 @@ class RailLandingsTest(unittest.TestCase):
         # landing's pad on both sides.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                drawing = drawn("landings", "beyond", pdk)
-                rail = _rail(drawing.rows)
-                at = drawing.points()
-                vias = {
-                    n.name: n for n in drawing.graph.nodes if isinstance(n, core.Via)
-                }
-                continued = [s for s in drawing.graph.segments if s.continues]
+                drawing = _case("beyond").drawn(pdk)
+                rail = _rail(drawing.lowered_rows)
+                at = _points(drawing)
+                graph = graph_messages.graph_of_message(drawing.expanded.graph)
+                vias = {n.name: n for n in graph.nodes if isinstance(n, core.Via)}
+                continued = [s for s in graph.segments if s.continues]
                 self.assertEqual(
                     sorted(s.direction for s in continued),
                     ["left", "left", "right", "right"],
                 )
-                box = drawing.layout.cell.bbox
+                box = drawing.cell.bbox
                 for landing, edge in (("v_pin@taps", box.x0), ("w_pin@taps", box.x1)):
                     self.assertIsNone(vias[landing].at)
                     x = at[landing][0]
@@ -176,15 +200,16 @@ class TrackLandingsTest(unittest.TestCase):
         # contacts; its pad joins the track's m2, one conductor with it.
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                drawing = drawn("landings", "track", pdk)
-                at = drawing.points()
+                drawing = _case("track").drawn(pdk)
+                at = _points(drawing)
                 taps = sorted(at[f"{_TRACK}{k}.via"] for k in range(3, 9))
                 left, right = (at[name] for name in _LANDINGS)
                 self.assertEqual({left[1], right[1]}, {taps[0][1]})
                 self.assertEqual(left[0], at["l_col@t_upper"][0])
                 self.assertEqual(left[0], -right[0])
                 self.assertTrue(taps[1][0] < left[0] < taps[3][0])
-                landing = next(n for n in drawing.graph.nodes if n.name == _LANDINGS[0])
+                graph = graph_messages.graph_of_message(drawing.expanded.graph)
+                landing = next(n for n in graph.nodes if n.name == _LANDINGS[0])
                 assert isinstance(landing, core.Via)
                 self.assertIsNotNone(landing.on)
 
@@ -195,11 +220,16 @@ class TrackLandingsTest(unittest.TestCase):
         # stands over a contact of the track's on both PDKs, the landing
         # still on the track (`Via.on`). On `track` itself, sky130A's column
         # stands between two contacts.
-        stacked = variant("landings", "track", "landings_track_stacked.stk")
+        stacked = replace(
+            _case("track"),
+            name="track (landings_track_stacked.stk)",
+            diagram="landings_track_stacked.stk",
+        )
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                drawing = drawn("landings", "track", pdk, fixture=stacked)
-                landing = next(n for n in drawing.graph.nodes if n.name == _LANDINGS[0])
+                drawing = stacked.drawn(pdk)
+                graph = graph_messages.graph_of_message(drawing.expanded.graph)
+                landing = next(n for n in graph.nodes if n.name == _LANDINGS[0])
                 assert isinstance(landing, core.Via)
                 self.assertIsNotNone(landing.on)
                 shapes = drawing.lowered.shapes
@@ -221,18 +251,27 @@ class TrackLandingsTest(unittest.TestCase):
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(pdks.load("gf180mcuD").descriptor)
         descriptor.layout.rules.add(layer="via2", other="via1", space_nm=260)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"l_col@t_tail: gf180mcuD's rules keep via2 0.26 um from via1, so "
-            r"this landing's via2 can't stand on .* via1, as it may anywhere "
-            r"along its track",
-        ):
-            drawn("landings", "track", "gf180mcuD", on=pdks.Pdk(descriptor))
+        with self.assertRaises(diagram.DrawingRefused) as raised:
+            _case("track").edited("gf180mcuD", TestEdits(), on=pdks.Pdk(descriptor))
+        refused = raised.exception
+        self.assertEqual(refused.stage, DrawFailure.LOWERING)
+        self.assertIs(type(refused.lowering), LayoutError)
+        expected = (
+            f"{_LANDINGS[0]}: gf180mcuD's rules keep via2 0.26 um from via1, so "
+            f"this landing's via2 can't stand on {_TRACK}3.via's via1, as it may "
+            "anywhere along its track: a landing stands where its column does, in "
+            "whichever gap between contacts, which the routing doesn't say and "
+            "the lowering doesn't choose. Land the column on a contact's via "
+            "instead"
+        )
+        self.assertEqual(str(refused.lowering), expected)
+        self.assertEqual(str(refused), expected)
 
     def test_the_lowering_refuses_a_landing_on_no_track(self) -> None:
         # The routing IR's landing, a Via on two of a track's vias, as the
         # expansion writes it, changed into what the lowering refuses.
-        layout, native, graph = prepared("landings", "track", "gf180mcuD")
+        track = _case("track")
+        graph = graph_messages.graph_of_message(track.drawn("gf180mcuD").expanded.graph)
         pin = next(n.name for n in graph.nodes if isinstance(n, core.Pin))
         landing = next(n for n in graph.nodes if n.name == _LANDINGS[0])
         assert isinstance(landing, core.Via) and landing.on is not None
@@ -240,20 +279,22 @@ class TrackLandingsTest(unittest.TestCase):
         for changes, message in (
             (
                 {"at": pin},
-                "a landing stands on a track between two of its vias, at no pin",
+                "a landing stands on a track between two of its vias, at no pin "
+                "or junction",
             ),
             (
                 {"on": (pin, first)},
-                "a landing stands on a track between two of its vias, at no pin",
+                "a landing stands on a track between two of its vias, at no pin "
+                "or junction",
             ),
             (
                 {"bottom": "m3", "top": "m4"},
-                rf"lands on a track of m3, which {first} doesn't reach",
+                f"lands on a track of m3, which {first} doesn't reach",
             ),
             (
                 {"on": (first, "t_upper.tail/upper.tail.sd.1.via")},
-                rf"lands on a track of m2 from {first} to "
-                r"t_upper.tail/upper.tail.sd.1.via, but no straight run of m2 "
+                f"lands on a track of m2 from {first} to "
+                "t_upper.tail/upper.tail.sd.1.via, but no straight run of m2 "
                 "joins them",
             ),
         ):
@@ -265,8 +306,22 @@ class TrackLandingsTest(unittest.TestCase):
                         for n in graph.nodes
                     ),
                 )
-                with self.assertRaisesRegex(LayoutError, f"{_LANDINGS[0]}: {message}"):
-                    apply_lowering(layout, changed, native.pins, objects_of(native))
+
+                def mutate(
+                    expanded: expansion_pb2.Expanded,
+                    updated: core.Graph = changed,
+                ) -> expansion_pb2.Expanded:
+                    expanded.graph.CopyFrom(graph_messages.message_of(updated))
+                    return expanded
+
+                with self.assertRaises(diagram.DrawingRefused) as raised:
+                    track.edited("gf180mcuD", TestEdits(expanded=mutate))
+                refused = raised.exception
+                self.assertEqual(refused.stage, DrawFailure.LOWERING)
+                self.assertIs(type(refused.lowering), LayoutError)
+                expected = f"{_LANDINGS[0]}: {message}"
+                self.assertEqual(str(refused.lowering), expected)
+                self.assertEqual(str(refused), expected)
 
 
 if __name__ == "__main__":
