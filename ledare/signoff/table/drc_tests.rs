@@ -536,3 +536,170 @@ fn the_contract_on_hostile_names() {
         }
     }
 }
+
+/// A deck's place of `cell`: a KLayout marker's bounds, or Magic's
+/// rectangle, of `role`.
+fn place(
+    cell: &str,
+    bounds: Option<[i64; 4]>,
+    rect: Option<[i64; 4]>,
+    role: &str,
+) -> drc_proto::drc::Place {
+    let of = |[x0, y0, x1, y1]: [i64; 4]| drc_proto::drc::Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    drc_proto::drc::Place {
+        cell: cell.into(),
+        role: role.into(),
+        bounds_nm: bounds.map(of).into(),
+        rect: rect.map(of).into(),
+        ..Default::default()
+    }
+}
+
+/// A place as a test reads it: its box, frame and role.
+type Placed<'a> = ((i64, i64, i64, i64), &'a str, &'a str);
+
+/// An item's places as (box, frame, role).
+fn boxes(item: &Item) -> Vec<Placed<'_>> {
+    item.places
+        .iter()
+        .map(|p| {
+            let b = p.box_nm.as_option().expect("a box");
+            ((b.x0, b.y0, b.x1, b.y1), p.frame.as_str(), p.role.as_str())
+        })
+        .collect()
+}
+
+/// A failing rule's places are its report's, each a box in nm: a KLayout
+/// marker's bounds, Magic's rectangle where it has none, in the frame of
+/// its cell, which the place names where it isn't the top cell; on DRC's
+/// line and a deck hazard's alike; and the composed lines pass the gate.
+#[test]
+fn a_failing_rule_is_placed_by_its_reports_boxes() {
+    let mut width = rule("M1.1", "width", 3);
+    width.places = vec![
+        place("toy", Some([1, 2, 3, 4]), None, ""),
+        place("child", Some([5, 6, 7, 8]), None, ""),
+        place("toy", None, Some([10, 20, 30, 40]), "error area"),
+    ];
+    let mut failing = report(vec![width]);
+    failing.violations += 1;
+    let plane = &mut failing.decks[1].rules[0];
+    plane.violations = 1;
+    plane.places = vec![place("child", Some([0, 0, 9, 9]), None, "")];
+    failing.decks[1].violations = 1;
+    let (drc, antenna) = lines_of(&failing, &[]);
+    assert_eq!(
+        boxes(&drc.items[0]),
+        [
+            ((1, 2, 3, 4), "", ""),
+            ((5, 6, 7, 8), "child", ""),
+            ((10, 20, 30, 40), "", "error area"),
+        ]
+    );
+    assert_eq!(boxes(&antenna.items[0]), [((0, 0, 9, 9), "child", "")]);
+    for line in [&drc, &antenna] {
+        assert_eq!(contract(line), Vec::<String>::new(), "{}", line.check);
+    }
+}
+
+/// A marker's cell is framed as the report names it, also where the name
+/// is a KLayout variant's ("child:r90") or holds a colon of its own
+/// ("via:local", a cell imported from an external GDS file): the table
+/// guesses at neither, and the layout view answers for a cell that isn't
+/// placed. The composed lines pass the gate.
+#[test]
+fn a_markers_cell_is_framed_as_the_report_names_it() {
+    let mut width = rule("M1.1", "width", 3);
+    width.places = vec![
+        place("child:r90", Some([1, 2, 3, 4]), None, ""),
+        place("toy", Some([5, 6, 7, 8]), None, ""),
+        place("via:local", Some([9, 9, 9, 9]), None, ""),
+    ];
+    let mut failing = report(vec![width]);
+    failing.violations += 1;
+    let (drc, _) = lines_of(&failing, &[]);
+    assert_eq!(
+        boxes(&drc.items[0]),
+        [
+            ((1, 2, 3, 4), "child:r90", ""),
+            ((5, 6, 7, 8), "", ""),
+            ((9, 9, 9, 9), "via:local", ""),
+        ]
+    );
+    assert_eq!(contract(&drc), Vec::<String>::new());
+}
+
+/// A rule's item keeps the first `RULE_PLACES` of its places, in the
+/// report's order, and its words count every violation.
+#[test]
+fn a_rule_keeps_its_first_hundred_places() {
+    let mut many = rule("M1.1", "width", 150);
+    many.places = (0..150)
+        .map(|i| place("toy", Some([i, 0, i + 1, 1]), None, ""))
+        .collect();
+    let (drc, _) = lines_of(&report(vec![many]), &[]);
+    let item = &drc.items[0];
+    assert_eq!(item.places.len(), RULE_PLACES);
+    assert_eq!(boxes(item)[RULE_PLACES - 1].0, (99, 0, 100, 1));
+    assert!(
+        item.detail.starts_with("150 violation(s) of "),
+        "{}",
+        item.detail
+    );
+    assert_eq!(contract(&drc), Vec::<String>::new());
+}
+
+/// The gate refuses a failing rule placed by other than its report's
+/// boxes: a device, a net, a layer, a point, an instance, a place without a
+/// box or with its corners out of order, and more places than the
+/// composer keeps; an antenna violation's places, at its instance, are
+/// held as before.
+#[test]
+fn the_gate_holds_a_rules_places() {
+    let mut width = rule("M1.1", "width", 1);
+    width.places = vec![place("toy", Some([1, 2, 3, 4]), None, "")];
+    let mut failing = report(vec![width]);
+    failing.violations += 1;
+    let plane = &mut failing.decks[1].rules[0];
+    plane.violations = 1;
+    plane.places = vec![place("toy", Some([1, 2, 3, 4]), None, "")];
+    failing.decks[1].violations = 1;
+    let (drc, antenna) = lines_of(&failing, &[]);
+    type Change = fn(&mut Place);
+    let changes: [Change; 9] = [
+        |p| p.devices = vec!["M1".into()],
+        |p| p.nets = vec!["out".into()],
+        |p| p.layer = "m1".into(),
+        |p| p.x_um = Some(1.0),
+        |p| p.cell = "X1".into(),
+        |p| p.drawing = "first".into(),
+        |p| p.box_nm = Default::default(),
+        |p| p.box_nm.as_option_mut().expect("a box").x1 = 0,
+        |p| p.box_nm.as_option_mut().expect("a box").y1 = 0,
+    ];
+    for (line, name) in [(&drc, "M1.1"), (&antenna, ".poly.1")] {
+        let problem = format!(
+            "its rule `{name}` is placed by other than at most {RULE_PLACES} of its report's boxes"
+        );
+        for (at, change) in changes.iter().enumerate() {
+            let mut changed = line.clone();
+            change(&mut changed.items[0].places[0]);
+            let found = contract(&changed);
+            assert!(found.contains(&problem), "{name} {at}: {found:?}");
+        }
+        let mut more = line.clone();
+        let first = more.items[0].places[0].clone();
+        more.items[0].places = vec![first; RULE_PLACES + 1];
+        assert!(contract(&more).contains(&problem), "{name}");
+        let mut most = line.clone();
+        let first = most.items[0].places[0].clone();
+        most.items[0].places = vec![first; RULE_PLACES];
+        assert_eq!(contract(&most), Vec::<String>::new(), "{name}");
+    }
+}

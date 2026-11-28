@@ -18,11 +18,9 @@ use guidelines::{BLOCK, Decline, Finding, GENERATED, UNKNOWN, grouped, places};
 use rules_rust_proto::drc::GuidelinePurpose;
 use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, Basis, Box as BoxNm, CheckedBy, Family, Item, Line, Place, Purpose, Rating,
-    Sentence,
+    Acceptance, Basis, CheckedBy, Family, Item, Line, Place, Purpose, Rating, Sentence,
 };
 
-use crate::places::unless_top;
 use crate::relaxed::{counted, declined};
 use crate::words::{and, join, line, note, purpose_name, sentence, single, text, words};
 use drc_report_rust_proto::ledare::DrcReport;
@@ -136,22 +134,7 @@ fn finding_item(finding: &Finding<'_>, by: &str, accepted: &str, top: &str) -> I
             .violation
             .places
             .iter()
-            .map(|place| Place {
-                frame: unless_top(&place.cell, top),
-                role: place.role.clone(),
-                box_nm: place
-                    .bounds_nm
-                    .as_option()
-                    .map(|r| BoxNm {
-                        x0: r.x0,
-                        y0: r.y0,
-                        x1: r.x1,
-                        y1: r.y1,
-                        ..BoxNm::default()
-                    })
-                    .into(),
-                ..Place::default()
-            })
+            .map(|place| crate::drc::deck_place(place, top))
             .filter(|place| *place != Place::default())
             .collect(),
         ..Item::default()

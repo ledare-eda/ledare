@@ -1105,6 +1105,49 @@ fn signoff_views_match_signoff_data_line_by_line_on_unfinished_and_mismatched_fi
             "reveal": true,
         }),
     ));
+    // Hand-written expectation on the decks' failing rules: DRC's `M1.1`
+    // and the antenna's `ANT.16_i_ANT.2` are placed by their markers' boxes
+    // in the top cell (`DrcRule.places`), one for M1.1's violation and one
+    // for each of the antenna's two, and listed among the shortfalls.
+    for (check, rule, count) in [("DRC", "M1.1", 1), ("Antenna", "ANT.16_i_ANT.2", 2)] {
+        let proto = unf_table.processes[0].parts[0]
+            .lines
+            .iter()
+            .find(|l| l.check == check)
+            .unwrap_or_else(|| panic!("{check} proto line"));
+        let item = proto
+            .items
+            .iter()
+            .find(|i| i.item == rule)
+            .unwrap_or_else(|| panic!("{rule} item"));
+        let boxes: Vec<serde_json::Value> = item
+            .places
+            .iter()
+            .map(|p| {
+                assert!(p.frame.is_empty() && p.cell.is_empty(), "{rule}: top cell");
+                let b = p.box_nm.as_option().expect("a box");
+                serde_json::json!([b.x0, b.y0, b.x1, b.y1])
+            })
+            .collect();
+        assert_eq!(boxes.len(), count, "{rule}: one box per violation");
+        let group = unf_groups
+            .iter()
+            .find(|g| {
+                let p = usize::try_from(g["part_index"].as_u64().unwrap()).unwrap();
+                let r = usize::try_from(g["row_index"].as_u64().unwrap()).unwrap();
+                unf_gf["parts"][p]["rows"][r]["check"].as_str() == Some(check)
+            })
+            .unwrap_or_else(|| panic!("{check} layout group"));
+        let p = usize::try_from(group["part_index"].as_u64().unwrap()).unwrap();
+        let r = usize::try_from(group["row_index"].as_u64().unwrap()).unwrap();
+        let found = group["items"].as_array().unwrap().iter().any(|entry| {
+            let i = usize::try_from(entry["item_index"].as_u64().unwrap()).unwrap();
+            let shown = &unf_gf["parts"][p]["rows"][r]["items"][i];
+            shown["item"].as_str() == Some(rule)
+                && shown["focus"]["boxes"].as_array() == Some(&boxes)
+        });
+        assert!(found, "{rule}: its boxes on the layout tab");
+    }
 
     assert_fixture_view(
         &rf,

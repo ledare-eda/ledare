@@ -215,9 +215,10 @@ fn identity(deck: &report_rust_proto::drc::DeckReport) -> Result<(String, Vec<St
     }
 }
 
-/// The rules of `rules`, each by its name, its description and its
-/// violations' count, ordered by their descriptions, then their names
-/// (drc_check.py's `_rules`).
+/// The rules of `rules`, each by its name, its description, its
+/// violations' count and their places that have geometry (`placed`),
+/// ordered by their descriptions, then their names (drc_check.py's
+/// `_rules`).
 fn rules_of<'a>(rules: impl Iterator<Item = &'a drc::Rule>) -> Vec<DrcRule> {
     let mut kept: Vec<&drc::Rule> = rules.filter(|r| r.kind.to_i32() == RULE).collect();
     kept.sort_by(|a, b| (&a.description, &a.name).cmp(&(&b.description, &b.name)));
@@ -226,7 +227,23 @@ fn rules_of<'a>(rules: impl Iterator<Item = &'a drc::Rule>) -> Vec<DrcRule> {
             name: rule.name.clone(),
             description: rule.description.clone(),
             violations: rule.violations.len() as i64,
+            places: placed(&rule.violations),
             ..Default::default()
+        })
+        .collect()
+}
+
+/// Every place of `violations` that has geometry, a KLayout marker's
+/// bounds or Magic's rectangle, in their order, its marker's string
+/// (`value`) cleared (`DrcRule.places`).
+fn placed(violations: &[Violation]) -> Vec<drc::Place> {
+    violations
+        .iter()
+        .flat_map(|violation| &violation.places)
+        .filter(|place| place.bounds_nm.is_set() || place.rect.is_set())
+        .map(|place| drc::Place {
+            value: String::new(),
+            ..place.clone()
         })
         .collect()
 }
