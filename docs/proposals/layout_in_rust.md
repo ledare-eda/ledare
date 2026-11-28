@@ -68,9 +68,9 @@ step 1's to measure.
     and writes one page that shows it, zoomed as KLayout zooms
     ([The GDS view](#the-gds-view)). It shows the finished layout, the file that
     goes to the foundry, as a designer expects to see it, whatever made the
-    file. It is not the routing view ([routing_view.md](routing_view.md)), which
-    shows what a stick diagram and its IR mean and is another design. It writes
-    a whole page or, asked, a fragment that another page embeds.
+    file. It is not the routing view ([routing_view.md](done/routing_view.md)),
+    which shows what a stick diagram and its IR mean and is another design. It
+    writes a whole page or, asked, a fragment that another page embeds.
 12. Tooling for JavaScript comes with the first JavaScript, the view's script,
     in the MR that adds it (step 0c): a formatter in `//:format`, a linter in
     `--config=lint`, as every other language here has, and tests that Bazel runs

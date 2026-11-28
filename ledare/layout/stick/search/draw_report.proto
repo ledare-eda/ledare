@@ -110,7 +110,7 @@ message Outcome {
   string message = 5;
   // Of such a failure, each name that its message places, in the order
   // first named, at its place, for a reader that points at the text, as
-  // the routing view would (proposals/routing_view.md).
+  // the routing view would (proposals/done/routing_view.md).
   repeated Place places = 9;
 }
 

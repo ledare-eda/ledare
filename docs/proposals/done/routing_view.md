@@ -1,9 +1,9 @@
 # Proposal: the routing view
 
 Status: implemented (v1). Ledare's unified layout viewer
-([`ledare/view/layout`](../../ledare/view/layout/BUILD.bazel), backed by the
+([`ledare/view/layout`](../../../ledare/view/layout/BUILD.bazel), backed by the
 GDS/KLayout foundation crate in
-[`ledare/view/layout/gds`](../../ledare/view/layout/gds/BUILD.bazel)) powers
+[`ledare/view/layout/gds`](../../../ledare/view/layout/gds/BUILD.bazel)) powers
 `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`, and the standalone
 `//ledare/view/layout:gds_view` CLI. It views; it doesn't edit. UI details
 (spacing, palette polish, overlay typography) remain open to interactive
@@ -13,7 +13,7 @@ iteration.
 
 - **A stick diagram or procedural layout can't be reviewed from text alone.**
   Relative placement, mirroring, constraints, and what remains free are hard to
-  read in `.stk` or `.stk.star` source ([done/stick.md](done/stick.md), "Why").
+  read in `.stk` or `.stk.star` source ([stick.md](stick.md), "Why").
 - **`gds_view` shows finished silicon, not routing intent.** `gds_view` reads
   the GDS file alone — it knows nothing of tracks, columns, statements, device
   attribution, symmetry mates, or which coordinates were anchored vs. chosen by
@@ -53,7 +53,7 @@ sharing one Canvas 2D viewport:
 ### Shared KLayout rendering engine & orthogonal union
 
 - **Shared `.lyp` engine:** Reuse
-  [`lyp.rs`](../../ledare/view/layout/gds/lyp.rs), `data::look`, `PdkLayers`,
+  [`lyp.rs`](../../../ledare/view/layout/gds/lyp.rs), `data::look`, `PdkLayers`,
   and JSON layer serialization from `//ledare/view/layout/gds:gds_view_library`,
   mapping Ledare's logical layer names (`diff`, `poly`, `m1`, `capm`,
   `resistor`, `nwell`, …) through the PDK descriptor's `LayoutRules.layers` to
@@ -99,8 +99,8 @@ sharing one Canvas 2D viewport:
 - **Fragment isolation & `maud`:** Compile-time typed HTML via `maud`, same
   `--fragment`, `--id`, explicit `--height`, zero globals, and flat `#<id>`
   scoped CSS rules as `gds_view`
-  ([layout_library.md](../decisions/layout_library.md#gds-and-rendering), "A GDS
-  file is shown by `gds_view`, ...").
+  ([layout_library.md](../../decisions/layout_library.md#gds-and-rendering), "A
+  GDS file is shown by `gds_view`, ...").
 
 ### Full IR & lowering coverage (v1 target)
 
@@ -116,8 +116,8 @@ All inputs come from build outputs already written by Rust/Python build steps
   & inter-frame gaps.
 - **Freedom & constraints:** Each free item's nearest limit on each side, a hard
   limit or order only, by one meaning across and up and down
-  ([layout_library.md](../decisions/layout_library.md#gds-and-rendering), "The
-  layout view calls a free item's nearest limit a hard limit ..."), vs.
+  ([layout_library.md](../../decisions/layout_library.md#gds-and-rendering),
+  "The layout view calls a free item's nearest limit a hard limit ..."), vs.
   unordered peers; `mirror_x`, `half_turn`, `mirror_y` / `top_to_bottom`;
   `Distance` (`at_most` across x); `Within` (edge-flush `LEFT`/`RIGHT` vs.
   points-only); `Spacing` multipliers; `Width`; `SameMetal` (`NONE` / `EQUAL`

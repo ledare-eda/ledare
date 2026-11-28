@@ -11,7 +11,7 @@ with buffa's in decisions/pdks_and_tools.md and the build's inputs in
 decisions/blocks.md. !481 explored the format on paper: readers' translations of
 four blocks, seven example documents, sketches of a view, and a comparison with
 today's layout files. That MR stays unmerged as the record. Two proposals build
-on this one: [routing_view.md](../routing_view.md), the view that draws a stick
+on this one: [routing_view.md](routing_view.md), the view that draws a stick
 diagram and any lowered layout, and [stick_blocks.md](stick_blocks.md), the
 lowering of a stick diagram to the routing IR and the blocks' port from
 pictures. An editor will be a proposal of its own.
@@ -74,7 +74,7 @@ says. The front end is the Rust crate `stick_frontend`, and Stick's
 **expansion**, which compiles a checked variant into the rows' declarations and
 the routing IR, is beside it in `ledare/layout/stick/expansion/`. The routing
 view shows a stick diagram in the **stick view**, and the lowered layout, to
-scale, in the **layout view** ([routing_view.md](../routing_view.md)).
+scale, in the **layout view** ([routing_view.md](routing_view.md)).
 
 ## Why
 
@@ -291,7 +291,7 @@ pub fn resolve(document: &Document, switches: &Switches, evaluated: &Evaluated, 
 
 The view draws from a `Document`, its `Switches` and its `Evaluated`, so a
 variant that fails a check still draws, its diagnostics at their places
-([routing_view.md](../routing_view.md)).
+([routing_view.md](routing_view.md)).
 
 ### The parameters
 

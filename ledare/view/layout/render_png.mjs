@@ -1,5 +1,5 @@
 // Renders a layout_view HTML page headlessly to PNG using jsdom +
-// @napi-rs/canvas (docs/proposals/routing_view.md, "Static output for agents").
+// @napi-rs/canvas (docs/proposals/done/routing_view.md, "Static output for agents").
 //
 // Usage:
 //   node render_png.mjs --html=<page.html> --output=<out.png>

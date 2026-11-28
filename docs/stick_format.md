@@ -25,9 +25,9 @@ actions draw it
 The decisions behind it are in
 [decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
 how the front end was built in
-[proposals/done/stick.md](proposals/done/stick.md).
-[proposals/routing_view.md](proposals/routing_view.md) plans the view that draws
-it, and [proposals/done/stick_blocks.md](proposals/done/stick_blocks.md) its
+[proposals/done/stick.md](proposals/done/stick.md). The
+[routing view](proposals/done/routing_view.md) draws the diagram.
+[proposals/done/stick_blocks.md](proposals/done/stick_blocks.md) describes its
 expansion and the blocks' port to it.
 
 ## What a stick diagram does not say
@@ -2774,8 +2774,8 @@ and lists, in the `Variant`:
   neither (see [Free ends](#free-ends)), by their places and the statements that
   pair them.
 
-`stick_check` prints the list, the routing view shows it
-([proposals/routing_view.md](proposals/routing_view.md)), and a block's test in
+`stick_check` prints the list, the
+[routing view](proposals/done/routing_view.md) shows it, and a block's test in
 `framework_tests` pins it, so that a new asymmetry is a test's failure. A listed
 point isn't refused, as a point without an image is the construction's, not an
 intent's shortfall; nor is a listed free end (decisions/routing.md, "Everything

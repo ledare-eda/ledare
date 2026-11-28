@@ -6803,10 +6803,10 @@ the formatter and the view share, and the formatter writes back as text).
 **Agents and people edit a stick diagram's text; the routing view is needed to
 review it, and an editor isn't.** A diagram's geometry and symmetry can't be
 reviewed in its text, which the view answers
-([proposals/routing_view.md](../proposals/routing_view.md)). The view is to draw
-a `Document` with its switches and values, so that a variant that fails a check
-still draws, its diagnostics at their places. An editor will be a proposal of
-its own.
+([routing view proposal](../proposals/done/routing_view.md)). The view is to
+draw a `Document` with its switches and values, so that a variant that fails a
+check still draws, its diagnostics at their places. An editor will be a proposal
+of its own.
 
 **A stick diagram is written in Python's expression syntax with none of Python's
 meaning: Ruff's parser reads it, and the front end, in Rust, types and checks

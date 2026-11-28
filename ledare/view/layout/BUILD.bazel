@@ -30,7 +30,7 @@ view_js_bundle(
     ],
 )
 
-# Ledare's unified interactive layout viewer (docs/proposals/routing_view.md):
+# Ledare's unified interactive layout viewer (docs/proposals/done/routing_view.md):
 # reads a block's expansion (`Expanded`), placed rows (`Rows`, initial and
 # optionally lowered), optional lowering result (`Drawn`), declarations,
 # statements, schematic circuit, finished cells, optional filled GDS (for Mask

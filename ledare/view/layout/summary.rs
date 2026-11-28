@@ -1,5 +1,5 @@
 //! Deterministic structured plain-text summary of a [`Scene`] for coding
-//! agents and MR descriptions (`docs/proposals/routing_view.md`, "Static output
+//! agents and MR descriptions (`docs/proposals/done/routing_view.md`, "Static output
 //! for agents").
 
 use std::fmt::Write;
