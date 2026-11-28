@@ -1,0 +1,35 @@
+//! The routing's cases that place rows from declarations (rows_cases), each
+//! run through the lowering's program and held to what its Python test held
+//! of what the program gave, its refusal's words whole.
+
+#[path = "matched_vias_tests.rs"]
+mod matched_vias;
+#[path = "rail_continues_tests.rs"]
+mod rail_continues;
+#[path = "supply_wires_tests.rs"]
+mod supply_wires;
+#[path = "widths_tests.rs"]
+mod widths;
+
+use lowering_cases::{first, refused, result_of};
+use lowering_rust_proto::ledare::lowering;
+
+/// The refusal of `request`'s first request, its kind and its words.
+fn refusal(request: lowering::Request) -> (lowering::refused::Kind, String) {
+    refused(&result_of(&first(request)))
+}
+
+/// The words of the Unproven failure that `request`'s first request gave,
+/// as the Python's Unproven said them (`str(messages.error_of_message(m))`,
+/// failure_words' `text`); a failure of another kind, a refusal among them,
+/// fails the test, as the Python required an Unproven.
+fn unproven(request: lowering::Request) -> String {
+    let result = result_of(&first(request));
+    let Some(lowering_cases::Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    let Some(lowering::__buffa::oneof::failure::Failure::Unproven(_)) = &failure.failure else {
+        panic!("an Unproven: {failure:?}");
+    };
+    failure_words::text(&lowering_cases::failure(&result))
+}

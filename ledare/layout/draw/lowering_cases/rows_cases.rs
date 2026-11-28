@@ -1,0 +1,403 @@
+//! The routing's cases that placed rows from declarations and lowered a
+//! graph on them through lowered.py, built in Rust (proposals/
+//! layout_in_rust.md, step 17): each case's requests, in the order that its
+//! Python test made them, of the same inputs. The rows are placed by the
+//! drawing's own placement (draw_rows' `placed`), as `Layout.
+//! place_declarations` placed them; each first request is the drawing's,
+//! of its own snapshot (draw_lowering's `snapshot_of` and `first`), as
+//! lowered.py's `request_of` built it, with the pins, objects and
+//! statements that a test gave; where the Python test applied what the
+//! lowering drew, it is applied by the drawing's own `apply`
+//! (draw_lowering's `applied`), as `Layout.apply` applied it; and where it
+//! finished the cell, the cell is finished by the drawing's own `finish`
+//! (draw_finishing's `checked`). They are run and held to the
+//! recording by the lowering's cases' (lowering_cases' `result_of` and
+//! `gate`). A test's library alone, which no action's program links; here,
+//! below the drawing, as no part of the routing may depend on it.
+
+#![allow(
+    dead_code,
+    reason = "each case's test reads what it needs of the builders"
+)]
+
+pub mod declared;
+pub mod matched_vias;
+pub mod rail_continues;
+pub mod supply_wires;
+pub mod widths;
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use buffa::{Message, MessageField};
+use buffa_descriptor::DescriptorPool;
+use buffa_descriptor::generated::descriptor::{
+    DescriptorProto, FileDescriptorProto, FileDescriptorSet,
+};
+use buffa_descriptor::reflect::DynamicMessage;
+use cell_rust_proto::ledare::{Rect as RectMessage, Shape};
+use child_cells::Children;
+use circuit_rust_proto::ledare::Package;
+use draw_inputs::Inputs;
+use draw_rows::Drawing;
+use draw_state::Edge;
+use graph_rust_proto::ledare::routing as graph;
+use lowering_rust_proto::ledare::lowering;
+use placement_rust_proto::ledare::rows::Declarations;
+use statements_rust_proto::ledare::{Statement, Statements};
+use stick_failures::Source;
+use tech::Tech;
+
+pub use lowering_cases::request_testing::descriptor;
+
+/// Each ported case here by the id of the Python test that made its
+/// requests, with the requests that it made, in their order: what the
+/// parity gate holds to a recording. A case whose later request is of a
+/// layout that an earlier one's drawing was applied to runs the lowering's
+/// program to build it.
+pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
+    let mut all = matched_vias::cases();
+    all.extend(widths::cases());
+    all.extend(supply_wires::cases());
+    all.extend(rail_continues::cases());
+    all
+}
+
+/// A message of no field, `cases.Parameters`, as the parameters of a
+/// `Layout` of none, which state no pin, single cut or matched enclosure
+/// to the placement.
+fn no_parameters() -> DynamicMessage {
+    let set = FileDescriptorSet {
+        file: vec![FileDescriptorProto {
+            name: Some("cases.proto".into()),
+            package: Some("cases".into()),
+            syntax: Some("proto3".into()),
+            message_type: vec![DescriptorProto {
+                name: Some("Parameters".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pool = DescriptorPool::decode(&set.encode_to_vec()).expect("the parameters' descriptors");
+    DynamicMessage::new_by_name(Arc::new(pool), "cases.Parameters").expect("cases.Parameters")
+}
+
+/// A layout of a package's top, its rows placed of declarations, and the
+/// program's inputs that placed them.
+pub struct Placed {
+    pub drawing: Drawing,
+    pub inputs: Inputs,
+}
+
+/// A directory of its own, of this run and this call, that the rows of a
+/// placement are written to for the drawing's placement to check them
+/// against: under the test's own temporary directory, or, where a program
+/// run by hand has none, under the system's, its name of this process and
+/// call, as two runs at once would write the same name. Removed with what
+/// it holds when dropped, whether the placement succeeded or not, so that
+/// a run leaves nothing behind.
+struct RowsDir(PathBuf);
+
+impl RowsDir {
+    fn new() -> RowsDir {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let call = CALLS.fetch_add(1, Ordering::Relaxed);
+        let dir = root.join(format!("rows_cases.{}.{call}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("the rows' directory");
+        RowsDir(dir)
+    }
+}
+
+impl Drop for RowsDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The rows of `declarations` placed on a layout of `package`'s top on
+/// `pdk`, of no parameters, as `Layout.place_declarations` placed them: the
+/// drawing's placement (draw_rows' `placed`), its rows checked against
+/// the placement's own (rows_placing's `placement`), as the drawing step
+/// checks them against the rows step's.
+pub fn place(package: Package, pdk: &str, declarations: Declarations) -> Placed {
+    let tech = Tech::new(descriptor(pdk)).expect("the PDK's rules");
+    let block = package.top.clone();
+    let parameters = no_parameters();
+    let statements = Statements::default();
+    let found = rows_placing::placement(
+        &rows_placing::Inputs {
+            block: &block,
+            parameters: &parameters,
+            package: &package,
+            tech: &tech,
+            declarations: &declarations,
+            statements: &statements,
+            part: None,
+            form: rows_placing::Form::Diagram,
+        },
+        rows_placing::Carried::default(),
+    )
+    .expect("the rows placed");
+    let rows = found
+        .placed
+        .rows
+        .as_option()
+        .map(Message::encode_to_vec)
+        .unwrap_or_default();
+    let dir = RowsDir::new();
+    let file = dir.0.join(format!("{block}.rows.binpb"));
+    std::fs::write(&file, rows).expect("the rows written");
+    let mut inputs = Inputs {
+        source: Source::Diagram(PathBuf::from(format!("{block}.stk"))),
+        part: None,
+        message: "cases.Parameters".into(),
+        parameters,
+        tech,
+        package,
+        children: Children::new(Vec::new()),
+        subcells: Vec::new(),
+        declarations,
+        statements,
+    };
+    let drawn = draw_rows::placed(&block, file.as_os_str(), &mut inputs);
+    drop(dir);
+    let drawing = match drawn {
+        Ok(drawing) => drawing,
+        Err(failure) => panic!("the rows drawn: {failure:?}"),
+    };
+    Placed { drawing, inputs }
+}
+
+fn rect(at: &RectMessage) -> geometry::Rect {
+    geometry::Rect::new(at.x0, at.y0, at.x1, at.y1)
+}
+
+impl Placed {
+    /// A rectangle of `net`'s `layer` drawn at `at` as the block's own, as
+    /// a test drew it into the cell (`layout.cell.add`, of
+    /// `cell_pb2.Shape.BLOCK`), and the shape that a pin of it gives the
+    /// lowering (`Shape(layer, at, net)`).
+    pub fn draw(&mut self, layer: &str, net: &str, at: RectMessage) -> Shape {
+        self.drawing.cell.shapes.push(Shape {
+            layer: layer.into(),
+            net: net.into(),
+            rect: MessageField::some(at.clone()),
+            source: cell_rust_proto::ledare::shape::Source::BLOCK.into(),
+            ..Default::default()
+        });
+        Shape {
+            layer: layer.into(),
+            net: net.into(),
+            rect: MessageField::some(at),
+            ..Default::default()
+        }
+    }
+
+    /// The cell stated to abut its neighbours at `edge` (`Layout.abut`).
+    pub fn abut(&mut self, edge: Edge) {
+        self.drawing.own.abutting.insert(edge);
+    }
+
+    /// The first request of `graph` on the layout, the pins `given` after
+    /// the rows' and `more` stated after the layout's statements, as
+    /// lowered.py's `request_of` built it of the layout's snapshot: the
+    /// drawing's own snapshot and request (draw_lowering's `snapshot_of` and
+    /// `first`), the rows' pins and objects the lowering's, the rows as
+    /// placed both those that stand and those that the placement placed, as
+    /// no case here places them again.
+    pub fn request(
+        &self,
+        graph: &graph::Graph,
+        given: &[(&str, &Shape)],
+        more: &[Statement],
+    ) -> lowering::Request {
+        let rows = self.rows();
+        let mut snapshot = draw_lowering::snapshot_of(&self.drawing, &self.inputs, &rows, &rows)
+            .unwrap_or_else(|failure| panic!("the snapshot: {}", failure.said()));
+        snapshot.stated.extend_from_slice(more);
+        let mut request = draw_lowering::request::first(&snapshot, graph);
+        for (name, shape) in given {
+            request.pins.push(placed_rust_proto::ledare::rows::Pin {
+                name: (*name).into(),
+                shape: MessageField::some((*shape).clone()),
+                ..Default::default()
+            });
+        }
+        request
+    }
+
+    /// The rows as the placement placed them.
+    fn rows(&self) -> placement_rust_proto::ledare::rows::Placed {
+        match self.drawing.rows.native.as_ref().and_then(|n| n.placed()) {
+            Some(Ok(rows)) => rows,
+            other => panic!("the rows' placement: {other:?}"),
+        }
+    }
+
+    /// The pin `name` of the rows, its shape, as a test reads it
+    /// (`native.pins`).
+    pub fn pin_shape(&self, name: &str) -> Shape {
+        let request = self.request(&graph::Graph::default(), &[], &[]);
+        request
+            .pins
+            .into_iter()
+            .find(|p| p.name == name)
+            .and_then(|p| p.shape.into_option())
+            .unwrap_or_else(|| panic!("the rows' pin {name}"))
+    }
+
+    /// The pin `name` of the rows, its rectangle.
+    pub fn pin(&self, name: &str) -> RectMessage {
+        self.pin_shape(name)
+            .rect
+            .into_option()
+            .unwrap_or_else(|| panic!("the rows' pin {name}'s rect"))
+    }
+
+    /// The rows' box, of their shapes (`NativeRows.bbox`).
+    pub fn rows_box(&self) -> geometry::Rect {
+        let rows = match self.drawing.rows.native.as_ref().and_then(|n| n.placed()) {
+            Some(Ok(rows)) => rows,
+            other => panic!("the rows' placement: {other:?}"),
+        };
+        let shapes = rows
+            .rows
+            .as_option()
+            .map(|r| r.shapes.as_slice())
+            .unwrap_or_default();
+        geometry::Rect::bounding(shapes.iter().filter_map(|s| s.rect.as_option().map(rect)))
+            .expect("the rows' shapes")
+    }
+
+    /// What the lowering drew, `result`, a first request's, applied to the
+    /// layout as `Layout.apply` applied it: the drawing's own (draw_lowering's
+    /// `applied`), its choices read as the drawing reads them
+    /// (lowering_cases' `choices`).
+    pub fn apply(&mut self, result: &lowering::Result) {
+        let choices = lowering_cases::choices(result);
+        if let Err(refusal) = draw_lowering::applied::applied(
+            &mut self.drawing,
+            &self.inputs,
+            &result.encode_to_vec(),
+            None,
+            &choices,
+        ) {
+            panic!("the drawing applied: {}", refusal.failure.said());
+        }
+    }
+
+    /// The layout finished, as `Layout.finish` finished it: the drawing's
+    /// own (draw_finishing's `checked`), what its checks refused of the
+    /// cell in their words; a step that fails instead, which the Python
+    /// raised as another error than the checks' refusal, fails the test.
+    pub fn finish(&mut self) -> Result<(), String> {
+        let (checked, failure) = draw_finishing::checked(&mut self.drawing, &mut self.inputs);
+        if let Some(failure) = failure {
+            panic!("a step of finish failed: {}", failure.said());
+        }
+        checked.refusal.map_or(Ok(()), Err)
+    }
+
+    /// The cell's box (`Cell.bbox`): its shapes' and its pins', as it
+    /// places no cell (draw_finishing's `bbox`).
+    pub fn bbox(&self) -> geometry::Rect {
+        let cell = &self.drawing.cell;
+        assert!(cell.placements.is_empty(), "no cell placed");
+        geometry::Rect::bounding(
+            cell.shapes
+                .iter()
+                .filter_map(|s| s.rect.as_option().map(rect))
+                .chain(
+                    cell.pins
+                        .iter()
+                        .filter_map(|p| p.rect.as_option().map(rect)),
+                ),
+        )
+        .expect("a cell with something drawn")
+    }
+
+    /// The cell's pins of `net`, their rectangles, in their order.
+    pub fn pins_of(&self, net: &str) -> Vec<geometry::Rect> {
+        self.drawing
+            .cell
+            .pins
+            .iter()
+            .filter(|p| p.net == net)
+            .filter_map(|p| p.rect.as_option().map(rect))
+            .collect()
+    }
+}
+
+/// `request`'s rows' objects, each standing for every layer (a test's
+/// `_layerless`: `objects_of`, its layers dropped).
+pub fn layerless(mut request: lowering::Request) -> lowering::Request {
+    if let Some(objects) = request.objects.as_option_mut() {
+        for object in &mut objects.objects {
+            object.layers.clear();
+        }
+    }
+    request
+}
+
+/// A shape drawn before the routing as the block's own
+/// (`cell_pb2.Shape.BLOCK`).
+pub fn drawn(layer: &str, net: &str, at: RectMessage) -> Shape {
+    Shape {
+        layer: layer.into(),
+        net: net.into(),
+        rect: MessageField::some(at),
+        source: cell_rust_proto::ledare::shape::Source::BLOCK.into(),
+        ..Default::default()
+    }
+}
+
+/// Each pin by its name, as a test reads the rows' (`native.pins`).
+pub fn pins(request: &lowering::Request) -> BTreeMap<String, RectMessage> {
+    request
+        .pins
+        .iter()
+        .filter_map(|p| {
+            p.shape
+                .as_option()
+                .and_then(|s| s.rect.as_option())
+                .map(|r| (p.name.clone(), r.clone()))
+        })
+        .collect()
+}
+
+/// Each point that `drawn` placed, by its node's name (`DrawnGraph.points`).
+pub fn points(drawn: &lowering::Drawn) -> BTreeMap<String, (i64, i64)> {
+    drawn
+        .points
+        .iter()
+        .map(|p| (p.name.clone(), (p.x, p.y)))
+        .collect()
+}
+
+/// The shapes that `drawn` drew of `owner`, in their order.
+pub fn owned<'a>(drawn: &'a lowering::Drawn, owner: &str) -> Vec<&'a Shape> {
+    drawn
+        .shapes
+        .iter()
+        .filter(|o| o.owner == owner)
+        .filter_map(|o| o.shape.as_option())
+        .collect()
+}
+
+/// The last shape that `drawn` drew of `owner`, as a dict of its shapes
+/// keeps it (`dict(drawn.shapes)[owner]`).
+pub fn last<'a>(drawn: &'a lowering::Drawn, owner: &str) -> &'a Shape {
+    owned(drawn, owner)
+        .pop()
+        .unwrap_or_else(|| panic!("a shape of {owner}"))
+}
+
+/// A shape's rectangle.
+pub fn rect_of(shape: &Shape) -> geometry::Rect {
+    rect(shape.rect.as_option().expect("a rect"))
+}

@@ -1795,6 +1795,19 @@ fn class_of(failure: &failures::Failure) -> &'static str {
     }
 }
 
+/// The snapshot that the first request of a lowering of `drawing` is built
+/// of (`snapshot`), its rows `placed` as they stand and `given` as the
+/// placement placed them: for a test that builds a lowering's request as
+/// the drawing builds it.
+pub fn snapshot_of<'a>(
+    drawing: &'a Drawing,
+    inputs: &'a Inputs,
+    placed: &'a Placed,
+    given: &'a Placed,
+) -> Result<Snapshot<'a>, Failure> {
+    snapshot(drawing, inputs, top(inputs)?, placed, given)
+}
+
 #[cfg(test)]
 #[path = "lowering_tests.rs"]
 mod tests;

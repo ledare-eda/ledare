@@ -329,7 +329,6 @@ _GRAPHS = {
         "completion",
         "conflict",
         "end_rooms",
-        "matched_vias",
         "own_orders",
         "segments",
         "single_cut_vias",
@@ -861,74 +860,6 @@ py_library(
     ],
 )
 
-# A graph's widths as the lowering takes them from a graph written by hand
-# (widths_test.py): its refusals of a width, in the crate's words, one
-# statement sizing a net that two lowerings draw, and no array at a via's
-# terminal. Small: it took 0.9 s alone at a 1-minute load near 44 on 32 cores
-# (2026-11-21); no run of many has timed it, as its result was cached in the
-# full runs since, and small's 60 s is 66 times that.
-py_test(
-    name = "widths_test",
-    size = "small",
-    srcs = ["widths_test.py"],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:techniques",
-        "//ledare/layout/routing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
-# A rail's landings as the lowering takes them from a graph written by hand
-# (rail_continues_test.py): a pad that the rail holds beside its straps, and
-# a wire that continues the rail to a landing and the edge, and the refusals of
-# one, in the crate's words. Small: it took 0.5 s alone at a 1-minute load near
-# 40 on 32 cores (2026-11-21); no run of many has timed it, as its result was
-# cached in the full runs since, and small's 60 s is 120 times that.
-py_test(
-    name = "rail_continues_test",
-    size = "small",
-    srcs = ["rail_continues_test.py"],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
-# Supplies' and edges' wires as the lowering takes them from a graph written by
-# hand (supply_wires_test.py): a rail continued to the edge, a wire as wide as
-# its terminal, a rail continued along it alone, a wire too narrow, a run's
-# export, a tie that takes the smaller cell, and runs and columns that end at
-# their ports alone or at the edge. Small: it took 2.4 s in a run of
-# //ledare/... and //framework_tests/... that started at a 1-minute load near
-# 34 on 32 cores (2026-11-21); four times that, 9.6 s, is within small's 60 s.
-py_test(
-    name = "supply_wires_test",
-    size = "small",
-    srcs = ["supply_wires_test.py"],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
 # What the lowering keeps off a matched group's gates (matched_gates_test.py):
 # the same metal, none or equal, and the keep-off of unrelated conductors and
 # its waiver, on ledare/layout's matched pair, its graphs kept as text or
@@ -980,14 +911,18 @@ rust_library(
     testonly = True,
     srcs = [
         "cases/cases.rs",
+        "cases/gate.rs",
         "cases/hand_written.rs",
         "cases/no_rows.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_root = "cases/cases.rs",
-    visibility = ["//visibility:private"],
+    # The cases that place rows from declarations, which draw/ holds, as
+    # they build their requests by the drawing's own code, run here.
+    visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
     deps = REQUEST_TESTING_DEPS + [
         "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
         "//ledare/pdk:pdk_classes_rust",
         "//ledare/schematic/procedural:declarations_rust_proto",
@@ -1034,8 +969,5 @@ rust_binary(
     data = REQUEST_TESTING_DATA,
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
-    deps = [
-        ":lowering_cases",
-        "@crates//:buffa",
-    ],
+    deps = [":lowering_cases"],
 )
