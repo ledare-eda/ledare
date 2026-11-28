@@ -5822,109 +5822,118 @@ answered needs a mark of whose reason it is (framework_feedback.md, "A report's
 doesn't say so, as an edit of either file, a comment too, reruns every layout's
 sign-off, matching, resistor current, high-voltage wells', poly and hot carrier
 report actions on its PDK. What is the chip's (proposals/done/signoff.md, "What
-is the chip's") has no line: the table's introduction names it, "pads, ESD, I/O
+is the chip's") has no line: the table's introduction says that it isn't listed,
+naming some of it, "the chip's checks, as pads, ESD and the seal ring", and
+docs/writing_a_block.md, "Sign-off tables", names it whole, "pads, ESD, I/O
 latch-up, the seal ring, fill and density, and die corners, which no block's
-check settles". A device that the block chose, as the voltage divider's poly
-resistor, for which GF180MCU gives no voltage, or the cdac's capacitors, isn't
-an opt-out: the block has it for what it does, and the PDK or Ledare doesn't
-support checking it, so its line is Unlisted or Unsupported. The user decided on
-2026-10-31 (!309), as more sign-off checks, some of them PDK-specific, were
-added, not to list what the PDK doesn't support: "When I read the signoff checks
-document for a GF180MCU block, there is very little value in seeing that a check
-was not done because it can't be done because the PDK doesn't support it"; and
-then to list Ledare's gaps: "maybe it would be useful to list Ledare
-functionality gaps in the signoff docs too. That could be something that a block
-author wants to know about. Showing them as unsupported could be helpful".
-Ledare's gaps are kept in layout_coverage.md and framework_feedback.md too,
-where the user tracks them ("Gaps in Ledare I think are better kept in the docs
-I use to keep track of functionality gaps, such as layout_coverage.md or
-framework_feedback.md"), and the table's introduction names layout_coverage.md
-and says that the PDK's and the chip's checks aren't listed, so that a reader
-doesn't take its lines for every check that sign-off asks. Each part's heading
-counts the block's ratings first, in the user's order — OK, Unchecked, Not OK in
-Rules, and OK, Unchecked, Not followed in Guidelines — then the Unsupported
-lines after a semicolon, each only where a line is of it, as the user asked on
-!305 ("I would prefer if the ones with a count of zero would not be listed"):
-"gf180mcuD rules: 11 OK, 1 Unchecked, 2 Not OK", "gf180mcuD guidelines: 12 OK, 3
-Not followed" and "sky130A guidelines: 12 OK; 3 Unsupported". No line of the
-chip's, as it is neither the block's gap nor Ledare's, and the count after a
-semicolon, as !305 had it, were proposed with !309, for the user to confirm.
-`Slot::line` (ledare/signoff/table/lines.rs) takes every line of `slots` and
-holds the Unlisted ones apart, which the table neither lists nor counts, in one
-place, so that the rule is one line of code and each check's rating stays what
-its tests pin. A line checked in part, as the voltages with a quantity that no
-figure holds, is rated on what was checked, and Unlisted where that is nothing,
-but Unchecked where the block's BUILD.bazel leaves the rest out, as the Spec
-line of a target that leaves its Monte Carlo or gradients unsimulated, which the
-legend says. A line unchecked through the block and through the PDK or Ledare
-too is rated by whether the block could change it: Unchecked, as the resistor
-currents of a spec that refuses DC states, which a DC state would hold, though
-no figure holds its activities' currents; Unlisted, as a hazard that the PDK
-answers unchecked, which the block's `unchecked` names too. A line that the PDK
-and Ledare both leave unchecked is rated by which of them would have to change
-for it to be checked: Unsupported where Ledare would, whether or not the PDK
-would too; Unlisted where the PDK alone would. A failing test's line, and a
-listing of a hazard that the PDK answers unchecked, are Not OK (or Not followed
-in Guidelines) whatever else the line is, so listed. A check with nothing at
-risk in the block, no matched group, no resistor, no well, identifies no issue:
-OK. So does a check of the electromigration check's pool where the block has
-none of what it holds, with a spec or without one ("No MOSFET", "No poly"), as
-the MOS capacitors' gate area's "No MOSFET wired as a capacitor": the check runs
-on every layout, and its line says that nothing is at risk, what checked it the
-count that found so ("Circuit inventory: no MOSFET", "Flattened layout: no
-poly"), not the hazard's source, whose figure held nothing. A guideline that
-only a limit of the spec can hold has no line in a block without what it is of
-("A guideline of the PDK's that only a limit of the block's spec can hold ..."),
-as no check of Ledare's runs there: its line would rate a limit of what the
-block doesn't have. A placed block's shortfall that its own block's test checks
-and lists is an issue of the parent's cell too: Not OK (or Not followed in
-Guidelines). Each process has a line for DRC, LVS, matching, symmetry and the
-drops, for each hazard of its catalogue in the catalogue's order, and for the
-spec, but those rated Unlisted, as a hazard that the PDK answers unchecked is,
-unless the block lists it or its test fails, where it is Not OK (or Not followed
-in Guidelines); a check's named by its key, the drops' of their own as they are
-a check of their own ("The symmetry test reads `symmetry` and `drops`, ..."). So
-no process is left without a line: DRC's, or, of a block without a layout, the
-line that says so, and the spec's are never Unlisted. What checked it: the decks
-with their options, a hazard's deck on its own line, the figures' source and
-their kind where it isn't a rule's (model validity, a guideline), and the DC
-states, the activities and the conditions read. What came of it: a check that
-passed says so ("No violations", "Every rule met", "None falls short"); a check
-that holds a figure gives its worst ratio and the items at it, those that its
-test holds over their figures first (within the analysis's tolerance, so that an
-item at its figure exactly comes after them), each in natural order, M9 before
-M10, the first three and how many more where there are more than four; where an
-item is over, the worst is the most of those that are, and an item above its
-figure that meets it within that tolerance isn't named beside them, so that a
-Not OK line names what falls short; where none is, such an item at the worst
-says that it meets its figure within the tolerance of the analysis that gave it
-(!341); what the block lists, by why, each item with the `at_most` that it
-accepts, a node and its cause where the block lists that (step 7c), and, of
-every check, that listing it marks the block unfinished where it does; what the
-check left out, and why (a layer that no source limits, a quantity that the PDK
-gives no figure for, a hook that the spec refuses, the supplies that the spec's
-tests state above the cap, and, since 8b, what the PDK's answers say that DRC's
-decks as they run and the matching test's rules leave out of its sources,
-`Signoff.left_out`, a sentence each, "Density isn't checked: its rules are a
-die's, ..." on the DRC line, "MP.6 is held in part: ..." on gf180mcuD's matching
-line, where a group was checked: pdks_and_tools.md, "What a check leaves out of
-a PDK's sources is the PDK's answer, ...", and, since 8b-4, the non-minimum size
-from each PDK's `matching` answer, on a separate Matched pair size guideline
-line, with its source on gf180mcuD and Ledare's rough estimate on sky130A: "A
-PDK's matched sizes are a multiple of each device class's least L and W, ...");
-a figure that is a least, the tap contacts', as the worst value's ratio to it,
-below 1 where it falls short and at 1 too ("Worst 1.1 of at least 3 %"), and a
-bound that the block accepts of it in the same terms ("at least 0.89 of the
-figure"); and, for a block without a layout, one line that its layout's checks
-don't apply. A passing line gives no place, no worst item's value, state or
-condition, no count of what was compared, and not the cell's name, whose content
-hash every change of the circuit moves; a failing line gives its test's words,
-which do. So a change that moves a ratio by less than its second figure leaves
-the table as it was, unless the ratio sits at a rounding boundary, which a small
-change crosses, moving the ratio and the items at it; two mirror images that
-round alike are both named, whichever the solver puts ahead, and two that
-straddle a boundary are not, as proposals/done/signoff.md's step 7c found of its
-mirror nodes. *Rejected:*
+check settles". The introduction says what the table is, the five ratings in a
+few words each, a ratio's direction and what isn't listed, and points to that
+section: the table says what a reader needs to read a row, and the guide holds
+the whole account, as the repository's owner decided on 2026-11-28, when its one
+paragraph of some 300 words, grown a clause at a time with the ratings and the
+kinds of line, read as the wall of text that they had found the sign-off view's
+too ("too much of a wall of text", 2026-11-27). A device that the block chose,
+as the voltage divider's poly resistor, for which GF180MCU gives no voltage, or
+the cdac's capacitors, isn't an opt-out: the block has it for what it does, and
+the PDK or Ledare doesn't support checking it, so its line is Unlisted or
+Unsupported. The user decided on 2026-10-31 (!309), as more sign-off checks,
+some of them PDK-specific, were added, not to list what the PDK doesn't support:
+"When I read the signoff checks document for a GF180MCU block, there is very
+little value in seeing that a check was not done because it can't be done
+because the PDK doesn't support it"; and then to list Ledare's gaps: "maybe it
+would be useful to list Ledare functionality gaps in the signoff docs too. That
+could be something that a block author wants to know about. Showing them as
+unsupported could be helpful". Ledare's gaps are kept in layout_coverage.md and
+framework_feedback.md too, where the user tracks them ("Gaps in Ledare I think
+are better kept in the docs I use to keep track of functionality gaps, such as
+layout_coverage.md or framework_feedback.md"), and the table's introduction
+names layout_coverage.md and says that the PDK's and the chip's checks aren't
+listed, so that a reader doesn't take its lines for every check that sign-off
+asks. Each part's heading counts the block's ratings first, in the user's order
+— OK, Unchecked, Not OK in Rules, and OK, Unchecked, Not followed in Guidelines
+— then the Unsupported lines after a semicolon, each only where a line is of it,
+as the user asked on !305 ("I would prefer if the ones with a count of zero
+would not be listed"): "gf180mcuD rules: 11 OK, 1 Unchecked, 2 Not OK",
+"gf180mcuD guidelines: 12 OK, 3 Not followed" and "sky130A guidelines: 12 OK; 3
+Unsupported". No line of the chip's, as it is neither the block's gap nor
+Ledare's, and the count after a semicolon, as !305 had it, were proposed with
+!309, for the user to confirm. `Slot::line` (ledare/signoff/table/lines.rs)
+takes every line of `slots` and holds the Unlisted ones apart, which the table
+neither lists nor counts, in one place, so that the rule is one line of code and
+each check's rating stays what its tests pin. A line checked in part, as the
+voltages with a quantity that no figure holds, is rated on what was checked, and
+Unlisted where that is nothing, but Unchecked where the block's BUILD.bazel
+leaves the rest out, as the Spec line of a target that leaves its Monte Carlo or
+gradients unsimulated, which the introduction's Unchecked says in brief and
+docs/writing_a_block.md, "Sign-off tables", whole. A line unchecked through the
+block and through the PDK or Ledare too is rated by whether the block could
+change it: Unchecked, as the resistor currents of a spec that refuses DC states,
+which a DC state would hold, though no figure holds its activities' currents;
+Unlisted, as a hazard that the PDK answers unchecked, which the block's
+`unchecked` names too. A line that the PDK and Ledare both leave unchecked is
+rated by which of them would have to change for it to be checked: Unsupported
+where Ledare would, whether or not the PDK would too; Unlisted where the PDK
+alone would. A failing test's line, and a listing of a hazard that the PDK
+answers unchecked, are Not OK (or Not followed in Guidelines) whatever else the
+line is, so listed. A check with nothing at risk in the block, no matched group,
+no resistor, no well, identifies no issue: OK. So does a check of the
+electromigration check's pool where the block has none of what it holds, with a
+spec or without one ("No MOSFET", "No poly"), as the MOS capacitors' gate area's
+"No MOSFET wired as a capacitor": the check runs on every layout, and its line
+says that nothing is at risk, what checked it the count that found so ("Circuit
+inventory: no MOSFET", "Flattened layout: no poly"), not the hazard's source,
+whose figure held nothing. A guideline that only a limit of the spec can hold
+has no line in a block without what it is of ("A guideline of the PDK's that
+only a limit of the block's spec can hold ..."), as no check of Ledare's runs
+there: its line would rate a limit of what the block doesn't have. A placed
+block's shortfall that its own block's test checks and lists is an issue of the
+parent's cell too: Not OK (or Not followed in Guidelines). Each process has a
+line for DRC, LVS, matching, symmetry and the drops, for each hazard of its
+catalogue in the catalogue's order, and for the spec, but those rated Unlisted,
+as a hazard that the PDK answers unchecked is, unless the block lists it or its
+test fails, where it is Not OK (or Not followed in Guidelines); a check's named
+by its key, the drops' of their own as they are a check of their own ("The
+symmetry test reads `symmetry` and `drops`, ..."). So no process is left without
+a line: DRC's, or, of a block without a layout, the line that says so, and the
+spec's are never Unlisted. What checked it: the decks with their options, a
+hazard's deck on its own line, the figures' source and their kind where it isn't
+a rule's (model validity, a guideline), and the DC states, the activities and
+the conditions read. What came of it: a check that passed says so ("No
+violations", "Every rule met", "None falls short"); a check that holds a figure
+gives its worst ratio and the items at it, those that its test holds over their
+figures first (within the analysis's tolerance, so that an item at its figure
+exactly comes after them), each in natural order, M9 before M10, the first three
+and how many more where there are more than four; where an item is over, the
+worst is the most of those that are, and an item above its figure that meets it
+within that tolerance isn't named beside them, so that a Not OK line names what
+falls short; where none is, such an item at the worst says that it meets its
+figure within the tolerance of the analysis that gave it (!341); what the block
+lists, by why, each item with the `at_most` that it accepts, a node and its
+cause where the block lists that (step 7c), and, of every check, that listing it
+marks the block unfinished where it does; what the check left out, and why (a
+layer that no source limits, a quantity that the PDK gives no figure for, a hook
+that the spec refuses, the supplies that the spec's tests state above the cap,
+and, since 8b, what the PDK's answers say that DRC's decks as they run and the
+matching test's rules leave out of its sources, `Signoff.left_out`, a sentence
+each, "Density isn't checked: its rules are a die's, ..." on the DRC line, "MP.6
+is held in part: ..." on gf180mcuD's matching line, where a group was checked:
+pdks_and_tools.md, "What a check leaves out of a PDK's sources is the PDK's
+answer, ...", and, since 8b-4, the non-minimum size from each PDK's `matching`
+answer, on a separate Matched pair size guideline line, with its source on
+gf180mcuD and Ledare's rough estimate on sky130A: "A PDK's matched sizes are a
+multiple of each device class's least L and W, ..."); a figure that is a least,
+the tap contacts', as the worst value's ratio to it, below 1 where it falls
+short and at 1 too ("Worst 1.1 of at least 3 %"), and a bound that the block
+accepts of it in the same terms ("at least 0.89 of the figure"); and, for a
+block without a layout, one line that its layout's checks don't apply. A passing
+line gives no place, no worst item's value, state or condition, no count of what
+was compared, and not the cell's name, whose content hash every change of the
+circuit moves; a failing line gives its test's words, which do. So a change that
+moves a ratio by less than its second figure leaves the table as it was, unless
+the ratio sits at a rounding boundary, which a small change crosses, moving the
+ratio and the items at it; two mirror images that round alike are both named,
+whichever the solver puts ahead, and two that straddle a boundary are not, as
+proposals/done/signoff.md's step 7c found of its mirror nodes. *Rejected:*
 
 - the worst item alone, as the tests print it (which of two mirror images that
   round alike is worst is the solver's noise, so the file would change with a
@@ -5980,7 +5989,11 @@ mirror nodes. *Rejected:*
 - every rating with its count, a 0 too, so that every heading reads alike, as
   the heading first had it, which the user changed;
 - what checked it before the result, as the proposal first had it (the result
-  matters more to the table's reader).
+  matters more to the table's reader);
+- the introduction as the table's whole account, each rating with every case of
+  it, the headings' counts and what a partial check is rated (above every table,
+  a wall of text that the owner had shortened on 2026-11-28; the guide holds the
+  account, which a reader looks up once).
 
 **The spec's line names what its results rest on that the PDK doesn't publish,
 after its rating, in the words of how far to trust it, "Spec: OK, with Ledare's

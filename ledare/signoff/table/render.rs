@@ -1,6 +1,6 @@
-//! The table's markdown, of its data alone (`SignoffTable`), as table.py's
-//! `render` writes it: a comment that names the binary, the title, the
-//! introduction, with its sentences of the estimates and of the block's own
+//! The table's markdown, of its data alone (`SignoffTable`): a comment that
+//! names the binary, the title, the introduction, its parts a blank line
+//! apart, with its paragraphs of the estimates and of the block's own
 //! transients' figures where a line of any process rests on them, then each
 //! process's Rules and, where it has a line, Guidelines, each a heading and
 //! a row a line: "| <check>: <rating>[, <resting>] | <result> | <what
@@ -17,42 +17,38 @@ use crate::heading::rating_words;
 #[path = "render_tests.rs"]
 mod tests;
 
-/// What the table says first (`_INTRO`); it names what is the chip's, which
-/// has no line.
-pub const INTRO: &str = "What a foundry's sign-off asks of the block, on each of its processes, \
-in separate Rules and Guidelines parts, a line per check: what came of it and what checked it, \
-from the checks' reports and the PDK's answers to what sign-off checks, with what the block \
-accepts, and why. A check is OK where it identified no issue; Not OK where a rule's check \
-identified one, also one that the block accepts in its exceptions file; Not followed where a \
-guideline's check identified one, including cuts its parameters state remain single and declined \
-guidelines, with their reason and exact finding pin in its exceptions file; Unchecked where the \
-block leaves it unchecked, as its exceptions file lists, or as it has no layout or no spec, and a \
-guideline that only a limit of its spec can hold where the spec states none; and Unsupported \
-where Ledare can't check it yet in what the block has, as docs/layout_coverage.md lists. The \
-checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: \
-pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check \
-settles. A check of part of what its line names is rated on that part, but Unchecked where the \
-block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. Each part's \
-heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each \
-where a line is of it. A ratio is the worst value's to the figure that holds it, to two \
-significant figures, and names every item at it: the most that the value may be, or, where it \
-says at least, the least, below 1 where it falls short.";
+/// What the table says first (`INTRO`): what it is, its five ratings in a
+/// few words each, a ratio's direction, what isn't listed (what is the
+/// chip's has no line) and where the whole account is,
+/// docs/writing_a_block.md's "Sign-off tables". A paragraph, the ratings'
+/// list and a paragraph, as Markdown; it says only what a reader needs to
+/// read a row (the repository owner's decision of 2026-11-28).
+pub const INTRO: &str = "A line per check that a foundry's sign-off asks of the block, per process, \
+Rules and Guidelines separately:\n\n\
+- **OK**: no issue found.\n\
+- **Not OK**: a rule's check found one, even one that the block accepts.\n\
+- **Not followed**: a guideline's check found one; also a guideline that the block declines, and \
+cuts that it states remain single.\n\
+- **Unchecked**: the block leaves it out, or lacks its layout, spec or a spec limit.\n\
+- **Unsupported**: Ledare can't check it yet (`docs/layout_coverage.md`).\n\n\
+A ratio is the worst value's to its figure: above 1 exceeds a maximum, below 1 misses a minimum; \
+the row says where a tolerance or the block's own figure still holds it. Not listed: the chip's \
+checks, as pads, ESD and the seal ring, and what the PDK can't support in the block. More in `docs/writing_a_block.md`, \"Sign-off tables\".";
 
 /// What the introduction adds where a line is against one of Ledare's
-/// estimates, or the block's own figure in its place (`_ESTIMATES_INTRO`).
-pub const ESTIMATES_INTRO: &str = "A line against Ledare's estimate, or Ledare's rough estimate, \
-is held to a figure that the PDK doesn't publish, which Ledare chose \
-(ledare/pdk/<pdk>_estimates.txtpb), and is not the foundry's sign-off; one against the block's \
-own figure is held to the figure that its BUILD.bazel gives in the estimate's place; and a \
-process's heading counts the lines against Ledare's estimates within OK, Not OK and Not followed.";
+/// estimates, or the block's own figure in its place (`ESTIMATES_INTRO`):
+/// that such a line is not the foundry's sign-off.
+pub const ESTIMATES_INTRO: &str = "A line against Ledare's estimate, rough or not, is held to a \
+figure that Ledare chose where the PDK publishes none (`ledare/pdk/<pdk>_estimates.txtpb`), and \
+is not the foundry's sign-off; one against the block's own figure, to the figure that its \
+BUILD.bazel gives in the estimate's place.";
 
 /// What it adds where a line rests on the block's own figure for a class's
-/// transients (`_OWN_TRANSIENTS_INTRO`).
+/// transients (`OWN_TRANSIENTS_INTRO`): that the figure is the block's
+/// judgment.
 pub const OWN_TRANSIENTS_INTRO: &str = "A line with transients against the block's own figure \
-holds the items of a class of its devices that its activities put past the voltage figures that \
-hold them at DC to a peak and a time past those figures in each period that its BUILD.bazel \
-gives, with why, in their place: the block's judgment, not the foundry's or the PDK's figure; and \
-a process's heading counts those lines within OK and Not OK.";
+holds its devices' transients past their DC voltage figures to a peak and a time past them per \
+period that its BUILD.bazel gives, with why: the block's judgment, not the foundry's or the PDK's figure.";
 
 /// A part's name in its heading.
 fn part_words(basis: Basis) -> Result<&'static str, String> {
@@ -119,7 +115,7 @@ pub fn part_heading(pdk: &str, part: &Part) -> Result<String, String> {
     ))
 }
 
-/// The sentences of the table's introduction, in order: `INTRO` always,
+/// The parts of the table's introduction, in order: `INTRO` always,
 /// `ESTIMATES_INTRO` where a line of any process rests on an estimate or the
 /// block's own figure in its place, and `OWN_TRANSIENTS_INTRO` where a line
 /// rests on the block's own transients' figures.
@@ -140,7 +136,8 @@ pub fn introduction(processes: &[ProcessTable]) -> Vec<String> {
     parts
 }
 
-/// The table's markdown (`render`).
+/// The table's markdown (`render`), its introduction's parts a blank line
+/// apart, as each is a paragraph or ends with one.
 pub fn render(table: &SignoffTable) -> Result<String, String> {
     if table.introduction.is_empty() {
         return Err("a table without its introduction".into());
@@ -150,7 +147,7 @@ pub fn render(table: &SignoffTable) -> Result<String, String> {
         String::new(),
         format!("# Sign-off of {}", table.block),
         String::new(),
-        table.introduction.join(" "),
+        table.introduction.join("\n\n"),
     ];
     for process in &table.processes {
         for part in &process.parts {
