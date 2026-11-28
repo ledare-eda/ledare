@@ -39,10 +39,10 @@ from ledare.layout.routing.lowering import (
 
 _LOWERING = "ledare.layout.routing.lowering"
 _CASES = "ledare.layout.stick.cases"
-# The routing's tests outside the lowering's package that lower a `Layout`
-# built in Python, each recorded for the parity gate of the Rust cases that
-# it moves to (proposals/layout_in_rust.md, step 17); none at present.
-_MODULES: tuple[str, ...] = ()
+# The tests outside the lowering's and stick/cases' packages that lower a
+# `Layout` built in Python, each recorded for the parity gate of the Rust cases
+# that it moves to (proposals/layout_in_rust.md, step 17).
+_MODULES: tuple[str, ...] = ("ledare.layout.stick.expansion.lowered_test",)
 
 
 def _ran(test: str) -> tuple[list[lowering_pb2.LoweringRequest], bool]:
@@ -60,6 +60,24 @@ def _entry(name: str, requests: Sequence[lowering_pb2.LoweringRequest]) -> bytes
     ).SerializeToString()
 
 
+def _load(name: str) -> list[str]:
+    """The ids of every test under ``name`` (a module, class or test method).
+    Raises ``ValueError`` if ``name`` cannot be imported, has discovery errors,
+    or names no tests."""
+    loader = unittest.TestLoader()
+    try:
+        suite = loader.loadTestsFromName(name)
+    except Exception as err:
+        raise ValueError(f"cannot load tests from {name!r}: {err}") from err
+    if loader.errors:
+        errors = "\n".join(str(err) for err in loader.errors)
+        raise ValueError(f"failed to load tests from {name!r}:\n{errors}")
+    ids = _ids(suite)
+    if not ids:
+        raise ValueError(f"no tests found in {name!r}")
+    return ids
+
+
 def _tests(package: str) -> list[str]:
     """The ids of every test of ``package``'s modules."""
     found = importlib.import_module(package)
@@ -67,8 +85,7 @@ def _tests(package: str) -> list[str]:
     for module in pkgutil.iter_modules(found.__path__, package + "."):
         if not module.name.endswith("_test"):
             continue
-        suite = unittest.defaultTestLoader.loadTestsFromName(module.name)
-        ids.extend(_ids(suite))
+        ids.extend(_load(module.name))
     return ids
 
 
@@ -82,16 +99,25 @@ def _ids(suite: unittest.TestSuite) -> list[str]:
     return ids
 
 
-def full(output: Path) -> int:
+def full(output: Path, *, only_module: str | None = None) -> int:
     """Write the full recording into ``output``, a new directory; the exit
-    status."""
+    status. Where ``only_module`` is given, record only tests of that module."""
     if output.exists():
         print(f"{output} exists; give a new directory", file=sys.stderr)
         return 2
+    try:
+        if only_module is not None:
+            tests = _load(only_module)
+        else:
+            tests = [
+                test for package in (_LOWERING, _CASES) for test in _tests(package)
+            ]
+            for module in _MODULES:
+                tests.extend(_load(module))
+    except ValueError as err:
+        print(err, file=sys.stderr)
+        return 2
     (output / "tests").mkdir(parents=True)
-    tests = [test for package in (_LOWERING, _CASES) for test in _tests(package)]
-    for module in _MODULES:
-        tests.extend(_ids(unittest.defaultTestLoader.loadTestsFromName(module)))
     for test in tests:
         requests, _ = _ran(test)
         if requests:
@@ -104,18 +130,59 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--output", required=True, help="the entries' directory")
     parser.add_argument(
+        "--module",
+        default=None,
+        help="record only one test module by import path (optional)",
+    )
+    parser.add_argument(
         "--diagrams",
         nargs="+",
         default=[],
         help="the cases' diagrams, by their rlocation paths",
     )
+    parser.add_argument(
+        "--expansion-descriptors",
+        default=None,
+        help="rlocation path of expansion_test_descriptors for lowered_test",
+    )
+    parser.add_argument(
+        "--expansion-fixtures",
+        nargs="+",
+        default=[],
+        help="rlocation paths of lowered_test's fixtures",
+    )
+    parser.add_argument("--gf180mcuD", default=None)
+    parser.add_argument("--sky130A", default=None)
     args, stick = parser.parse_known_args(argv)
     # The cases' files, as each of their tests is given them.
     from ledare.layout.stick.cases import fixture_goldens
 
     fixture_goldens.configured([*(f"--diagram={d}" for d in args.diagrams), *stick])
+    if args.expansion_descriptors is not None:
+        from ledare.layout.stick.expansion import lowered_test
+
+        stick_flags: dict[str, str] = {}
+        for item in stick:
+            if "=" in item:
+                k, v = item.split("=", 1)
+                stick_flags[k] = v
+        files: dict[str, str] = {
+            "--descriptors": args.expansion_descriptors,
+            "--stick_declarations": stick_flags["--stick-declarations"],
+            "--stick_expand": stick_flags["--stick-expand"],
+            "--pdk-descriptors": stick_flags["--pdk-descriptors"],
+            "--gf180mcuD": args.gf180mcuD,
+            "--sky130A": args.sky130A,
+        }
+        for path in args.expansion_fixtures:
+            name = Path(path).name
+            if name == "library.txtpb":
+                files["--library"] = path
+            else:
+                files[f"--{Path(path).stem}"] = path
+        lowered_test.FILES.update(files)
     here = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
-    return full(here / args.output)
+    return full(here / args.output, only_module=args.module)
 
 
 if __name__ == "__main__":
