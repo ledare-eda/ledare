@@ -217,10 +217,15 @@ class PlanTest(unittest.TestCase):
                     CodeTransition().plan(_parameters(**given), _fixture(), _CONDITION)
 
 
-def _dynamic_block(*, tail_c_f: float = 20e-15, tail_r_ohm: float = 1e5) -> Block:
+def _dynamic_block(
+    *,
+    tail_c_f: float = 20e-15,
+    tail_r_ohm: float = 1e5,
+    tail_to: str = "outp",
+) -> Block:
     """A passive DAC fixture whose control edges steer current into `outp`
     and `outn`, draw switching charge from `VC`, kick `ibias` through a
-    coupling capacitor, and leave an RC settling tail on `outp`."""
+    coupling capacitor, and leave an RC settling tail on `tail_to`."""
     netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     netlist.add("VDD", parts.vsource(_SUPPLY_V), p="vdd", n="gnd")
     for control in _CONTROLS:
@@ -232,10 +237,10 @@ def _dynamic_block(*, tail_c_f: float = 20e-15, tail_r_ohm: float = 1e5) -> Bloc
     # Static code-dependent differential steering from VC / VCN.
     netlist.add("RSTEERP", parts.resistor(3.3e5), a="outp", b="vc")
     netlist.add("RSTEERN", parts.resistor(3.3e5), a="outn", b="vcn")
-    # RC transient tail on outp (tau = tail_r_ohm * tail_c_f), switching load
-    # on VC, and capacitive kick into ibias.
+    # RC transient tail on `tail_to` (tau = tail_r_ohm * tail_c_f), switching
+    # load on VC, and capacitive kick into ibias.
     netlist.add("RTAIL", parts.resistor(tail_r_ohm), a="vc", b="tail")
-    netlist.add("CTAIL", parts.capacitor(tail_c_f), a="tail", b="outp")
+    netlist.add("CTAIL", parts.capacitor(tail_c_f), a="tail", b=tail_to)
     netlist.add("CLOAD", parts.capacitor(100e-15), a="vc", b="gnd")
     netlist.add("RBIAS", parts.resistor(1e5), a="ibias", b="gnd")
     netlist.add("CBIAS", parts.capacitor(200e-15), a="ibias", b="gnd")
@@ -295,6 +300,40 @@ def _assert_magnitude_curve_matches(
     )
     for z in crossings:
         test.assertAlmostEqual(_curve_y_at(curve, z), 0.0, delta=atol)
+
+
+def _assert_contains_samples(
+    test: unittest.TestCase,
+    curve: Curve,
+    ext_t: np.ndarray,
+    ext_y: np.ndarray,
+    *,
+    atol: float,
+) -> None:
+    """Checks that `curve` has strictly increasing finite abscissae containing
+    every transient sample `(ext_t, ext_y)` that `extract` read."""
+    cx = np.asarray(curve.x, dtype=np.float64)
+    cy = np.asarray(curve.y, dtype=np.float64)
+    test.assertTrue(np.all(np.isfinite(cx)))
+    test.assertTrue(np.all(np.isfinite(cy)))
+    test.assertTrue(np.all(np.diff(cx) > 0))
+    idx = np.searchsorted(cx, ext_t)
+    test.assertTrue(bool(np.all(idx < len(cx))))
+    np.testing.assert_array_equal(cx[idx], ext_t)
+    np.testing.assert_allclose(cy[idx], ext_y, atol=atol)
+
+
+def _min_abs_on_interval(
+    ext_t: np.ndarray, ext_y: np.ndarray, lo: float, hi: float
+) -> float:
+    """Smallest `|y|` of the piecewise-linear trace `(ext_t, ext_y)` on
+    `[lo, hi]`, returning `0.0` if it touches or crosses zero there."""
+    inside = (ext_t > lo) & (ext_t < hi)
+    xs = np.concatenate(([lo], ext_t[inside], [hi]))
+    ys = np.interp(xs, ext_t, ext_y)
+    if len(ys) >= 2 and bool(np.any(ys[:-1] * ys[1:] <= 0.0)):
+        return 0.0
+    return float(np.min(np.abs(ys)))
 
 
 def _run_program_with_results(
@@ -373,6 +412,29 @@ def _run_program(
     return found, shown
 
 
+def _assert_placed_markers_in_open(test: unittest.TestCase, fig: Figure) -> None:
+    """Checks that every marker of a field placed on a panel lies inside that
+    panel's opening ranges when set."""
+    placed = {(f.panel, f.field) for f in fig.fields}
+    shared_ox = fig.open_x if fig.HasField("open_x") else None
+    for panel_index, panel in enumerate(fig.panels):
+        ox = (
+            shared_ox
+            if fig.shared_x
+            else (panel.open_x if panel.HasField("open_x") else None)
+        )
+        oy = panel.open_y if panel.HasField("open_y") else None
+        for m in panel.markers:
+            if not m.field or (panel_index, m.field) not in placed:
+                continue
+            if ox is not None:
+                test.assertGreaterEqual(m.x, ox.low)
+                test.assertLessEqual(m.x, ox.high)
+            if oy is not None:
+                test.assertGreaterEqual(m.y, oy.low)
+                test.assertLessEqual(m.y, oy.high)
+
+
 class CodeTransitionShowTest(unittest.TestCase):
     def test_show_through_program_matches_extract_and_lists_gaps(self) -> None:
         params = _parameters(
@@ -383,12 +445,13 @@ class CodeTransitionShowTest(unittest.TestCase):
         params.samples.add(value=50e-9, unit="s")
         found, shown, sim_results = _run_program_with_results(params, _dynamic_block())
         self.assertFalse(shown.shared_x)
+        self.assertFalse(shown.HasField("open_x"))
         self.assertEqual(len(shown.panels), 5)
-        p_zoom, p_mag, p_bias, p_energy, p_charge = shown.panels
+        p_signed, p_mag, p_bias, p_energy, p_charge = shown.panels
         self.assertEqual(
             [(p.x.label, p.x.unit, p.y.label, p.y.unit) for p in shown.panels],
             [
-                ("time from last edge", "s", "settling near edge", "LSB"),
+                ("time from last edge", "s", "differential error", "LSB"),
                 ("time from last edge", "s", "differential error magnitude", "LSB"),
                 ("time from last edge", "s", "reference input departure", "V"),
                 ("time from last edge", "s", "driver energy", "J"),
@@ -398,7 +461,7 @@ class CodeTransitionShowTest(unittest.TestCase):
         self.assertEqual(
             [(f.field, f.panel, f.axis) for f in shown.fields],
             [
-                ("settling", 1, Side.X),
+                ("settling", 0, Side.X),
                 ("absolute_error", 1, Side.Y),
                 ("bias_kick", 2, Side.Y),
                 ("drive_energy", 3, Side.Y),
@@ -406,8 +469,10 @@ class CodeTransitionShowTest(unittest.TestCase):
             ],
         )
 
-        # Curves are uncropped and agree with `extract`'s waveforms on every
-        # vertex, midpoint and zero crossing.
+        # Every transient sample `extract` read is present on the signed error,
+        # error magnitude, and bias departure curves with matching ordinates;
+        # inserted knots lie on the linearly interpolated waveform, and each
+        # magnitude curve agrees at every vertex, midpoint, and zero crossing.
         ext_t = np.asarray(found.time, dtype=np.float64)
         ext_diff = np.asarray(found.differential, dtype=np.float64)
         final_diff = value_in(found.final_differential, "A")
@@ -415,20 +480,29 @@ class CodeTransitionShowTest(unittest.TestCase):
         ext_bias_signed = (
             np.asarray(found.bias_voltage, dtype=np.float64) - found.bias_voltage[0]
         )
-        zx = np.asarray(p_zoom.curves[0].x, dtype=np.float64)
-        zy = np.asarray(p_zoom.curves[0].y, dtype=np.float64)
-        self.assertTrue(np.all(np.isfinite(zy)))
-        np.testing.assert_allclose(zy, np.interp(zx, ext_t, ext_err), atol=1e-9)
+        sx = np.asarray(p_signed.curves[0].x, dtype=np.float64)
+        sy = np.asarray(p_signed.curves[0].y, dtype=np.float64)
+        _assert_contains_samples(self, p_signed.curves[0], ext_t, ext_err, atol=1e-9)
+        np.testing.assert_allclose(sy, np.interp(sx, ext_t, ext_err), atol=1e-9)
+        _assert_contains_samples(
+            self, p_mag.curves[0], ext_t, np.abs(ext_err), atol=1e-9
+        )
         _assert_magnitude_curve_matches(
             self, p_mag.curves[0], ext_t, ext_err, atol=1e-9
+        )
+        _assert_contains_samples(
+            self, p_bias.curves[0], ext_t, np.abs(ext_bias_signed), atol=1e-12
         )
         _assert_magnitude_curve_matches(
             self, p_bias.curves[0], ext_t, ext_bias_signed, atol=1e-12
         )
-        self.assertAlmostEqual(p_mag.curves[0].x[-1], ext_t[-1], places=15)
-        self.assertAlmostEqual(p_energy.curves[0].x[-1], ext_t[-1], places=15)
+        for panel in (p_signed, p_mag, p_bias, p_energy):
+            self.assertAlmostEqual(panel.curves[0].x[0], ext_t[0], places=15)
+            self.assertAlmostEqual(panel.curves[0].x[-1], ext_t[-1], places=15)
+        self.assertAlmostEqual(p_charge.curves[0].x[0], 0.0, places=15)
         self.assertAlmostEqual(p_charge.curves[0].x[-1], ext_t[-1], places=15)
         self.assertNotIn("crop", shown.caption.lower())
+        self.assertNotIn("zoom", shown.caption.lower())
 
         # Check every knot (and interior spot checks via `analysis.integral`)
         # of the running driver energy against independent integrals of the
@@ -479,14 +553,14 @@ class CodeTransitionShowTest(unittest.TestCase):
                 nonzero_interior += 1
         self.assertGreater(nonzero_interior, 0)
         # Panel 1 keeps its band and sample reference lines unlabelled so they
-        # do not collide with limits placed on y (`absolute_error`) or x
-        # (`settling`), while panel 0 labels ±band and panel 4 labels sample.
+        # do not collide with limits placed on y (`absolute_error`), while
+        # panel 0 labels ±band and last edge, and panel 4 labels sample.
         self.assertEqual(
             [(r.axis, r.value, r.label) for r in p_mag.references],
             [(Side.Y, 0.05, ""), (Side.X, 50e-9, "")],
         )
         self.assertEqual(
-            [(r.axis, r.value, r.label) for r in p_zoom.references],
+            [(r.axis, r.value, r.label) for r in p_signed.references],
             [
                 (Side.Y, 0.05, "±0.05 LSB"),
                 (Side.Y, -0.05, ""),
@@ -501,21 +575,18 @@ class CodeTransitionShowTest(unittest.TestCase):
         # Every marker agrees with `extract` and lies on its curve.
         settling_s = value_in(found.settling, "s")
         self.assertTrue(math.isfinite(settling_s) and settling_s > 0.0)
-        (zoom_m,) = p_zoom.markers
-        self.assertEqual(zoom_m.field, "")
-        self.assertAlmostEqual(zoom_m.x, settling_s, places=15)
-        self.assertAlmostEqual(
-            zoom_m.y, _curve_y_at(p_zoom.curves[0], zoom_m.x), places=9
-        )
-
-        mag_by_field = {(m.field, m.key): m for m in p_mag.markers}
-        settle_m = mag_by_field[("settling", "")]
+        (settle_m,) = p_signed.markers
+        self.assertEqual(settle_m.field, "settling")
+        self.assertEqual(settle_m.label, "settling")
         self.assertAlmostEqual(settle_m.x, settling_s, places=15)
         self.assertAlmostEqual(
-            settle_m.y, _curve_y_at(p_mag.curves[0], settle_m.x), places=9
+            settle_m.y, _curve_y_at(p_signed.curves[0], settle_m.x), places=9
         )
-        abs_m = mag_by_field[("absolute_error", "0")]
-        self.assertEqual(abs_m.label, "sample")
+
+        (abs_m,) = p_mag.markers
+        self.assertEqual(
+            (abs_m.field, abs_m.key, abs_m.label), ("absolute_error", "0", "sample")
+        )
         self.assertAlmostEqual(abs_m.x, 50e-9, places=15)
         self.assertAlmostEqual(
             abs_m.y, value_in(found.absolute_error[0], "LSB"), places=12
@@ -555,6 +626,71 @@ class CodeTransitionShowTest(unittest.TestCase):
             charge_m.y, _curve_y_at(p_charge.curves[0], charge_m.x), places=20
         )
 
+        # Opening ranges match the stated rules and enclose every placed marker.
+        edge_span = 1e-9 + 0.2e-9
+        expected_x_hi = min(float(ext_t[-1]), max(5.0 * edge_span, 2.5 * settling_s))
+        expected_x_lo = max(
+            float(ext_t[0]),
+            -edge_span - max(edge_span, 0.1 * max(expected_x_hi, edge_span)),
+        )
+        self.assertTrue(p_signed.HasField("open_x"))
+        self.assertAlmostEqual(p_signed.open_x.low, expected_x_lo, places=15)
+        self.assertAlmostEqual(p_signed.open_x.high, expected_x_hi, places=15)
+        self.assertTrue(p_signed.HasField("open_y"))
+        self.assertAlmostEqual(p_signed.open_y.low, -0.15, places=12)
+        self.assertAlmostEqual(p_signed.open_y.high, 0.15, places=12)
+
+        self.assertFalse(p_mag.HasField("open_x"))
+        self.assertTrue(p_mag.HasField("open_y"))
+        self.assertEqual(p_mag.open_y.low, 0.0)
+        self.assertAlmostEqual(
+            p_mag.open_y.high,
+            3.0 * max(0.05, value_in(found.absolute_error[0], "LSB")),
+            places=12,
+        )
+
+        departure = np.abs(ext_bias_signed)
+        bias_kick_v = value_in(found.bias_kick, "V")
+        t_kick = float(ext_t[int(np.argmax(departure))])
+        above = np.nonzero(departure >= 0.05 * bias_kick_v)[0]
+        tail_t = float(ext_t[int(above[-1])]) if len(above) > 0 else t_kick
+        expected_kick_hi = min(
+            float(ext_t[-1]),
+            max(1.5 * tail_t, t_kick + 5.0 * edge_span, 5.0 * edge_span),
+        )
+        if expected_kick_hi >= 0.85 * float(ext_t[-1]):
+            expected_kick_hi = float(ext_t[-1])
+        expected_kick_lo = max(
+            float(ext_t[0]),
+            min(
+                -edge_span
+                - max(
+                    edge_span,
+                    0.05 * max(expected_kick_hi - min(0.0, t_kick), edge_span),
+                ),
+                t_kick - edge_span,
+            ),
+        )
+        expected_kick_lo = min(expected_kick_lo, t_kick)
+        expected_kick_hi = max(expected_kick_hi, t_kick)
+        self.assertTrue(p_bias.HasField("open_x"))
+        self.assertAlmostEqual(p_bias.open_x.low, expected_kick_lo, places=15)
+        self.assertAlmostEqual(p_bias.open_x.high, expected_kick_hi, places=15)
+        self.assertFalse(p_bias.HasField("open_y"))
+
+        self.assertFalse(p_energy.HasField("open_x"))
+        self.assertTrue(p_energy.HasField("open_y"))
+        self.assertEqual(p_energy.open_y.low, 0.0)
+        self.assertAlmostEqual(
+            p_energy.open_y.high,
+            1.25 * value_in(found.drive_energy, "J"),
+            places=18,
+        )
+
+        self.assertFalse(p_charge.HasField("open_x"))
+        self.assertFalse(p_charge.HasField("open_y"))
+        _assert_placed_markers_in_open(self, shown)
+
         # Every Quantity field of CodeTransition (singular and repeated) is
         # placed or explicitly listed here with why not.
         unplaced = {
@@ -564,9 +700,9 @@ class CodeTransitionShowTest(unittest.TestCase):
                 "about 0"
             ),
             "error": (
-                "signed sample error; panel 0 shows the signed settling near "
-                "the edge while panel 1 places absolute_error, the magnitude "
-                "the spec bounds, on a non-negative axis"
+                "signed sample error; panel 0 shows the signed differential "
+                "error with settling while panel 1 places absolute_error, the "
+                "magnitude the spec bounds, on a non-negative axis"
             ),
         }
         descriptor = found.DESCRIPTOR
@@ -599,6 +735,15 @@ class CodeTransitionShowTest(unittest.TestCase):
             [(Side.Y, 0.0, "0 LSB")],
         )
         self.assertTrue(np.all(np.isfinite(shown.panels[0].curves[0].y)))
+        # With neither band nor samples: panel 0 opens x on 10 edge spans and
+        # leaves y whole; panel 1 leaves both axes whole.
+        self.assertTrue(shown.panels[0].HasField("open_x"))
+        self.assertAlmostEqual(shown.panels[0].open_x.low, -2e-9, places=15)
+        self.assertAlmostEqual(shown.panels[0].open_x.high, 10e-9, places=15)
+        self.assertFalse(shown.panels[0].HasField("open_y"))
+        self.assertFalse(shown.panels[1].HasField("open_x"))
+        self.assertFalse(shown.panels[1].HasField("open_y"))
+        _assert_placed_markers_in_open(self, shown)
         # Caption must not claim settling, absolute_error, or dashed lines when
         # neither band nor samples are requested.
         self.assertNotIn("with settling", shown.caption)
@@ -609,6 +754,12 @@ class CodeTransitionShowTest(unittest.TestCase):
         band_only = _parameters(observe=Quantity(value=50e-9, unit="s"))
         del band_only.samples[:]
         _, shown_band = _run_program(band_only, _dynamic_block())
+        self.assertTrue(shown_band.panels[0].HasField("open_x"))
+        self.assertTrue(shown_band.panels[0].HasField("open_y"))
+        self.assertAlmostEqual(shown_band.panels[0].open_y.high, 0.15, places=12)
+        self.assertTrue(shown_band.panels[1].HasField("open_y"))
+        self.assertAlmostEqual(shown_band.panels[1].open_y.high, 0.15, places=12)
+        _assert_placed_markers_in_open(self, shown_band)
         self.assertIn("with settling;", shown_band.caption)
         self.assertNotIn("absolute_error", shown_band.caption)
         self.assertIn(
@@ -621,7 +772,45 @@ class CodeTransitionShowTest(unittest.TestCase):
         sample_only.ClearField("band")
         del sample_only.samples[:]
         sample_only.samples.add(value=25e-9, unit="s")
-        _, shown_sample = _run_program(sample_only, _dynamic_block())
+        found_sample, shown_sample = _run_program(sample_only, _dynamic_block())
+        sample_err = value_in(found_sample.absolute_error[0], "LSB")
+        self.assertGreater(sample_err, 0.0)
+        ext_t_s = np.asarray(found_sample.time, dtype=np.float64)
+        ext_err_s = (
+            np.asarray(found_sample.differential, dtype=np.float64)
+            - value_in(found_sample.final_differential, "A")
+        ) / (2.0 * _REFERENCE_A)
+        self.assertTrue(shown_sample.panels[0].HasField("open_x"))
+        self.assertAlmostEqual(shown_sample.panels[0].open_x.low, -2e-9, places=15)
+        self.assertAlmostEqual(shown_sample.panels[0].open_x.high, 10e-9, places=15)
+        expected_p0_hi = 3.0 * max(
+            sample_err, _min_abs_on_interval(ext_t_s, ext_err_s, -2e-9, 10e-9)
+        )
+        self.assertTrue(shown_sample.panels[0].HasField("open_y"))
+        self.assertAlmostEqual(
+            shown_sample.panels[0].open_y.low, -expected_p0_hi, places=12
+        )
+        self.assertAlmostEqual(
+            shown_sample.panels[0].open_y.high, expected_p0_hi, places=12
+        )
+        self.assertTrue(shown_sample.panels[1].HasField("open_y"))
+        self.assertEqual(shown_sample.panels[1].open_y.low, 0.0)
+        self.assertAlmostEqual(
+            shown_sample.panels[1].open_y.high, 3.0 * sample_err, places=12
+        )
+        (sample_m,) = shown_sample.panels[1].markers
+        self.assertEqual(
+            (sample_m.field, sample_m.key, sample_m.label),
+            ("absolute_error", "0", "sample"),
+        )
+        self.assertAlmostEqual(sample_m.x, 25e-9, places=15)
+        self.assertAlmostEqual(sample_m.y, sample_err, places=12)
+        self.assertAlmostEqual(
+            sample_m.y,
+            _curve_y_at(shown_sample.panels[1].curves[0], 25e-9),
+            places=12,
+        )
+        _assert_placed_markers_in_open(self, shown_sample)
         self.assertIn("with absolute_error;", shown_sample.caption)
         self.assertNotIn("with settling", shown_sample.caption)
         self.assertIn(
@@ -638,25 +827,34 @@ class CodeTransitionShowTest(unittest.TestCase):
         found, shown = _run_program(params, _fixture_block())
         self.assertEqual(value_in(found.settling, "s"), 0.0)
         self.assertEqual(value_in(found.bias_kick, "V"), 0.0)
-        (zoom_m,) = shown.panels[0].markers
-        self.assertEqual((zoom_m.x, zoom_m.y), (0.0, 0.0))
-        self.assertAlmostEqual(
-            zoom_m.y, _curve_y_at(shown.panels[0].curves[0], 0.0), places=12
+        (settle_m,) = shown.panels[0].markers
+        self.assertEqual(
+            (settle_m.field, settle_m.x, settle_m.y), ("settling", 0.0, 0.0)
         )
-        settle_m = next(m for m in shown.panels[1].markers if m.field == "settling")
-        self.assertEqual((settle_m.x, settle_m.y), (0.0, 0.0))
         self.assertAlmostEqual(
-            settle_m.y, _curve_y_at(shown.panels[1].curves[0], 0.0), places=12
+            settle_m.y, _curve_y_at(shown.panels[0].curves[0], 0.0), places=12
+        )
+        self.assertEqual(
+            [m for m in shown.panels[1].markers if m.field == "settling"], []
         )
         (kick_m,) = shown.panels[2].markers
         self.assertEqual((kick_m.x, kick_m.y), (0.0, 0.0))
         self.assertAlmostEqual(
             kick_m.y, _curve_y_at(shown.panels[2].curves[0], 0.0), places=12
         )
+        self.assertTrue(shown.panels[0].HasField("open_x"))
+        self.assertAlmostEqual(shown.panels[0].open_x.low, -2e-9, places=15)
+        self.assertAlmostEqual(shown.panels[0].open_x.high, 5e-9, places=15)
+        self.assertTrue(shown.panels[0].HasField("open_y"))
+        self.assertTrue(shown.panels[2].HasField("open_x"))
+        self.assertAlmostEqual(shown.panels[2].open_x.low, -2e-9, places=15)
+        self.assertAlmostEqual(shown.panels[2].open_x.high, 10e-9, places=15)
+        self.assertLess(shown.panels[2].open_x.high, float(found.time[-1]))
+        _assert_placed_markers_in_open(self, shown)
 
         # Pure resistive steering with no tail capacitor has a large pre-edge
         # error that finishes ramping at t = 0 s, giving settling = 0 s while
-        # the curve still covers t = 0 s cleanly on both error panels.
+        # the curve still covers the full transient cleanly on both error panels.
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("VDD", parts.vsource(_SUPPLY_V), p="vdd", n="gnd")
         for control in _CONTROLS:
@@ -671,19 +869,22 @@ class CodeTransitionShowTest(unittest.TestCase):
             params, netlist.build("resistive_steer", [ground("gnd")])
         )
         self.assertEqual(value_in(found_r.settling, "s"), 0.0)
-        (zoom_mr,) = shown_r.panels[0].markers
-        self.assertEqual(zoom_mr.x, 0.0)
+        (settle_mr,) = shown_r.panels[0].markers
+        self.assertEqual((settle_mr.field, settle_mr.x), ("settling", 0.0))
         self.assertAlmostEqual(
-            zoom_mr.y, _curve_y_at(shown_r.panels[0].curves[0], 0.0), places=12
+            settle_mr.y, _curve_y_at(shown_r.panels[0].curves[0], 0.0), places=12
         )
-        settle_mr = next(m for m in shown_r.panels[1].markers if m.field == "settling")
-        self.assertEqual(settle_mr.x, 0.0)
         self.assertAlmostEqual(
-            settle_mr.y, _curve_y_at(shown_r.panels[1].curves[0], 0.0), places=12
+            shown_r.panels[0].curves[0].x[0], found_r.time[0], places=15
         )
+        self.assertAlmostEqual(
+            shown_r.panels[0].curves[0].x[-1], found_r.time[-1], places=15
+        )
+        _assert_placed_markers_in_open(self, shown_r)
 
     def test_show_handles_infinite_settling(self) -> None:
-        # Slow RC tail (tau = 500 ns) observed for 20 ns stays outside 0.05 LSB.
+        # Slow RC tail (tau = 500 ns) observed for 20 ns stays outside 0.05 LSB,
+        # and its sample error at 10 ns is well above the 0.05 LSB band.
         params = _parameters(observe=Quantity(value=20e-9, unit="s"))
         del params.samples[:]
         params.samples.add(value=10e-9, unit="s")
@@ -691,16 +892,74 @@ class CodeTransitionShowTest(unittest.TestCase):
             params, _dynamic_block(tail_c_f=1e-12, tail_r_ohm=5e5)
         )
         self.assertEqual(value_in(found.settling, "s"), math.inf)
-        # `settling` stays placed on panel 1 x so a failing condition still
+        sample_err = value_in(found.absolute_error[0], "LSB")
+        self.assertGreater(sample_err, 0.05)
+        # `settling` stays placed on panel 0 x so a failing condition still
         # draws its limit, with no settling marker and a caption note.
         self.assertIn(
-            ("settling", 1, Side.X), [(f.field, f.panel, f.axis) for f in shown.fields]
+            ("settling", 0, Side.X), [(f.field, f.panel, f.axis) for f in shown.fields]
         )
         self.assertEqual(list(shown.panels[0].markers), [])
         self.assertEqual(
             [m for m in shown.panels[1].markers if m.field == "settling"], []
         )
+        # Panel 0 opens on 10 edge spans in x and ±3 times the band (widened
+        # if needed to intersect the curve on that x interval); panel 1 opens
+        # y on 0 to 3 times the sample error (which exceeds the 0.05 LSB band).
+        ext_t_inf = np.asarray(found.time, dtype=np.float64)
+        ext_err_inf = (
+            np.asarray(found.differential, dtype=np.float64)
+            - value_in(found.final_differential, "A")
+        ) / (2.0 * _REFERENCE_A)
+        expected_p0_inf = 3.0 * max(
+            0.05, _min_abs_on_interval(ext_t_inf, ext_err_inf, -2e-9, 10e-9)
+        )
+        self.assertTrue(shown.panels[0].HasField("open_x"))
+        self.assertAlmostEqual(shown.panels[0].open_x.low, -2e-9, places=15)
+        self.assertAlmostEqual(shown.panels[0].open_x.high, 10e-9, places=15)
+        self.assertTrue(shown.panels[0].HasField("open_y"))
+        self.assertAlmostEqual(shown.panels[0].open_y.low, -expected_p0_inf, places=12)
+        self.assertAlmostEqual(shown.panels[0].open_y.high, expected_p0_inf, places=12)
+        self.assertTrue(shown.panels[1].HasField("open_y"))
+        self.assertEqual(shown.panels[1].open_y.low, 0.0)
+        self.assertAlmostEqual(shown.panels[1].open_y.high, 3.0 * sample_err, places=12)
+        _assert_placed_markers_in_open(self, shown)
+        self.assertNotIn("with settling", shown.caption)
         self.assertIn("did not stay within the band", shown.caption)
+
+        # Unsettled with no samples and no zero crossing: placing the 1 pF tail
+        # capacitor on `outn` keeps `|error|` well above 0.05 LSB across the
+        # entire 1 µs observation, with a much larger minimum inside panel 0's
+        # opening x interval `[-2 ns, 10 ns]` than over the whole trace, so
+        # both panels exercise their widening branches distinctly.
+        params_no_samp = _parameters(observe=Quantity(value=1e-6, unit="s"))
+        del params_no_samp.samples[:]
+        found_ns, shown_ns = _run_program(
+            params_no_samp,
+            _dynamic_block(tail_c_f=1e-12, tail_r_ohm=5e5, tail_to="outn"),
+        )
+        self.assertEqual(value_in(found_ns.settling, "s"), math.inf)
+        ext_t_w = np.asarray(found_ns.time, dtype=np.float64)
+        ext_err_w = (
+            np.asarray(found_ns.differential, dtype=np.float64)
+            - value_in(found_ns.final_differential, "A")
+        ) / (2.0 * _REFERENCE_A)
+        min_in_open = _min_abs_on_interval(ext_t_w, ext_err_w, -2e-9, 10e-9)
+        min_whole = float(np.min(np.abs(ext_err_w)))
+        self.assertGreater(min_whole, 0.05)
+        self.assertGreater(min_in_open, min_whole)
+        p0_w, p1_w = shown_ns.panels[0], shown_ns.panels[1]
+        self.assertTrue(p0_w.HasField("open_x"))
+        self.assertAlmostEqual(p0_w.open_x.low, -2e-9, places=15)
+        self.assertAlmostEqual(p0_w.open_x.high, 10e-9, places=15)
+        self.assertTrue(p0_w.HasField("open_y"))
+        self.assertAlmostEqual(p0_w.open_y.low, -3.0 * min_in_open, places=12)
+        self.assertAlmostEqual(p0_w.open_y.high, 3.0 * min_in_open, places=12)
+        self.assertTrue(p1_w.HasField("open_y"))
+        self.assertEqual(p1_w.open_y.low, 0.0)
+        self.assertAlmostEqual(p1_w.open_y.high, 3.0 * min_whole, places=12)
+        self.assertGreater(p0_w.open_y.high, p1_w.open_y.high)
+        _assert_placed_markers_in_open(self, shown_ns)
 
     def test_show_inserts_zero_crossings_on_error_and_bias_magnitude_curves(
         self,
