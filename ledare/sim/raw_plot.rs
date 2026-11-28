@@ -134,6 +134,78 @@ fn header(data: &[u8], mut offset: usize) -> Result<Header, RawError> {
     }
 }
 
+/// Header metadata of one plot in a binary raw file, read without decoding
+/// its sample values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlotHeader {
+    pub name: String,
+    pub variables: usize,
+    pub points: usize,
+}
+
+/// One plot's parsed header, dimensions, data start offset and byte length.
+type PlotMeta = (String, bool, Vec<Variable>, usize, usize, usize);
+
+fn plot_meta(data: &[u8], offset: usize) -> Result<PlotMeta, RawError> {
+    let (fields, variables, start) = header(data, offset)?;
+    // A later field replaces an earlier one, as in rawfile.py's dict.
+    let field = |key: &str| {
+        fields
+            .iter()
+            .rev()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    };
+    let count = field("No. Variables").and_then(|v| v.parse::<usize>().ok());
+    let points = field("No. Points").and_then(|v| v.parse::<usize>().ok());
+    let (Some(count), Some(points)) = (count, points) else {
+        return Err(RawError(format!("bad header: {fields:?}")));
+    };
+    if variables.len() != count {
+        return Err(RawError(format!(
+            "expected {count} variables, found {}",
+            variables.len()
+        )));
+    }
+    let complex = field("Flags").is_some_and(|flags| flags.contains("complex"));
+    let width = count * if complex { 2 } else { 1 };
+    let size = points
+        .checked_mul(width)
+        .and_then(|n| n.checked_mul(8))
+        .ok_or_else(|| RawError("a plot too large to read".to_string()))?;
+    if start + size > data.len() {
+        return Err(RawError("truncated data".to_string()));
+    }
+    Ok((
+        field("Plotname").unwrap_or("").to_string(),
+        complex,
+        variables,
+        points,
+        start,
+        size,
+    ))
+}
+
+/// The headers of every plot in a binary raw file, validating each plot's
+/// header and byte length without decoding its float64 samples.
+pub fn headers(data: &[u8]) -> Result<Vec<PlotHeader>, RawError> {
+    let mut out = Vec::new();
+    let mut offset = 0;
+    while offset < data.len() {
+        if data[offset..].iter().all(u8::is_ascii_whitespace) {
+            break;
+        }
+        let (name, _, variables, points, start, size) = plot_meta(data, offset)?;
+        offset = start + size;
+        out.push(PlotHeader {
+            name,
+            variables: variables.len(),
+            points,
+        });
+    }
+    Ok(out)
+}
+
 /// The plots of a binary raw file's contents.
 pub fn read(data: &[u8]) -> Result<Vec<Plot>, RawError> {
     let mut plots = Vec::new();
@@ -142,42 +214,14 @@ pub fn read(data: &[u8]) -> Result<Vec<Plot>, RawError> {
         if data[offset..].iter().all(u8::is_ascii_whitespace) {
             break;
         }
-        let (fields, variables, start) = header(data, offset)?;
-        // A later field replaces an earlier one, as in rawfile.py's dict.
-        let field = |key: &str| {
-            fields
-                .iter()
-                .rev()
-                .find(|(k, _)| k == key)
-                .map(|(_, v)| v.as_str())
-        };
-        let count = field("No. Variables").and_then(|v| v.parse::<usize>().ok());
-        let points = field("No. Points").and_then(|v| v.parse::<usize>().ok());
-        let (Some(count), Some(points)) = (count, points) else {
-            return Err(RawError(format!("bad header: {fields:?}")));
-        };
-        if variables.len() != count {
-            return Err(RawError(format!(
-                "expected {count} variables, found {}",
-                variables.len()
-            )));
-        }
-        let complex = field("Flags").is_some_and(|flags| flags.contains("complex"));
-        let width = count * if complex { 2 } else { 1 };
-        let size = points
-            .checked_mul(width)
-            .and_then(|n| n.checked_mul(8))
-            .ok_or_else(|| RawError("a plot too large to read".to_string()))?;
-        if start + size > data.len() {
-            return Err(RawError("truncated data".to_string()));
-        }
+        let (name, complex, variables, points, start, size) = plot_meta(data, offset)?;
         let values = data[start..start + size]
             .chunks_exact(8)
             .map(|bytes| f64::from_le_bytes(bytes.try_into().unwrap_or([0; 8])))
             .collect();
         offset = start + size;
         plots.push(Plot {
-            name: field("Plotname").unwrap_or("").to_string(),
+            name,
             complex,
             variables,
             points,

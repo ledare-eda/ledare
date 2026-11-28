@@ -83,18 +83,56 @@ export function memberSampleData(found, key) {
 }
 
 const decoded = new WeakMap();
+const QD_GAP = 131069;
 
-// The numbers of a series, `["f",<float32>]`, `["q",<low>,<high>,<uint16>]`
-// or `["c",<value>]` after its vector, unit and part, `n` of them: of
-// uint16, 0 to 65534 between its ends, and 65535 a gap, NaN, which a plot
-// draws as one (curves.rs, `series`, `GAP`).
+// The numbers of a series, `["f",<float32>]`, `["q",<low>,<high>,<uint16>]`,
+// `["qd",<low>,<high>,<zigzag-delta-leb128>]`, `["ql",<log10_low>,<log10_high>,<uint16>]`,
+// `["qdl",<log10_low>,<log10_high>,<zigzag-delta-leb128>]` or `["c",<value>]`
+// after its vector, unit and part, `n` of them: of uint16, 0 to 65534 between
+// its ends (linear or `log10` for `"ql"`/`"qdl"`), and 65535 (or `QD_GAP` in
+// `"qd"`/`"qdl"`) a gap, NaN, which a plot draws as one (curves.rs, `series`,
+// `GAP`).
 export function valuesOf(series, n) {
   if (decoded.has(series)) return decoded.get(series);
   const [, , , kind, a, b, c] = series;
   let out = [];
   if (kind === "c") {
     out = new Array(n).fill(a === null ? NaN : a);
-  } else {
+  } else if (kind === "qd" || kind === "qdl") {
+    const isLog = kind === "qdl";
+    const bytes = bytesOf(c);
+    const span = b - a;
+    let i = 0;
+    let prev = 0;
+    let hasPrev = false;
+    while (i < bytes.length) {
+      let v = 0;
+      let shift = 0;
+      let byte;
+      do {
+        byte = bytes[i++];
+        v |= (byte & 0x7f) << shift;
+        shift += 7;
+      } while ((byte & 0x80) !== 0 && i < bytes.length);
+      if (v === QD_GAP) {
+        out.push(NaN);
+        hasPrev = false;
+        continue;
+      }
+      let q;
+      if (!hasPrev) {
+        q = v;
+        hasPrev = true;
+      } else {
+        const d = (v & 1) === 0 ? v >>> 1 : -((v + 1) >>> 1);
+        q = prev + d;
+      }
+      prev = q;
+      const s = q === 0 ? a : q === 65534 ? b : a + (span * q) / 65534;
+      out.push(isLog ? Math.pow(10, s) : s);
+    }
+  } else if (kind === "f" || kind === "q" || kind === "ql") {
+    const isLog = kind === "ql";
     const bytes = bytesOf(kind === "f" ? a : c);
     const view = new DataView(bytes.buffer);
     if (kind === "f")
@@ -103,8 +141,15 @@ export function valuesOf(series, n) {
     else
       for (let i = 0; i + 2 <= bytes.length; i += 2) {
         const q = view.getUint16(i, true);
-        out.push(q === 65535 ? NaN : a + ((b - a) * q) / 65534);
+        if (q === 65535) {
+          out.push(NaN);
+        } else {
+          const s = q === 0 ? a : q === 65534 ? b : a + ((b - a) * q) / 65534;
+          out.push(isLog ? Math.pow(10, s) : s);
+        }
       }
+  } else {
+    throw new Error("Unsupported series encoding: " + kind);
   }
   decoded.set(series, out);
   return out;
@@ -173,10 +218,40 @@ export function hasVectors(row) {
   return false;
 }
 
+function expandCurve(curve, cm) {
+  if (!Array.isArray(curve) || typeof curve[0] !== "number" || !cm)
+    return curve;
+  const meta = cm[curve[0]];
+  if (!meta) return curve;
+  if (meta.length === 1) return [meta[0], ...curve.slice(1)];
+  const last = curve[curve.length - 1];
+  const hasExtras =
+    Array.isArray(last) && last.length === 1 && typeof last[0] === "string";
+  return hasExtras
+    ? [meta[0], ...curve.slice(1, -1), meta[1], meta[2], last]
+    : [meta[0], ...curve.slice(1), meta[1], meta[2]];
+}
+
+function expandMarker(mk, ms) {
+  if (!Array.isArray(mk) || typeof mk[2] !== "number" || !ms) return mk;
+  const spec = ms[mk[2]];
+  if (!spec) return mk;
+  const hasVal = mk.length > 3;
+  const hasKey = spec.length > 3;
+  if (!hasVal && !hasKey) return [mk[0], mk[1], spec[0], spec[1]];
+  if (hasVal && !hasKey)
+    return [mk[0], mk[1], spec[0], spec[1], mk[3], spec[2] || ""];
+  if (!hasVal && hasKey)
+    return [mk[0], mk[1], spec[0], spec[1], null, "", spec[3]];
+  return [mk[0], mk[1], spec[0], spec[1], mk[3], spec[2] || "", spec[3]];
+}
+
 // The figure of a call, of `stage`, or null; an object of its error alone
 // where its type gave none.
 // A call's figure, its frame, which the calls of a type share, joined
-// to it: its caption, its fields' places and each panel's axes.
+// to it: its caption, its fields' places and each panel's axes, plus
+// shared curve metadata (`cm`), marker specs (`ms`), and reference lists
+// (`rf`) expanded back into each panel.
 const framedFigures = new Map();
 export function callFigure(stage, test, condition, measure) {
   const found = (data.results[stage] || {}).fg;
@@ -195,6 +270,12 @@ export function callFigure(stage, test, condition, measure) {
       ...(call.ox ? { ox: call.ox } : {}),
       p: call.p.map((panel, k) => ({
         ...panel,
+        c: (panel.c || []).map((c) => expandCurve(c, found.cm)),
+        m: (panel.m || []).map((mk) => expandMarker(mk, found.ms)),
+        r:
+          typeof panel.r === "number" && found.rf
+            ? found.rf[panel.r]
+            : panel.r || [],
         x: frame.a[k][0],
         y: frame.a[k][1],
       })),
@@ -240,17 +321,72 @@ export function hasFigure(row) {
   return false;
 }
 
-const figureAxes = new Map();
-function figureAxis(stage, index) {
-  const key = stage + index;
-  if (!figureAxes.has(key)) {
-    const bytes = bytesOf(data.results[stage].fg.ax[index]);
+function decodeAxis(entry) {
+  if (typeof entry === "string") {
+    const bytes = bytesOf(entry);
     const view = new DataView(bytes.buffer);
     const out = [];
     for (let i = 0; i + 4 <= bytes.length; i += 4)
       out.push(view.getFloat32(i, true));
-    figureAxes.set(key, out);
+    return out;
   }
+  if (!Array.isArray(entry) || typeof entry[0] !== "string")
+    throw new Error("Unsupported figure axis encoding");
+  const tag = entry[0];
+  if (tag === "c") {
+    const [, val, count] = entry;
+    return new Array(count).fill(val === null ? NaN : val);
+  }
+  if (tag === "q" || tag === "ql") {
+    const [, lo, hi, text] = entry;
+    const isLog = tag === "ql";
+    const bytes = bytesOf(text);
+    const view = new DataView(bytes.buffer);
+    const span = hi - lo;
+    const out = [];
+    for (let i = 0; i + 2 <= bytes.length; i += 2) {
+      const q = view.getUint16(i, true);
+      if (q === 65535) {
+        out.push(NaN);
+      } else {
+        const s = q === 0 ? lo : q === 65534 ? hi : lo + (span * q) / 65534;
+        out.push(isLog ? Math.pow(10, s) : s);
+      }
+    }
+    return out;
+  }
+  if (tag === "qs" || tag === "qsl") {
+    const [, lo, hi, olo, ohi, start, count, text] = entry;
+    const isLog = tag === "qsl";
+    const bytes = bytesOf(text);
+    const view = new DataView(bytes.buffer);
+    const span = hi - lo;
+    const ospan = ohi - olo;
+    const end = start + count;
+    const out = [];
+    for (let i = 0, k = 0; i + 2 <= bytes.length; i += 2, k++) {
+      const q = view.getUint16(i, true);
+      if (q === 65535) {
+        out.push(NaN);
+      } else {
+        const inOpen = k >= start && k < end;
+        const a = inOpen ? olo : lo;
+        const b = inOpen ? ohi : hi;
+        const sp = inOpen ? ospan : span;
+        const s = q === 0 ? a : q === 65534 ? b : a + (sp * q) / 65534;
+        out.push(isLog ? Math.pow(10, s) : s);
+      }
+    }
+    return out;
+  }
+  throw new Error("Unsupported figure axis encoding: " + tag);
+}
+
+const figureAxes = new Map();
+function figureAxis(stage, index) {
+  const key = stage + ":" + index;
+  if (!figureAxes.has(key))
+    figureAxes.set(key, decodeAxis(data.results[stage].fg.ax[index]));
   return figureAxes.get(key);
 }
 
@@ -327,12 +463,21 @@ function mergeExtras(x, y, encoded) {
 // `{name, kind, x, y}` (with `collection` and `key` where the curve belongs
 // to a collection member, `collections` as well when it belongs to several,
 // and any extra marker-pinned points placed by grid position).
-export function figureCurve(stage, curve) {
+export function figureCurve(stage, rawCurve) {
+  const found = (data.results[stage] || {}).fg;
+  const curve = expandCurve(rawCurve, found && found.cm);
   const baseX = figureAxis(stage, curve[1]);
   const points = curve[2] === "p";
   const start = points ? 3 : 2;
   const encoding = curve[start];
-  const end = start + (encoding === "q" ? 4 : 2);
+  const end =
+    start +
+    (encoding === "q" ||
+    encoding === "qd" ||
+    encoding === "ql" ||
+    encoding === "qdl"
+      ? 4
+      : 2);
   const baseY = valuesOf(
     [null, null, null].concat(curve.slice(start, end)),
     baseX.length,

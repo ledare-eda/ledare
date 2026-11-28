@@ -4,7 +4,7 @@
 //! that raw_plot.rs, which raw_plot_test runs ngspice to check, stays as it
 //! is.
 
-use raw_plot::{Vector, read};
+use raw_plot::{PlotHeader, Vector, headers, read};
 
 /// A header of `lines`, then "Binary:" and `values`, each float64.
 fn file(lines: &[&str], values: &[f64]) -> Vec<u8> {
@@ -107,4 +107,49 @@ fn a_later_field_replaces_an_earlier_one_and_names_are_lower_case() {
     assert_eq!(plots[0].real("v(out)"), Some(vec![0.25]));
     assert_eq!(plots[0].real("v(in)"), None);
     assert!(matches!(plots[0].vector(0), Vector::Real(v) if v == [0.25]));
+}
+
+#[test]
+fn headers_match_read_without_decoding_samples() {
+    let mut two = file(
+        &[
+            "Plotname: Operating Point",
+            "Flags: real",
+            "No. Variables: 1",
+            "No. Points: 1",
+            "Variables:",
+            "\t0\tv(out)\tvoltage",
+        ],
+        &[0.9],
+    );
+    two.extend_from_slice(&file(
+        &[
+            "Plotname: Transient Analysis",
+            "Flags: real",
+            "No. Variables: 2",
+            "No. Points: 3",
+            "Variables:",
+            "\t0\ttime\ttime",
+            "\t1\tv(out)\tvoltage",
+        ],
+        &[0.0, 0.0, 1e-9, 0.5, 2e-9, 1.0],
+    ));
+    assert_eq!(
+        headers(&two).unwrap(),
+        vec![
+            PlotHeader {
+                name: "Operating Point".into(),
+                variables: 1,
+                points: 1,
+            },
+            PlotHeader {
+                name: "Transient Analysis".into(),
+                variables: 2,
+                points: 3,
+            },
+        ]
+    );
+    let mut short = two;
+    short.pop();
+    assert_eq!(headers(&short).unwrap_err().0, "truncated data");
 }

@@ -704,6 +704,10 @@ fn all_curves_lifts_the_budget_for_curves_figures_and_operating_points() {
         b_json.contains("\"dr\":{\"response/gain\":[0,3]}"),
         "default budgeted page emits dr"
     );
+    assert!(
+        b_json.contains("\"om\":{\"response/gain\":[1,2]}"),
+        "default budgeted page records only kept figure-covered calls in om"
+    );
 
     // With `--all-curves`: threshold lifted — every condition keeps curves,
     // figures and operating points, notes stay empty, and JSON has no `"bg"`
@@ -741,6 +745,10 @@ fn all_curves_lifts_the_budget_for_curves_figures_and_operating_points() {
     assert!(
         !a_json.contains("\"dr\":"),
         "all-curves page must not emit dr"
+    );
+    assert!(
+        a_json.contains("\"om\":{\"response/gain\":[0,1,2,3]}"),
+        "all-curves page keeps every figure-covered call in om without trimming"
     );
 }
 
@@ -1395,4 +1403,177 @@ spec(
         "page JSON must embed grid axes from Rust"
     );
     assert!(json.contains("\"dr\":{\"response/gain\":["), "{json}");
+}
+
+#[test]
+fn omitted_calls_check_headers_only_and_still_respect_used_budget() {
+    let results = directory("curves_omitted");
+    let op = raw(
+        "Operating Point",
+        "real",
+        &[("v(out)", "voltage")],
+        &[vec![0.9]],
+    );
+    let one_pt = raw(
+        "Transient Analysis",
+        "real",
+        &[("time", "time"), ("v(out)", "voltage")],
+        &[vec![0.0, 1.0]],
+    );
+    write(
+        &results,
+        "combined",
+        vec![("m0_0_0.raw", transient(50, 1.0)), ("m1_0_0.raw", op)],
+    );
+    write(
+        &results,
+        "single_swept",
+        vec![("0_0.raw", transient(50, 2.0))],
+    );
+    write(&results, "single_one", vec![("0_0.raw", one_pt)]);
+    let plan = Preparation {
+        invocations: vec![
+            invocation("t/0/m/0", vec![session("a", 0)]),
+            invocation("t/1/m/0", vec![session("b", 0)]),
+            invocation("t/2/m/0", vec![session("single_swept", 0)]),
+            invocation("t/3/m/0", vec![session("single_one", 0)]),
+        ],
+        combined: vec![CombinedSession {
+            digest: "combined".to_string(),
+            members: vec!["a".to_string(), "b".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pool = Pool {
+        plan: plan.encode_to_vec(),
+        results: vec![results],
+        requests: Vec::new(),
+    };
+    let calls: Vec<Call> = (0..4).map(|i| call("t", i, "m")).collect();
+    let first = BTreeSet::from([call("t", 0, "m")]);
+    let omitted: BTreeSet<(String, u32, String)> = (0..4)
+        .map(|i| ("t".to_string(), i, "m".to_string()))
+        .collect();
+
+    let within = crate::curves::read_with_omitted(&pool, &calls, &first, &omitted, 100, 10_000);
+    assert!(!within.budgeted);
+    assert!(within.dropped.is_empty());
+    assert!(within.axes.is_empty());
+    let flags: Vec<(u32, bool, bool)> = within
+        .calls
+        .iter()
+        .map(|c| (c.condition, c.analyses.is_empty(), c.omitted_analyses))
+        .collect();
+    // 0 (combined swept) and 2 (standalone swept) mark omitted_analyses;
+    // 1 (op only) and 3 (1-point tran) do not.
+    assert_eq!(
+        flags,
+        vec![
+            (0, true, true),
+            (1, true, false),
+            (2, true, true),
+            (3, true, false),
+        ]
+    );
+    assert!(crate::curves::bytes(&within) > 0 && crate::curves::bytes(&within) < 100);
+
+    // Even when every call's saved vectors are omitted, already-committed bytes
+    // (`used`, e.g. figures + operating points) over `budget` still trim non-favoured calls;
+    // omitted calls are not added to `curves.dropped` here (fill.rs records them only if
+    // their figure is trimmed).
+    let over = crate::curves::read_with_omitted(&pool, &calls, &first, &omitted, 10_001, 10_000);
+    assert!(over.budgeted);
+    assert_eq!(over.calls.len(), 1);
+    assert_eq!(over.calls[0].condition, 0);
+    assert!(over.dropped.is_empty());
+
+    // When only call 0 is omitted and call 2 is not, overflowing `budget` records
+    // call 2 in `dropped` via header-only `call_has_curves` (skipping OP-only call 1
+    // and 1-point call 3).
+    let partial_omitted = BTreeSet::from([("t".to_string(), 0, "m".to_string())]);
+    let partial_over =
+        crate::curves::read_with_omitted(&pool, &calls, &first, &partial_omitted, 10_001, 10_000);
+    assert!(partial_over.budgeted);
+    let dropped_conds: Vec<u32> = partial_over.dropped.iter().map(|d| d.condition).collect();
+    assert_eq!(dropped_conds, [2]);
+}
+
+#[test]
+fn curves_budget_charges_embedded_json_and_base64_size() {
+    let results = directory("curves_embedded_size");
+    let mut invocations = Vec::new();
+    for i in 0..8 {
+        let digest = format!("e{i}");
+        write(
+            &results,
+            &digest,
+            vec![("0_0.raw", transient(500 + i, 1.0 + 0.1 * i as f64))],
+        );
+        invocations.push(invocation(&format!("t/{i}/m/0"), vec![session(&digest, 0)]));
+    }
+    let pool = Pool {
+        plan: Preparation {
+            invocations,
+            ..Default::default()
+        }
+        .encode_to_vec(),
+        results: vec![results],
+        requests: Vec::new(),
+    };
+    let calls: Vec<Call> = (0..8).map(|i| call("t", i, "m")).collect();
+    let first = BTreeSet::from([call("t", 0, "m")]);
+    let all = read(&pool, &calls, &first, usize::MAX);
+
+    let binary_bytes: usize = all
+        .calls
+        .iter()
+        .flat_map(|c| &c.analyses)
+        .flat_map(|a| &a.series)
+        .map(|s| match &s.values {
+            Some(Values::F32(b)) => b.len(),
+            Some(Values::Q16(q)) => q.values.len() + 16,
+            _ => 8,
+        })
+        .sum::<usize>()
+        + all.axes.iter().map(Vec::len).sum::<usize>();
+    let estimated = crate::curves::bytes(&all);
+
+    // Measure actual embedded `"cv":{...}` JSON length from `results_html::json`.
+    let view = crate::proto::BenchView {
+        schematic: buffa::MessageField::some(crate::proto::Results {
+            curves: buffa::MessageField::some(all),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut rendered = String::new();
+    crate::results_html::json(&view, &mut rendered, false);
+    let cv_start = rendered.find(",\"cv\":{").expect("cv section in JSON");
+    assert!(rendered.ends_with("}}"), "{rendered}");
+    let embedded_cv_bytes = rendered.len() - 2 - cv_start;
+
+    // Embedded JSON/base64 size is strictly larger than raw binary size (4/3
+    // base64 expansion plus JSON keys/metadata) and matches `curves::bytes`
+    // within the small fixed `"cv":{"axes":[],"calls":{}}` envelope.
+    assert!(
+        estimated > binary_bytes * 4 / 3,
+        "estimated={estimated} should exceed 4/3 binary={binary_bytes}"
+    );
+    assert!(
+        estimated.abs_diff(embedded_cv_bytes) <= 64,
+        "estimated={estimated} vs actual embedded cv JSON={embedded_cv_bytes}"
+    );
+
+    // A budget strictly between raw binary bytes and embedded JSON bytes must
+    // trigger trimming, proving `read` charges embedded size rather than raw
+    // binary bytes.
+    let mid_budget = (binary_bytes + estimated) / 2;
+    let trimmed = read(&pool, &calls, &first, mid_budget);
+    assert!(
+        trimmed.budgeted,
+        "mid_budget={mid_budget} (binary={binary_bytes}, embedded={estimated}) must trim"
+    );
+    assert_eq!(trimmed.calls.len(), 1);
+    assert_eq!(trimmed.dropped.len(), 7);
 }

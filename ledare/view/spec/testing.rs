@@ -245,7 +245,7 @@ pub(crate) fn made_with_all_curves(
     extracted: Option<crate::results::Check>,
     all_curves: bool,
 ) -> BenchView {
-    made_of_options(SPEC, schematic, extracted, Vec::new(), all_curves)
+    made_of_options(SPEC, schematic, extracted, Vec::new(), all_curves, false)
         .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")))
 }
 
@@ -266,15 +266,18 @@ pub(crate) fn made_of_unsimulated(
     extracted: Option<crate::results::Check>,
     unsimulated: Vec<(String, String)>,
 ) -> Result<BenchView, Vec<String>> {
-    made_of_options(spec, schematic, extracted, unsimulated, false)
+    made_of_options(spec, schematic, extracted, unsimulated, false, false)
 }
 
-fn made_of_options(
+/// The view of the tests' bench and `spec`, with `unsimulated`, `all_curves`,
+/// and `saved_curves`.
+pub(crate) fn made_of_options(
     spec: &'static str,
     schematic: Option<crate::results::Check>,
     extracted: Option<crate::results::Check>,
     unsimulated: Vec<(String, String)>,
     all_curves: bool,
+    saved_curves: bool,
 ) -> Result<BenchView, Vec<String>> {
     let descriptors = descriptors();
     let pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
@@ -330,6 +333,7 @@ fn made_of_options(
         block_levels: None,
         unsimulated,
         all_curves,
+        saved_curves,
     })
 }
 
