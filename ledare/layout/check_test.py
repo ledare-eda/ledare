@@ -10,10 +10,10 @@ import functools
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
@@ -37,14 +37,14 @@ from ledare.layout import (
     gds,
     magic_testing,
     names,
+    placed_rows_testing,
     places,
     verified,
 )
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.draw import placed_pb2 as draw_placed_pb2
+from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
-from ledare.layout.routing import graph_texts
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
@@ -107,64 +107,55 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
     return netlist.build("nfet", [inout("d"), inp("g"), ground("s")])
 
 
-# The tests' cells' graphs, kept as text, each with the picture that it
-# was written from as its comment.
+# The tests' cells' procedural scripts (`testdata/check_*.stk.star`), drawn
+# through `script_layout` + `draw` (proposals/layout_in_rust.md, step 17).
 _TESTDATA = Path(__file__).parent / "testdata"
+_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+_SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"
+_DRAW = "_main/ledare/layout/draw/draw"
+_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
 
-# M1, of two fingers, over a tap of its source: each port's pin a strap
-# from the cell's bottom edge to its top, so that a parent's `connect` joins
-# it at any height; the gate's and the drain's fed on m2 from their
-# contacts to columns beside them. ONE_FINGER routes M1 of one finger so.
-ONE = _TESTDATA / "check_one.txtpb"
-ONE_FINGER = _TESTDATA / "check_one_finger.txtpb"
+# M1 (1 or 2 fingers) over a tap of its source: each port's pin a strap from
+# the cell's bottom edge to its top, so that a parent's `connect` joins it at
+# any height; the gate's and the drain's fed on m2 from their contacts to
+# columns beside them.
+ONE = _TESTDATA / "check_one.stk.star"
 
 # M1 and M2 over a tap, M1's drain x on M2's gate, by X over the row: as
 # ONE, but for x, which is no port.
-STAGE = _TESTDATA / "check_stage.txtpb"
+STAGE = _TESTDATA / "check_stage.stk.star"
 
 # A mirror's M1 and M2 over a tap: M1's drain x on the gates, which no
 # port's pin joins.
-MIRROR = _TESTDATA / "check_mirror.txtpb"
+MIRROR = _TESTDATA / "check_mirror.stk.star"
 
 # A 1 : 2 mirror as M2 M1 M2 over a tap: M2's drains on one track, the
 # diode M1 joined to the gates.
-GROUPED = _TESTDATA / "check_grouped.txtpb"
+GROUPED = _TESTDATA / "check_grouped.stk.star"
 
 # A pair, M1 | M2, mirror images over a tap of their bulk b: the sources
 # on one track, each gate's and each drain's pin a column from its feed to
-# the cell's top edge, the graph's correspondence holding each net's
-# routing the mirror image of its partner's.
-PAIR = _TESTDATA / "check_pair.txtpb"
+# the cell's top edge, the correspondence holding each net's routing the
+# mirror image of its partner's.
+PAIR = _TESTDATA / "check_pair.stk.star"
 
 # `_transistors`, each in a row of its own, three taps between them, which
 # S joins: M1's, M2's and M4's sources strapped to the tap beside them, and
 # M3's, turned down, collected and fed to S.
-TRANSISTORS = _TESTDATA / "check_transistors.txtpb"
+TRANSISTORS = _TESTDATA / "check_transistors.stk.star"
 
 
-def _draw(layout: Layout, graph: Path, rows: str) -> None:
-    """The rows of the diagram `rows`, a stick diagram of rows alone
-    (testdata/check_*.stk) placed as the drawing step places them, and
-    routed from `graph`."""
-    case_drawing.rows(layout, rows)
-    graph_texts.drawn(layout, graph)
-
-
-def _one(layout: Layout, graph: Path = ONE) -> None:
-    """M1 over its tap, routed from `graph`, `ONE` or `ONE_FINGER`."""
-    _draw(layout, graph, "check_one.stk")
-
-
-def _stage(layout: Layout) -> None:
-    """M1 and M2 over their tap, routed from `STAGE`."""
-    _draw(layout, STAGE, "check_stage.stk")
-
-
-def _cell(block: Block, pdk: pdk_lib.Pdk, drawn: Callable[[Layout], None]) -> Cell:
-    """`block`'s layout, which `drawn` draws."""
-    layout = Layout(block, pdk)
-    drawn(layout)
-    return layout.finish()
+def _cell(block: Block, pdk: pdk_lib.Pdk, script: Path) -> Cell:
+    """`block`'s layout, drawn from procedural script `script` through Rust."""
+    cell, _ = placed_rows_testing.draw_script(
+        block,
+        pdk,
+        script.read_text(),
+        label=f"//ledare/layout:{script.name.removesuffix('.stk.star')}",
+        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+        name=script.name,
+    )
+    return cell
 
 
 def _pair(pdk: pdk_lib.Pdk) -> Block:
@@ -229,24 +220,120 @@ class _MirrorSpecWithoutPoint(
     """A spec of `grouped_mirror` that declares no DC state."""
 
 
+def _run_tool(command: list[str], step: str) -> None:
+    ran = subprocess.run(command, capture_output=True, text=True, check=False)
+    if ran.returncode != 0:
+        output = (ran.stderr or ran.stdout).strip()
+        raise LayoutError(f"{step} exited {ran.returncode}: {output}")
+
+
 def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
     """The pair as mirror images, and a wire `stub_nm` long on the left end
-    of M1's drain's metal on m2, which spoils the symmetry."""
-    layout = Layout(block, pdk)
-    _draw(layout, PAIR, "check_pair.stk")
-    if stub_nm:
+    of M1's drain's metal on m2, which spoils the symmetry: drawn through
+    `script_layout` + `draw --lowered`, mutated with the deliberate m2 stub,
+    and finished through `finish_placed`."""
+    if not stub_nm:
+        return _cell(block, pdk, PAIR)
+    script_bin = placed_rows_testing.runfile(_SCRIPT_LAYOUT)
+    draw_bin = placed_rows_testing.runfile(_DRAW)
+    finish_bin = placed_rows_testing.runfile(_FINISH_PLACED)
+    descriptors = placed_rows_testing.runfile(_CASES_DESCRIPTORS)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        script_path = work / PAIR.name
+        script_path.write_text(PAIR.read_text())
+        params = NoParameters()
+        parameters_path = work / "parameters.binpb"
+        parameters_path.write_bytes(params.SerializeToString(deterministic=True))
+        parameters_text = work / "parameters.txtpb"
+        parameters_text.write_text("# proto-message: ledare.NoParameters\n")
+        circuit_path = work / "circuit.binpb"
+        circuit_path.write_bytes(block.package.SerializeToString(deterministic=True))
+        descriptor_path = work / "descriptor.binpb"
+        descriptor_path.write_bytes(
+            pdk.descriptor.SerializeToString(deterministic=True)
+        )
+        declarations_path = work / "declarations.binpb"
+        statements_path = work / "rows_statements.binpb"
+        rows_path = work / "rows.binpb"
+        expanded_path = work / "expanded.binpb"
+        lowered_path = work / "lowered.binpb"
+        _run_tool(
+            [
+                str(script_bin),
+                f"--script={script_path}",
+                f"--name={PAIR.name}",
+                f"--descriptors={descriptors}",
+                f"--parameters-text={parameters_text}",
+                f"--parameters={parameters_path}",
+                f"--circuit={circuit_path}",
+                f"--pdk-descriptor={descriptor_path}",
+                f"--declarations={declarations_path}",
+                f"--rows-statements={statements_path}",
+                f"--rows={rows_path}",
+                f"--expanded={expanded_path}",
+                f"--text={work / 'text.txt'}",
+            ],
+            f"script_layout on {PAIR.name}",
+        )
+        _run_tool(
+            [
+                str(draw_bin),
+                "draw",
+                "--block=//ledare/layout:check_pair",
+                "--variant=check_pair",
+                f"--pdk={pdk.name}",
+                f"--script={script_path}",
+                f"--descriptors={descriptors}",
+                f"--pdks={','.join(placed_rows_testing.PDKS)}",
+                f"--parameters-text={parameters_text}",
+                f"--parameters={parameters_path}",
+                f"--circuit-in={circuit_path}",
+                f"--pdk-descriptor={descriptor_path}",
+                f"--declarations={declarations_path}",
+                f"--statements={statements_path}",
+                f"--rows={rows_path}",
+                f"--expanded={expanded_path}",
+                f"--gds={work / 'drawn.gds'}",
+                f"--cells={work / 'cells.binpb'}",
+                f"--drawing={work / 'drawing.binpb'}",
+                f"--drawn-circuit={work / 'drawn_circuit.binpb'}",
+                f"--circuit={work / 'circuit_drawn.binpb'}",
+                f"--lowered={lowered_path}",
+            ],
+            f"draw --lowered on {PAIR.name}",
+        )
+        lowered = draw_placed_pb2.Placed.FromString(lowered_path.read_bytes())
         track = min(
-            (s.rect for s in layout.cell.shapes if s.net == "d1" and s.layer == "m2"),
+            (s.rect for s in lowered.cell.shapes if s.net == "d1" and s.layer == "m2"),
             key=lambda r: r.x0,
         )
-        # Drawn after the routing, into the cell.
-        layout.cell.add(
-            "m2",
-            Rect(track.x0 - stub_nm, track.y0, track.x0, track.y1),
-            "d1",
-            cell_pb2.Shape.BLOCK,
+        # Drawn after the lowering, into the cell, before Rust `finish_placed`.
+        added = lowered.cell.shapes.add(
+            layer="m2", net="d1", source=cell_pb2.Shape.BLOCK
         )
-    return layout.finish()
+        added.rect.CopyFrom(
+            cell_pb2.Rect(x0=track.x0 - stub_nm, y0=track.y0, x1=track.x0, y1=track.y1)
+        )
+        mutated_path = work / "mutated.binpb"
+        mutated_path.write_bytes(lowered.SerializeToString())
+        fin_cells = work / "fin_cells.binpb"
+        _run_tool(
+            [
+                str(finish_bin),
+                f"--placed={mutated_path}",
+                f"--declarations={declarations_path}",
+                f"--circuit-in={circuit_path}",
+                f"--pdk-descriptor={descriptor_path}",
+                f"--gds={work / 'fin.gds'}",
+                f"--cells={fin_cells}",
+                f"--drawing={work / 'fin_drawing.binpb'}",
+                f"--drawn-circuit={work / 'fin_drawn_circuit.binpb'}",
+                f"--circuit={work / 'fin_circuit.binpb'}",
+            ],
+            f"finish_placed on {PAIR.name}",
+        )
+        return from_library(cell_pb2.Library.FromString(fin_cells.read_bytes()))
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
@@ -259,9 +346,7 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 def transistor_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
     """The transistor, of one finger: its finished cell."""
-    layout = Layout(transistor(p, pdk), pdk)
-    _one(layout, ONE_FINGER)
-    return layout.finish()
+    return _cell(transistor(p, pdk), pdk, ONE)
 
 
 # Fingers, multipliers and whether the gates are as short as they can be, of
@@ -284,21 +369,6 @@ def _transistors(pdk: pdk_lib.Pdk) -> Block:
         netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="s", b="s")
         ports += [inout(f"d{k}"), inp(f"g{k}")]
     return netlist.build("transistors", ports)
-
-
-def _transistors_layout(layout: Layout) -> None:
-    """`_transistors`' rows, routed from `TRANSISTORS`."""
-    _draw(layout, TRANSISTORS, "check_transistors.stk")
-
-
-def _mirror_layout(layout: Layout) -> None:
-    """A mirror's M1 and M2 over their tap, routed from `MIRROR`."""
-    _draw(layout, MIRROR, "check_mirror.stk")
-
-
-def _grouped_layout(layout: Layout) -> None:
-    """`grouped_mirror` as M2 M1 M2 over its tap, routed from `GROUPED`."""
-    _draw(layout, GROUPED, "check_grouped.stk")
 
 
 def _net(node: str) -> str:
@@ -431,7 +501,7 @@ class CheckTest(unittest.TestCase):
         self.netgen = _runfile(NETGEN)
         self.directory = Path(tempfile.mkdtemp())
         self.block = _nfet(self.pdk, 1)
-        self.gds = self._write(_cell(self.block, self.pdk, _one), "nfet.gds")
+        self.gds = self._write(_cell(self.block, self.pdk, ONE), "nfet.gds")
 
     def _write(self, cell: Cell, name: str) -> Path:
         """Writes `cell` and the cells it places to GDS file `name`."""
@@ -746,7 +816,7 @@ class CheckTest(unittest.TestCase):
         """`self.block`'s layout, from `ONE`, its drain's pin moved from D
         to the end of `length` nm of minimum-width "m2" wire that goes on
         from the right end of the drain's m2. Returns the GDS file."""
-        drawn = _cell(self.block, self.pdk, _one)
+        drawn = _cell(self.block, self.pdk, ONE)
         cell = Cell(self.block.name)
         for shape in drawn.shapes:
             cell.add(shape.layer, shape.rect, shape.net)
@@ -840,7 +910,7 @@ ext2spice -o {netlist}
         y's pins, straps that Magic's tiles split (see
         test_extraction_keeps_a_pins_nodes_within_their_tiles)."""
         block = self._strap()
-        gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
+        gds = self._write(_cell(block, self.pdk, STAGE), "strap.gds")
         workdir = self.directory / "pex"
         spice = extraction_check.extract_parasitics(self.magic, self.pdk, gds, workdir)
         # x's resistor network replaced it.
@@ -876,7 +946,7 @@ ext2spice -o {netlist}
         back no node may be negative. The conservation test above checks
         the physical capacitances with simplification enabled."""
         block = self._strap()
-        gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
+        gds = self._write(_cell(block, self.pdk, STAGE), "strap.gds")
         workdir = self.directory / "strap_pex"
         # Inspect the raw network before simplification. It can contain
         # sub-milliohm resistors, outside the simulation netlist's grammar,
@@ -922,7 +992,7 @@ extract all
         Both pinned PDKs use cscale 1, hiding a second division by cscale
         in upstream ResPrintExtNode (extresist_capacitance.patch)."""
         block = self._strap()
-        gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
+        gds = self._write(_cell(block, self.pdk, STAGE), "strap.gds")
         normal = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "normal"
         )
@@ -1021,7 +1091,7 @@ ext2spice -o small.spice small
         netlist.add("M1", nmos, d="x", g="x", s="s", b="s")
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
         block = netlist.build("mirror", [out("y"), ground("s")])
-        gds = self._write(_cell(block, self.pdk, _mirror_layout), "mirror.gds")
+        gds = self._write(_cell(block, self.pdk, MIRROR), "mirror.gds")
         spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "mirror"
         ).read_text()
@@ -1191,7 +1261,7 @@ ext2spice -o small.spice small
         named by their paths: the shared chain's stages."""
         transistors = _transistors(self.pdk)
         layouts = [
-            (transistors, _cell(transistors, self.pdk, _transistors_layout)),
+            (transistors, _cell(transistors, self.pdk, TRANSISTORS)),
             (chain(testing.parameters(self.pdk.name), self.pdk), self._chain_cell()),
         ]
         for block, cell in layouts:
@@ -1308,7 +1378,7 @@ ext2spice -o small.spice small
     def _mirror_extracted(self, block: Block) -> Path:
         """`block`, a `grouped_mirror`, drawn as `M2 M1 M2` and extracted
         with its parasitics."""
-        gds = self._write(_cell(block, self.pdk, _grouped_layout), "mirror.gds")
+        gds = self._write(_cell(block, self.pdk, GROUPED), "mirror.gds")
         return extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         )
@@ -1540,9 +1610,7 @@ ext2spice -o small.spice small
         """Schematic netlists give transistors the source and drain geometry
         that their layouts have."""
         block = _transistors(self.pdk)
-        gds = self._write(
-            _cell(block, self.pdk, _transistors_layout), "transistors.gds"
-        )
+        gds = self._write(_cell(block, self.pdk, TRANSISTORS), "transistors.gds")
         spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )
@@ -1625,6 +1693,6 @@ class ArgumentsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    rest = fixture_goldens.configured(sys.argv[1:])
-    PDK, MAGIC, NETGEN = rest[:3]
-    unittest.main(argv=[sys.argv[0], *rest[3:]])
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
+    unittest.main()

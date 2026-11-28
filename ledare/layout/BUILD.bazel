@@ -2651,14 +2651,15 @@ _EXTRACTION_RULE_SOURCES = {
     for pdk in PDKS
 ]
 
-# The rows that check_test's kept graphs route, stick diagrams of rows alone.
-_CHECK_ROWS = [
-    "testdata/check_grouped.stk",
-    "testdata/check_mirror.stk",
-    "testdata/check_one.stk",
-    "testdata/check_pair.stk",
-    "testdata/check_stage.stk",
-    "testdata/check_transistors.stk",
+# Procedural layout scripts for check_test's fixtures (drawn through
+# script_layout + draw, byte-identical to the replaced .stk/.txtpb fixtures).
+_CHECK_SCRIPTS = [
+    "testdata/check_grouped.stk.star",
+    "testdata/check_mirror.stk.star",
+    "testdata/check_one.stk.star",
+    "testdata/check_pair.stk.star",
+    "testdata/check_stage.stk.star",
+    "testdata/check_transistors.stk.star",
 ]
 
 # Checks package DRC and Magic/netgen LVS on known good and bad layouts.
@@ -2672,29 +2673,26 @@ _CHECK_ROWS = [
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath //tools/netgen)",
-        ] + stick_args(_CHECK_ROWS),
-        data = [
-            "testdata/check_grouped.txtpb",
-            "testdata/check_mirror.txtpb",
-            "testdata/check_one.txtpb",
-            "testdata/check_one_finger.txtpb",
-            "testdata/check_pair.txtpb",
-            "testdata/check_stage.txtpb",
-            "testdata/check_transistors.txtpb",
+        ],
+        data = _CHECK_SCRIPTS + [
+            "//ledare/layout/draw:finish_placed",
+            "//ledare/layout/stick/cases:cases_descriptors",
             "//tools/magic",
             "//tools/netgen",
-        ] + stick_data(_CHECK_ROWS),
+        ],
         main = "check_test.py",
         workers = 2,
         deps = [
             ":cell_py_pb2",
             ":cells",
+            ":errors",
             ":extracted",
             ":extracted_marks",
             ":extraction_check",
             ":gds",
             ":magic_testing",
             ":names",
+            ":placed_rows_testing",
             ":places",
             "//drc:check",
             "//drc:report_py_pb2",
@@ -2707,10 +2705,7 @@ _CHECK_ROWS = [
             "//ledare:units_py_pb2",
             "//ledare/circuit:circuit_py_pb2",
             "//ledare/circuit:external_spice",
-            "//ledare/layout",
-            "//ledare/layout/routing:graph_texts",
-            "//ledare/layout/stick/cases:case_drawing",
-            "//ledare/layout/stick/cases:fixture_goldens",
+            "//ledare/layout/draw:draw_placed_py_pb2",
             "//ledare/pdk",
             "//ledare/signoff:hazard_fixtures",
             "//ledare/signoff:verification_py_pb2",

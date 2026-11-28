@@ -2285,6 +2285,21 @@ Each MR's hand-in bar, for its review's findings:
       `rows_check_test_{gf180mcuD,sky130A}`, and `extraction_fingers_test`;
       `fingers_test`'s only remaining transitive path is through
       `//ledare/tests/chain_fixture:testing`).
+    - **Done in `ledare/layout` root (`check_test`):** replaced
+      `testdata/check_*.stk` and `testdata/check_*.txtpb` (13 files) with 6
+      procedural Starlark scripts
+      (`testdata/check_{one,stage,mirror,grouped,pair,transistors}.stk.star`,
+      drawn through `script_layout` + `draw`, with `_pair_layout(stub_nm=5000)`
+      mutating the lowered cell and finishing through
+      `//ledare/layout/draw:finish_placed`), drawing all 16/16 fixture cells and
+      GDS byte-identically to base across `gf180mcuD` and `sky130A` (routed
+      `.stk` could not reproduce them: `check_mirror` and `check_transistors`
+      export free-ended stubs that Stick refuses, `check_grouped` exports the
+      first `vss` strap rather than the rail, and `stick_expand`'s tighter
+      orders shift coordinates/shape counts on all remaining fixtures); dropped
+      `:layout`, `graph_texts`, `case_drawing`, and `fixture_goldens` from
+      `check_test_{gf180mcuD,sky130A}` (leaving only the external-package
+      transitive edge `//ledare/tests/chain_fixture:testing`).
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
