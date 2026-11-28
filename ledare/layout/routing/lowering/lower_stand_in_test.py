@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2
 
 
@@ -178,6 +179,81 @@ class StandInHelpersTest(unittest.TestCase):
             self.assertEqual(len(drawn_pairs), 1)
             self.assertEqual(drawn_pairs[0][0].WhichOneof("request"), "drawing")
             self.assertEqual(drawn_pairs[0][1].drawn.constraints, 7)
+
+    def test_proxy_rename_reversed_records_renamed_and_unmaps_stdout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            files = work / "runfiles"
+            record_dir = work / "recorded"
+            # Fake lower returns a Drawn carrying the reversed token names
+            # (`alpha` -> `n000002`, `zeta` -> `n000001`).
+            drawn_out = work / "drawn_renamed.binpb"
+            drawn_out.write_bytes(
+                lowering_pb2.Result(
+                    drawn=lowering_pb2.Drawn(
+                        points=[
+                            lowering_pb2.DrawnPoint(name="n000001", x=400, y=500),
+                            lowering_pb2.DrawnPoint(name="n000002", x=100, y=200),
+                        ],
+                        vias_found=["n000001", "n000002"],
+                    )
+                ).SerializeToString()
+            )
+            fake_lower = work / "fake_lower.sh"
+            fake_lower.write_text(
+                f'#!/bin/sh\nset -eu\ncat >/dev/null\ncat "{drawn_out}"\n'
+            )
+            fake_lower.chmod(0o755)
+
+            launcher = lower_stand_in.proxy(
+                files,
+                record_dir,
+                completion="reversed",
+                rename="reversed",
+                real_lower=fake_lower,
+            )
+            req = lowering_pb2.LoweringRequest(
+                first=lowering_pb2.Request(
+                    completion=lowering_pb2.Request.RULE,
+                    graph=graph_pb2.Graph(
+                        nodes=[
+                            graph_pb2.Node(
+                                via=graph_pb2.Via(name="alpha", bottom="m1", top="m2")
+                            ),
+                            graph_pb2.Node(
+                                via=graph_pb2.Via(name="zeta", bottom="m1", top="m2")
+                            ),
+                        ]
+                    ),
+                )
+            )
+            ran = subprocess.run(
+                [launcher, "-", "-"],
+                input=req.SerializeToString(),
+                capture_output=True,
+                check=True,
+            )
+
+            # Stdout carries unmapped draw-consumed fields and clears the
+            # diagnostic trace (`points`).
+            out = lowering_pb2.Result.FromString(ran.stdout)
+            self.assertEqual(list(out.drawn.points), [])
+            self.assertEqual(list(out.drawn.vias_found), ["alpha", "zeta"])
+
+            # Recording holds the forwarded renamed request and raw renamed result.
+            reqs = lower_stand_in.recorded_requests(record_dir)
+            self.assertEqual(len(reqs), 1)
+            self.assertEqual(reqs[0].first.completion, lowering_pb2.Request.REVERSED)
+            self.assertEqual(
+                [n.via.name for n in reqs[0].first.graph.nodes],
+                ["n000002", "n000001"],
+            )
+            drawn_pairs = lower_stand_in.recorded_drawn(record_dir)
+            self.assertEqual(len(drawn_pairs), 1)
+            self.assertEqual(
+                [p.name for p in drawn_pairs[0][1].drawn.points],
+                ["n000001", "n000002"],
+            )
 
 
 def _takes_undecodable_names(directory: bytes) -> bool:

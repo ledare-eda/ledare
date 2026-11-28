@@ -1332,15 +1332,45 @@ py_test(
     ],
 )
 
+# End-to-end verification of `lower_proxy --rename=reversed` through the real
+# `draw` and `lower` binaries across one representative case of each of the 10
+# stick check families on each PDK (renaming_proxy_test.py). Medium: drawing all
+# 10 families twice took 61.7 s on gf180mcuD and 34.8 s on sky130A (2026-11-28),
+# past small's 60 s limit.
+[
+    py_test(
+        name = "renaming_proxy_test_%s" % pdk,
+        size = "medium",
+        srcs = ["renaming_proxy_test.py"],
+        args = _STICK_ARGS + [pdk],
+        data = _STICK_DATA,
+        main = "renaming_proxy_test.py",
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout:choices",
+            "//ledare/layout/routing:graph_py_pb2",
+            "//ledare/layout/routing/lowering:lower_stand_in",
+            "//ledare/layout/routing/lowering:lowering_py_pb2",
+            "//ledare/layout/stick:diagram",
+            "//ledare/pdk:%s_descriptor" % pdk,
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
 # The cases' tests as a library, which the corpus's recorder
 # (//framework_tests:lowering_requests_record) runs in its process to record
 # their requests, given the diagrams, Stick's programs and the drawing
 # program as its arguments, the drawing program its own; nothing else
-# depends on it.
+# depends on it. `renaming_proxy_test.py` tests the stand-in proxy itself
+# rather than recording new corpus requests.
 py_library(
     name = "tests",
     testonly = True,
-    srcs = glob(["*_test.py"]),
+    srcs = glob(
+        ["*_test.py"],
+        exclude = ["renaming_proxy_test.py"],
+    ),
     data = _STICK_FILES + glob(["*_golden.txtpb"]) + [
         "//ledare/layout/routing/lowering/program:lower",
         "//ledare/layout/rows:place_rows",

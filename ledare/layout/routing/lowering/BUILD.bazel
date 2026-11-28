@@ -1092,8 +1092,11 @@ rust_binary(
 )
 
 # Stand-in proxy for the lowering program (`lower`): rewrites
-# `Request.completion` when requested, forwards to the real `lower` binary, and
-# records `(LoweringRequest, flags, Result)` for tests across `framework_tests`,
+# `Request.completion` and/or reverses non-reserved routing names
+# (`--rename=reversed`, strictly unmapping `draw`'s consumed fields of any
+# returned `Result.drawn` on stdout and clearing diagnostic/owner fields) when
+# requested, forwards to the real `lower` binary, and records
+# `(forwarded_request, flags, raw_result)` for tests across `framework_tests`,
 # `stick/cases`, and `draw`.
 rust_binary(
     name = "lower_proxy",
@@ -1101,6 +1104,11 @@ rust_binary(
     srcs = ["lower_proxy.rs"],
     deps = [
         ":lowering_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:renaming_rust",
+        "//ledare/layout/rows:placed_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -1112,12 +1120,27 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    data = [":lower_proxy"],
+    data = [
+        ":lower_proxy",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
     env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "LOWER": "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
         "LOWER_PROXY": "$(rlocationpath :lower_proxy)",
     },
     deps = [
         ":lowering_rust_proto",
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:renaming_rust",
+        "//ledare/layout/routing/lowering/values:messages_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
@@ -1145,5 +1168,6 @@ py_test(
     deps = [
         ":lower_stand_in",
         ":lowering_py_pb2",
+        "//ledare/layout/routing:graph_py_pb2",
     ],
 )
