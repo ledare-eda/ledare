@@ -397,19 +397,22 @@ through the high-voltage wells' report, whose rule, the PDK's answer, is a
 message of a file of its own, high_voltage_well_rule.proto, which signoff.proto
 imports too, in its package, so that the sign-off files and the reports read and
 write as they did. The two programs share how a test reads its files and writes
-what it read (the crate `report_files`), and neither contains the other. So a
-new hazard, or an edit of a message of the sign-off file, reruns two of the ten
-tests of each layout's checks: in //ledare/..., //framework_tests/... and the
-blocks' packages, signoff_pb2.py is in the runfiles of 210 tests, the 134 of DRC
-and the sign-off checks among them, where it was in 759, every one of the 670
-tests of the 67 layouts' checks among them (an aquery, !313, !321). *Rejected:*
-one program for every test, as it was (every test loaded the catalogue for two
-verdicts, and signoff.proto's code through signoff/matching/matching.py and the
-high-voltage wells' report too); the high-voltage wells' test with the DRC and
-sign-off tests, for its report's message (its verdict reads no answer, and it
-parted the four pool checks' tests, which share one verdict's shape); the rule's
-fields copied into the high-voltage wells' report, so that it imports no
-sign-off message (two schemas of one answer); a test program per check (above).
+what it read (the crate `report_files`), and neither contains the other; both
+behave as native Rust programs on UTF-8 standard streams and ignore CPython's
+startup and text-I/O environment variables (layout_library.md, "The Rust
+programs behave as Rust programs: ..."). So a new hazard, or an edit of a
+message of the sign-off file, reruns two of the ten tests of each layout's
+checks: in //ledare/..., //framework_tests/... and the blocks' packages,
+signoff_pb2.py is in the runfiles of 210 tests, the 134 of DRC and the sign-off
+checks among them, where it was in 759, every one of the 670 tests of the 67
+layouts' checks among them (an aquery, !313, !321). *Rejected:* one program for
+every test, as it was (every test loaded the catalogue for two verdicts, and
+signoff.proto's code through signoff/matching/matching.py and the high-voltage
+wells' report too); the high-voltage wells' test with the DRC and sign-off
+tests, for its report's message (its verdict reads no answer, and it parted the
+four pool checks' tests, which share one verdict's shape); the rule's fields
+copied into the high-voltage wells' report, so that it imports no sign-off
+message (two schemas of one answer); a test program per check (above).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none

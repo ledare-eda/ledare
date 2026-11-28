@@ -42,28 +42,26 @@
 //! `high_voltage_wells` and `diode_bias` (16i-11c), so that no block's layout check
 //! test runs reading.py, which 16i-15 deletes once the sweep's count of the
 //! symmetry report and known_failure_test's reports_test.py move off it
-//! (16i-15b and 16i-15d). Python's limit of
-//! the digits that `int` reads, by which the symmetry and matching checks
-//! read their groups' names, is `PYTHONINTMAXSTRDIGITS`'s, as CPython reads
-//! it (`tests_program::int_max_str_digits`). Each prints what its report says, writes it as textproto
-//! to Bazel's undeclared outputs, with netgen's LVS report, and exits 1 if
-//! the layout doesn't pass. What the Python raised, it raises in the class
-//! and the words of the last line of Python's traceback, `<class>:
+//! (16i-15b and 16i-15d). The symmetry and matching checks read their groups'
+//! names with `signoff_items::DEFAULT_MAX_DIGITS` without consulting
+//! `PYTHONINTMAXSTRDIGITS`. Each prints what its report says, writes it as
+//! textproto to Bazel's undeclared outputs, with netgen's LVS report, and
+//! exits 1 if the layout doesn't pass. What the Python raised, it raises in
+//! the class and the words of the last line of Python's traceback, `<class>:
 //! <words>`, exiting 1, after what the Python printed before it; what
 //! argparse refused, it refuses in argparse's words, exiting 2; its stdout
-//! as CPython's. What every tests' program shares, its command line, its
-//! files and its stdout, is the crate `tests_program`'s (program.rs), which
-//! holds no check, so that an edit of a check of this program's changes
-//! no other program's bytes.
+//! behaves as Rust's does. What every tests' program shares, its command line,
+//! its files and its standard streams, is the crate `tests_program`'s
+//! (program.rs), which holds no check, so that an edit of a check of this
+//! program's changes no other program's bytes.
 //!
 //! Where it departs from reading.py, it refuses: the help of `-h`; an
-//! argument, or a file of arguments, that isn't UTF-8; a file of
+//! argument, or a file of arguments, that isn't UTF-8; and a file of
 //! arguments' line that names another (`@`), which the rule's file never
-//! holds; and a stdout that Python's wouldn't encode as UTF-8. A
-//! `PYTHONUTF8` or a `PYTHONINTMAXSTRDIGITS` that CPython refuses to start of,
-//! it refuses as CPython does, exiting 1 in its words
-//! (`tests_program::startup_of`). Its usage names it `reading`, where Python
-//! named its module's file, `reading.py`.
+//! holds. It ignores CPython's startup and text-I/O environment variables and
+//! reads and writes UTF-8 directly (decisions/layout_library.md, "The Rust
+//! programs behave as Rust programs: ..."). Its usage names it `reading`,
+//! where Python named its module's file, `reading.py`.
 
 use std::io::Write;
 
@@ -160,12 +158,9 @@ pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn Write) -> (i32, Vec<u
     (ended.status, ended.stderr)
 }
 
-/// The program on the process's arguments, its stdout and its stderr, as
-/// CPython ran reading.py: its stdout held as `sys.stdout` holds it
-/// (`Stdout`), flushed when it ends, what fails ignored (`flush_io`), then
-/// what it raised written to stderr, then flushed again as Python's
-/// finalization flushes it, and of a failure there, Python's words, and the
-/// status 120. Its exit status.
+/// The program on the process's arguments, running through
+/// `tests_program::main_with` on Rust's UTF-8 standard streams. Its exit
+/// status.
 pub fn main_of(argv: &[std::ffi::OsString]) -> i32 {
     tests_program::main_with(argv, run_into)
 }

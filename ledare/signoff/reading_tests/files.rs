@@ -130,9 +130,7 @@ pub fn write_report<M: Message>(
     print(out, &format!("Report: {}", path.display()))
 }
 
-/// Python's `print(text)` to `out`: the text, then its newline, each a
-/// write of its own, as print writes them to `sys.stdout`
-/// (`reading::Stdout`), an empty text too.
+/// Prints `text` followed by a newline to `out`.
 pub fn print(out: &mut dyn Write, text: &str) -> Result<(), Raised> {
     out.write_all(text.as_bytes())
         .and_then(|()| out.write_all(b"\n"))

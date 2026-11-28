@@ -763,6 +763,35 @@ the partition to the unpartitioned inventory. *Rejected:* whole-method shards
 and generator-prefix skipping (above); reducing a case family as part of
 sharding (changes the inventory rather than partitioning it).
 
+**The Rust programs behave as Rust programs: they don't reproduce CPython's
+startup checks, text-I/O environment, surrogate escapes, pathlib normalization
+or Unicode 15.0.0 tables.** They are native Rust binaries, no longer stand-ins
+for CPython scripts, and carrying CPython 3.12 shims (`PYTHONUTF8`,
+`PYTHONINTMAXSTRDIGITS`, `PYTHONIOENCODING`, `PYTHONCOERCECLOCALE`,
+`PYTHONUNBUFFERED`, locale codeset checks, `TextIOWrapper`/`BufferedWriter`
+buffering, surrogate-escape error formatting, `pathlib` normalization, and
+frozen Unicode 15.0.0 character tables) is brittle to keep and couples unrelated
+packages to `ledare/layout/compat`. Step 19c-1 retires only the startup and
+text-I/O shims in sign-off's reading-test programs
+(`ledare/signoff/reading_tests`, `ledare/signoff/answers_tests`): they read and
+write UTF-8 directly on Rust's standard streams, ignore CPython's startup and
+text-I/O environment variables, parse `COLUMNS` with `str::parse::<usize>()`,
+and use `signoff_items::DEFAULT_MAX_DIGITS` without consulting
+`PYTHONINTMAXSTRDIGITS`. The drawing, stick, and model crates still keep
+`compat/python_text`'s startup, text-I/O, surrogate-escape, `pathlib`, and
+Unicode 15.0.0 quirks until steps 19c-2 to 19c-4 retire them
+(proposals/layout_in_rust.md, step 19); sign-off's own programs still keep
+surrogate escapes and `pathlib` normalization in `ledare/signoff:python_os_rust`
+(and `python_runfiles_rust`) and frozen Unicode 15.0.0 digit tables in
+`ledare/signoff:items_rust` (`ledare:python_digits_rust`, used for example by
+`reading_tests/command.rs` to recognize `-١` as a negative number), which live
+outside `compat/python_text` and are left to a separate follow-up. *Rejected:*
+keeping CPython 3.12's startup, text-I/O, and Unicode 15.0.0 shims in Rust
+(retains brittle interpreter quirks for native binaries that no longer stand in
+for Python scripts, and breaks whenever a dependency updates Unicode); chasing
+later CPython releases' tables and startup checks (unending churn for behavior
+no block build depends on).
+
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ledare/layout/cell.proto`); the drawing steps build cells with
