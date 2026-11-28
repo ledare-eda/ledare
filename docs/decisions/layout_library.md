@@ -3646,6 +3646,46 @@ matching tests (each block's checks that read its layout take as long); stating
 the gaps that the lowering derives, to draw in fewer lowerings (`auto` is the
 normal form; decisions.md, "Routing is authored on placed terminals, ...").
 
+**draw_test records each run of the drawing program that its comparison holds as
+an expectation in a golden file, and holds the program to it beside the
+comparison.** draw_test compares the program with the Python's drawing step
+(draw/draw_reference.py) case by case. Each run of the program that a comparison
+holds is recorded too (draw/draw_expected.py, expectation.proto) and held, after
+its test, to its expectation in draw_test_expected.txtpb, named after the test
+and its place among the test's runs, so that the expectations hold the program
+alone once the Python drawing goes (proposals/layout_in_rust.md, Follow-ups,
+"draw_test, as recorded expectations"). An expectation holds the run's exit
+status; each stream whole where it is at most 512 bytes, else its SHA-256, size
+and last line, where a refusal's own words stand; what it read; a traceback's
+class, input and words; the drawing's state, its SHA-256 beside its statements,
+devices drawn, rows, cell, lowerings and checks; the SHA-256 of each request
+that it handed the lowering's program; and each file that it wrote: a small text
+whole, the Drawing's devices, box and description, and the cells as their
+SHA-256 beside each cell's shapes by layer, pins and placements (each by its
+name, cell and transform), so that a failure says where they differ; a file that
+doesn't decode keeps its SHA-256 beside why. Each SHA-256 is of the bytes
+exactly as the program wrote or sent them, the drawing's state's among them,
+never of a message parsed and written again, so that a change of any byte fails,
+one within a path, a field written twice or one unknown among them; the
+program's output is the same from one run to the next, as an update under
+`bazel run` and a run under `bazel test` hold alike. Only a run's words are
+normalized: the test's temporary directory and the directories that `tempfile`
+made right in it, its runfiles, and the lines of draw_test.py that they name are
+written as placeholders, no other part of a path, so that an expectation holds
+from one run to the next and over an edit of the test elsewhere. The test takes
+golden.py's flags and is tagged `layout_golden`, so `golden_update` rewrites it
+("One tool updates every golden file, ..."); its `--update` writes only once
+every test ran and every comparison passed, so that each expectation is what the
+comparison held alike of the Python and the program. The test never writes into
+the source tree: a difference fails it with the commands that rewrite the file,
+and it writes the file that `--update` would write into its outputs. *Rejected:*
+the SHA-256 alone of every output (a failure would say only "differs"); hashing
+the binary outputs with the run's paths normalized (a change within a path would
+pass; Sol's review of !1630); the text form of every output (the cells would
+make a golden file of tens of MB); recording the command line (it is the test's
+input); recording only once the Python drawing goes (the expectations would have
+nothing to agree with when they were written).
+
 ## Deferred
 
 - **More for blocks of blocks.** Placement helpers for arrays; placing cells

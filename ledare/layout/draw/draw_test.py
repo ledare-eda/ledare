@@ -36,7 +36,13 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_test_pb2
 from ledare.layout.cell import CellError
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.draw import draw_compare, draw_reference, drawing_lines, placed_pb2
+from ledare.layout.draw import (
+    draw_compare,
+    draw_expected,
+    draw_reference,
+    drawing_lines,
+    placed_pb2,
+)
 from ledare.layout.draw.draw_compare import Outcome, held
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
@@ -44,7 +50,7 @@ from ledare.layout.layout import Layout
 from ledare.layout.model import part_pb2
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing import graph_pb2, lowered
-from ledare.layout.routing.lowering import lowering_pb2, messages
+from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2, messages
 from ledare.layout.routing.lowering.failures import Corner, Limit, OpenChoices, OpenPair
 from ledare.layout.routing.lowering.metric import (
     BoxDependent,
@@ -90,6 +96,60 @@ def _words(*given: str | bytes) -> Argv:
     return [os.fsencode(word) for word in given]
 
 
+# The test's recorded expectations of the program (draw_expected.py), made
+# in `main`, of its arguments.
+_RECORDER: draw_expected.Recorder | None = None
+
+
+def _recorder() -> draw_expected.Recorder:
+    assert _RECORDER is not None, "draw_test's expectations are made in `main`"
+    return _RECORDER
+
+
+def _alike(expected: Outcome, found: Outcome, failing: str | None = None) -> list[str]:
+    """How the program's outcome `found` differs from the Python's,
+    `expected` (`draw_compare.differences`), the program's run recorded as
+    the comparison sees it."""
+    _recorder().record(found)
+    return draw_compare.differences(expected, found, failing)
+
+
+def _written_alike(
+    expected: Outcome,
+    found: Outcome,
+    python: dict[str, draw_compare.Left],
+    rust: dict[str, draw_compare.Left],
+    argv: Argv,
+) -> list[str]:
+    """How the program's run whole differs from the Python's
+    (`draw_compare.written_differences`), the program's run and the files
+    that it left recorded."""
+    _recorder().record(found, rust)
+    return draw_compare.written_differences(expected, found, python, rust, argv)
+
+
+def _placed_alike(expected: placed_pb2.Placed, found: Outcome) -> list[str]:
+    """How the state of the program's run `found` differs from the
+    Python's, `expected` (`draw_compare.placed_differences`), the program's
+    run recorded."""
+    _recorder().record(found)
+    assert found.placed is not None, found
+    return draw_compare.placed_differences(expected, found.placed)
+
+
+class _Expected(unittest.TestCase):
+    """A test whose runs of the program are held to the golden file of its
+    expectations (draw_expected.py), after it."""
+
+    def setUp(self) -> None:
+        _recorder().begin(self.id())
+
+    def tearDown(self) -> None:
+        lines = _recorder().end(self.id())
+        if lines:
+            self.fail("\n".join(lines))
+
+
 def _recorded_whole(work: Path, argv: Argv) -> DrawFailure:
     """The program's record of its failure (`--failure`), `argv` run whole
     in `work`, into a directory of its own, on the Python's runs of the
@@ -112,10 +172,11 @@ def _recorded_whole(work: Path, argv: Argv) -> DrawFailure:
     return DrawFailure.FromString(written.read_bytes())
 
 
-class DrawTest(unittest.TestCase):
+class DrawTest(_Expected):
     """Command lines of every form, each read alike or refused alike."""
 
     def setUp(self) -> None:
+        super().setUp()
         self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         protos = _PROTOS
         self.files = protos.FileDescriptorSet()
@@ -221,7 +282,7 @@ class DrawTest(unittest.TestCase):
         """`argv` read alike, or refused alike; `failing`, the input that a
         traceback ends on, where the Python's error doesn't name it."""
         expected, found = self.outcomes(argv)
-        self.assertEqual(draw_compare.differences(expected, found, failing), [], argv)
+        self.assertEqual(_alike(expected, found, failing), [], argv)
         self.assertEqual(expected.read is not None, read, expected)
         return found
 
@@ -229,7 +290,7 @@ class DrawTest(unittest.TestCase):
         """`argv`, which the Python took, refused by the program, which
         prints `words`."""
         expected, found = self.outcomes(argv)
-        self.assertNotEqual(draw_compare.differences(expected, found), [])
+        self.assertNotEqual(_alike(expected, found), [])
         self.assertEqual(found.stderr.decode("utf-8"), words)
 
     def test_every_form_reads_alike(self) -> None:
@@ -722,7 +783,7 @@ class DrawTest(unittest.TestCase):
                 elif argv:
                     argv[min(at, len(argv) - 1)] = os.fsencode(rng.choice(tokens))
             expected, found = self.outcomes(argv)
-            self.assertEqual(draw_compare.differences(expected, found), [], argv)
+            self.assertEqual(_alike(expected, found), [], argv)
             kind = (
                 "read"
                 if expected.read is not None
@@ -829,7 +890,7 @@ class DrawTest(unittest.TestCase):
         traceback ends on, where the Python's error doesn't name it."""
         expected = draw_compare.python_placed(argv)
         found = draw_compare.rust_placed(_runfile("DRAW"), argv, self.work)
-        self.assertEqual(draw_compare.differences(expected, found, failing), [], argv)
+        self.assertEqual(_alike(expected, found, failing), [], argv)
         return expected, found
 
     def test_the_rows_are_placed_alike_in_every_form(self) -> None:
@@ -1261,8 +1322,8 @@ class DrawTest(unittest.TestCase):
             )
             return python, program
 
-        self.assertEqual(draw_compare.differences(*ended("'a'"), "x"), [])
-        self.assertNotEqual(draw_compare.differences(*ended("'b'"), "x"), [])
+        self.assertEqual(_alike(*ended("'a'"), "x"), [])
+        self.assertNotEqual(_alike(*ended("'b'"), "x"), [])
 
     def test_a_key_errors_words_are_the_pythons(self) -> None:
         # A KeyError's words, as Python's `str()` gives them, its words'
@@ -1554,9 +1615,7 @@ class DrawTest(unittest.TestCase):
         found, rust = draw_compare.rust_written(
             _runfile("DRAW"), argv, self.work, runs, into / "program"
         )
-        self.assertEqual(
-            draw_compare.written_differences(expected, found, python, rust, argv), []
-        )
+        self.assertEqual(_written_alike(expected, found, python, rust, argv), [])
         return expected, python, _recorded_whole(self.work, argv)
 
 
@@ -1604,7 +1663,7 @@ def _fixture(name: str) -> Path:
     raise FileNotFoundError(name)
 
 
-class LoweringTest(unittest.TestCase):
+class LoweringTest(_Expected):
     """The program's lowering against the Python's on the `draw` step's
     command lines of ledare/layout/stick's fixtures' diagrams, each drawn
     through the build's steps before `draw`: each request that each hands
@@ -1613,6 +1672,7 @@ class LoweringTest(unittest.TestCase):
     `rust_lowered`), and its outcome."""
 
     def setUp(self) -> None:
+        super().setUp()
         self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
 
     def line(
@@ -1833,9 +1893,7 @@ class LoweringTest(unittest.TestCase):
         found, rust = draw_compare.rust_written(
             _runfile("DRAW"), argv, self.work, runs, into / "program"
         )
-        self.assertEqual(
-            draw_compare.written_differences(expected, found, python, rust, argv), []
-        )
+        self.assertEqual(_written_alike(expected, found, python, rust, argv), [])
         self.assertEqual(expected.status, 1, expected)
         self.assertEqual([f for f in python if python[f] is not None], [])
         return expected
@@ -2137,7 +2195,7 @@ class LoweringTest(unittest.TestCase):
         runs: dict[bytes, draw_compare.Ran] = {}
         expected = draw_compare.python_lowered(argv, runs)
         found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
-        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(_alike(expected, found), [], expected)
         return expected
 
     def assertRecordedAlike(  # noqa: N802
@@ -2157,7 +2215,7 @@ class LoweringTest(unittest.TestCase):
             self.work,
             runs,
         )
-        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(_alike(expected, found), [], expected)
         return expected, DrawFailure.FromString(written.read_bytes())
 
     def given(self, argv: Argv, flag: str) -> Path:
@@ -2352,10 +2410,7 @@ class LoweringTest(unittest.TestCase):
         self.assertEqual(expected.placed.lowerings, 1)
         real = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, None)
         self.assertEqual((real.status, real.stderr), (0, b""), real)
-        assert real.placed is not None, real
-        self.assertEqual(
-            draw_compare.placed_differences(expected.placed, real.placed), []
-        )
+        self.assertEqual(_placed_alike(expected.placed, real), [])
 
     def test_rows_placed_again_at_a_decision_are_drawn_on_alike(self) -> None:
         # conflict.stk with its gap free: the first request's solve moves
@@ -2434,7 +2489,7 @@ class LoweringTest(unittest.TestCase):
                 expected, found = self.changed(
                     argv, change, more=[b"--failure=" + os.fsencode(written)]
                 )
-                self.assertEqual(draw_compare.differences(expected, found), [])
+                self.assertEqual(_alike(expected, found), [])
                 self.assertEqual(expected.failed and expected.failed[0], "ProgramError")
                 self.assertEqual(len(found.requests), 1, found)
                 # The program's record of it, each part apart, which a drawer
@@ -2612,9 +2667,7 @@ class LoweringTest(unittest.TestCase):
                         self.work,
                         changed,
                     )
-                    self.assertEqual(
-                        draw_compare.differences(expected, found), [], expected
-                    )
+                    self.assertEqual(_alike(expected, found), [], expected)
                     self.assertEqual(len(expected.requests), 2, expected)
                     self.assertEqual(expected.status, 1, expected)
                     words[name + at] = expected.stderr
@@ -2840,6 +2893,8 @@ class LoweringTest(unittest.TestCase):
         # each request, in their order, the room's too, as a tool's room was
         # found at the tool's limits (decisions/routing.md, "Budget the
         # metric solve's work ..."); and given none, none, at a build's.
+        # Each run alike of the Python's, its requests among it, recorded as
+        # an expectation (Sol's review of !1630).
         argv = self.line("conflict")
         runs: dict[bytes, draw_compare.Ran] = {}
         said = draw_compare.python_lowered(argv, runs)
@@ -2858,7 +2913,7 @@ class LoweringTest(unittest.TestCase):
                     self.work,
                     runs,
                 )
-                self.assertEqual(found.requests, said.requests)
+                self.assertEqual(_alike(said, found), [], said)
                 passed = [
                     (self.work / "runfiles" / "flags" / str(n)).read_text().split()
                     for n in range(len(found.requests))
@@ -2893,7 +2948,7 @@ class LoweringTest(unittest.TestCase):
             self.work,
             runs,
         )
-        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(_alike(expected, found), [], expected)
         self.assertEqual(len(expected.requests), 1, expected)
         self.assertIn(b"add up to an excess past a float", expected.stderr)
         # A refusal of the error that the conflict makes, not the lowering's
@@ -2932,7 +2987,7 @@ class LoweringTest(unittest.TestCase):
             self.work,
             runs,
         )
-        self.assertEqual(draw_compare.differences(expected, found), [], found)
+        self.assertEqual(_alike(expected, found), [], found)
         self.assertEqual(
             expected.failed and expected.failed[0], "FileNotFoundError", expected
         )
@@ -2997,7 +3052,7 @@ class LoweringTest(unittest.TestCase):
         runs[drawing] = (status, conflict, said)
         expected = draw_compare.python_lowered(argv, runs)
         found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
-        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(_alike(expected, found), [], expected)
         self.assertEqual(len(expected.requests), 3, expected)
         room = lowering_pb2.LoweringRequest.FromString(expected.requests[2])
         self.assertEqual(room.WhichOneof("request"), "room")
@@ -3057,7 +3112,7 @@ class LoweringTest(unittest.TestCase):
         runs[first] = (status, result.SerializeToString(), said)
         expected = draw_compare.python_lowered(argv, runs)
         found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
-        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(_alike(expected, found), [], expected)
         room = lowering_pb2.LoweringRequest.FromString(expected.requests[1]).room
         self.assertEqual(
             [(c.owner, c.band.y0) for c in room.crossings],
@@ -3079,7 +3134,7 @@ class LoweringTest(unittest.TestCase):
             result.decision.stated[:] = ["zz", "aa"]
 
         expected, found = self.changed(self.line("widened", free), unsorted)
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         self.assertEqual(len(expected.requests), 2)
 
     def expansion(self, change: Callable[[Any], None]) -> None:
@@ -3273,7 +3328,7 @@ class LoweringTest(unittest.TestCase):
                 expected, found = self.changed(
                     argv, change, at=-1, more=[b"--failure=" + os.fsencode(written)]
                 )
-                self.assertEqual(draw_compare.differences(expected, found), [])
+                self.assertEqual(_alike(expected, found), [])
                 self.assertEqual(expected.status, 1, expected)
                 self.assertIn(words, expected.stderr)
                 record = DrawFailure.FromString(written.read_bytes())
@@ -3312,7 +3367,7 @@ class LoweringTest(unittest.TestCase):
         expected, found = self.changed(
             argv, far, at=-1, more=[b"--failure=" + os.fsencode(written)]
         )
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         self.assertEqual(
             expected.failed and expected.failed[0], "OverflowError", expected.said
         )
@@ -3341,7 +3396,7 @@ class LoweringTest(unittest.TestCase):
             runs[request] = (status, result.SerializeToString(), said)
         expected = draw_compare.python_checked(argv, runs)
         found = draw_compare.rust_checked(_runfile("DRAW"), argv, self.work, runs)
-        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(_alike(expected, found), [], expected)
         return expected
 
     def ndmy(self, *xs: int, x1: int = 0) -> Callable[[lowering_pb2.Result], None]:
@@ -3399,9 +3454,7 @@ class LoweringTest(unittest.TestCase):
         found, rust = draw_compare.rust_written(
             _runfile("DRAW"), argv, self.work, runs, into / "program"
         )
-        self.assertEqual(
-            draw_compare.written_differences(expected, found, python, rust, argv), []
-        )
+        self.assertEqual(_written_alike(expected, found, python, rust, argv), [])
         self.assertEqual(expected.status, 1, expected)
         self.assertEqual([f for f, left in rust.items() if left is not None], [])
         written = self.work / "failure.binpb"
@@ -3451,7 +3504,7 @@ class LoweringTest(unittest.TestCase):
         expected, found = self.checked_alike(
             self.line("transistor"), self.ndmy(100_000, 120_000)
         )
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         assert found.placed is not None, found
         self.assertEqual(found.placed.terminal, "refuse")
         steps = {c.step: list(c.problems) for c in found.placed.checked}
@@ -3466,7 +3519,7 @@ class LoweringTest(unittest.TestCase):
         expected, found = self.checked_alike(
             self.line("transistor"), self.ndmy(100_000, x1=1 << 31)
         )
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         self.assertEqual(expected.status, 1, expected)
         assert expected.placed is not None, expected
         self.assertEqual(expected.placed.terminal, "crowded")
@@ -3712,9 +3765,7 @@ class LoweringTest(unittest.TestCase):
                     _runfile("DRAW"), argv, self.work, runs, into
                 )
                 self.assertEqual(
-                    draw_compare.written_differences(
-                        expected, found, python, rust, argv
-                    ),
+                    _written_alike(expected, found, python, rust, argv),
                     [],
                 )
                 self.assertEqual(expected.status, 1, expected)
@@ -3769,9 +3820,7 @@ class LoweringTest(unittest.TestCase):
         found, rust = draw_compare.rust_written(
             _runfile("DRAW"), argv, self.work, runs, into / "program"
         )
-        self.assertEqual(
-            draw_compare.written_differences(expected, found, python, rust, argv), []
-        )
+        self.assertEqual(_written_alike(expected, found, python, rust, argv), [])
         self.assertEqual(expected.status, 1, expected)
         self.assertIn(b"'utf-8' codec can't decode", expected.stderr)
         for flag in ("--cells", "--drawing", "--drawn-circuit", "--circuit"):
@@ -3855,9 +3904,7 @@ class LoweringTest(unittest.TestCase):
         found, rust = draw_compare.rust_written(
             _runfile("DRAW"), argv, self.work, runs, into / "program"
         )
-        self.assertEqual(
-            draw_compare.written_differences(expected, found, python, rust, argv), []
-        )
+        self.assertEqual(_written_alike(expected, found, python, rust, argv), [])
         self.assertEqual(expected.status, 1, expected)
         self.assertIn(b"'utf-8' codec can't decode byte 0xe1", expected.stderr)
 
@@ -3936,20 +3983,18 @@ class LoweringTest(unittest.TestCase):
                 ):
                     expected = python(argv)
                     self.assertEqual(
-                        draw_compare.differences(
-                            expected, rust(program, argv, self.work)
-                        ),
+                        _alike(expected, rust(program, argv, self.work)),
                         [],
                     )
                     self.assertEqual(expected.status, 0, expected)
                 runs: dict[bytes, draw_compare.Ran] = {}
                 expected = draw_compare.python_lowered(argv, runs)
                 outcome = draw_compare.rust_lowered(program, argv, self.work, runs)
-                self.assertEqual(draw_compare.differences(expected, outcome), [])
+                self.assertEqual(_alike(expected, outcome), [])
                 self.assertTrue(expected.requests, name)
                 expected = draw_compare.python_checked(argv, runs)
                 outcome = draw_compare.rust_checked(program, argv, self.work, runs)
-                self.assertEqual(draw_compare.differences(expected, outcome), [])
+                self.assertEqual(_alike(expected, outcome), [])
                 python = self.assertWrittenAlike(argv, runs)
                 for flag in ("--cells", "--drawing"):
                     self.assertIsInstance(python[flag], bytes, flag)
@@ -3986,9 +4031,7 @@ class LoweringTest(unittest.TestCase):
         found, rust = draw_compare.rust_written(
             _runfile("DRAW"), argv, self.work, runs, into / "program"
         )
-        self.assertEqual(
-            draw_compare.written_differences(expected, found, python, rust, argv), []
-        )
+        self.assertEqual(_written_alike(expected, found, python, rust, argv), [])
         self.assertEqual(expected.status, 1, expected)
         self.assertIn(b"gf180mcuD has no pin layers for poly", expected.stderr)
         self.assertEqual([flag for flag in rust if rust[flag] is not None], [])
@@ -4008,9 +4051,7 @@ class LoweringTest(unittest.TestCase):
         found, rust = draw_compare.rust_written(
             _runfile("DRAW"), argv, self.work, runs, into / "program"
         )
-        self.assertEqual(
-            draw_compare.written_differences(expected, found, python, rust, argv), []
-        )
+        self.assertEqual(_written_alike(expected, found, python, rust, argv), [])
         self.assertEqual(expected.status, 0, expected)
         return python
 
@@ -4040,7 +4081,7 @@ class LoweringTest(unittest.TestCase):
         ran = Outcome(0, b"", b"")
         files = dict.fromkeys(draw_compare.WRITTEN)
         self.assertEqual(
-            draw_compare.written_differences(ran, ran, files, files, argv),
+            _written_alike(ran, ran, files, files, argv),
             [
                 "--cells: given, but a run wrote none where it was put",
                 "--drawing: given, but a run wrote none where it was put",
@@ -4059,9 +4100,7 @@ class LoweringTest(unittest.TestCase):
         self.assertEqual(left["program"]["--cells"], draw_compare.DIRECTORY)
         failed = Outcome(1, b"", b"")
         self.assertEqual(
-            draw_compare.written_differences(
-                failed, failed, left["python"], left["program"], argv
-            ),
+            _written_alike(failed, failed, left["python"], left["program"], argv),
             ["--cells: the Python left nothing, the program a directory"],
         )
 
@@ -4146,7 +4185,7 @@ class LoweringTest(unittest.TestCase):
             shape.rect.y1 = seam + 500
 
         expected, found = self.changed(argv, wide, at=-1)
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         self.assertEqual(expected.status, 0, expected)
 
     def test_an_unread_inputs_record_holds_its_parts_whatever_its_path(self) -> None:
@@ -4204,7 +4243,7 @@ class LoweringTest(unittest.TestCase):
         self.assertNotEqual(given, argv)
         expected = draw_compare.python(given)
         found = draw_compare.rust(_runfile("DRAW"), given, self.work)
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         self.assertEqual(expected.status, 0, expected)
         assert expected.read is not None, expected
         self.assertIn(
@@ -4238,7 +4277,7 @@ class LoweringTest(unittest.TestCase):
                 cells.write_bytes(library.SerializeToString())
                 expected = draw_compare.python(argv)
                 found = draw_compare.rust(_runfile("DRAW"), argv, self.work)
-                self.assertEqual(draw_compare.differences(expected, found), [])
+                self.assertEqual(_alike(expected, found), [])
                 self.assertEqual(expected.status, 1, expected)
                 self.assertIn(
                     b"its cells hold a subcell's cell, "
@@ -4255,9 +4294,7 @@ class LoweringTest(unittest.TestCase):
                     _runfile("DRAW"), argv, self.work, runs, into / "program"
                 )
                 self.assertEqual(
-                    draw_compare.written_differences(
-                        expected, found, python, rust, argv
-                    ),
+                    _written_alike(expected, found, python, rust, argv),
                     [],
                 )
                 self.assertEqual(expected.status, 1, expected)
@@ -4301,7 +4338,7 @@ class LoweringTest(unittest.TestCase):
             self.work,
             runs,
         )
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         self.assertEqual(expected.status, 1, expected)
         self.assertIn(b"probe: its pins don't meet on 'wrong'", expected.stderr)
         # The expansion's sayings' step, a LayoutError of no class.
@@ -4317,7 +4354,7 @@ class LoweringTest(unittest.TestCase):
             room.vias.add(via="probe", net="g", cuts=["z", "a"])
 
         expected, found = self.changed(self.line("transistor"), unsorted, at=-1)
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         assert expected.placed is not None, expected
         self.assertEqual(
             list(expected.placed.choices[-1].rooms[-1].vias[0].cuts), ["a", "z"]
@@ -4338,7 +4375,7 @@ class LoweringTest(unittest.TestCase):
 
         argv = self.line("transistor")
         expected, found = self.changed(argv, drawn_far, at=-1)
-        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(_alike(expected, found), [])
         self.assertEqual(expected.status, 0, expected)
         overflowed = []
         for layer in ("m1", "m2", "m3", "m4", "m5"):
@@ -4354,7 +4391,7 @@ class LoweringTest(unittest.TestCase):
 
             with self.subTest(layer=layer):
                 expected, found = self.changed(argv, room_far, at=-1)
-                self.assertEqual(draw_compare.differences(expected, found), [])
+                self.assertEqual(_alike(expected, found), [])
                 if expected.failed and expected.failed[0] == "OverflowError":
                     overflowed.append(layer)
         self.assertTrue(overflowed)
@@ -4382,18 +4419,14 @@ class LoweringTest(unittest.TestCase):
         # A successful outcome that lacks its result differs; and outcomes
         # of other requests, the room's among them, differ.
         written = Outcome(0, b"", b"", placed=placed_pb2.Placed())
-        self.assertNotEqual(
-            draw_compare.differences(written, replace(written, placed=None)), []
-        )
+        self.assertNotEqual(_alike(written, replace(written, placed=None)), [])
         room = lowering_pb2.LoweringRequest(room=lowering_pb2.RoomRequest())
         first = lowering_pb2.LoweringRequest(first=lowering_pb2.Request())
         asked = Outcome(
             1, b"", b"", requests=(first.SerializeToString(), room.SerializeToString())
         )
         self.assertNotEqual(
-            draw_compare.differences(
-                asked, replace(asked, requests=asked.requests[:1])
-            ),
+            _alike(asked, replace(asked, requests=asked.requests[:1])),
             [],
         )
 
@@ -4451,7 +4484,7 @@ def _stated_drawer(name: str, schematic: Generator[Any]) -> diagram.DiagramLayou
     )
 
 
-class SubcellDrawingTest(unittest.TestCase):
+class SubcellDrawingTest(_Expected):
     """A subcell's own drawing (`draw --part`), the drawing program's, of
     ledare/layout/stick's fixtures: its part, "half", owns the transistor
     M1, and the ports that it names cross its cut (moved from stick's
@@ -4460,6 +4493,7 @@ class SubcellDrawingTest(unittest.TestCase):
     pins' places nor its edges, and exports against its part's ports."""
 
     def setUp(self) -> None:
+        super().setUp()
         self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
 
     def part_line(
@@ -4595,7 +4629,9 @@ class SubcellDrawingTest(unittest.TestCase):
 
     def test_a_subcells_request_names_no_edges(self) -> None:
         # The first request of a subcell's own drawing, as the program hands
-        # it the lowering's program (a stand-in that records it), of
+        # it the lowering's program (through the shared stand-in,
+        # lower_stand_in, which records each request and forwards it to the
+        # lowering's program itself, no run of the Python's replayed), of
         # fixtures/cut.stk's M1 in the block of two transistors whose drain
         # and gate ports stand at its top and bottom edges: its module's
         # ports its part's, the nets that cross its cut, g among them, at no
@@ -4609,11 +4645,19 @@ class SubcellDrawingTest(unittest.TestCase):
             {p.name: p.edge for p in block.module.ports if p.edge},
             {"d": circuit_pb2.Port.TOP, "g": circuit_pb2.Port.BOTTOM},
         )
-        runs: dict[bytes, draw_compare.Ran] = {}
-        draw_compare.python_lowered(argv, runs)
-        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
-        self.assertTrue(found.requests, found)
-        first = lowering_pb2.LoweringRequest.FromString(found.requests[0]).first
+        files, record = self.work / "lower_files", self.work / "lower_record"
+        lower_stand_in.proxy(files, record)
+        written = self.work / "lowered.binpb"
+        ran = subprocess.run(
+            [_runfile("DRAW"), b"--lowered=" + os.fsencode(written), *argv],
+            env=lower_stand_in.env_for(files),
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        requests = lower_stand_in.recorded_requests(record)
+        self.assertTrue(requests, ran.stderr)
+        first = requests[0].first
         module = first.circuit.module
         self.assertEqual([(e.port, e.edge) for e in first.circuit.edges], [])
         self.assertEqual(
@@ -4624,5 +4668,43 @@ class SubcellDrawingTest(unittest.TestCase):
         self.assertEqual(sorted(d.name for d in module.netlist.devices), ["M1", "M2"])
 
 
+def main() -> int:
+    """The tests, their runs held to the golden file of their expectations,
+    or, with `--update` through `bazel run`, written into it
+    (draw_expected.py); the exit status."""
+    global _RECORDER
+    args, rest = draw_expected.parser().parse_known_args(sys.argv[1:])
+    golden = None
+    if args.golden:
+        found = runfiles.Create()
+        located = found.Rlocation(args.golden) if found is not None else None
+        golden = Path(located) if located is not None else None
+    _RECORDER = draw_expected.Recorder(args, golden)
+    program = unittest.main(argv=[sys.argv[0], *rest], exit=False)
+    result = program.result
+    # Every test of the module, by a loader of its own, which no `-k` given
+    # to `unittest.main` filters, so that a filtered run holds no test of the
+    # golden file gone.
+    every = [
+        test.id()
+        for test in _flattened(
+            unittest.TestLoader().loadTestsFromModule(sys.modules[__name__])
+        )
+    ]
+    finished = _RECORDER.finish(_RECORDER.made, every, result.wasSuccessful())
+    return finished or (0 if result.wasSuccessful() else 1)
+
+
+def _flattened(suite: unittest.TestSuite) -> list[unittest.TestCase]:
+    """Each test of `suite`."""
+    found: list[unittest.TestCase] = []
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            found += _flattened(test)
+        else:
+            found.append(test)
+    return found
+
+
 if __name__ == "__main__":
-    unittest.main(argv=sys.argv[:1])
+    sys.exit(main())

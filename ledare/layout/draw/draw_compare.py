@@ -104,6 +104,9 @@ class Outcome:
     # Each request that it handed the lowering's program, in its order, as
     # its bytes.
     requests: tuple[bytes, ...] = ()
+    # The drawing's state as the program wrote it, its bytes, where it did
+    # (`placed`, parsed), which draw_test's expectations hash.
+    placed_bytes: bytes | None = None
 
 
 def printed(text: str) -> str:
@@ -756,10 +759,11 @@ def rust_lowered(
         requests = tuple(
             p.read_bytes() for p in sorted(asked.iterdir(), key=lambda p: int(p.name))
         )
-    placed = (
-        placed_pb2.Placed.FromString(written.read_bytes()) if written.exists() else None
+    emitted = written.read_bytes() if written.exists() else None
+    placed = placed_pb2.Placed.FromString(emitted) if emitted is not None else None
+    return replace(
+        _outcome(ran, placed=placed), requests=requests, placed_bytes=emitted
     )
-    return replace(_outcome(ran, placed=placed), requests=requests)
 
 
 def _rect(rect: Any) -> cell_pb2.Rect:
@@ -930,10 +934,9 @@ def rust_placed(program: str, argv: list[bytes], work: Path) -> Outcome:
         capture_output=True,
         check=False,
     )
-    placed = (
-        placed_pb2.Placed.FromString(written.read_bytes()) if written.exists() else None
-    )
-    return _outcome(ran, placed=placed)
+    emitted = written.read_bytes() if written.exists() else None
+    placed = placed_pb2.Placed.FromString(emitted) if emitted is not None else None
+    return replace(_outcome(ran, placed=placed), placed_bytes=emitted)
 
 
 def _outcome(
