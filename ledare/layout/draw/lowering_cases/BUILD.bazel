@@ -271,6 +271,7 @@ rust_library(
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/statements:statements_rust",
         "//ledare/layout/stick:stick_failures_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_classes_rust",
