@@ -43,10 +43,10 @@ py_binary(
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
+        "//ledare/layout:subcells",
         "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:signoff",
