@@ -1,0 +1,210 @@
+// What extraction.py and floating.py gave of each input that their tests
+// and the parities' fixtures fed them, recorded from the live Python before
+// step 11d-2b deleted it (docs/proposals/layout_in_rust.md), which the
+// crate's tests hold the Rust to, every float to its bits
+// (python_cases_tests.rs).
+
+syntax = "proto3";
+
+package ledare.layout.extraction;
+
+message PythonCases {
+  repeated DiffusionCase diffusions = 1;
+  repeated StripsCase strips = 2;
+  repeated EliminationCase eliminations = 3;
+  repeated NamedNetsCase named_nets = 4;
+  repeated PointsCase points = 5;
+  repeated PlatePointsCase plate_points = 6;
+  repeated CheckPlatesCase check_plates = 7;
+  repeated FlatCase flats = 8;
+  repeated ShapesCase shapes = 9;
+}
+
+// What Python raised: its class's name and its words.
+message Raised {
+  string class_name = 1;
+  string words = 2;
+}
+
+// A netlist as the extraction parsed it (external_spice.py's `parse`).
+message Netlist {
+  string module = 1;
+  string text = 2;
+  // The PDK whose vocabulary it was parsed with, none for the vocabulary
+  // of no PDK.
+  string pdk = 3;
+  bool generated = 4;
+}
+
+message Point {
+  int64 x = 1;
+  int64 y = 2;
+}
+
+// A polygon's vertices as `_shapes` gave them, in nm, each a float within
+// a rounding of a whole nm of the GDS's integer that the Rust reads.
+message Polygon {
+  repeated double x = 1;
+  repeated double y = 2;
+}
+
+// The shapes of a layer of `_diffusions`, by its name there.
+message Layer {
+  string name = 1;
+  repeated Polygon polygons = 2;
+}
+
+// A named point: a transistor's, of its channel, or a plate's.
+message NamedPoint {
+  string name = 1;
+  int64 x = 2;
+  int64 y = 3;
+}
+
+// A transistor's diffusion, as `_Diffusion` holds it.
+message Figures {
+  string name = 1;
+  double nrd = 2;
+  double nrs = 3;
+  int64 sa_nm = 4;
+  int64 sb_nm = 5;
+  bool estimated = 6;
+  double beyond = 7;
+}
+
+// The Python test that fed the case, by its class and its method.
+message Origin {
+  string test = 1;
+}
+
+message DiffusionCase {
+  Origin origin = 1;
+  repeated Layer layers = 2;
+  repeated NamedPoint transistors = 3;
+  repeated Figures figures = 4;
+  Raised raised = 5;
+}
+
+message Cut {
+  double distance = 1;
+  int64 start = 2;
+  int64 end = 3;
+}
+
+message StripsCase {
+  Origin origin = 1;
+  repeated Cut cuts = 2;
+  int64 b0 = 3;
+  int64 b1 = 4;
+  double depth = 5;
+  // Whether the depth was a Python int, which divides as an int does.
+  bool depth_is_int = 6;
+  double squares = 7;
+  Raised raised = 8;
+}
+
+message EliminationCase {
+  Origin origin = 1;
+  Netlist netlist = 2;
+  repeated string kept = 3;
+  // The netlist with its floating nodes taken out, as its text writes it,
+  // and what was taken.
+  string eliminated = 4;
+  int64 nodes = 5;
+  int64 pairs = 6;
+  Raised raised = 7;
+  // Whether the netlist came back as it was given, each card on its line.
+  bool unchanged = 8;
+}
+
+message NamedNetsCase {
+  Origin origin = 1;
+  Netlist netlist = 2;
+  string ext = 3;
+  string named_ext = 4;
+  string named = 5;
+  Raised raised = 6;
+}
+
+message PointsCase {
+  Origin origin = 1;
+  Netlist netlist = 2;
+  string res_ext = 3;
+  double um_per_unit = 4;
+  repeated NamedPoint points = 5;
+  Raised raised = 6;
+}
+
+message PlatePointsCase {
+  Origin origin = 1;
+  Netlist netlist = 2;
+  string ext = 3;
+  string res_ext = 4;
+  double um_per_unit = 5;
+  string pdk = 6;
+  repeated NamedPoint plates = 7;
+  Raised raised = 8;
+}
+
+// A rectangle, x0, y0, x1, y1, in nm.
+message Box {
+  int64 x0 = 1;
+  int64 y0 = 2;
+  int64 x1 = 3;
+  int64 y1 = 4;
+}
+
+message CheckPlatesCase {
+  Origin origin = 1;
+  Netlist netlist = 2;
+  repeated NamedPoint plates = 3;
+  repeated Box turned = 4;
+  string pdk = 5;
+  Raised raised = 6;
+}
+
+message GdsLayer {
+  int32 layer = 1;
+  int32 datatype = 2;
+}
+
+// A conductor of the fill and the layer that the flat copy moves it to.
+message FillMove {
+  GdsLayer from = 1;
+  GdsLayer to = 2;
+}
+
+message FlatCase {
+  Origin origin = 1;
+  // The GDS as the test wrote it, and its path as Python named it.
+  bytes gds = 2;
+  string gds_path = 3;
+  bool nets = 4;
+  repeated GdsLayer pin_layers = 5;
+  repeated FillMove fill_conductors = 6;
+  repeated GdsLayer fill_marks = 7;
+  // The flat copy's SHA-256, in hex, and its length.
+  string flat_sha256 = 8;
+  int64 flat_length = 9;
+  Raised raised = 10;
+  // Where the GDS, of megabytes, is left out, the fixture that the crate's
+  // test builds again of the same records: "drift", flat_parity_test's
+  // `_drift`.
+  string generated = 11;
+}
+
+// A layer of `_diffusion_layers`: its name there and its numbers.
+message LayerNumbers {
+  string name = 1;
+  int32 layer = 2;
+  int32 datatype = 3;
+}
+
+// A flat copy's shapes as `_shapes` read them of its GDS, by layer.
+message ShapesCase {
+  Origin origin = 1;
+  bytes gds = 2;
+  repeated LayerNumbers layers = 3;
+  repeated Layer shapes = 4;
+  Raised raised = 5;
+}

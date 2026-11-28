@@ -2,7 +2,8 @@
 SB that fingers.py measures of its drawn finger (`Finger.sa`, `sb`),
 which the matching test's same diffusion lengths compares: on each case
 of rows_check_test, on both PDKs, written to GDS as gds.py writes a
-layout and read as the extraction reads its flat GDS. Where a tap is
+layout and figured by the crate's diffusions of its flat copy
+(//ledare/layout/extraction:diffusion_probe, `--layout`). Where a tap is
 butted to a run's end, the extraction's run goes on through it to its far
 edge, as the active area does, where the finger's run of diffusion
 stops at the tap (decisions/verification.md, "Each finger's sa and sb
@@ -10,13 +11,16 @@ are ...")."""
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import extraction, gds, rows_check_test
+from python.runfiles import runfiles
+
 from ledare.layout import fingers as fingers_lib
+from ledare.layout import gds, rows_check_test
 from ledare.layout.cell import Cell
 from ledare.layout.fingers import Finger
 from ledare.layout.geometry import Rect
@@ -51,20 +55,42 @@ def _butted(finger: Finger, taps: list[Rect]) -> tuple[int, int]:
     return low, high
 
 
+# The crate's diffusions of a layout's flat copy, in the runfiles.
+PROBE = "_main/ledare/layout/extraction/diffusion_probe"
+
+
 def _extracted(
     cell: Cell, pdk: pdk_lib.Pdk, found: list[Finger]
 ) -> dict[str, tuple[int, int]]:
     """The extraction's sa and sb of each of `found`, the fingers of
     `cell`, by its index there, from `cell` written to GDS."""
+    files = runfiles.Create()
+    probe = files.Rlocation(PROBE) if files is not None else None
+    assert probe is not None, PROBE
     with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "cell.gds"
-        gds.write(cell, Tech(pdk), path)
-        flat = extraction._flat(path, Path(directory) / "flat", nets=False)
-        shapes = extraction._shapes(flat, extraction._diffusion_layers(pdk))
-    points = [(str(k), f.channel.x0, f.channel.y0) for k, f in enumerate(found)]
+        work = Path(directory)
+        gds.write(cell, Tech(pdk), work / "cell.gds")
+        (work / "pdk.binpb").write_bytes(pdk.descriptor.SerializeToString())
+        (work / "points").write_text(
+            "".join(f"{k} {f.channel.x0} {f.channel.y0}\n" for k, f in enumerate(found))
+        )
+        ran = subprocess.run(
+            [
+                probe,
+                f"--layout={work / 'cell.gds'}",
+                f"--descriptor={work / 'pdk.binpb'}",
+                f"--points={work / 'points'}",
+                f"--out={work / 'out'}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ran.returncode == 0, ran.stderr
+        lines = (work / "out").read_text().splitlines()
     return {
-        name: (d.sa_nm, d.sb_nm)
-        for name, d in extraction._diffusions(shapes, points).items()
+        name: (int(sa), int(sb))
+        for name, _, _, sa, sb, *_ in (line.split() for line in lines)
     }
 
 

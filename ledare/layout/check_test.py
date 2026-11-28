@@ -34,7 +34,6 @@ from ledare.layout import (
     eda,
     extracted,
     extracted_marks,
-    extraction,
     extraction_check,
     gds,
     names,
@@ -1122,7 +1121,7 @@ ext2spice -o small.spice small
         each two of its nets, those inside its blocks named by their
         instances, each within 0.1 % of Magic's lumped extraction, without
         resistance, of the same layout flattened as the extraction flattens
-        it (`extraction._flat`). Not of the hierarchy, which counts a net
+        it, the flat copy that it names the nets of. Not of the hierarchy, which counts a net
         inside a block's capacitance to the substrate twice where the
         blocks meet (decisions/verification.md, "Post-layout netlists of
         hierarchical layouts are extracted flat")."""
@@ -1134,13 +1133,10 @@ ext2spice -o small.spice small
         self.assertEqual(sorted(dut.pins), ["a", "vss", "y"])
         flat = _capacitances(spice.read_text())
         self.assertGreater(sum(flat.values()), 1.0)
-        flattened = extraction._flat(
-            gds,
-            self.directory / "flattened",
-            nets=True,
-            pin_layers=extraction._pin_layers(self.pdk),
-            fill=extraction._fill_layers(self.pdk),
-        )
+        # The flat copy that the extraction named its nets of, with every
+        # net's label, as the program left it in its working directory.
+        flattened = self.directory / "pex" / "names" / "flat.gds"
+        self.assertTrue(flattened.is_file(), flattened)
         # A net inside a block by its instance's path, X1/x, where the
         # netlist with networks names it XX1.x.
         lumped = {

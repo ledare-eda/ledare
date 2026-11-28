@@ -1391,10 +1391,9 @@ py_test(
     # rows_check_test's cases, which it reads, write their diagrams as text
     # (`case_drawing.picture`): Stick's programs alone.
     args = stick_args([]),
-    data = stick_data([]),
+    data = stick_data([]) + ["//ledare/layout/extraction:diffusion_probe"],
     deps = [
         ":cells",
-        ":extraction",
         ":fingers",
         ":gds",
         ":rows_check_cases",
@@ -1404,6 +1403,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -2806,7 +2806,6 @@ _CHECK_ROWS = [
             ":eda",
             ":extracted",
             ":extracted_marks",
-            ":extraction",
             ":extraction_check",
             ":gds",
             ":names",
@@ -2895,5 +2894,76 @@ py_test(
     deps = [
         ":cell_py_pb2",
         ":drawer_lines",
+    ],
+)
+
+# The messages of extraction/python_cases.proto, built from its descriptor
+# set, and what records the Python's cases of it: the extraction's tests and
+# the parities' fixtures run with the functions that the Rust ports wrapped
+# (record_python_cases.py's docstring), until step 11d-2b deletes them.
+py_library(
+    name = "python_cases",
+    testonly = True,
+    srcs = ["python_cases.py"],
+    data = ["//ledare/layout/extraction:python_cases_proto"],
+    deps = [
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "record_python_cases",
+    testonly = True,
+    srcs = [
+        "diffusion_parity_test.py",
+        "extraction_test.py",
+        "flat_parity_test.py",
+        "floating_test.py",
+        "record_python_cases.py",
+    ],
+    main = "record_python_cases.py",
+    deps = [
+        ":diffusion_parity",
+        ":extraction",
+        ":flat_parity",
+        ":floating",
+        ":names",
+        ":python_cases",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//tools/python:protobuf",
+        "@pypi//gdstk",
+        "@pypi//numpy",
+    ],
+)
+
+# The recorded cases replayed through the live Python, with python_cases_
+# tests.rs holding the Rust to them: Python and Rust agree on every one.
+py_test(
+    name = "python_cases_test",
+    size = "small",
+    srcs = [
+        "flat_parity_test.py",
+        "python_cases_test.py",
+    ],
+    data = [
+        "//ledare/layout/extraction:testdata/python_cases.txtpb",
+        "//ledare/layout/extraction:testdata/python_strips.binpb",
+    ],
+    main = "python_cases_test.py",
+    deps = [
+        ":extraction",
+        ":flat_parity",
+        ":floating",
+        ":python_cases",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
     ],
 )

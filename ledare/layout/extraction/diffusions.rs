@@ -607,3 +607,15 @@ fn clip(rect: Box4, window: Box4) -> Option<Box4> {
     );
     (clipped.0 < clipped.2 && clipped.1 < clipped.3).then_some(clipped)
 }
+
+/// `strips`, for the crate's tests of the recorded cases and of its
+/// properties, at the file's end, so that no line of the program moves.
+#[cfg(test)]
+pub(crate) fn strips_of(
+    cuts: &[(f64, i64, i64)],
+    b0: i64,
+    b1: i64,
+    depth: f64,
+) -> Result<f64, Failure> {
+    strips(cuts, b0, b1, depth)
+}
