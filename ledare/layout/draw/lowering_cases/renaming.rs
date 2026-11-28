@@ -557,6 +557,14 @@ pub enum Summary {
         words: String,
         failure: String,
     },
+    /// A first request that decides, where the solve moves the rows
+    /// (`decided_seen`): its decide pass's point, each coordinate's variable
+    /// and value, in their names' order, none merged; and the rest of the
+    /// decision whole, its names by `back` field by field.
+    Decided {
+        point: Vec<(String, i64)>,
+        rest: String,
+    },
 }
 
 /// A statement that a lowering kept, its names by `back`, each list of
@@ -608,7 +616,176 @@ fn failed_seen(result: &lowering::Result, back: &impl Fn(&str) -> String) -> Str
     ))
 }
 
+/// `order`'s names by `back`: its items, its name and its label.
+fn order_back(order: &mut graph::SpatialOrder, back: &impl Fn(&str) -> String) {
+    for item in &mut order.items {
+        *item = back(item);
+    }
+    order.name = back(&order.name);
+    order.label = back(&order.label);
+}
+
+/// `clusters`' vias by `back`: its pairs', its tight ones' and those held
+/// apart, with their holders.
+fn clusters_back(clusters: &mut lowering::Clusters, back: &impl Fn(&str) -> String) {
+    for pair in &mut clusters.pairs {
+        for via in &mut pair.vias {
+            *via = back(via);
+        }
+    }
+    for tight in &mut clusters.tight {
+        tight.via = back(&tight.via);
+    }
+    for held in &mut clusters.before {
+        held.via = back(&held.via);
+        for holder in &mut held.holders {
+            *holder = back(holder);
+        }
+    }
+}
+
+/// `conflict`'s names by `back`: each row's terms' variables, its names
+/// and its source; and the words that name them, each row's reason and why
+/// it stopped, the one place where its names stand among words, which
+/// `back` reads by its tokens there as a failure's words are read.
+fn conflict_back(conflict: &mut lowering::Conflict, back: &impl Fn(&str) -> String) {
+    for row in &mut conflict.rows {
+        for term in &mut row.terms {
+            term.variable = back(&term.variable);
+        }
+        for name in &mut row.names {
+            *name = back(name);
+        }
+        row.source = back(&row.source);
+        row.reason = back(&row.reason);
+    }
+    conflict.stopped = back(&conflict.stopped);
+}
+
+/// `decision`, a first request's, as a renaming's summary holds it
+/// (`Summary::Decided`): its decide pass's point, each coordinate's
+/// variable by `back`, in their order by name, as the decision writes
+/// them in theirs, none merged; and the rest of the decision, each of its
+/// fields that names something of the request's by `back`, field by field:
+/// a choice, a via, a row, a frame, an order's items, name and label, an
+/// owner, a net, a statement, and a conflict's variables, names and words,
+/// its layers and cuts as they stand. Its crossings in their owners'
+/// order, as it writes them in theirs; but for the solver's work, which the
+/// names' order moves, as a drawing's summary holds none.
+fn decided_seen(decision: &lowering::Decision, back: &impl Fn(&str) -> String) -> Summary {
+    let mut d = decision.clone();
+    let mut point: Vec<(String, i64)> = std::mem::take(&mut d.point)
+        .into_iter()
+        .map(|c| (back(&c.variable), c.value))
+        .collect();
+    point.sort();
+    d.work = MessageField::none();
+    for chosen in &mut d.chosen {
+        chosen.choice = back(&chosen.choice);
+    }
+    for offset in &mut d.row_offsets {
+        offset.row = back(&offset.row);
+    }
+    for offset in &mut d.frame_offsets {
+        offset.frame = back(&offset.frame);
+    }
+    for order in &mut d.orders {
+        order_back(order, back);
+    }
+    if let Some(clusters) = d.clusters.as_option_mut() {
+        clusters_back(clusters, back);
+    }
+    for crossing in &mut d.crossings {
+        crossing.owner = back(&crossing.owner);
+        if let Some(band) = crossing.band.as_option_mut() {
+            band.statement = back(&band.statement);
+            band.row = back(&band.row);
+            band.frame = back(&band.frame);
+        }
+    }
+    d.crossings.sort_by(|a, b| a.owner.cmp(&b.owner));
+    for choice in &mut d.choices {
+        choice.name = back(&choice.name);
+        for member in &mut choice.members {
+            member.via = back(&member.via);
+        }
+        choice.free = back(&choice.free);
+    }
+    for target in &mut d.targets {
+        target.via = back(&target.via);
+    }
+    for via in &mut d.stated {
+        *via = back(via);
+    }
+    if let Some(discovery) = d.discovery.as_option_mut() {
+        for group in &mut discovery.groups {
+            for via in &mut group.vias {
+                *via = back(via);
+            }
+        }
+        for found in &mut discovery.passes {
+            if let Some(clusters) = found.clusters.as_option_mut() {
+                clusters_back(clusters, back);
+            }
+            if let Some(candidates) = found.candidates.as_option_mut() {
+                for order in &mut candidates.forced {
+                    order_back(order, back);
+                }
+                for pair in &mut candidates.pairs {
+                    for order in &mut pair.relations {
+                        order_back(order, back);
+                    }
+                }
+                for ruled_out in &mut candidates.ruled_out {
+                    for item in &mut ruled_out.items {
+                        *item = back(item);
+                    }
+                    for ruled in &mut ruled_out.relations {
+                        if let Some(order) = ruled.order.as_option_mut() {
+                            order_back(order, back);
+                        }
+                        if let Some(conflict) = ruled.conflict.as_option_mut() {
+                            conflict_back(conflict, back);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(bounds) = d.bounds.as_option_mut() {
+        for landing in &mut bounds.landings {
+            if let Some(bound) = landing.bound.as_option_mut() {
+                bound.access = back(&bound.access);
+                if let Some(obstacle) = bound.obstacle.as_option_mut() {
+                    obstacle.net = back(&obstacle.net);
+                }
+            }
+            landing.row = back(&landing.row);
+            landing.frame = back(&landing.frame);
+        }
+        for room in &mut bounds.rooms {
+            room.owner = back(&room.owner);
+            if let Some(shape) = room.shape.as_option_mut() {
+                shape.net = back(&shape.net);
+            }
+        }
+    }
+    for decided in &mut d.sides {
+        if let Some(side) = decided.side.as_option_mut() {
+            side.via = back(&side.via);
+            side.other = back(&side.other);
+        }
+    }
+    Summary::Decided {
+        point,
+        rest: format!("{d:?}"),
+    }
+}
+
 pub fn summary(result: &lowering::Result, back: impl Fn(&str) -> String) -> Summary {
+    if let Some(lowering_cases::Given::Decision(decision)) = &result.result {
+        return decided_seen(decision, &back);
+    }
     let Some(lowering_cases::Given::Drawn(d)) = &result.result else {
         let Some(lowering_cases::Given::Failure(given)) = &result.result else {
             panic!("a drawing or a failure: {result:?}");

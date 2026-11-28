@@ -179,6 +179,63 @@ pub fn room(result: &lowering::Result) -> results::Room {
     messages::room_of_message(room).expect("the room read")
 }
 
+/// The lowering's messages' reading of `m`, a drawing request, as
+/// messages.py's `drawing_of_message` read it: its refusal's words where it
+/// refuses it.
+pub fn drawing_read(m: &lowering::Drawing) -> Result<(), String> {
+    messages::drawing_of_message(m).map(|_| ())
+}
+
+/// The decision of `m`, a drawing request, as the lowering's messages read
+/// it and write it again (`encoding::decision_message`), or the words that
+/// they refuse `m` with. Of a drawing request's parts, the lowering's
+/// messages write the decision alone again: the lowering only reads
+/// requests, and the drawing builds them as messages of its own.
+pub fn decision_again(m: &lowering::Drawing) -> Result<lowering::Decision, String> {
+    messages::drawing_of_message(m).map(|read| messages::encoding::decision_message(&read.decision))
+}
+
+/// What the lowering's messages read of a drawing request's rows, of the
+/// parts that requests_test.py's edits of them change, each value as read
+/// (`rows_read`): each row's frame, the gaps that they state, each object's
+/// row, their reaches, each stepped row with its steps, and their
+/// alignment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowsRead {
+    pub frames: Vec<String>,
+    pub stated: Vec<placed::Gap>,
+    pub objects: Vec<String>,
+    pub reaches: Vec<placed::Reach>,
+    pub stepped: Vec<placed::Stepped>,
+    pub align: Option<placed::Align>,
+}
+
+/// What the lowering's messages read of `m`'s rows (`RowsRead`), its first
+/// request's and its own, in that order, or the words that they refuse `m`
+/// with.
+pub fn rows_read(m: &lowering::Drawing) -> Result<[RowsRead; 2], String> {
+    let read = messages::drawing_of_message(m)?;
+    let first = read
+        .first
+        .placed
+        .native_rows
+        .as_ref()
+        .ok_or_else(|| "the first request holds no rows".to_string())?;
+    Ok([read_rows(first), read_rows(&read.native_rows)])
+}
+
+/// What `rows` hold of a `RowsRead`.
+fn read_rows(rows: &lowered_rows::Rows) -> RowsRead {
+    RowsRead {
+        frames: rows.rows.iter().map(|r| r.frame.clone()).collect(),
+        stated: rows.stated.clone(),
+        objects: rows.objects.iter().map(|(_, o)| o.row.clone()).collect(),
+        reaches: rows.reaches.clone(),
+        stepped: rows.stepped.clone(),
+        align: rows.align.clone(),
+    }
+}
+
 /// What `result` drew, or a panic naming what it gave instead.
 pub fn drawn(result: &lowering::Result) -> &lowering::Drawn {
     let Some(Given::Drawn(drawn)) = &result.result else {

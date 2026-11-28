@@ -560,11 +560,15 @@ const OTHERWISE: [(&str, &str, &str, &str); 5] = [
 /// A lowering that ends in a drawing, in `OTHERWISE`.
 const DRAWN: &str = "DRAWN";
 
+/// A first request that decides, in `OTHERWISE`.
+const DECIDED: &str = "DECIDED";
+
 /// How a lowering ends, as `OTHERWISE` writes it.
 fn ending(summary: &Summary) -> String {
     match summary {
         Summary::Failed { words, .. } => words.clone(),
         Summary::Drawn { .. } => DRAWN.to_string(),
+        Summary::Decided { .. } => DECIDED.to_string(),
     }
 }
 

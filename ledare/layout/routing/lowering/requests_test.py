@@ -1,36 +1,23 @@
-"""Tests the lowering's two requests (`lowered.first`, `lowered.drawing`;
+"""Tests the lowering's requests (`lowered.first`, `lowered.drawing`;
 decisions/routing.md, "The lowering is a pure function from data to
-data, ..."): where the solve moves the native rows, the first request
-returns its decision as values (`Decision`), which, built again field by
-field from those values, with the rows placed at its gaps by
-`Snapshot.widened`, draws the cell that `lower`, the caller's side, draws;
-the drawing request reads nothing of the first's in process but its
-request; and the drawing request, with the first and its decision, goes
-through its message and back (messages.py) and draws the same, and so does
-each edit of its message that the records could hold otherwise and that
-the lowering reads as it is, a decision's members that name the graph's
-vias however they fall among its choices among them; one that names no
-via is refused. The
-decisions carry each field filled, between them: the cuts chosen and the
-single-cut pass's choices, targets and stated vias, the gaps between
-frames and the crossings of a matched band under equal coverage; a
-drawing shares nothing that can change with its caller.
-Where the solve leaves the rows where they stand, the first request draws.
-The rows that a request holds are the lowering's own (`lowered.rows_of`):
-what the lowering reads of the placement's, field by field, as values that
-hold nothing of the placement's, their objects records with the role and
-the net that the graph's order read from their names before (`Object`),
-and the records of the blocks that rows of cells place, which reach the
-request's message as the placement gave them (rows/matched_fixture.py).
-A request names the order completion's rule, which the caller's side
-fills (`lowered.RULE`). And what a lowering reports of its open choices
+data, ..."): what a lowering reports of its open choices
 (`DrawnGraph.choices`), stated back by the statements that lowering.md
 gives for each kind (pins.py's `pinning`), the gaps pinned, draws the same
 shapes, on fixtures of rows and of frames, rooms of one cut layer and of
-two: pinned equals derived of the report itself. The same on Ledare's cases
-on Stick, a completion's orders, the arrays' rule's selection and what the
-discovery found among them, are the cases' requests_test's
-(ledare/layout/stick/cases), which shares this test's checks
+two: pinned equals derived of the report itself; the program's paths
+through its public messages alone; the rows that a request holds, the
+lowering's own (`lowered.rows_of`), field by field, as values that hold
+nothing of the placement's, their objects records with the role and the net
+that the graph's order read from their names before (`Object`); the records
+of the blocks that rows of cells place, which reach the request's message
+as the placement gave them (rows/matched_fixture.py); and lowered.py's
+encoding of its requests. The first request's decision built again and
+drawn, a drawing request's message edited as its records could hold it
+otherwise, and a decision's member that names no via, are the drawing's
+lowering cases' (draw/lowering_cases/requests_tests.rs;
+proposals/layout_in_rust.md, step 17). The same on Ledare's cases on
+Stick are the drawing's lowering cases' too (stick_requests_tests.rs),
+which the cases' requests_test shares this test's checks with
 (request_checks.py)."""
 
 from __future__ import annotations
@@ -296,217 +283,6 @@ def _edited(
     message.CopyFrom(written)
     edit(message)
     return message
-
-
-class RequestsTest(request_checks.DecisionChecks):
-    def test_what_the_messages_take_is_drawn(self) -> None:
-        # The edits of a drawing request's message that its records could
-        # hold otherwise and that the lowering reads as they are
-        # (messages.py), on STACKED's on the rows: each decoded, encoded
-        # back to the same message, and drawn by the drawing request.
-        layout, native = _rows()
-        written = _drawing_message(on(layout, native, STACKED, VIAS_PINS))
-        two = [
-            i
-            for i, c in enumerate(written.decision.choices)
-            if len(c.options[0].ways) == 2
-        ]
-        self.assertTrue(two, "a choice whose options take two cuts")
-        self.assertEqual(
-            [[m.via for m in c.members] for c in written.decision.choices],
-            [["v"], ["u"]],
-        )
-        rows = written.first.placed.native_rows
-        self.assertTrue(rows.objects and rows.reaches and len(rows.stated) == 2)
-
-        def both(edit: Callable[[Any], object]) -> Callable[[Any], object]:
-            """``edit`` of the first request's rows and the drawing's."""
-            return lambda m: [
-                edit(r) for r in (m.first.placed.native_rows, m.native_rows)
-            ]
-
-        def reordered(m: Any) -> None:
-            # Another option, the first's cuts in the other order.
-            options = m.decision.choices[two[0]].options
-            ways = [(w.cut, w.way) for w in options[0].ways]
-            options.add().ways.extend(
-                lowering_pb2.CutWay(cut=c, way=w) for c, w in reversed(ways)
-            )
-
-        def stepped(r: Any) -> None:
-            # A row whose limit steps once, to its first reach, named none.
-            step = r.stepped.add(row="gone").steps.add(limit=r.reaches[0].most)
-            step.reach.CopyFrom(r.reaches[0])
-
-        def differing(m: Any) -> None:
-            # The first option's second cut another way than its first.
-            ways = m.decision.choices[two[0]].options[0].ways
-            ways[1].way = 2 if ways[0].way == 1 else 1
-
-        def twice(m: Any) -> None:
-            # The first choice's member twice.
-            members = m.decision.choices[0].members
-            members.add().CopyFrom(members[0])
-
-        def in_two(m: Any) -> None:
-            # The first choice's member the second's too.
-            m.decision.choices[1].members.add().CopyFrom(
-                m.decision.choices[0].members[0]
-            )
-
-        for name, edit in (
-            ("an option's cuts in another order", reordered),
-            ("ways that differ at an option's cuts", differing),
-            (
-                "a chosen option of no choice",
-                lambda m: m.decision.chosen.add(choice="w", option=7),
-            ),
-            (
-                "a pair of one via",
-                lambda m: m.decision.clusters.pairs.add(layer="via9", vias=["w"]),
-            ),
-            (
-                "a via held apart from no holder's cuts",
-                lambda m: m.decision.clusters.before.add(via="w", layer="via9"),
-            ),
-            ("no gap stated", both(lambda r: r.ClearField("stated"))),
-            (
-                "an object's row that names none",
-                both(lambda r: setattr(r.objects[0], "row", "gone")),
-            ),
-            ("a step's row that names none", both(stepped)),
-            (
-                "a row's frame where no frames stand",
-                both(lambda r: [setattr(x, "frame", "f") for x in r.rows]),
-            ),
-            (
-                "an alignment where no frames stand",
-                both(lambda r: r.align.rows.rows.append("gone")),
-            ),
-            # A decision's members that name the graph's vias, however they
-            # fall among its choices, as the drawing checks its members.
-            ("a member twice in its choice", twice),
-            ("a via of two choices", in_two),
-            (
-                "a choice of no member",
-                lambda m: m.decision.choices[0].ClearField("members"),
-            ),
-            (
-                "a via of no choice",
-                lambda m: setattr(m.decision.choices[0].members[0], "via", "u"),
-            ),
-        ):
-            with self.subTest(name):
-                message = _edited(written, edit)
-                decoded = messages.drawing_of_message(message)
-                self.assertEqual(messages.message_of(decoded), message)
-                self.assertIsInstance(lowered.drawing(decoded), Drawn)
-        # The drawing request pins the rows, so that it reads neither the
-        # steps nor the stated gaps: those two edits through the first
-        # request too, which reads each. A step whose row names none limits
-        # nothing, so the first request decides or draws; with no gap
-        # stated, every gap is pinned as placed, where the track doesn't fit.
-        for name, edit in (
-            ("a step's row that names none", both(stepped)),
-            ("no gap stated", both(lambda r: r.ClearField("stated"))),
-        ):
-            with self.subTest(name, request="first"):
-                first = messages.drawing_of_message(_edited(written, edit)).first
-                if name == "no gap stated":
-                    with self.assertRaisesRegex(ConstraintError, "as placed, pinned"):
-                        lowered.first(first)
-                else:
-                    self.assertIsInstance(lowered.first(first), (Decision, Drawn))
-
-    def test_a_member_that_names_no_via_is_refused(self) -> None:
-        # A decision's choice whose member names no via of the graph, but no
-        # node, a pin or a segment, which the draw pass read as a via's, a
-        # KeyError, on STACKED's on the rows.
-        layout, native = _rows()
-        written = _drawing_message(on(layout, native, STACKED, VIAS_PINS))
-        first = written.decision.choices[0].name
-        for member in ("absent", "w0", "w"):
-            with self.subTest(member=member):
-                message = _edited(
-                    written,
-                    lambda m, member=member: setattr(
-                        m.decision.choices[0].members[0], "via", member
-                    ),
-                )
-                decoded = messages.drawing_of_message(message)
-                with self.assertRaises(LayoutError) as raised:
-                    lowered.drawing(decoded)
-                self.assertEqual(
-                    str(raised.exception),
-                    f"{decoded.first.circuit.name}: the decision's choice {first!r} "
-                    f"has member {member!r}, which names no via of the graph",
-                )
-
-    def test_a_decision_built_again_draws_the_rows_cell(self) -> None:
-        layout, native = _rows()
-        decision = self.assert_drawn_by_the_decision(
-            on(layout, native, ROWS, ROWS_PINS)
-        )
-        upper, lower = native.rows[:2]
-        self.assertGreater(decision.gaps[0], upper.envelope.y0 - lower.envelope.y1)
-
-    def test_a_decision_built_again_draws_the_frames_cell(self) -> None:
-        layout, native = _frames()
-        decision = self.assert_drawn_by_the_decision(
-            on(layout, native, FRAMES, FRAMES_PINS)
-        )
-        left, right = native.frames
-        placed = right.envelope.x0 - left.envelope.x1
-        self.assertGreater(decision.apart[0], placed)
-        # The decision names the rows and the frames whose offsets the solve
-        # decides, by the client's names: every row but the first frame's
-        # bottom one, lt, which stays where it stands, as does the first
-        # frame; and frame two across by as much as the gap between the
-        # frames widens, the first frame standing where it stood.
-        self.assertEqual(
-            [r.declaration.name for r in native.rows], ["left", "lt", "right", "rt"]
-        )
-        self.assertEqual(list(decision.row_offsets), ["left", "right", "rt"])
-        self.assertEqual(
-            dict(decision.frame_offsets),
-            {"two": right.offset + decision.apart[0] - placed},
-        )
-
-    def test_a_decision_with_stated_vias_draws_the_rows_cell(self) -> None:
-        # VIAS on the rows, v stated to keep one cut: the decision's stated
-        # vias, and v's choice of one cut among its choices.
-        layout, native = _rows()
-        layout.state(single_cuts("x", at="v", why="a test of the stated vias"))
-        decision = self.assert_drawn_by_the_decision(
-            on(layout, native, VIAS, VIAS_PINS)
-        )
-        self.assertEqual(decision.stated, frozenset({"v"}))
-        self.assertIn("v", {c.name for c in decision.choices})
-
-    def test_a_decision_with_crossings_draws_the_pairs_cell(self) -> None:
-        # Equal coverage over the matched pair, both columns crossing its
-        # band: the decision's crossings, which the draw pass holds.
-        layout, native = _matched()
-        graph, pins = _equal(native)
-        decision = self.assert_drawn_by_the_decision(on(layout, native, graph, pins))
-        self.assertEqual({c.owner for c in decision.crossings}, {"a", "b"})
-
-    def test_rows_that_the_solve_leaves_are_drawn_by_the_first_request(self) -> None:
-        # The rows pinned where the track fits: no decision, and the first
-        # request draws what `lower` draws.
-        layout, native = _rows()
-        decision = lowered.first(
-            lowered.request_of(layout.snapshot(), ROWS, ROWS_PINS, objects_of(native))
-        )
-        assert isinstance(decision, Decision)
-        at, placed = _rows(decision.gaps[0])
-        snapshot = at.snapshot()
-        lowering = (snapshot, ROWS, ROWS_PINS, objects_of(placed))
-        drawn = lowered.first(lowered.request_of(*lowering))
-        assert isinstance(drawn, Drawn)
-        self.assertEqual(
-            lowered._drawn_graph(drawn, snapshot), lowered.lower(*lowering)
-        )
 
 
 class StatedBackTest(request_checks.StatedBackChecks):

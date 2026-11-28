@@ -14,6 +14,10 @@ mod own_orders;
 mod pins_alone;
 #[path = "rail_continues_tests.rs"]
 mod rail_continues;
+#[path = "requests_tests.rs"]
+mod requests;
+#[path = "room_of_tests.rs"]
+mod room_of;
 #[path = "segments_tests.rs"]
 mod segments;
 #[path = "single_cut_vias_tests.rs"]

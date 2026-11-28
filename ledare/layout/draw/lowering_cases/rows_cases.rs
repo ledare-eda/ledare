@@ -22,12 +22,16 @@
     reason = "each case's test reads what it needs of the builders"
 )]
 
+pub mod asked;
 pub mod completion;
+pub mod decisions;
 pub mod declared;
 pub mod end_rooms;
 pub mod matched_vias;
 pub mod own_orders;
 pub mod rail_continues;
+pub mod requests;
+pub mod room_of;
 pub mod segment_cases;
 pub mod segments;
 pub mod single_cut_vias;
@@ -78,6 +82,8 @@ pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     all.extend(segments::cases());
     all.extend(single_cut_vias::cases());
     all.extend(end_rooms::cases());
+    all.extend(room_of::cases());
+    all.extend(requests::cases());
     all
 }
 
@@ -158,15 +164,16 @@ pub struct Placed {
 
 /// A directory of its own, of this run and this call, that the rows of a
 /// placement are written to for the drawing's placement to check them
-/// against: under the test's own temporary directory, or, where a program
+/// against, or a stand-in of the lowering's program its requests
+/// (`asked`): under the test's own temporary directory, or, where a program
 /// run by hand has none, under the system's, its name of this process and
 /// call, as two runs at once would write the same name. Removed with what
 /// it holds when dropped, whether the placement succeeded or not, so that
 /// a run leaves nothing behind.
-struct RowsDir(PathBuf);
+pub(crate) struct RowsDir(pub(crate) PathBuf);
 
 impl RowsDir {
-    fn new() -> RowsDir {
+    pub(crate) fn new() -> RowsDir {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static CALLS: AtomicUsize = AtomicUsize::new(0);
         let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
@@ -181,6 +188,17 @@ impl Drop for RowsDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// A diagram of no text, `name`.stk in the test's own temporary directory,
+/// which locates nothing in the words that the drawing says of a failure:
+/// where a drawing's failure, which reads its diagram, is said
+/// (`draw_lowering::Said`) of a layout that no diagram drew.
+pub fn blank_diagram(name: &str) -> PathBuf {
+    let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let diagram = root.join(format!("{name}.stk"));
+    std::fs::write(&diagram, "").expect("the diagram written");
+    diagram
 }
 
 /// The rows of `declarations` placed on a layout of `package`'s top on

@@ -2231,13 +2231,19 @@ Each MR's hand-in bar, for its review's findings:
     its tests stay for their users, the stick cases' and framework_tests'
     checks; the solve's tie order, which these don't reach, framework_tests'
     StrongArmNamesTest holds, drawing the StrongARM relabelled through the
-    program. These Python tests of the package stay, the Python's own, which
-    nothing in Rust holds but where said: lowered.py's encoding of its requests,
-    `EncodingTest`'s 17 cases of requests_test.py (its hooks, its reuse of a
-    first request's encoding, its nesting and its threads), and `RecordsTest`,
-    of the records that `request_of` carries; single_cut_vias_test.py's
-    `StaleSnapshotTest` and `test_stated_after_a_lowering_is_refused`;
-    sides_test.py's `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
+    program. 17f, done in part: requests_test.py's `RequestsTest`, the first
+    request's decision built again and drawn and the drawing request's message
+    read, and room_of_test.py's rooms, but for its tests of lowered.py's runners
+    and copies, below; requests_test.py's `StatedBackTest` and `PathsTest`
+    follow in an MR of their own. These Python tests of the package stay, the
+    Python's own, which nothing in Rust holds but where said: lowered.py's
+    encoding of its requests, `EncodingTest`'s 17 cases of requests_test.py (its
+    hooks, its reuse of a first request's encoding, its nesting and its
+    threads), `RecordsTest`, of the records that `request_of` carries, and
+    `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes into a
+    request; single_cut_vias_test.py's `StaleSnapshotTest` and
+    `test_stated_after_a_lowering_is_refused`; sides_test.py's
+    `test_a_side_is_a_via_an_item_a_relation_and_a_layer`,
     `test_a_side_stated_otherwise_again_is_refused_and_the_same_one_taken` and
     `test_a_side_stated_after_its_lowering_is_refused`, of `Layout.state`;
     end_rooms_test.py's
@@ -2245,9 +2251,11 @@ Each MR's hand-in bar, for its review's findings:
     relaxed_rules.py's adapter to `relaxed_pads::covers`, which lowers nothing
     and whose via matching relaxed_pads_tests.rs holds in Rust
     (`a_statement_covers_the_cells_own_ends_by_net_layer_and_via`);
-    room_of_test.py's `test_a_room_is_asked_by_the_runner_that_its_lowering_was`
-    and `UnwritableTest`, of lowered.py's runners and texts;
-    rows_messages_test.py's
+    room_of_test.py's
+    `test_a_room_is_asked_by_the_runner_that_its_lowering_was`,
+    `test_the_room_holds_whatever_becomes_of_lowers_arguments` and
+    `UnwritableTest`, of lowered.py's runners, its copies of its arguments and
+    its texts; rows_messages_test.py's
     `test_the_snapshot_keeps_whether_a_rail_stands_upright`, of
     `lowered.rows_of`; and segments_test.py's
     `test_same_core_and_path_expansion_on_both_pdks` and
