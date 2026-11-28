@@ -12,10 +12,9 @@ operating point at its levels, so that the drive and the reading can't
 disagree on when the edges end (decisions/specs.md, "A source's waveform in
 a transient that its bench fixes is its fixture's, ..."). One user
 (proposals/done/measurements.md, "Custom types"; decisions/specs.md,
-"CurrentSettling is no library type, ..."). It shows the signed settling
-near the edge, the error magnitude across the observation window, the
-reference input's departure, the drivers' running energy, and the running
-residual charge (`CodeTransition.show`).
+"CurrentSettling is no library type, ..."). It shows the signed differential
+error, the error magnitude, the reference input's departure, the drivers'
+running energy, and the running residual charge (`CodeTransition.show`).
 """
 
 from __future__ import annotations
@@ -253,6 +252,31 @@ def _magnitude(
     )
 
 
+# Opening y scale multiples: 3 times the band or error scale on the signed
+# and magnitude error panels so ±band and sampled limits read clear of the
+# frame edges and switching spikes stay a "show all" away; 1.25 times the
+# driver energy's peak so the curve's shape reads and a distant budget sits
+# at the torn top edge.
+_ERROR_OPEN_FACTOR = 3.0
+_ENERGY_OPEN_FACTOR = 1.25
+
+
+def _min_abs_on_interval(
+    x: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    lo: float,
+    hi: float,
+) -> float:
+    """Smallest `|y|` of the piecewise-linear curve `(x, y)` on `[lo, hi]`,
+    returning `0.0` if any segment crosses or touches zero."""
+    _, ys = _slice(x, y, lo, hi)
+    if len(ys) == 0:
+        return 0.0
+    if len(ys) >= 2 and bool(np.any(ys[:-1] * ys[1:] <= 0.0)):
+        return 0.0
+    return float(np.min(np.abs(ys)))
+
+
 def _running_integral(
     t: npt.NDArray[np.float64],
     y: npt.NDArray[np.float64],
@@ -398,13 +422,17 @@ class CodeTransition:
         results: Results,
         result: code_transition_pb2.CodeTransition,
     ) -> shown.Figure:
-        """Five panels over time from the end of the last digital edge: the
-        signed differential error zoomed around the edge, the error
-        magnitude across the observation window with `settling` on x and
-        `absolute_error` on y, the reference input's departure zoomed to its
-        decay with `bias_kick` on y, the drivers' running energy ending at
-        `drive_energy`, and the running residual charge from 0 s with
-        `residual_charge` on y."""
+        """Five uncropped panels over time from the end of the last digital
+        edge: the signed differential error (placing `settling` on x, opening
+        on the edge and settling in x and on ±3 times a scale in y: the band
+        or the sample errors, or the smallest `|error|` on that x interval
+        where that is larger), the error magnitude across the whole window
+        (placing `absolute_error` on y, opening on 0 to 3 times a scale: the
+        larger of the band and sample magnitudes, or the smallest `|error|`
+        across the window where that is larger), the reference input's departure (placing
+        `bias_kick` on y, opening x on its decay), the drivers' running energy
+        ending at `drive_energy` (opening y on 0 to 1.25 times its peak), and
+        the running residual charge from 0 s with `residual_charge` on y."""
         (
             raw_time,
             time,
@@ -435,47 +463,80 @@ class CodeTransition:
         x_axis = shown.axis("time from last edge", "s")
         fields: list[shown.FieldPlace] = []
 
-        # Panel 0: plain time slice of signed differential error around the
-        # edge, always containing the `settled` marker when settling is finite.
+        # Panel 0: full signed differential error over the whole observation,
+        # placing `settling` on x and opening on the edge and settling in x
+        # and in y on ±3 times a scale: the band (or sample errors when no band
+        # is set), or the smallest `|error|` on that x interval where larger.
+        err_extra = [settling_s] if finite_settling else []
+        s_x, s_y = _slice(time, signed_err, t_start, obs_end, err_extra)
         if finite_settling:
-            t_zoom_hi = min(t_end, max(5.0 * edge_span, 2.5 * settling_s))
+            t_open_hi = min(obs_end, max(5.0 * edge_span, 2.5 * settling_s))
         else:
-            t_zoom_hi = min(t_end, 10.0 * edge_span)
-        if t_zoom_hi >= 0.85 * t_end:
-            t_zoom_hi = t_end
-        t_zoom_lo = max(
-            t_start, -edge_span - max(edge_span, 0.1 * max(t_zoom_hi, edge_span))
+            t_open_hi = min(obs_end, 10.0 * edge_span)
+        if t_open_hi >= 0.85 * obs_end:
+            t_open_hi = obs_end
+        t_open_lo = max(
+            t_start, -edge_span - max(edge_span, 0.1 * max(t_open_hi, edge_span))
         )
-        if not t_zoom_lo < t_zoom_hi:
-            t_zoom_lo, t_zoom_hi = t_start, t_end
         if finite_settling:
-            t_zoom_lo = min(t_zoom_lo, settling_s)
-            t_zoom_hi = max(t_zoom_hi, settling_s)
-        zoom_extra = [settling_s] if finite_settling else []
-        z_x, z_y = _slice(time, signed_err, t_zoom_lo, t_zoom_hi, zoom_extra)
+            t_open_lo = min(t_open_lo, settling_s)
+            t_open_hi = max(t_open_hi, settling_s)
+        if t_open_lo < t_open_hi and not (
+            t_open_lo <= t_start and t_open_hi >= obs_end
+        ):
+            p0_open_x: shown.OpenRange | None = shown.open_range(t_open_lo, t_open_hi)
+            p0_x_lo, p0_x_hi = t_open_lo, t_open_hi
+        else:
+            p0_open_x = None
+            p0_x_lo, p0_x_hi = t_start, obs_end
+
         p0_refs: list[shown.Reference] = []
         if band_lsb is not None:
             p0_refs.append(shown.reference("y", band_lsb, f"±{band_lsb:g} LSB"))
             p0_refs.append(shown.reference("y", -band_lsb, ""))
         else:
             p0_refs.append(shown.reference("y", 0.0, "0 LSB"))
-        if t_zoom_lo < 0.0 < t_zoom_hi:
+        if t_start < 0.0 < obs_end:
             p0_refs.append(shown.reference("x", 0.0, "last edge"))
         p0_markers: list[shown.Marker] = []
-        if finite_settling:
-            signed_at_settling = (
-                analysis.value_at(time, differential, settling_s) - target
-            ) / (2.0 * reference_a)
-            p0_markers.append(shown.marker(settling_s, signed_at_settling, "settled"))
+        signed_at_settling = math.nan
+        if has_settling:
+            fields.append(shown.place("settling", 0, "x"))
+            if finite_settling:
+                signed_at_settling = (
+                    analysis.value_at(time, differential, settling_s) - target
+                ) / (2.0 * reference_a)
+                p0_markers.append(
+                    shown.marker(settling_s, signed_at_settling, "settling", "settling")
+                )
+        if band_lsb is not None:
+            p0_anchors = [band_lsb]
+            if finite_settling and math.isfinite(signed_at_settling):
+                p0_anchors.append(abs(signed_at_settling))
+            p0_base = max(p0_anchors)
+        else:
+            p0_anchors = [
+                abs(value_in(err_q, "LSB"))
+                for err_q in result.error
+                if math.isfinite(value_in(err_q, "LSB"))
+            ]
+            p0_base = max(p0_anchors, default=0.0)
+        if p0_base > 0.0:
+            p0_scale = max(p0_base, _min_abs_on_interval(s_x, s_y, p0_x_lo, p0_x_hi))
+            p0_hi = _ERROR_OPEN_FACTOR * p0_scale
+            p0_open_y: shown.OpenRange | None = (
+                shown.open_range(-p0_hi, p0_hi) if math.isfinite(p0_hi) else None
+            )
+        else:
+            p0_open_y = None
 
-        # Panel 1: error magnitude across the observation window, with zero
-        # crossings inserted before taking the magnitude and unlabelled
-        # references for the settling band and every distinct sample time.
-        mag_extra = [
-            *sample_s,
-            *([settling_s] if finite_settling else []),
-        ]
-        m_x, m_signed = _slice(time, signed_err, t_start, obs_end, mag_extra)
+        # Panel 1: error magnitude across the whole observation window, with
+        # zero crossings inserted before taking the magnitude, unlabelled
+        # references for the settling band and every distinct sample time,
+        # whole x, and opening y on 0 to 3 times a scale: the larger of the
+        # band and sample magnitudes, or the smallest `|error|` across the
+        # window where larger.
+        m_x, m_signed = _slice(time, signed_err, t_start, obs_end, sample_s)
         m_x, m_y = _magnitude(m_x, m_signed)
         p1_refs: list[shown.Reference] = []
         if band_lsb is not None:
@@ -483,16 +544,6 @@ class CodeTransition:
         for after_s in distinct_samples:
             p1_refs.append(shown.reference("x", after_s, ""))
         p1_markers: list[shown.Marker] = []
-        if has_settling:
-            fields.append(shown.place("settling", 1, "x"))
-            if finite_settling:
-                abs_at_settling = abs(
-                    (analysis.value_at(time, differential, settling_s) - target)
-                    / (2.0 * reference_a)
-                )
-                p1_markers.append(
-                    shown.marker(settling_s, abs_at_settling, "settling", "settling")
-                )
         if result.absolute_error:
             fields.append(shown.place("absolute_error", 1, "y"))
             for i, (after_s, err_q) in enumerate(
@@ -504,8 +555,22 @@ class CodeTransition:
                     p1_markers.append(
                         shown.marker(after_s, val, label, "absolute_error", key=str(i))
                     )
+        p1_anchors = [
+            *([band_lsb] if band_lsb is not None else []),
+            *(m.y for m in p1_markers if math.isfinite(m.y) and m.y >= 0.0),
+        ]
+        p1_base = max(p1_anchors, default=0.0)
+        if p1_base > 0.0:
+            p1_scale = max(p1_base, float(np.min(m_y)))
+            p1_hi = _ERROR_OPEN_FACTOR * p1_scale
+            p1_open_y: shown.OpenRange | None = (
+                shown.open_range(0.0, p1_hi) if math.isfinite(p1_hi) else None
+            )
+        else:
+            p1_open_y = None
 
-        # Panel 2: reference input departure zoomed to its decay.
+        # Panel 2: reference input departure over the whole window, opening x
+        # on its decay window so `bias_kick` and its recovery read clearly.
         departure = np.abs(bias_voltage_v - bias_voltage_v[0])
         bias_kick = value_in(result.bias_kick, "V")
         finite_kick = math.isfinite(bias_kick)
@@ -514,10 +579,10 @@ class CodeTransition:
             above = np.nonzero(departure >= 0.05 * bias_kick)[0]
             tail_t = float(time[int(above[-1])]) if len(above) > 0 else t_kick
             t_kick_hi = min(
-                t_end, max(1.5 * tail_t, t_kick + 5.0 * edge_span, 5.0 * edge_span)
+                obs_end, max(1.5 * tail_t, t_kick + 5.0 * edge_span, 5.0 * edge_span)
             )
-            if t_kick_hi >= 0.85 * t_end:
-                t_kick_hi = t_end
+            if t_kick_hi >= 0.85 * obs_end:
+                t_kick_hi = obs_end
             t_kick_lo = max(
                 t_start,
                 min(
@@ -529,16 +594,20 @@ class CodeTransition:
                 ),
             )
         else:
-            t_kick = float(np.clip(0.0, t_start, t_end))
+            t_kick = float(np.clip(0.0, t_start, obs_end))
             t_kick_lo = max(t_start, -2.0 * edge_span)
-            t_kick_hi = min(t_end, 10.0 * edge_span)
-        if not t_kick_lo < t_kick_hi:
-            t_kick_lo, t_kick_hi = t_start, t_end
+            t_kick_hi = min(obs_end, 10.0 * edge_span)
         if finite_kick:
             t_kick_lo = min(t_kick_lo, t_kick)
             t_kick_hi = max(t_kick_hi, t_kick)
+        if t_kick_lo < t_kick_hi and not (
+            t_kick_lo <= t_start and t_kick_hi >= obs_end
+        ):
+            p2_open_x: shown.OpenRange | None = shown.open_range(t_kick_lo, t_kick_hi)
+        else:
+            p2_open_x = None
         kx, k_signed = _slice(
-            time, bias_voltage_v - bias_voltage_v[0], t_kick_lo, t_kick_hi, (t_kick,)
+            time, bias_voltage_v - bias_voltage_v[0], t_start, obs_end, (t_kick,)
         )
         kx, k_mag = _magnitude(kx, k_signed)
         p2_markers = (
@@ -550,7 +619,8 @@ class CodeTransition:
             fields.append(shown.place("bias_kick", 2, "y"))
 
         # Panel 3: running driver energy over the whole transient, ending at
-        # extract's own `drive_energy`.
+        # extract's own `drive_energy`, opening y on 0 to 1.25 times its peak
+        # so the curve's shape reads and a distant budget sits at the top edge.
         total_drawn = np.zeros_like(raw_time, dtype=np.float64)
         for current in drawn:
             total_drawn = total_drawn + current
@@ -566,6 +636,19 @@ class CodeTransition:
         )
         if finite_energy:
             fields.append(shown.place("drive_energy", 3, "y"))
+        energy_peak = (
+            max(float(np.max(running_energy)), energy)
+            if finite_energy
+            else float(np.max(running_energy))
+        )
+        energy_hi = _ENERGY_OPEN_FACTOR * energy_peak
+        p3_open_y: shown.OpenRange | None = (
+            shown.open_range(0.0, energy_hi)
+            if math.isfinite(energy_hi)
+            and energy_hi > 0.0
+            and (not finite_energy or energy >= 0.0)
+            else None
+        )
 
         # Panel 4: running residual charge integrated from 0 s through
         # `obs_end` with each sample at its own unclamped abscissa, matching
@@ -599,10 +682,12 @@ class CodeTransition:
         panels = [
             shown.panel(
                 x_axis,
-                shown.axis("settling near edge", "LSB"),
-                [shown.curve("signed error", z_x, z_y)],
+                shown.axis("differential error", "LSB"),
+                [shown.curve("signed error", s_x, s_y)],
                 markers=p0_markers,
                 references=p0_refs,
+                open_x=p0_open_x,
+                open_y=p0_open_y,
             ),
             shown.panel(
                 x_axis,
@@ -610,18 +695,21 @@ class CodeTransition:
                 [shown.curve("|error|", m_x, m_y)],
                 markers=p1_markers,
                 references=p1_refs,
+                open_y=p1_open_y,
             ),
             shown.panel(
                 x_axis,
                 shown.axis("reference input departure", "V"),
                 [shown.curve(input_net, kx, k_mag)],
                 markers=p2_markers,
+                open_x=p2_open_x,
             ),
             shown.panel(
                 x_axis,
                 shown.axis("driver energy", "J"),
                 [shown.curve("drive energy", time, running_energy)],
                 markers=p3_markers,
+                open_y=p3_open_y,
             ),
             shown.panel(
                 x_axis,
@@ -632,13 +720,10 @@ class CodeTransition:
             ),
         ]
 
-        mag_fields = [
-            *(["settling"] if has_settling else []),
-            *(["absolute_error"] if result.absolute_error else []),
-        ]
-        mag_with = f" with {' and '.join(mag_fields)}" if mag_fields else ""
-        kick_note = ", peaking at bias_kick" if finite_kick else ""
-        energy_note = " ending at drive_energy" if finite_energy else ""
+        signed_note = " with settling" if p0_markers else ""
+        mag_note = " with absolute_error" if p1_markers else ""
+        kick_note = ", peaking at bias_kick" if p2_markers else ""
+        energy_note = " ending at drive_energy" if p3_markers else ""
         unsettled_clause = (
             " The output did not stay within the band by the end of the "
             "observation window."
@@ -668,9 +753,8 @@ class CodeTransition:
             f"Code {result.before_code} to {result.after_code} against the "
             "final code's DC operating point, with time from the end of the "
             "last digital edge (0 s). Top to bottom: signed differential "
-            "error zoomed around the edge; error magnitude across the "
-            f"observation window{mag_with}; reference "
-            f"input departure |Δv({input_net})| zoomed to its decay{kick_note}; "
+            f"error{signed_note}; error magnitude{mag_note}; reference "
+            f"input departure |Δv({input_net})|{kick_note}; "
             "cumulative driver supply energy over the whole transient"
             f"{energy_note}; and cumulative residual charge integrated from 0 s."
             f"{ref_clause}{unsettled_clause}"

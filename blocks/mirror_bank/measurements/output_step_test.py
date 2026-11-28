@@ -409,6 +409,29 @@ def _run_program(
     return unpack(extracted.result, output_step_pb2.OutputStep), shown.figure
 
 
+def _assert_placed_markers_in_open(test: unittest.TestCase, fig: Figure) -> None:
+    """Checks that every marker of a field placed on a panel lies inside that
+    panel's opening ranges (shared or per-panel x, and y) when set."""
+    placed = {(f.panel, f.field) for f in fig.fields}
+    shared_ox = fig.open_x if fig.HasField("open_x") else None
+    for panel_index, panel in enumerate(fig.panels):
+        ox = (
+            shared_ox
+            if fig.shared_x
+            else (panel.open_x if panel.HasField("open_x") else None)
+        )
+        oy = panel.open_y if panel.HasField("open_y") else None
+        for m in panel.markers:
+            if not m.field or (panel_index, m.field) not in placed:
+                continue
+            if ox is not None:
+                test.assertGreaterEqual(m.x, ox.low)
+                test.assertLessEqual(m.x, ox.high)
+            if oy is not None:
+                test.assertGreaterEqual(m.y, oy.low)
+                test.assertLessEqual(m.y, oy.high)
+
+
 class OutputStepShowTest(unittest.TestCase):
     def test_show_through_program_matches_extract_and_lists_gaps(self) -> None:
         found, shown = _run_program(_coupled_parameters(), _coupled())
@@ -429,9 +452,22 @@ class OutputStepShowTest(unittest.TestCase):
                 ("time from ramp end", "s", "reference input departure", "V"),
             ],
         )
-        # Full transient is kept on the shared time axis.
-        self.assertAlmostEqual(p_v.curves[0].x[0], found.time[0], places=15)
-        self.assertAlmostEqual(p_v.curves[0].x[-1], found.time[-1], places=15)
+        # Full transient is kept on the shared time axis across every panel.
+        self.assertFalse(shown.HasField("open_x"))
+        for panel in shown.panels:
+            self.assertFalse(panel.HasField("open_x"))
+            for curve in panel.curves:
+                self.assertAlmostEqual(curve.x[0], found.time[0], places=15)
+                self.assertAlmostEqual(curve.x[-1], found.time[-1], places=15)
+        self.assertFalse(p_v.HasField("open_y"))
+        self.assertFalse(p_step.HasField("open_y"))
+        self.assertFalse(p_bias.HasField("open_y"))
+        expected_scale = max(1.0, 0.2, *(m.y for m in p_other.markers))
+        self.assertTrue(p_other.HasField("open_y"))
+        self.assertEqual(p_other.open_y.low, 0.0)
+        self.assertAlmostEqual(p_other.open_y.high, 2.5 * expected_scale, places=12)
+        self.assertLess(p_other.open_y.high, max(max(c.y) for c in p_other.curves))
+        _assert_placed_markers_in_open(self, shown)
         # Other outputs panel is keyed by output net.
         self.assertEqual(
             [(c.name, c.collection, c.key) for c in p_other.curves],
@@ -468,6 +504,7 @@ class OutputStepShowTest(unittest.TestCase):
             err_pct = (raw / raw[0] - 1.0) * 100.0
             _assert_magnitude_curve_matches(self, curve, ext_t, err_pct, atol=1e-9)
         self.assertNotIn("crop", shown.caption.lower())
+        self.assertNotIn("zoom", shown.caption.lower())
 
         # Indexed places cover every sample's absolute_error, every fraction's
         # settling, and bias_kick.
@@ -566,11 +603,55 @@ class OutputStepShowTest(unittest.TestCase):
         p_other = shown.panels[1]
         self.assertEqual(list(p_other.markers), [])
         self.assertEqual(list(p_other.references), [])
+        self.assertFalse(p_other.HasField("open_y"))
         self.assertEqual(
             [(f.field, f.panel, f.axis) for f in shown.fields],
             [("bias_kick", 3, Side.Y)],
         )
         self.assertTrue(all(np.all(np.isfinite(c.y)) for c in p_other.curves))
+
+        # No bands, with samples: opens y on 0 to 2.5 times the largest sample
+        # error and contains every sample marker.
+        found_no_bands, shown_no_bands = _run_program(
+            _coupled_parameters(samples=(20e-9,), fractions=()), _coupled()
+        )
+        p_nb = shown_no_bands.panels[1]
+        max_sample = max(
+            value_in(found_no_bands.outputs[net].absolute_error[0], "%")
+            for net in ("outa", "outb")
+        )
+        self.assertGreater(max_sample, 0.0)
+        self.assertTrue(p_nb.HasField("open_y"))
+        self.assertEqual(p_nb.open_y.low, 0.0)
+        self.assertAlmostEqual(p_nb.open_y.high, 2.5 * max_sample, places=12)
+        _assert_placed_markers_in_open(self, shown_no_bands)
+
+        # No samples, with bands: opens y on 0 to 2.5 times the largest band
+        # and contains every settling marker.
+        _, shown_no_samples = _run_program(
+            _coupled_parameters(samples=(), fractions=(0.01, 0.002)), _coupled()
+        )
+        p_ns = shown_no_samples.panels[1]
+        self.assertTrue(p_ns.HasField("open_y"))
+        self.assertEqual(p_ns.open_y.low, 0.0)
+        self.assertAlmostEqual(p_ns.open_y.high, 2.5 * 1.0, places=12)
+        _assert_placed_markers_in_open(self, shown_no_samples)
+
+        # Sample error larger than every band: opens y on 0 to 2.5 times the
+        # sample error so its marker lies inside.
+        found_large, shown_large = _run_program(
+            _coupled_parameters(samples=(2e-9,), fractions=(0.01, 0.002)), _coupled()
+        )
+        p_lg = shown_large.panels[1]
+        large_err = max(
+            value_in(found_large.outputs[net].absolute_error[0], "%")
+            for net in ("outa", "outb")
+        )
+        self.assertGreater(large_err, 1.0)
+        self.assertTrue(p_lg.HasField("open_y"))
+        self.assertEqual(p_lg.open_y.low, 0.0)
+        self.assertAlmostEqual(p_lg.open_y.high, 2.5 * large_err, places=12)
+        _assert_placed_markers_in_open(self, shown_large)
 
     def test_show_handles_zero_settling_and_zero_kick(self) -> None:
         # Pure resistive `_held()` has no coupling to outa or ibias: outa stays
@@ -579,6 +660,10 @@ class OutputStepShowTest(unittest.TestCase):
         self.assertEqual(value_in(found.outputs["outa"].settling[0], "s"), 0.0)
         self.assertEqual(value_in(found.bias_kick, "V"), 0.0)
         p_other, p_bias = shown.panels[1], shown.panels[3]
+        self.assertTrue(p_other.HasField("open_y"))
+        self.assertEqual(p_other.open_y.low, 0.0)
+        self.assertAlmostEqual(p_other.open_y.high, 2.5, places=12)
+        _assert_placed_markers_in_open(self, shown)
         settling_m = next(
             m
             for m in p_other.markers
@@ -601,6 +686,8 @@ class OutputStepShowTest(unittest.TestCase):
             _coupled_parameters(fractions=(5.0,)), _coupled()
         )
         self.assertEqual(value_in(found_c.outputs["outa"].settling[0], "s"), 0.0)
+        self.assertTrue(shown_c.panels[1].HasField("open_y"))
+        _assert_placed_markers_in_open(self, shown_c)
         settle_a = next(
             m
             for m in shown_c.panels[1].markers
@@ -639,8 +726,25 @@ class OutputStepShowTest(unittest.TestCase):
             [(m.field, m.key) for m in p_other.markers],
             [("outputs.absolute_error[0]", "outa")],
         )
+        expected_hi = 2.5 * max(
+            1.0, value_in(found.outputs["outa"].absolute_error[0], "%")
+        )
+        self.assertTrue(p_other.HasField("open_y"))
+        self.assertEqual(p_other.open_y.low, 0.0)
+        self.assertAlmostEqual(p_other.open_y.high, expected_hi, places=12)
+        _assert_placed_markers_in_open(self, shown)
         self.assertAlmostEqual(p_v.curves[0].x[-1], found.time[-1], places=12)
         self.assertIn("stayed within 1%", shown.caption)
+
+        # Unsettled with no samples: opens y on 0 to 2.5 times the band and
+        # still intersects the curve (which starts at 0% before the ramp).
+        params_no_samp = _parameters()
+        del params_no_samp.samples[:]
+        _, shown_ns = _run_program(params_no_samp, leaky)
+        self.assertEqual(list(shown_ns.panels[1].markers), [])
+        self.assertTrue(shown_ns.panels[1].HasField("open_y"))
+        self.assertEqual(shown_ns.panels[1].open_y.low, 0.0)
+        self.assertAlmostEqual(shown_ns.panels[1].open_y.high, 2.5, places=12)
 
     def test_show_omits_outputs_with_zero_initial_current(self) -> None:
         # Case 1: outa starts at exact 0 A while outb and outd carry DC current.
@@ -743,6 +847,11 @@ class OutputStepShowTest(unittest.TestCase):
         self.assertAlmostEqual(
             sample_d.y, _curve_y_at(p_step.curves[0], sample_d.x), places=9
         )
+        expected_step_scale = max(1.0, *(m.y for m in p_step.markers))
+        self.assertTrue(p_step.HasField("open_y"))
+        self.assertEqual(p_step.open_y.low, 0.0)
+        self.assertAlmostEqual(p_step.open_y.high, 2.5 * expected_step_scale, places=12)
+        _assert_placed_markers_in_open(self, shown_step)
 
     def test_show_inserts_zero_crossings_on_all_magnitude_curves(self) -> None:
         # Build a bipolar fixture where outa's error and ibias's departure

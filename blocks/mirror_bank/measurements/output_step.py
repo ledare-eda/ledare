@@ -250,6 +250,34 @@ def _magnitude(
     )
 
 
+# Opening y ceiling for a `|current error|` panel: 2.5 times the largest
+# settling band or marker ordinate so the bands, sample reading and a limit
+# of that order read while ramp spikes stay a "show all" away.
+_ERROR_OPEN_FACTOR = 2.5
+
+
+def _error_open_y(
+    fractions: Sequence[float],
+    markers: Sequence[shown.Marker],
+) -> shown.OpenRange | None:
+    """Opening y range `[0, 2.5 * scale]` in percent for a `|current error|`
+    panel, where `scale` is the largest finite positive settling band (in %)
+    or finite nonnegative marker ordinate; None where there is no positive
+    anchor or the ceiling is not finite. Every error curve starts at 0 %
+    before the ramp, so `[0, 2.5 * scale]` always intersects the data."""
+    anchors = [
+        *(frac * 100.0 for frac in fractions if math.isfinite(frac) and frac > 0.0),
+        *(m.y for m in markers if math.isfinite(m.y) and m.y >= 0.0),
+    ]
+    scale = max(anchors, default=0.0)
+    if scale <= 0.0:
+        return None
+    hi = _ERROR_OPEN_FACTOR * scale
+    if not math.isfinite(hi):
+        return None
+    return shown.open_range(0.0, hi)
+
+
 class OutputStep:
     """One output's voltage ramped, its ammeter driven, the others held,
     read as each output's response against its current before the ramp."""
@@ -325,10 +353,12 @@ class OutputStep:
     ) -> shown.Figure:
         """The stepped output's voltage, the other outputs' fractional
         current error magnitudes (placing `outputs.absolute_error[i]` on y
-        and `outputs.settling[j]` on x), the stepped output's own current
-        error, and the reference input's departure from its initial voltage
-        with `bias_kick` placed on y, sharing time from the ramp's end
-        across the full transient."""
+        and `outputs.settling[j]` on x, opening y on 0 to 2.5 times the
+        largest settling band or marker ordinate when positive, else whole),
+        the stepped output's own current error (taking that role and opening
+        y range when no other output has a defined error), and the reference
+        input's departure from its initial voltage with `bias_kick` placed on
+        y, sharing the full transient time from the ramp's end."""
         ammeters, output, time, voltage, bias_voltage, currents, sample_s, fractions = (
             _waveforms(parameters, fixture, results)
         )
@@ -456,6 +486,7 @@ class OutputStep:
                     other_curves,
                     markers=other_markers,
                     references=other_refs,
+                    open_y=_error_open_y(fractions, other_markers),
                 )
             )
 
@@ -481,6 +512,7 @@ class OutputStep:
                 step_refs = [shown.reference("y", 0.0, "0%")]
                 step_curve = shown.curve(output, sx, sy)
                 step_y_label = f"stepped output ({output}), current error"
+                step_open_y: shown.OpenRange | None = None
             else:
                 sx, smag = _magnitude(sx, sy)
                 step_markers, step_refs = _error_markers_refs_and_places(
@@ -490,6 +522,7 @@ class OutputStep:
                     output, sx, smag, collection="outputs", key=output
                 )
                 step_y_label = f"stepped output ({output}), |current error|"
+                step_open_y = _error_open_y(fractions, step_markers)
             panels.append(
                 shown.panel(
                     x_axis,
@@ -497,6 +530,7 @@ class OutputStep:
                     [step_curve],
                     markers=step_markers,
                     references=step_refs,
+                    open_y=step_open_y,
                 )
             )
 
