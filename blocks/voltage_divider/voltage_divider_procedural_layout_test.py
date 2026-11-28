@@ -39,14 +39,8 @@ from ledare.layout.procedural.script_layout import ScriptLayout
 from ledare.layout.stick import diagram
 from ledare.layout.stick.diagram import Diagram
 from ledare.pdk import pdk as pdks
-from ledare.schematic.schematic import (
-    Netlist,
-    SchematicError,
-    generator,
-    ground,
-    inp,
-    out,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import SchematicError
 
 _PDKS = voltage_divider_parameters.PROCESSES
 
@@ -114,14 +108,16 @@ def parent_layout() -> diagram.DiagramLayout:
     )
 
 
-@generator(
+parent = schematic_script(
+    "parent",
+    """
+    ports([inp("vin"), out("out"), ground("vss")])
+    instance("X", child("divider"), vin = "vin", out = "out", vss = "vss")
+    """,
     parameters=VoltageDividerParameters,
-    ports=[inp("vin"), out("out"), ground("vss")],
+    children={"divider": voltage_divider},
+    module=__name__,
 )
-def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
-    """A block that places one divider, its ports the divider's."""
-    child = voltage_divider(p, pdk)
-    netlist.add("X", child, **{port: port for port in child.pins})
 
 
 # The construction's pins, by port, on both PDKs: each on m3, the default

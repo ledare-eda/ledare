@@ -18,24 +18,19 @@ don't depend on blocks."""
 
 from __future__ import annotations
 
-from ledare import units
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.intents import Symmetric
-from ledare.schematic.schematic import (
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
 
 
-@generator(
-    parameters=CaseParameters,
-    ports=[
+@schematic_script(parameters=CaseParameters)
+def resistor_pair(p: CaseParameters, pdk: Pdk) -> str:
+    """A differential pair of two fingers each, 2 um wide, its drains
+    loaded by two unit resistors 5 um long from vdd, its sources the tail,
+    a port."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([
         supply("vdd"),
         inp("inp"),
         inp("inn"),
@@ -43,35 +38,36 @@ from ledare.schematic.schematic import (
         out("outn"),
         inout("tail"),
         ground("vss"),
-    ],
-)
-def resistor_pair(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """A differential pair of two fingers each, 2 um wide, its drains
-    loaded by two unit resistors 5 um long from vdd, its sources the tail,
-    a port."""
-    core = pdk.device_class("core")
-    device = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
-    load = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-    netlist.add("M1", device, d="outn", g="inp", s="tail", b="vss")
-    netlist.add("M2", device, d="outp", g="inn", s="tail", b="vss")
-    netlist.add("R1", load, a="vdd", b="outn", body="vss")
-    netlist.add("R2", load, a="vdd", b="outp", body="vss")
-    netlist.add_intents(Symmetric(("M1", "M2")), Symmetric(("R1", "R2")))
+    ])
+    nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = 2000, l = {least}, fingers = 2)
+    resistor("R1", "poly_high", a = "vdd", b = "outn", body = "vss", l = 5000)
+    resistor("R2", "poly_high", a = "vdd", b = "outp", body = "vss", l = 5000)
+    intents([symmetric("M1", "M2"), symmetric("R1", "R2")])
+    """
 
 
-@generator(parameters=CaseParameters, ports=[inp("vin"), out("out"), ground("vss")])
-def resistor_chain(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """Four unit resistors 2 um long in a chain from vin to vss, out
-    between the second and the third, as a voltage divider's legs."""
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
+resistor_chain = schematic_script(
+    "resistor_chain",
+    """
+    ports([inp("vin"), out("out"), ground("vss")])
     nets = ["vin", "top1", "out", "bottom1", "vss"]
-    for k, (a, b) in enumerate(zip(nets, nets[1:], strict=False)):
-        netlist.add(f"R{k}", unit, a=a, b=b, body="vss")
-
-
-@generator(
+    for k in range(len(nets) - 1):
+        resistor("R%d" % k, "poly_high", a = nets[k], b = nets[k + 1], body = "vss", l = 2000)
+    """,
     parameters=CaseParameters,
-    ports=[
+    module=__name__,
+)
+
+
+@schematic_script(parameters=CaseParameters)
+def resistors_between(p: CaseParameters, pdk: Pdk) -> str:
+    """PMOS current sources of two fingers each, from vdd to x1 and x2,
+    each through a resistor of two strips, 2 um long, to y1 and y2, the
+    drains of an NMOS pair of two fingers each."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([
         supply("vdd"),
         inp("bias"),
         inp("inp"),
@@ -79,23 +75,12 @@ def resistor_chain(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
         out("x1"),
         out("x2"),
         ground("vss"),
-    ],
-)
-def resistors_between(p: CaseParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """PMOS current sources of two fingers each, from vdd to x1 and x2,
-    each through a resistor of two strips, 2 um long, to y1 and y2, the
-    drains of an NMOS pair of two fingers each."""
-    core = pdk.device_class("core")
-    least = core.min_length_nm
-    source = core.pmos(w=units.um(2), l=least, fingers=2)
-    device = core.nmos(w=units.um(2), l=least, fingers=2)
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(2), multiplier=2)
-    netlist.add("MP1", source, d="x1", g="bias", s="vdd", b="vdd")
-    netlist.add("MP2", source, d="x2", g="bias", s="vdd", b="vdd")
-    netlist.add("R1", unit, a="y1", b="x1", body="vss")
-    netlist.add("R2", unit, a="y2", b="x2", body="vss")
-    netlist.add("MN1", device, d="y1", g="inp", s="vss", b="vss")
-    netlist.add("MN2", device, d="y2", g="inn", s="vss", b="vss")
-    netlist.add_intents(
-        Symmetric(("MP1", "MP2")), Symmetric(("R1", "R2")), Symmetric(("MN1", "MN2"))
-    )
+    ])
+    pmos("MP1", "core", d = "x1", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
+    pmos("MP2", "core", d = "x2", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
+    resistor("R1", "poly_high", a = "y1", b = "x1", body = "vss", l = 2000, multiplier = 2)
+    resistor("R2", "poly_high", a = "y2", b = "x2", body = "vss", l = 2000, multiplier = 2)
+    nmos("MN1", "core", d = "y1", g = "inp", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("MN2", "core", d = "y2", g = "inn", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    intents([symmetric("MP1", "MP2"), symmetric("R1", "R2"), symmetric("MN1", "MN2")])
+    """

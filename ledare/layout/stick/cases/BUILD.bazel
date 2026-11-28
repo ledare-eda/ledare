@@ -127,9 +127,8 @@ py_library(
     srcs = ["dummies.py"],
     deps = [
         ":cases_py_pb2",
-        "//ledare:units",
         "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 
@@ -164,9 +163,8 @@ py_library(
     srcs = ["landings.py"],
     deps = [
         ":cases_py_pb2",
-        "//ledare:units",
         "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 
@@ -176,9 +174,8 @@ py_library(
     srcs = ["resistors.py"],
     deps = [
         ":cases_py_pb2",
-        "//ledare:units",
         "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 
@@ -201,11 +198,10 @@ py_library(
     srcs = ["widths.py"],
     deps = [
         ":cases_py_pb2",
-        "//ledare:units",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
     ],
 )
 
@@ -1207,7 +1203,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
         "//ledare/signoff:measuring",
         "//tools/python:sharded_unittest",
@@ -1361,6 +1357,7 @@ py_library(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/pdk:sky130A_verification",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
         "//ledare/signoff:measuring",
         "//ledare/signoff/drc:drc_check",

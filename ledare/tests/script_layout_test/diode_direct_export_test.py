@@ -16,13 +16,12 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare import units
 from ledare.layout.geometry import Rect
 from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, generator, ground, inout
+from ledare.schematic.procedural.testing import schematic_script
 
 _PDKS = ("gf180mcuD", "sky130A")
 _BLOCK = "//ledare/tests/script_layout_test:diode_direct_export"
@@ -45,11 +44,14 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-@generator(parameters=NoParameters, ports=[inout("g"), ground("vss")])
-def diode_direct_export(_p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An N+ diode 1 um square, D1, from vss, the substrate, to g."""
-    diode = pdk.diode_class("ndiode").diode(w=units.um(1), l=units.um(1))
-    netlist.add("D1", diode, a="vss", c="g")
+diode_direct_export = schematic_script(
+    "diode_direct_export",
+    """
+    ports([inout("g"), ground("vss")])
+    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
+    """,
+    module=__name__,
+)
 
 
 class DiodeDirectExportTest(unittest.TestCase):
