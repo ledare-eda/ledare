@@ -177,6 +177,7 @@ fn fixture_matching_line(
         pdk: PDK.into(),
         groups: vec![MatchingGroup {
             name: "M1/M2".into(),
+            members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![MatchingRule {
                 rule: "no unrelated conductors".into(),

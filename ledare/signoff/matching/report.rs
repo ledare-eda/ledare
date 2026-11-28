@@ -291,6 +291,18 @@ fn sorted_by_key<T: Clone>(names: &[T], name: impl Fn(&T) -> &str) -> Result<Vec
     Ok(keyed.into_iter().map(|(_, n)| n).collect())
 }
 
+/// `member` of a group of the cell placed at `path` as the sign-off table's
+/// places name a device (`MatchingGroup.members`): itself in the top cell,
+/// "X1:M1" in a placed block's, as `group_name` puts the path before the
+/// members.
+fn member_name(path: &str, member: &str) -> String {
+    if path.is_empty() {
+        member.to_string()
+    } else {
+        format!("{path}:{member}")
+    }
+}
+
 /// A matched group of the module of the cell placed at `path` ("" for the
 /// top cell), as matching.py's `Group` held it.
 pub struct Group<'p> {
@@ -1370,6 +1382,9 @@ fn measured(
                     why,
                     ..Default::default()
                 })
+                .collect(),
+            members: (group.members.iter())
+                .map(|member| member_name(&group.path, member))
                 .collect(),
             ..Default::default()
         };

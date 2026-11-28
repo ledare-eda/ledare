@@ -793,7 +793,9 @@ message Item {
 message Place {
   // Devices, by their names in the circuit: a voltage finding's `device`, a
   // hot carrier device, a resistor's or a diode's item, a symmetry
-  // comparison's members, a matched-cut statement's devices.
+  // comparison's members, a matched-cut statement's devices, a matched
+  // group's members (`MatchingGroup.members`), of each of its rules and
+  // crossings.
   repeated string devices = 1;
   // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes. They
   // are named from the top cell, its own or a placed block's by its path

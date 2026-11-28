@@ -426,6 +426,7 @@ fn toy(variable: &str) -> ProcessInputs {
         groups: vec![
             MatchingGroup {
                 name: "M1/M2".into(),
+                members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![MatchingRule {
                     rule: "dummies".into(),
@@ -436,6 +437,7 @@ fn toy(variable: &str) -> ProcessInputs {
             },
             MatchingGroup {
                 name: "X1/X2".into(),
+                members: vec!["X1".into(), "X2".into()],
                 level: "moderate".into(),
                 unchecked: "its members are instances".into(),
                 ..Default::default()
@@ -940,6 +942,7 @@ fn what_nothing_could_check_in_the_block() {
     inputs.answers_bytes = inputs.answers.encode_to_vec();
     let instances = MatchingGroup {
         name: "X1/X2".into(),
+        members: vec!["X1".into(), "X2".into()],
         level: "moderate".into(),
         unchecked: "its members are instances".into(),
         ..Default::default()
