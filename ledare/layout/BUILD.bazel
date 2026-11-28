@@ -1131,21 +1131,19 @@ py_test(
     ],
 )
 
-# cell_rows_test's rows of cells, stick diagrams of rows alone, and the rows
-# of the inverter that it places.
+# cell_rows_test's rows of cells for the three Python-`Layout` API tests that
+# stay until Python `Layout` is deleted, and the rows of the inverter that they
+# place.
 _CELL_ROWS = [
     "testdata/cell_rows_loaded.stk",
-    "testdata/cell_rows_loaded_turned.stk",
-    "testdata/cell_rows_one.stk",
-    "testdata/cell_rows_plates.stk",
-    "testdata/cell_rows_stacked.stk",
-    "testdata/cell_rows_turned.stk",
     "testdata/cell_rows_two.stk",
     "testdata/inverter_rows.stk",
 ]
 
-# Rows of cells drawn by a layout: the cells placed where the rows' placement
-# puts them, found by their module's name, and moved with the rows.
+# Ledare's shared chain on a row of cells, plus Python `Layout`'s transaction,
+# pre-placed collision, and `place_rows`/`place_declarations` parity tests
+# (cell_rows_test.py). The domain cell-row tests live in
+# `//ledare/layout/draw:draw_cell_rows_test`.
 py_test(
     name = "cell_rows_test",
     size = "small",
@@ -1161,10 +1159,7 @@ py_test(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/routing",
         "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
@@ -1172,7 +1167,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
-        "//ledare/schematic:testing",
         "//ledare/tests/chain_fixture:testing",
     ],
 )
@@ -1970,45 +1964,35 @@ descriptor_set(
     ],
 )
 
-# The rows of abutting_pins_test's pair, by the edges at which it abuts.
-_ABUTTING = [
-    "testdata/abutting_all.stk",
-    "testdata/abutting_bottom.stk",
-    "testdata/abutting_none.stk",
-    "testdata/abutting_stated.stk",
-    "testdata/abutting_top_bottom.stk",
-]
-
-# A cell that abuts its neighbours and pins whose places the parameters state
-# (abutting_pins_test.py), which the lowering keeps and finish checks, on
-# cells routed from the supplies' and the edges' graphs kept as text. Small: it
-# took 6.4 s in a run of //ledare/... and //framework_tests/... that started at
-# a 1-minute load near 34 on 32 cores (2026-11-21); four times that, 26 s, is
-# within small's 60 s.
+# Boundary rules (`abutment`) and stated-pin stick diagram drawn through
+# `stick_declarations`, `place_rows`, `stick_expand`, and `draw`
+# (abutting_pins_test.py). The lowering and `finish` checks on the kept graphs
+# live in `//ledare/layout/draw:draw_abutting_pins_test`.
 py_test(
     name = "abutting_pins_test",
     size = "small",
     srcs = ["abutting_pins_test.py"],
-    args = stick_args(_ABUTTING, ":abutting_pins_descriptors"),
-    data = [":kept_graphs"] + stick_data(_ABUTTING, ":abutting_pins_descriptors"),
+    data = [
+        "testdata/abutting_stated.stk",
+        ":abutting_pins_descriptors",
+        "//ledare/layout/stick:stick_expand",
+    ],
     deps = [
         ":abutment",
         ":cell_py_pb2",
         ":cells",
+        ":errors",
         ":layout",
+        ":placed_rows_testing",
         ":stated_pins_test_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -2113,6 +2097,12 @@ py_proto_library(
     deps = [":layout_test_proto"],
 )
 
+descriptor_set(
+    name = "layout_test_descriptors",
+    testonly = True,
+    deps = [":layout_test_proto"],
+)
+
 # layout_test's rows, stick diagrams of rows alone: the inverter's, as
 # inverter_case places them, and with its PMOS a micron below its tap, and
 # the rows of FinishTest's dummies.
@@ -2180,62 +2170,55 @@ py_test(
     name = "pinning_test",
     size = "small",
     srcs = ["pinning_test.py"],
-    data = ["testdata/stage_unexported.txtpb"],
+    data = [
+        "testdata/pinning_inverter.stk.star",
+        "testdata/pinning_stage.stk.star",
+        "testdata/pinning_stage_unexported.stk.star",
+        ":layout_test_descriptors",
+        "//ledare/layout/draw:finish_placed",
+    ],
     deps = [
         ":cell_py_pb2",
         ":cells",
-        ":inverter_case",
-        ":layout",
+        ":errors",
+        ":layout_test_py_pb2",
         ":pinning",
+        ":placed_rows_testing",
+        "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/routing:ir",
+        "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//tools/python:protobuf",
     ],
 )
 
-# What the layout makes of rows of passives, with no routing
-# (passive_rows_test.py): each device drawn once, the schematic's pairs
-# mirrored, a mirrored pair of resistors turned by its nets, a capacitor's row
-# moving with the rows placed again, and `clear` refusing a row of passives.
-# Small: it took 1.3 s alone at a 1-minute load near 40 on 32 cores
-# (2026-11-21); no run of many has timed it, as its result was cached in the
-# full runs since, and small's 60 s is 46 times that.
-py_test(
-    name = "passive_rows_test",
-    size = "small",
-    srcs = ["passive_rows_test.py"],
-    args = stick_args([
-        "testdata/passive_rows_capacitor.stk",
-        "testdata/passive_rows_capacitors.stk",
-        "testdata/passive_rows_loads.stk",
-        "testdata/passive_rows_pair.stk",
-        "testdata/passive_rows_unaxed.stk",
-    ]),
-    data = stick_data([
-        "testdata/passive_rows_capacitor.stk",
-        "testdata/passive_rows_capacitors.stk",
-        "testdata/passive_rows_loads.stk",
-        "testdata/passive_rows_pair.stk",
-        "testdata/passive_rows_unaxed.stk",
-    ]),
-    deps = [
-        ":capacitor_case",
-        ":layout",
-        "//ledare:units",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:cases_py_pb2",
-        "//ledare/layout/stick/cases:fixture_goldens",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
-)
+# Binary-encoded kept graphs for `//ledare/layout/draw`'s standalone Rust tests
+# (`draw_abutting_pins_test` and `draw_cell_rows_test`).
+[
+    binary_proto(
+        name = name + "_graph_binpb",
+        testonly = True,
+        src = "testdata/" + name + ".txtpb",
+        out = name + "_graph.binpb",
+        message = "ledare.routing.Graph",
+        proto = "//ledare/layout/routing:graph_proto",
+        visibility = ["//ledare/layout/draw:__pkg__"],
+    )
+    for name in [
+        "edges_sides",
+        "inverter",
+        "supplies_jogged",
+        "supplies_rails",
+        "supplies_rails_plain",
+        "supplies_rails_unarrowed",
+        "supplies_strap",
+        "supplies_strap_unexported",
+    ]
+]
 
 # The graphs that stated_techniques_test, abutting_pins_test, same_metal_test
 # and routing/lowering's matched_gates_test keep as text: IR fixtures, edited by
