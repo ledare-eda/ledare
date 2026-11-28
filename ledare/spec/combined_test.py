@@ -14,16 +14,8 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
-from ledare.schematic.schematic import (
-    GROUND,
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_pb2
 from ledare.sim.simulator import (
     Ac,
@@ -46,16 +38,18 @@ def _sources(drive: float, bias: float, load: float = 1e3) -> Block:
     return netlist.build("sources", [ground(GROUND)])
 
 
-@generator(
-    parameters=NoParameters,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def inverter(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+@schematic_script
+def inverter(p: NoParameters, pdk: Pdk) -> str:
+    del p
     core = pdk.device_class("core")
-    pmos = core.pmos(w=4 * core.min_width_nm, l=core.min_length_nm)
-    nmos = core.nmos(w=2 * core.min_width_nm, l=core.min_length_nm)
-    netlist.add("MP", pmos, d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", nmos, d="y", g="a", s="vss", b="vss")
+    pw = 4 * core.min_width_nm
+    nw = 2 * core.min_width_nm
+    length = core.min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {pw}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {nw}, l = {length})
+    """
 
 
 def _inverter_bench(pdk: Pdk, scale: float) -> Block:

@@ -197,9 +197,9 @@ py_test(
     deps = [
         ":procedural_test_py_pb2",
         ":script",
+        ":testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],

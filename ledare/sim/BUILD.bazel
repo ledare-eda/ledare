@@ -419,6 +419,7 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
         "@pypi//numpy",
     ],
 )
@@ -442,6 +443,7 @@ py_test(
         "//ledare/pdk:stress_estimates",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
         "@pypi//numpy",
     ],
 )

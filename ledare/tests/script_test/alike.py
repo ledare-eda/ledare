@@ -1,7 +1,7 @@
-"""The circuit of alike.schi.star as a `@generator`, `alike`, and the child that
-both place, `leg`: so that alike_test.py holds the package that the script
-builds through its generator byte for byte to this one's, whose module has
-the same name, `alike`, its content's hash after it."""
+"""The circuit of alike.schi.star built directly with `Netlist`, `alike`, and
+the child that both place, `leg`: so that alike_test.py holds the package that
+the script builds through its generator byte for byte to this one's, whose
+module has the same name, `alike`, its content's hash after it."""
 
 from __future__ import annotations
 
@@ -29,10 +29,11 @@ from ledare.schematic.intents import (
     precise_match,
 )
 from ledare.schematic.schematic import (
+    Block,
+    Generator,
     Netlist,
     bias,
     clock,
-    generator,
     ground,
     inout,
     inp,
@@ -43,12 +44,9 @@ from ledare.schematic.schematic import (
 from ledare.tests.script_test.alike_pb2 import AlikeParameters, ChildParameters
 
 
-@generator(
-    parameters=ChildParameters,
-    ports=[inout("a"), inout("b"), ground("vss")],
-)
-def leg(p: ChildParameters, pdk: Pdk, netlist: Netlist) -> None:
+def _leg(p: ChildParameters, pdk: Pdk) -> Block:
     """A resistor of the PDK's class's least width, its body on vss."""
+    netlist = Netlist()
     netlist.add(
         "R1",
         pdk.resistor_class("poly_high").resistor(l=p.length),
@@ -56,25 +54,29 @@ def leg(p: ChildParameters, pdk: Pdk, netlist: Netlist) -> None:
         b="b",
         body="vss",
     )
+    return netlist.build("leg", [inout("a"), inout("b"), ground("vss")])
 
 
-@generator(
-    parameters=AlikeParameters,
-    ports=[
-        inp("inp", edge="bottom"),
-        inp("inn", edge="bottom"),
-        out("outp", edge="top"),
-        out("outn", edge="top"),
-        inout("mid", edge="left"),
-        bias("vb", edge="right"),
-        clock("clk", edge="top", complement="clkb"),
-        clock("clkb", edge="top", complement="clk"),
-        supply("vdd"),
-        ground("vss"),
-        ground("sub", no_connect=True),
-    ],
-)
-def alike(p: AlikeParameters, pdk: Pdk, netlist: Netlist) -> None:
+leg = Generator("leg", ChildParameters, _leg, __name__)
+
+
+_ALIKE_PORTS = [
+    inp("inp", edge="bottom"),
+    inp("inn", edge="bottom"),
+    out("outp", edge="top"),
+    out("outn", edge="top"),
+    inout("mid", edge="left"),
+    bias("vb", edge="right"),
+    clock("clk", edge="top", complement="clkb"),
+    clock("clkb", edge="top", complement="clk"),
+    supply("vdd"),
+    ground("vss"),
+    ground("sub", no_connect=True),
+]
+
+
+def _alike(p: AlikeParameters, pdk: Pdk) -> Block:
+    netlist = Netlist()
     tail_ua = quantity.value_in(p.tail_current, "uA")
     if tail_ua <= 0:
         raise ValueError(
@@ -198,3 +200,7 @@ def alike(p: AlikeParameters, pdk: Pdk, netlist: Netlist) -> None:
         intents.WiringDropMatch(("M5", "M6")),
         intents.EqualCouplingPerUnit(("M5", "M6")),
     )
+    return netlist.build("alike", _ALIKE_PORTS)
+
+
+alike = Generator("alike", AlikeParameters, _alike, __name__)
