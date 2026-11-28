@@ -21,6 +21,19 @@ const BAND = 10;
 // a gap, is none.
 export const isValue = (v) => typeof v === "number" && isFinite(v);
 
+// The least and greatest of `values`, found in one pass over them rather
+// than by spreading them into arguments, which V8 refuses of a large series:
+// `[Infinity, -Infinity]` of none, and `[NaN, NaN]` where any value is NaN.
+export function extent(values) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of values) {
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  return [lo, hi];
+}
+
 // Ticks between `lo` and `hi`, about `n` of them, at round numbers; at most
 // four times as many, and none past a step too small to move a number of
 // the range's size, as of a range whose ends are adjacent floats.
@@ -47,8 +60,7 @@ export function nice(lo, hi, n) {
 // The domain of `values`, with `pad` of its span on each side; of one
 // value, a tenth of it, or 0.1, either side before that.
 export function padded(values, pad) {
-  let lo = Math.min(...values);
-  let hi = Math.max(...values);
+  let [lo, hi] = extent(values);
   if (lo === hi) {
     const a = Math.abs(lo) || 1;
     lo -= a * 0.1;
@@ -62,7 +74,7 @@ export function padded(values, pad) {
 // ones; null of none.
 export function spanOf(values, log) {
   const kept = values.filter((v) => isValue(v) && (!log || v > 0));
-  return kept.length ? [Math.min(...kept), Math.max(...kept)] : null;
+  return kept.length ? extent(kept) : null;
 }
 
 // The domain of values to be drawn up an axis: of a linear one their
@@ -72,8 +84,7 @@ export function fitted(values, log) {
   const all = values.filter((v) => isValue(v) && (!log || v > 0));
   if (!all.length) return log ? [1, 10] : [0, 1];
   if (log) {
-    const lo = Math.min(...all);
-    const hi = Math.max(...all);
+    const [lo, hi] = extent(all);
     return lo === hi ? [lo / 2, hi * 2] : [lo / 1.3, hi * 1.3];
   }
   return padded(all, 0.05);
@@ -86,7 +97,7 @@ export function fitted(values, log) {
 // about `count` at round numbers, all written with one prefix.
 export function ticksOf(given, log, unit, count) {
   // Of an axis that runs the other way, the same ticks.
-  const dom = [Math.min(...given), Math.max(...given)];
+  const dom = extent(given);
   if (log) {
     const ticks = [];
     const lo = Math.log10(dom[0]);
@@ -111,7 +122,8 @@ export function ticksOf(given, log, unit, count) {
   }
   const values = nice(dom[0], dom[1], count);
   if (!values.length) return [];
-  const top = Math.max(...values.map(Math.abs));
+  const [lo, hi] = extent(values);
+  const top = Math.max(Math.abs(lo), Math.abs(hi));
   return values.map((v) => [v, eng(v, unit, top)]);
 }
 
@@ -128,10 +140,8 @@ export function axisTicks(axis, dom) {
   const count = t.count || 5;
   if ((t.style || "engineering") === "engineering")
     return ticksOf(dom, !!axis.log, axis.unit || "", count);
-  return nice(Math.min(...dom), Math.max(...dom), count).map((v) => [
-    v,
-    num(v),
-  ]);
+  const [lo, hi] = extent(dom);
+  return nice(lo, hi, count).map((v) => [v, num(v)]);
 }
 
 // How a family of `n` faint curves is shaded: null of a few, each at its
@@ -677,7 +687,7 @@ export function panelSvg(panel, x, y, layout) {
         viewBox: m.l + " " + m.t + " " + pw + " " + ph,
         overflow: "hidden",
       });
-      clip.append(...discreteNodes);
+      for (const node of discreteNodes) clip.appendChild(node);
       add(clip);
     } else discreteNodes.forEach(add);
   }
@@ -772,7 +782,7 @@ export function panelSvg(panel, x, y, layout) {
       );
     }
   if (reaches) {
-    area.append(...dots);
+    for (const dot of dots) area.appendChild(dot);
     add(area);
   } else dots.forEach(add);
   // The labels last, over every curve, each where it collides least: a

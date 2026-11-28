@@ -294,6 +294,52 @@ test("a given domain is kept; given ticks are those within it; a panel of nothin
   assert.deepEqual(logNothing.y.dom, [1, 10]);
 });
 
+test("resolve fits domains of 500 000-sample curves, points and bars without exceeding the call stack", () => {
+  const n = 500_000;
+  const cx = new Array(n);
+  const cy = new Array(n);
+  for (let i = 0; i < n; i++) {
+    cx[i] = i;
+    cy[i] = i * 2 - 100;
+  }
+  const [fromCurve] = resolve({
+    panels: [{ series: [curve(cx, cy)] }],
+  });
+  assert.deepEqual(fromCurve.x.dom, [0, n - 1]);
+  nearAll(fromCurve.y.dom, [
+    -100 - 2 * (n - 1) * 0.05,
+    2 * (n - 1) - 100 + 2 * (n - 1) * 0.05,
+  ]);
+  const m = 200_000;
+  const pts = new Array(m);
+  const bars = new Array(m);
+  for (let i = 0; i < m; i++) {
+    pts[i] = { x: i, y: i + 1 };
+    bars[i] = { x0: i, x1: i + 0.5, n: i };
+  }
+  const [fromPoints, fromBars] = resolve({
+    panels: [
+      { series: [{ kind: "points", points: pts }] },
+      { series: [{ kind: "bars", bars }] },
+    ],
+  });
+  assert.deepEqual(fromPoints.x.dom, [0, m - 1]);
+  assert.deepEqual(fromBars.x.dom, [0, m - 0.5]);
+});
+
+test("resolve skips holes in a series' points and bars", () => {
+  const pts = [, { x: 1, y: 2 }, { x: 4, y: 5 }]; // eslint-disable-line no-sparse-arrays
+  const bars = [, { x0: 1, x1: 4, n: 2 }]; // eslint-disable-line no-sparse-arrays
+  const [fromPoints, fromBars] = resolve({
+    panels: [
+      { series: [{ kind: "points", points: pts }] },
+      { series: [{ kind: "bars", bars }] },
+    ],
+  });
+  assert.deepEqual(fromPoints.x.dom, [1, 4]);
+  assert.deepEqual(fromBars.x.dom, [1, 4]);
+});
+
 test("a panel of nothing, or of a degenerate curve, is drawn: its frame and ticks, no curve", () => {
   const node = figure({
     panels: [

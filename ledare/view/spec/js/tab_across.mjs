@@ -5,7 +5,7 @@
 
 import { figure } from "../../common/figure/js/figure.mjs";
 import { num, withUnit } from "../../common/js/format.mjs";
-import { padded } from "../../common/figure/js/plot.mjs";
+import { extent, padded } from "../../common/figure/js/plot.mjs";
 import { gridOf } from "./conditions.mjs";
 import { STAGES } from "./context.mjs";
 import {
@@ -85,8 +85,7 @@ export function across(row, pick) {
     const cols = grid.cols;
     const xOf = (v) => (cols.number ? v : cols.values.indexOf(v));
     const xs = cols.values.map(xOf);
-    const x0 = Math.min(...xs);
-    const x1 = Math.max(...xs);
+    const [x0, x1] = extent(xs);
     const pad = (x1 - x0) * 0.12 || 0.5;
     const chosen = grid.ax.values(pick);
     const sameSlice = (i) => {

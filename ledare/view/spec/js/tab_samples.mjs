@@ -14,7 +14,7 @@ import {
   unprefixed,
   withUnit,
 } from "../../common/js/format.mjs";
-import { padded } from "../../common/figure/js/plot.mjs";
+import { extent, padded } from "../../common/figure/js/plot.mjs";
 import { STAGES } from "./context.mjs";
 import { everyMembers, memberSampleData } from "./data.mjs";
 import { el } from "./dom.mjs";
@@ -111,8 +111,7 @@ export function spreadDescription(row, cell, members, active, caption = null) {
   const keys = members.map((m) => m.key);
   let xAxis;
   if (numbered) {
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
+    const [minX, maxX] = extent(xs);
     const span = maxX - minX;
     if (members.length === 1) {
       xAxis = {
@@ -655,9 +654,11 @@ export function samples(row, pick, found) {
     base !== "1" &&
     !/^(dB|°)|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(base);
   const markV = activeFound.mk ? activeFound.mk[0] : activeCell.v;
+  const [rawLo, rawHi] = extent(rawValues);
   let largest =
     Math.max(
-      ...rawValues.map(Math.abs),
+      Math.abs(rawLo),
+      Math.abs(rawHi),
       activeFound.ax && activeFound.ax !== "unmapped" && isFiniteNum(markV)
         ? Math.abs(markV)
         : 0,
@@ -678,13 +679,10 @@ export function samples(row, pick, found) {
   const s = (x) => (x === null || x === undefined ? x : x * k);
   const v = rawValues.map(s);
   const { marks, spread } = sampleMarks(activeFound, activeCell, s);
-  const rawLo = Math.min(...rawValues);
-  const rawHi = Math.max(...rawValues);
   const rawSpan = rawHi - rawLo;
   const exact = rawHi === rawLo;
   const spanS = s(rawSpan);
-  const lo = Math.min(...v);
-  const hi = Math.max(...v);
+  const [lo, hi] = extent(v);
   const meanS = s(activeFound.m);
   const markXs = marks.map((m) => m.x).filter(isFinite);
   const allXs = markXs.concat([lo, hi]);

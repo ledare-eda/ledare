@@ -16,6 +16,7 @@ import {
   voltsAt,
 } from "./data.mjs";
 import { el } from "./dom.mjs";
+import { extent } from "../../common/figure/js/plot.mjs";
 import { capital, eng, num } from "../../common/js/format.mjs";
 import {
   chosenRow,
@@ -217,12 +218,12 @@ function rangeOver(row, point, key) {
     if (v !== null) byCondition.set(ranAt(p) || conditionName(row.test, k), v);
   });
   if (byCondition.size < 2) return "";
-  const all = Array.from(byCondition.values());
+  const [lo, hi] = extent(byCondition.values());
   return (
     "; " +
-    volts(Math.min(...all)) +
+    volts(lo) +
     " to " +
-    volts(Math.max(...all)) +
+    volts(hi) +
     " over " +
     byCondition.size +
     " conditions"
@@ -609,7 +610,7 @@ export function opModel(chosenDevice) {
         // The block's own devices: those inside its instances, by their
         // paths, count toward their instances' shares already.
         const ownShares = shares.devices.filter((d) => d.part.indexOf("/") < 0);
-        const largest = Math.max(...ownShares.map((d) => d.power), 0);
+        const largest = Math.max(extent(ownShares.map((d) => d.power))[1], 0);
         const listed = ownShares.map((d) => [d.part, d.power]);
         if (R.stage === "x" && shares.rest > 0)
           listed.push([null, shares.rest]);
