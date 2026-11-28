@@ -3662,167 +3662,174 @@ with a layout reads its layout's cell, so its spec view depends on the layout's
 action through the check, and a block without one through nothing; a spec view
 of a block with a layout holds the layout viewer's fragment of its
 `name_<pdk>_gds_view` (its `fragment` output group, an action that only a build
-that asks for it runs), which a line that reads `layout()` shows under "Layout",
-and which counts for none of the page's size target. The pages follow the layout
-viewer's fragment rules (layout_library.md, "A GDS file is shown by Ledare's
-unified layout viewer, ..."), and their style and script reach nothing of a view
-that they hold; each fixture's picture is the schematic view of its scene alone
-(schematics.md, "A view of a scene alone, ..."), of which the page places a copy
-where it shows the fixture, a measurement's roles its annotations; a net of a
-fixture that the block's port is on is the block's net of the port's name in the
-page's `ledare:select`, and what a fixture's view selects lights the roles that
-bind it; and a selector names what a page opens with (`--focus`, its hash:
-`results`, a line `test/label` and its condition `test/label@3`,
-`test/label@ss,125` or `test/label@worst`, `test:<test>` its heading open,
-`how:test/label` a line under "How it is measured", and `rest` with "What the
-results rest on" open). There is one view, with results or without: the bench
-and spec browser that stood behind "Bench and spec" (its Spec and Bench lists,
-its back and forward, a section of each test, expectation, fixture, measurement,
-DC state and activity) is gone, as the owner found it inconsistent with the
-results and hard to read, nearly all of it already in a line's detail. What only
-it showed moved: a test's description, its conditions in words and its measures
-to a "+" on the test's heading row, which opens them in place (tightest first,
-where no heading row is, an "about the test" disclosure in a line's detail); a
-fixture's description above its picture under "How it is measured", and each of
-its elements' values as one tag of the element on the picture with its role and
-the operating point's readings, its expression on hover; the measurements that
-no line reads and what sign-off assumes, its DC states, activities and the
-spec's reasons for declaring none, to two lists under "What the results rest
-on". A page without results (`<block>_<pdk>_bench_view`) is the same table of
-Line and Limit, its detail opening on "How it is measured". The browser's
-selectors name the nearest thing: `expect:` a line; `measurement:` and
-`fixture:` the first line in the spec's order that the measurement or the
-fixture measures, under "How it is measured"; `state:`, `activity:`, a DC
-state's or an activity's bare name, in the hash as in `--focus`, and `overview`
-`rest`; `list:spec` and `list:bench` `results`. What the browser showed of a
-limit is behind "where the limit comes from" in a line's detail, closed until
-opened: each bound as written and its value, the names that it reads, each with
-its formula and value, and a formula's own beneath it, down to requirements,
-parameters and the condition (`Name.names`); and its files and the nominal
-supply are a muted line under the header. Conditions that are a full product of
-two or more axes are a grid of two, corner by temperature where both are, each
-other axis a switch above it that opens at the line's worst and follows the
-chosen condition, and "Across conditions" draws the switches' slice, the other
-slices faint; other conditions are a list. A line's tabs stand on a row of their
-own above all that they switch. Every row of the table is one line: a test's or
-a line's name takes the width that the pane leaves it beside the other columns
-and a strip of 150 px, shortened in its middle past it and whole in the detail,
-as names broken at underscores made rows of up to four lines; while the pointer
-is on a shortened name it is written whole over its cell and as much of the next
-as it needs, wrapping at the frame's edge. The revealed name stays out of the
-table's layout and leaves pointer events to the cells underneath. The browser's
-hover text came late and small for a name that is what the row is about. The
-results table writes a row's shared unit once in a muted column after Margin,
-with an empty heading so it adds only its cell's padding. The Limit, Worst and
-Margin cells share that unit only where their written units match, prefix
-included. A cell in a different unit keeps it, and degrees and percent stay with
-their figures. A functional check leaves the unit cell empty. A limit that
-differs between conditions shows its range, "≥ 58.5 to 71.2", its statement on
-hover. _Rejected:_ repeating the unit in every cell, which gave the names less
-room on a narrow page. In the spec's order each test's name heads its lines in a
-muted row of its own and the table has no Test column; tightest first, a row is
-its line's name alone, its test on hover and after a name that two tests' lines
-share, and the Test column stands only where every name fits whole beside it, as
-measured from the names; where the browser lays the table out wider than its
-frame all the same, as bold figures and long units are wider than their
-characters' estimate, the names give up what it lacks, measured, in their middle
-(table.mjs, `fitTable`). Both the table's and the pane's widths are followed,
-including font changes, while height changes leave the names alone. A strip's
-forbidden side is a band of 14 px at any width, its limit that far inside the
-strip's edge, the values scaled into the room between; a value past its limit
-widens its band only as far as it lies, at its true place. A line of
-`each({...})` judges its own member: the view carries each member's key, value
-and measures (`EachMember`), its label made as the runner makes it (several.rs,
-`Expectations::new`), so that its claim, its figure, its limit, its snapshot and
-how it is measured are its member's, not guessed from the label's text. The page
-orders and picks every worst of a line's conditions by the report's own rule
-(ledare/spec/order.rs), which the page's data carries as each cell's rank
-(results.rs, `worst_first`): its grid's and its list's worst, the switches'
-markers, the strips' worst dot and the kept conditions, never ranked anew in the
-script; a margin is the headroom to the bound that applies, positive inside it.
-A report's line is of the spec's expectation whose label it is exactly, a
-literal's or a declared member's, or of the collection's pattern that gives it
-with a key that the collection has, which no file declares, read as the runner's
-evaluation reads every kind it reads across, the spec's formulas in place: a
-measure's result's collection in the pool's results, and the layout's coupling
-into a net in the pool's block under test (results.rs, `owner`,
-`collection_keys`), any key, the empty one too, as the runner labels a member of
-a map's empty key, and of a population each case's keys only as the runner reads
-them, every sample's result there and its keys alike, as it refuses the case at
-a missing or errored result or a differing key; a line of none, or of several, a
-literal's and a pattern's among them, says so, and why. A test's conditions are
-one of each recorded identity on the page, what the report can tell apart: the
-corner, the passive corner, the temperature, the supply (as the report records
-it, in V) and each axis of the block's own by its name, value and unit, and the
-sample, 0 of a test's condition (results.rs, `condition_identity`). Conditions
-equal in every field that the runner's `resolve` sets are one: their calls are
-the same requests, their results the same values. A condition that overlapping
-products state twice is one cell, stated twice, which its hover text and the
-detail say, and its calls are named by its first index in the runner's order
-(`Condition.indices`); conditions that differ in a field the report doesn't
-record, as two supply scales of one voltage do, are one cell too, never
-silently: it names what differs (`Condition.alike`), and their evaluations are
-listed as several. A line's measurements join their conditions by identity, in
-any order and from any shard, as the merge joins shards dealt round-robin in the
-order that it is given them; of one condition, measurements equal in every field
-the report records are one, as the doubles that one set of results gives are
-written whole, and ones that differ, as a literal label and an `each` member of
-one label give, are each kept, the cell the one that the report's own order
-ranks worst, the rest listed in the detail. A condition without a measurement of
-the line is unmeasured, with the report's error there. A label whose
-measurements the report keeps without a summary, of units that don't convert to
-one another, is still a line: each of its evaluations in its own unit, with its
-own limit and verdict on hover and in the detail, no worst, no rank and no
-strip, one of several in a cell never called the worst, failing where any fails
-(`Line.mixed`); and no figure of the page is written in a unit that it wasn't
-converted to (`in_unit`). The view's action fails on one thing alone, a
-measurement of no condition of its test, with the test, the line and the
-condition named, which no report of the build that made the view can hold, as a
-page silently wrong is the worst outcome. _Rejected:_ ordering a line's
-conditions by margin in the page (its worst contradicts the report's where
-relative margins rank otherwise); matching a label by its pattern's prefix and
-suffix (another expectation's literal label could be claimed); a key inferred
-from the label alone (a stray line claimed a key that the collection doesn't
-have); a literal label preferred to a pattern that also gives it (a guess);
-identities rounded (1 A and 1.00000000001 A collided, a cell lost); a spec's
-repeated condition refused (a spec that the runner accepts failed its view); a
-repeated condition's measurements placed by the report's order (merged shards
-reverse them, an erred repeat shifts them, and two evaluations under one label
-overflow them); a notice on the page of an incomplete join (a page that is wrong
-somewhere reads as right elsewhere). A page past its size target
-(`html::size_target`) keeps saved curves only of calls whose type shows no
-figure. The page takes its natural height, as a document does, unless `--height`
-fixes one in which its panes scroll. Nothing that a check's actions read
-changes, so an edit of a view reruns no planning, pool or report. _Rejected:_
-the block under test of the check's `dut` program (it waits on the layout's
-action); the report written in binary by its action as well (every report would
-rerun); results read from `bazel-bin` (a view of what an earlier build left);
-one target for both checks (a block without a layout has no check after it, and
-a view before layout would wait on one); requirements or reports read by a
-text-format reader of the view's own (a second parser of the files); the picture
-as an image (no net could be lit by a role); the layout as a link to its own
-page (the line's detail is where its reader asks what was measured).
+that asks for it runs), which a line that reads `layout()` shows under "Layout".
+The pages follow the layout viewer's fragment rules (layout_library.md, "A GDS
+file is shown by Ledare's unified layout viewer, ..."), and their style and
+script reach nothing of a view that they hold; each fixture's picture is the
+schematic view of its scene alone (schematics.md, "A view of a scene alone,
+..."), of which the page places a copy where it shows the fixture, a
+measurement's roles its annotations; a net of a fixture that the block's port is
+on is the block's net of the port's name in the page's `ledare:select`, and what
+a fixture's view selects lights the roles that bind it; and a selector names
+what a page opens with (`--focus`, its hash: `results`, a line `test/label` and
+its condition `test/label@3`, `test/label@ss,125` or `test/label@worst`,
+`test:<test>` its heading open, `how:test/label` a line under "How it is
+measured", and `rest` with "What the results rest on" open). There is one view,
+with results or without: the bench and spec browser that stood behind "Bench and
+spec" (its Spec and Bench lists, its back and forward, a section of each test,
+expectation, fixture, measurement, DC state and activity) is gone, as the owner
+found it inconsistent with the results and hard to read, nearly all of it
+already in a line's detail. What only it showed moved: a test's description, its
+conditions in words and its measures to a "+" on the test's heading row, which
+opens them in place (tightest first, where no heading row is, an "about the
+test" disclosure in a line's detail); a fixture's description above its picture
+under "How it is measured", and each of its elements' values as one tag of the
+element on the picture with its role and the operating point's readings, its
+expression on hover; the measurements that no line reads and what sign-off
+assumes, its DC states, activities and the spec's reasons for declaring none, to
+two lists under "What the results rest on". A page without results
+(`<block>_<pdk>_bench_view`) is the same table of Line and Limit, its detail
+opening on "How it is measured". The browser's selectors name the nearest thing:
+`expect:` a line; `measurement:` and `fixture:` the first line in the spec's
+order that the measurement or the fixture measures, under "How it is measured";
+`state:`, `activity:`, a DC state's or an activity's bare name, in the hash as
+in `--focus`, and `overview` `rest`; `list:spec` and `list:bench` `results`.
+What the browser showed of a limit is behind "where the limit comes from" in a
+line's detail, closed until opened: each bound as written and its value, the
+names that it reads, each with its formula and value, and a formula's own
+beneath it, down to requirements, parameters and the condition (`Name.names`);
+and its files and the nominal supply are a muted line under the header.
+Conditions that are a full product of two or more axes are a grid of two, corner
+by temperature where both are, each other axis a switch above it that opens at
+the line's worst and follows the chosen condition, and "Across conditions" draws
+the switches' slice, the other slices faint; other conditions are a list. A
+line's tabs stand on a row of their own above all that they switch. Every row of
+the table is one line: a test's or a line's name takes the width that the pane
+leaves it beside the other columns and a strip of 150 px, shortened in its
+middle past it and whole in the detail, as names broken at underscores made rows
+of up to four lines; while the pointer is on a shortened name it is written
+whole over its cell and as much of the next as it needs, wrapping at the frame's
+edge. The revealed name stays out of the table's layout and leaves pointer
+events to the cells underneath. The browser's hover text came late and small for
+a name that is what the row is about. The results table writes a row's shared
+unit once in a muted column after Margin, with an empty heading so it adds only
+its cell's padding. The Limit, Worst and Margin cells share that unit only where
+their written units match, prefix included. A cell in a different unit keeps it,
+and degrees and percent stay with their figures. A functional check leaves the
+unit cell empty. A limit that differs between conditions shows its range, "≥
+58.5 to 71.2", its statement on hover. _Rejected:_ repeating the unit in every
+cell, which gave the names less room on a narrow page. In the spec's order each
+test's name heads its lines in a muted row of its own and the table has no Test
+column; tightest first, a row is its line's name alone, its test on hover and
+after a name that two tests' lines share, and the Test column stands only where
+every name fits whole beside it, as measured from the names; where the browser
+lays the table out wider than its frame all the same, as bold figures and long
+units are wider than their characters' estimate, the names give up what it
+lacks, measured, in their middle (table.mjs, `fitTable`). Both the table's and
+the pane's widths are followed, including font changes, while height changes
+leave the names alone. A strip's forbidden side is a band of 14 px at any width,
+its limit that far inside the strip's edge, the values scaled into the room
+between; a value past its limit widens its band only as far as it lies, at its
+true place. A line of `each({...})` judges its own member: the view carries each
+member's key, value and measures (`EachMember`), its label made as the runner
+makes it (several.rs, `Expectations::new`), so that its claim, its figure, its
+limit, its snapshot and how it is measured are its member's, not guessed from
+the label's text. The page orders and picks every worst of a line's conditions
+by the report's own rule (ledare/spec/order.rs), which the page's data carries
+as each cell's rank (results.rs, `worst_first`): its grid's and its list's
+worst, the switches' markers, the strips' worst dot and the kept conditions,
+never ranked anew in the script; a margin is the headroom to the bound that
+applies, positive inside it. A report's line is of the spec's expectation whose
+label it is exactly, a literal's or a declared member's, or of the collection's
+pattern that gives it with a key that the collection has, which no file
+declares, read as the runner's evaluation reads every kind it reads across, the
+spec's formulas in place: a measure's result's collection in the pool's results,
+and the layout's coupling into a net in the pool's block under test (results.rs,
+`owner`, `collection_keys`), any key, the empty one too, as the runner labels a
+member of a map's empty key, and of a population each case's keys only as the
+runner reads them, every sample's result there and its keys alike, as it refuses
+the case at a missing or errored result or a differing key; a line of none, or
+of several, a literal's and a pattern's among them, says so, and why. A test's
+conditions are one of each recorded identity on the page, what the report can
+tell apart: the corner, the passive corner, the temperature, the supply (as the
+report records it, in V) and each axis of the block's own by its name, value and
+unit, and the sample, 0 of a test's condition (results.rs,
+`condition_identity`). Conditions equal in every field that the runner's
+`resolve` sets are one: their calls are the same requests, their results the
+same values. A condition that overlapping products state twice is one cell,
+stated twice, which its hover text and the detail say, and its calls are named
+by its first index in the runner's order (`Condition.indices`); conditions that
+differ in a field the report doesn't record, as two supply scales of one voltage
+do, are one cell too, never silently: it names what differs (`Condition.alike`),
+and their evaluations are listed as several. A line's measurements join their
+conditions by identity, in any order and from any shard, as the merge joins
+shards dealt round-robin in the order that it is given them; of one condition,
+measurements equal in every field the report records are one, as the doubles
+that one set of results gives are written whole, and ones that differ, as a
+literal label and an `each` member of one label give, are each kept, the cell
+the one that the report's own order ranks worst, the rest listed in the detail.
+A condition without a measurement of the line is unmeasured, with the report's
+error there. A label whose measurements the report keeps without a summary, of
+units that don't convert to one another, is still a line: each of its
+evaluations in its own unit, with its own limit and verdict on hover and in the
+detail, no worst, no rank and no strip, one of several in a cell never called
+the worst, failing where any fails (`Line.mixed`); and no figure of the page is
+written in a unit that it wasn't converted to (`in_unit`). The view's action
+fails on one thing alone, a measurement of no condition of its test, with the
+test, the line and the condition named, which no report of the build that made
+the view can hold, as a page silently wrong is the worst outcome. _Rejected:_
+ordering a line's conditions by margin in the page (its worst contradicts the
+report's where relative margins rank otherwise); matching a label by its
+pattern's prefix and suffix (another expectation's literal label could be
+claimed); a key inferred from the label alone (a stray line claimed a key that
+the collection doesn't have); a literal label preferred to a pattern that also
+gives it (a guess); identities rounded (1 A and 1.00000000001 A collided, a cell
+lost); a spec's repeated condition refused (a spec that the runner accepts
+failed its view); a repeated condition's measurements placed by the report's
+order (merged shards reverse them, an erred repeat shifts them, and two
+evaluations under one label overflow them); a notice on the page of an
+incomplete join (a page that is wrong somewhere reads as right elsewhere). The
+page takes its natural height, as a document does, unless `--height` fixes one
+in which its panes scroll. Nothing that a check's actions read changes, so an
+edit of a view reruns no planning, pool or report. _Rejected:_ the block under
+test of the check's `dut` program (it waits on the layout's action); the report
+written in binary by its action as well (every report would rerun); results read
+from `bazel-bin` (a view of what an earlier build left); one target for both
+checks (a block without a layout has no check after it, and a view before layout
+would wait on one); requirements or reports read by a text-format reader of the
+view's own (a second parser of the files); the picture as an image (no net could
+be lit by a role); the layout as a link to its own page (the line's detail is
+where its reader asks what was measured).
 
 **Each bench and spec view target (`<block>_<pdk>_bench_view`,
 `<block>_<pdk>_prelayout_spec_view`, and `<block>_<pdk>_spec_view`) exposes its
 view alone in its `fragment` output group via a separate
-`LedareBenchViewFragment` action.** Keeping the fragment in a separate action
-that runs only when `--output_groups=fragment` (or a downstream target) asks for
-it leaves the existing `LedareBenchView` page action's inputs, arguments, and
-cache keys untouched, while letting hosts such as `//ledare/view/tabs:tab_view`
-compose any block's bench or spec view alongside its schematic and layout
-fragments; on blocks without a layout, the `_spec_view` alias forwards the
-`fragment` output group from `_prelayout_spec_view`. _Rejected:_ adding the
-fragment as a fourth output of `LedareBenchView` (would invalidate every cached
-bench and spec view action and run `--fragment` even when only the standalone
-page is requested).
+`LedareBenchViewFragment` action, and each spec view target exposes a page with
+saved curves beside figures in its `saved_curves` output group via a separate
+`LedareBenchViewSavedCurves` action (`--saved-curves`).** Keeping each in a
+separate action that runs only when `--output_groups=fragment` or
+`--output_groups=saved_curves` (or a downstream target) asks for it leaves the
+default `LedareBenchView` page action's inputs, arguments, and outputs
+untouched, while letting hosts such as `//ledare/view/tabs:tab_view` compose any
+block's bench or spec view alongside its schematic and layout fragments and
+letting a reader request `<name>_saved_curves.html` beside the default page; on
+blocks without a layout, the `_spec_view` alias forwards both output groups from
+`_prelayout_spec_view` (writing
+`<block>_<pdk>_prelayout_spec_view_fragment.html` and
+`<block>_<pdk>_prelayout_spec_view_saved_curves.html`). No separate output group
+is offered for a fragment with saved curves because every block view shares the
+single `fragment` output group for multi-tab composition, while `--fragment` and
+`--saved-curves` still combine on the `bench_view` command line. _Rejected:_
+adding the fragment or saved-curves page as extra outputs of `LedareBenchView`
+(would run them even when only the default standalone page is requested).
 
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it
-is drawn in.** A line's "Curve" tab shows the figure that the line's type shows
-of each condition (see "A measurement type shows the figure that it judges,
-..."), with the line's limit where it judges a placed field path bare, by one
-constant member of a collection (`response.absolute_error[0]`,
+is drawn in; by default a page omits saved curves of every call whose type draws
+a figure, and says so.** A line's "Curve" tab shows the figure that the line's
+type shows of each condition (see "A measurement type shows the figure that it
+judges, ..."), with the line's limit where it judges a placed field path bare,
+by one constant member of a collection (`response.absolute_error[0]`,
 `response.outputs["outa"].settling[1]`), or across a placed collection (or a
 list slice of one) with `each(...)` or `every(...)` (drawing a collection
 member's marker only when that member's line, or for `every(...)` the
@@ -3836,29 +3843,44 @@ curve is missing), and "Saved vectors" what its calls' simulations saved (the
 view's `curves`, of each pool's last plan and results, which the view's actions
 alone take): each analysis that swept something, its plot's vectors, those that
 the measurement's roles name first, which know nothing of the type, so draw no
-limit and no reading. A check's saved curves and its types' figures keep every
-condition's within a budget of 2 MB a check (`curves::BUDGET`), as a page of 1
-or 2 MB travels over no network: the Miller OTA's 45 conditions keep all theirs,
-about 1.8 MB a check, its page 1.75 MB. Past it, as of the StrongARM's long
-transients, they keep only some of each line's conditions: its worst before and
-after layout, the nominal one, and of every value of every axis its worst by the
-report's order, so that each corner, temperature and supply is seen at its
-worst; a condition without them is still chosen, its figure area saying which
-conditions have one, drawing theirs faint, and still drawing the chosen
-condition's limit wherever its dropped figure's shared place
-(`dropped_figure_places` / `fg.dp`) matches the fallback panel's axis by label,
-unit and scale (converted where only a prefix differs). A figure's caption is
-its type's sentence; which curves are drawn how is a row of swatches under it,
-and what an operating point is stands once, behind "About these values". A
-family of more than four faint curves is drawn in a group whose opacity caps
-what they add up to where they overlap, each curve fainter as they grow many, as
-the Miller OTA's 44 others at .32 each stacked to the ink's full strength. A
-statistic's histogram stays in the unit of the statistic's samples (converting
-only by a positive linear scale to the line's unit, never through a logarithm,
-which would falsify the mean and make sigma infinite), and draws the report's
-estimate, bound and limit only where the line's value maps onto the samples'
-axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are, of
-`abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` (resolving
+limit and no reading. By default a page keeps saved curves only of calls whose
+type draws no figure (or a figure with no panels); `--saved-curves` (and a spec
+view target's `saved_curves` output group) keeps both. Where a call has a figure
+and its saved analyses were omitted on purpose (recorded per call in `cv.om`,
+distinct from calls that saved no vectors and from conditions dropped by
+`curves::BUDGET`), the "Figure | Saved vectors" switch stays and choosing "Saved
+vectors" shows one short sentence saying that the saved vectors were omitted to
+keep the page small and that the page can be built with them, with no command,
+target label or flag name (the program cannot reliably know how it was run);
+calls that saved no vectors get neither switch nor note. The former byte limit
+(`html::size_target`) counted the script and styles, so growth of the script
+removed saved curves silently without letting a reader know they existed.
+_Rejected:_ a larger size limit (still drops curves silently as the script or a
+block grows); a limit that does not count the script (still a silent cutoff
+between blocks); always carrying both (inflates every default page with raw
+vectors rarely needed beside the type's figure). A check's saved curves and its
+types' figures keep every condition's within a budget of 2 MB a check
+(`curves::BUDGET`), as a page of 1 or 2 MB travels over no network: the Miller
+OTA's 45 conditions keep all theirs, about 1.8 MB a check, its page 1.75 MB.
+Past it, as of the StrongARM's long transients, they keep only some of each
+line's conditions: its worst before and after layout, the nominal one, and of
+every value of every axis its worst by the report's order, so that each corner,
+temperature and supply is seen at its worst; a condition without them is still
+chosen, its figure area saying which conditions have one, drawing theirs faint,
+and still drawing the chosen condition's limit wherever its dropped figure's
+shared place (`dropped_figure_places` / `fg.dp`) matches the fallback panel's
+axis by label, unit and scale (converted where only a prefix differs). A
+figure's caption is its type's sentence; which curves are drawn how is a row of
+swatches under it, and what an operating point is stands once, behind "About
+these values". A family of more than four faint curves is drawn in a group whose
+opacity caps what they add up to where they overlap, each curve fainter as they
+grow many, as the Miller OTA's 44 others at .32 each stacked to the ink's full
+strength. A statistic's histogram stays in the unit of the statistic's samples
+(converting only by a positive linear scale to the line's unit, never through a
+logarithm, which would falsify the mean and make sigma infinite), and draws the
+report's estimate, bound and limit only where the line's value maps onto the
+samples' axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are,
+of `abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` (resolving
 spec formulas in and around the statistic, including literal, value and keyed
 formulas) either side of the samples' mean, each limit that the line has, lower
 and upper, converting marks back from a level or difference unit where that is

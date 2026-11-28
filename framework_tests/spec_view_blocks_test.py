@@ -375,6 +375,37 @@ class SpecViewBlocksTest(unittest.TestCase):
             else:
                 self.assertIn("x", data["results"], key)
 
+    def test_saved_curves_omitted_by_default_and_kept_in_saved_curves_output_group(
+        self,
+    ) -> None:
+        default_data = _page_data(
+            _path(self._paths["page"][0]).read_text(encoding="utf-8")
+        )
+        saved_html = _path(self._paths["saved_curves"][0]).read_text(encoding="utf-8")
+        self.assertTrue(saved_html.lstrip().startswith("<!DOCTYPE html>"))
+        self.assertEqual(saved_html.count("Alpine has already been initialized"), 1)
+        saved_data = _page_data(saved_html)
+        for stage in ("s", "x"):
+            default_res = default_data["results"][stage]
+            saved_res = saved_data["results"][stage]
+            figure_calls = {
+                k for k, v in default_res["fg"]["calls"].items() if "p" in v
+            }
+            self.assertTrue(figure_calls, stage)
+            # Default page carries no `cv.calls` payload for any call with a figure,
+            # and flags calls that saved analyses in `cv.om`.
+            self.assertFalse(
+                figure_calls & set(default_res["cv"]["calls"]),
+                stage,
+            )
+            self.assertTrue(default_res["cv"].get("om"), stage)
+            # The `saved_curves` page carries saved curves for figure calls and no `om`.
+            self.assertTrue(
+                figure_calls & set(saved_res["cv"]["calls"]),
+                stage,
+            )
+            self.assertNotIn("om", saved_res["cv"], stage)
+
 
 if __name__ == "__main__":
     remaining = [sys.argv[0]]
@@ -388,6 +419,7 @@ if __name__ == "__main__":
             "view",
             "page",
             "fragment",
+            "saved_curves",
             "postlayout_report",
             "miller_view",
             "miller_page",

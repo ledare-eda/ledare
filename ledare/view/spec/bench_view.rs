@@ -13,8 +13,8 @@
 //!     [--plan=<check>=<plan.binpb>] [--results=<check>=<directory>]...
 //!     [--first=<check>=<requests.binpb>]...
 //!     [--figures=<check>=<responses.binpb>]...
-//!     [--fragment] [--id=<id>] [--height=<px>] [--focus=<selector>]
-//!     [--size-target=<bytes>] [--layout=<layout_view_fragment.html>]
+//!     [--fragment] [--saved-curves] [--id=<id>] [--height=<px>] [--focus=<selector>]
+//!     [--layout=<layout_view_fragment.html>]
 //!     [--probe-group=<block's label>@<pdk>] [--block-scene=<scene.binpb>]
 //!     [--block-declarations=<declarations.binpb> --block-schematic=<block.schi>
 //!      [--block-title=<name>] [--child=<field>=<key>]... [--module=<key> ...]...]
@@ -78,7 +78,6 @@ const VALUED: &[&str] = &[
     "--results",
     "--first",
     "--figures",
-    "--size-target",
     "--layout",
     "--probe-group",
     "--block-scene",
@@ -132,6 +131,7 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
 fn run() -> Result<(), String> {
     let mut given: Vec<(String, String)> = Vec::new();
     let mut fragment = false;
+    let mut saved_curves = false;
     // The block's drawn children, as the schematic view takes them.
     let mut hierarchy = schematic_view::HierarchyFlags::default();
     for argument in std::env::args().skip(1) {
@@ -140,6 +140,10 @@ fn run() -> Result<(), String> {
         }
         if argument == "--fragment" {
             fragment = true;
+            continue;
+        }
+        if argument == "--saved-curves" {
+            saved_curves = true;
             continue;
         }
         match argument.split_once('=') {
@@ -192,15 +196,7 @@ fn run() -> Result<(), String> {
         );
     }
 
-    if let Some(target) = optional("--size-target")? {
-        options.size_target = Some(
-            target
-                .parse()
-                .ok()
-                .filter(|&t: &usize| t > 0)
-                .ok_or_else(|| format!("--size-target={target}: a size is a positive integer"))?,
-        );
-    }
+    options.saved_curves = saved_curves;
 
     if let Some(layout) = optional("--layout")? {
         options.layout = Some(text(layout)?);

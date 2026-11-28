@@ -1926,17 +1926,18 @@ def _bench_view_impl(ctx):
     # The view alone, for a page that holds several (e.g. ledare/view/tabs),
     # in the `fragment` output group: an action of its own, which runs only
     # where a build asks for it, leaving the page action's cache key intact.
+    view_args = [
+        arg
+        for arg in args
+        if not arg.startswith("--output=") and
+           not arg.startswith("--summary=") and
+           not arg.startswith("--data=")
+    ]
     fragment = ctx.actions.declare_file(ctx.label.name + "_fragment.html")
     single_cpu_action(
         ctx,
         runner = ctx.attr._bench_view[DefaultInfo].files_to_run,
-        args = [
-            arg
-            for arg in args
-            if not arg.startswith("--output=") and
-               not arg.startswith("--summary=") and
-               not arg.startswith("--data=")
-        ] + [
+        args = view_args + [
             "--fragment",
             "--output=" + fragment.path,
         ],
@@ -1945,13 +1946,34 @@ def _bench_view_impl(ctx):
         mnemonic = "LedareBenchViewFragment",
         progress_message = "Writing the view of the bench and spec of %{label} as a fragment",
     )
+    output_groups = {
+        "data": depset([out.data]),
+        "fragment": depset([fragment]),
+        "summary": depset([out.summary]),
+    }
+
+    # For spec views (which carry simulation results), a page that also keeps
+    # saved simulator vectors beside each call's type figure, in the
+    # `saved_curves` output group: a separate action that runs only when
+    # requested, leaving the default page action untouched.
+    if getattr(ctx.attr, "schematic_report", None):
+        saved_curves = ctx.actions.declare_file(ctx.label.name + "_saved_curves.html")
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._bench_view[DefaultInfo].files_to_run,
+            args = view_args + [
+                "--saved-curves",
+                "--output=" + saved_curves.path,
+            ],
+            inputs = inputs,
+            outputs = [saved_curves],
+            mnemonic = "LedareBenchViewSavedCurves",
+            progress_message = "Writing the view of the bench and spec of %{label} with saved curves",
+        )
+        output_groups["saved_curves"] = depset([saved_curves])
     return [
         DefaultInfo(files = depset([out.html]), data_runfiles = ctx.runfiles(files = [out.html])),
-        OutputGroupInfo(
-            summary = depset([out.summary]),
-            data = depset([out.data]),
-            fragment = depset([fragment]),
-        ),
+        OutputGroupInfo(**output_groups),
     ]
 
 def _view_checks(ctx):
@@ -2120,7 +2142,9 @@ _bench_view = rule(
 # reports are): the bench view's content
 # with each check's results, of its reports (`name_<pdk>_report`,
 # `name_<pdk>_postlayout_report`) and its pool's extractions
-# (`RunnerPoolInfo`), and nothing else of the check.
+# (`RunnerPoolInfo`), and nothing else of the check. By default the page
+# omits saved vectors for calls whose type draws a figure; its `saved_curves`
+# output group (`<name>_saved_curves.html`) builds a page that keeps both.
 _spec_view = rule(
     implementation = _bench_view_impl,
     attrs = _VIEW_ATTRS | {

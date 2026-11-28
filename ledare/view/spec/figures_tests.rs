@@ -115,33 +115,160 @@ fn a_line_that_judges_a_placed_field_bare_has_its_limit_on_the_axis() {
 }
 
 #[test]
-fn past_its_size_target_a_page_keeps_saved_curves_only_of_calls_without_a_figure() {
+fn saved_curves_of_calls_with_figures_are_omitted_by_default_and_kept_on_request() {
     let mut view = checked();
     let results = view.schematic.as_option_mut().expect("results");
-    let call = |condition: u32, measure: &str| proto::CallCurves {
-        test: "response".to_string(),
-        condition,
-        measure: measure.to_string(),
+    let sweep = |axis: u32| proto::AnalysisCurve {
+        kind: "ac".to_string(),
+        title: "AC analysis".to_string(),
+        x_name: "frequency".to_string(),
+        x_unit: "Hz".to_string(),
+        axis,
+        series: vec![proto::Series {
+            vector: "v(out)".to_string(),
+            unit: "dBV".to_string(),
+            part: "db".to_string(),
+            values: Some(proto::series::Values::Constant(30.0)),
+            ..Default::default()
+        }],
         ..Default::default()
     };
+    let call =
+        |condition: u32, measure: &str, analyses: Vec<proto::AnalysisCurve>| proto::CallCurves {
+            test: "response".to_string(),
+            condition,
+            measure: measure.to_string(),
+            analyses,
+            ..Default::default()
+        };
+    // Condition 0 of `gain`: has a figure AND saved analyses -> omitted by default, flagged in `om`.
+    // Condition 1 of `gain`: has a figure AND saved NO analyses -> omitted, NOT flagged in `om`.
+    // Condition 2 of `gain`: has a figure AND no `CallCurves` entry (e.g. dropped by budget) -> NOT in `om`.
+    // Condition 3 of `gain`: `show()` errored (no figure) AND saved analyses -> kept even by default.
+    // Condition 0 of `other`: type draws no figure AND saved analyses -> kept even by default.
     results.curves = MessageField::some(proto::Curves {
-        calls: vec![call(0, "gain"), call(0, "other")],
+        axes: vec![
+            1.0f32.to_le_bytes().to_vec(),
+            10.0f32.to_le_bytes().to_vec(),
+        ],
+        calls: vec![
+            call(0, "gain", vec![sweep(0)]),
+            call(1, "gain", vec![]),
+            call(3, "gain", vec![sweep(1)]),
+            call(0, "other", vec![sweep(1)]),
+        ],
         ..Default::default()
     });
-    let render = |target: usize| {
+    let render = |saved_curves: bool| {
         let options = html::Options {
-            size_target: Some(target),
+            saved_curves,
             ..html::Options::default()
         };
         html::render(&view, &options, true, "results")
     };
-    let whole = render(usize::MAX);
-    assert!(whole.contains("\"response/0/gain\":{\"e\":\"\",\"a\":[]}"));
-    let lean = render(1);
-    assert!(!lean.contains("\"response/0/gain\":{\"e\":\"\",\"a\":[]}"));
-    assert!(lean.contains("\"response/0/other\":{\"e\":\"\",\"a\":[]}"));
-    // The figures stay.
-    assert!(lean.contains("\"response/0/gain\":{\"e\":\"\",\"h\":0"));
+
+    let default_page = render(false);
+    // Calls with a figure drop their `cv.calls` payload; only those that saved
+    // analyses appear in `cv.om`.
+    assert!(!default_page.contains("\"response/0/gain\":{\"e\":\"\",\"a\":["));
+    assert!(!default_page.contains("\"response/1/gain\":{\"e\":\"\",\"a\":[]}"));
+    assert!(
+        default_page.contains("\"om\":{\"response/gain\":[0]}"),
+        "{default_page}"
+    );
+    // Unused axis 0 (referenced only by omitted response/0/gain) is dropped too.
+    assert!(default_page.contains("\"cv\":{\"axes\":[\"AAAgQQ==\"],\"calls\":{"));
+    // Calls without a figure (including an errored `show()` call) keep their saved curves.
+    assert!(default_page.contains("\"response/3/gain\":{\"e\":\"\",\"a\":["));
+    assert!(default_page.contains("\"response/0/other\":{\"e\":\"\",\"a\":["));
+    // The figures themselves stay.
+    assert!(default_page.contains("\"response/0/gain\":{\"e\":\"\",\"h\":0"));
+
+    // With `--saved-curves`, every call's saved curves are included and `om` is absent.
+    let with_curves = render(true);
+    assert!(with_curves.contains("\"response/0/gain\":{\"e\":\"\",\"a\":["));
+    assert!(with_curves.contains("\"response/1/gain\":{\"e\":\"\",\"a\":[]}"));
+    assert!(with_curves.contains("\"response/3/gain\":{\"e\":\"\",\"a\":["));
+    assert!(with_curves.contains("\"response/0/other\":{\"e\":\"\",\"a\":["));
+    assert!(!with_curves.contains("\"om\":"));
+}
+
+#[test]
+fn panel_less_figure_keeps_its_saved_curves_by_default() {
+    let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+    let panelless = Figure {
+        panels: vec![],
+        caption: "No type plot at this condition.".to_string(),
+        ..Default::default()
+    };
+    let responses = Responses {
+        responses: vec![
+            Response {
+                id: "response/0/gain/0".to_string(),
+                outcome: Some(Outcome::Figure(Box::new(figure(0)))),
+                ..Default::default()
+            },
+            Response {
+                id: "response/1/gain/0".to_string(),
+                outcome: Some(Outcome::Figure(Box::new(panelless))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    found.figures = vec![responses.encode_to_vec()];
+    let mut view = made_with(Some(found), None);
+    let results = view.schematic.as_option_mut().expect("results");
+    let sweep = |axis: u32| proto::AnalysisCurve {
+        kind: "ac".to_string(),
+        title: "AC analysis".to_string(),
+        x_name: "frequency".to_string(),
+        x_unit: "Hz".to_string(),
+        axis,
+        series: vec![proto::Series {
+            vector: "v(out)".to_string(),
+            unit: "dBV".to_string(),
+            part: "db".to_string(),
+            values: Some(proto::series::Values::Constant(30.0)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    results.curves = MessageField::some(proto::Curves {
+        axes: vec![
+            1.0f32.to_le_bytes().to_vec(),
+            10.0f32.to_le_bytes().to_vec(),
+        ],
+        calls: vec![
+            proto::CallCurves {
+                test: "response".to_string(),
+                condition: 0,
+                measure: "gain".to_string(),
+                analyses: vec![sweep(0)],
+                ..Default::default()
+            },
+            proto::CallCurves {
+                test: "response".to_string(),
+                condition: 1,
+                measure: "gain".to_string(),
+                analyses: vec![sweep(1)],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    // Condition 0 has a panel so its saved curves are omitted and flagged in `om`.
+    assert!(!page.contains("\"response/0/gain\":{\"e\":\"\",\"a\":["));
+    assert!(page.contains("\"om\":{\"response/gain\":[0]}"), "{page}");
+    // Condition 1's figure has no panels: its caption stays in `fg` and its
+    // saved curves stay in `cv.calls`, not flagged in `om`.
+    assert!(page.contains("No type plot at this condition."), "{page}");
+    assert!(
+        page.contains("\"response/1/gain\":{\"e\":\"\",\"a\":["),
+        "{page}"
+    );
 }
 
 #[test]

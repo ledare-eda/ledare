@@ -1267,9 +1267,11 @@ Every block view target (`<block>_<pdk>_parameters_view`,
 `<block>_<pdk>_schematic_view`, `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`,
 `<block>_<pdk>_bench_view`, `<block>_<pdk>_prelayout_spec_view`, and
 `<block>_<pdk>_spec_view`) exposes its view alone in its `fragment` output group
-(`--output_groups=fragment`). To show several views together on one page with
-top-level tabs (and Alpine supplied once), compose their fragments with
-`//ledare/view/tabs:tab_view`:
+(`--output_groups=fragment`, writing `<name>_fragment.html`, or
+`<block>_<pdk>_prelayout_spec_view_fragment.html` on a block without a layout
+where `<block>_<pdk>_spec_view` aliases its prelayout view). To show several
+views together on one page with top-level tabs (and Alpine supplied once),
+compose their fragments with `//ledare/view/tabs:tab_view`:
 
 ```sh
 bazel build --output_groups=fragment \
@@ -1284,6 +1286,19 @@ bazel run //ledare/view/tabs:tab_view -- \
   --tab=Spec=bazel-bin/blocks/miller_ota/miller_ota_sky130A_spec_view_fragment.html \
   --title="Miller OTA (sky130A)" \
   --output=scratch/miller_ota_views.html
+```
+
+Spec view pages (`<block>_<pdk>_prelayout_spec_view`, `<block>_<pdk>_spec_view`)
+omit saved simulator vectors for calls whose type draws a figure by default;
+request them alongside figures with `--output_groups=saved_curves` (writing
+`<name>_saved_curves.html`, or
+`<block>_<pdk>_prelayout_spec_view_saved_curves.html` on a block without a
+layout where `<block>_<pdk>_spec_view` aliases its prelayout view;
+`--saved-curves` on `//ledare/view/spec:bench_view`):
+
+```sh
+bazel build --output_groups=saved_curves //blocks/miller_ota:miller_ota_sky130A_spec_view
+# writes bazel-bin/blocks/miller_ota/miller_ota_sky130A_spec_view_saved_curves.html
 ```
 
 `//ledare/view/layout:layout_view_png` renders any generated HTML view

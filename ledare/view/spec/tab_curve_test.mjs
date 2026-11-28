@@ -2685,3 +2685,445 @@ test("shared_x open_x ignores mismatched x units across panels without convertin
   assert.equal(Object.keys(host.ledareFigure.range).length, 0);
   assert.equal(host.querySelector("button.zchip"), null);
 });
+
+test("omitted saved vectors keep the switch and show a short note, distinct from empty and budget-dropped calls", async () => {
+  const omittedText =
+    "Saved vectors were omitted to keep this page small; the page can be built with them.";
+
+  // 1. Default page with omitted saved vectors for response/gain (conds 0, 1;
+  // cond 2 dropped by curves::BUDGET) and NO saved vectors at all for sweep/level.
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const budgetNote =
+    "Curves and figures are kept for some conditions of each line only: all of them would pass the page's budget of 2 MB a check.";
+  for (const stage of [data.results.s, data.results.x]) {
+    stage.cv = {
+      axes: [],
+      calls: {},
+      om: { "response/gain": [0, 1] },
+      note: budgetNote,
+    };
+    delete stage.fg.calls["response/2/gain"];
+  }
+  const dom = await load(specView("a", "response/gain@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  // Switch stays on Figure by default.
+  assert.deepEqual(
+    Array.from(tab.querySelectorAll('[data-set="cview"]')).map((b) => [
+      b.dataset.v,
+      b.getAttribute("aria-pressed"),
+    ]),
+    [
+      ["figure", "true"],
+      ["vectors", "false"],
+    ],
+  );
+  assert.equal(tab.querySelectorAll("svg.plot").length, 2);
+
+  // Choosing "Saved vectors" shows the short omitted-vectors note alone.
+  await click(dom, tab.querySelector('[data-set="cview"][data-v="vectors"]'));
+  assert.equal(tab.querySelectorAll("svg.plot").length, 0);
+  const noteEl = tab.querySelector("p.dim");
+  assert.ok(noteEl, "omitted-vectors note shown");
+  assert.equal(noteEl.textContent, omittedText);
+  assert.ok(!noteEl.textContent.includes("bazel"));
+  assert.ok(!noteEl.textContent.includes("saved_curves"));
+
+  // A condition dropped by curves::BUDGET keeps the budget note, never the omitted note.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="2"]'));
+  const budgetEl = figureTab(root).querySelector("p.dim");
+  assert.ok(budgetEl, "budget note shown");
+  assert.equal(budgetEl.textContent, budgetNote);
+  assert.notEqual(budgetEl.textContent, omittedText);
+
+  // Switching back to condition 1 and back to "Figure" restores the figure.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="1"]'));
+  assert.equal(figureTab(root).querySelector("p.dim").textContent, omittedText);
+  await click(
+    dom,
+    figureTab(root).querySelector('[data-set="cview"][data-v="figure"]'),
+  );
+  assert.equal(figureTab(root).querySelectorAll("svg.plot").length, 2);
+
+  // 2. A call that saved no vectors (neither cv.calls nor cv.om) gets no switch and no note.
+  await click(dom, cells(row(root, "sweep/level"))[1]);
+  assert.equal(
+    figureTab(root).querySelectorAll('[data-set="cview"]').length,
+    0,
+  );
+  assert.equal(figureTab(root).querySelectorAll("svg.plot").length, 1);
+  assert.ok(!figureTab(root).textContent.includes(omittedText));
+
+  // 3. When saved vectors are present (built with --saved-curves), no omitted note appears.
+  const withVectors = await load(
+    specView("b", "response/gain@1", false, FIGURES),
+  );
+  const withRoot = viewOf(withVectors.window.document, "b");
+  await click(
+    withVectors,
+    figureTab(withRoot).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  assert.equal(figureTab(withRoot).querySelectorAll("svg.plot").length, 2);
+  assert.ok(!figureTab(withRoot).textContent.includes(omittedText));
+});
+
+test("saved-vectors choice follows what the chosen condition has across all curve combinations", async () => {
+  const omittedText =
+    "Saved vectors were omitted to keep this page small; the page can be built with them.";
+  const budgetNote =
+    "Curves and figures are kept for some conditions of each line only: all of them would pass the page's budget of 2 MB a check.";
+
+  // Part A: Budgeted default page where cond 0 & 1 have figure + omitted
+  // vectors, cond 2 has its own figure and NEVER saved vectors (not in cv.calls,
+  // not in cv.om), and cond 3 was dropped by the budget (no own figure, no cv).
+  const budgeted = JSON.parse(JSON.stringify(FIGURES));
+  for (const stage of [budgeted.results.s, budgeted.results.x]) {
+    stage.cv = {
+      axes: [],
+      calls: {},
+      om: { "response/gain": [0, 1] },
+      note: budgetNote,
+    };
+    delete stage.fg.calls["response/3/gain"];
+  }
+  const domA = await load(specView("a", "response/gain@1", false, budgeted));
+  const rootA = viewOf(domA.window.document, "a");
+  await click(
+    domA,
+    figureTab(rootA).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  assert.equal(
+    figureTab(rootA).querySelector("p.dim").textContent,
+    omittedText,
+  );
+
+  // Cond 2 (figure only, never saved vectors): must show its figure with NO
+  // switch and NO budget note, despite R.cview === "vectors" from cond 1.
+  await click(domA, pane(rootA).querySelector('.cgrid td[data-cond="2"]'));
+  assert.equal(
+    figureTab(rootA).querySelectorAll('[data-set="cview"]').length,
+    0,
+  );
+  assert.equal(figureTab(rootA).querySelectorAll("svg.plot").length, 2);
+  assert.ok(!figureTab(rootA).textContent.includes(budgetNote));
+  assert.ok(!figureTab(rootA).textContent.includes(omittedText));
+
+  // Cond 3 (dropped by budget): switch stays on "Saved vectors" (remembered),
+  // showing the budget note; switching to "Figure" shows the fallback figure.
+  await click(domA, pane(rootA).querySelector('.cgrid td[data-cond="3"]'));
+  assert.equal(
+    figureTab(rootA).querySelector('[data-set="cview"][aria-pressed="true"]')
+      .dataset.v,
+    "vectors",
+  );
+  assert.equal(figureTab(rootA).querySelector("p.dim").textContent, budgetNote);
+  await click(
+    domA,
+    figureTab(rootA).querySelector('[data-set="cview"][data-v="figure"]'),
+  );
+  assert.equal(figureTab(rootA).querySelectorAll("svg.plot").length, 2);
+  assert.equal(figureTab(rootA).querySelectorAll("polyline.main").length, 0);
+  await click(
+    domA,
+    figureTab(rootA).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+
+  // Back to cond 0 (figure with vectors omitted): "Saved vectors" remembered.
+  await click(domA, pane(rootA).querySelector('.cgrid td[data-cond="0"]'));
+  assert.equal(
+    figureTab(rootA).querySelector('[data-set="cview"][aria-pressed="true"]')
+      .dataset.v,
+    "vectors",
+  );
+  assert.equal(
+    figureTab(rootA).querySelector("p.dim").textContent,
+    omittedText,
+  );
+
+  // Part B: Unbudgeted page testing fallback figure (cond 1), vectors only when
+  // other conds have figures (cond 2), and both figure + vectors (cond 3).
+  const mixed = JSON.parse(JSON.stringify(FIGURES));
+  for (const stage of [mixed.results.s, mixed.results.x]) {
+    const saved2 = stage.cv.calls["response/2/gain"];
+    const saved3 = stage.cv.calls["response/3/gain"];
+    stage.cv = {
+      ...stage.cv,
+      calls: { "response/2/gain": saved2, "response/3/gain": saved3 },
+      om: { "response/gain": [0] },
+      note: "",
+    };
+    delete stage.fg.calls["response/1/gain"];
+    delete stage.fg.calls["response/2/gain"];
+    stage.fg.calls["response/3/gain"] = JSON.parse(
+      JSON.stringify(stage.fg.calls["response/0/gain"]),
+    );
+  }
+  const domB = await load(specView("b", "response/gain@0", false, mixed));
+  const rootB = viewOf(domB.window.document, "b");
+  await click(
+    domB,
+    figureTab(rootB).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  assert.equal(
+    figureTab(rootB).querySelector("p.dim").textContent,
+    omittedText,
+  );
+
+  // Cond 1 (fallback figure of another condition, not budgeted): no switch,
+  // shows the fallback figure even though R.cview === "vectors".
+  await click(domB, pane(rootB).querySelector('.cgrid td[data-cond="1"]'));
+  assert.equal(
+    figureTab(rootB).querySelectorAll('[data-set="cview"]').length,
+    0,
+  );
+  assert.equal(figureTab(rootB).querySelectorAll("svg.plot").length, 2);
+  assert.equal(figureTab(rootB).querySelectorAll("polyline.main").length, 0);
+  assert.ok(figureTab(rootB).querySelectorAll("polyline.fam").length > 0);
+
+  // Cond 2 (saved vectors + fallback figure from other conds): switch stays
+  // pressed on "Saved vectors" showing its saved vectors; clicking "Figure"
+  // shows the fallback figure.
+  await click(domB, pane(rootB).querySelector('.cgrid td[data-cond="2"]'));
+  assert.equal(
+    figureTab(rootB).querySelector('[data-set="cview"][aria-pressed="true"]')
+      .dataset.v,
+    "vectors",
+  );
+  assert.equal(
+    figureTab(rootB).querySelector("h4").textContent,
+    "v(out), AC analysis",
+  );
+  await click(
+    domB,
+    figureTab(rootB).querySelector('[data-set="cview"][data-v="figure"]'),
+  );
+  assert.equal(figureTab(rootB).querySelectorAll("svg.plot").length, 2);
+  assert.equal(figureTab(rootB).querySelectorAll("polyline.main").length, 0);
+  await click(
+    domB,
+    figureTab(rootB).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+
+  // Cond 3 (both figure and saved vectors): switch shown, "Saved vectors"
+  // remembered, switching to "Figure" shows the figure.
+  await click(domB, pane(rootB).querySelector('.cgrid td[data-cond="3"]'));
+  assert.equal(
+    figureTab(rootB).querySelector('[data-set="cview"][aria-pressed="true"]')
+      .dataset.v,
+    "vectors",
+  );
+  assert.equal(
+    figureTab(rootB).querySelector("h4").textContent,
+    "v(out), AC analysis",
+  );
+  await click(
+    domB,
+    figureTab(rootB).querySelector('[data-set="cview"][data-v="figure"]'),
+  );
+  assert.equal(figureTab(rootB).querySelectorAll("svg.plot").length, 2);
+  assert.ok(figureTab(rootB).querySelectorAll("circle.mk").length > 0);
+
+  // Part C: No figures on row at all (vectors only at cond 0, nothing at cond 1).
+  const domC = await load(specView("c", "sweep/level@0", false, CURVES));
+  const rootC = viewOf(domC.window.document, "c");
+  assert.equal(
+    figureTab(rootC).querySelectorAll('[data-set="cview"]').length,
+    0,
+  );
+  assert.equal(
+    figureTab(rootC).querySelector("h4").textContent,
+    "onoise_spectrum, Noise analysis",
+  );
+  await click(domC, pane(rootC).querySelector('.cgrid td[data-cond="1"]'));
+  assert.equal(
+    figureTab(rootC).querySelectorAll('[data-set="cview"]').length,
+    0,
+  );
+  assert.ok(
+    figureTab(rootC).textContent.startsWith("No curve was kept for "),
+    figureTab(rootC).textContent,
+  );
+});
+
+test("panel-less figure keeps its saved vectors and shows its caption on Figure", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  for (const stage of [data.results.s, data.results.x]) {
+    stage.fg.calls["response/1/gain"] = {
+      e: "",
+      sx: 0,
+      cap: "No type plot at this condition.",
+      f: [],
+      p: [],
+    };
+    // Cond 0 has a panel (omitted), cond 1 is panel-less (saved vectors kept).
+    const kept1 = stage.cv.calls["response/1/gain"];
+    stage.cv = {
+      ...stage.cv,
+      calls: { "response/1/gain": kept1 },
+      om: { "response/gain": [0] },
+    };
+  }
+  const dom = await load(specView("a", "response/gain@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  assert.deepEqual(
+    Array.from(figureTab(root).querySelectorAll('[data-set="cview"]')).map(
+      (b) => [b.dataset.v, b.getAttribute("aria-pressed")],
+    ),
+    [
+      ["figure", "true"],
+      ["vectors", "false"],
+    ],
+  );
+  assert.equal(
+    figureTab(root).querySelector(".fcap").textContent,
+    "No type plot at this condition. This figure does not show where gain is read.",
+  );
+  await click(
+    dom,
+    figureTab(root).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  assert.equal(figureTab(root).querySelectorAll("svg.plot").length, 2);
+  assert.equal(
+    figureTab(root).querySelector("h4").textContent,
+    "v(out), AC analysis",
+  );
+});
+
+test("saved-vectors legend lists only traces actually drawn", async () => {
+  // 1. Before layout has saved vectors for cond 1 only; after layout and all
+  // other before-layout conditions were omitted (no dashed, no faint).
+  const lone = JSON.parse(JSON.stringify(CURVES));
+  lone.results.s.cv.calls = {
+    "response/1/gain": lone.results.s.cv.calls["response/1/gain"],
+  };
+  lone.results.s.cv.om = { "response/gain": [0, 2, 3] };
+  lone.results.x.cv.calls = {};
+  lone.results.x.cv.om = { "response/gain": [0, 1, 2, 3] };
+  const dom1 = await load(specView("a", "response/gain@1", false, lone));
+  const root1 = viewOf(dom1.window.document, "a");
+  await click(
+    dom1,
+    pane(root1).querySelector('[data-set="stage"][data-v="s"]'),
+  );
+  const tab1 = curveTab(root1);
+  for (const svg of tab1.querySelectorAll("svg.plot")) {
+    assert.equal(svg.querySelectorAll("polyline.main").length, 1);
+    assert.equal(svg.querySelectorAll("polyline.oth").length, 0);
+    assert.equal(svg.querySelectorAll("polyline.fam").length, 0);
+  }
+  assert.deepEqual(texts(tab1, ".clegend > span"), ["chosen"]);
+  assert.equal(tab1.querySelector(".clegend i.d"), null);
+  assert.ok(!tab1.querySelector(".clegend").title.includes("dashed"));
+  assert.ok(!tab1.querySelector(".clegend").title.includes("faint"));
+
+  // 2. Budget dropped the other stage's cond 1 and some other conditions in
+  // this stage (keeping cond 0 faint, no dashed trace).
+  const partial = JSON.parse(JSON.stringify(CURVES));
+  partial.results.s.cv.calls = {
+    "response/0/gain": partial.results.s.cv.calls["response/0/gain"],
+    "response/1/gain": partial.results.s.cv.calls["response/1/gain"],
+  };
+  delete partial.results.x.cv.calls["response/1/gain"];
+  const dom2 = await load(specView("b", "response/gain@1", false, partial));
+  const root2 = viewOf(dom2.window.document, "b");
+  await click(
+    dom2,
+    pane(root2).querySelector('[data-set="stage"][data-v="s"]'),
+  );
+  const tab2 = curveTab(root2);
+  for (const svg of tab2.querySelectorAll("svg.plot")) {
+    assert.equal(svg.querySelectorAll("polyline.main").length, 1);
+    assert.equal(svg.querySelectorAll("polyline.oth").length, 0);
+    assert.equal(svg.querySelectorAll("polyline.fam").length, 1);
+  }
+  assert.deepEqual(texts(tab2, ".clegend > span"), ["chosen", "others"]);
+  assert.equal(tab2.querySelector(".clegend i.d"), null);
+  assert.ok(!tab2.querySelector(".clegend").title.includes("dashed"));
+  assert.ok(
+    tab2
+      .querySelector(".clegend")
+      .title.includes("the conditions whose curves the page keeps: faint"),
+    tab2.querySelector(".clegend").title,
+  );
+});
+
+test("a kept call with no saved analyses is not treated as budget-dropped", async () => {
+  const omittedText =
+    "Saved vectors were omitted to keep this page small; the page can be built with them.";
+  const budgetNote =
+    "Curves and figures are kept for some conditions of each line only: all of them would pass the page's budget of 2 MB a check.";
+
+  // 1. Before layout: cond 0 (A) is present in cv.calls with a: [], no figure,
+  // and no omitted flag; neighbour cond 1 (B) has a figure and an omitted flag;
+  // cond 2 (C) is absent (dropped by budget); stage carries a budget note.
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const before = data.results.s;
+  delete before.fg.calls["response/0/gain"];
+  delete before.fg.calls["response/2/gain"];
+  delete before.fg.calls["response/3/gain"];
+  before.cv = {
+    axes: [],
+    calls: { "response/0/gain": { e: "", a: [] } },
+    om: { "response/gain": [1] },
+    note: budgetNote,
+  };
+
+  const dom = await load(specView("a", "response/gain@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('[data-set="stage"][data-v="s"]'));
+  await click(
+    dom,
+    figureTab(root).querySelector('[data-set="cview"][data-v="vectors"]'),
+  );
+  assert.equal(figureTab(root).querySelector("p.dim").textContent, omittedText);
+
+  // Choosing A (kept with a: [], not absent): fallback figure alone, no switch,
+  // and no budget note.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="0"]'));
+  assert.equal(
+    figureTab(root).querySelectorAll('[data-set="cview"]').length,
+    0,
+  );
+  assert.equal(figureTab(root).querySelectorAll("svg.plot").length, 2);
+  assert.equal(figureTab(root).querySelectorAll("polyline.main").length, 0);
+  assert.ok(figureTab(root).querySelectorAll("polyline.fam").length > 0);
+  assert.ok(!figureTab(root).textContent.includes(budgetNote));
+
+  // Choosing C (absent from fg.calls, cv.calls, and cv.om): genuinely dropped
+  // by budget, so switch stays on "Saved vectors" and shows the budget note.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="2"]'));
+  assert.equal(
+    figureTab(root).querySelector('[data-set="cview"][aria-pressed="true"]')
+      .dataset.v,
+    "vectors",
+  );
+  assert.equal(figureTab(root).querySelector("p.dim").textContent, budgetNote);
+
+  // 2. Consistent in curvesTab (no figures on the line, stage has budget note):
+  // cond 1 kept with a: [] says this call saved no curves (neither "No curve
+  // was kept" nor budgetNote), while absent cond 2 says no curve was kept.
+  const noFig = JSON.parse(JSON.stringify(CURVES));
+  noFig.results.s.cv.calls = {
+    "response/0/gain": noFig.results.s.cv.calls["response/0/gain"],
+    "response/1/gain": { e: "", a: [] },
+  };
+  noFig.results.s.cv.note = budgetNote;
+  const dom2 = await load(specView("b", "response/gain@1", false, noFig));
+  const root2 = viewOf(dom2.window.document, "b");
+  await click(
+    dom2,
+    pane(root2).querySelector('[data-set="stage"][data-v="s"]'),
+  );
+  assert.equal(
+    curveTab(root2).querySelector("p.dim").textContent,
+    "This call saved no curves.",
+  );
+  assert.ok(!curveTab(root2).textContent.includes(budgetNote));
+  await click(dom2, pane(root2).querySelector('.cgrid td[data-cond="2"]'));
+  assert.ok(
+    curveTab(root2)
+      .querySelector("p.dim")
+      .textContent.startsWith("No curve was kept for "),
+    curveTab(root2).textContent,
+  );
+});

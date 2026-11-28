@@ -4,8 +4,14 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load(":spec_view_analysis_test.bzl", "spec_view_actions_test")
 
 package(default_testonly = True)
+
+exports_files(
+    ["spec_view_analysis_test.bzl"],
+    visibility = ["//ledare/tests:__subpackages__"],
+)
 
 # Ledare's own fixture of passives turned in their rows (decisions/routing.md,
 # "`turned` turns a row's units counterclockwise ..."): resistors laid
@@ -233,4 +239,22 @@ filegroup(
     srcs = [":turned_rc_drawn_sky130A_bench_view"],
     output_group = "fragment",
     visibility = ["//ledare/view/tabs:__pkg__"],
+)
+
+# Spec and bench view output groups (`fragment`, `saved_curves`) and their
+# separate actions, leaving default page outputs unchanged.
+spec_view_actions_test(
+    name = "turned_rc_drawn_spec_view_actions_test",
+    target_under_test = ":turned_rc_drawn_sky130A_spec_view",
+)
+
+spec_view_actions_test(
+    name = "turned_rc_drawn_prelayout_spec_view_actions_test",
+    target_under_test = ":turned_rc_drawn_sky130A_prelayout_spec_view",
+)
+
+spec_view_actions_test(
+    name = "turned_rc_drawn_bench_view_actions_test",
+    expect_saved_curves = False,
+    target_under_test = ":turned_rc_drawn_sky130A_bench_view",
 )

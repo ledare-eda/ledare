@@ -15,10 +15,12 @@ import {
   axisOf,
   callCurves,
   callFigure,
+  callOmitted,
   curveMeasures,
   droppedPlaceAxis,
   figureCurve,
   hasFigure,
+  hasOmittedVectors,
   hasVectors,
   valuesOf,
 } from "./data.mjs";
@@ -714,15 +716,50 @@ function gap(row, measure, figure, pick, own, drawn) {
     : null;
 }
 
+const OMITTED_VECTORS_NOTE =
+  "Saved vectors were omitted to keep this page small; the page can be built with them.";
+
+// Whether `pick`'s call was dropped by `curves::BUDGET`: absent from the
+// stage's figures and saved curves altogether (not present even with no
+// analyses, not flagged omitted) while the stage carries a budget note.
+function callBudgetDropped(row, pick) {
+  const measures = curveMeasures(row);
+  if (!measures.length) return false;
+  if (!((data.results[R.stage] || {}).cv || {}).note) return false;
+  return measures.every(
+    (m) =>
+      !callFigure(R.stage, row.test, pick, m) &&
+      !callCurves(R.stage, row.test, pick, m) &&
+      !callOmitted(R.stage, row.test, pick, m),
+  );
+}
+
 // The Curve tab: the types' figures, or what the simulations saved,
-// where the line has both as its reader chooses.
+// chosen from what the picked condition's call has (keeping the reader's
+// "Saved vectors" choice across calls that offer the switch).
 export function curveTab(row, pick) {
-  const figures = hasFigure(row);
-  const vectors = hasVectors(row);
+  const rowMeasures = curveMeasures(row);
+  const pickFigure = rowMeasures.some(
+    (m) => !!callFigure(R.stage, row.test, pick, m),
+  );
+  const pickVectors = rowMeasures.some((m) => {
+    const found = callCurves(R.stage, row.test, pick, m);
+    return !!(found && found.a.length);
+  });
+  const pickOmitted = rowMeasures.some((m) =>
+    callOmitted(R.stage, row.test, pick, m),
+  );
+  const anyFigure = hasFigure(row);
+  const pickBudgetDropped =
+    callBudgetDropped(row, pick) && (hasVectors(row) || hasOmittedVectors(row));
+  const hasFigureView = pickFigure || anyFigure;
+  const hasVectorsView = pickVectors || pickOmitted || pickBudgetDropped;
   const showing =
-    figures && (R.cview !== "vectors" || !vectors) ? "figure" : "vectors";
+    hasFigureView && (R.cview !== "vectors" || !hasVectorsView)
+      ? "figure"
+      : "vectors";
   const box = el("div", { class: "curves" });
-  if (figures && vectors)
+  if (hasFigureView && hasVectorsView)
     box.appendChild(
       el(
         "div",
@@ -741,7 +778,7 @@ export function curveTab(row, pick) {
     box.appendChild(curvesTab(row, pick));
     return box;
   }
-  const measures = curveMeasures(row).filter((measure) => {
+  const measures = rowMeasures.filter((measure) => {
     for (let i = 0; i < row.c.cells.length; i++) {
       const f = callFigure(R.stage, row.test, i, measure);
       if (f) return true;
@@ -799,19 +836,43 @@ function curvesTab(row, pick) {
   const box = el("div", { class: "curves" });
   const theirs = other();
   const shown = [];
+  const omitted = [];
+  const savedNothing = [];
+  let anyAbsent = false;
   for (const measure of curveMeasures(row)) {
     const found = callCurves(R.stage, row.test, pick, measure);
-    if (!found) continue;
-    found.a.forEach((analysis, index) =>
-      shown.push({ measure, analysis, index, found }),
-    );
+    if (found && found.a.length) {
+      found.a.forEach((analysis, index) =>
+        shown.push({ measure, analysis, index, found }),
+      );
+    } else if (found) {
+      savedNothing.push(found);
+    } else if (callOmitted(R.stage, row.test, pick, measure)) {
+      omitted.push(measure);
+    } else {
+      anyAbsent = true;
+    }
   }
   const note = ((data.results[R.stage] || {}).cv || {}).note;
   if (!shown.length) {
+    if (omitted.length) {
+      box.appendChild(el("p", { class: "dim" }, OMITTED_VECTORS_NOTE));
+      return box;
+    }
+    if (savedNothing.length && !anyAbsent) {
+      const err = savedNothing.find((f) => f.e);
+      box.appendChild(
+        el("p", { class: "dim" }, err ? err.e : "This call saved no curves."),
+      );
+      return box;
+    }
     const kept = row.c.cells
       .map((c, i) => i)
       .filter((i) =>
-        curveMeasures(row).some((m) => callCurves(R.stage, row.test, i, m)),
+        curveMeasures(row).some((m) => {
+          const found = callCurves(R.stage, row.test, i, m);
+          return found && found.a.length;
+        }),
       );
     box.appendChild(
       el(
@@ -897,6 +958,10 @@ function curvesTab(row, pick) {
     const x = axisOf(stage, analysis.x);
     return { x, y: valuesOf(series, x.length), unit: series[1] };
   };
+  let drawnPanels = false;
+  let drawnDashed = false;
+  let drawnFaint = false;
+  let anyMissingFaint = false;
   for (const { measure, analysis, index } of shown) {
     const has = (part) =>
       analysis.s.some((s) => s[0] === chosen && s[2] === part);
@@ -937,10 +1002,14 @@ function curvesTab(row, pick) {
         if (i !== pick) {
           const f = curveAt(R.stage, i, measure, index, chosen, part);
           if (f) faint.push(f);
+          else anyMissingFaint = true;
         }
       const dashed = theirs
         ? curveAt(theirs, pick, measure, index, chosen, part)
         : null;
+      if (faint.length) drawnFaint = true;
+      if (dashed) drawnDashed = true;
+      drawnPanels = true;
       const log = analysis.k === "noise" && part === "";
       return panelOf(
         { main, faint, other: dashed },
@@ -974,18 +1043,25 @@ function curvesTab(row, pick) {
     "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
   ];
   if (note) said.push(note);
-  box.appendChild(
-    figure({
-      panels: [],
-      legend: curveLegend(
-        row,
-        pick,
-        theirs,
-        n > 1 ? "the line's other conditions" : null,
-      ),
-      caption: captionOf(said),
-    }),
-  );
+  if (drawnPanels)
+    box.appendChild(
+      figure({
+        panels: [],
+        legend: curveLegend(
+          row,
+          pick,
+          drawnDashed ? theirs : null,
+          drawnFaint
+            ? anyMissingFaint
+              ? "the conditions whose curves the page keeps"
+              : "the line's other conditions"
+            : null,
+        ),
+        caption: captionOf(said),
+      }),
+    );
+  if (omitted.length)
+    box.appendChild(el("p", { class: "dim" }, OMITTED_VECTORS_NOTE));
   return box;
 }
 
