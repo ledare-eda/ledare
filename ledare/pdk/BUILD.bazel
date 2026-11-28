@@ -3,14 +3,14 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":answers.bzl", "ANSWERS", "pdk_answers")
-load(":binary_proto.bzl", "binary_proto", "split_binary_proto")
-load(":estimates.bzl", "estimate_part", "estimates_listing_python")
+load(":estimates.bzl", "estimate_part", "estimates_listing_python", "split_estimates")
 load(":model_bins.bzl", "pdk_model_bins")
 load(":models.bzl", "pdk_models")
 load(":pdks.bzl", "PDKS", "REPOSITORIES")
@@ -132,8 +132,8 @@ exports_files(
 # simulator's deck writer loads (ledare/sim/simulator.py, `cell_devices`),
 # so that an edit of it reruns no layout, DRC, LVS or extraction
 # (decisions/pdks_and_tools.md, "The devices that ngspice builds of each
-# subcircuit cell are a file of their own per PDK, ..."). Its compiler
-# depends on cell_devices.proto alone.
+# subcircuit cell are a file of their own per PDK, ..."). Compiled by
+# //tools/proto:binary_proto using cell_devices.proto's descriptor set alone.
 proto_library(
     name = "cell_devices_proto",
     srcs = ["cell_devices.proto"],
@@ -149,23 +149,11 @@ py_proto_library(
         name = pdk + "_cell_devices_binpb",
         src = pdk + "_cell_devices.txtpb",
         out = pdk + "_cell_devices.binpb",
-        compiler = ":cell_devices_compiler",
-        message = "ledare.pdk.cell_devices_pb2.CellDevices",
+        message = "ledare.CellDevices",
+        proto = ":cell_devices_proto",
     )
     for pdk in PDKS
 ]
-
-py_binary(
-    name = "cell_devices_compiler",
-    srcs = ["binary_proto.py"],
-    main = "binary_proto.py",
-    deps = [
-        ":cell_devices_py_pb2",
-        ":pdk_py_pb2",
-        "//ledare/quantity",
-        "//tools/python:protobuf",
-    ],
-)
 
 # Every PDK's, which the simulator's deck writer loads by its PDK's name.
 filegroup(
@@ -443,8 +431,9 @@ buffa_rust_library(
     deps = ["//ledare/quantity:quantity_rust_proto"],
 )
 
-# That pdk_rust_proto decodes each PDK's descriptor, which Python encoded in
-# the build, and encodes it back to the same bytes.
+# That pdk_rust_proto decodes each PDK's descriptor, which
+# //tools/proto:binary_proto encoded in the build, and encodes it back to
+# the same bytes.
 rust_test(
     name = "pdk_rust_proto_test",
     size = "small",
@@ -561,18 +550,18 @@ py_proto_library(
     deps = [":high_voltage_well_rule_proto"],
 )
 
-# That the programs that every block's checks share, which draw, verify,
-# simulate or compile a descriptor, carry none of signoff.proto's generated
+# That the programs that every block's checks share, which draw, verify or
+# simulate, and `pdk.py` itself, carry none of signoff.proto's generated
 # code, as each block's `name_signoff_imports_test` holds its own programs
 # to (ledare/dependency_test.bzl); and, the test of those tests, that
-# programs that load a sign-off file carry it, by the path that they test.
+# targets that load a sign-off file carry it, by the path that they test.
 no_dependency_test(
     name = "signoff_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
     programs = [
-        ":descriptor_compiler",
         ":models_tool",
+        ":pdk",
         "//drc:check",
         "//ledare/signoff/drc:drc_adapt",
         "//ledare/layout/extraction:extract_program",
@@ -587,7 +576,10 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    programs = [":signoff_compiler"],
+    programs = [
+        ":answers_tool",
+        ":signoff",
+    ],
 )
 
 # A PDK's whole catalogue, its descriptor's answers with its sign-off
@@ -605,20 +597,19 @@ py_library(
 
 # Each PDK's descriptor and sign-off file compiled to the binary protos that
 # programs load, `<pdk>.binpb` and `<pdk>_signoff.binpb`, deterministically
-# (binary_proto.py), so that an edit that changes no answer, as a
-# comment's, reruns these actions alone, whose outputs are the same
+# by //tools/proto:binary_proto, so that an edit that changes no answer, as
+# a comment's, reruns these actions alone, whose outputs are the same
 # (decisions/pdks_and_tools.md, "A PDK's descriptor and sign-off file are
-# compiled to binary protos, ..."). The descriptors' compiler depends on
-# pdk.proto alone, so that an edit of signoff.proto reruns no descriptor's
-# compile; the sign-off files' depends on both, which signoff.proto
-# imports.
+# compiled to binary protos, ..."). Each passes only its proto_library's
+# transitive descriptor sets, so that an edit of signoff.proto reruns no
+# descriptor's compile.
 [
     binary_proto(
         name = pdk + "_descriptor_binpb",
         src = pdk + ".txtpb",
         out = pdk + ".binpb",
-        compiler = ":descriptor_compiler",
-        message = "ledare.pdk.pdk_pb2.Pdk",
+        message = "ledare.Pdk",
+        proto = ":pdk_proto",
     )
     for pdk in PDKS
 ]
@@ -628,44 +619,42 @@ py_library(
         name = pdk + "_signoff_binpb",
         src = pdk + "_signoff.txtpb",
         out = pdk + "_signoff.binpb",
-        compiler = ":signoff_compiler",
-        message = "ledare.pdk.signoff_pb2.Signoff",
+        message = "ledare.Signoff",
+        proto = ":signoff_proto",
     )
     for pdk in PDKS
 ]
 
-py_binary(
-    name = "descriptor_compiler",
-    srcs = ["binary_proto.py"],
-    main = "binary_proto.py",
-    deps = [
-        ":pdk_py_pb2",
-        "//ledare/quantity",
-        "//tools/python:protobuf",
-    ],
-)
-
-py_binary(
-    name = "signoff_compiler",
-    srcs = ["binary_proto.py"],
-    main = "binary_proto.py",
-    deps = [
-        ":pdk_py_pb2",
-        ":signoff_py_pb2",
-        "//ledare/quantity",
-        "//tools/python:protobuf",
-    ],
-)
-
+# Validates every PDK's compiled binary protos (quantity dimensions and
+# presence, conditionally required figures such as
+# `high_voltage_wells.limits.above`, and no descriptor hazards in
+# `<pdk>_signoff.txtpb`), plus unit tests of the validator on synthetic
+# inputs.
 py_test(
-    name = "binary_proto_test",
+    name = "pdk_files_test",
     size = "small",
-    srcs = ["binary_proto_test.py"],
+    srcs = ["pdk_files_test.py"],
+    data = [
+        ":%s_%s" % (pdk, suffix)
+        for pdk in PDKS
+        for suffix in (
+            "cell_devices_binpb",
+            "descriptor_binpb",
+            "estimates_all_binpb",
+            "estimates_binpb",
+            "signoff_binpb",
+        )
+    ],
+    env = {"PDKS": " ".join(PDKS)},
     deps = [
-        ":descriptor_compiler",
+        ":cell_devices_py_pb2",
+        ":estimates_listed",
         ":estimates_py_pb2",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        "//ledare/quantity",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -746,40 +735,65 @@ py_proto_library(
     deps = [":estimated_figure_proto"],
 )
 
-# Each PDK's file compiled to a binary of each estimate,
-# `<pdk>_<name>.binpb`, declared from `ESTIMATES` (ledare/listing.bzl),
-# deterministically: an edit of one estimate reruns the readers of its
-# binary alone, one that changes none, as a comment's, this compile alone,
-# and a file whose estimates aren't those that `ESTIMATES` gives the PDK
-# fails here (binary_proto.py, `--split`), one with none too.
+# Each PDK's estimates file compiled to binary (`<pdk>_estimates.binpb`) by
+# //tools/proto:binary_proto, then split by the Rust splitter
+# (`split_estimates_tool`) into one binary per estimate, `<pdk>_<name>.binpb`,
+# declared from `ESTIMATES` (ledare/listing.bzl), deterministically: an edit
+# of one estimate reruns the readers of its binary alone, one that changes
+# none, as a comment's, its `binary_proto` compile alone, and a file whose
+# estimates aren't those that `ESTIMATES` gives the PDK fails at the split,
+# one with none too.
 [
-    split_binary_proto(
-        name = pdk + "_estimates_binpb",
+    binary_proto(
+        name = pdk + "_estimates_all_binpb",
         src = pdk + "_estimates.txtpb",
+        out = pdk + "_estimates.binpb",
+        message = "ledare.Estimates",
+        proto = ":estimates_proto",
+    )
+    for pdk in PDKS
+]
+
+[
+    split_estimates(
+        name = pdk + "_estimates_binpb",
+        src = ":" + pdk + "_estimates_all_binpb",
         outs = [
             pdk + "_" + name + ".binpb"
             for name, estimate in ESTIMATES.items()
             if pdk in estimate.pdks
         ],
-        compiler = ":estimates_compiler",
-        message = "ledare.pdk.estimates_pb2.Estimates",
         parts_from = "ESTIMATES in ledare/listing.bzl for " + pdk,
         prefix = pdk + "_",
-        split = "estimates.name",
+        source = "ledare/pdk/" + pdk + "_estimates.txtpb",
     )
     for pdk in PDKS
 ]
 
-py_binary(
-    name = "estimates_compiler",
-    srcs = ["binary_proto.py"],
-    main = "binary_proto.py",
+rust_binary(
+    name = "split_estimates_tool",
+    srcs = ["split_estimates.rs"],
     deps = [
-        ":estimates_py_pb2",
-        ":pdk_py_pb2",
-        "//ledare/quantity",
-        "//tools/python:protobuf",
+        ":estimates_rust_proto",
+        "@crates//:buffa",
     ],
+)
+
+rust_test(
+    name = "split_estimates_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":split_estimates_tool",
+)
+
+no_dependency_test(
+    name = "split_estimates_no_python_test",
+    size = "small",
+    forbidden_suffixes = [".py"],
+    programs = [":split_estimates_tool"],
+    why = "The PDK estimates splitter runs in Rust with no Python on the build path.",
 )
 
 # Each estimate of each PDK in a library of its own, which a program that
@@ -1083,19 +1097,18 @@ py_test(
 )
 
 # That the libraries that block code imports, the spec's and the layout's,
-# which every block's layout generator and checks carry, and the programs
-# that every block's checks share, which verify, simulate or compile a
-# descriptor, carry none of estimates.proto's generated code, so
+# which every block's layout generator and checks carry, `pdk.py`,
+# `signoff.py`, and the programs that every block's checks share, which
+# verify or simulate, carry none of estimates.proto's generated code, so
 # that an edit of its messages redraws no layout and reruns none of them;
-# and, the test of the test, that a program that loads an estimate carries
-# it.
+# and, the test of the test, that programs that load an estimate carry it.
 no_dependency_test(
     name = "estimates_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/estimates_pb2.py"],
     programs = [
-        ":descriptor_compiler",
-        ":signoff_compiler",
+        ":pdk",
+        ":signoff",
         "//ledare/layout",
         "//drc:check",
         "//ledare/signoff/drc:drc_adapt",
@@ -1112,7 +1125,10 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/pdk/estimates_pb2.py"],
-    programs = [":estimates_compiler"],
+    programs = [
+        ":answers_tool",
+        ":estimate_part_tool",
+    ],
 )
 
 # That the programs that load an estimate but no sign-off file, the copy of

@@ -25,8 +25,8 @@ def _read(name: str) -> str:
 
 
 def _parsed[M: Message](name: str, message: M) -> M:
-    """The textproto `name` as `message`, its quantities checked as the
-    compile checks them (binary_proto.py), which this test reads beside."""
+    """The textproto `name` as `message`, its quantities checked as
+    `pdk_files_test` checks the compiled binaries."""
     text_format.Parse(_read(name), message)
     quantity.check(message, name)
     return message

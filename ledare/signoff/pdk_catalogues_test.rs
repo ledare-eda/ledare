@@ -49,9 +49,9 @@ fn pdks() -> Vec<String> {
 
 /// `pdk`'s whole catalogue, as signoff.py's `load` gives it: its sign-off
 /// file merged onto the descriptor's answers, as the descriptor's fields of
-/// `DescriptorSignoff` are `Signoff`'s of the same numbers. The file's
-/// compiler refuses one that answers what the descriptor does
-/// (ledare/pdk/binary_proto.py).
+/// `DescriptorSignoff` are `Signoff`'s of the same numbers. `pdk_files_test`
+/// (and `signoff.whole`) refuse a sign-off file that answers what the
+/// descriptor does.
 fn whole(pdk: &str) -> Signoff {
     let descriptor = Pdk::decode_from_slice(&bytes_of(pdk, "DESCRIPTOR"))
         .unwrap_or_else(|e| panic!("{pdk}'s descriptor doesn't decode: {e}"));
