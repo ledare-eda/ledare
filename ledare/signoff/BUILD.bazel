@@ -1569,7 +1569,7 @@ py_test(
         ":channels",
         ":channels_py_pb2",
         "//ledare:units",
-        "//ledare/layout",
+        "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
@@ -1801,6 +1801,7 @@ py_library(
         "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1811,6 +1812,8 @@ py_test(
     srcs = ["placed_rows_test.py"],
     deps = [
         ":placed_rows",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
@@ -2072,7 +2075,6 @@ py_library(
     testonly = True,
     srcs = ["hazard_fixtures.py"],
     deps = [
-        ":diagrams",
         ":finish_placed",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -2107,7 +2109,6 @@ py_binary(
         ":readings_py_pb2",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
@@ -2242,7 +2243,6 @@ py_library(
     deps = [
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk",

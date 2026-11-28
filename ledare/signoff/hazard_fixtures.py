@@ -1,7 +1,7 @@
 """The conformance suite's layouts (conformance_test.py): for a hazard of the
 catalogue (`Signoff` in ledare/pdk/signoff.proto), a layout that breaks it,
 drawn from a PDK's rules, so that one fixture serves every PDK: its rows
-placed from a stick diagram of rows alone (testdata/*.stk, diagrams.py), as
+placed from a stick diagram of rows alone (testdata/*.stk, finish_placed.py), as
 the drawing step places them, and its wires and pins, which break a rule on
 purpose or stand where no diagram puts them, written into the cell
 (`Cell.add`, `Cell.pin`) before it is finished; a passive device as the
@@ -50,7 +50,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, finish_placed
+from ledare.signoff import finish_placed
 from ledare.signoff.finish_placed import PlacedDrawing
 
 # The antenna's wire: long enough that a least gate on it is far over every
@@ -779,8 +779,17 @@ def routing_over_resistors(pdk: Pdk) -> Fixture:
     drawing = passives.matched_heads(
         tech, passives.resistors(tech, [(n, devices[n]) for n in ("R", "R2")])
     )
+    cell = Cell(block.module.name)
+    for shape in drawing.shapes:
+        cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
     pins = {("R", "a"): "a", ("R", "b"): "b", ("R2", "b"): "c", ("R", "body"): "vss"}
-    resistors = diagrams.devices(block.module.name, drawing, pins=pins)
+    for (device, terminal_name), net in pins.items():
+        (found,) = {
+            t.shape
+            for t in drawing.terminals
+            if (t.device, t.name) == (device, terminal_name)
+        }
+        cell.pin(net, found.layer, found.rect)
 
     def terminal(device: str, name: str) -> Shape:
         (found,) = {
@@ -811,17 +820,18 @@ def routing_over_resistors(pdk: Pdk) -> Fixture:
             pad = primitives.via_pad(tech, "m3", cut.name, horizontal=False)
             wide = max(wide, pad.width)
     wide = -(-wide // (2 * tech.grid)) * 2 * tech.grid
-    box = Rect.bounding([resistors.bbox, *(s.rect for s in stack)])
+    box = Rect.bounding([cell.bbox, *(s.rect for s in stack)])
     column = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
     y = tech.snap_down((top.y0 + bottom.y1) // 2)
-    added = [
+    for shape in (
         *stack,
         Shape("m3", column, "x", cell_pb2.Shape.GENERATED),
-        *diagrams.wire(tech, "x", "m3", (top.x0 - ROUTED_WIRE_NM, y), (x, y)),
-    ]
-    pin = Shape("m3", column, "x")
-    cell = diagrams.with_shapes(resistors, pdk.name, added, [pin])
-    return Fixture(diagrams.connected(cell, block, pdk), block.package)
+        *finish_placed.wire(tech, "x", "m3", (top.x0 - ROUTED_WIRE_NM, y), (x, y)),
+    ):
+        cell.add(shape.layer, shape.rect, shape.net, shape.source)
+    cell.pin("x", "m3", column)
+    cell.freeze()
+    return Fixture(cell, block.package)
 
 
 # The fixture of each hazard that has one, by its field of `Signoff`.

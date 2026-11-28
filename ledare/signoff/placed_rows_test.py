@@ -1,14 +1,36 @@
 """Tests of `placed_rows`: row records read from `finish_placed --records` on a
 nested-ring gf180mcuD diagram (outer `vdd` ring around inner `vss` ring) and
-width-derived tap `contact_rows`, plus `of_block` on `inverter.stk`."""
+width-derived tap `contact_rows`, plus `of_block`, `layout` and `reference` on
+`inverter.stk`."""
 
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
+from ledare import units, units_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, ground, inp, out, supply
+from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
 from ledare.signoff import placed_rows
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    core = pdk.device_class("core")
+    w, l = units.length_nm(p), core.min_length_nm
+    netlist.add("MP", core.pmos(w=2 * w, l=l), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=w, l=l), d="y", g="a", s="vss", b="vss")
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+)
+def holder(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    netlist.add("X1", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
 class PlacedRowsTest(unittest.TestCase):
@@ -79,6 +101,103 @@ class PlacedRowsTest(unittest.TestCase):
         self.assertEqual(len(cell.transistor_rows), 2)
         self.assertEqual(len(cell.tap_rows), 2)
         self.assertEqual({p.net for p in cell.pins}, {"a", "y", "vdd", "vss"})
+
+    def test_layout_caching_and_reference(self) -> None:
+        """`layout` caches drawn cells by parameters and `Pdk` object identity
+        (drawing once per key), and `reference` formats the build-style stick
+        diagram reference."""
+        pdk = pdk_lib.load("gf180mcuD")
+        inv_layout = placed_rows.layout(inverter, "inverter.stk")
+        with patch.object(
+            placed_rows, "of_block", wraps=placed_rows.of_block
+        ) as of_block:
+            first = inv_layout(units.um(2), pdk)
+            second = inv_layout(units.um(2), pdk)
+            drawn = inv_layout.draw(units.um(2), pdk)
+            self.assertIs(first, second)
+            self.assertIs(drawn.cell, first)
+            self.assertEqual(of_block.call_count, 1)
+            self.assertEqual(drawn.cell.name, drawn.schematic.module.name)
+            self.assertEqual({p.net for p in drawn.cell.pins}, {"a", "y", "vdd", "vss"})
+
+            # A distinct `Pdk` instance with the same descriptor is a key of
+            # its own (`decisions/layout_library.md`).
+            copied_pdk = pdk_lib.Pdk(pdk.descriptor)
+            other = inv_layout(units.um(2), copied_pdk)
+            self.assertIsNot(other, first)
+            self.assertEqual(of_block.call_count, 2)
+
+        ref = placed_rows.reference("mod:inv", "inverter.stk")
+        self.assertTrue(ref.startswith("stick:generator=mod:inv;"))
+        self.assertIn("diagram=_main/ledare/signoff/testdata/inverter.stk;", ref)
+        self.assertIn("subcell_depth=1", ref)
+
+    def test_of_block_and_layout_with_child(self) -> None:
+        """`of_block` and `layout` pass `--cells` to `place_rows` and
+        `--child-cells` to `draw`, placing a child cell in a parent diagram
+        (`matching_holder.stk`)."""
+        pdk = pdk_lib.load("gf180mcuD")
+        inv_layout = placed_rows.layout(inverter, "inverter.stk")
+        child = inv_layout(units.um(2), pdk)
+        parent = holder(units.um(2), pdk)
+
+        cell = placed_rows.of_block(
+            parent, "matching_holder.stk", pdk, children=[child]
+        )
+        self.assertEqual(cell.name, parent.module.name)
+        self.assertEqual([i.name for i in cell.instances], ["X1"])
+        self.assertEqual(cell.instances[0].cell.name, child.name)
+        self.assertEqual({p.net for p in cell.pins}, {"a", "y", "vdd", "vss"})
+
+        holder_layout = placed_rows.layout(holder, "matching_holder.stk")
+        with patch.object(
+            placed_rows, "of_block", wraps=placed_rows.of_block
+        ) as of_block:
+            first = holder_layout(units.um(2), pdk, children=[child])
+            second = holder_layout(units.um(2), pdk, children=[child])
+            self.assertIs(first, second)
+            self.assertEqual(of_block.call_count, 1)
+
+    def test_subcell_diagram_refused(self) -> None:
+        """Diagrams declaring `def` subcells are explicitly refused by
+        `stick_declarations` since `placed_rows` does not draw subcells."""
+        pdk = pdk_lib.load("gf180mcuD")
+        core = pdk.device_class("core")
+        netlist = Netlist()
+        netlist.add(
+            "M1",
+            core.nmos(w=1000, l=core.min_length_nm),
+            d="vdd",
+            g="g",
+            s="vss",
+            b="vss",
+        )
+        block = netlist.build("with_subcell", [inp("g"), supply("vdd"), ground("vss")])
+        diagram = (
+            "def sub():\n"
+            "    return layout(\n"
+            "        frames = [\n"
+            "            frame(\n"
+            "                columns = [left_end(n), right_end(n)],\n"
+            '                rows = [n := row("M1", sd = "down")],\n'
+            "            ),\n"
+            "        ],\n"
+            "    )\n\n"
+            "layout(\n"
+            "    frames = [\n"
+            "        frame(\n"
+            "            columns = [left_end(s), right_end(s)],\n"
+            "            rows = [s := cells(sub())],\n"
+            "        ),\n"
+            "    ],\n"
+            ")\n"
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            r"the subcell `sub`: subcells aren't drawn yet, so a block's build "
+            r"stops at a diagram that has one; `stick_check` reads and checks it",
+        ):
+            placed_rows.rows(block, "nested_def.stk", pdk, diagram)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import diagrams, fixture_files
+from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 # A flattened subcell's placements: turned 180, mirrored, and turned a
@@ -280,7 +280,7 @@ def _inverter_block(pdk: pdk_lib.Pdk) -> Block:
 def _inverter(name: str) -> Fixture:
     pdk = pdk_lib.load(name)
     block = _inverter_block(pdk)
-    cell = diagrams.of_block(block, "inverter.stk", pdk)
+    cell = placed_rows.of_block(block, "inverter.stk", pdk)
     return Fixture(cell.library(pdk.name), block.package, pdk)
 
 
