@@ -418,6 +418,7 @@ pub(crate) fn probe(search: bool) -> MeasurementType {
         roles: vec![
             role("output", "ledare.Net", false),
             role("sources", "ledare.Source", true),
+            role("probes", "ledare.Probe", true),
         ],
         search,
         max_stages: if search { 3 } else { 1 },
@@ -1269,13 +1270,29 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     // Each distinct testbench once: the follower at two supplies, the
     // nominal one among them, and the open fixture.
     assert_eq!(requests.fixtures.len(), 3);
+    assert_eq!(requests.views.len(), 3);
     for request in &requests.requests {
         assert!(
             requests.fixtures.contains_key(&request.fixture),
             "{}",
             request.id
         );
+        let view = requests
+            .views
+            .get(&request.fixture)
+            .unwrap_or_else(|| panic!("{} lacks a view", request.id));
+        assert_eq!(view.ground, "gnd");
+        assert!(view.nets.contains(&"out".to_string()));
+        assert!(view.sources.iter().any(|s| s.name == "VDD"));
     }
+    // The open fixture's VIN is a current source, so its view holds VDD alone.
+    let open_fixture = &requests.requests[8].fixture;
+    let open_sources: Vec<&str> = requests.views[open_fixture]
+        .sources
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(open_sources, vec!["VDD"]);
     let condition = |index: usize| match &requests.requests[index].call {
         Some(protocol::request::Call::Plan(plan)) => {
             plan.condition.as_option().cloned().expect("a condition")
@@ -1708,4 +1725,128 @@ fn an_instance_that_reads_an_axis_is_planned_at_each_of_its_values() {
     };
     assert_eq!(swept(1)[0].name, "level");
     assert_eq!(swept(1)[0].quantity.as_option(), Some(&q(900.0, "mV")));
+}
+
+#[test]
+fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
+    let mut dut_with_internal = dut();
+    let top = &mut dut_with_internal
+        .testbench
+        .as_option_mut()
+        .expect("package")
+        .modules[0];
+    let Some(module::Body::Netlist(netlist)) = &mut top.body else {
+        panic!("expected netlist");
+    };
+    netlist.nets.push("tail".to_string());
+    netlist.nets.push("R1.b".to_string());
+
+    let mut block_with_internal = block();
+    block_with_internal.dut = MessageField::some(dut_with_internal);
+
+    let types = [probe(false)];
+
+    let bench_with_probes = BENCH.split("measurements = {").next().unwrap().to_string()
+        + r#"measurements = {
+        "first": probe(follower, output = "out", probes = ["DUT.tail"]),
+        "second": probe(follower, output = "out", probes = ["DUT.R1.b", "DUT.tail"]),
+    },
+)
+"#;
+    let spec_with_probes = spec_text(
+        r#"
+        "both": test(
+            measures = [a := bench().first, b := bench().second],
+            expect = [
+                at_least(a.gain, q("1 V/V"), label = "a"),
+                at_least(b.gain, q("1 V/V"), label = "b"),
+            ],
+        ),
+"#,
+    );
+    let pool_desc = pool();
+    let msgs = messages(&pool_desc);
+    let bench = read_bench(&bench_with_probes).expect("the bench reads");
+    let spec = read_spec(&spec_with_probes).expect("the spec reads");
+    let found = plan(&Check {
+        bench: &bench,
+        spec: &spec,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool: pool_desc,
+        types: &types,
+        block: &block_with_internal,
+        messages: &msgs,
+        stages: 1,
+        unsimulated: &[],
+    })
+    .expect("planned");
+    let requests = &found["probe"];
+    assert_eq!(requests.views.len(), 1);
+    let view = requests.views.values().next().expect("view");
+    let resolved: Vec<(&str, Vec<&str>, &str)> = view
+        .probes
+        .iter()
+        .map(|p| {
+            (
+                p.path.as_str(),
+                p.inside.iter().map(String::as_str).collect(),
+                p.net.as_str(),
+            )
+        })
+        .collect();
+    // Merged across both calls sharing `follower`, deduplicated and sorted by path.
+    assert_eq!(
+        resolved,
+        vec![
+            ("DUT.R1.b", vec!["DUT"], "R1.b"),
+            ("DUT.tail", vec!["DUT"], "tail"),
+        ]
+    );
+
+    // Invalid probes (missing net, port of DUT) are refused by `plan` before any type runs.
+    for (bad_probe, expected) in [
+        ("DUT.missing", "has no instance 'missing' or net 'missing'"),
+        ("DUT.out", "'out' is a port of amp_0123456789ab"),
+    ] {
+        let bad_bench = BENCH.split("measurements = {").next().unwrap().to_string()
+            + &format!(
+                r#"measurements = {{
+        "bad": probe(follower, output = "out", probes = ["{bad_probe}"]),
+    }},
+)
+"#
+            );
+        let bad_spec = spec_text(
+            r#"
+        "bad": test(
+            measures = [m := bench().bad],
+            expect = [at_least(m.gain, q("1 V/V"), label = "g")],
+        ),
+"#,
+        );
+        let pool_desc = pool();
+        let msgs = messages(&pool_desc);
+        let bench = read_bench(&bad_bench).expect("the bench reads");
+        let spec = read_spec(&bad_spec).expect("the spec reads");
+        let errors = plan(&Check {
+            bench: &bench,
+            spec: &spec,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool: pool_desc,
+            types: &types,
+            block: &block_with_internal,
+            messages: &msgs,
+            stages: 1,
+            unsimulated: &[],
+        })
+        .expect_err("invalid probe must be refused");
+        assert!(
+            errors
+                .iter()
+                .any(|why| why.contains("bad/0/m/0:") && why.contains(expected)),
+            "{bad_probe}: {errors:?}"
+        );
+    }
 }

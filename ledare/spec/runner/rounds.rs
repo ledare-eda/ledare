@@ -108,6 +108,11 @@ impl First {
         requests
             .fixtures
             .insert(first.fixture.clone(), fixture.clone());
+        let view = given
+            .views
+            .get(&first.fixture)
+            .ok_or_else(|| format!("{id}'s view {} isn't among its calls'", first.fixture))?;
+        requests.views.insert(first.fixture.clone(), view.clone());
         requests.requests.push(protocol::Request {
             id: id.to_string(),
             parameters: first.parameters.clone(),

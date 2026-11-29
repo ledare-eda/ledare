@@ -50,8 +50,8 @@ from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
 )
+from ledare.spec.measurements.decode import fixture_view, simulation_result
 from ledare.spec.measurements.decode import probed as rust_probed
-from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
@@ -831,6 +831,38 @@ class DecoderParityTest(unittest.TestCase):
             i for i, (r, im) in enumerate(pairs) if r == 42.0 and np.isnan(im)
         )
         self.assertTrue(np.isnan(got.x[nan_imag_idx]))
+
+    def test_fixture_view_matches_testbench_and_resolves_probes(self) -> None:
+        """`decode.fixture_view` exposes top-module nets, ground, voltage
+        sources (excluding current sources), and deduplicated sorted probes
+        across schematic and multi-level extracted SPICE blocks."""
+        bench = _rc_bench(_extracted_multilevel_dut(), ground_name="vss")
+        fixture = fixture_proto(bench)
+        view = fixture_view(
+            fixture,
+            _PDK.descriptor,
+            ("DUT.X1.X2.tail", "DUT.mid", "DUT.X1.R1.b", "DUT.mid"),
+        )
+        self.assertEqual(list(view.nets), list(bench.module.netlist.nets))
+        self.assertEqual(view.ground, "vss")
+        self.assertEqual([source.name for source in view.sources], ["VIN"])
+        (vin,) = view.sources
+        self.assertEqual((vin.p, vin.n), ("in", "vss"))
+        self.assertEqual(vin.value.dc, 1.0)
+        self.assertEqual(vin.value.ac_magnitude, 1.0)
+        self.assertEqual(vin.value.sine.frequency_hz, 1e6)
+        self.assertEqual(
+            [(p.path, list(p.inside), p.net) for p in view.probes],
+            [
+                ("DUT.X1.R1.b", ["DUT", "X1"], "R1.b"),
+                ("DUT.X1.X2.tail", ["DUT", "X1", "X2"], "tail"),
+                ("DUT.mid", ["DUT"], "mid"),
+            ],
+        )
+        with self.assertRaisesRegex(ProtocolError, "has no net"):
+            fixture_view(fixture, _PDK.descriptor, ("DUT.no_such_net",))
+        with self.assertRaisesRegex(ProtocolError, "is a port"):
+            fixture_view(fixture, _PDK.descriptor, ("DUT.a",))
 
 
 if __name__ == "__main__":

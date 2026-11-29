@@ -37,11 +37,17 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   hooks' spec keeps the spec's descriptors (`DataSpec.descriptors`), a set
 #   that holds measurement.proto. The manifest and the planned operating_point
 #   requests kept their bytes.
+# - `_EXPECTED_MANIFEST_SHA256` and `_EXPECTED_OPERATING_POINT_REQUESTS_SHA256`
+#   were recorded again when `Requests.views` (`FixtureView`) was added to
+#   `protocol.proto` and populated by `spec_runner plan` (measurement_api step
+#   3a): `First::identity` hashes the first round's `Requests` into the
+#   manifest's identity while every simulation request in the manifest kept its
+#   bytes, and the hooks' spec kept its bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "bd2bc59c5977b89ac4a7e0c3589dffd78c1476f00c87b9c5746f027a83a54171"
+    "e381a5d35f0903de158edc3ee9e0377000e01029bfd787ec7be8dfbad6bfdfb7"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
-    "47d7725ff3636ec2f001106c3175e0602d30059e08f5b1c70242403b6355d12c"
+    "b586dbe233207aa9f692a155463b9e05f6803da389db89d06deb1d9a0c3819a2"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
     "62a63e732351c92067fec1b513b8a922a4f44524875028b7d44989417f9e8444"

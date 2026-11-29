@@ -139,6 +139,7 @@ fn run() -> Result<(), String> {
         if let Some(found) = extracted_calls.get(name).filter(|_| showing.contains(name)) {
             out.pdk = found.pdk.clone();
             out.fixtures = found.fixtures.clone();
+            out.views = found.views.clone();
             for request in &found.requests {
                 let (Some(Call::Extract(extract)), Some(Outcome::Result(result))) =
                     (&request.call, results_of.get(request.id.as_str()))

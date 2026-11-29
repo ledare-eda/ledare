@@ -29,6 +29,10 @@ message Requests {
   // that the requests give them, each once, as the samples of a Monte Carlo
   // population or the cases of the gradients measure on one.
   map<string, Fixture> fixtures = 3;
+  // Each fixture's view, by the name that the requests give it: the top
+  // module's nets, ground, voltage sources and resolved probes, which a type
+  // reads without seeing the circuit or the PDK.
+  map<string, FixtureView> views = 4;
 }
 
 message Request {
@@ -269,6 +273,40 @@ message Series {
 message Packed {
   string type_name = 1;
   bytes payload = 2;
+}
+
+// What a measurement type sees of a fixture: its top module's nets, its
+// ground net, its voltage sources with their terminals and values, and the
+// union of the first round's resolved probes bound on that fixture (carried
+// unchanged into later rounds' Advance, Extract and Show files).
+message FixtureView {
+  // The testbench's own module's nets.
+  repeated string nets = 1;
+  // The testbench's single GROUND port name.
+  string ground = 2;
+  // The testbench's own module's voltage sources.
+  repeated Source sources = 3;
+  // Union of the first round's resolved probes bound on this fixture,
+  // sorted by path (carried unchanged into later rounds' files).
+  repeated Probe probes = 4;
+}
+
+// A voltage source of the fixture's own module.
+message Source {
+  string name = 1;
+  string p = 2;
+  string n = 3;
+  ledare.SourceValue value = 4;
+}
+
+// A probed net inside an instance of the fixture, resolved by the runner.
+message Probe {
+  // The path that a `ledare.Probe` role names, e.g. "DUT.X1.mid".
+  string path = 1;
+  // The instances holding the net, outermost first, e.g. ["DUT", "X1"].
+  repeated string inside = 2;
+  // The net's name inside the innermost instance, e.g. "mid" or "R1.b".
+  string net = 3;
 }
 
 // A fixture as built: the testbench that a fixture's drawing and values

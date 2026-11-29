@@ -125,6 +125,9 @@ def call(
         pdk=requests.pdk,
         requests=[picked],
         fixtures={picked.fixture: requests.fixtures[picked.fixture]},
+        views={picked.fixture: requests.views[picked.fixture]}
+        if picked.fixture in requests.views
+        else {},
     )
 
 

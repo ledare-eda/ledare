@@ -134,6 +134,7 @@ py_library(
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator_lib",
         "//ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 

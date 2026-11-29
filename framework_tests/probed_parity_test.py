@@ -47,6 +47,7 @@ from ledare.spec.measurements import (
     regeneration_offset_pb2,
     swept_offset_pb2,
 )
+from ledare.spec.measurements.decode import fixture_view as rust_fixture_view
 from ledare.spec.measurements.decode import probed as rust_probed
 from ledare.spec.measurements.protocol import ProtocolError, fixture_of
 
@@ -361,8 +362,65 @@ class ProbedParityTest(unittest.TestCase):
                     checked_extracted_fixtures += 1
                 fixture = fixture_of(fixture_msg, pdk)
 
+                # Verify the runner's `FixtureView` on `requests.views` matches
+                # both `decode.fixture_view` and the Python `Block`-backed
+                # `Fixture` (nets, ground, voltage sources and bound probes).
+                self.assertIn(fixture_name, requests.views, (rpath, fixture_name))
+                view = requests.views[fixture_name]
+                bound_probes = bound_by_fixture.get(fixture_name, [])
+                self.assertEqual(
+                    view.SerializeToString(deterministic=True),
+                    rust_fixture_view(fixture_msg, pdk, bound_probes).SerializeToString(
+                        deterministic=True
+                    ),
+                    (rpath, fixture_name),
+                )
+                top_module = fixture.testbench.module
+                self.assertEqual(list(view.nets), list(top_module.netlist.nets))
+                (ground_port,) = [
+                    port.name
+                    for port in top_module.ports
+                    if port.role == circuit_pb2.Port.GROUND
+                ]
+                self.assertEqual(view.ground, ground_port)
+                expected_sources = [
+                    (
+                        d.name,
+                        d.voltage_source.p,
+                        d.voltage_source.n,
+                        d.voltage_source.value.SerializeToString(deterministic=True),
+                    )
+                    for d in top_module.netlist.devices
+                    if d.WhichOneof("kind") == "voltage_source"
+                ]
+                actual_sources = [
+                    (
+                        s.name,
+                        s.p,
+                        s.n,
+                        s.value.SerializeToString(deterministic=True),
+                    )
+                    for s in view.sources
+                ]
+                self.assertEqual(
+                    actual_sources, expected_sources, (rpath, fixture_name)
+                )
+                expected_probes = sorted(
+                    (
+                        path,
+                        list(py_probed(fixture.testbench, path, pdk).inside),
+                        py_probed(fixture.testbench, path, pdk).net,
+                    )
+                    for path in bound_probes
+                )
+                self.assertEqual(
+                    [(p.path, list(p.inside), p.net) for p in view.probes],
+                    expected_probes,
+                    (rpath, fixture_name),
+                )
+
                 # First walk every `ledare.Probe` role actually bound by calls.
-                for path in bound_by_fixture.get(fixture_name, []):
+                for path in bound_probes:
                     py_res = self._assert_same_probe(
                         f"{rpath} {fixture_name} [bound]",
                         fixture.testbench,

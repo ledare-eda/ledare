@@ -917,11 +917,14 @@ instance; in a module of SPICE text, such as an extracted layout, the rest names
 a node of its flat netlist. A probe of a net that doesn't exist is an error, not
 a missing vector later, and so is a probe of a port inside an instance
 (`DUT.y`): ngspice has no node of that name, as the port's node is the parent's
-net. For decoding measurement results in Rust, `spec_decode::lookup::probed`
+net. For decoding measurement results and building each fixture's view
+(`FixtureView`) in Rust, `spec_decode::lookup::probed`
 (ledare/spec/runner/lookup.rs) implements the same walk (`probed_parity_test`
-holds it to `simulator.probed` on real schematic and post-layout fixtures).
-*Rejected:* forbidding dots in net names (the drawing parser names unlabelled
-nets after a terminal, `M1.d`).
+holds both `probed` and `FixtureView` to Python on real schematic and
+post-layout fixtures); `spec_runner plan` resolves each call's bound
+`ledare.Probe` roles through it and refuses invalid probes in `probed`'s words
+before any measurement type runs. *Rejected:* forbidding dots in net names (the
+drawing parser names unlabelled nets after a terminal, `M1.d`).
 
 **ngspice's raw plots are read for the tools and the runner by the crate
 `raw_plot` of ledare/sim, beside rawfile.py, which reads them as it does, and

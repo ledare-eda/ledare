@@ -22,6 +22,7 @@ use spec_format::{Binds, FieldType, Formulas, MeasurementType, Values, field_typ
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
 use crate::hooks::fixture_of;
+use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
 use crate::protocol;
 use crate::scope::{Messages, Scope, evaluated, value_in};
 use crate::testbench::built;
@@ -128,6 +129,7 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<S
                 (found.name.clone(), requests)
             })
             .collect(),
+        lookups: LookupCache::new(),
         errors: Vec::new(),
     };
     let tests = simulated(check.spec, check.unsimulated).map_err(|why| vec![why])?;
@@ -160,6 +162,8 @@ struct Planner<'c> {
     /// The bench's formulas, which its fixtures and instances read.
     formulas: &'c Formulas,
     requests: BTreeMap<String, protocol::Requests>,
+    /// Memoized probe resolution across calls that share a fixture.
+    lookups: LookupCache,
     errors: Vec<String>,
 }
 
@@ -256,20 +260,52 @@ impl Planner<'_> {
             .as_option()
             .map(|package| package.top.clone())
             .ok_or("a fixture without its testbench")?;
-        let parameters = parameters(check, instance, measurement, fixture, &bench_scope)?;
+        let (parameters, call_probes) =
+            parameters(check, instance, measurement, fixture, &bench_scope)?;
+        if let Some(held) = self
+            .requests
+            .get(&measurement.name)
+            .ok_or("a type without its requests")?
+            .fixtures
+            .get(&fixture_name)
+            && held != &testbench
+        {
+            return Err(format!(
+                "two fixtures of different content are named {fixture_name}"
+            ));
+        }
+        let mut resolved_probes = Vec::with_capacity(call_probes.len());
+        for probe in &call_probes {
+            let found = self.lookups.resolve_probe(
+                &measurement.name,
+                &fixture_name,
+                &testbench,
+                Some(pdk),
+                probe,
+            )?;
+            resolved_probes.push(protocol::Probe {
+                path: found.path,
+                inside: found.inside,
+                net: found.net,
+                ..Default::default()
+            });
+        }
         let requests = self
             .requests
             .get_mut(&measurement.name)
             .ok_or("a type without its requests")?;
-        match requests.fixtures.get(&fixture_name) {
-            Some(held) if held != &testbench => {
-                return Err(format!(
-                    "two fixtures of different content are named {fixture_name}"
-                ));
-            }
-            Some(_) => {}
-            None => {
-                requests.fixtures.insert(fixture_name.clone(), testbench);
+        if !requests.fixtures.contains_key(&fixture_name) {
+            let view = base_fixture_view(&testbench)?;
+            requests.fixtures.insert(fixture_name.clone(), testbench);
+            requests.views.insert(fixture_name.clone(), view);
+        }
+        if !resolved_probes.is_empty() {
+            let view = requests
+                .views
+                .get_mut(&fixture_name)
+                .ok_or("a fixture without its view")?;
+            for probe in resolved_probes {
+                insert_view_probe(view, probe);
             }
         }
         requests.requests.push(protocol::Request {
@@ -288,19 +324,21 @@ impl Planner<'_> {
 
 /// `instance`'s parameters, a message of `measurement`'s parameters
 /// type, each argument evaluated in `scope` and each role bound to what
-/// its argument names of `fixture`.
+/// its argument names of `fixture`, together with every bound `ledare.Probe`
+/// path in argument order.
 fn parameters(
     check: &Check,
     instance: &Instance,
     measurement: &MeasurementType,
     fixture: &Fixture,
     scope: &Scope,
-) -> Result<protocol::Packed, String> {
+) -> Result<(protocol::Packed, Vec<String>), String> {
     let file = check.bench_file;
     let pool = &check.pool;
     let mut message = DynamicMessage::new_by_name(pool.clone(), &measurement.parameters)
         .ok_or_else(|| format!("the descriptors have no {}", measurement.parameters))?;
     let descriptor = pool.message(message.message_index());
+    let mut probes = Vec::new();
     for given in &instance.arguments {
         let name = &given.name;
         let field = descriptor
@@ -310,6 +348,9 @@ fn parameters(
             (FieldType::Role { role, repeated }, Some(argument::Value::Reference(one)))
                 if !repeated =>
             {
+                if role.binds == Binds::Probe {
+                    probes.push(one.name.clone());
+                }
                 bound(check, fixture, role.binds, role.message, name, &one.name)?
             }
             (FieldType::Role { role, repeated }, Some(argument::Value::References(many)))
@@ -317,6 +358,9 @@ fn parameters(
             {
                 let mut roles = Vec::new();
                 for one in &many.names {
+                    if role.binds == Binds::Probe {
+                        probes.push(one.name.clone());
+                    }
                     roles.push(bound(
                         check,
                         fixture,
@@ -386,11 +430,14 @@ fn parameters(
             .try_set(field, value)
             .map_err(|error| format!("{name}: {error}"))?;
     }
-    Ok(protocol::Packed {
-        type_name: measurement.parameters.clone(),
-        payload: message.encode_to_vec(),
-        ..Default::default()
-    })
+    Ok((
+        protocol::Packed {
+            type_name: measurement.parameters.clone(),
+            payload: message.encode_to_vec(),
+            ..Default::default()
+        },
+        probes,
+    ))
 }
 
 /// A role's message, of the full name `message`, binding `name`, what

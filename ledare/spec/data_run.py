@@ -42,7 +42,11 @@ from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
 from ledare.spec.measurements.compile import compile_bytes
-from ledare.spec.measurements.decode import simulation_result
+from ledare.spec.measurements.decode import (
+    bound_probes,
+    fixture_view,
+    simulation_result,
+)
 from ledare.spec.measurements.measurement_type import MeasurementType
 from ledare.spec.measurements.protocol import pack, unpack
 from ledare.spec.preparation_pb2 import WorkflowState
@@ -293,7 +297,10 @@ def answered_alone(
         """The compiled response to an advance `request`, alone, by a fresh
         instance."""
         advance_requests = protocol_pb2.Requests(
-            pdk=requests.pdk, fixtures=requests.fixtures, requests=[request]
+            pdk=requests.pdk,
+            fixtures=requests.fixtures,
+            views=requests.views,
+            requests=[request],
         )
         (response,) = _compile(advance_requests).responses
         return response
@@ -341,7 +348,10 @@ def answered_alone(
         extracted = program.respond(
             made(),
             protocol_pb2.Requests(
-                pdk=requests.pdk, fixtures=requests.fixtures, requests=extractions
+                pdk=requests.pdk,
+                fixtures=requests.fixtures,
+                views=requests.views,
+                requests=extractions,
             ),
         ).responses
         answered.update({response.id: response for response in extracted})
@@ -391,6 +401,11 @@ def call(
         pdk=requests.pdk,
         requests=[request],
         fixtures={request.fixture: requests.fixtures[request.fixture]},
+        views={
+            request.fixture: requests.views[request.fixture],
+        }
+        if request.fixture in requests.views
+        else {},
     )
 
 
@@ -427,11 +442,21 @@ def parameters_of(requests: protocol_pb2.Requests, kind: type[M]) -> M:
 def with_parameters(
     requests: protocol_pb2.Requests, parameters: Message
 ) -> protocol_pb2.Requests:
-    """`requests`, one call (`call`), with its parameters `parameters`."""
+    """`requests`, one call (`call`), with its parameters `parameters`,
+    rebuilding its fixture's view for `parameters`' bound probes."""
     changed = protocol_pb2.Requests()
     changed.CopyFrom(requests)
     (request,) = changed.requests
     request.parameters.CopyFrom(pack(parameters))
+    if request.fixture in changed.fixtures:
+        pdk = changed.pdk if changed.HasField("pdk") else None
+        changed.views[request.fixture].CopyFrom(
+            fixture_view(
+                changed.fixtures[request.fixture],
+                pdk,
+                bound_probes(parameters),
+            )
+        )
     return changed
 
 
