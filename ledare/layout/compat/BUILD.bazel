@@ -6,7 +6,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 # level of the layout may link, and that judge nothing, emptied as Python
 # goes. The formats, floats and portable hypot that Ledare's other packages
 # read too are //ledare's (python_format, python_float, python_str,
-# python_digits, portable_hypot).
+# portable_hypot).
 package(default_visibility = ["//ledare:users"])
 
 # Python's text of a program's arguments and files, as a Rust program that

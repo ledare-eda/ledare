@@ -52,7 +52,6 @@ fn a_number_is_read_as_the_python_reads_it() {
     assert_eq!(number("5", 0), Ok(5.0));
     assert_eq!(number("2f", 0), Ok(2.0 * 1e-15));
     assert_eq!(number("1.5e+3p", -12), Ok(1.5e3 * 1e0));
-    assert_eq!(number("\u{0665}", 0), Ok(5.0));
     for refused in [
         "",
         "x",
@@ -62,6 +61,8 @@ fn a_number_is_read_as_the_python_reads_it() {
         "1n",
         "1e+123",
         "1234567890123456789012",
+        "\u{0665}",
+        "\u{0661}.\u{0665}e-\u{0663}",
     ] {
         assert_eq!(
             number(refused, 0),

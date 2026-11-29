@@ -178,6 +178,8 @@ class ParseTest(unittest.TestCase):
             "1" * 22,
             "{1}",
             "'1'",
+            "٥",
+            "١.٥e-٣",
         ):
             with self.subTest(value=value):
                 with self.assertRaises(SpiceError):

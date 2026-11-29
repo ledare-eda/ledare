@@ -821,6 +821,11 @@ checks (unending churn for behavior no block build depends on).
   4,300-digit cap, dropping `signoff_items`'s dependency on
   `//ledare:python_digits_rust` and deleting `Digits`, `Unicode`, `Ascii`,
   `NotAnInt`, `DEFAULT_MAX_DIGITS`, `LEAST_MAX_DIGITS`, and `UNICODE_VERSION`.
+- **Float, external SPICE, and net-name digit parsing**
+  (`ledare/python_float.rs`, `ledare/circuit/external_spice.{rs,py}`,
+  `ledare/circuit/net_names.rs`, and `ledare/layout/names.py`; step 19d-5):
+  accept ASCII digits (`0`–`9`) only (`re.ASCII` in Python), deleting
+  `//ledare:python_digits_rust` and `unicode_digits.*`.
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

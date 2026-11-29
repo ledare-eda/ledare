@@ -334,32 +334,6 @@ py_test(
     deps = [":python_format_extension"],
 )
 
-# Unicode's digits as Python reads them, the crate `python_digits`
-# (python_digits.rs), of the table that unicode_digits.py writes
-# (unicode_digits.rs): at the root, below every directory, so that
-# python_float, the circuit's crates and sign-off's items read one table.
-rust_library(
-    name = "python_digits_rust",
-    srcs = [
-        "python_digits.rs",
-        "unicode_digits.rs",
-    ],
-    crate_name = "python_digits",
-    crate_root = "python_digits.rs",
-    # Its readers alone: python_float, sign-off's items and the circuit's.
-    visibility = [
-        "//ledare:__pkg__",
-        "//ledare/circuit:__subpackages__",
-    ],
-)
-
-rust_test(
-    name = "python_digits_rust_test",
-    size = "small",
-    args = ["--test-threads=1"],
-    crate = ":python_digits_rust",
-)
-
 # A portable, platform-independent vector norm (`portable_hypot.rs`), using
 # CPython 3.12's `math.hypot` / `vector_norm` algorithm so Linux and macOS
 # compute identical IEEE-754 bits regardless of host libm. At the root, below
@@ -407,7 +381,7 @@ rust_test(
     crate = ":os_error_rust",
 )
 
-# Portable hypot and Python's formats, `float` and digits reach nothing of a
+# Portable hypot, os_error and Python's formats and `float` reach nothing of a
 # directory that reads them, ledare/circuit's, ledare/layout's,
 # ledare/signoff's or ledare/spec's, so that each may read them.
 no_target_test(
@@ -422,37 +396,16 @@ no_target_test(
     programs = [
         ":os_error_rust",
         ":portable_hypot_rust",
-        ":python_digits_rust",
         ":python_float_rust",
         ":python_format_rust",
     ],
-    why = "os_error, portable_hypot and Python's formats, float and digits stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
+    why = "os_error, portable_hypot and Python's formats and float stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
 )
 
-# The table of the characters that Python reads as digits
-# (unicode_digits.rs), written by unicode_digits.py of the build's Python,
-# held to that Python's `unicodedata` at every code point and its Unicode
-# version.
-py_library(
-    name = "unicode_digits",
-    srcs = ["unicode_digits.py"],
-)
-
-py_test(
-    name = "unicode_digits_test",
-    size = "small",
-    srcs = ["unicode_digits_test.py"],
-    data = ["unicode_digits.rs"],
-    deps = [
-        ":unicode_digits",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Python's `float` of a str, the crate `python_float` (python_float.rs),
-# which the tests' judges read of an argument's value, and LVS's program of a
-# value that Magic writes (ledare/signoff/lvs): it judges nothing, so an
-# action's program may contain it.
+# Python's `float` of a str for ASCII digits, the crate `python_float`
+# (python_float.rs), which the tests' judges read of an argument's value, and
+# LVS's program of a value that Magic writes (ledare/signoff/lvs): it judges
+# nothing, so an action's program may contain it.
 rust_library(
     name = "python_float_rust",
     srcs = [
@@ -462,7 +415,6 @@ rust_library(
     crate_name = "python_float",
     crate_root = "python_float.rs",
     deps = [
-        ":python_digits_rust",
         ":python_format_rust",
     ],
 )

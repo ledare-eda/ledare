@@ -99,7 +99,7 @@ _CELL = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _NODE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*")
 # A name that Magic made up, which the extraction renames (`parse`).
 _GENERATED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*#")
-_NUMBER = re.compile(r"(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|u)?")
+_NUMBER = re.compile(r"(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|u)?", re.ASCII)
 # The most digits of a number.
 _DIGITS = 21
 # The scales' suffixes that a value may have, by its card's kind, in an R

@@ -164,6 +164,8 @@ class NamesTest(unittest.TestCase):
         # A net named like a network's node.
         self.assertEqual(names.net("XX1.n2", nets), "XX1.n2")
         self.assertEqual(names.net("XX1.n2.t0", nets), "XX1.n2")
+        # Non-ASCII digits don't count as a resistor-network suffix.
+        self.assertEqual(names.net("a.b\u0663", nets), "a.b\u0663")
 
     def test_cells_extracted_under_other_names(self) -> None:
         """GF180MCU's MIM capacitor is cap_mim_2f0fF in the schematic and

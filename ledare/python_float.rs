@@ -1,27 +1,23 @@
-//! Python's `float` of a str, as CPython 3.12 reads one (`PyFloat_FromString`):
-//! each of Unicode's decimal digits read as its ASCII one and each of its
-//! spaces as a space, anything else outside ASCII refused; an underscore
-//! only between two digits, which it then drops
-//! (`_Py_string_to_number_with_underscores`); the spaces around stripped;
-//! and what is left a decimal number, with an optional sign, point and
-//! exponent, or "inf", "infinity" or "nan" in any case, with an optional
-//! sign, whole (`_Py_dg_strtod`). A number past a double's range is an
-//! infinity, and one below it nought, as CPython rounds them. A crate of its
-//! own, of Python's digits and spaces (`python_digits`, `python_format`), at
-//! the root, below every directory, for
-//! the tests' judges that read a value of an argument (ledare/listing.rs) and
+//! Float parsing of a str with ASCII digits (`0`–`9`), modeled on CPython
+//! 3.12's `PyFloat_FromString`: each of Unicode's spaces read as a space,
+//! anything else outside ASCII refused; an underscore only between two ASCII
+//! digits, which it then drops (`_Py_string_to_number_with_underscores`); the
+//! spaces around stripped; and what is left a decimal number, with an optional
+//! sign, point and exponent, or "inf", "infinity" or "nan" in any case, with
+//! an optional sign, whole (`_Py_dg_strtod`). A number past a double's range
+//! is an infinity, and one below it nought, as CPython rounds them. A crate of
+//! its own, using `python_format`, at the root, below every directory, for the
+//! tests' judges that read a value of an argument (ledare/listing.rs) and
 //! LVS's program, which reads the values that Magic writes
 //! (signoff/lvs/lvs.rs).
 
-/// `float(text)`, or None where Python refuses it, with "could not convert
-/// string to float: <repr>" (`refusal`).
+/// `float(text)` for ASCII digits, or None where it is refused, with "could
+/// not convert string to float: <repr>" (`refusal`).
 pub fn parse(text: &str) -> Option<f64> {
     let mut ascii = String::with_capacity(text.len());
     for c in text.chars() {
         if c.is_ascii() {
             ascii.push(c);
-        } else if let Some(digit) = python_digits::decimal(c) {
-            ascii.push(char::from(b'0' + digit));
         } else if python_format::is_space(c) {
             ascii.push(' ');
         } else {
@@ -97,13 +93,6 @@ fn nearest(body: &str, negative: bool) -> f64 {
     format!("{sign}0.{significant}e{lead}")
         .parse::<f64>()
         .expect("a decimal number")
-}
-
-/// The digit that `c` is, of Unicode's decimal digits, as Python's `float`
-/// and a regular expression's `\d` read them; None for any other
-/// character.
-pub fn digit(c: char) -> Option<u8> {
-    python_digits::decimal(c)
 }
 
 /// The words of Python's refusal of `float(text)`.

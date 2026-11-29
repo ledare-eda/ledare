@@ -43,7 +43,7 @@ NET_LABEL_PROPERTY = 1
 NET_LABEL = "net"
 
 # Nodes of a net's resistor network are named after it: "y.n3", "M1.d.t2".
-_NETWORK_NODE = re.compile(r"^(.*)\.[a-z]\d+$")
+_NETWORK_NODE = re.compile(r"^(.*)\.[a-z]\d+$", re.ASCII)
 
 
 def inside(instance: str, name: str) -> str:
