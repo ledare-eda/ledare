@@ -223,6 +223,12 @@ fn each_statement_is_written_typed_or_refused() {
             Stated::Widened(width(&["a"], 0, &[])),
             "err width(\"a\", 0): 0: a width is a whole number of nm, more than 0",
         ),
+        // Width rule: a negative nm too, the old statements_test.py's
+        // `test_cross_checks_ignore_other_kinds_and_records_refused_by_their_own_rule`.
+        (
+            Stated::Widened(width(&["a"], -1, &[])),
+            "err width(\"a\", -1): -1: a width is a whole number of nm, more than 0",
+        ),
         // Width rule: at least one net must be named, checked before nm.
         (
             Stated::Widened(width(&[], 100, &[])),
@@ -1442,7 +1448,7 @@ fn a_groups_gates_and_their_shares_under_metal() {
 
 #[test]
 fn the_conductors_whose_shares_are_further_apart_than_equal_metal() {
-    // Each the problems that statements.py's `unequal_shares` gives on the
+    // Each the problems that the old statements.py's `unequal_shares` gave on the
     // same channels and shapes, from a scratch run of it.
     let c = |x: i64| rect(x, 0, x + 150, 1000);
     let members = |found: &[(&str, Vec<Rect>)]| -> Vec<(String, Vec<Rect>)> {
@@ -3328,6 +3334,26 @@ mod as_written {
             refused_by_rule(statement, words);
         }
     }
+
+    #[test]
+    fn a_widths_nm_of_another_type_is_refused_by_its_repr() {
+        // The old statements_test.py's
+        // `BindingRulesTest.test_exact_ints_are_required_and_message_limits_follow_the_rule_checks`,
+        // its widths of values that a record doesn't hold: False, which is a
+        // bool, 2.5 and None, refused by the width's own rule, by their
+        // reprs, as `stated_problem` refuses them.
+        for (nm, repr) in [
+            (Value::Bool(false), "False"),
+            (float(2.5), "2.5"),
+            (none(), "None"),
+        ] {
+            assert_eq!(
+                answer(written_width_problem(&t(&[s("a")]), &nm, &t(&[]))),
+                format!("err {repr}: a width is a whole number of nm, more than 0"),
+                "{repr}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -3372,4 +3398,259 @@ fn an_exact_group_that_asks_for_no_same_metal_masks_no_cuts_part_of_a_larger_one
         assert!(check(false, Coverage::Nothing).contains(not_asking));
         assert!(check(true, Coverage::Equal).contains(not_asking));
     }
+}
+
+// --- statements_test.py's cases of the checks, ported ----------------------
+//
+// The old statements_test.py's cases of the checks that only it called
+// through `_core`, on values that a record holds; their Python-only parts
+// (sets, subclasses, iterators, ints past 64 bits, the very objects given
+// back) were the binding's.
+
+#[test]
+fn a_widths_layers_are_checked_in_their_order() {
+    // `BindingRulesTest.test_width_layer_checks_report_the_first_invalid_layer`:
+    // m2 passes, via1 and nope fail different rules; checking the layers in
+    // reverse would report the unknown metal instead of the cut.
+    let tech = tech("sky130A");
+    let statement = width(&["a"], 400, &["m2", "via1", "nope"]);
+    assert_eq!(
+        layers_problem(&tech, &statement),
+        Some(format!(
+            "{statement}: via1 is a cut, not a metal; a width sizes m2, m3, m4, m5"
+        ))
+    );
+}
+
+#[test]
+fn a_pdk_of_no_metals_is_refused_where_the_python_read_its_first() {
+    // `CrossChecksTest.test_a_pdk_of_no_metals_raises_where_python_read_its_first`:
+    // a width that names a layer reads the first metal, which a PDK of no
+    // metals lacks, Python's IndexError; one that names none sizes nothing.
+    let mut descriptor = Pdk::decode_from_slice(&runfile("SKY130A")).expect("decodes");
+    descriptor.layout.get_or_insert_default().metals.clear();
+    let tech = Tech::new(descriptor).expect("rules");
+    assert_eq!(
+        checked_layers_problem(&tech, &width(&["a"], 600, &["m2"])),
+        Err(NoMetals)
+    );
+    assert_eq!(NoMetals::WORDS, "tuple index out of range");
+    assert_eq!(
+        sized_layers(&tech, &width(&["a"], 600, &[])),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_blocks_widths_compare_their_widths_and_layers() {
+    // `BindingRulesTest.test_cross_checks_ignore_other_kinds_and_records_refused_by_their_own_rule`
+    // and `test_cross_widths_use_python_layer_equality_and_typed_diagnostics`,
+    // their values that a record holds: a conflicting width, 800 nm, its
+    // number in um; and two widths of one net, nm and layers, which agree.
+    let tech = tech("sky130A");
+    let nets = BTreeSet::from(["a"]);
+    let a = width(&["a"], 600, &[]);
+    let stated = [
+        Stated::Widened(a.clone()),
+        Stated::Widened(width(&["a"], 800, &[])),
+    ];
+    assert_eq!(
+        block_width_problem(&tech, &a, &stated, &nets, "b").as_deref(),
+        Some(
+            "width(\"a\", 600): a is already 0.8 um wide (width(\"a\", 800)): a net's wires \
+             are one width"
+        )
+    );
+    let on_m2 = width(&["a"], 600, &["m2"]);
+    let stated = [
+        Stated::Widened(on_m2.clone()),
+        Stated::Widened(on_m2.clone()),
+    ];
+    assert_eq!(
+        block_width_problem(&tech, &on_m2, &stated, &nets, "block"),
+        None
+    );
+}
+
+#[test]
+fn a_shield_whose_net_no_side_names_isnt_spaced_from() {
+    // `CrossChecksTest.test_a_shield_finds_its_nets_in_a_spacing_as_python_does`
+    // and `BindingRulesTest.test_cross_shields_use_equality_membership_and_the_callers_objects`,
+    // their sides of names: "ab" is in neither side of "a" and "b".
+    for by in ["x", "vss"] {
+        let shield = shielded("ab", by);
+        let stated = [shield.clone(), spacing(&["a", "b"], &[by], 2)];
+        assert_eq!(spaced_from_shield(&shield, &stated), None, "{by}");
+    }
+}
+
+#[test]
+fn a_vias_statement_is_its_latest_at_its_first_place() {
+    // `BindingRulesTest.test_via_maps_keep_input_order_latest_owners_and_original_statement_identity`:
+    // a via named twice keeps the place of its first and the statement of
+    // its latest, as a Python dict's key does; other kinds, and a statement
+    // of no vias, give none.
+    let first = SingleCuts {
+        nets: v(&["a"]),
+        why: "first".into(),
+        at: v(&["z", "a"]),
+    };
+    let second = SingleCuts {
+        nets: v(&["b"]),
+        why: "second".into(),
+        at: v(&["a", "m"]),
+    };
+    let two_x = TwoCuts {
+        at: v(&["z", "a"]),
+        along: Axis::X,
+    };
+    let two_y = TwoCuts {
+        at: v(&["a", "m"]),
+        along: Axis::Y,
+    };
+    let stated = [
+        Stated::CutChoices(CutChoices { mode: Mode::Auto }),
+        single(&[], "w", &[]),
+        Stated::SingleCuts(first.clone()),
+        Stated::TwoCuts(two_x.clone()),
+        Stated::SingleCuts(second.clone()),
+        Stated::TwoCuts(two_y.clone()),
+    ];
+    let one: Vec<(String, SingleCuts)> = (single_vias(&stated).into_iter())
+        .map(|(via, s)| (via, s.clone()))
+        .collect();
+    assert_eq!(
+        one,
+        [
+            ("z".to_string(), first),
+            ("a".to_string(), second.clone()),
+            ("m".to_string(), second),
+        ]
+    );
+    let two: Vec<(String, Axis, TwoCuts)> = (stated_two_cut_vias(&stated).into_iter())
+        .map(|(via, (axis, t))| (via, axis, t.clone()))
+        .collect();
+    assert_eq!(
+        two,
+        [
+            ("z".to_string(), Axis::X, two_x),
+            ("a".to_string(), Axis::Y, two_y.clone()),
+            ("m".to_string(), Axis::Y, two_y),
+        ]
+    );
+}
+
+#[test]
+fn a_groups_gates_are_by_member_in_the_statements_order() {
+    // `SharesTest.test_gates_are_the_shapes_own_rectangles` and
+    // `BindingRulesTest.test_gate_member_order_follows_the_statement_instead_of_sorting`:
+    // each member once, in the statement's order, not sorted, a member of
+    // no device with no gate; a device's channels each its own, two equal
+    // channels two gates, each by its own place among the shapes, the first
+    // and the second, as the caller gives back its own rectangle of each
+    // (`gates_at`, which `drawn_gates` reads).
+    let mosfet = Mosfet {
+        d: "d".into(),
+        g: "g".into(),
+        s: "s".into(),
+        b: "b".into(),
+        ..Default::default()
+    };
+    let channel = rect(1, 0, 2, 2);
+    let around = |channels: &[Rect]| {
+        let mut found = vec![
+            shape("poly", rect(1, -1, 2, 3), "g"),
+            shape("diff", rect(0, 0, 1, 2), "s"),
+        ];
+        found.extend(channels.iter().map(|c| shape("diff", *c, "")));
+        found.push(shape("diff", rect(2, 0, 3, 2), "d"));
+        found
+    };
+    let devices = [("M".to_string(), mosfet.clone())];
+    assert_eq!(
+        gates(
+            &around(&[channel, channel]),
+            &same(&["M", "N"], Coverage::Nothing),
+            &devices
+        ),
+        [
+            ("M".to_string(), vec![channel, channel]),
+            ("N".to_string(), vec![])
+        ]
+    );
+    let devices = [("Z".to_string(), mosfet)];
+    assert_eq!(
+        gates(
+            &around(&[channel]),
+            &same(&["Z", "A"], Coverage::Nothing),
+            &devices
+        ),
+        [("Z".to_string(), vec![channel]), ("A".to_string(), vec![])]
+    );
+    assert_eq!(
+        gates_at(
+            &around(&[channel]),
+            &same(&["Z", "A"], Coverage::Nothing),
+            &devices
+        ),
+        [("Z".to_string(), vec![2]), ("A".to_string(), vec![])]
+    );
+    let devices = [("M".to_string(), devices[0].1.clone())];
+    assert_eq!(
+        gates_at(
+            &around(&[channel, channel]),
+            &same(&["M", "N"], Coverage::Nothing),
+            &devices
+        ),
+        [("M".to_string(), vec![2, 3]), ("N".to_string(), vec![])]
+    );
+}
+
+#[test]
+fn the_shares_arithmetic_fails_as_python_raised() {
+    // `SharesTest.test_the_shares_arithmetic_raises_as_python_did`: a member
+    // of no gate area divides by zero, the shares of no member have no
+    // largest, and a union past 128 bits overflows, each in Python's class
+    // and words.
+    let none = [("M".to_string(), Vec::new())];
+    let found = checked_shares(&none, &[], "m2");
+    assert_eq!(found, Err(Arithmetic::ZeroDivision));
+    let error = found.expect_err("refused");
+    assert_eq!(
+        (error.class(), error.to_string().as_str()),
+        ("ZeroDivisionError", "division by zero")
+    );
+    let found = checked_unequal_shares(&[], &[]);
+    assert_eq!(found, Err(Arithmetic::Empty));
+    let error = found.expect_err("refused");
+    assert_eq!(
+        (error.class(), error.to_string().as_str()),
+        ("ValueError", "max() iterable argument is empty")
+    );
+    assert_eq!(
+        checked_unequal_shares(&none, &[]),
+        Err(Arithmetic::ZeroDivision)
+    );
+    let whole = rect(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+    let found = checked_covered_area(&[whole], &[shape("m2", whole, "n")]);
+    assert_eq!(found, Err(Arithmetic::Overflow("an area past 128 bits")));
+    assert_eq!(found.expect_err("refused").class(), "OverflowError");
+}
+
+#[test]
+fn a_placed_blocks_devices_are_named_by_their_paths() {
+    // `PathTest`: a statement is of a placed block's devices where any of
+    // its members is a path, as `finish` reads it.
+    let any = |members: &[&str]| members.iter().any(|m| by_path(m));
+    assert!(any(&["XC/M1", "XC/M2"]));
+    assert!(any(&["XC/M1", "M2"]));
+    assert!(!any(&["M1", "M2"]));
+}
+
+#[test]
+fn a_width_and_a_spacing_of_the_largest_int_pass() {
+    // `BindingRulesTest.test_exact_ints_are_required_and_message_limits_follow_the_rule_checks`,
+    // its largest message integer: the field checks impose no message limit.
+    assert_eq!(width_problem(&v(&["a"]), i64::MAX, &[]), None);
+    assert_eq!(spacing_problem(&v(&["a"]), &v(&["b"]), i64::MAX), None);
 }

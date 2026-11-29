@@ -6,56 +6,38 @@ of orders and of the pads' sides (`SingleCuts`, `TwoCuts`, `CutChoices`,
 figures that a block keeps at the PDK's least rather than Ledare's
 (`RELAXATIONS`: `LeastSpaces`, `LeastWidths`, ...); and what a block allows
 its matched devices (`NoMatchedEnclosures`, `AllowUnrelatedConductors`).
-With them, the pure functions on them, which read no rows, no cell and no
-`Layout`:
+With them, what is wrong with a statement as written (`stated_problem`),
+which statements_messages.py reads a message's statement by; a schematic's
+MOSFETs (`mosfets`); and the constructors that a block's arguments go
+through.
 
-* what is wrong with a statement as written (`stated_problem`); with one
-  stated in a block, from its schematic's module and its name, the PDK's
-  rules (`Tech`) and what the block states already (`block_width_problem`,
-  `spaced_from_shield`); and with a shape drawn as the block's routing
-  (`generated_problem`);
-* what a block's statements state: the nets and the vias that keep single
-  cuts and the vias that stand two (`single_nets`, `single_vias`,
-  `stated_two_cut_vias`); and
-  its schematic's MOSFETs (`mosfets`);
-* the gates of a matched group among a cell's shapes, and each member's
-  share of its gate area under metal, which a statement of the same metal
-  reads (`gates`, `shares`, `covered_area`, `unequal_shares`);
-* how a cell's shapes and pins break the statements that shield a net
-  (`unshielded_columns`), which the lowering reads of the shapes drawn
-  before the routing.
-
-The checks are the crate `statements`'s (statements.rs), which this module
-calls through ledare.layout._core: a statement crosses as it is, of the
-kind that its class is an instance of, its fields' values as a block gave
-them, which its own check (`stated_problem`) reads through Python's own
-operations where the Python did, its refusal after its own text; and the
-other checks read the typed records of the statements that pass it,
-comparing their values as Python does. The dataclasses, their text and the
-constructors that a block's arguments go through stay here, the text and
-`LeastSpaces.covers` with their Rust copies, which mirrored_test holds to
-them. The routing lowering reads them here, apart from layout.py,
-techniques.py and the rows' placement (proposals/done/lowering.md, step 9). techniques.py,
-whose checks of the drawn cell compare it with them, re-exports those that
-its callers import from it, and layout.py's `Layout` and `Snapshot` call
-the checks.
+The checks are the crate `statements`'s (statements.rs): `stated_problem`
+calls its check through ledare.layout._core, a statement crossing as it is,
+of the kind that its class is an instance of, its fields' values as a block
+gave them, read through Python's own operations where the Python did, its
+refusal after its own text. The checks of a statement against others, of
+what a block's statements state, of the gates of a matched group and their
+shares under metal, and of the shields are the crate's alone, which the
+drawing program and `finish` call. The dataclasses, their text and the
+constructors stay here, the text and `LeastSpaces.covers` with their Rust
+copies, which mirrored_test holds to them. The routing lowering reads them
+here, apart from layout.py and the rows' placement
+(proposals/done/lowering.md, step 9); techniques.py re-exports those that
+its callers import from it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from typing import TypeVar, cast
+from typing import TypeVar
 
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
-from ledare.layout.cell import Pin, Shape
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect
-from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin
 from ledare.parameters_pb2 import (
     NoMatchedEnclosures as ParametersNoMatchedEnclosures,
@@ -69,7 +51,7 @@ class Shielded:
     routing picture's `shield(net, by=...)` states it: each vertical strip
     of `net`'s metal on "m3" or above has `by`'s metal of its layer
     nearest on each side, at every height along it, which joins `by`'s tap
-    rail or pin through metal (`unshielded_columns`)."""
+    rail or pin through metal (`statements::unshielded_columns`)."""
 
     net: str
     by: str
@@ -82,7 +64,7 @@ class Shielded:
 class Cleared:
     """Native rows, next to each other, over which no metal of a net but
     theirs crosses, on every metal, as a routing picture's `clear(*rows)`
-    states it (`uncleared_rows`)."""
+    states it (`techniques::stated_metal::uncleared_rows`)."""
 
     rows: tuple[str, ...]
 
@@ -114,7 +96,8 @@ class Alike:
 class Spaced:
     """Two disjoint sets of nets whose metal, on each metal from "m2" up,
     stays `times` that layer's least spacing apart, edge to edge, as a
-    routing picture's `spacing(a, b, times=k)` states it (`unspaced_nets`).
+    routing picture's `spacing(a, b, times=k)` states it
+    (`techniques::stated_metal::unspaced_nets`).
     `spaced` writes each set sorted, and the two sets in order, so that a
     statement reads one way whichever set it names first."""
 
@@ -133,7 +116,8 @@ class Widened:
     """Nets whose routed wires, on each metal from "m2" up, or on the
     metals `layers` names, are `nm` wide, as a routing picture's
     `width(nets, nm)` or `width(nets, nm, layers=...)` states it
-    (`narrow_wires`). `widened` writes the nets and the layers sorted, so
+    (`techniques::stated_metal::narrow_wires`). `widened` writes the nets
+    and the layers sorted, so
     that a statement reads one way whatever order it names them in."""
 
     nets: tuple[str, ...]
@@ -143,30 +127,6 @@ class Widened:
     def __str__(self) -> str:
         layers = f", layers={_side_text(self.layers)}" if self.layers else ""
         return f"width({_side_text(self.nets)}, {self.nm!r}{layers})"
-
-
-# The conductors over a gate that the matching test's same metal reads,
-# each a layer of its own (matching_measures.METALS, which a test holds this to):
-# SKY130's local interconnect, the metals and a MIM capacitor's top plate.
-COVERING: tuple[str, ...] = tuple(_core.covering())
-
-# The conductors below the metals that GF180MCU's MP.10, no unrelated
-# conductors, counts over or under a matched device's gates where they are a
-# net's (matching_measures.UNDER_METALS, which a test holds this to):
-# diffusion, taps and poly; a channel's own diffusion has no net.
-UNDER_COVERING: tuple[str, ...] = tuple(_core.under_covering())
-
-
-def counts_over_gate(layer: str, net: str, own: Collection[str] | None = None) -> bool:
-    """Whether a shape on `layer` of `net` counts over a matched member's
-    gates: with `own` None, under the same metal, every conductor of
-    `COVERING` of any net, the members' own included; with the member's own
-    nets `own`, under no unrelated conductors, a conductor of `COVERING`, or
-    of `UNDER_COVERING` of a net, of a net other than `own`'s. The one
-    predicate of the routing lowering's keep-off, before its solve and at
-    its drawing, and of `finish`'s check of the same metal
-    (`techniques.covered_gates`; statements.rs's `counts_over_gate`)."""
-    return _core.counts_over_gate(layer, net, None if own is None else set(own))
 
 
 # How a statement of the same metal over matched devices holds it: "none",
@@ -186,9 +146,10 @@ EQUAL_METAL_PARTS, EQUAL_METAL = _core.equal_metal()
 class SameMetal:
     """The same metal over each of matched devices' gates, as a routing
     picture's `same_metal(*members, coverage=...)` states it
-    (`covered_gates`): with coverage "none", no metal of any net, on any
-    conductor of `COVERING`, over any member's gate, so that each member
-    has none; with "equal", on each conductor of `COVERING`, the members'
+    (`techniques::matched_gates::covered_gates`): with coverage "none", no
+    metal of any net, on any conductor of the crate's `COVERING`, over any
+    member's gate, so that each member has none; with "equal", on each
+    conductor of `COVERING`, the members'
     shares of their gate area under metal of any net within
     `EQUAL_METAL` of each other; as the matching test's same metal
     measures it. The members are a matched group of the schematic's that
@@ -209,14 +170,6 @@ class SameMetal:
             else repr(self.coverage)
         )
         return f"same_metal({names}, coverage={coverage})"
-
-
-def same_metal_problem(members: Sequence[object], coverage: object) -> str:
-    """What is wrong with keeping the metal over devices `members`' gates
-    by `coverage`, as a routing statement (`SameMetal`, the routing IR's
-    `SameMetal`) writes it; "" if nothing is. Whether the members are a
-    matched group of the schematic's is the layout's to check."""
-    return _core.same_metal_problem(members, coverage)
 
 
 @dataclass(frozen=True)
@@ -622,33 +575,6 @@ def given_layers(layers: object) -> tuple[tuple[str, ...], str]:
     return tuple(str(k) for k in given), ""
 
 
-def width_problem(
-    nets: Sequence[str], nm: object, layers: Sequence[object] = ()
-) -> str:
-    """What is wrong with drawing nets `nets`' routed wires `nm` wide, on
-    every metal from "m2" up or on `layers`, as a routing statement
-    (`Widened`, the routing IR's `Width`) writes it; "" if nothing is.
-    Which layers are metals that a width can size is the PDK's, which the
-    lowering and the layout check (`layers_problem`)."""
-    return _core.width_problem(nets, nm, layers)
-
-
-def layers_problem(tech: Tech, statement: Widened) -> str:
-    """Why `statement`'s layers aren't metals that a width sizes on `tech`:
-    each from the second metal up, as the first is a contact's stubs and
-    straps in its lane, whose width the rows' contacts set, and a tap row's
-    rail, whose height is native placement's (`rail_widths`); "" if they
-    are, or if it names none, every metal from "m2" up. The message names
-    the statement, its nets and the layer."""
-    return _core.layers_problem(tech._core, statement)
-
-
-def sized_layers(tech: Tech, statement: Widened) -> tuple[str, ...]:
-    """The metals whose wires `statement` sizes on `tech`: those that it
-    names, or every metal from "m2" up."""
-    return tuple(_core.sized_layers(tech._core, statement))
-
-
 def spaced(a: str | Sequence[str], b: str | Sequence[str], times: int) -> Spaced:
     """`Spaced` with each set written as a net or a sequence of nets, sorted,
     and the two sets in order; `stated_problem` says what is wrong with it."""
@@ -675,11 +601,6 @@ def _side_text(nets: tuple[object, ...]) -> str:
     tuple."""
     quoted = [f'"{n}"' if isinstance(n, str) else repr(n) for n in nets]
     return quoted[0] if len(quoted) == 1 else f"({', '.join(quoted)})"
-
-
-def least_spacing(tech: Tech, layer: str, times: int) -> int:
-    """The distance that `times` `layer`'s least spacing is, on the grid."""
-    return _core.least_spacing(tech._core, layer, times)
 
 
 # What authored routing on native rows states with `Layout.state`, and a
@@ -732,161 +653,16 @@ _core.statement_classes(
 )
 
 
-def spacing_problem(a: Sequence[str], b: Sequence[str], times: object) -> str:
-    """What is wrong with keeping nets `a` from nets `b` `times` the least
-    spacing apart, as a routing statement (`Spaced`, the routing IR's
-    `Spacing`) writes it; "" if nothing is."""
-    return _core.spacing_problem(a, b, times)
-
-
 def stated_problem(statement: Stated) -> str:
     """What is wrong with `statement` as written, whatever it is stated
     on; "" if nothing is."""
     return _core.stated_problem(statement)
 
 
-def block_width_problem(
-    tech: Tech,
-    statement: Widened,
-    stated: Sequence[Stated],
-    nets: Collection[str],
-    name: str,
-) -> str:
-    """Why `statement` isn't stated with `stated`, which includes it, in
-    block `name`, whose nets are `nets`, on `tech`: a layer that isn't a
-    metal from "m2" up (`layers_problem`), a net that isn't one of them, or
-    one that another width statement sizes otherwise, as wide on other
-    layers included; "" if it can be stated."""
-    return _core.block_width_problem(tech._core, statement, stated, nets, name)
-
-
-def spaced_from_shield(statement: Stated, stated: Sequence[Stated]) -> str:
-    """Why `statement`, a shield or a spacing, isn't stated with `stated`,
-    which includes it: a spacing of a net from its own shield, which stands
-    within room for another wire of it (`unshielded_columns`). A spacing
-    contradicts that once it asks for the room, from 3 times the least
-    spacing on a layer whose wires are as wide as its spacing, and short of
-    it only narrows it, so stating both is contradictory or close to
-    redundant; "" if it can be stated."""
-    return _core.spaced_from_shield(statement, stated)
-
-
-def single_nets(stated: Sequence[Stated]) -> frozenset[str]:
-    """The nets whose connections keep single cuts, as `stated` states them
-    whole (`single_cuts` without `at`)."""
-    return frozenset(_core.single_nets(stated))
-
-
-def single_vias(stated: Sequence[Stated]) -> dict[str, SingleCuts]:
-    """The routing's vias that `stated` names to keep one cut (`single_cuts`'s
-    `at`), by name, each with the statement that names it."""
-    return {via: cast(SingleCuts, stated[i]) for via, i in _core.single_vias(stated)}
-
-
-def stated_two_cut_vias(stated: Sequence[Stated]) -> dict[str, tuple[str, TwoCuts]]:
-    """The routing's vias that `stated` names to stand two cuts
-    (`two_cuts`), by name, each with its axis and the statement that names
-    it."""
-    return {
-        via: (along, cast(TwoCuts, stated[i]))
-        for via, along, i in _core.stated_two_cut_vias(stated)
-    }
-
-
-def by_path(members: Iterable[str]) -> bool:
-    """Whether `members`, a statement's of a matched group, name a placed
-    block's devices by their paths in the layout ("XC/M1", "X1/X3/M1"), as a
-    parent names a group of a block that it places, where the layout's own
-    devices are named bare ("M1"), those that its subcells draw among them;
-    the crate's `by_path`."""
-    return any("/" in m for m in members)
-
-
 def mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
     """The MOSFETs of a schematic's `module`, by name."""
     devices = module.netlist.devices
     return {name: devices[i].mosfet for name, i in _core.mosfets(module)}
-
-
-def generated_problem(
-    tech: Tech, module: circuit_pb2.Module, name: str, shape: Shape
-) -> str:
-    """Why `shape` can't be drawn as routing in block `name`'s layout, whose
-    schematic's module is `module`, on `tech`: a layer that the PDK hasn't,
-    or a net that the schematic hasn't; "" if it can."""
-    return _core.generated_problem(tech._core, module.netlist.nets, name, shape)
-
-
-def gates(
-    shapes: Collection[Shape],
-    statement: SameMetal,
-    mosfets: Mapping[str, circuit_pb2.Mosfet],
-) -> dict[str, list[Rect]]:
-    """The gates of `statement`'s members, each its fingers' channels among
-    a cell's own `shapes`, as the fingers' recognition reads them
-    (`fingers.channels`), by member, in the statement's order."""
-    return dict(_core.gates(shapes, statement, mosfets))
-
-
-def shares(
-    found: Mapping[str, Sequence[Rect]], covering: Collection[Shape], layer: str
-) -> dict[str, float]:
-    """Each member's share of its gate area, its channels `found`, under
-    the shapes of `covering` on `layer`, of any net: the union of their
-    parts over its channels, as the matching test's same metal measures
-    it."""
-    return dict(_core.shares(found, covering, layer))
-
-
-def covered_area(channels: Iterable[Rect], shapes: Iterable[Shape]) -> int:
-    """The area of `channels` under `shapes`, the union of their parts
-    over each channel, which don't overlap."""
-    return int(_core.covered_area(channels, shapes))
-
-
-def unequal_shares(
-    found: Mapping[str, Sequence[Rect]], covering: Collection[Shape]
-) -> list[str]:
-    """Each conductor of `COVERING` on which the shares of the members'
-    gate area, their channels `found`, under `covering` are further apart
-    than `EQUAL_METAL`, with each member's share, the most first."""
-    return _core.unequal_shares(found, covering)
-
-
-def clipped(rect: Rect, to: Rect) -> Rect | None:
-    """The part of `rect` within `to`, if they overlap; touching edges
-    cover nothing."""
-    found = _core.clipped(rect, to)
-    return None if found is None else Rect(*found)
-
-
-def unshielded_columns(
-    tech: Tech,
-    shapes: Collection[Shape],
-    pins: Collection[Pin],
-    statements: Sequence[Shielded],
-) -> list[str]:
-    """How the cell's `shapes` and `pins` break `statements`, read from the
-    cell, at no pitch of its own, which authored routing doesn't keep. A
-    column is a vertical strip of a net's metal (its rectangles at one x,
-    joined where they overlap or touch) taller than a via's pads on its
-    layer are alone, or joining two vias one above the other.
-    Each column of a shielded net on "m3" or above has, at every height
-    along it:
-
-    * as the nearest metal of its layer on each side that isn't its own
-      net's, the shield net's, too near for another wire of the layer's
-      least width to fit between them at its least spacing from both;
-    * no other net's column on a neighbouring metal over it, or between it
-      and that shield, but the shield net's (a track that crosses it isn't
-      a column);
-
-    and that shield metal is joined, through metal and the cuts between
-    metals, to the shield net's tap rail (its "m1" over its "tap") or
-    carries its pin. A shielded net without a column is a problem too. A
-    LayoutError where another net's column between a shielded column and
-    its shield is of a net or on a layer whose name holds a space."""
-    return _core.unshielded_columns(tech._core, shapes, pins, statements, LayoutError)
 
 
 _S = TypeVar(
@@ -923,7 +699,8 @@ def _written(statement: _S) -> _S:
 def shield(net: str, *, by: str) -> Shielded:
     """A statement for `Layout.state`: `net`'s columns flanked by `by`'s, a
     supply's or ground's, which land on its tap rails or are its pin (see
-    `unshielded_columns`). A LayoutError if it names no net, or `net` shields
+    `statements::unshielded_columns`). A LayoutError if it names no net, or
+    `net` shields
     itself."""
     return _written(Shielded(net, by))
 
@@ -931,7 +708,8 @@ def shield(net: str, *, by: str) -> Shielded:
 def clear(*rows: str) -> Cleared:
     """A statement for `Layout.state`: native `rows`, next to each other,
     over which no metal of a net but theirs crosses (see
-    `techniques.uncleared_rows`). A LayoutError if it names no rows, or a
+    `techniques::stated_metal::uncleared_rows`). A LayoutError if it names no
+    rows, or a
     row twice."""
     return _written(Cleared(tuple(rows)))
 
@@ -950,7 +728,8 @@ def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Sp
     """A statement for `Layout.state`: the metal of nets `a` (a net, or
     nets) kept from that of nets `b`, on each metal from "m2" up, at least
     `times` that layer's least spacing apart, edge to edge (see
-    `techniques.unspaced_nets`). A LayoutError if a side names no net, a net
+    `techniques::stated_metal::unspaced_nets`). A LayoutError if a side names
+    no net, a net
     is on both sides, or `times` isn't a whole number of at least 2."""
     return _written(spaced(a, b, times))
 
@@ -961,7 +740,8 @@ def width(
     """A statement for `Layout.state`: the routed wires of nets `nets` (a
     net, or nets), on each metal from "m2" up, or on the metals `layers`
     names (a metal, or a collection of metals, each from "m2" up), `nm`
-    wide (see `techniques.narrow_wires`), which the routing lowering draws
+    wide (see `techniques::stated_metal::narrow_wires`), which the routing
+    lowering draws
     them; their wires on other metals keep their least. A LayoutError if it
     names no net, `nm` isn't a whole number of nm, or `layers` names no
     layer (an empty collection, which reads as the default, is refused) or
@@ -980,7 +760,8 @@ def same_metal(*members: str, coverage: str) -> SameMetal:
     from the layout's cell ("X1/M1", "X1/X3/M1"), never both, held by
     `coverage`, over the whole finished group, a placed block's own metal
     among it: "none", no metal of any net over any member's gate, on any
-    conductor that the matching test reads (see `techniques.covered_gates`),
+    conductor that the matching test reads (see
+    `techniques::matched_gates::covered_gates`),
     which the routing lowering keeps its metal off; "equal", the same share
     of each member's gate area under each of them, which it places the
     columns and tracks that cross the gates for. A subcell's own drawing

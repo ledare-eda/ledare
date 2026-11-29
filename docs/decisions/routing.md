@@ -6395,18 +6395,19 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
   module would share it).
 - **What metal counts.** What the matching test's same metal reads, so that a
   statement held is one that it passes: every conductor that it reads over a
-  gate (`li`, the metals and a MIM capacitor's top plate, `techniques.COVERING`,
-  which a test holds to `matching.METALS`), of any net, the members' own
-  included, over each member's channels, as the fingers' recognition finds them
-  (`fingers.channels`). Held, each member has 0 % on every layer, which passes
-  the same metal, no unrelated conductors and no MIM above alike. **It is the
-  finished group's coverage, the union of every drawing's metal over its
-  gates**, the subcells' and the placed blocks' with the layout's own, not the
-  statement's drawing's routing alone, as the matching test measures the group
-  on the finished cell: a subcell's metal over a gate that the block's routing
-  never crosses fails `"none"`, and `finish` refuses it. Waivers are another
-  matter: a drawing's `allow_unrelated_conductors` covers its own drawing alone
-  ("Waivers of a matched group across a cut", under the subcells' entry).
+  gate (`li`, the metals and a MIM capacitor's top plate,
+  `statements::COVERING`, which a test holds to `matching.METALS`), of any net,
+  the members' own included, over each member's channels, as the fingers'
+  recognition finds them (`fingers.channels`). Held, each member has 0 % on
+  every layer, which passes the same metal, no unrelated conductors and no MIM
+  above alike. **It is the finished group's coverage, the union of every
+  drawing's metal over its gates**, the subcells' and the placed blocks' with
+  the layout's own, not the statement's drawing's routing alone, as the matching
+  test measures the group on the finished cell: a subcell's metal over a gate
+  that the block's routing never crosses fails `"none"`, and `finish` refuses
+  it. Waivers are another matter: a drawing's `allow_unrelated_conductors`
+  covers its own drawing alone ("Waivers of a matched group across a cut", under
+  the subcells' entry).
 - **Each gate recognised in the drawing that drew it.** `finish`'s check and
   G13's keep-off, for this statement and for a group that asks for no unrelated
   conductors, find the gates of the layout's own drawings, the cell's and each
